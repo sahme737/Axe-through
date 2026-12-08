@@ -1,6 +1,7 @@
 --!strict
 -- Builds the whole map from code: hub, axe shop, the zone lane and every plant.
 -- Also owns the plant registry and a spatial grid the chop loop queries.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -248,6 +249,7 @@ local function sign(parent: Instance, pos: Vector3, title: string, hpText: strin
 	-- turned with the camera and filled a phone screen when passing under it)
 	local anchor = makePart({ Name = "ZoneSign", Size = Vector3.new(26, 11, 0.2), CFrame = CFrame.new(pos), Color = P.Stone }, parent)
 	anchor.Transparency = 1
+	CollectionService:AddTag(anchor, "ZoneSign") -- the client fades it out up close (Effects.luau)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "ZoneLabel"
 	gui.Face = Enum.NormalId.Front -- -Z, toward the hub

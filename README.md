@@ -44,6 +44,7 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **Anti-farm checks**: chopping pauses for a second if a character moves faster than its walk speed allows, axe pads need you standing on them, and saves use a session lock so a quick server hop can't overwrite newer progress.
 - **Wins are pending** while you're in the lane and get banked when you cross back into the hub. Leaving the game banks them too.
 - **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
+- **Zone signs** (name and HP over each zone entrance) are fixed world signs; each client fades them out as the camera gets close (`Config.Ui.ZoneSignFadeNear` / `ZoneSignFadeFar`, in studs) so one never covers the screen or the phone buttons.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
 ## Things only you can switch on

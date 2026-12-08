@@ -247,6 +247,8 @@ Config.Ui = {
 	MinScale = 0.5, -- smallest UIScale (phones); keep every text row >= 22 design px
 	StrokeThickness = 3,
 	FootGlowSize = 6.5, -- studs across
+	ZoneSignFadeNear = 28, -- zone signs are hidden when the camera is closer than this (studs)
+	ZoneSignFadeFar = 48, -- and fully shown from this far away, so they never fill the screen
 }
 
 ----------------------------------------------------------------------
