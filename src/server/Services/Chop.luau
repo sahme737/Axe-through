@@ -29,6 +29,16 @@ local function boostMult(list: { Config.BoostDef }, index: number): number
 	return if def then def.Mult else 1
 end
 
+-- Walk speed with the Fast Walk pass (the movement check uses the same number).
+local function walkFor(s: PlayerData.Session): number
+	return Formulas.walkSpeed(s.SpeedMult) * (if s.FastWalk then Config.Passes.FastWalk.WalkMult else 1)
+end
+
+-- Turbo Spin pass: the speed chain never drops below MinSpeed.
+local function minSpeed(s: PlayerData.Session): number
+	return if s.TurboSpin then Config.Passes.TurboSpin.MinSpeed else 1
+end
+
 local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt: number)
 	local char = player.Character
 	if not char then
@@ -43,6 +53,12 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	local p = s.Profile
 	local pos = root.Position
 	local changed = false
+
+	-- Turbo Spin floor applies everywhere, including the hub right after joining
+	if s.SpeedMult < minSpeed(s) then
+		s.SpeedMult = minSpeed(s)
+		changed = true
+	end
 
 	-- bank pending wins when back in the hub ("Return +3 Wins")
 	if World.isInHub(pos) and s.PendingWins > 0 then
@@ -64,7 +80,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	if prev then
 		local m = Config.Movement
 		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
-		local allowed = Formulas.walkSpeed(s.SpeedMult) * dt * m.StepTolerance + m.StepSlack
+		local allowed = walkFor(s) * dt * m.StepTolerance + m.StepSlack
 		if flat > allowed then
 			-- one burst can be phone lag; two within a second is treated as cheating
 			if now - (lastViolation[player] or -math.huge) < 1 then
@@ -74,10 +90,10 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		end
 	end
 	local teleported = (blockedUntil[player] or 0) > now or (prev ~= nil and Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
-		> Formulas.walkSpeed(s.SpeedMult) * dt * Config.Movement.StepTolerance + Config.Movement.StepSlack)
+		> walkFor(s) * dt * Config.Movement.StepTolerance + Config.Movement.StepSlack)
 
 	if not teleported and not World.isInHub(pos) then
-		local axes = Formulas.axeCount(p.Level)
+		local axes = PlayerData.axeCount(s)
 		local axeDef = Config.Axes[p.EquippedAxe] or Config.Axes[1]
 		local perHit = Formulas.hitDamage(axeDef.Power, boostMult(Config.Trails, p.EquippedTrail), p.Rebirths)
 		local crit = Rewards.rollCrit()
@@ -86,7 +102,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			damage *= Config.Crit.Mult
 		end
 		local radius = Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
-		local xpMult = Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura)
+		local xpMult = Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura) * (if s.Vip then Config.Passes.Vip.XpMult else 1)
 		local winsMult = Rewards.winsMult(player, s, now)
 
 		local batch: { number } = {}
@@ -162,13 +178,13 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	-- the speed chain breaks when you stop chopping
 	-- (also the combo: any streak resets, not only once the speed has gone up)
 	if s.Streak > 0 and now - s.LastChop > Config.Speed.ResetAfter then
-		s.SpeedMult = 1
+		s.SpeedMult = minSpeed(s)
 		s.Streak = 0
 		player:SetAttribute("Combo", 0)
 		changed = true
 	end
 
-	local walk = Formulas.walkSpeed(s.SpeedMult)
+	local walk = walkFor(s)
 	if humanoid.WalkSpeed ~= walk then
 		humanoid.WalkSpeed = walk
 	end

@@ -67,7 +67,7 @@ function HealthView.start()
 	bar.Name = "HealthBar"
 	bar.BackgroundColor3 = P.UiPanelDark
 	bar.BackgroundTransparency = 0.2
-	bar.Position = UDim2.fromOffset(112, 160)
+	bar.Position = UDim2.fromOffset(112, 190) -- under up to 3 boost timers (Juice: y 92 + 32 each)
 	bar.Size = UDim2.fromOffset(240, 38)
 	bar.Visible = false
 	bar.Parent = root

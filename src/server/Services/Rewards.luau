@@ -35,12 +35,15 @@ function Rewards.powerMult(player: Player, now: number): number
 	return if b and b.PowerUntil > now then b.PowerMult else 1
 end
 
--- Every Wins multiplier for chopping: the 2x Wins pass and a chest boost.
+-- Every Wins multiplier for chopping: the 2x Wins pass, a chest boost, a bought or
+-- ad boost (saved, so it survives a rejoin) and the Premium bonus.
 function Rewards.winsMult(player: Player, s: PlayerData.Session, now: number): number
 	local pass = if s.DoubleWins then Config.Passes.DoubleWins.Mult else 1
 	local b = boosts[player]
 	local boost = if b and b.WinsUntil > now then b.WinsMult else 1
-	return pass * boost
+	local paid = if s.Profile.BoostUntil > os.time() then Config.Products.BoostMult else 1
+	local premium = if s.Premium then Config.Premium.WinsMult else 1
+	return pass * boost * paid * premium
 end
 
 function Rewards.rollCrit(): boolean

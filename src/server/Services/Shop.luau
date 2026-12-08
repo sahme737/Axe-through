@@ -200,14 +200,15 @@ local function rebirth(player: Player)
 	p.Xp = 0
 	PlayerData.markDirty(player)
 	PlayerData.sync(player)
-	toast(player, "Rebirth " .. p.Rebirths .. "! Power " .. Formulas.mult(Formulas.rebirthMult(p.Rebirths)), "rebirth")
-	-- send them home so the fresh run starts in the hub
+	-- send them home so the fresh run starts in the hub (before the toast, so the
+	-- client's fireworks go off where they land)
 	local char = player.Character
 	if char then
 		local dest = Config.World.SpawnPosition + Vector3.new(0, 3, 0)
 		World.markMoved(player, dest)
 		char:PivotTo(CFrame.new(dest))
 	end
+	toast(player, "Rebirth " .. p.Rebirths .. "! Power " .. Formulas.mult(Formulas.rebirthMult(p.Rebirths)), "rebirth")
 end
 
 function Shop.start()

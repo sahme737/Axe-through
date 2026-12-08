@@ -13,6 +13,9 @@ local Net = require(Shared.Net)
 local Ui = require(script.Parent.Ui)
 local Effects = require(script.Parent.Effects)
 local Audio = require(script.Parent.Audio)
+local CameraRig = require(script.Parent.CameraRig)
+local AxeOrbit = require(script.Parent.AxeOrbit)
+local J = Config.Juice
 
 local P = Config.Palette
 local player = Players.LocalPlayer
@@ -388,24 +391,78 @@ local function buildDailyMenu(root: Frame): Frame
 	return panel
 end
 
-type StoreItem = { Id: number, Name: string, Text: string, Kind: string, Attr: string? }
+-- Kind: "Pass" | "Product" | "Skin" (a cosmetic pass; Skin = its index in Config.AxeSkins)
+type StoreItem = { Id: number, Name: string, Text: string, Kind: string, Attr: string?, Skin: number? }
+
+local function storeItems(): { StoreItem }
+	local Pa, Pr = Config.Passes, Config.Products
+	local items: { StoreItem } = {
+		{ Id = Pr.Boost15.Id, Name = Pr.Boost15.Name, Text = Pr.Boost15.Text, Kind = "Product" },
+		{ Id = Pa.DoubleWins.Id, Name = Pa.DoubleWins.Name, Text = Pa.DoubleWins.Text, Kind = "Pass", Attr = "HasDoubleWins" },
+		{ Id = Pa.ExtraAxe.Id, Name = Pa.ExtraAxe.Name, Text = Pa.ExtraAxe.Text, Kind = "Pass", Attr = "HasExtraAxe" },
+		{ Id = Pa.AutoCollect.Id, Name = Pa.AutoCollect.Name, Text = Pa.AutoCollect.Text, Kind = "Pass", Attr = "HasAutoCollect" },
+		{ Id = Pa.TurboSpin.Id, Name = Pa.TurboSpin.Name, Text = Pa.TurboSpin.Text, Kind = "Pass", Attr = "HasTurboSpin" },
+		{ Id = Pa.Vip.Id, Name = Pa.Vip.Name, Text = Pa.Vip.Text, Kind = "Pass", Attr = "HasVip" },
+		{ Id = Pa.FastWalk.Id, Name = Pa.FastWalk.Name, Text = Pa.FastWalk.Text, Kind = "Pass", Attr = "HasFastWalk" },
+		{ Id = Pr.WinsPack.Id, Name = Pr.WinsPack.Name, Text = Pr.WinsPack.Text, Kind = "Product" },
+		{ Id = Pr.WinsPackBig.Id, Name = Pr.WinsPackBig.Name, Text = Pr.WinsPackBig.Text, Kind = "Product" },
+		{ Id = Pr.WinsPackHuge.Id, Name = Pr.WinsPackHuge.Name, Text = Pr.WinsPackHuge.Text, Kind = "Product" },
+		{ Id = Pr.Boost5.Id, Name = Pr.Boost5.Name, Text = Pr.Boost5.Text, Kind = "Product" },
+	}
+	for i, skin in Config.AxeSkins do
+		table.insert(items, { Id = skin.PassId, Name = skin.Name .. " Axes", Text = "A " .. skin.Name .. " look for your axes. Looks only, same Power.", Kind = "Skin", Skin = i })
+	end
+	return items
+end
 
 local function storeEnabled(): boolean
-	return Config.Passes.DoubleWins.Id ~= 0 or Config.Passes.AutoCollect.Id ~= 0 or Config.Products.WinsPack.Id ~= 0
+	for _, item in storeItems() do
+		if item.Id ~= 0 then
+			return true
+		end
+	end
+	return false
+end
+
+local function skinOwned(index: number): boolean
+	return ownedSet("OwnedSkins")[index] == true
 end
 
 local function buildStoreMenu(root: Frame): Frame
-	local panel, body = makePanel(root, "Store", "💎", "Support the game and go faster.", Vector2.new(540, 330))
+	local panel, body = makePanel(root, "Store", "💎", "Support the game and go faster.", Vector2.new(540, 420))
 	local grid = Instance.new("UIGridLayout")
 	grid.CellSize = UDim2.fromOffset(162, 220)
 	grid.CellPadding = UDim2.fromOffset(8, 8)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = body
-	local items: { StoreItem } = {
-		{ Id = Config.Passes.DoubleWins.Id, Name = Config.Passes.DoubleWins.Name, Text = Config.Passes.DoubleWins.Text, Kind = "Pass", Attr = "HasDoubleWins" },
-		{ Id = Config.Passes.AutoCollect.Id, Name = Config.Passes.AutoCollect.Name, Text = Config.Passes.AutoCollect.Text, Kind = "Pass", Attr = "HasAutoCollect" },
-		{ Id = Config.Products.WinsPack.Id, Name = Config.Products.WinsPack.Name, Text = Config.Products.WinsPack.Text, Kind = "Product" },
-	}
+	-- optional rewarded ad (Roblox only offers it to eligible players; otherwise it stays hidden)
+	if Config.Ads.Enabled and Config.Products.Boost5.Id ~= 0 then
+		-- a grid cell like the other cards, so its text wraps big enough for phones
+		local adBtn = Ui.button(body, "📺 " .. Config.Ads.Text, P.UiBlue, UDim2.new(1, -8, 0, 48))
+		adBtn.TextWrapped = true
+		adBtn.LayoutOrder = 0
+		adBtn.ZIndex = 13
+		adBtn.Visible = false
+		local function checkAd()
+			task.spawn(function()
+				local ok, result = pcall(function()
+					return game:GetService("AdService"):GetAdAvailabilityNowAsync(Enum.AdFormat.RewardedVideo)
+				end)
+				local ready = attr("AdReadyAt", 0) <= workspace:GetServerTimeNow()
+				adBtn.Visible = ready and ok and type(result) == "table" and result.AdAvailabilityResult == Enum.AdAvailabilityResult.IsAvailable
+			end)
+		end
+		panel:GetPropertyChangedSignal("Visible"):Connect(function()
+			if panel.Visible then
+				checkAd()
+			end
+		end)
+		adBtn.Activated:Connect(function()
+			adBtn.Visible = false
+			Net.get(Net.ToServer.RequestAd):FireServer()
+		end)
+	end
+	local items = storeItems()
 	for i, item in items do
 		if item.Id == 0 then
 			continue
@@ -424,19 +481,25 @@ local function buildStoreMenu(root: Frame): Frame
 		btn.ZIndex = 13
 		local price = "Buy"
 		task.spawn(function()
-			local infoType = if item.Kind == "Pass" then Enum.InfoType.GamePass else Enum.InfoType.Product
+			local infoType = if item.Kind == "Product" then Enum.InfoType.Product else Enum.InfoType.GamePass
 			local ok, info = pcall(function()
 				return MarketplaceService:GetProductInfo(item.Id, infoType)
 			end)
 			if ok and type(info) == "table" and type(info.PriceInRobux) == "number" then
 				price = "R$ " .. info.PriceInRobux
 			end
-			if not (item.Attr and player:GetAttribute(item.Attr) == true) then
-				btn.Text = price
-			end
+			refreshAll() -- every card's refresher picks the price up
 		end)
 		btn.Activated:Connect(function()
-			if item.Kind == "Pass" then
+			if item.Kind == "Skin" then
+				local index = item.Skin :: number
+				if skinOwned(index) then
+					-- tap again to take it off
+					Net.get(Net.ToServer.EquipSkin):FireServer(if attr("EquippedSkin", 0) == index then 0 else index)
+				else
+					MarketplaceService:PromptGamePassPurchase(player, item.Id)
+				end
+			elseif item.Kind == "Pass" then
 				if item.Attr and player:GetAttribute(item.Attr) == true then
 					return
 				end
@@ -445,7 +508,19 @@ local function buildStoreMenu(root: Frame): Frame
 				MarketplaceService:PromptProductPurchase(player, item.Id)
 			end
 		end)
-		if item.Attr then
+		if item.Kind == "Skin" then
+			local index = item.Skin :: number
+			table.insert(refreshers, function()
+				if skinOwned(index) then
+					local on = attr("EquippedSkin", 0) == index
+					btn.Text = if on then "Equipped" else "Equip"
+					btn.BackgroundColor3 = if on then P.UiGray else P.UiBlue
+				else
+					btn.Text = price
+					btn.BackgroundColor3 = P.UiGreen
+				end
+			end)
+		elseif item.Attr then
 			local attrName = item.Attr :: string
 			table.insert(refreshers, function()
 				if player:GetAttribute(attrName) == true then
@@ -455,6 +530,10 @@ local function buildStoreMenu(root: Frame): Frame
 					btn.Text = price
 					btn.BackgroundColor3 = P.UiGreen
 				end
+			end)
+		else
+			table.insert(refreshers, function()
+				btn.Text = price
 			end)
 		end
 	end
@@ -624,6 +703,42 @@ function Hud.start()
 	-- top-left Wins
 	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
 	local winsLabel = Ui.text(root, { Text = "0", Size = UDim2.fromOffset(220, 44), Position = UDim2.fromOffset(70, 14), Align = Enum.TextXAlignment.Left })
+	local winsTween = Instance.new("NumberValue")
+	local shownWins = 0
+	local winsTick: Tween? = nil
+	winsTween.Changed:Connect(function(v: number)
+		winsLabel.Text = Formulas.short(v)
+	end)
+
+	-- trophies fly from the player up into the Wins counter when Wins are banked
+	local function flyCoins()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local camera = workspace.CurrentCamera
+		if not hrp or not camera then
+			return
+		end
+		local sp, onScreen = camera:WorldToScreenPoint(hrp.Position)
+		if not onScreen then
+			return
+		end
+		local s = uiScale.Scale
+		local from = (Vector2.new(sp.X, sp.Y) - root.AbsolutePosition) / s
+		for i = 1, J.FlyingCoins do
+			task.delay((i - 1) * 0.04, function()
+				local coin = Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(from.X - 18, from.Y - 18), Stroke = 0, ZIndex = 30 })
+				local jitter = Vector2.new((math.random() - 0.5) * 120, (math.random() - 0.5) * 80)
+				local mid = from + jitter
+				local t1 = TweenService:Create(coin, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(mid.X - 18, mid.Y - 18) })
+				t1:Play()
+				t1.Completed:Wait()
+				local t2 = TweenService:Create(coin, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(20, 18), Size = UDim2.fromOffset(26, 26) })
+				t2:Play()
+				t2.Completed:Wait()
+				coin:Destroy()
+			end)
+		end
+	end
 	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(300, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
 		Color = P.UiYellow, Stroke = 2 })
 
@@ -638,9 +753,18 @@ function Hud.start()
 	gear.Position = UDim2.new(1, -12, 0, 10)
 	gear.Size = UDim2.fromOffset(46, 46)
 	gear.Parent = root
+	-- tap cycles: numbers + shake -> numbers only -> nothing -> back (shake off helps
+	-- players who get motion-sick)
 	gear.Activated:Connect(function()
-		Effects.ShowNumbers = not Effects.ShowNumbers
-		banner(if Effects.ShowNumbers then "Numbers ON" else "Numbers OFF", P.UiText, 30)
+		if Effects.ShowNumbers and Effects.ShowShake then
+			Effects.ShowShake = false
+		elseif Effects.ShowNumbers then
+			Effects.ShowNumbers = false
+		else
+			Effects.ShowNumbers = true
+			Effects.ShowShake = true
+		end
+		banner(string.format("Numbers %s · Shake %s", if Effects.ShowNumbers then "ON" else "OFF", if Effects.ShowShake then "ON" else "OFF"), P.UiText, 30)
 	end)
 
 	-- left buttons
@@ -743,7 +867,22 @@ function Hud.start()
 		local pending = attr("PendingWins", 0)
 		local speed = attr("SpeedMult", 1)
 		local reb = attr("Rebirths", 0)
-		winsLabel.Text = Formulas.short(wins)
+		-- the Wins counter ticks up instead of jumping
+		if wins ~= shownWins then
+			if winsTick then
+				winsTick:Cancel()
+				winsTick = nil
+			end
+			if wins > shownWins and shownWins > 0 then
+				local t = TweenService:Create(winsTween, TweenInfo.new(J.CounterTickTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = wins })
+				winsTick = t
+				t:Play()
+			else
+				winsTween.Value = wins
+				winsLabel.Text = Formulas.short(wins)
+			end
+			shownWins = wins
+		end
 		pendingLabel.Text = if pending > 0 then "+" .. Formulas.short(pending) .. " Wins: return to claim" else ""
 		levelText.Text = "Level " .. level
 		xpText.Text = Formulas.short(xp) .. "/" .. Formulas.short(need)
@@ -762,7 +901,8 @@ function Hud.start()
 
 	-- react to state changes
 	local watched = { "Level", "Xp", "Wins", "PendingWins", "SpeedMult", "Rebirths", "AxeCount", "EquippedAxe", "EquippedTrail", "EquippedAura",
-		"OwnedAxes", "OwnedTrails", "OwnedAuras", "BestZone", "DailyReadyAt", "DailyDay", "HasDoubleWins", "HasAutoCollect" }
+		"OwnedAxes", "OwnedTrails", "OwnedAuras", "BestZone", "DailyReadyAt", "DailyDay", "HasDoubleWins", "HasAutoCollect",
+		"HasExtraAxe", "HasVip", "HasFastWalk", "HasTurboSpin", "OwnedSkins", "EquippedSkin", "BoostEnds" }
 	local queued = false
 	for _, name in watched do
 		player:GetAttributeChangedSignal(name):Connect(function()
@@ -786,8 +926,19 @@ function Hud.start()
 		local color = if kind == "bad" then Color3.fromRGB(255, 110, 110) elseif kind == "rebirth" then P.UiRebirth else P.UiNextAxe
 		banner(text, color, 36)
 		if kind == "rebirth" then
-			Effects.levelUp()
 			Audio.play("Rebirth")
+			-- wait for the teleport home to arrive, so the effects play where we are
+			task.delay(0.3, function()
+				Effects.levelUp()
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hrp then
+					Effects.fireworks(hrp.Position)
+				end
+				if Effects.ShowShake then
+					CameraRig.shake(J.ShakeRebirth, 0.5)
+				end
+			end)
 		elseif kind == "bad" then
 			Audio.play("Error")
 		else
@@ -797,6 +948,7 @@ function Hud.start()
 	Net.get(Net.ToClient.Banked).OnClientEvent:Connect(function(amount: number)
 		banner("+" .. Formulas.short(amount) .. " Wins", P.UiYellow, 46, "Return")
 		Audio.play("Bank")
+		flyCoins()
 	end)
 	Net.get(Net.ToClient.SpeedUp).OnClientEvent:Connect(function(mult: number)
 		banner("Speed " .. Formulas.mult(mult) .. "!", P.UiYellow, 40)
@@ -809,9 +961,29 @@ function Hud.start()
 		Effects.levelUp()
 		closeMenus()
 	end)
+	local lastMega = 0
+	local lastShake = 0
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
 		local crit, golden = Effects.onChopped(batch)
-		Audio.play("Chop")
+		-- the chop sound climbs in pitch as the combo grows
+		local combo = attr("Combo", 0)
+		Audio.play("Chop", 1 + J.ComboPitchMax * math.clamp(combo / J.ComboPitchAt, 0, 1))
+		local kills = #batch // 6
+		if kills >= J.MegaChopKills and os.clock() - lastMega >= J.MegaCooldown then
+			lastMega = os.clock()
+			banner("MEGA CHOP!", Color3.fromRGB(255, 120, 60), 54, kills .. " at once")
+			Effects.slowMo(J.MegaSlowMo, J.MegaSlowTime)
+			if Effects.ShowShake then
+				CameraRig.punch(J.FovPunch)
+				CameraRig.shake(J.ShakeMega, J.ShakeTime * 1.5)
+			end
+		elseif Effects.ShowShake and (golden or crit) and os.clock() - lastShake >= J.ShakeCooldown then
+			lastShake = os.clock()
+			CameraRig.shake(if golden then J.ShakeGolden else J.ShakeCrit, J.ShakeTime)
+		end
+		if crit then
+			AxeOrbit.hitPause(J.HitPause)
+		end
 		if golden then
 			Audio.play("Gem")
 		elseif crit then

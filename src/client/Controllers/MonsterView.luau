@@ -397,7 +397,7 @@ local function buildBossBar()
 	bossBar.Name = "BossBar"
 	bossBar.BackgroundColor3 = P.UiPanelDark
 	bossBar.BackgroundTransparency = 0.2
-	bossBar.Position = UDim2.fromOffset(112, 226) -- under the health bar and its buddy tag (HealthView)
+	bossBar.Position = UDim2.fromOffset(112, 256) -- under the health bar and its buddy tag (HealthView)
 	bossBar.Size = UDim2.fromOffset(240, 118)
 	bossBar.Visible = false
 	bossBar.Parent = root
