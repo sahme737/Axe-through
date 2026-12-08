@@ -68,9 +68,11 @@ function Analytics.progression(player: Player, path: string, level: number)
 	if not Config.Analytics.Enabled then
 		return
 	end
+	-- levelName is required in practice: an empty one logs "Event field levelName is invalid"
+	local levelName = string.format("%s %d", path, level)
 	task.spawn(function()
 		pcall(function()
-			AnalyticsService:LogProgressionCompleteEvent(player, path, level)
+			AnalyticsService:LogProgressionCompleteEvent(player, path, level, levelName)
 		end)
 	end)
 end
