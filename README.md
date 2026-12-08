@@ -64,12 +64,12 @@ Everything below is wired in code but does nothing until you paste an id into `s
 - **Game passes**: create them on the Creator Dashboard and paste the ids into `Config.Passes` (DoubleWins, AutoCollect, ExtraAxe, Vip, FastWalk, TurboSpin) and `Config.AxeSkins[n].PassId` (cosmetic skins). The Store button appears once any id is set; an item with id 0 is hidden.
 - **Developer products**: `Config.Products` (WinsPack, WinsPackBig, WinsPackHuge, Boost15, Boost5). Boosts are saved (`BoostUntil`) so they survive a rejoin.
 - **Rewarded ad** (optional): set `Products.Boost5.Id`, then in Creator Hub > Monetization > Ads turn serving on and pick Boost5 as the reward. The Store then shows "Watch an ad" to eligible players (Roblox hides ads from under-13s). Roblox only allows ads in eligible experiences (see `docs/PLAN_M4.md`).
-- **Sounds**: every slot has a first pick from Roblox's licensed libraries (Roblox, APM Music, Pro Sound Effects); `docs/SOUNDS.md` lists them with backups and what each slot needs. Swap ids in `Config.Sounds` / `Config.Music`.
+- **Sounds**: see `docs/SOUNDS.md` for what each slot needs; ids go into `Config.Sounds` / `Config.Music` only after Syed picks them by ear.
 - **Publishing an update that changes the save format** (milestone 4 moved it to v3): publish with "Migrate To Latest Update" (or shut down old servers) so an old server can't save over new fields like a bought boost. From v3 on, unknown fields are kept, so later updates are safe.
 - **Leaderboards and saving** need the place published with API Services enabled. Bump `Config.DataStoreName` before launch to start fresh.
 
 ## Not done yet
 
-- Sound asset ids: first picks are in; listen in Studio and swap any that don't fit (`docs/SOUNDS.md`).
+- Sound asset ids: all empty again (blind picks were rejected); pick by ear (`docs/SOUNDS.md`).
 - Imported meshes and proper icons (see `docs/GRAPHICS_GUIDE.md`).
 - Publishing (icon, thumbnails from the Roblox build, description, maturity questionnaire).

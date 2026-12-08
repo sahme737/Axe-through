@@ -58,7 +58,7 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - Playtest monsters: zone-3 boss solo time (~65 s planned), stomp fairness near the den, phone layout of the health and boss bars.
 
 - Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
-- Syed: listen to the first-pick sounds (docs/SOUNDS.md) and swap any that do not fit; publish with API Services on; then re-check saving and leaderboards live.
+- Sounds: pick by ear (blind picks were rejected 2026-12-08), e.g. with a sound picker place; publish with API Services on; then re-check saving and leaderboards live.
 - Re-time pacing after the XP/price change (first axe ~1 min, first rebirth ~13 min).
 - Daily button countdown text and a bigger day-7 card.
 - Saving: schema migrations when `Profile.Version` changes; tune the movement check under 200 ms latency.
