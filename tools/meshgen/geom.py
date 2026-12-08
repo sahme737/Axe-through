@@ -94,9 +94,25 @@ def Rz(a):
 
 # --- primitives -----------------------------------------------------------
 def hull(points) -> Mesh:
-    """Convex hull of points, faces oriented outward."""
+    """Convex hull of points, faces oriented outward. Points that lie on a hull
+    edge (which would give zero-area slivers) are dropped and the hull redone."""
     pts = np.array(points, dtype=float)
-    h = ConvexHull(pts)
+    for _ in range(50):
+        h = ConvexHull(pts)
+        drop = set()
+        for a, b, c in h.simplices:
+            pa, pb, pc = pts[a], pts[b], pts[c]
+            if np.linalg.norm(np.cross(pb - pa, pc - pa)) / 2 < 1e-6:
+                # the middle point of the three is redundant
+                for i, j, k in ((a, b, c), (b, c, a), (c, a, b)):
+                    if np.dot(pts[j] - pts[i], pts[k] - pts[i]) < 0:
+                        drop.add(i)
+                        break
+                else:
+                    drop.add(a)
+        if not drop:
+            break
+        pts = np.delete(pts, sorted(drop), axis=0)
     centre = pts[h.vertices].mean(axis=0)
     m = Mesh()
     index = {}
@@ -113,8 +129,10 @@ def hull(points) -> Mesh:
     return m
 
 
-def blob(rx: float, ry: float, rz: float, n: int, rng: random.Random, rough: float = 0.12) -> Mesh:
-    """Faceted rounded lump: hull of n points on a jittered ellipsoid."""
+def blob(rx: float, ry: float, rz: float, n: int, rng: random.Random, rough: float = 0.12,
+         flat_bottom: float | None = None) -> Mesh:
+    """Faceted rounded lump: hull of n points on a jittered ellipsoid.
+    flat_bottom clamps points below -flat_bottom * ry (a flat underside)."""
     pts = []
     golden = math.pi * (3 - math.sqrt(5))
     for i in range(n):
@@ -122,7 +140,10 @@ def blob(rx: float, ry: float, rz: float, n: int, rng: random.Random, rough: flo
         r = math.sqrt(max(0.0, 1 - y * y))
         a = i * golden + rng.uniform(-0.2, 0.2)
         k = 1 + rng.uniform(-rough, rough)
-        pts.append([math.cos(a) * r * rx * k, y * ry * k, math.sin(a) * r * rz * k])
+        py = y * ry * k
+        if flat_bottom is not None:
+            py = max(py, -flat_bottom * ry)
+        pts.append([math.cos(a) * r * rx * k, py, math.sin(a) * r * rz * k])
     return hull(pts)
 
 
@@ -176,38 +197,25 @@ def bevel_box(sx: float, sy: float, sz: float, b: float) -> Mesh:
     return hull(pts)
 
 
-def leaf(length: float, width: float, thick: float, bend: float, segs: int = 4) -> Mesh:
-    """Tapered faceted blade along +Y, bending toward +Z (diamond cross-section)."""
-    m = Mesh()
+def leaf(length: float, width: float, thick: float, bend: float, segs: int = 4, curl: float = 0.0) -> Mesh:
+    """Tapered faceted blade along +Y, bending toward +Z (diamond cross-section,
+    so the midrib catches the light). curl lifts the blade edges (a V-fold)."""
     rings = []
     for i in range(segs + 1):
         t = i / segs
         y = t * length
         z = bend * t * t
         w = width * math.sin(math.pi * min(1.0, 0.15 + t * 0.95)) * (1 - t * 0.85)
-        th = thick * (1 - t)
-        ring = [[-w / 2, y, z], [0, y, z + th / 2], [w / 2, y, z], [0, y, z - th / 2]]
-        rings.append(ring)
-    for ring in rings:
-        m.v.extend(ring)
-    tip = len(m.v)
-    m.v.append([0, length * 1.04, bend * 1.08])
-    for i in range(segs):
-        a0, b0 = i * 4, (i + 1) * 4
-        for k in range(4):
-            k2 = (k + 1) % 4
-            m.f.append((a0 + k, b0 + k, b0 + k2))
-            m.f.append((a0 + k, b0 + k2, a0 + k2))
-    last = segs * 4
-    for k in range(4):
-        m.f.append((last + k, tip, last + (k + 1) % 4))
-    # bottom cap
-    m.f.append((0, 2, 1))
-    m.f.append((0, 3, 2))
+        w = max(w, width * 0.06)
+        th = max(thick * (1 - t * 0.9), 0.012)
+        ez = z + curl * w * 0.5
+        rings.append([[-w / 2, y, ez], [0, y, z + th / 2], [w / 2, y, ez], [0, y, z - th / 2]])
+    m = loft(rings, cap_start=True, cap_end=True)
+    m.v[-1] = [0, length * 1.04, bend * 1.08]  # end-cap centre becomes the tip
     return fix_winding(m)
 
 
-def loft(rings: list, cap_start: bool = True, cap_end: bool = True) -> Mesh:
+def loft(rings: list, cap_start: bool = True, cap_end: bool = True, fix: bool = True) -> Mesh:
     """Connect rings (each a list of N points, same order) into a closed tube."""
     m = Mesh()
     n = len(rings[0])
@@ -223,14 +231,14 @@ def loft(rings: list, cap_start: bool = True, cap_end: bool = True) -> Mesh:
         c = len(m.v)
         m.v.append(np.mean(rings[0], axis=0).tolist())
         for k in range(n):
-            m.f.append((c, (k + 1) % n, k))
+            m.f.append((c, k, (k + 1) % n))
     if cap_end:
         c = len(m.v)
         m.v.append(np.mean(rings[-1], axis=0).tolist())
         base = (len(rings) - 1) * n
         for k in range(n):
-            m.f.append((c, base + k, base + (k + 1) % n))
-    return fix_winding(m)
+            m.f.append((c, base + (k + 1) % n, base + k))
+    return fix_winding(m) if fix else m
 
 
 def fix_winding(m: Mesh) -> Mesh:
@@ -246,14 +254,15 @@ def fix_winding(m: Mesh) -> Mesh:
 
 def slab(fn, nu: int, nt: int, thick) -> Mesh:
     """Closed slab from a 2D parametric sheet fn(u, t) -> (x, y), with
-    thickness thick(u) (half-thickness on each side of z = 0)."""
+    thickness thick(u) or thick(u, t) (half-thickness on each side of z = 0)."""
     m = Mesh()
     grid = [[fn(i / nu, j / nt) for j in range(nt + 1)] for i in range(nu + 1)]
     idx = {}
+    two = thick.__code__.co_argcount >= 2
     for side in (1, -1):
         for i in range(nu + 1):
-            h = thick(i / nu) * side
             for j in range(nt + 1):
+                h = (thick(i / nu, j / nt) if two else thick(i / nu)) * side
                 x, y = grid[i][j]
                 idx[(side, i, j)] = len(m.v)
                 m.v.append([x, y, h])
@@ -272,7 +281,8 @@ def slab(fn, nu: int, nt: int, thick) -> Mesh:
     for k in range(len(border)):
         a, b = border[k], border[(k + 1) % len(border)]
         quad(idx[(1, *a)], idx[(-1, *a)], idx[(-1, *b)], idx[(1, *b)])
-    return fix_winding_faces(m)
+    # topology is consistent by construction; orient the whole slab by volume
+    return fix_winding(m)
 
 
 def fix_winding_faces(m: Mesh) -> Mesh:
@@ -292,6 +302,195 @@ def fix_winding_faces(m: Mesh) -> Mesh:
         out.append((a, b, c) if ok else (a, c, b))
     m.f = out
     return m
+
+
+# --- v2 helpers -------------------------------------------------------------
+def rot_to(d) -> np.ndarray:
+    """4x4 rotation taking +Y onto direction d."""
+    d = np.array(d, dtype=float)
+    d /= np.linalg.norm(d)
+    y = np.array([0, 1.0, 0])
+    axis = np.cross(y, d)
+    c = float(np.dot(y, d))
+    M = np.eye(4)
+    if np.linalg.norm(axis) < 1e-8:
+        if c < 0:
+            M[:3, :3] = np.diag([1, -1, -1])
+        return M
+    axis /= np.linalg.norm(axis)
+    ang = math.acos(max(-1.0, min(1.0, c)))
+    K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    M[:3, :3] = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
+    return M
+
+
+def orient(m: Mesh, d, at=(0, 0, 0)) -> Mesh:
+    """Rotate a +Y-up mesh so +Y points along d, then move its origin to at."""
+    m.apply(rot_to(d))
+    return m.translate(*at)
+
+
+def icosphere(subdiv: int = 1):
+    """Unit icosphere points (12, 42, 162 ... vertices)."""
+    t = (1 + math.sqrt(5)) / 2
+    v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+         [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]]
+    f = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+         (8, 6, 7), (9, 8, 1)]
+    v = [list(np.array(p) / np.linalg.norm(p)) for p in v]
+    for _ in range(subdiv):
+        cache = {}
+        nf = []
+        def mid(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in cache:
+                p = (np.array(v[a]) + np.array(v[b])) / 2
+                v.append(list(p / np.linalg.norm(p)))
+                cache[k] = len(v) - 1
+            return cache[k]
+        for a, b, c in f:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            nf += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        f = nf
+    return np.array(v)
+
+
+def lump(rx: float, ry: float, rz: float, rng: random.Random, subdiv: int = 1, rough: float = 0.1,
+         flat_bottom: float | None = None) -> Mesh:
+    """Rounder faceted lump: hull of a jittered icosphere (subdiv 1 = 80 tris,
+    2 = 320). flat_bottom clips points below that fraction of ry."""
+    pts = icosphere(subdiv)
+    out = []
+    for p in pts:
+        k = 1 + rng.uniform(-rough, rough)
+        q = [p[0] * rx * k, p[1] * ry * k, p[2] * rz * k]
+        if flat_bottom is not None:
+            q[1] = max(q[1], -flat_bottom * ry)
+        out.append(q)
+    return hull(out)
+
+
+def lathe(profile, sides: int, rng: random.Random | None = None, rough: float = 0.0, twist: float = 0.0,
+          stagger: bool = False, ribs: float = 0.0, lobes=None) -> Mesh:
+    """Surface of revolution from [(radius, y), ...] bottom to top. Radius 0 at
+    either end closes to a point; otherwise the ends are capped."""
+    rings = []
+    cap0 = profile[0][0] > 1e-6
+    cap1 = profile[-1][0] > 1e-6
+    body = list(profile)
+    tip0 = tip1 = None
+    if not cap0:
+        tip0 = [0, body[0][1], 0]
+        body = body[1:]
+    if not cap1:
+        tip1 = [0, body[-1][1], 0]
+        body = body[:-1]
+    for j, (r, y) in enumerate(body):
+        ring = []
+        for i in range(sides):
+            a = (i + (0.5 * (j % 2) if stagger else 0) + twist * j) / sides * math.tau
+            k = 1 + (rng.uniform(-rough, rough) if rng else 0)
+            k *= 1 - ribs * (i % 2)
+            if lobes:
+                k *= 1 + sum(amp * math.sin(f * a + ph) for f, amp, ph in lobes)
+            ring.append([math.cos(a) * r * k, y, math.sin(a) * r * k])
+        rings.append(ring)
+    m = loft(rings, cap_start=cap0, cap_end=cap1, fix=False) if len(rings) > 1 else None
+    if m is None:
+        m = Mesh()
+        m.v.extend(rings[0])
+    n = sides
+    if tip0 is not None:
+        c = len(m.v)
+        m.v.append(tip0)
+        for k in range(n):
+            m.f.append((c, k, (k + 1) % n))
+    if tip1 is not None:
+        c = len(m.v)
+        m.v.append(tip1)
+        base = (len(rings) - 1) * n
+        for k in range(n):
+            m.f.append((c, base + (k + 1) % n, base + k))
+    return orient_outward(m)
+
+
+def orient_outward(m: Mesh) -> Mesh:
+    """Global winding fix by signed volume (for closed, roughly star-shaped meshes)."""
+    pts = np.array(m.v)
+    c = pts.mean(axis=0)
+    vol = 0.0
+    for a, b, cc in m.f:
+        vol += np.dot(pts[a] - c, np.cross(pts[b] - c, pts[cc] - c))
+    if vol < 0:
+        m.f = [(a, cc, b) for a, b, cc in m.f]
+    return m
+
+
+def tube(path, radii, sides: int = 6, cap: bool = True, flat: float = 1.0, roll: float = 0.0,
+         ribs: float = 0.0) -> Mesh:
+    """Tube along a 3D polyline with parallel-transported frames. radii is one
+    radius per path point (or a float). flat < 1 squashes the cross-section."""
+    path = np.array(path, dtype=float)
+    n = len(path)
+    if not hasattr(radii, "__len__"):
+        radii = [radii] * n
+    tang = []
+    for i in range(n):
+        d = path[min(i + 1, n - 1)] - path[max(i - 1, 0)]
+        tang.append(d / np.linalg.norm(d))
+    ref = np.array([0, 0, 1.0]) if abs(tang[0][2]) < 0.9 else np.array([1.0, 0, 0])
+    u = np.cross(tang[0], ref)
+    u /= np.linalg.norm(u)
+    rings = []
+    for i in range(n):
+        if i > 0:
+            u = u - np.dot(u, tang[i]) * tang[i]
+            u /= np.linalg.norm(u)
+        w = np.cross(tang[i], u)
+        ring = []
+        for k in range(sides):
+            a = k / sides * math.tau + roll
+            rr = radii[i] * (1 - ribs * (k % 2))
+            ring.append((path[i] + rr * (math.cos(a) * u + flat * math.sin(a) * w)).tolist())
+        rings.append(ring)
+    m = Mesh()
+    for ring in rings:
+        m.v.extend(ring)
+    for i in range(n - 1):
+        a0, b0 = i * sides, (i + 1) * sides
+        for k in range(sides):
+            k2 = (k + 1) % sides
+            m.f.append((a0 + k, a0 + k2, b0 + k2))
+            m.f.append((a0 + k, b0 + k2, b0 + k))
+    if cap:
+        c0 = len(m.v)
+        m.v.append(path[0].tolist())
+        for k in range(sides):
+            m.f.append((c0, (k + 1) % sides, k))
+        c1 = len(m.v)
+        m.v.append(path[-1].tolist())
+        base = (n - 1) * sides
+        for k in range(sides):
+            m.f.append((c1, base + k, base + (k + 1) % sides))
+    # winding: check first segment face normal against outward direction
+    pts = np.array(m.v)
+    a, b, c = m.f[0]
+    nrm = np.cross(pts[b] - pts[a], pts[c] - pts[a])
+    if np.dot(nrm, (pts[a] + pts[b] + pts[c]) / 3 - (path[0] + path[1]) / 2) < 0:
+        m.f = [(x, z, y) for x, y, z in m.f]
+    return m
+
+
+def gem(r: float, h: float, sides: int, rng: random.Random, rough: float = 0.15) -> Mesh:
+    """Small faceted chunk (shard/rock speck): hull of a few jittered points."""
+    pts = [[0, h, 0], [0, -h * 0.4, 0]]
+    for i in range(sides):
+        a = i / sides * math.tau + rng.uniform(-0.3, 0.3)
+        y = rng.uniform(-0.2, 0.5) * h
+        k = 1 + rng.uniform(-rough, rough)
+        pts.append([math.cos(a) * r * k, y, math.sin(a) * r * k])
+    return hull(pts)
 
 
 # --- output ---------------------------------------------------------------

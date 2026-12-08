@@ -8,8 +8,10 @@ python tools/meshgen/gen.py
 ```
 
 This writes:
-- one OBJ per piece in `assets/meshes/`, plus the combined `assets/meshes/AxeThroughMeshes.obj` (44 pieces, about 7,000 triangles in total)
+- one OBJ per piece in `assets/meshes/`, plus the combined `assets/meshes/AxeThroughMeshes.obj` (58 pieces, about 14,600 triangles in total)
 - `src/shared/MeshData.luau` (each piece's size and centre), which the game uses to place pieces
+
+`python tools/meshgen/check.py` then checks every OBJ: each part closed and outward-facing, no zero-area faces, and prints triangle counts per model.
 
 Each model is split into single-colour pieces, for example AxeBlade, AxeEdge, AxeHandle and AxeMetal. The game colours each piece, so every axe tier and zone theme reuses the same meshes.
 
@@ -42,7 +44,7 @@ print(table.concat(lines, "\n"))
 print(#names, "meshes")
 ```
 
-If the count isn't 44, the importer merged or renamed some pieces. Re-import with merging off.
+If the count isn't 58, the importer merged or renamed some pieces. Re-import with merging off.
 
 ## How the game uses them
 

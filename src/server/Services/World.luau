@@ -1,6 +1,7 @@
 --!strict
 -- Builds the whole map from code: hub, axe shop, the zone lane and every plant.
 -- Also owns the plant registry and a spatial grid the chop loop queries.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -9,6 +10,7 @@ local Config = require(Shared.Config)
 local Formulas = require(Shared.Formulas)
 local Models = require(Shared.Models)
 local Meshes = require(Shared.Meshes)
+local MeshData = require(Shared.MeshData)
 
 local P = Config.Palette
 local W = Config.World
@@ -130,8 +132,14 @@ local function meshWall(parent: Instance, base: CFrame, length: number, rows: nu
 		local step = 4.4
 		local z = -step / 2
 		while z > -length - 0.5 do
-			Meshes.piece("HedgeSegment", base * CFrame.new(rng:NextNumber(-0.1, 0.1), top - 0.05, math.max(z, -length + 2)) * turn,
-				1.3 * rng:NextNumber(0.95, 1.05), Models.shade(P.Hedge, rng:NextNumber(0.92, 1.08)), parent)
+			local segCf = base * CFrame.new(rng:NextNumber(-0.1, 0.1), top - 0.05, math.max(z, -length + 2)) * turn
+			local segScale = 1.3 * rng:NextNumber(0.95, 1.05)
+			local leafColor = Models.shade(P.Hedge, rng:NextNumber(0.92, 1.08))
+			Meshes.piece("HedgeSegment", segCf, segScale, leafColor, parent)
+			local hi = Meshes.piece("HedgeSegmentB", segCf, segScale, Models.shade(leafColor, 1.15), parent)
+			if hi then
+				hi.CastShadow = false
+			end
 			z -= step
 		end
 	end
@@ -243,6 +251,7 @@ local function sign(parent: Instance, pos: Vector3, title: string, hpText: strin
 	-- turned with the camera and filled a phone screen when passing under it)
 	local anchor = makePart({ Name = "ZoneSign", Size = Vector3.new(26, 11, 0.2), CFrame = CFrame.new(pos), Color = P.Stone }, parent)
 	anchor.Transparency = 1
+	CollectionService:AddTag(anchor, "ZoneSign") -- the client fades it out up close (Effects.luau)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "ZoneLabel"
 	gui.Face = Enum.NormalId.Front -- -Z, toward the hub
@@ -386,6 +395,18 @@ local function buildHub(map: Folder)
 		end
 	end
 
+	-- a few rocks on the lawn (mesh only, own rng)
+	local hrng = Random.new(777)
+	for _ = 1, Config.Scatter.HubRocks do
+		local x = hrng:NextNumber(-hx + 5, hx - 5)
+		local z = hrng:NextNumber(-20, hz - 6)
+		if math.abs(x) > 11 then
+			if not Models.buildRock(CFrame.new(x, 0, z) * CFrame.Angles(0, hrng:NextNumber(0, 6.28), 0), hrng:NextNumber(0.7, 1.6), P.StoneLight, deco) then
+				break
+			end
+		end
+	end
+
 	-- trees around the outside of the hub
 	local trees = Instance.new("Folder")
 	trees.Name = "Trees"
@@ -422,7 +443,7 @@ local function buildShop(map: Folder)
 		local topY = 2.5
 		if post then
 			post.CanCollide = true
-			topY = 3.45 -- MeshData: ShopPost height
+			topY = MeshData.ShopPost.Size.Y
 		else
 			makePart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 2.6, 2.6),
 				CFrame = CFrame.new(x, 1.1, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = P.Pedestal, Collide = true }, shop)
@@ -484,6 +505,25 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 				local z = z0 - W.GateLength + i * 14 + rng:NextNumber(-4, 4)
 				local leaf = if rng:NextNumber() < 0.5 then theme.Main else lerpColor(P.TreeLeaf, P.TreeLeafDark)
 				Models.buildTree(CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf, rng:NextNumber(0.9, 1.5), zFolder)
+			end
+		end
+
+		-- ground detail between the plants (own rng so the plant layout never shifts)
+		do
+			local srng = Random.new(9000 + k)
+			local S = Config.Scatter
+			local half = W.ZoneWidth / 2 - 1
+			for _ = 1, S.TuftsPerZone do
+				local cf = CFrame.new(srng:NextNumber(-half, half), 0, z0 + srng:NextNumber(1, W.ZoneLength - 1)) * CFrame.Angles(0, srng:NextNumber(0, 6.28), 0)
+				if not Models.buildZoneTuft(cf, srng:NextNumber(0.8, 1.3), Models.shade(theme.Ground, 1.35):Lerp(P.GrassDark, 0.35), zFolder) then
+					break
+				end
+			end
+			for _ = 1, S.RocksPerZone do
+				local cf = CFrame.new(srng:NextNumber(-half, half), 0, z0 + srng:NextNumber(1, W.ZoneLength - 1)) * CFrame.Angles(0, srng:NextNumber(0, 6.28), 0)
+				if not Models.buildRock(cf, srng:NextNumber(0.6, 1.4), Models.shade(theme.Ground, 0.8):Lerp(P.Stone, 0.5), zFolder) then
+					break
+				end
 			end
 		end
 

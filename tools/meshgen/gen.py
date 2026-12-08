@@ -36,6 +36,12 @@ PREVIEW = {
     "WallBlock": "#8f8a80", "Pillar": "#a8a196", "PillarBall": "#d8c9a4",
     "ShopPost": "#ece6d6", "Trophy": "#f0c040",
     "FlowerPetals": "#fa8caa", "FlowerStem": "#4e9a3c", "FlowerCentre": "#ffd94a", "GrassTuft": "#5aa046",
+    # v2 optional pieces
+    "AxeRidge": "#b8521a", "AxeWrap": "#7a4a2c",
+    "ThornBodyB": "#5cbc64", "BlossomFlowers": "#f6c2ee", "WheatLeavesB": "#c4842e",
+    "ShroomGills": "#e6d4b8", "PodSpikesBase": "#b88a60",
+    "TreeCanopyTieredB": "#5aa64a", "TreeCanopyRoundB": "#52a044", "HedgeSegmentB": "#5ea84e",
+    "Rock1": "#a49c90", "Rock2": "#968f84", "ZoneTuft": "#62a84a", "Shard": "#46a054",
 }
 
 
@@ -94,6 +100,10 @@ def main() -> None:
                     vi, _, ni = tok.split("/")
                     parts.append(f"{int(vi) + voff}//{int(ni) + noff}")
                 combined.append("f " + " ".join(parts))
+            elif ln.startswith("o "):
+                # Studio's importer splits on groups, not objects: write both
+                combined.append(ln)
+                combined.append("g " + ln[2:])
             elif not ln.startswith("#"):
                 combined.append(ln)
         voff += nv

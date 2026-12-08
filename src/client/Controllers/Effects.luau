@@ -1,6 +1,7 @@
 --!strict
 -- Local VFX: chunk debris and sparkles when plants break, floating "+239K" numbers,
 -- and the level-up shockwave. Everything is pooled.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Formulas = require(Shared.Formulas)
 local Models = require(Shared.Models)
+local Meshes = require(Shared.Meshes)
 local Ui = require(script.Parent.Ui)
 
 local Effects = {}
@@ -34,7 +36,11 @@ local function setupPools()
 	folder.Name = "LocalFx"
 	folder.Parent = workspace
 	for _ = 1, MAX_CHUNKS do
-		local p = Models.makePart({ Name = "Chunk", Size = Vector3.one * 0.6, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+		-- faceted mesh shard when the meshes are loaded, else a cube
+		local p: BasePart = Meshes.piece("Shard", PARK, 1, Color3.new(1, 1, 1), folder)
+			or Models.makePart({ Name = "Chunk", Size = Vector3.one * 0.6, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+		p.Name = "Chunk"
+		p.CastShadow = false
 		table.insert(chunks, { Part = p, Vel = Vector3.zero, Spin = Vector3.zero, Age = 0, Life = 0, Size = 0.6, Active = false, Rot = CFrame.identity })
 	end
 	sparkPart = Models.makePart({ Name = "Spark", Size = Vector3.one * 0.2, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
@@ -202,6 +208,33 @@ local function updateGlow()
 	end
 end
 
+-- zone signs are big world signs: fade them out as the camera nears them so
+-- one never covers the screen (or the phone buttons) while walking under it
+local function updateSigns()
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local near, far = Config.Ui.ZoneSignFadeNear, Config.Ui.ZoneSignFadeFar
+	for _, anchor in CollectionService:GetTagged("ZoneSign") do
+		local gui = anchor:FindFirstChildOfClass("SurfaceGui")
+		if anchor:IsA("BasePart") and gui then
+			local dist = (anchor.Position - cam.CFrame.Position).Magnitude
+			local hidden = math.clamp((far - dist) / (far - near), 0, 1)
+			gui.Enabled = hidden < 1
+			for _, child in gui:GetChildren() do
+				if child:IsA("TextLabel") then
+					child.TextTransparency = hidden
+					local stroke = child:FindFirstChildOfClass("UIStroke")
+					if stroke then
+						stroke.Transparency = hidden
+					end
+				end
+			end
+		end
+	end
+end
+
 function Effects.start()
 	setupPools()
 	local g = Models.makePart({ Name = "FootGlow", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 6, 6), CFrame = PARK,
@@ -211,6 +244,12 @@ function Effects.start()
 	RunService.RenderStepped:Connect(function(dt: number)
 		update(dt)
 		updateGlow()
+	end)
+	task.spawn(function()
+		while true do
+			updateSigns()
+			task.wait(0.1)
+		end
 	end)
 end
 
