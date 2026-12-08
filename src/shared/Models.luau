@@ -249,24 +249,33 @@ builders.coral = function(model, cf, t, rng)
 	return body
 end
 
--- mesh pieces per plant style; colour = function of the zone theme
-type PieceColor = (t: Config.ZoneTheme) -> Color3
-local PLANT_MESHES: { [string]: { { Name: string, Color: PieceColor } } } = {
-	bush = { { Name = "ThornBody", Color = function(t) return t.Main end }, { Name = "ThornSpikes", Color = function(t) return t.Accent end } },
-	tree = { { Name = "BlossomCanopy", Color = function(t) return t.Main end },
-		{ Name = "BlossomTrunk", Color = function(_t) return Config.Palette.TreeTrunk end } },
-	grass = { { Name = "WheatLeaves", Color = function(t) return t.Main end }, { Name = "WheatBase", Color = function(t) return shade(t.Main, 0.6) end } },
-	cactus = { { Name = "CactusBody", Color = function(t) return t.Main end }, { Name = "CactusFlowers", Color = function(t) return t.Accent end } },
-	bulb = { { Name = "OnionBody", Color = function(t) return t.Main end }, { Name = "OnionLeaves", Color = function(t) return t.Accent end } },
-	reed = { { Name = "ReedBlades", Color = function(t) return t.Main end }, { Name = "ReedHeads", Color = function(t) return shade(t.Main, 0.55) end } },
-	crystal = { { Name = "CrystalBody", Color = function(t) return t.Main end }, { Name = "CrystalTips", Color = function(t) return t.Accent end } },
-	pod = { { Name = "PodBody", Color = function(t) return t.Main end }, { Name = "PodStalk", Color = function(t) return shade(t.Main, 1.08) end },
-		{ Name = "PodBands", Color = function(t) return shade(t.Main, 0.7) end }, { Name = "PodSpikes", Color = function(_t) return Color3.fromRGB(244, 240, 232) end },
-		{ Name = "PodSpots", Color = function(t) return t.Accent end } },
-	shroom = { { Name = "ShroomCap", Color = function(t) return t.Main end }, { Name = "ShroomStem", Color = function(t) return t.Accent end },
-		{ Name = "ShroomSpots", Color = function(t) return t.Accent end } },
-	coral = { { Name = "CoralBranches", Color = function(t) return t.Main end }, { Name = "CoralTips", Color = function(t) return t.Accent end } },
+-- mesh pieces per plant style. Use: which theme colour ("Main", "Accent",
+-- "Trunk" or "White"), times Shade.
+type PlantPiece = { Name: string, Use: string, Shade: number }
+local function pp(name: string, use: string, k: number?): PlantPiece
+	return { Name = name, Use = use, Shade = k or 1 }
+end
+local PLANT_MESHES: { [string]: { PlantPiece } } = {
+	bush = { pp("ThornBody", "Main"), pp("ThornSpikes", "Accent") },
+	tree = { pp("BlossomCanopy", "Main"), pp("BlossomTrunk", "Trunk") },
+	grass = { pp("WheatLeaves", "Main"), pp("WheatBase", "Main", 0.6) },
+	cactus = { pp("CactusBody", "Main"), pp("CactusFlowers", "Accent") },
+	bulb = { pp("OnionBody", "Main"), pp("OnionLeaves", "Accent") },
+	reed = { pp("ReedBlades", "Main"), pp("ReedHeads", "Main", 0.55) },
+	crystal = { pp("CrystalBody", "Main"), pp("CrystalTips", "Accent") },
+	pod = { pp("PodBody", "Main"), pp("PodStalk", "Main", 1.08), pp("PodBands", "Main", 0.7), pp("PodSpikes", "White"), pp("PodSpots", "Accent") },
+	shroom = { pp("ShroomCap", "Main"), pp("ShroomStem", "Accent"), pp("ShroomSpots", "Accent") },
+	coral = { pp("CoralBranches", "Main"), pp("CoralTips", "Accent") },
 }
+
+local function pieceColor(p: PlantPiece, t: Config.ZoneTheme): Color3
+	local base = if p.Use == "Accent"
+		then t.Accent
+		elseif p.Use == "Trunk" then Config.Palette.TreeTrunk
+		elseif p.Use == "White" then Color3.fromRGB(244, 240, 232)
+		else t.Main
+	return if p.Shade == 1 then base else shade(base, p.Shade)
+end
 
 local function meshPlant(model: Model, cf: CFrame, t: Config.ZoneTheme, rng: Random): BasePart?
 	local pieces = PLANT_MESHES[t.Style]
@@ -284,7 +293,7 @@ local function meshPlant(model: Model, cf: CFrame, t: Config.ZoneTheme, rng: Ran
 	local mat = if t.Style == "crystal" then Enum.Material.Neon else nil
 	local core: BasePart? = nil
 	for i, p in pieces do
-		local part = Meshes.piece(p.Name, cf, scale, p.Color(t), model, if i == 2 then mat else nil)
+		local part = Meshes.piece(p.Name, cf, scale, pieceColor(p, t), model, if i == 2 then mat else nil)
 		if part and i == 1 then
 			core = part
 		elseif part then
