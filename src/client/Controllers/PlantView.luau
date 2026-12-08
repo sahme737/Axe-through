@@ -41,14 +41,16 @@ end
 local function showBar(model: Model, fraction: number)
 	local fill = bars[model]
 	if not fill then
-		local body = model:FindFirstChild("Core") :: BasePart? or model.PrimaryPart
+		-- adorn the upright collider box: StudsOffsetWorldSpace follows the adornee's
+		-- rotation, and several plants' visual parts are rotated cylinders
+		local body = model.PrimaryPart
 		if not body then
 			return
 		end
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "Hp"
 		gui.Size = UDim2.new(3.4, 0, 0.42, 0)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, Config.World.HpBarHeight - body.Size.Y / 2, 0)
 		gui.LightInfluence = 0
 		gui.MaxDistance = 90
 		gui.Adornee = body

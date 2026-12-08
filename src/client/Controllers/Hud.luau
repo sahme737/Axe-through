@@ -532,7 +532,9 @@ local function setupPads()
 			local display = displays[i]
 			local gui = Instance.new("BillboardGui")
 			gui.Size = UDim2.fromOffset(200, 78)
-			gui.StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0) -- high enough to clear the bottom bar from the shop
+			-- StudsOffsetWorldSpace follows the adornee's rotation, and the axe handle is
+			-- tipped over, so lift the label in camera space (screen up) instead
+			gui.StudsOffset = Vector3.new(0, 4.5, 0)
 			gui.AlwaysOnTop = true -- the hedge behind the shop would hide it
 			gui.LightInfluence = 0
 			gui.MaxDistance = 70 -- AlwaysOnTop, so keep it from showing from the lane

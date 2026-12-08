@@ -119,6 +119,7 @@ Config.World = {
 	-- invisible blocker per plant: wider than the spacing (neighbours overlap, so
 	-- even jittered gaps stay under a character's width) and taller than a jump
 	PlantCollider = Vector3.new(5, 12, 5),
+	HpBarHeight = 5.8, -- studs above the ground for plant HP bars (clears the tallest foliage)
 	RespawnTime = 25,
 	BorderHeight = 3,
 }

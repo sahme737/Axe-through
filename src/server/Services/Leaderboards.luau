@@ -119,8 +119,10 @@ local function buildBoard(title: string, position: Vector3, parent: Instance): {
 end
 
 local function showOffline(board: Board)
+	-- one short line per row: a single long line shrinks to unreadable with TextScaled
+	local lines = { "Leaderboards", "turn on when", "the game is", "published!" }
 	for i, row in board.Rows do
-		row.Text = if i == 1 then "Leaderboards turn on when the game is published" else ""
+		row.Text = lines[i] or ""
 	end
 end
 
