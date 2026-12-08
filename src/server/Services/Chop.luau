@@ -1,0 +1,219 @@
+--!strict
+-- Server-authoritative chopping. Ten times a second, every plant inside a player's
+-- axe ring takes damage = hit damage x axes x spins per second x time.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
+
+local PlayerData = require(script.Parent.PlayerData)
+local World = require(script.Parent.World)
+local Analytics = require(script.Parent.Analytics)
+local Badges = require(script.Parent.Badges)
+local Rewards = require(script.Parent.Rewards)
+local Rush = require(script.Parent.Rush)
+local Monsters = require(script.Parent.Monsters)
+
+local Chop = {}
+
+local lastPos: { [Player]: Vector3 } = {}
+local blockedUntil: { [Player]: number } = {}
+local lastViolation: { [Player]: number } = {}
+
+local function boostMult(list: { Config.BoostDef }, index: number): number
+	local def = list[index]
+	return if def then def.Mult else 1
+end
+
+-- Walk speed with the Fast Walk pass (the movement check uses the same number).
+local function walkFor(s: PlayerData.Session): number
+	return Formulas.walkSpeed(s.SpeedMult) * (if s.FastWalk then Config.Passes.FastWalk.WalkMult else 1)
+end
+
+-- Turbo Spin pass: the speed chain never drops below MinSpeed.
+local function minSpeed(s: PlayerData.Session): number
+	return if s.TurboSpin then Config.Passes.TurboSpin.MinSpeed else 1
+end
+
+local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt: number)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+
+	local p = s.Profile
+	local pos = root.Position
+	local changed = false
+
+	-- Turbo Spin floor applies everywhere, including the hub right after joining
+	if s.SpeedMult < minSpeed(s) then
+		s.SpeedMult = minSpeed(s)
+		changed = true
+	end
+
+	-- bank pending wins when back in the hub ("Return +3 Wins")
+	if World.isInHub(pos) and s.PendingWins > 0 then
+		local amount = PlayerData.bank(player)
+		Analytics.banked(player, amount, p.Wins)
+		Analytics.step(player, "FirstBank")
+		changed = true
+	end
+
+	-- movement sanity: farther than walk speed allows means teleport / fly farming
+	local prev = lastPos[player]
+	lastPos[player] = pos
+	local moved = World.MovedTo[player]
+	if moved then
+		-- the server moved them (Bonked, boss gate): measure from where it put them
+		World.MovedTo[player] = nil
+		prev = moved
+	end
+	if prev then
+		local m = Config.Movement
+		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
+		local allowed = walkFor(s) * dt * m.StepTolerance + m.StepSlack
+		if flat > allowed then
+			-- one burst can be phone lag; two within a second is treated as cheating
+			if now - (lastViolation[player] or -math.huge) < 1 then
+				blockedUntil[player] = now + m.ViolationCooldown
+			end
+			lastViolation[player] = now
+		end
+	end
+	local teleported = (blockedUntil[player] or 0) > now or (prev ~= nil and Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
+		> walkFor(s) * dt * Config.Movement.StepTolerance + Config.Movement.StepSlack)
+
+	if not teleported and not World.isInHub(pos) then
+		local axes = PlayerData.axeCount(s)
+		local axeDef = Config.Axes[p.EquippedAxe] or Config.Axes[1]
+		local perHit = Formulas.hitDamage(axeDef.Power, boostMult(Config.Trails, p.EquippedTrail), p.Rebirths)
+		local crit = Rewards.rollCrit()
+		local damage = perHit * axes * Config.Orbit.RevsPerSecond * s.SpeedMult * dt * Rewards.powerMult(player, now)
+		if crit then
+			damage *= Config.Crit.Mult
+		end
+		local radius = Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
+		local xpMult = Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura) * (if s.Vip then Config.Passes.Vip.XpMult else 1)
+		local winsMult = Rewards.winsMult(player, s, now)
+
+		local batch: { number } = {}
+		local kills = 0
+		local goldenKills = 0
+		local gems = 0
+		local topZone = 0
+		World.query(pos, radius, function(plant)
+			-- no chopping through a boss gate you haven't opened (Monsters.luau)
+			if not plant.Alive or not Monsters.zoneOpen(p, plant.Zone) then
+				return
+			end
+			plant.Hp -= damage
+			if plant.Hp <= 0 then
+				local golden = plant.Golden -- read before kill(), which moves the gold elsewhere
+				World.kill(plant)
+				Monsters.onPlantKilled(plant.Zone, plant.Pos) -- maybe it springs alive
+				kills += 1
+				topZone = math.max(topZone, plant.Zone)
+				local goldMult = if golden then Config.Golden.RewardMult else 1
+				if golden then
+					goldenKills += 1
+				end
+				local xp = Formulas.zoneXp(plant.Zone) * xpMult * goldMult
+				PlayerData.addXp(player, xp)
+				s.PendingWins += Formulas.zoneWins(plant.Zone) * winsMult * goldMult
+				if plant.Zone > p.BestZone then
+					p.BestZone = plant.Zone
+					Badges.check(player)
+					Analytics.progression(player, "Zones", plant.Zone)
+				end
+				p.TotalChopped += 1
+				local bp = plant.Pos -- the Body collider is tall and invisible; effects go at plant height
+				local fxPos = Vector3.new(bp.X, bp.Y + 2, bp.Z)
+				if Rewards.onKill(player, s, plant.Zone, fxPos, now, gems < Config.Drops.MaxGemsPerTick) then
+					gems += 1
+				end
+				table.insert(batch, fxPos.X)
+				table.insert(batch, fxPos.Y)
+				table.insert(batch, fxPos.Z)
+				table.insert(batch, plant.Zone)
+				table.insert(batch, xp)
+				table.insert(batch, (if crit then 1 else 0) + (if golden then 2 else 0))
+			else
+				World.showDamage(plant)
+			end
+		end)
+
+		-- plant monsters in reach take the same damage (if the player meets the zone's gate)
+		Monsters.hit(player, p, pos, radius, damage, now)
+
+		if kills > 0 then
+			Analytics.step(player, "FirstChop")
+			if p.Level >= Config.AxeMilestones[2] then
+				Analytics.step(player, "SecondAxe")
+			end
+			changed = true
+			s.LastChop = now
+			local before = s.Streak
+			s.Streak += kills
+			local steps = math.floor(s.Streak / Config.Speed.ChopsPerStep) - math.floor(before / Config.Speed.ChopsPerStep)
+			if steps > 0 and s.SpeedMult < Config.Speed.Max then
+				s.SpeedMult = math.min(s.SpeedMult + Config.Speed.Step * steps, Config.Speed.Max)
+				Net.get(Net.ToClient.SpeedUp):FireClient(player, s.SpeedMult)
+			end
+			Rewards.onCombo(player, s, before, s.Streak, topZone, now)
+			Rush.onKills(player, kills, goldenKills)
+			player:SetAttribute("Combo", s.Streak)
+			Net.get(Net.ToClient.Chopped):FireClient(player, batch)
+		end
+	end
+
+	-- the speed chain breaks when you stop chopping
+	-- (also the combo: any streak resets, not only once the speed has gone up)
+	if s.Streak > 0 and now - s.LastChop > Config.Speed.ResetAfter then
+		s.SpeedMult = minSpeed(s)
+		s.Streak = 0
+		player:SetAttribute("Combo", 0)
+		changed = true
+	end
+
+	local walk = walkFor(s)
+	if humanoid.WalkSpeed ~= walk then
+		humanoid.WalkSpeed = walk
+	end
+
+	if changed then
+		PlayerData.sync(player)
+	end
+end
+
+function Chop.start()
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc < Config.Server.Tick then
+			return
+		end
+		local step = math.min(acc, 0.5)
+		acc = 0
+		local now = os.clock()
+		PlayerData.forEach(function(player, s)
+			tickPlayer(player, s, now, step)
+		end)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		lastPos[player] = nil
+		World.MovedTo[player] = nil
+		blockedUntil[player] = nil
+		lastViolation[player] = nil
+	end)
+end
+
+return Chop

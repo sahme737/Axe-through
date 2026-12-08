@@ -1,0 +1,1106 @@
+[
+ {
+  "group": "Wheatling",
+  "name": "WheatlingBody",
+  "file": "WheatlingBody.obj",
+  "tris": 2500,
+  "min": [
+   -2.236,
+   0.0,
+   -1.635
+  ],
+  "max": [
+   2.225,
+   4.51,
+   1.542
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingAccent",
+  "file": "WheatlingAccent.obj",
+  "tris": 1100,
+  "min": [
+   -1.302,
+   1.145,
+   -1.328
+  ],
+  "max": [
+   1.297,
+   5.373,
+   1.301
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingEyes",
+  "file": "WheatlingEyes.obj",
+  "tris": 420,
+  "min": [
+   -1.024,
+   2.537,
+   -1.716
+  ],
+  "max": [
+   1.02,
+   3.54,
+   -0.859
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingPupils",
+  "file": "WheatlingPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.811,
+   2.813,
+   -1.712
+  ],
+  "max": [
+   0.816,
+   3.347,
+   -1.535
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingBrows",
+  "file": "WheatlingBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.971,
+   3.083,
+   -1.737
+  ],
+  "max": [
+   0.98,
+   3.576,
+   -0.927
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingMouth",
+  "file": "WheatlingMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.399,
+   2.473,
+   -1.579
+  ],
+  "max": [
+   0.404,
+   2.728,
+   -1.341
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesBody",
+  "file": "PricklesBody.obj",
+  "tris": 2700,
+  "min": [
+   -3.194,
+   0.0,
+   -2.032
+  ],
+  "max": [
+   3.3,
+   3.86,
+   1.895
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesAccent",
+  "file": "PricklesAccent.obj",
+  "tris": 500,
+  "min": [
+   -0.711,
+   3.15,
+   -0.389
+  ],
+  "max": [
+   0.711,
+   3.549,
+   0.889
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesEyes",
+  "file": "PricklesEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.946,
+   1.802,
+   -1.967
+  ],
+  "max": [
+   0.941,
+   2.676,
+   -1.133
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesPupils",
+  "file": "PricklesPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.773,
+   2.015,
+   -1.969
+  ],
+  "max": [
+   0.774,
+   2.494,
+   -1.778
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesBrows",
+  "file": "PricklesBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.881,
+   2.039,
+   -2.177
+  ],
+  "max": [
+   0.884,
+   2.759,
+   -1.076
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesMouth",
+  "file": "PricklesMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.685,
+   1.21,
+   -1.79
+  ],
+  "max": [
+   0.686,
+   1.631,
+   -1.107
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesTeeth",
+  "file": "PricklesTeeth.obj",
+  "tris": 940,
+  "min": [
+   -2.262,
+   1.198,
+   -1.83
+  ],
+  "max": [
+   2.475,
+   3.535,
+   2.299
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesBody",
+  "file": "SnifflesBody.obj",
+  "tris": 2200,
+  "min": [
+   -2.585,
+   0.0,
+   -1.889
+  ],
+  "max": [
+   2.56,
+   3.805,
+   1.76
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesAccent",
+  "file": "SnifflesAccent.obj",
+  "tris": 700,
+  "min": [
+   -0.519,
+   3.208,
+   -0.148
+  ],
+  "max": [
+   0.517,
+   5.303,
+   0.248
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesEyes",
+  "file": "SnifflesEyes.obj",
+  "tris": 420,
+  "min": [
+   -1.019,
+   1.705,
+   -1.85
+  ],
+  "max": [
+   1.009,
+   2.581,
+   -1.063
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesPupils",
+  "file": "SnifflesPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.727,
+   1.901,
+   -1.89
+  ],
+  "max": [
+   0.726,
+   2.393,
+   -1.736
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesBrows",
+  "file": "SnifflesBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.96,
+   1.935,
+   -2.025
+  ],
+  "max": [
+   0.96,
+   2.659,
+   -1.071
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesMouth",
+  "file": "SnifflesMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.627,
+   1.223,
+   -1.642
+  ],
+  "max": [
+   0.618,
+   1.608,
+   -1.056
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesTeeth",
+  "file": "SnifflesTeeth.obj",
+  "tris": 340,
+  "min": [
+   -0.487,
+   1.236,
+   -1.684
+  ],
+  "max": [
+   0.485,
+   1.615,
+   -1.391
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidBody",
+  "file": "CattailKidBody.obj",
+  "tris": 1944,
+  "min": [
+   -2.441,
+   0.0,
+   -0.85
+  ],
+  "max": [
+   2.402,
+   5.393,
+   0.881
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidAccent",
+  "file": "CattailKidAccent.obj",
+  "tris": 1400,
+  "min": [
+   -1.387,
+   0.623,
+   -1.508
+  ],
+  "max": [
+   1.376,
+   4.583,
+   1.379
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidEyes",
+  "file": "CattailKidEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.856,
+   2.443,
+   -1.433
+  ],
+  "max": [
+   0.85,
+   3.285,
+   -0.692
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidPupils",
+  "file": "CattailKidPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.61,
+   2.587,
+   -1.471
+  ],
+  "max": [
+   0.613,
+   3.054,
+   -1.309
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidBrows",
+  "file": "CattailKidBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.814,
+   2.647,
+   -1.637
+  ],
+  "max": [
+   0.836,
+   3.357,
+   -0.719
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidMouth",
+  "file": "CattailKidMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.567,
+   2.004,
+   -1.277
+  ],
+  "max": [
+   0.589,
+   2.333,
+   -0.682
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidTeeth",
+  "file": "CattailKidTeeth.obj",
+  "tris": 340,
+  "min": [
+   -0.437,
+   1.965,
+   -1.307
+  ],
+  "max": [
+   0.434,
+   2.35,
+   -1.079
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyBody",
+  "file": "GemmyBody.obj",
+  "tris": 2300,
+  "min": [
+   -2.687,
+   0.0,
+   -1.943
+  ],
+  "max": [
+   2.69,
+   3.278,
+   1.573
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyAccent",
+  "file": "GemmyAccent.obj",
+  "tris": 784,
+  "min": [
+   -2.689,
+   0.063,
+   -1.729
+  ],
+  "max": [
+   2.695,
+   4.563,
+   2.023
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyEyes",
+  "file": "GemmyEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.978,
+   1.558,
+   -1.885
+  ],
+  "max": [
+   1.001,
+   2.409,
+   -1.064
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyPupils",
+  "file": "GemmyPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.692,
+   1.771,
+   -1.922
+  ],
+  "max": [
+   0.699,
+   2.198,
+   -1.732
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyBrows",
+  "file": "GemmyBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.921,
+   1.663,
+   -2.107
+  ],
+  "max": [
+   0.925,
+   2.512,
+   -1.07
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyMouth",
+  "file": "GemmyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.741,
+   0.98,
+   -1.722
+  ],
+  "max": [
+   0.743,
+   1.668,
+   -1.008
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyTeeth",
+  "file": "GemmyTeeth.obj",
+  "tris": 340,
+  "min": [
+   -0.487,
+   0.969,
+   -1.743
+  ],
+  "max": [
+   0.499,
+   1.692,
+   -1.41
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodBody",
+  "file": "PeaPodBody.obj",
+  "tris": 2500,
+  "min": [
+   -2.372,
+   0.0,
+   -1.833
+  ],
+  "max": [
+   2.367,
+   4.655,
+   1.195
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodAccent",
+  "file": "PeaPodAccent.obj",
+  "tris": 980,
+  "min": [
+   -2.399,
+   0.519,
+   -1.617
+  ],
+  "max": [
+   2.396,
+   4.887,
+   1.486
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodEyes",
+  "file": "PeaPodEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.988,
+   2.485,
+   -1.763
+  ],
+  "max": [
+   0.986,
+   3.327,
+   -0.978
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodPupils",
+  "file": "PeaPodPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.693,
+   2.659,
+   -1.799
+  ],
+  "max": [
+   0.699,
+   3.07,
+   -1.644
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodBrows",
+  "file": "PeaPodBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.944,
+   2.571,
+   -1.993
+  ],
+  "max": [
+   0.942,
+   3.444,
+   -1.01
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodMouth",
+  "file": "PeaPodMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.326,
+   1.829,
+   -1.534
+  ],
+  "max": [
+   0.327,
+   2.493,
+   -0.684
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyBody",
+  "file": "BouncyBody.obj",
+  "tris": 1400,
+  "min": [
+   -2.171,
+   3.146,
+   -2.178
+  ],
+  "max": [
+   2.169,
+   5.493,
+   2.166
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyAccent",
+  "file": "BouncyAccent.obj",
+  "tris": 2078,
+  "min": [
+   -2.318,
+   0.0,
+   -2.004
+  ],
+  "max": [
+   2.32,
+   5.222,
+   1.992
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyEyes",
+  "file": "BouncyEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.908,
+   1.99,
+   -1.528
+  ],
+  "max": [
+   0.905,
+   2.803,
+   -0.753
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyPupils",
+  "file": "BouncyPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.684,
+   2.157,
+   -1.547
+  ],
+  "max": [
+   0.683,
+   2.55,
+   -1.385
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyBrows",
+  "file": "BouncyBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.887,
+   2.07,
+   -1.771
+  ],
+  "max": [
+   0.874,
+   2.907,
+   -0.767
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyMouth",
+  "file": "BouncyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.678,
+   1.178,
+   -1.35
+  ],
+  "max": [
+   0.69,
+   1.862,
+   -0.624
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyTeeth",
+  "file": "BouncyTeeth.obj",
+  "tris": 340,
+  "min": [
+   -0.457,
+   1.134,
+   -1.369
+  ],
+  "max": [
+   0.462,
+   1.829,
+   -1.049
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyBody",
+  "file": "ChillyBody.obj",
+  "tris": 2000,
+  "min": [
+   -2.52,
+   0.0,
+   -1.882
+  ],
+  "max": [
+   2.511,
+   3.458,
+   1.408
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyAccent",
+  "file": "ChillyAccent.obj",
+  "tris": 1220,
+  "min": [
+   -2.542,
+   0.238,
+   -1.602
+  ],
+  "max": [
+   2.539,
+   4.575,
+   0.722
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyEyes",
+  "file": "ChillyEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.98,
+   1.875,
+   -1.819
+  ],
+  "max": [
+   0.976,
+   2.679,
+   -1.062
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyPupils",
+  "file": "ChillyPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.69,
+   2.069,
+   -1.86
+  ],
+  "max": [
+   0.693,
+   2.468,
+   -1.701
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyBrows",
+  "file": "ChillyBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.931,
+   1.958,
+   -2.042
+  ],
+  "max": [
+   0.932,
+   2.797,
+   -1.055
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyMouth",
+  "file": "ChillyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.707,
+   1.253,
+   -1.653
+  ],
+  "max": [
+   0.709,
+   1.921,
+   -0.924
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyTeeth",
+  "file": "ChillyTeeth.obj",
+  "tris": 340,
+  "min": [
+   -0.463,
+   1.237,
+   -1.67
+  ],
+  "max": [
+   0.456,
+   1.944,
+   -1.331
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleBody",
+  "file": "BrambleBody.obj",
+  "tris": 2872,
+  "min": [
+   -2.098,
+   0.0,
+   -1.669
+  ],
+  "max": [
+   2.13,
+   4.235,
+   1.952
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleAccent",
+  "file": "BrambleAccent.obj",
+  "tris": 900,
+  "min": [
+   -2.113,
+   1.556,
+   -0.589
+  ],
+  "max": [
+   2.2,
+   4.656,
+   2.232
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleEyes",
+  "file": "BrambleEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.956,
+   1.745,
+   -1.686
+  ],
+  "max": [
+   0.954,
+   2.762,
+   -0.797
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BramblePupils",
+  "file": "BramblePupils.obj",
+  "tris": 160,
+  "min": [
+   -0.807,
+   2.026,
+   -1.721
+  ],
+  "max": [
+   0.775,
+   2.556,
+   -1.46
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleBrows",
+  "file": "BrambleBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.907,
+   2.286,
+   -1.777
+  ],
+  "max": [
+   0.892,
+   2.788,
+   -0.831
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleMouth",
+  "file": "BrambleMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.399,
+   1.628,
+   -1.532
+  ],
+  "max": [
+   0.395,
+   1.879,
+   -1.303
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacBody",
+  "file": "LilacBody.obj",
+  "tris": 2000,
+  "min": [
+   -1.83,
+   0.0,
+   -1.611
+  ],
+  "max": [
+   1.799,
+   4.827,
+   1.467
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacAccent",
+  "file": "LilacAccent.obj",
+  "tris": 1200,
+  "min": [
+   -1.199,
+   3.867,
+   -0.961
+  ],
+  "max": [
+   1.238,
+   4.941,
+   1.357
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacEyes",
+  "file": "LilacEyes.obj",
+  "tris": 420,
+  "min": [
+   -0.954,
+   2.536,
+   -1.64
+  ],
+  "max": [
+   0.937,
+   3.549,
+   -0.753
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacPupils",
+  "file": "LilacPupils.obj",
+  "tris": 160,
+  "min": [
+   -0.776,
+   2.78,
+   -1.65
+  ],
+  "max": [
+   0.765,
+   3.341,
+   -1.437
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacBrows",
+  "file": "LilacBrows.obj",
+  "tris": 280,
+  "min": [
+   -0.902,
+   3.084,
+   -1.708
+  ],
+  "max": [
+   0.883,
+   3.571,
+   -0.81
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacMouth",
+  "file": "LilacMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.4,
+   2.388,
+   -1.46
+  ],
+  "max": [
+   0.399,
+   2.669,
+   -1.257
+  ]
+ },
+ {
+  "group": "Shared",
+  "name": "MonsterCrown",
+  "file": "MonsterCrown.obj",
+  "tris": 1236,
+  "min": [
+   -0.89,
+   0.0,
+   -0.875
+  ],
+  "max": [
+   0.89,
+   1.19,
+   0.92
+  ]
+ },
+ {
+  "group": "Shared",
+  "name": "SapBlob",
+  "file": "SapBlob.obj",
+  "tris": 440,
+  "min": [
+   -0.5,
+   0.0,
+   -0.5
+  ],
+  "max": [
+   0.5,
+   1.2,
+   0.5
+  ]
+ },
+ {
+  "group": "Shared",
+  "name": "Pea",
+  "file": "Pea.obj",
+  "tris": 240,
+  "min": [
+   -0.299,
+   -0.302,
+   -0.299
+  ],
+  "max": [
+   0.297,
+   0.301,
+   0.297
+  ]
+ }
+]

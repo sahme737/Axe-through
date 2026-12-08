@@ -1,0 +1,92 @@
+{
+ "Wheatling": {
+  "zone": 3,
+  "eyeY": 3.08,
+  "eyeZ": -1.71,
+  "mouthY": 2.6,
+  "mouthZ": -1.58,
+  "crownY": 4.3,
+  "height": 5.37
+ },
+ "Prickles": {
+  "zone": 4,
+  "eyeY": 2.25,
+  "eyeZ": -1.97,
+  "mouthY": 1.42,
+  "mouthZ": -1.79,
+  "crownY": 3.2,
+  "height": 3.86
+ },
+ "Sniffles": {
+  "zone": 5,
+  "eyeY": 2.15,
+  "eyeZ": -1.89,
+  "mouthY": 1.42,
+  "mouthZ": -1.64,
+  "crownY": 3.4,
+  "height": 5.3
+ },
+ "CattailKid": {
+  "zone": 6,
+  "eyeY": 2.82,
+  "eyeZ": -1.47,
+  "mouthY": 2.17,
+  "mouthZ": -1.28,
+  "crownY": 4.4,
+  "height": 5.39
+ },
+ "Gemmy": {
+  "zone": 7,
+  "eyeY": 1.98,
+  "eyeZ": -1.92,
+  "mouthY": 1.32,
+  "mouthZ": -1.72,
+  "crownY": 2.95,
+  "height": 4.56
+ },
+ "PeaPod": {
+  "zone": 8,
+  "eyeY": 2.86,
+  "eyeZ": -1.8,
+  "mouthY": 2.16,
+  "mouthZ": -1.53,
+  "crownY": 4.1,
+  "height": 4.89
+ },
+ "Bouncy": {
+  "zone": 9,
+  "eyeY": 2.35,
+  "eyeZ": -1.55,
+  "mouthY": 1.52,
+  "mouthZ": -1.35,
+  "crownY": 4.6,
+  "height": 5.49
+ },
+ "Chilly": {
+  "zone": 10,
+  "eyeY": 2.27,
+  "eyeZ": -1.86,
+  "mouthY": 1.59,
+  "mouthZ": -1.65,
+  "crownY": 3.3,
+  "height": 4.58
+ },
+ "Bramble": {
+  "zone": 11,
+  "eyeY": 2.29,
+  "eyeZ": -1.72,
+  "mouthY": 1.75,
+  "mouthZ": -1.53,
+  "crownY": 3.85,
+  "height": 4.66
+ },
+ "Lilac": {
+  "zone": 12,
+  "eyeY": 3.06,
+  "eyeZ": -1.65,
+  "mouthY": 2.53,
+  "mouthZ": -1.46,
+  "crownY": 4.6,
+  "height": 4.94
+ }
+}

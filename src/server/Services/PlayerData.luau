@@ -1,0 +1,630 @@
+--!strict
+-- Loads, holds and saves each player's progress. The server is the only writer;
+-- clients read state from attributes on their Player object.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
+
+export type Profile = {
+	Version: number,
+	Level: number,
+	Xp: number,
+	Wins: number,
+	Rebirths: number,
+	OwnedAxes: { number },
+	OwnedTrails: { number },
+	OwnedAuras: { number },
+	EquippedAxe: number,
+	EquippedTrail: number, -- 0 = none
+	EquippedAura: number, -- 0 = none
+	TotalChopped: number,
+	-- Version 2
+	WinsEarned: number, -- lifetime Wins from play (ranks the global board; packs excluded)
+	BestZone: number,
+	DailyStreak: number, -- days claimed in the current streak
+	LastDailyClaim: number, -- os.time() of the last claim, 0 = never
+	Receipts: { string }, -- last purchase ids granted (idempotent ProcessReceipt)
+	Badges: { [string]: boolean },
+	Funnel: { [string]: boolean },
+	-- Version 3
+	EquippedSkin: number, -- 0 = none (cosmetic axe skin, Config.AxeSkins)
+	BoostUntil: number, -- os.time() when a bought / ad 2x Wins boost ends, 0 = none
+	BossGates: { number }, -- boss zones whose gate this player has opened (plant monsters)
+}
+
+export type Session = {
+	Profile: Profile,
+	CanSave: boolean,
+	Dirty: boolean,
+	PendingWins: number,
+	SpeedMult: number,
+	Streak: number,
+	LastChop: number,
+	Saving: boolean,
+	Released: boolean,
+	FinalSaved: boolean,
+	DoubleWins: boolean,
+	AutoCollect: boolean,
+	ExtraAxe: boolean,
+	Vip: boolean,
+	FastWalk: boolean,
+	TurboSpin: boolean,
+	Premium: boolean,
+	OwnedSkins: { [number]: boolean },
+}
+
+local PlayerData = {}
+
+local sessions: { [Player]: Session } = {}
+local store: DataStore? = nil
+local loadedSignal = Instance.new("BindableEvent")
+PlayerData.Loaded = loadedSignal.Event -- (player)
+
+local function defaultProfile(): Profile
+	return {
+		Version = 3,
+		Level = 1,
+		Xp = 0,
+		Wins = 0,
+		Rebirths = 0,
+		OwnedAxes = { 1 },
+		OwnedTrails = {},
+		OwnedAuras = {},
+		EquippedAxe = 1,
+		EquippedTrail = 0,
+		EquippedAura = 0,
+		TotalChopped = 0,
+		WinsEarned = 0,
+		BestZone = 1,
+		DailyStreak = 0,
+		LastDailyClaim = 0,
+		Receipts = {},
+		Badges = {},
+		Funnel = {},
+		EquippedSkin = 0,
+		BoostUntil = 0,
+		BossGates = {},
+	}
+end
+
+local function boolMap(v: any): { [string]: boolean }
+	local out = {}
+	if type(v) == "table" then
+		for k, flag in v do
+			if type(k) == "string" and flag == true then
+				out[k] = true
+			end
+		end
+	end
+	return out
+end
+
+-- Fill missing fields and drop bad values from older or hand-edited saves.
+local function reconcile(raw: any): Profile
+	local p = defaultProfile()
+	if type(raw) ~= "table" then
+		return p
+	end
+	local function num(key: string, min: number, max: number)
+		local v = raw[key]
+		if type(v) == "number" and v == v and v >= min and v <= max then
+			(p :: any)[key] = v
+		end
+	end
+	local function list(key: string, maxIndex: number)
+		local v = raw[key]
+		if type(v) == "table" then
+			local out = {}
+			for _, i in v do
+				if type(i) == "number" and i >= 1 and i <= maxIndex and i % 1 == 0 and not table.find(out, i) then
+					table.insert(out, i)
+				end
+			end
+			(p :: any)[key] = out
+		end
+	end
+	num("Level", 1, 1e6)
+	num("Xp", 0, math.huge)
+	num("Wins", 0, math.huge)
+	num("Rebirths", 0, 1e6)
+	num("TotalChopped", 0, math.huge)
+	list("OwnedAxes", #Config.Axes)
+	list("OwnedTrails", #Config.Trails)
+	list("OwnedAuras", #Config.Auras)
+	if not table.find(p.OwnedAxes, 1) then
+		table.insert(p.OwnedAxes, 1)
+	end
+	num("EquippedAxe", 1, #Config.Axes)
+	num("EquippedTrail", 0, #Config.Trails)
+	num("EquippedAura", 0, #Config.Auras)
+	if not table.find(p.OwnedAxes, p.EquippedAxe) then
+		p.EquippedAxe = 1
+	end
+	if p.EquippedTrail ~= 0 and not table.find(p.OwnedTrails, p.EquippedTrail) then
+		p.EquippedTrail = 0
+	end
+	if p.EquippedAura ~= 0 and not table.find(p.OwnedAuras, p.EquippedAura) then
+		p.EquippedAura = 0
+	end
+
+	-- Version 2 fields
+	num("WinsEarned", 0, math.huge)
+	num("BestZone", 1, 1e4)
+	num("DailyStreak", 0, 1e6)
+	num("LastDailyClaim", 0, 1e11)
+	p.Badges = boolMap(raw.Badges)
+	p.Funnel = boolMap(raw.Funnel)
+	if type(raw.Receipts) == "table" then
+		for _, id in raw.Receipts do
+			if type(id) == "string" and #p.Receipts < Config.ReceiptHistory then
+				table.insert(p.Receipts, id)
+			end
+		end
+	end
+
+	-- migrate v1 -> v2: count current Wins as earned, and mark funnel steps the
+	-- player already passed so the funnel only measures new players
+	local version = if type(raw.Version) == "number" then raw.Version else 1
+	if version < 2 then
+		p.WinsEarned = p.Wins
+		p.BestZone = 1
+		local f = p.Funnel
+		f.Joined = true
+		if p.TotalChopped > 0 then
+			f.FirstChop = true
+		end
+		if p.Level >= 5 or p.Rebirths > 0 then
+			f.SecondAxe = true
+		end
+		if p.Wins > 0 or p.TotalChopped > 0 then
+			f.FirstBank = true
+		end
+		if #p.OwnedAxes > 1 then
+			f.FirstAxeBought = true
+		end
+		if #p.OwnedTrails > 0 then
+			f.FirstTrail = true
+		end
+		if p.Rebirths > 0 then
+			f.FirstRebirth = true
+		end
+	end
+	-- Version 3 fields (ownership of the skin is re-checked against the pass on join)
+	num("EquippedSkin", 0, #Config.AxeSkins)
+	if p.EquippedSkin % 1 ~= 0 then
+		p.EquippedSkin = 0
+	end
+	num("BoostUntil", 0, 1e11)
+	list("BossGates", 1e4)
+	-- saves from before boss gates: anyone who already chopped past a boss zone has its gate open
+	for _, k in Config.Monsters.BossZones do
+		if p.BestZone > k and not table.find(p.BossGates, k) then
+			table.insert(p.BossGates, k)
+		end
+	end
+	-- keep fields this server doesn't know (saved by a newer server during an update),
+	-- so an old server can't wipe them
+	for k, v in raw do
+		if type(k) == "string" and k ~= "Lock" and (p :: any)[k] == nil then
+			(p :: any)[k] = v
+		end
+	end
+	p.Version = math.max(3, if type(raw.Version) == "number" then raw.Version else 3)
+	return p
+end
+
+local function keyFor(player: Player): string
+	return "p_" .. player.UserId
+end
+
+local function withRetries<T>(label: string, fn: () -> T): (boolean, T | string)
+	local lastErr: any = nil
+	for attempt = 1, 4 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		lastErr = result
+		warn(string.format("[PlayerData] %s failed (try %d): %s", label, attempt, tostring(result)))
+		task.wait(attempt * 1.5)
+	end
+	return false, tostring(lastErr)
+end
+
+local function joinList(list: { number }): string
+	local parts = table.create(#list)
+	for i, v in list do
+		parts[i] = tostring(v)
+	end
+	return table.concat(parts, ",")
+end
+
+function PlayerData.sync(player: Player)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	local p = s.Profile
+	player:SetAttribute("Level", p.Level)
+	player:SetAttribute("Xp", p.Xp)
+	player:SetAttribute("Wins", p.Wins)
+	player:SetAttribute("Rebirths", p.Rebirths)
+	player:SetAttribute("PendingWins", s.PendingWins)
+	player:SetAttribute("SpeedMult", s.SpeedMult)
+	player:SetAttribute("AxeCount", PlayerData.axeCount(s))
+	player:SetAttribute("EquippedAxe", p.EquippedAxe)
+	player:SetAttribute("EquippedTrail", p.EquippedTrail)
+	player:SetAttribute("EquippedAura", p.EquippedAura)
+	player:SetAttribute("OwnedAxes", joinList(p.OwnedAxes))
+	player:SetAttribute("OwnedTrails", joinList(p.OwnedTrails))
+	player:SetAttribute("OwnedAuras", joinList(p.OwnedAuras))
+	player:SetAttribute("BestZone", p.BestZone)
+	player:SetAttribute("BossGates", joinList(p.BossGates))
+	local cooldown = Config.Daily.CooldownHours * 3600
+	player:SetAttribute("DailyReadyAt", if p.LastDailyClaim == 0 then 0 else p.LastDailyClaim + cooldown)
+	local window = Config.Daily.StreakWindowHours * 3600
+	local streakAlive = p.LastDailyClaim > 0 and os.time() - p.LastDailyClaim <= window
+	local nextDay = if streakAlive then (p.DailyStreak % #Config.Daily.Rewards) + 1 else 1
+	player:SetAttribute("DailyDay", nextDay)
+	player:SetAttribute("HasDoubleWins", s.DoubleWins)
+	player:SetAttribute("HasAutoCollect", s.AutoCollect)
+	player:SetAttribute("HasExtraAxe", s.ExtraAxe)
+	player:SetAttribute("HasVip", s.Vip)
+	player:SetAttribute("HasFastWalk", s.FastWalk)
+	player:SetAttribute("HasTurboSpin", s.TurboSpin)
+	player:SetAttribute("IsPremium", s.Premium)
+	local skins = {}
+	for i in s.OwnedSkins do
+		table.insert(skins, i)
+	end
+	table.sort(skins)
+	player:SetAttribute("OwnedSkins", joinList(skins))
+	player:SetAttribute("EquippedSkin", if s.OwnedSkins[p.EquippedSkin] then p.EquippedSkin else 0)
+	player:SetAttribute("BoostEnds", p.BoostUntil) -- os.time(); clients compare with GetServerTimeNow()
+
+	-- player list (leaderstats)
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then
+		stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		local wins = Instance.new("IntValue")
+		wins.Name = "Wins"
+		wins.Parent = stats
+		local reb = Instance.new("IntValue")
+		reb.Name = "Rebirths"
+		reb.Parent = stats
+		stats.Parent = player
+	end
+	local winsValue = stats:FindFirstChild("Wins") :: IntValue?
+	local rebValue = stats:FindFirstChild("Rebirths") :: IntValue?
+	if winsValue then
+		winsValue.Value = math.floor(math.min(p.Wins, 2 ^ 53))
+	end
+	if rebValue then
+		rebValue.Value = p.Rebirths
+	end
+end
+
+-- Axes in the ring: level milestones plus the +1 Axe pass.
+function PlayerData.axeCount(s: Session): number
+	return Formulas.axeCount(s.Profile.Level) + (if s.ExtraAxe then Config.Passes.ExtraAxe.Axes else 0)
+end
+
+function PlayerData.get(player: Player): Session?
+	return sessions[player]
+end
+
+-- Session lock: each save carries { JobId, Time }. A server only writes while it
+-- holds the lock, so a fast server hop can't overwrite newer data with older data.
+local LOCK_STALE_SECONDS = 1800
+
+local function lockIsOurs(old: any): boolean
+	if type(old) ~= "table" or type(old.Lock) ~= "table" then
+		return true
+	end
+	local lock = old.Lock
+	return lock.JobId == game.JobId or os.time() - (tonumber(lock.Time) or 0) > LOCK_STALE_SECONDS
+end
+
+-- Called after every successful save (the leaderboards use it to submit scores).
+PlayerData.SaveHooks = {} :: { (Player, Profile) -> () }
+
+local function save(player: Player, s: Session, releasing: boolean)
+	if not s.CanSave or not store then
+		return
+	end
+	if not releasing and (s.Released or s.Saving or not s.Dirty) then
+		return
+	end
+	if releasing and s.FinalSaved and not s.Dirty then
+		return -- BindToClose and PlayerRemoving both ask; one final save is enough
+	end
+	-- saves never overlap: the final save waits for an in-flight autosave
+	while s.Saving do
+		task.wait(0.1)
+	end
+	s.Saving = true
+	local dataStore = store :: DataStore
+	local snapshot: any = table.clone(s.Profile)
+	snapshot.Lock = if releasing then nil else { JobId = game.JobId, Time = os.time() }
+	local lostLock = false
+	local ok = withRetries("save " .. player.UserId, function()
+		dataStore:UpdateAsync(keyFor(player), function(old: any)
+			-- our load always writes a lock, so a missing or foreign lock means
+			-- another server has written since: never overwrite it
+			if type(old) ~= "table" or type(old.Lock) ~= "table" or not lockIsOurs(old) then
+				lostLock = true
+				return nil
+			end
+			return snapshot
+		end)
+		return true
+	end)
+	s.Saving = false
+	if releasing and ok and not lostLock then
+		s.FinalSaved = true
+	end
+	if lostLock then
+		warn("[PlayerData] Another server holds the lock for " .. player.UserId .. "; save skipped.")
+		s.CanSave = false
+	elseif ok then
+		s.Dirty = false
+		for _, hook in PlayerData.SaveHooks do
+			task.spawn(hook, player, s.Profile)
+		end
+	end
+end
+PlayerData._save = save
+
+local function releaseLock(player: Player, dataStore: DataStore)
+	pcall(function()
+		dataStore:UpdateAsync(keyFor(player), function(old: any)
+			if type(old) ~= "table" or type(old.Lock) ~= "table" or old.Lock.JobId ~= game.JobId then
+				return nil
+			end
+			old.Lock = nil
+			return old
+		end)
+	end)
+end
+
+local function load(player: Player)
+	local profile = defaultProfile()
+	local canSave = false
+	if store then
+		local dataStore = store :: DataStore
+		local loaded: any = nil
+		local claimed = false
+		for attempt = 1, 7 do
+			local force = attempt == 7 -- after ~30 s, assume the old server died without releasing
+			local ok = withRetries("load " .. player.UserId, function()
+				dataStore:UpdateAsync(keyFor(player), function(old: any)
+					if not force and not lockIsOurs(old) then
+						claimed = false
+						return nil
+					end
+					local data: any = if type(old) == "table" then old else {}
+					data.Lock = { JobId = game.JobId, Time = os.time() }
+					loaded = data
+					claimed = true
+					return data
+				end)
+				return true
+			end)
+			if not ok or claimed or not player.Parent then
+				break
+			end
+			player:SetAttribute("LoadStatus", "Waiting for your save from another server...")
+			task.wait(5)
+		end
+		if claimed then
+			profile = reconcile(loaded)
+			canSave = true
+		else
+			warn("[PlayerData] Could not load data; this session will not save so nothing is overwritten.")
+		end
+	end
+	if not player.Parent then
+		-- left while loading: give the lock back so their next server doesn't wait
+		if canSave and store then
+			releaseLock(player, store :: DataStore)
+		end
+		return
+	end
+	sessions[player] = {
+		Profile = profile,
+		CanSave = canSave,
+		Dirty = false,
+		PendingWins = 0,
+		SpeedMult = 1,
+		Streak = 0,
+		LastChop = 0,
+		Saving = false,
+		Released = false,
+		FinalSaved = false,
+		DoubleWins = false,
+		AutoCollect = false,
+		ExtraAxe = false,
+		Vip = false,
+		FastWalk = false,
+		TurboSpin = false,
+		Premium = false,
+		OwnedSkins = {},
+	}
+	PlayerData.sync(player)
+	player:SetAttribute("LoadStatus", nil)
+	player:SetAttribute("DataLoaded", true)
+	loadedSignal:Fire(player)
+end
+
+----------------------------------------------------------------------
+-- Mutations used by other services
+----------------------------------------------------------------------
+function PlayerData.addXp(player: Player, amount: number)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	local p = s.Profile
+	local oldLevel = p.Level
+	local oldAxes = PlayerData.axeCount(s)
+	p.Xp += amount
+	local guard = 0
+	while p.Xp >= Formulas.xpToNext(p.Level) and guard < 500 do
+		p.Xp -= Formulas.xpToNext(p.Level)
+		p.Level += 1
+		guard += 1
+	end
+	s.Dirty = true
+	if p.Level ~= oldLevel then
+		local newAxes = PlayerData.axeCount(s)
+		Net.get(Net.ToClient.LevelUp):FireClient(player, oldLevel, p.Level, newAxes - oldAxes, newAxes)
+	end
+end
+
+-- earned = true for Wins that come from play (counts toward the global board)
+function PlayerData.addWins(player: Player, amount: number, earned: boolean?)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	s.Profile.Wins += amount
+	if earned then
+		s.Profile.WinsEarned += amount
+	end
+	s.Dirty = true
+end
+
+-- Moves pending Wins into the bank. Returns the amount banked (0 if none).
+function PlayerData.bank(player: Player, silent: boolean?): number
+	local s = sessions[player]
+	if not s or s.PendingWins <= 0 then
+		return 0
+	end
+	local amount = s.PendingWins
+	s.PendingWins = 0
+	PlayerData.addWins(player, amount, true)
+	if not silent then
+		Net.get(Net.ToClient.Banked):FireClient(player, amount)
+	end
+	return amount
+end
+
+-- True when DataStores are unavailable (unpublished place / API access off).
+function PlayerData.isOffline(): boolean
+	return store == nil
+end
+
+-- Saves immediately (used before confirming a purchase). Returns true on success.
+function PlayerData.saveNow(player: Player): boolean
+	local s = sessions[player]
+	if not s or not s.CanSave or not store then
+		return false
+	end
+	while s.Saving do
+		task.wait(0.1)
+	end
+	if s.Released then
+		return false
+	end
+	s.Dirty = true
+	PlayerData._save(player, s, false)
+	return s.CanSave and not s.Dirty
+end
+
+function PlayerData.spendWins(player: Player, amount: number): boolean
+	local s = sessions[player]
+	if not s or s.Profile.Wins < amount then
+		return false
+	end
+	s.Profile.Wins -= amount
+	s.Dirty = true
+	return true
+end
+
+function PlayerData.markDirty(player: Player)
+	local s = sessions[player]
+	if s then
+		s.Dirty = true
+	end
+end
+
+function PlayerData.forEach(fn: (Player, Session) -> ())
+	for player, s in sessions do
+		fn(player, s)
+	end
+end
+
+function PlayerData.start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.DataStoreName)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[PlayerData] DataStores unavailable (enable Studio API access to save): " .. tostring(result))
+	end
+
+	Players.PlayerAdded:Connect(load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		local s = sessions[player]
+		if s then
+			-- unbanked wins are kept on leave so players don't lose a run
+			if s.PendingWins > 0 then
+				s.Profile.Wins += s.PendingWins
+				s.Profile.WinsEarned += s.PendingWins
+				s.PendingWins = 0
+				s.Dirty = true
+			end
+			s.Released = true
+			save(player, s, true)
+			sessions[player] = nil
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveSeconds)
+			for player, s in sessions do
+				task.spawn(save, player, s, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		local threads = 0
+		for player, s in sessions do
+			threads += 1
+			task.spawn(function()
+				if s.PendingWins > 0 then
+					s.Profile.Wins += s.PendingWins
+					s.Profile.WinsEarned += s.PendingWins
+					s.PendingWins = 0
+					s.Dirty = true
+				end
+				s.Released = true
+				save(player, s, true)
+				threads -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while threads > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData
