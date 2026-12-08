@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rojo, Selene and Luau
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -sSfL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-linux-x86_64.zip
+          curl -sSfL -o selene.zip https://github.com/Kampfkarren/selene/releases/download/0.27.1/selene-0.27.1-linux.zip
+          curl -sSfL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -o -q rojo.zip -d "$HOME/bin"
+          unzip -o -q selene.zip -d "$HOME/bin"
+          unzip -o -q luau.zip -d "$HOME/bin"
+          chmod +x "$HOME/bin/"*
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Luau syntax check (compile every file)
+        run: |
+          set -euo pipefail
+          find src -name '*.luau' -print0 | while IFS= read -r -d '' f; do
+            luau-compile --binary "$f" > /dev/null || { echo "Syntax error in $f"; exit 1; }
+          done
+          echo "All files compile."
+
+      - name: Selene lint
+        run: selene src
+
+      - name: Rojo build
+        run: rojo build default.project.json -o AxeThrough.rbxl
+
+      - name: Upload place file
+        uses: actions/upload-artifact@v4
+        with:
+          name: AxeThrough-place
+          path: AxeThrough.rbxl

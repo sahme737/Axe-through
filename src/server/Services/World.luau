@@ -1,0 +1,485 @@
+--!strict
+-- Builds the whole map from code: hub, axe shop, the zone lane and every plant.
+-- Also owns the plant registry and a spatial grid the chop loop queries.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Formulas = require(Shared.Formulas)
+local Models = require(Shared.Models)
+
+local P = Config.Palette
+local W = Config.World
+local makePart = Models.makePart
+
+export type Plant = {
+	Model: Model,
+	Body: BasePart,
+	Pos: Vector3,
+	Zone: number,
+	Hp: number,
+	MaxHp: number,
+	Alive: boolean,
+	Bar: BillboardGui?,
+	Fill: Frame?,
+}
+
+local World = {}
+World.Plants = {} :: { Plant }
+World.ShopPads = {} :: { [BasePart]: number }
+
+local CELL = 8
+local grid: { [number]: { Plant } } = {}
+
+local function cellKey(cx: number, cz: number): number
+	return (cx + 4096) * 8192 + (cz + 4096)
+end
+
+local function addToGrid(plant: Plant)
+	local key = cellKey(math.floor(plant.Pos.X / CELL), math.floor(plant.Pos.Z / CELL))
+	local bucket = grid[key]
+	if not bucket then
+		bucket = {}
+		grid[key] = bucket
+	end
+	table.insert(bucket, plant)
+end
+
+-- Calls fn for every plant whose centre is within `radius` (XZ) of pos.
+function World.query(pos: Vector3, radius: number, fn: (Plant, number) -> ())
+	local minX = math.floor((pos.X - radius) / CELL)
+	local maxX = math.floor((pos.X + radius) / CELL)
+	local minZ = math.floor((pos.Z - radius) / CELL)
+	local maxZ = math.floor((pos.Z + radius) / CELL)
+	local r2 = radius * radius
+	for cx = minX, maxX do
+		for cz = minZ, maxZ do
+			local bucket = grid[cellKey(cx, cz)]
+			if bucket then
+				for _, plant in bucket do
+					local dx = plant.Pos.X - pos.X
+					local dz = plant.Pos.Z - pos.Z
+					local d2 = dx * dx + dz * dz
+					if d2 <= r2 then
+						fn(plant, math.sqrt(d2))
+					end
+				end
+			end
+		end
+	end
+end
+
+function World.zoneStartZ(zone: number): number
+	return W.LaneStartZ + (zone - 1) * (W.ZoneLength + W.GateLength)
+end
+
+-- 0 = hub / gate strip, otherwise the zone index under this Z.
+function World.zoneAt(z: number): number
+	if z < W.LaneStartZ then
+		return 0
+	end
+	local span = W.ZoneLength + W.GateLength
+	local k = math.floor((z - W.LaneStartZ) / span) + 1
+	local within = (z - W.LaneStartZ) - (k - 1) * span
+	if k > Config.Zones.Count or within > W.ZoneLength then
+		return 0
+	end
+	return k
+end
+
+function World.isInHub(pos: Vector3): boolean
+	return pos.Z < W.ReturnLineZ
+end
+
+----------------------------------------------------------------------
+-- Helpers
+----------------------------------------------------------------------
+local rng = Random.new(1337)
+
+local function lerpColor(a: Color3, b: Color3): Color3
+	return a:Lerp(b, rng:NextNumber())
+end
+
+-- Stone brick wall from a to b (on the XZ plane), with a hedge on top.
+local function brickWall(parent: Instance, a: Vector3, b: Vector3, rows: number, hedge: boolean)
+	local length = (b - a).Magnitude
+	local base = CFrame.lookAt(a, b) -- -Z along the wall
+	local brickL, brickH, depth = 4, 1.6, 1.8
+	makePart({ Name = "Grout", Size = Vector3.new(depth - 0.3, rows * brickH, length), CFrame = base * CFrame.new(0, rows * brickH / 2, -length / 2),
+		Color = Models.shade(P.Stone, 0.7), Collide = true }, parent)
+	for r = 0, rows - 1 do
+		local offset = if r % 2 == 0 then 0 else brickL / 2
+		local z = -offset
+		while z > -length - brickL do
+			local z0 = math.max(z - brickL, -length)
+			local z1 = math.min(z, 0)
+			local len = z1 - z0
+			if len > 0.4 then
+				makePart({ Name = "Brick", Size = Vector3.new(depth, brickH - 0.18, len - 0.18),
+					CFrame = base * CFrame.new(0, r * brickH + brickH / 2, (z0 + z1) / 2), Color = lerpColor(P.Stone, P.StoneLight),
+					Shadow = r == rows - 1 }, parent)
+			end
+			z -= brickL
+		end
+	end
+	if hedge then
+		local top = rows * brickH
+		makePart({ Name = "Hedge", Size = Vector3.new(depth + 1.2, 2.2, length), CFrame = base * CFrame.new(0, top + 1.1, -length / 2),
+			Color = P.Hedge, Collide = true }, parent)
+		-- rounded bumps so the hedge reads as foliage, not a box
+		local n = math.floor(length / 5)
+		for i = 0, n do
+			local pz = -length * (i / math.max(n, 1))
+			makePart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 3.2, CFrame = base * CFrame.new(rng:NextNumber(-0.3, 0.3), top + 2.0, pz),
+				Color = Models.shade(P.Hedge, rng:NextNumber(0.95, 1.12)), Shadow = false }, parent)
+		end
+	end
+end
+
+-- Cream cobblestone tiles laid over a grout base.
+local function tilePath(parent: Instance, minX: number, maxX: number, minZ: number, maxZ: number)
+	local tile = 3.6
+	local gap = 0.35
+	makePart({ Name = "PathBase", Size = Vector3.new(maxX - minX, 0.2, maxZ - minZ),
+		CFrame = CFrame.new((minX + maxX) / 2, 0.1, (minZ + maxZ) / 2), Color = P.PathGrout, Collide = true }, parent)
+	local x = minX
+	local row = 0
+	while x < maxX - 0.5 do
+		local z = minZ + (if row % 2 == 0 then 0 else tile / 2)
+		if row % 2 == 1 then
+			makePart({ Name = "Tile", Size = Vector3.new(tile - gap, 0.3, tile / 2 - gap),
+				CFrame = CFrame.new(x + tile / 2, 0.25, minZ + tile / 4), Color = lerpColor(P.Path, Models.shade(P.Path, 0.94)), Shadow = false }, parent)
+		end
+		while z < maxZ - 0.5 do
+			local zl = math.min(tile, maxZ - z)
+			makePart({ Name = "Tile", Size = Vector3.new(math.min(tile, maxX - x) - gap, 0.3, zl - gap),
+				CFrame = CFrame.new(x + math.min(tile, maxX - x) / 2, 0.25 + rng:NextNumber(0, 0.04), z + zl / 2),
+				Color = lerpColor(P.Path, Models.shade(P.Path, 0.93)), Shadow = false }, parent)
+			z += tile
+		end
+		x += tile
+		row += 1
+	end
+end
+
+local function sign(parent: Instance, pos: Vector3, title: string, hpText: string)
+	local anchor = makePart({ Name = "ZoneSign", Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(pos), Color = P.Stone }, parent)
+	anchor.Transparency = 1
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "ZoneLabel"
+	gui.Size = UDim2.new(26, 0, 11, 0)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 260
+	gui.Parent = anchor
+
+	local function label(text: string, y: number, h: number, color: Color3)
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, h)
+		t.Position = UDim2.fromScale(0, y)
+		t.Font = Config.Ui.Font
+		t.Text = text
+		t.TextScaled = true
+		t.TextColor3 = color
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 4
+		stroke.Color = P.UiStroke
+		stroke.Parent = t
+		t.Parent = gui
+	end
+	label(title, 0, 0.22, P.UiText)
+	label(hpText, 0.22, 0.48, P.HpRed)
+	label("⇓⇓⇓", 0.68, 0.3, P.UiText)
+end
+
+----------------------------------------------------------------------
+-- Build
+----------------------------------------------------------------------
+local function buildGround(map: Folder)
+	makePart({ Name = "Outer", Size = Vector3.new(900, 4, 1800), CFrame = CFrame.new(0, -2.2, 500), Color = P.GrassDark, Collide = true }, map)
+	makePart({ Name = "HubGround", Size = Vector3.new(W.HubSize.X, 1, W.HubSize.Y), CFrame = CFrame.new(0, -0.5, 0), Color = P.Grass, Collide = true }, map)
+end
+
+local function buildHub(map: Folder)
+	local hub = Instance.new("Folder")
+	hub.Name = "Hub"
+	hub.Parent = map
+	local hx, hz = W.HubSize.X / 2, W.HubSize.Y / 2
+	local opening = W.ZoneWidth / 2
+
+	-- walls: south (behind the shop), west, east, north with the lane opening
+	brickWall(hub, Vector3.new(-hx, 0, -hz), Vector3.new(hx, 0, -hz), 3, true)
+	brickWall(hub, Vector3.new(-hx, 0, -hz), Vector3.new(-hx, 0, hz), 3, true)
+	brickWall(hub, Vector3.new(hx, 0, -hz), Vector3.new(hx, 0, hz), 3, true)
+	brickWall(hub, Vector3.new(-hx, 0, hz), Vector3.new(-opening - 1.5, 0, hz), 3, true)
+	brickWall(hub, Vector3.new(opening + 1.5, 0, hz), Vector3.new(hx, 0, hz), 3, true)
+
+	-- paths: spawn to lane, and the shop walkway
+	tilePath(hub, -8, 8, -34, W.LaneStartZ)
+	tilePath(hub, -hx + 4, hx - 4, -36, -28)
+
+	-- spawn
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "Spawn"
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Size = Vector3.new(8, 0.4, 8)
+	spawn.CFrame = CFrame.new(W.SpawnPosition)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.Parent = hub
+	local decal = spawn:FindFirstChildOfClass("Decal")
+	if decal then
+		decal:Destroy()
+	end
+
+	-- flowers and grass tufts on the lawn (kept off the paths)
+	local deco = Instance.new("Folder")
+	deco.Name = "Decor"
+	deco.Parent = hub
+	local placed = 0
+	while placed < 70 do
+		local x = rng:NextNumber(-hx + 4, hx - 4)
+		local z = rng:NextNumber(-24, hz - 4)
+		if math.abs(x) > 10 then
+			local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+			if placed % 3 == 0 then
+				Models.buildFlower(cf, P.Flower, deco)
+			else
+				Models.buildTuft(cf, Models.shade(P.Grass, 0.8), deco)
+			end
+			placed += 1
+		end
+	end
+
+	-- trees around the outside of the hub
+	local trees = Instance.new("Folder")
+	trees.Name = "Trees"
+	trees.Parent = map
+	for i = 1, 46 do
+		local side = i % 3
+		local x, z
+		if side == 0 then
+			x, z = rng:NextNumber(-hx - 30, hx + 30), rng:NextNumber(-hz - 28, -hz - 8)
+		elseif side == 1 then
+			x, z = rng:NextNumber(-hx - 30, -hx - 8), rng:NextNumber(-hz, hz + 20)
+		else
+			x, z = rng:NextNumber(hx + 8, hx + 30), rng:NextNumber(-hz, hz + 20)
+		end
+		local leaf = if rng:NextNumber() < 0.15 then P.PurpleLeaf else lerpColor(P.TreeLeaf, P.TreeLeafDark)
+		Models.buildTree(CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf, rng:NextNumber(0.9, 1.4), trees)
+	end
+end
+
+local function buildShop(map: Folder)
+	local shop = Instance.new("Folder")
+	shop.Name = "AxeShop"
+	shop.Parent = map
+	local count = #Config.Axes
+	local spacing = 9.5
+	local startX = -(count - 1) * spacing / 2
+	local hz = W.HubSize.Y / 2
+	for i, def in Config.Axes do
+		local x = startX + (i - 1) * spacing
+		local pz = -hz + 5
+		-- pedestal (stump-like cylinder)
+		makePart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 2.6, 2.6),
+			CFrame = CFrame.new(x, 1.1, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = P.Pedestal, Collide = true }, shop)
+		makePart({ Name = "PedestalTop", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 3.0, 3.0),
+			CFrame = CFrame.new(x, 2.3, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = Models.shade(P.Pedestal, 0.92), Collide = true }, shop)
+		-- display axe standing on its handle
+		local axe = Models.buildAxe(def, 1.15)
+		axe:PivotTo(CFrame.new(x, 7.4, pz) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, 0, 0.0))
+		axe.Name = "Display"
+		axe:SetAttribute("AxeIndex", i)
+		axe.Parent = shop
+		-- the pad you step on to buy / equip (client tints it per player)
+		local pad = makePart({ Name = "Pad", Size = Vector3.new(spacing - 1.4, 0.3, 6.5),
+			CFrame = CFrame.new(x, 0.2, pz + 7.5), Color = P.PadLocked }, shop)
+		pad.CanTouch = true
+		pad:SetAttribute("AxeIndex", i)
+		World.ShopPads[pad] = i
+	end
+end
+
+local function buildLane(map: Folder, plantsFolder: Folder)
+	local lane = Instance.new("Folder")
+	lane.Name = "Lane"
+	lane.Parent = map
+	local half = W.ZoneWidth / 2
+	local span = W.ZoneLength + W.GateLength
+	local laneEnd = World.zoneStartZ(Config.Zones.Count) + W.ZoneLength
+
+	-- entrance strip from the hub wall to zone 1
+	tilePath(lane, -half, half, W.HubSize.Y / 2, W.LaneStartZ)
+
+	for k = 1, Config.Zones.Count do
+		local theme = Formulas.zoneTheme(k)
+		local z0 = World.zoneStartZ(k)
+		local zFolder = Instance.new("Folder")
+		zFolder.Name = string.format("Zone%02d", k)
+		zFolder.Parent = lane
+
+		makePart({ Name = "Ground", Size = Vector3.new(W.ZoneWidth, 1, W.ZoneLength), CFrame = CFrame.new(0, -0.48, z0 + W.ZoneLength / 2),
+			Color = theme.Ground, Collide = true }, zFolder)
+		-- borders: low coloured kerbs (lime in the trailer's endless zones)
+		for _, sx in { -1, 1 } do
+			makePart({ Name = "Border", Size = Vector3.new(3, W.BorderHeight, span), CFrame = CFrame.new(sx * (half + 1.5), W.BorderHeight / 2, z0 + span / 2 - W.GateLength),
+				Color = theme.Border, Collide = true }, zFolder)
+		end
+		-- gate strip after this zone
+		if k < Config.Zones.Count then
+			tilePath(zFolder, -half, half, z0 + W.ZoneLength, z0 + span)
+		end
+		sign(zFolder, Vector3.new(0, 14, z0 - 1), Formulas.zoneName(k), Formulas.short(Formulas.zoneHp(k)) .. " HP")
+
+		-- trees outside the lane, tinted toward the zone theme
+		for i = 0, math.floor(span / 14) do
+			for _, sx in { -1, 1 } do
+				local x = sx * (half + rng:NextNumber(10, 36))
+				local z = z0 - W.GateLength + i * 14 + rng:NextNumber(-4, 4)
+				local leaf = if rng:NextNumber() < 0.5 then theme.Main else lerpColor(P.TreeLeaf, P.TreeLeafDark)
+				Models.buildTree(CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf, rng:NextNumber(0.9, 1.5), zFolder)
+			end
+		end
+
+		-- plant field
+		local pFolder = Instance.new("Folder")
+		pFolder.Name = zFolder.Name
+		pFolder.Parent = plantsFolder
+		local maxHp = Formulas.zoneHp(k)
+		local cols = math.floor(W.ZoneWidth / W.PlantSpacing)
+		local rows = math.floor(W.ZoneLength / W.PlantSpacing)
+		local x0 = -cols * W.PlantSpacing / 2 + W.PlantSpacing / 2
+		for r = 0, rows - 1 do
+			for c = 0, cols - 1 do
+				local pos = Vector3.new(
+					x0 + c * W.PlantSpacing + rng:NextNumber(-W.PlantJitter, W.PlantJitter),
+					0,
+					z0 + W.PlantSpacing / 2 + r * W.PlantSpacing + rng:NextNumber(-W.PlantJitter, W.PlantJitter)
+				)
+				local model = Models.buildPlant(theme, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng)
+				model:SetAttribute("Zone", k)
+				model.Parent = pFolder
+				local plant: Plant = {
+					Model = model,
+					Body = model.PrimaryPart :: BasePart,
+					Pos = pos,
+					Zone = k,
+					Hp = maxHp,
+					MaxHp = maxHp,
+					Alive = true,
+					Bar = nil,
+					Fill = nil,
+				}
+				table.insert(World.Plants, plant)
+				addToGrid(plant)
+			end
+		end
+	end
+
+	-- end wall and invisible side barriers so nobody walks off the lane
+	brickWall(lane, Vector3.new(-half - 3, 0, laneEnd + 1), Vector3.new(half + 3, 0, laneEnd + 1), 3, true)
+	for _, sx in { -1, 1 } do
+		local wall = makePart({ Name = "Barrier", Size = Vector3.new(2, 60, laneEnd - W.HubSize.Y / 2 + 4),
+			CFrame = CFrame.new(sx * (half + 1.5), 30, (W.HubSize.Y / 2 + laneEnd) / 2), Color = P.Stone, Collide = true }, lane)
+		wall.Transparency = 1
+	end
+end
+
+----------------------------------------------------------------------
+-- Plant life cycle
+----------------------------------------------------------------------
+function World.showDamage(plant: Plant)
+	if not plant.Bar then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "Hp"
+		gui.Size = UDim2.new(3.4, 0, 0.42, 0)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+		gui.LightInfluence = 0
+		gui.MaxDistance = 90
+		local back = Instance.new("Frame")
+		back.Size = UDim2.fromScale(1, 1)
+		back.BackgroundColor3 = Color3.new(0, 0, 0)
+		back.BorderSizePixel = 0
+		back.Parent = gui
+		local fill = Instance.new("Frame")
+		fill.Name = "Fill"
+		fill.Position = UDim2.fromScale(0.04, 0.15)
+		fill.BackgroundColor3 = P.UiBarGreen
+		fill.BorderSizePixel = 0
+		fill.Parent = back
+		gui.Parent = plant.Body
+		plant.Bar = gui
+		plant.Fill = fill
+	end
+	local f = math.clamp(plant.Hp / plant.MaxHp, 0, 1)
+	local fill = plant.Fill :: Frame
+	fill.Size = UDim2.fromScale(0.92 * f, 0.7)
+end
+
+function World.kill(plant: Plant)
+	plant.Alive = false
+	if plant.Bar then
+		plant.Bar:Destroy()
+		plant.Bar = nil
+		plant.Fill = nil
+	end
+	plant.Model.Parent = nil
+	task.delay(W.RespawnTime, function()
+		World.respawn(plant)
+	end)
+end
+
+local plantFolders: { [number]: Folder } = {}
+
+function World.respawn(plant: Plant)
+	-- wait until nobody is standing on the spot
+	for _ = 1, 30 do
+		local blocked = false
+		for _, player in Players:GetPlayers() do
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root then
+				local d = Vector3.new(root.Position.X - plant.Pos.X, 0, root.Position.Z - plant.Pos.Z).Magnitude
+				if d < 4 then
+					blocked = true
+					break
+				end
+			end
+		end
+		if not blocked then
+			break
+		end
+		task.wait(3)
+	end
+	plant.Hp = plant.MaxHp
+	plant.Alive = true
+	plant.Model.Parent = plantFolders[plant.Zone]
+end
+
+function World.build()
+	local map = Instance.new("Folder")
+	map.Name = "Map"
+	local plantsFolder = Instance.new("Folder")
+	plantsFolder.Name = "Plants"
+
+	buildGround(map)
+	buildHub(map)
+	buildShop(map)
+	buildLane(map, plantsFolder)
+
+	for _, f in plantsFolder:GetChildren() do
+		local k = tonumber(string.sub(f.Name, 5))
+		if k then
+			plantFolders[k] = f :: Folder
+		end
+	end
+
+	map.Parent = workspace
+	plantsFolder.Parent = workspace
+end
+
+return World

@@ -1,0 +1,168 @@
+--!strict
+-- Local VFX: chunk debris and sparkles when plants break, floating "+239K" numbers,
+-- and the level-up shockwave. Everything is pooled.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Formulas = require(Shared.Formulas)
+local Models = require(Shared.Models)
+local Ui = require(script.Parent.Ui)
+
+local Effects = {}
+Effects.ShowNumbers = true
+
+local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local PARK = CFrame.new(0, -1000, 0)
+
+local folder: Folder
+local sparkEmitter: ParticleEmitter
+local sparkPart: BasePart
+
+type Chunk = { Part: BasePart, Vel: Vector3, Spin: Vector3, Age: number, Life: number, Size: number, Active: boolean, Rot: CFrame }
+local chunks: { Chunk } = {}
+local nextChunk = 1
+local MAX_CHUNKS = 140
+
+local floating = 0
+
+local function setupPools()
+	folder = Instance.new("Folder")
+	folder.Name = "LocalFx"
+	folder.Parent = workspace
+	for _ = 1, MAX_CHUNKS do
+		local p = Models.makePart({ Name = "Chunk", Size = Vector3.one * 0.6, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+		table.insert(chunks, { Part = p, Vel = Vector3.zero, Spin = Vector3.zero, Age = 0, Life = 0, Size = 0.6, Active = false, Rot = CFrame.identity })
+	end
+	sparkPart = Models.makePart({ Name = "Spark", Size = Vector3.one * 0.2, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+	sparkPart.Transparency = 1
+	sparkEmitter = Instance.new("ParticleEmitter")
+	sparkEmitter.Texture = SPARKLE
+	sparkEmitter.Enabled = false
+	sparkEmitter.LightEmission = 1
+	sparkEmitter.LightInfluence = 0
+	sparkEmitter.Brightness = 3
+	sparkEmitter.Lifetime = NumberRange.new(0.25, 0.5)
+	sparkEmitter.Speed = NumberRange.new(8, 18)
+	sparkEmitter.SpreadAngle = Vector2.new(180, 180)
+	sparkEmitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+	sparkEmitter.Transparency = NumberSequence.new(0, 1)
+	sparkEmitter.Drag = 6
+	sparkEmitter.Parent = sparkPart
+end
+
+function Effects.burst(pos: Vector3, colorA: Color3, colorB: Color3, count: number)
+	for i = 1, count do
+		local c = chunks[nextChunk]
+		nextChunk = nextChunk % MAX_CHUNKS + 1
+		c.Active = true
+		c.Age = 0
+		c.Life = 0.55 + math.random() * 0.35
+		c.Size = 0.45 + math.random() * 0.5
+		c.Vel = Vector3.new((math.random() - 0.5) * 26, 14 + math.random() * 14, (math.random() - 0.5) * 26)
+		c.Spin = Vector3.new(math.random() * 10, math.random() * 10, math.random() * 10)
+		c.Rot = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		c.Part.Color = if i % 2 == 0 then colorA else colorB
+		c.Part.Size = Vector3.one * c.Size
+		c.Part.CFrame = CFrame.new(pos) * c.Rot
+	end
+end
+
+function Effects.sparkle(pos: Vector3, color: Color3, count: number)
+	sparkPart.CFrame = CFrame.new(pos)
+	sparkEmitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	sparkEmitter:Emit(count)
+end
+
+function Effects.number(pos: Vector3, text: string)
+	if not Effects.ShowNumbers or floating >= Config.Ui.MaxFloatingNumbers then
+		return
+	end
+	floating += 1
+	local anchor = Models.makePart({ Name = "Num", Size = Vector3.one * 0.2, CFrame = CFrame.new(pos), Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+	anchor.Transparency = 1
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(190, 42)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.StudsOffsetWorldSpace = Vector3.new(math.random() * 2 - 1, 3, 0)
+	gui.Parent = anchor
+	local label = Ui.text(gui, { Text = "🪓 " .. text, Size = UDim2.fromScale(1, 1), Stroke = 2.5 })
+	local tweenInfo = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(gui, tweenInfo, { StudsOffsetWorldSpace = gui.StudsOffsetWorldSpace + Vector3.new(0, 3.5, 0) }):Play()
+	local fade = TweenService:Create(label, TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.55), { TextTransparency = 1 })
+	local stroke = label:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		TweenService:Create(stroke, TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.55), { Transparency = 1 }):Play()
+	end
+	fade:Play()
+	fade.Completed:Once(function()
+		anchor:Destroy()
+		floating -= 1
+	end)
+end
+
+function Effects.levelUp()
+	local char = Players.LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local feet = root.Position - Vector3.new(0, 2.8, 0)
+	local ring = Models.makePart({ Name = "Shockwave", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 2, 2),
+		CFrame = CFrame.new(feet) * CFrame.Angles(0, 0, math.pi / 2), Color = Config.Palette.UiYellow,
+		Material = Enum.Material.Neon, Shadow = false }, folder)
+	ring.Transparency = 0.2
+	local info = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(ring, info, { Size = Vector3.new(0.2, 34, 34), Transparency = 1 }):Play()
+	task.delay(0.65, function()
+		ring:Destroy()
+	end)
+	Effects.sparkle(root.Position, Config.Palette.UiYellow, 45)
+end
+
+local function update(dt: number)
+	for _, c in chunks do
+		if c.Active then
+			c.Age += dt
+			if c.Age >= c.Life then
+				c.Active = false
+				c.Part.CFrame = PARK
+			else
+				c.Vel += Vector3.new(0, -70 * dt, 0)
+				c.Rot = c.Rot * CFrame.Angles(c.Spin.X * dt, c.Spin.Y * dt, c.Spin.Z * dt)
+				local pos = c.Part.Position + c.Vel * dt
+				local k = 1 - math.max(0, (c.Age / c.Life) - 0.6) / 0.4
+				c.Part.Size = Vector3.one * math.max(c.Size * k, 0.05)
+				c.Part.CFrame = CFrame.new(pos) * c.Rot
+			end
+		end
+	end
+end
+
+-- Server batch: { x, y, z, zone, xp, x, y, z, zone, xp, ... }
+function Effects.onChopped(batch: { number })
+	local axeIndex = Players.LocalPlayer:GetAttribute("EquippedAxe")
+	local axe = Config.Axes[if type(axeIndex) == "number" then axeIndex else 1] or Config.Axes[1]
+	local shown = 0
+	for i = 1, #batch - 4, 5 do
+		local pos = Vector3.new(batch[i], batch[i + 1], batch[i + 2])
+		local theme = Formulas.zoneTheme(batch[i + 3])
+		Effects.burst(pos, theme.Main, theme.Accent, 5)
+		Effects.sparkle(pos, axe.Edge, 4)
+		if shown < 4 then
+			Effects.number(pos, "+" .. Formulas.short(batch[i + 4]))
+			shown += 1
+		end
+	end
+end
+
+function Effects.start()
+	setupPools()
+	RunService.RenderStepped:Connect(update)
+end
+
+return Effects

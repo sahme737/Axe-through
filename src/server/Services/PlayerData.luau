@@ -1,0 +1,334 @@
+--!strict
+-- Loads, holds and saves each player's progress. The server is the only writer;
+-- clients read state from attributes on their Player object.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
+
+export type Profile = {
+	Version: number,
+	Level: number,
+	Xp: number,
+	Wins: number,
+	Rebirths: number,
+	OwnedAxes: { number },
+	OwnedTrails: { number },
+	OwnedAuras: { number },
+	EquippedAxe: number,
+	EquippedTrail: number, -- 0 = none
+	EquippedAura: number, -- 0 = none
+	TotalChopped: number,
+}
+
+export type Session = {
+	Profile: Profile,
+	CanSave: boolean,
+	Dirty: boolean,
+	PendingWins: number,
+	SpeedMult: number,
+	Streak: number,
+	LastChop: number,
+}
+
+local PlayerData = {}
+
+local sessions: { [Player]: Session } = {}
+local store: DataStore? = nil
+local loadedSignal = Instance.new("BindableEvent")
+PlayerData.Loaded = loadedSignal.Event -- (player)
+
+local function defaultProfile(): Profile
+	return {
+		Version = 1,
+		Level = 1,
+		Xp = 0,
+		Wins = 0,
+		Rebirths = 0,
+		OwnedAxes = { 1 },
+		OwnedTrails = {},
+		OwnedAuras = {},
+		EquippedAxe = 1,
+		EquippedTrail = 0,
+		EquippedAura = 0,
+		TotalChopped = 0,
+	}
+end
+
+-- Fill missing fields and drop bad values from older or hand-edited saves.
+local function reconcile(raw: any): Profile
+	local p = defaultProfile()
+	if type(raw) ~= "table" then
+		return p
+	end
+	local function num(key: string, min: number, max: number)
+		local v = raw[key]
+		if type(v) == "number" and v == v and v >= min and v <= max then
+			(p :: any)[key] = v
+		end
+	end
+	local function list(key: string, maxIndex: number)
+		local v = raw[key]
+		if type(v) == "table" then
+			local out = {}
+			for _, i in v do
+				if type(i) == "number" and i >= 1 and i <= maxIndex and i % 1 == 0 and not table.find(out, i) then
+					table.insert(out, i)
+				end
+			end
+			(p :: any)[key] = out
+		end
+	end
+	num("Level", 1, 1e6)
+	num("Xp", 0, math.huge)
+	num("Wins", 0, math.huge)
+	num("Rebirths", 0, 1e6)
+	num("TotalChopped", 0, math.huge)
+	list("OwnedAxes", #Config.Axes)
+	list("OwnedTrails", #Config.Trails)
+	list("OwnedAuras", #Config.Auras)
+	if not table.find(p.OwnedAxes, 1) then
+		table.insert(p.OwnedAxes, 1)
+	end
+	num("EquippedAxe", 1, #Config.Axes)
+	num("EquippedTrail", 0, #Config.Trails)
+	num("EquippedAura", 0, #Config.Auras)
+	if not table.find(p.OwnedAxes, p.EquippedAxe) then
+		p.EquippedAxe = 1
+	end
+	if p.EquippedTrail ~= 0 and not table.find(p.OwnedTrails, p.EquippedTrail) then
+		p.EquippedTrail = 0
+	end
+	if p.EquippedAura ~= 0 and not table.find(p.OwnedAuras, p.EquippedAura) then
+		p.EquippedAura = 0
+	end
+	return p
+end
+
+local function keyFor(player: Player): string
+	return "p_" .. player.UserId
+end
+
+local function withRetries<T>(label: string, fn: () -> T): (boolean, T | string)
+	local lastErr: any = nil
+	for attempt = 1, 4 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		lastErr = result
+		warn(string.format("[PlayerData] %s failed (try %d): %s", label, attempt, tostring(result)))
+		task.wait(attempt * 1.5)
+	end
+	return false, tostring(lastErr)
+end
+
+local function joinList(list: { number }): string
+	local parts = table.create(#list)
+	for i, v in list do
+		parts[i] = tostring(v)
+	end
+	return table.concat(parts, ",")
+end
+
+function PlayerData.sync(player: Player)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	local p = s.Profile
+	player:SetAttribute("Level", p.Level)
+	player:SetAttribute("Xp", p.Xp)
+	player:SetAttribute("Wins", p.Wins)
+	player:SetAttribute("Rebirths", p.Rebirths)
+	player:SetAttribute("PendingWins", s.PendingWins)
+	player:SetAttribute("SpeedMult", s.SpeedMult)
+	player:SetAttribute("AxeCount", Formulas.axeCount(p.Level))
+	player:SetAttribute("EquippedAxe", p.EquippedAxe)
+	player:SetAttribute("EquippedTrail", p.EquippedTrail)
+	player:SetAttribute("EquippedAura", p.EquippedAura)
+	player:SetAttribute("OwnedAxes", joinList(p.OwnedAxes))
+	player:SetAttribute("OwnedTrails", joinList(p.OwnedTrails))
+	player:SetAttribute("OwnedAuras", joinList(p.OwnedAuras))
+end
+
+function PlayerData.get(player: Player): Session?
+	return sessions[player]
+end
+
+local function save(player: Player, s: Session, releasing: boolean)
+	if not s.CanSave or not store then
+		return
+	end
+	if not s.Dirty and not releasing then
+		return
+	end
+	local dataStore = store :: DataStore
+	local snapshot = table.clone(s.Profile)
+	local ok = withRetries("save " .. player.UserId, function()
+		dataStore:UpdateAsync(keyFor(player), function(_old: any)
+			return snapshot
+		end)
+		return true
+	end)
+	if ok then
+		s.Dirty = false
+	end
+end
+
+local function load(player: Player)
+	local profile = defaultProfile()
+	local canSave = false
+	if store then
+		local dataStore = store :: DataStore
+		local ok, result = withRetries("load " .. player.UserId, function()
+			return dataStore:GetAsync(keyFor(player))
+		end)
+		if ok then
+			profile = reconcile(result)
+			canSave = true
+		else
+			warn("[PlayerData] Could not load data; this session will not save so nothing is overwritten.")
+		end
+	end
+	if not player.Parent then
+		return
+	end
+	sessions[player] = {
+		Profile = profile,
+		CanSave = canSave,
+		Dirty = false,
+		PendingWins = 0,
+		SpeedMult = 1,
+		Streak = 0,
+		LastChop = 0,
+	}
+	PlayerData.sync(player)
+	player:SetAttribute("DataLoaded", true)
+	loadedSignal:Fire(player)
+end
+
+----------------------------------------------------------------------
+-- Mutations used by other services
+----------------------------------------------------------------------
+function PlayerData.addXp(player: Player, amount: number)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	local p = s.Profile
+	local oldLevel = p.Level
+	local oldAxes = Formulas.axeCount(oldLevel)
+	p.Xp += amount
+	local guard = 0
+	while p.Xp >= Formulas.xpToNext(p.Level) and guard < 500 do
+		p.Xp -= Formulas.xpToNext(p.Level)
+		p.Level += 1
+		guard += 1
+	end
+	s.Dirty = true
+	if p.Level ~= oldLevel then
+		local newAxes = Formulas.axeCount(p.Level)
+		Net.get(Net.ToClient.LevelUp):FireClient(player, oldLevel, p.Level, newAxes - oldAxes, newAxes)
+	end
+end
+
+function PlayerData.addWins(player: Player, amount: number)
+	local s = sessions[player]
+	if not s then
+		return
+	end
+	s.Profile.Wins += amount
+	s.Dirty = true
+end
+
+function PlayerData.spendWins(player: Player, amount: number): boolean
+	local s = sessions[player]
+	if not s or s.Profile.Wins < amount then
+		return false
+	end
+	s.Profile.Wins -= amount
+	s.Dirty = true
+	return true
+end
+
+function PlayerData.markDirty(player: Player)
+	local s = sessions[player]
+	if s then
+		s.Dirty = true
+	end
+end
+
+function PlayerData.forEach(fn: (Player, Session) -> ())
+	for player, s in sessions do
+		fn(player, s)
+	end
+end
+
+function PlayerData.start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.DataStoreName)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[PlayerData] DataStores unavailable (enable Studio API access to save): " .. tostring(result))
+	end
+
+	Players.PlayerAdded:Connect(load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		local s = sessions[player]
+		if s then
+			-- unbanked wins are kept on leave so players don't lose a run
+			if s.PendingWins > 0 then
+				s.Profile.Wins += s.PendingWins
+				s.PendingWins = 0
+				s.Dirty = true
+			end
+			save(player, s, true)
+			sessions[player] = nil
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveSeconds)
+			for player, s in sessions do
+				task.spawn(save, player, s, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		local threads = 0
+		for player, s in sessions do
+			threads += 1
+			task.spawn(function()
+				if s.PendingWins > 0 then
+					s.Profile.Wins += s.PendingWins
+					s.PendingWins = 0
+				end
+				save(player, s, true)
+				threads -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while threads > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData

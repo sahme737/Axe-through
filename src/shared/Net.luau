@@ -1,0 +1,51 @@
+--!strict
+-- Remote names in one place. The server creates them; clients wait for them.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Net = {}
+
+-- client -> server
+Net.ToServer = {
+	BuyTrail = "BuyTrail", -- (index: number)
+	EquipTrail = "EquipTrail", -- (index: number)
+	BuyAura = "BuyAura", -- (index: number)
+	EquipAura = "EquipAura", -- (index: number)
+	Rebirth = "Rebirth", -- ()
+}
+
+-- server -> client
+Net.ToClient = {
+	Chopped = "Chopped", -- ({ {x, y, z, zone, xp} }) batched each tick
+	Toast = "Toast", -- (text: string, kind: string)
+	LevelUp = "LevelUp", -- (oldLevel, newLevel, axesGained, totalAxes)
+	Banked = "Banked", -- (wins: number)
+	SpeedUp = "SpeedUp", -- (mult: number)
+}
+
+local FOLDER = "Remotes"
+
+function Net.setup(): Folder
+	assert(RunService:IsServer(), "Net.setup is server-only")
+	local folder = Instance.new("Folder")
+	folder.Name = FOLDER
+	for _, name in Net.ToServer do
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+	for _, name in Net.ToClient do
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+	folder.Parent = ReplicatedStorage
+	return folder
+end
+
+function Net.get(name: string): RemoteEvent
+	local folder = ReplicatedStorage:WaitForChild(FOLDER)
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return Net

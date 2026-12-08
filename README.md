@@ -1,0 +1,48 @@
+# Axe Through (Roblox)
+
+A Roblox rebuild of **Axe Through**: spinning axes orbit you, you chop through zone after zone of thorny plants, level up for more axes, bank Wins back at the hub, buy better axes, trails and auras, and rebirth for permanent power.
+
+Everything (the map, models, UI and effects) is built from code, so the place works without any uploaded assets.
+
+## Run it
+
+1. Install [Rokit](https://github.com/rojo-rbx/rokit), then run `rokit install` in this folder (installs Rojo, Selene, StyLua).
+2. Install the Rojo plugin in Roblox Studio.
+3. `rojo serve`, open an empty Baseplate in Studio, **delete the Baseplate part**, and click **Connect** in the Rojo plugin.
+4. Press **Play**.
+   - To test saving, publish the place and enable **Game Settings > Security > Enable Studio Access to API Services**. Without it, the game runs but doesn't save.
+
+Or build a place file: `rojo build -o AxeThrough.rbxl`. CI also builds one and attaches it to each run.
+
+## Controls
+
+- Move: WASD / thumbstick. Walk into the plants: anything inside your axe ring gets chopped.
+- Camera: right-drag (or one-finger drag on mobile) or Q / E to turn, mouse wheel to zoom.
+- Walk back into the hub to bank your Wins.
+- Step on an axe pad to buy or equip it. Trails, Aura and Rebirth are the buttons on the left.
+- The gear (top-right) turns the floating numbers on or off.
+
+## Layout
+
+```
+src/shared/      Config (all numbers and colours), Formulas (pure maths), Models (part-built models), Net (remote names)
+src/server/      init.server.luau boots: World (map + plant grid), PlayerData (DataStore), Chop (damage loop),
+                 Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters)
+src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), AxeOrbit (spinning axes),
+                 Effects (chunks, sparkles, numbers), CameraRig (high-angle follow camera)
+docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md (how to match the look), reference frames
+```
+
+## How it works
+
+- **Server decides everything.** Ten times a second the server finds plants inside each player's axe ring (via a spatial grid) and applies `power x trail x rebirth x axes x spins/sec x time` damage. Clients only draw the axes and effects.
+- **Plants are solid**, so higher-HP zones physically block you until you're strong enough.
+- **Wins are pending** while you're in the lane and get banked when you cross back into the hub. Leaving the game banks them too.
+- **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
+- Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
+
+## Not done yet
+
+- Sounds and music.
+- Imported meshes and proper icons (see `docs/GRAPHICS_GUIDE.md`).
+- Game passes, badges, leaderboards.

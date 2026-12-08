@@ -1,0 +1,221 @@
+--!strict
+-- Every tunable number and colour for Axe Through lives here.
+-- Values were read off the original game's trailer (see docs/VIDEO_BREAKDOWN.md).
+
+export type AxeDef = {
+	Name: string,
+	Power: number,
+	Cost: number,
+	Blade: Color3,
+	Edge: Color3,
+	Handle: Color3,
+	Glow: boolean?,
+}
+
+export type BoostDef = {
+	Name: string,
+	Rarity: string,
+	Mult: number,
+	Cost: number,
+	ColorA: Color3,
+	ColorB: Color3,
+}
+
+export type ZoneTheme = {
+	Name: string,
+	Style: string, -- "bush" | "tree" | "grass" | "cactus" | "bulb" | "crystal" | "pod" | "shroom" | "coral" | "reed"
+	Main: Color3,
+	Accent: Color3,
+	Ground: Color3,
+	Border: Color3,
+}
+
+local rgb = Color3.fromRGB
+
+local Config = {}
+
+----------------------------------------------------------------------
+-- Player / orbiting axes
+----------------------------------------------------------------------
+Config.Orbit = {
+	BaseRadius = 6.5, -- studs from the character to the axe heads
+	RadiusPerAxe = 0.35, -- ring grows a little with more axes
+	MaxRadius = 11,
+	RevsPerSecond = 1.15, -- at Speed x1
+	Height = -1.4, -- relative to HumanoidRootPart
+	AxeScale = 1.25,
+	HitPadding = 1.6, -- extra reach so the blade tips count
+}
+
+-- "Speed x1.4!" chain: chopping keeps adding speed, stopping resets it.
+Config.Speed = {
+	Step = 0.4,
+	ChopsPerStep = 10,
+	Max = 5.0,
+	ResetAfter = 2.5, -- seconds without a chop
+	BaseWalk = 18,
+	WalkPerMult = 5,
+	MaxWalk = 36,
+}
+
+Config.Level = {
+	BaseXp = 50, -- Level 1 -> 2 costs 50 (matches "0/50" in the trailer)
+	Growth = 1.6, -- Level 54 -> 3.3T, Level 55 -> 5.3T in the trailer
+}
+
+-- The level at which you own axe #n. Trailer: Level 1 = 1 axe, next at 5; Level 55 = 6 axes, next at 80.
+Config.AxeMilestones = { 1, 5, 12, 22, 35, 55, 80, 110, 150, 200, 260, 330 }
+
+Config.Rebirth = {
+	PerRebirth = 0.8, -- multiplier = 1 + 0.8 * rebirths (x5.8 at 6, x6.6 at 7 in the trailer)
+	BaseLevel = 25,
+	LevelPerRebirth = 5,
+}
+
+----------------------------------------------------------------------
+-- World layout (studs)
+----------------------------------------------------------------------
+Config.World = {
+	HubSize = Vector2.new(120, 104), -- X by Z, centred on origin
+	SpawnPosition = Vector3.new(0, 0.5, -14),
+	LaneStartZ = 58, -- first zone starts here
+	ReturnLineZ = 52, -- crossing back below this banks your Wins
+	ZoneWidth = 56,
+	ZoneLength = 64,
+	GateLength = 10,
+	PlantSpacing = 4.5,
+	PlantJitter = 0.8,
+	RespawnTime = 25,
+	BorderHeight = 3,
+}
+
+----------------------------------------------------------------------
+-- Zones (endless: themes repeat, numbers keep scaling)
+----------------------------------------------------------------------
+Config.Zones = {
+	Count = 12, -- raise for more zones; each adds ~170 plants
+	BaseHp = 20, -- 20, 80, 320 ... zone 8 = 328K, zone 9 = 1.31M (matches the trailer)
+	HpGrowth = 4,
+	BaseXp = 30,
+	XpGrowth = 4.2,
+	BaseWins = 1,
+	WinsGrowth = 3,
+}
+
+Config.ZoneThemes = {
+	{ Name = "Thorn Bushes", Style = "bush", Main = rgb(86, 178, 92), Accent = rgb(240, 200, 122), Ground = rgb(150, 128, 92), Border = rgb(120, 220, 80) },
+	{ Name = "Lilac Thicket", Style = "tree", Main = rgb(173, 123, 211), Accent = rgb(245, 160, 215), Ground = rgb(104, 82, 150), Border = rgb(200, 150, 240) },
+	{ Name = "Wheat Spikes", Style = "grass", Main = rgb(232, 176, 72), Accent = rgb(255, 214, 120), Ground = rgb(96, 62, 40), Border = rgb(214, 128, 92) },
+	{ Name = "Cactus Flats", Style = "cactus", Main = rgb(88, 163, 145), Accent = rgb(214, 91, 108), Ground = rgb(228, 205, 151), Border = rgb(82, 190, 170) },
+	{ Name = "Onion Patch", Style = "bulb", Main = rgb(236, 196, 168), Accent = rgb(120, 190, 90), Ground = rgb(140, 90, 60), Border = rgb(240, 170, 120) },
+	{ Name = "Pale Reeds", Style = "reed", Main = rgb(190, 200, 150), Accent = rgb(150, 170, 110), Ground = rgb(110, 116, 84), Border = rgb(160, 235, 80) },
+	{ Name = "Crystal Thorns", Style = "crystal", Main = rgb(58, 42, 85), Accent = rgb(170, 100, 255), Ground = rgb(40, 34, 60), Border = rgb(140, 90, 230) },
+	{ Name = "Spike Pods", Style = "pod", Main = rgb(222, 178, 120), Accent = rgb(250, 120, 160), Ground = rgb(165, 114, 49), Border = rgb(240, 200, 130) },
+	{ Name = "Red Shrooms", Style = "shroom", Main = rgb(214, 56, 48), Accent = rgb(250, 240, 225), Ground = rgb(150, 105, 70), Border = rgb(255, 110, 90) },
+	{ Name = "Frost Coral", Style = "coral", Main = rgb(222, 218, 245), Accent = rgb(160, 150, 230), Ground = rgb(120, 112, 170), Border = rgb(200, 210, 255) },
+} :: { ZoneTheme }
+
+----------------------------------------------------------------------
+-- Axes (bought with Wins on the pads in the hub)
+----------------------------------------------------------------------
+Config.Axes = {
+	{ Name = "Starter Axe", Power = 10, Cost = 0, Blade = rgb(170, 170, 178), Edge = rgb(225, 225, 232), Handle = rgb(120, 78, 44) },
+	{ Name = "Iron Axe", Power = 25, Cost = 50, Blade = rgb(120, 126, 136), Edge = rgb(200, 205, 215), Handle = rgb(60, 50, 44) },
+	{ Name = "Copper Axe", Power = 60, Cost = 160, Blade = rgb(196, 110, 62), Edge = rgb(240, 170, 120), Handle = rgb(70, 44, 30) },
+	{ Name = "Shadow Axe", Power = 150, Cost = 500, Blade = rgb(52, 52, 64), Edge = rgb(120, 120, 140), Handle = rgb(28, 28, 34) },
+	{ Name = "Blaze Axe", Power = 380, Cost = 1600, Blade = rgb(252, 108, 25), Edge = rgb(255, 214, 170), Handle = rgb(40, 30, 28) },
+	{ Name = "Emerald Axe", Power = 950, Cost = 5000, Blade = rgb(46, 190, 110), Edge = rgb(190, 255, 210), Handle = rgb(30, 40, 34) },
+	{ Name = "Frost Axe", Power = 2400, Cost = 16000, Blade = rgb(200, 228, 245), Edge = rgb(255, 255, 255), Handle = rgb(36, 44, 60), Glow = true },
+	{ Name = "Golden Axe", Power = 6000, Cost = 52000, Blade = rgb(240, 200, 60), Edge = rgb(255, 240, 170), Handle = rgb(40, 34, 30) },
+	{ Name = "Royal Axe", Power = 15000, Cost = 165000, Blade = rgb(110, 70, 220), Edge = rgb(200, 180, 255), Handle = rgb(30, 26, 44), Glow = true },
+	{ Name = "Ruby Axe", Power = 37000, Cost = 530000, Blade = rgb(220, 40, 70), Edge = rgb(255, 170, 190), Handle = rgb(40, 24, 30), Glow = true },
+	{ Name = "Void Axe", Power = 93000, Cost = 1700000, Blade = rgb(30, 20, 50), Edge = rgb(170, 90, 255), Handle = rgb(20, 16, 30), Glow = true },
+	{ Name = "Celestial Axe", Power = 230000, Cost = 5400000, Blade = rgb(120, 230, 255), Edge = rgb(255, 250, 200), Handle = rgb(250, 250, 255), Glow = true },
+} :: { AxeDef }
+
+----------------------------------------------------------------------
+-- Trails multiply Axe Power; Auras multiply XP. Both cost Wins.
+-- Trail names, rarities and multipliers are copied from the trailer's Trails menu.
+----------------------------------------------------------------------
+Config.Trails = {
+	{ Name = "Breeze", Rarity = "Common", Mult = 1.25, Cost = 75, ColorA = rgb(255, 255, 255), ColorB = rgb(170, 220, 255) },
+	{ Name = "Ember", Rarity = "Uncommon", Mult = 1.5, Cost = 600, ColorA = rgb(255, 170, 40), ColorB = rgb(255, 60, 40) },
+	{ Name = "Aqua", Rarity = "Rare", Mult = 2, Cost = 3000, ColorA = rgb(90, 230, 255), ColorB = rgb(40, 120, 255) },
+	{ Name = "Volt", Rarity = "Epic", Mult = 2.75, Cost = 15000, ColorA = rgb(255, 240, 60), ColorB = rgb(130, 255, 60) },
+	{ Name = "Prism", Rarity = "Legendary", Mult = 3.75, Cost = 45000, ColorA = rgb(255, 90, 220), ColorB = rgb(150, 90, 255) },
+	{ Name = "Nebula", Rarity = "Mythic", Mult = 5, Cost = 110000, ColorA = rgb(190, 80, 255), ColorB = rgb(80, 220, 255) },
+	{ Name = "Nebula II", Rarity = "Mythic", Mult = 7, Cost = 240000, ColorA = rgb(120, 255, 90), ColorB = rgb(30, 200, 120) },
+	{ Name = "Nebula III", Rarity = "Mythic", Mult = 9.8, Cost = 1400000, ColorA = rgb(70, 240, 200), ColorB = rgb(40, 150, 255) },
+	{ Name = "Nebula IV", Rarity = "Mythic", Mult = 13.7, Cost = 8600000, ColorA = rgb(80, 160, 255), ColorB = rgb(180, 80, 255) },
+} :: { BoostDef }
+
+Config.Auras = {
+	{ Name = "Spark", Rarity = "Common", Mult = 1.25, Cost = 120, ColorA = rgb(255, 245, 140), ColorB = rgb(255, 210, 60) },
+	{ Name = "Sunburst", Rarity = "Uncommon", Mult = 1.6, Cost = 1200, ColorA = rgb(255, 200, 80), ColorB = rgb(255, 120, 30) },
+	{ Name = "Frostbite", Rarity = "Rare", Mult = 2.1, Cost = 7000, ColorA = rgb(200, 245, 255), ColorB = rgb(80, 180, 255) },
+	{ Name = "Toxic", Rarity = "Epic", Mult = 2.8, Cost = 35000, ColorA = rgb(200, 255, 90), ColorB = rgb(60, 220, 60) },
+	{ Name = "Galaxy", Rarity = "Legendary", Mult = 3.8, Cost = 160000, ColorA = rgb(230, 140, 255), ColorB = rgb(110, 60, 255) },
+	{ Name = "Inferno", Rarity = "Mythic", Mult = 5.5, Cost = 900000, ColorA = rgb(255, 150, 60), ColorB = rgb(255, 40, 40) },
+} :: { BoostDef }
+
+Config.RarityColors = {
+	Common = rgb(220, 220, 230),
+	Uncommon = rgb(110, 230, 110),
+	Rare = rgb(90, 180, 255),
+	Epic = rgb(200, 110, 255),
+	Legendary = rgb(255, 205, 60),
+	Mythic = rgb(255, 80, 120),
+} :: { [string]: Color3 }
+
+----------------------------------------------------------------------
+-- Palette for the hub and UI (sampled from the trailer)
+----------------------------------------------------------------------
+Config.Palette = {
+	Grass = rgb(150, 205, 98),
+	GrassDark = rgb(118, 178, 76),
+	Path = rgb(229, 214, 182),
+	PathGrout = rgb(190, 172, 140),
+	Stone = rgb(118, 114, 106),
+	StoneLight = rgb(146, 140, 130),
+	Hedge = rgb(96, 170, 70),
+	TreeLeaf = rgb(92, 172, 72),
+	TreeLeafDark = rgb(72, 140, 60),
+	TreeTrunk = rgb(140, 86, 46),
+	PurpleLeaf = rgb(173, 123, 211),
+	Flower = rgb(250, 140, 170),
+	Pedestal = rgb(236, 230, 214),
+	PadOwned = rgb(249, 149, 37),
+	PadEquipped = rgb(99, 240, 140),
+	PadLocked = rgb(225, 59, 54),
+
+	UiText = rgb(255, 255, 255),
+	UiYellow = rgb(255, 221, 51),
+	UiStroke = rgb(20, 14, 30),
+	UiBarGreen = rgb(90, 220, 60),
+	UiBarBack = rgb(30, 70, 26),
+	UiPanel = rgb(92, 44, 150),
+	UiPanelDark = rgb(56, 26, 96),
+	UiCard = rgb(70, 34, 116),
+	UiBlue = rgb(40, 150, 255),
+	UiGreen = rgb(52, 200, 80),
+	UiGray = rgb(120, 116, 130),
+	UiRed = rgb(230, 50, 60),
+	UiNextAxe = rgb(140, 255, 90),
+	UiRebirth = rgb(200, 130, 255),
+	HpRed = rgb(235, 30, 40),
+}
+
+Config.Ui = {
+	Font = Enum.Font.FredokaOne,
+	MaxFloatingNumbers = 28,
+	StrokeThickness = 3,
+}
+
+-- Light anti-spam on client requests.
+Config.RequestsPerSecond = 6
+
+-- DataStore. Bump the version suffix to wipe test data.
+Config.DataStoreName = "AxeThrough_v1"
+Config.AutosaveSeconds = 120
+
+return Config
