@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Formulas = require(Shared.Formulas)
 local Models = require(Shared.Models)
+local Meshes = require(Shared.Meshes)
 
 local P = Config.Palette
 local W = Config.World
@@ -337,7 +338,9 @@ local function buildShop(map: Folder)
 			CFrame = CFrame.new(x, 2.3, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = Models.shade(P.Pedestal, 0.92), Collide = true }, shop)
 		-- display axe standing on its handle
 		local axe = Models.buildAxe(def, 1.15)
-		axe:PivotTo(CFrame.new(x, 7.4, pz) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, 0, 0.0))
+		-- the mesh axe's handle is longer, so lift it to rest on the pedestal top
+		local headY = if Meshes.has({ "AxeBlade" }) then 7.9 else 7.4
+		axe:PivotTo(CFrame.new(x, headY, pz) * CFrame.Angles(-math.pi / 2, 0, 0))
 		axe.Name = "Display"
 		axe:SetAttribute("AxeIndex", i)
 		axe.Parent = shop

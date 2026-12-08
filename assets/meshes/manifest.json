@@ -1,0 +1,750 @@
+[
+ {
+  "group": "Axe",
+  "name": "AxeBlade",
+  "file": "AxeBlade.obj",
+  "tris": 1136,
+  "min": [
+   -2.938,
+   3.479,
+   -0.2
+  ],
+  "max": [
+   2.938,
+   7.321,
+   0.2
+  ],
+  "preview": "#f26a1b"
+ },
+ {
+  "group": "Axe",
+  "name": "AxeEdge",
+  "file": "AxeEdge.obj",
+  "tris": 1136,
+  "min": [
+   -3.31,
+   3.2,
+   -0.059
+  ],
+  "max": [
+   3.31,
+   7.6,
+   0.059
+  ],
+  "preview": "#fff4e6"
+ },
+ {
+  "group": "Axe",
+  "name": "AxeHandle",
+  "file": "AxeHandle.obj",
+  "tris": 28,
+  "min": [
+   -0.2,
+   0.15,
+   -0.2
+  ],
+  "max": [
+   0.2,
+   6.45,
+   0.2
+  ],
+  "preview": "#2b2320"
+ },
+ {
+  "group": "Axe",
+  "name": "AxeMetal",
+  "file": "AxeMetal.obj",
+  "tris": 138,
+  "min": [
+   -0.375,
+   0.0,
+   -0.3
+  ],
+  "max": [
+   0.375,
+   7.15,
+   0.3
+  ],
+  "preview": "#8a8f99"
+ },
+ {
+  "group": "Thorn",
+  "name": "ThornBody",
+  "file": "ThornBody.obj",
+  "tris": 192,
+  "min": [
+   -1.866,
+   0.105,
+   -1.482
+  ],
+  "max": [
+   1.939,
+   2.96,
+   1.42
+  ],
+  "preview": "#46a054"
+ },
+ {
+  "group": "Thorn",
+  "name": "ThornSpikes",
+  "file": "ThornSpikes.obj",
+  "tris": 144,
+  "min": [
+   -2.664,
+   0.753,
+   -2.358
+  ],
+  "max": [
+   2.452,
+   3.53,
+   1.69
+  ],
+  "preview": "#ecbe5a"
+ },
+ {
+  "group": "Blossom",
+  "name": "BlossomTrunk",
+  "file": "BlossomTrunk.obj",
+  "tris": 36,
+  "min": [
+   -0.517,
+   0.0,
+   -0.242
+  ],
+  "max": [
+   0.28,
+   2.6,
+   0.242
+  ],
+  "preview": "#6b4a3a"
+ },
+ {
+  "group": "Blossom",
+  "name": "BlossomCanopy",
+  "file": "BlossomCanopy.obj",
+  "tris": 160,
+  "min": [
+   -1.342,
+   1.976,
+   -1.185
+  ],
+  "max": [
+   1.391,
+   4.931,
+   1.169
+  ],
+  "preview": "#d496cd"
+ },
+ {
+  "group": "Wheat",
+  "name": "WheatLeaves",
+  "file": "WheatLeaves.obj",
+  "tris": 608,
+  "min": [
+   -2.02,
+   -0.104,
+   -1.531
+  ],
+  "max": [
+   2.03,
+   4.329,
+   1.602
+  ],
+  "preview": "#e4a03c"
+ },
+ {
+  "group": "Wheat",
+  "name": "WheatBase",
+  "file": "WheatBase.obj",
+  "tris": 24,
+  "min": [
+   -0.496,
+   0.0,
+   -0.536
+  ],
+  "max": [
+   0.55,
+   0.5,
+   0.536
+  ],
+  "preview": "#9a6a2c"
+ },
+ {
+  "group": "Cactus",
+  "name": "CactusBody",
+  "file": "CactusBody.obj",
+  "tris": 206,
+  "min": [
+   -1.656,
+   0.0,
+   -0.75
+  ],
+  "max": [
+   1.69,
+   3.651,
+   0.75
+  ],
+  "preview": "#58a391"
+ },
+ {
+  "group": "Cactus",
+  "name": "CactusFlowers",
+  "file": "CactusFlowers.obj",
+  "tris": 60,
+  "min": [
+   -0.472,
+   3.438,
+   -0.519
+  ],
+  "max": [
+   0.558,
+   3.797,
+   0.459
+  ],
+  "preview": "#d65b6c"
+ },
+ {
+  "group": "Onion",
+  "name": "OnionBody",
+  "file": "OnionBody.obj",
+  "tris": 58,
+  "min": [
+   -1.248,
+   0.05,
+   -1.232
+  ],
+  "max": [
+   1.229,
+   2.55,
+   1.247
+  ],
+  "preview": "#ecc4a8"
+ },
+ {
+  "group": "Onion",
+  "name": "OnionLeaves",
+  "file": "OnionLeaves.obj",
+  "tris": 152,
+  "min": [
+   -0.597,
+   2.3,
+   -0.403
+  ],
+  "max": [
+   0.394,
+   4.583,
+   0.332
+  ],
+  "preview": "#78be5a"
+ },
+ {
+  "group": "Reeds",
+  "name": "ReedBlades",
+  "file": "ReedBlades.obj",
+  "tris": 380,
+  "min": [
+   -0.648,
+   0.0,
+   -0.759
+  ],
+  "max": [
+   1.41,
+   5.114,
+   0.736
+  ],
+  "preview": "#bec896"
+ },
+ {
+  "group": "Reeds",
+  "name": "ReedHeads",
+  "file": "ReedHeads.obj",
+  "tris": 60,
+  "min": [
+   -0.311,
+   3.6,
+   -0.4
+  ],
+  "max": [
+   0.46,
+   5.0,
+   0.398
+  ],
+  "preview": "#8a6a44"
+ },
+ {
+  "group": "Crystal",
+  "name": "CrystalBody",
+  "file": "CrystalBody.obj",
+  "tris": 100,
+  "min": [
+   -1.036,
+   -0.164,
+   -1.418
+  ],
+  "max": [
+   1.049,
+   2.83,
+   1.187
+  ],
+  "preview": "#3a2a55"
+ },
+ {
+  "group": "Crystal",
+  "name": "CrystalTips",
+  "file": "CrystalTips.obj",
+  "tris": 50,
+  "min": [
+   -0.421,
+   1.105,
+   -1.418
+  ],
+  "max": [
+   0.585,
+   3.811,
+   1.187
+  ],
+  "preview": "#aa64ff"
+ },
+ {
+  "group": "Pod",
+  "name": "PodStalk",
+  "file": "PodStalk.obj",
+  "tris": 72,
+  "min": [
+   -0.198,
+   0.0,
+   -0.214
+  ],
+  "max": [
+   0.22,
+   2.1,
+   0.214
+  ],
+  "preview": "#e8c060"
+ },
+ {
+  "group": "Pod",
+  "name": "PodBands",
+  "file": "PodBands.obj",
+  "tris": 48,
+  "min": [
+   -0.189,
+   0.42,
+   -0.205
+  ],
+  "max": [
+   0.21,
+   1.68,
+   0.205
+  ],
+  "preview": "#9a7a30"
+ },
+ {
+  "group": "Pod",
+  "name": "PodBody",
+  "file": "PodBody.obj",
+  "tris": 56,
+  "min": [
+   -0.992,
+   1.789,
+   -1.016
+  ],
+  "max": [
+   0.952,
+   3.69,
+   0.997
+  ],
+  "preview": "#dea878"
+ },
+ {
+  "group": "Pod",
+  "name": "PodSpikes",
+  "file": "PodSpikes.obj",
+  "tris": 72,
+  "min": [
+   -1.777,
+   2.479,
+   -1.129
+  ],
+  "max": [
+   1.77,
+   4.079,
+   1.381
+  ],
+  "preview": "#f4f0e8"
+ },
+ {
+  "group": "Pod",
+  "name": "PodSpots",
+  "file": "PodSpots.obj",
+  "tris": 64,
+  "min": [
+   -0.968,
+   2.399,
+   -0.992
+  ],
+  "max": [
+   1.021,
+   2.8,
+   1.018
+  ],
+  "preview": "#fa78a0"
+ },
+ {
+  "group": "Shroom",
+  "name": "ShroomStem",
+  "file": "ShroomStem.obj",
+  "tris": 28,
+  "min": [
+   -0.55,
+   0.0,
+   -0.55
+  ],
+  "max": [
+   0.55,
+   1.9,
+   0.55
+  ],
+  "preview": "#f5e8d2"
+ },
+ {
+  "group": "Shroom",
+  "name": "ShroomCap",
+  "file": "ShroomCap.obj",
+  "tris": 94,
+  "min": [
+   -1.7,
+   1.55,
+   -1.617
+  ],
+  "max": [
+   1.7,
+   2.95,
+   1.617
+  ],
+  "preview": "#d63830"
+ },
+ {
+  "group": "Shroom",
+  "name": "ShroomSpots",
+  "file": "ShroomSpots.obj",
+  "tris": 96,
+  "min": [
+   -1.611,
+   2.081,
+   -1.608
+  ],
+  "max": [
+   1.738,
+   2.643,
+   1.597
+  ],
+  "preview": "#faf0e1"
+ },
+ {
+  "group": "Coral",
+  "name": "CoralBranches",
+  "file": "CoralBranches.obj",
+  "tris": 144,
+  "min": [
+   -1.011,
+   0.0,
+   -1.75
+  ],
+  "max": [
+   1.114,
+   3.53,
+   1.088
+  ],
+  "preview": "#dedaf5"
+ },
+ {
+  "group": "Coral",
+  "name": "CoralTips",
+  "file": "CoralTips.obj",
+  "tris": 120,
+  "min": [
+   -1.212,
+   2.478,
+   -1.941
+  ],
+  "max": [
+   1.271,
+   3.767,
+   1.309
+  ],
+  "preview": "#a096e6"
+ },
+ {
+  "group": "TreeTiered",
+  "name": "TreeTrunk",
+  "file": "TreeTrunk.obj",
+  "tris": 24,
+  "min": [
+   -0.496,
+   0.0,
+   -0.536
+  ],
+  "max": [
+   0.55,
+   5.0,
+   0.536
+  ],
+  "preview": "#7a5234"
+ },
+ {
+  "group": "TreeTiered",
+  "name": "TreeCanopyTiered",
+  "file": "TreeCanopyTiered.obj",
+  "tris": 208,
+  "min": [
+   -2.838,
+   3.8,
+   -3.013
+  ],
+  "max": [
+   3.175,
+   9.106,
+   3.093
+  ],
+  "preview": "#468a3c"
+ },
+ {
+  "group": "TreeRound",
+  "name": "TreeCanopyRound",
+  "file": "TreeCanopyRound.obj",
+  "tris": 224,
+  "min": [
+   -3.556,
+   3.473,
+   -2.622
+  ],
+  "max": [
+   3.603,
+   8.927,
+   2.712
+  ],
+  "preview": "#3f8037"
+ },
+ {
+  "group": "Hedge",
+  "name": "HedgeSegment",
+  "file": "HedgeSegment.obj",
+  "tris": 52,
+  "min": [
+   -2.056,
+   0.0,
+   -1.231
+  ],
+  "max": [
+   2.188,
+   1.441,
+   1.231
+  ],
+  "preview": "#4a8c3e"
+ },
+ {
+  "group": "Hub",
+  "name": "Cobble1",
+  "file": "Cobble1.obj",
+  "tris": 56,
+  "min": [
+   -0.823,
+   0.0,
+   -0.653
+  ],
+  "max": [
+   0.871,
+   0.32,
+   0.655
+  ],
+  "preview": "#d6c4a0"
+ },
+ {
+  "group": "Hub",
+  "name": "Cobble2",
+  "file": "Cobble2.obj",
+  "tris": 56,
+  "min": [
+   -0.908,
+   0.0,
+   -0.559
+  ],
+  "max": [
+   0.989,
+   0.32,
+   0.619
+  ],
+  "preview": "#cdb994"
+ },
+ {
+  "group": "Hub",
+  "name": "Cobble3",
+  "file": "Cobble3.obj",
+  "tris": 44,
+  "min": [
+   -0.833,
+   0.0,
+   -0.783
+  ],
+  "max": [
+   0.766,
+   0.32,
+   0.832
+  ],
+  "preview": "#dccaa8"
+ },
+ {
+  "group": "Hub",
+  "name": "WallBlock",
+  "file": "WallBlock.obj",
+  "tris": 44,
+  "min": [
+   -1.5,
+   -0.675,
+   -0.8
+  ],
+  "max": [
+   1.5,
+   0.675,
+   0.8
+  ],
+  "preview": "#8f8a80"
+ },
+ {
+  "group": "Hub",
+  "name": "Pillar",
+  "file": "Pillar.obj",
+  "tris": 132,
+  "min": [
+   -1.35,
+   0.0,
+   -1.35
+  ],
+  "max": [
+   1.35,
+   7.725,
+   1.35
+  ],
+  "preview": "#a8a196"
+ },
+ {
+  "group": "Hub",
+  "name": "PillarBall",
+  "file": "PillarBall.obj",
+  "tris": 76,
+  "min": [
+   -0.823,
+   7.721,
+   -0.826
+  ],
+  "max": [
+   0.821,
+   9.379,
+   0.849
+  ],
+  "preview": "#d8c9a4"
+ },
+ {
+  "group": "Hub",
+  "name": "ShopPost",
+  "file": "ShopPost.obj",
+  "tris": 100,
+  "min": [
+   -1.35,
+   0.0,
+   -1.284
+  ],
+  "max": [
+   1.35,
+   3.45,
+   1.284
+  ],
+  "preview": "#ece6d6"
+ },
+ {
+  "group": "Hub",
+  "name": "Trophy",
+  "file": "Trophy.obj",
+  "tris": 236,
+  "min": [
+   -1.4,
+   0.0,
+   -0.999
+  ],
+  "max": [
+   1.4,
+   2.45,
+   0.999
+  ],
+  "preview": "#f0c040"
+ },
+ {
+  "group": "Hub",
+  "name": "FlowerPetals",
+  "file": "FlowerPetals.obj",
+  "tris": 80,
+  "min": [
+   -0.529,
+   1.027,
+   -0.558
+  ],
+  "max": [
+   0.6,
+   1.175,
+   0.509
+  ],
+  "preview": "#fa8caa"
+ },
+ {
+  "group": "Hub",
+  "name": "FlowerStem",
+  "file": "FlowerStem.obj",
+  "tris": 54,
+  "min": [
+   -0.489,
+   0.0,
+   -0.048
+  ],
+  "max": [
+   0.05,
+   1.1,
+   0.216
+  ],
+  "preview": "#4e9a3c"
+ },
+ {
+  "group": "Hub",
+  "name": "FlowerCentre",
+  "file": "FlowerCentre.obj",
+  "tris": 16,
+  "min": [
+   -0.122,
+   1.084,
+   -0.109
+  ],
+  "max": [
+   0.095,
+   1.224,
+   0.116
+  ],
+  "preview": "#ffd94a"
+ },
+ {
+  "group": "Hub",
+  "name": "GrassTuft",
+  "file": "GrassTuft.obj",
+  "tris": 228,
+  "min": [
+   -0.138,
+   -0.01,
+   -0.135
+  ],
+  "max": [
+   0.131,
+   1.431,
+   0.136
+  ],
+  "preview": "#5aa046"
+ }
+]

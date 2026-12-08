@@ -32,6 +32,10 @@ if player:GetAttribute("DataLoaded") ~= true then
 	gui:Destroy()
 end
 
+-- mesh templates for locally built models (orbiting axes); falls back to parts on timeout
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Meshes")).waitClient(15)
+
 local Controllers = script:WaitForChild("Controllers")
 require(Controllers.Audio).start()
 require(Controllers.Effects).start()

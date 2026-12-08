@@ -1,0 +1,52 @@
+# 3D models (milestone 3)
+
+The trailer's look comes from faceted low-poly models. They are generated in code by `tools/meshgen/`, so they can be tuned and regenerated at any time:
+
+```
+pip install numpy scipy
+python tools/meshgen/gen.py
+```
+
+This writes:
+- one OBJ per piece in `assets/meshes/`, plus the combined `assets/meshes/AxeThroughMeshes.obj` (44 pieces, about 7,000 triangles in total)
+- `src/shared/MeshData.luau` (each piece's size and centre), which the game uses to place pieces
+
+Each model is split into single-colour pieces, for example AxeBlade, AxeEdge, AxeHandle and AxeMetal. The game colours each piece, so every axe tier and zone theme reuses the same meshes.
+
+Until the meshes are uploaded, every `Config.Meshes` id is empty and the game uses the old part-built models. Nothing breaks.
+
+## One-time upload (Syed, in Studio)
+
+1. Open AxeThrough.rbxl. Go to **Home → Import 3D** and pick `assets/meshes/AxeThroughMeshes.obj`.
+2. Keep the default import settings (scale 1, up axis Y), but untick anything that merges meshes. Then click **Import**. This uploads the meshes to your account and puts a model named `AxeThroughMeshes` in Workspace.
+3. Open **View → Command Bar**, paste the script below and press Enter. It prints a ready-made `Config.Meshes` block in Output.
+4. Send that Output text to Claude, or paste it over the `Config.Meshes` block in `src/shared/Config.luau`. Then delete the imported model from Workspace.
+
+```lua
+local model = workspace:FindFirstChild("AxeThroughMeshes") or game.Selection:Get()[1]
+local lines = { "Config.Meshes = {" }
+local found = {}
+for _, d in model:GetDescendants() do
+	if d:IsA("MeshPart") then
+		found[d.Name] = d.MeshId
+	end
+end
+local names = {}
+for name in found do table.insert(names, name) end
+table.sort(names)
+for _, name in names do
+	table.insert(lines, string.format('\t%s = "%s",', name, found[name]))
+end
+table.insert(lines, "} :: { [string]: string }")
+print(table.concat(lines, "\n"))
+print(#names, "meshes")
+```
+
+If the count isn't 44, the importer merged or renamed some pieces. Re-import with merging off.
+
+## How the game uses them
+
+- **Loading.** At startup the server creates one template MeshPart per id with `AssetService:CreateMeshPartAsync` and puts them in `ReplicatedStorage.MeshTemplates`. Clients clone from that folder.
+- **Building.** `Models.luau` builds axes, plants, trees, flowers and grass tufts from these pieces. Each builder falls back to the old part version if any of its pieces is missing.
+- **Collisions.** Plants keep their invisible `Body` collider, so meshes never change collisions. Plant meshes don't collide, and only tree trunks do.
+- **Sizes.** Overall scales are in `Config.MeshScale` (Axe, Plant, Tree).

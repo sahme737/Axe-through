@@ -17,6 +17,8 @@ local Daily = require(Services.Daily)
 local Monetization = require(Services.Monetization)
 local Leaderboards = require(Services.Leaderboards)
 
+-- mesh templates first (no-op while Config.Meshes is empty), so the world uses them
+require(ReplicatedStorage.Shared.Meshes).loadServer()
 World.build()
 Cosmetics.start()
 Shop.start()

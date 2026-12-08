@@ -1,4 +1,4 @@
-std = "roblox"
+std = "roblox_content"
 
 [lints]
 shadowing = "allow"
