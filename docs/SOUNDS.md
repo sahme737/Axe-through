@@ -1,6 +1,39 @@
 # Sound shortlist
 
-Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. It has **no asset ids** on purpose.
+Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. On 2026-12-08 Syed asked Claude to fill every slot with a first pick that can be swapped; those picks are listed below.
+
+## Current picks (2026-12-08)
+
+All picks are free assets from Roblox's licensed libraries: **Roblox**, **APMOfficial** (APM Music) and **ProSoundEffects**.
+They were chosen by title, creator and length on 2026-12-08 without listening, so play each one in Studio and swap any you don't like.
+To swap a sound, put the new id in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) as `"rbxassetid://<id>"`.
+
+| Slot | Pick | Name (creator, length) | Backup |
+|---|---|---|---|
+| Music | 1839048285 | Happy Adventure (APM, ~105 s) | 127049229667267 Whimsical Walk; also 9045966575, 95854834681311, 1847448583, 9046598930 |
+| Chop | 9120813044 | Wood Chops Exterior Sharp Cracking Strikes 1 (PSE, 0.5 s), pitched 1.0-1.2 | 9126236679 |
+| LevelUp | 9117886786 | Power Up Sweeteners 17 (PSE, 2 s) | 1839901345 |
+| Buy | 10066947742 | RBLX UI Purchase (Roblox, ~1 s) | 17208380755 |
+| Bank | 127645268874265 | CoinTransfer_01 (Roblox, ~2 s) | 9113849492 |
+| SpeedUp | 15674975792 | Roblox_UI_Whoosh_03 (Roblox, ~1 s) | 9125648149 |
+| Rebirth | 9116426026 | Magic Transformation 7 (PSE, 5.1 s) | 9116420738 |
+| Error | 17208353912 | Roblox GUI - Negative (Roblox) | 1839997989 |
+| Click | 15675059323 | Roblox_UI_Bright_Click (Roblox) | 10128760939 |
+| Reward | 1845411858 | Top Prize (APM, ~5 s) | 1839997916 |
+| Crit | 9117969687 | Punch Kit Beefy Hit 2 (PSE, 1.8 s) | 9113572552 |
+| Gem | 9126073001 | Synth Sparkle Tone Ding (PSE, 1.2 s) | 17208319162 |
+| Chest | 1844692556 | Game Show fanfare (APM, ~2 s) | 1836473422; chest creak 9120873789 |
+| Combo | 9126073064 | Synth Sparkle Tone Ding, short (PSE, 1.1 s) | 12221990 |
+| RushStart | 9114402205 | Dual Air Horns 2 (PSE, 1.2 s) | 9114661198 |
+| RushEnd | 1844584698 | Winner (APM, ~5 s) | 1836473422 |
+| BossWake | 9114624343 | Goblin Growl 2 (PSE, 3 s), pitched up 1.3-1.45 to sound goofier | 9116303194 |
+| MonsterBeaten | 9125641003 | Magic Poofs Short Breathy Bursts (PSE, 1.2 s) | 9116406643 |
+| Stomp | 9113480915 | Body Fall Thud 2 (PSE, 1.1 s) | 9113343286 |
+| Bonk | 12222124 | Short spring sound (Roblox, ~1 s) | 9125994570 |
+| Bonked | 9125644661 | Magic Twirling Spinning Chimes (PSE, 2.5 s), stand-in: no dizzy-birds sound exists | 1845384493 |
+| Heal | 9116394545 | Magic Glows Soft Chiming Hits 1 (PSE, 2.1 s) | 9116394876 |
+
+Fun extras: slide whistles 9119197896, 9119198140.
 
 ## How to pick and paste
 
