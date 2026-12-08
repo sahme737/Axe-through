@@ -13,6 +13,8 @@ Net.ToServer = {
 	EquipAura = "EquipAura", -- (index: number)
 	Rebirth = "Rebirth", -- ()
 	ClaimDaily = "ClaimDaily", -- ()
+	EquipSkin = "EquipSkin", -- (index: number, 0 = none)
+	RequestAd = "RequestAd", -- () play the rewarded ad (server checks product id and cooldown)
 }
 
 -- server -> client

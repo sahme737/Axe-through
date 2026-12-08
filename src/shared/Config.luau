@@ -49,6 +49,8 @@ Config.Orbit = {
 	Height = -1.4, -- relative to HumanoidRootPart
 	AxeScale = 1.25,
 	HitPadding = 1.6, -- extra reach so the blade tips count
+	GrowPerLevel = 0.004, -- axes look bigger as you level (visual only; reach is unchanged)
+	MaxGrow = 0.5, -- at most +50% size
 }
 
 -- "Speed x1.4!" chain: chopping keeps adding speed, stopping resets it.
@@ -466,13 +468,67 @@ Config.Daily = {
 }
 
 -- RobuxPrice = the price to set on the website; the UI shows the live price from GetProductInfo.
+-- Milestone 4 adds ExtraAxe, Vip, FastWalk, TurboSpin (docs/PLAN_M4.md). None blocks free players.
 Config.Passes = {
 	DoubleWins = { Id = 0, RobuxPrice = 199, Mult = 2, Name = "2x Wins", Text = "Double Wins from every plant you chop." },
 	AutoCollect = { Id = 0, RobuxPrice = 149, Interval = 10, Name = "Auto-Collect", Text = "Your Wins bank every 10 s. No walking back!" },
+	ExtraAxe = { Id = 0, RobuxPrice = 249, Axes = 1, Name = "+1 Axe", Text = "One more axe spinning around you, forever." },
+	Vip = { Id = 0, RobuxPrice = 299, XpMult = 1.2, Name = "VIP", Text = "Gold VIP tag, [VIP] chat tag and +20% XP." },
+	FastWalk = { Id = 0, RobuxPrice = 99, WalkMult = 1.25, Name = "Fast Walk", Text = "Walk 25% faster everywhere." },
+	-- "Auto-Chop" in the pitch: chopping is already automatic, so this keeps your axes spinning fast
+	TurboSpin = { Id = 0, RobuxPrice = 199, MinSpeed = 2, Name = "Turbo Spin", Text = "Axes always spin at least x2 and the speed never drops below it." },
 }
 
+-- Developer products. Boost products are also the reward for the optional rewarded ad
+-- (Roblox requires ad rewards to be products you can buy in the shop).
 Config.Products = {
 	WinsPack = { Id = 0, RobuxPrice = 29, BestZonePlants = 300, Name = "Wins Pack", Text = "Wins worth 300 plants from your best zone." },
+	WinsPackBig = { Id = 0, RobuxPrice = 99, BestZonePlants = 1500, Name = "Big Wins Pack", Text = "Wins worth 1,500 plants from your best zone." },
+	WinsPackHuge = { Id = 0, RobuxPrice = 299, BestZonePlants = 6000, Name = "Huge Wins Pack", Text = "Wins worth 6,000 plants from your best zone." },
+	BoostMult = 2, -- Wins multiplier while a bought / ad boost (Boost15, Boost5) runs
+	Boost15 = { Id = 0, RobuxPrice = 49, Minutes = 15, Name = "2x Wins 15 min", Text = "Double Wins for 15 minutes. Stacks with everything!" },
+	Boost5 = { Id = 0, RobuxPrice = 19, Minutes = 5, Name = "2x Wins 5 min", Text = "Double Wins for 5 minutes." },
+}
+
+-- Optional rewarded video ad: a button in the Store that plays an ad and grants Products.Boost5.
+-- Needs Boost5.Id, ads enabled for the experience in Creator Hub (Monetization > Ads) and an
+-- eligible player (Roblox hides ads from under-13s and some regions; the button then never shows).
+Config.Ads = {
+	Enabled = true,
+	PlacementId = 0, -- optional placement id from Creator Hub; 0 = none
+	Cooldown = 300, -- seconds between ad offers for one player
+	Text = "Watch an ad: 2x Wins for 5 min",
+}
+
+-- Roblox Premium members get a small Wins bonus (Premium Payouts also pay us for their playtime).
+Config.Premium = { WinsMult = 1.1 }
+
+-- Cosmetic axe skins (game passes): change the look of your axes only, never their Power.
+export type SkinDef = { Name: string, PassId: number, RobuxPrice: number, Blade: Color3, Edge: Color3, Handle: Color3, Glow: boolean? }
+Config.AxeSkins = {
+	{ Name = "Rainbow", PassId = 0, RobuxPrice = 149, Blade = rgb(255, 90, 200), Edge = rgb(120, 230, 255), Handle = rgb(255, 220, 80), Glow = true },
+	{ Name = "Lava", PassId = 0, RobuxPrice = 149, Blade = rgb(255, 80, 20), Edge = rgb(255, 210, 90), Handle = rgb(40, 20, 20), Glow = true },
+	{ Name = "Galaxy", PassId = 0, RobuxPrice = 199, Blade = rgb(70, 40, 160), Edge = rgb(230, 170, 255), Handle = rgb(20, 16, 40), Glow = true },
+} :: { SkinDef }
+
+-- Game feel (client only): screen shake, hit-pause, mega chops, flying Wins, fireworks.
+Config.Juice = {
+	ShakeCrit = 0.25, -- studs of camera shake
+	ShakeGolden = 0.45,
+	ShakeMega = 0.8,
+	ShakeRebirth = 1.2,
+	ShakeTime = 0.18,
+	HitPause = 0.05, -- seconds the local axe ring freezes on a crit
+	MegaChopKills = 8, -- plants broken in one server tick for "MEGA CHOP!"
+	MegaCooldown = 20, -- seconds between mega chops (strong players clear 8+ every tick)
+	ShakeCooldown = 0.4, -- crit / golden shakes at most this often
+	MegaSlowMo = 0.35, -- debris speed during a mega chop
+	MegaSlowTime = 0.35,
+	FovPunch = 6, -- degrees
+	FlyingCoins = 8,
+	CounterTickTime = 0.6,
+	ComboPitchMax = 0.5, -- chop sound pitch rises up to +50% with the combo
+	ComboPitchAt = 100, -- combo at which the pitch is maxed
 }
 
 Config.ReceiptHistory = 50

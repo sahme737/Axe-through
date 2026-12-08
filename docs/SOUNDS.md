@@ -36,3 +36,7 @@ Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed
 - The starting volumes are already in Config: Chop 0.35, SpeedUp 0.45, UI 0.4, rewards 0.6 to 0.7, music 0.25. Adjust them after listening in a playtest with 20 or more chops a second.
 - `Chop` uses random pitch (0.9 to 1.15) so repeats don't sound robotic. Pick a sample that still sounds right a little higher or lower.
 - If a chosen sound is quieter or louder than the rest, fix it with its `Volume` in Config, never by editing the asset.
+
+## Shortlist for the game-feel pass (milestone 4)
+
+The juice pass makes these the most noticeable slots, so pick them first: `Chop` (now rises in pitch with the combo, so choose a short, clean "thok" that still sounds good up to 1.5x speed), `Bank` (a cash-register "ka-ching" or coin pour; trophies now fly into the counter while it plays), `Crit` (punchy smash), `Combo` (rising arcade ding) and `Rebirth` (big magical swell; fireworks now go off with it). Search the Creator Store audio tab with the terms in the table above, filter to sounds under 2 s, and paste the ids into `Config.Sounds`.
