@@ -22,9 +22,18 @@ The plan and acceptance criteria are in [`docs/PLAN.md`](docs/PLAN.md).
 
 Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-off is in PLAN.md; the Studio playtests for criteria 3 to 5, 7, 8, 11 to 13 and 15 are still Syed's.
 
+## Done (milestone 2: online features, see docs/PLAN_M2.md)
+
+- leaderstats, two global leaderboards in the hub, badge hooks, daily streak reward, 2x Wins and Auto-Collect passes, Wins Pack with safe receipts, analytics funnel/economy/progression events, profile v2 migration.
+- Studio playtest on Syed's PC and its fixes (pacing, shop labels/order, phone sizes).
+- Sound guide (docs/SOUNDS.md).
+
 ## Next
 
-- Solo playtest to confirm pacing (first axe ~1 min, first rebirth ~13 min).
+- Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
+- Syed: pick sounds from docs/SOUNDS.md; publish with API Services on; then re-check saving and leaderboards live.
+- Re-time pacing after the XP/price change (first axe ~1 min, first rebirth ~13 min).
+- Daily button countdown text and a bigger day-7 card.
 - Saving: schema migrations when `Profile.Version` changes; tune the movement check under 200 ms latency.
 - Syed picks Creator Store audio IDs in Studio (chop, level up, buy, bank, speed up, rebirth, click, error, music).
 - Multiplayer test with 4 or more clients: shared plants, contention in zone 1, trails and auras showing on other players.

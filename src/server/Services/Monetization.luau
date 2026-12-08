@@ -46,6 +46,10 @@ local function grantProduct(player: Player, productId: number, purchaseId: strin
 		return false
 	end
 	local p = s.Profile
+	-- a session that can't save must not grant (it would be lost on leave)
+	if not s.CanSave and not (RunService:IsStudio() and PlayerData.isOffline()) then
+		return false
+	end
 	if table.find(p.Receipts, purchaseId) then
 		-- granted before; only confirm once that grant is on disk
 		if s.Dirty and not PlayerData.isOffline() then

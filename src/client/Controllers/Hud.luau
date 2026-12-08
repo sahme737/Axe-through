@@ -535,7 +535,7 @@ local function setupPads()
 			gui.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
 			gui.AlwaysOnTop = true -- the hedge behind the shop would hide it
 			gui.LightInfluence = 0
-			gui.MaxDistance = 120
+			gui.MaxDistance = 70 -- AlwaysOnTop, so keep it from showing from the lane
 			gui.Adornee = display.PrimaryPart or display:FindFirstChildWhichIsA("BasePart")
 			gui.ResetOnSpawn = false
 			gui.Parent = player:WaitForChild("PlayerGui")

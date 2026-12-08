@@ -282,7 +282,7 @@ Config.Badges = { Zone5 = 0, Zone10 = 0, FirstRebirth = 0, Rebirth10 = 0, FirstA
 Config.Daily = {
 	CooldownHours = 20,
 	StreakWindowHours = 48,
-	Rewards = { 20, 30, 45, 60, 90, 120, 250 }, -- x zoneWins(BestZone); loops after day 7
+	Rewards = { 50, 75, 110, 150, 225, 300, 625 }, -- x zoneWins(BestZone); loops after day 7 (x2.5 after Iron Axe went to 120)
 	AutoOpenDelay = 3,
 }
 

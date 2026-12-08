@@ -21,7 +21,7 @@ Out (needs Syed): publishing, creating badges, passes and products on the websit
 
 ## Design spec (designer)
 
-Economy reference: a zone-k plant gives `2^(k-1)` Wins (zone 1 = 1, zone 5 = 16, zone 8 = 128, zone 12 = 2048), and the Iron Axe costs 50. A zone has roughly 150 to 170 plants.
+Economy reference: a zone-k plant gives `2^(k-1)` Wins (zone 1 = 1, zone 5 = 16, zone 8 = 128, zone 12 = 2048), and the Iron Axe costs 120 (raised from 50 after the Studio playtest). A zone has roughly 150 to 170 plants.
 
 **New profile fields (Version 2):** `WinsEarned` (lifetime Wins credited, never reduced by spending), `BestZone` (the deepest zone with a plant you broke), `DailyStreak`, `LastDailyClaim` (`os.time`), `Receipts` (the last 50 `PurchaseId`s), `Badges` (names of badges awarded) and `Funnel` (funnel steps already logged).
 
@@ -57,7 +57,7 @@ Migration v1 to v2: `WinsEarned = Wins`, `BestZone = 1`, streak 0, and empty lis
 **(d) Daily reward**
 - Reward = `Daily.Rewards[day] x zoneWins(BestZone)`. Days are 1 to 7, and after day 7 the streak goes back to day 1.
 - The multipliers are 20, 30, 45, 60, 90, 120 and 250.
-  - In zone 1 that is 20 to 250 Wins (day 1 is 40% of an Iron Axe).
+  - Rewards were scaled x2.5 to { 50, 75, 110, 150, 225, 300, 625 } after the playtest raised the Iron Axe to 120. In zone 1 that is 50 to 625 Wins (day 1 is about 40% of an Iron Axe).
   - At zone 5 on day 2 it is 480 Wins, about a Shadow Axe.
   - At zone 12 on day 7 it is about 512K, about 1.5 clears of zone 12.
 - You can claim when `now - LastDailyClaim >= 20 h`. The streak continues if `now - LastDailyClaim < 48 h`, otherwise it resets to day 1. This rolling window avoids timezone and midnight double claims.
@@ -184,3 +184,12 @@ Config.Analytics = {
 - **Analytics.** No personal data in events, and funnel names are stable once live (renaming breaks the charts). Watch the funnel drop at SecondAxe and FirstBank to tune pacing. Target: D1 retention of 20% or more, and 60% or more of joiners reaching FirstBank.
 - **Leaderboards.** Show DisplayName with @username (no filtering needed for platform names). Keep test accounts off the boards by bumping `DataStoreName` before launch.
 - **Sign-off condition.** The Growth re-check happens when Syed pastes real ids, before the game goes public.
+
+## Sign-off (PM)
+
+- **Studio playtest (on Syed's PC)**: no script errors. Found too-fast early levels, pad labels hidden by the hedge, reversed pad order, small phone buttons and a menu overlapping the bottom bar. All fixed (`Zones.BaseXp` 8, Iron/Copper 120/400, daily rewards x2.5, AlwaysOnTop pad labels with MaxDistance 70, cheapest pad on the left, 88 px side buttons, menus sized by rows).
+- **Tester**: round 1 FAIL (3 major, 4 minor), round 2 **PASS**. Its last minor items were fixed (no grants in sessions that can't save, comment fix, docs).
+- **CI**: luau-compile, selene and rojo build pass.
+- **Growth**: review above stands; nothing is published, every id is 0 so nothing is sold or awarded yet.
+- **Needs Syed**: create badges, passes and the Wins Pack on the Creator Dashboard and paste ids; pick sounds (docs/SOUNDS.md); publish with API Services on; 4+ player test.
+- **Roll call**: designer (spec, pacing retune), senior dev (services, receipts, saving), builder (boards, shop order), UI/VFX (Daily/Store panels, phone sizes), audio (Reward slot, SOUNDS.md), growth (review), tester (2 rounds) all reported.

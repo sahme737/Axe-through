@@ -281,7 +281,7 @@ local function buildShop(map: Folder)
 	local startX = -(count - 1) * spacing / 2
 	local hz = W.HubSize.Y / 2
 	for i, def in Config.Axes do
-		-- cheapest on the left as you face the shop (looking south, -Z), so X decreases with i
+		-- cheapest on the left as seen from the hub with the starting camera (looking +Z), so X decreases with i
 		local x = -(startX + (i - 1) * spacing)
 		local pz = -hz + 5
 		-- pedestal (stump-like cylinder)
