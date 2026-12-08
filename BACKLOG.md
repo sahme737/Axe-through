@@ -13,18 +13,22 @@ The plan and acceptance criteria are in [`docs/PLAN.md`](docs/PLAN.md).
 - HUD matching the trailer, banners, floating numbers, chunks and sparkles, high-angle camera, lighting and post-processing.
 - `Config.Sounds`, `Config.Music` and the Audio controller with hooks, using empty IDs.
 - CI: luau-compile, selene, rojo build.
+- Designer pacing changes applied: `Zones.WinsGrowth` 2, `Zones.XpGrowth` 3.6, `Rebirth.BaseLevel` 30.
+- Session-locked saving (claim on load, refuse foreign locks, no overlapping saves, release on leave), load-status message.
+- Anti-farm: chopping pauses on too-fast movement; pad purchases need you on the pad; rebirth needs two taps.
+- Plants replicate as attributes (no re-parenting); clients hide them and draw HP bars.
+- Phone pass in code: HUD clear of the top bar, UIScale min 0.5, text rows at least 22 design px, pinch zoom.
 - Docs: README, video breakdown, graphics guide, milestone plan.
 
-The tester's PASS and the Studio playtest for criteria 3 to 13 in PLAN.md are still needed before PM sign-off.
+Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-off is in PLAN.md; the Studio playtests for criteria 3 to 5, 7, 8, 11 to 13 and 15 are still Syed's.
 
 ## Next
 
-- Apply the designer's pacing changes once approved: `Zones.WinsGrowth` 3 to 2, `Zones.XpGrowth` 4.2 to 3.6, `Rebirth.BaseLevel` 25 to 30. Then re-check them in a solo playtest.
-- Saving: add session locking. Read the old value in `UpdateAsync` so a fast server hop can't overwrite newer data. Add schema versioning.
+- Solo playtest to confirm pacing (first axe ~1 min, first rebirth ~13 min).
+- Saving: schema migrations when `Profile.Version` changes; tune the movement check under 200 ms latency.
 - Syed picks Creator Store audio IDs in Studio (chop, level up, buy, bank, speed up, rebirth, click, error, music).
 - Multiplayer test with 4 or more clients: shared plants, contention in zone 1, trails and auras showing on other players.
 - Phone pass in the device emulator (iPhone SE, iPhone 14, iPad): jump button and thumbstick clear, text readable at UIScale 0.5.
-- Pad `Touched` debounce check, plus an exploit pass on every remote.
 
 ## Later
 

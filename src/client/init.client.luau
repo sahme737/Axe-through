@@ -25,7 +25,9 @@ if player:GetAttribute("DataLoaded") ~= true then
 		local status = player:GetAttribute("LoadStatus")
 		label.Text = if type(status) == "string" then status else "Loading your save..."
 	end)
-	player:GetAttributeChangedSignal("DataLoaded"):Wait()
+	if player:GetAttribute("DataLoaded") ~= true then
+		player:GetAttributeChangedSignal("DataLoaded"):Wait()
+	end
 	conn:Disconnect()
 	gui:Destroy()
 end

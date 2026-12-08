@@ -36,6 +36,7 @@ export type Session = {
 	LastChop: number,
 	Saving: boolean,
 	Released: boolean,
+	FinalSaved: boolean,
 }
 
 local PlayerData = {}
@@ -182,6 +183,9 @@ local function save(player: Player, s: Session, releasing: boolean)
 	if not releasing and (s.Released or s.Saving or not s.Dirty) then
 		return
 	end
+	if releasing and s.FinalSaved and not s.Dirty then
+		return -- BindToClose and PlayerRemoving both ask; one final save is enough
+	end
 	-- saves never overlap: the final save waits for an in-flight autosave
 	while s.Saving do
 		task.wait(0.1)
@@ -193,18 +197,20 @@ local function save(player: Player, s: Session, releasing: boolean)
 	local lostLock = false
 	local ok = withRetries("save " .. player.UserId, function()
 		dataStore:UpdateAsync(keyFor(player), function(old: any)
-			if not lockIsOurs(old) then
+			-- our load always writes a lock, so a missing or foreign lock means
+			-- another server has written since: never overwrite it
+			if type(old) ~= "table" or type(old.Lock) ~= "table" or not lockIsOurs(old) then
 				lostLock = true
-				return nil -- another server owns this profile now; don't overwrite it
-			end
-			if not releasing and type(old) == "table" and old.Lock == nil then
-				return nil -- already released by our final save; don't re-lock it
+				return nil
 			end
 			return snapshot
 		end)
 		return true
 	end)
 	s.Saving = false
+	if releasing and ok and not lostLock then
+		s.FinalSaved = true
+	end
 	if lostLock then
 		warn("[PlayerData] Another server holds the lock for " .. player.UserId .. "; save skipped.")
 		s.CanSave = false
@@ -278,6 +284,7 @@ local function load(player: Player)
 		LastChop = 0,
 		Saving = false,
 		Released = false,
+		FinalSaved = false,
 	}
 	PlayerData.sync(player)
 	player:SetAttribute("LoadStatus", nil)

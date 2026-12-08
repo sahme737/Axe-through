@@ -108,3 +108,11 @@ Nothing ships this milestone. Before publishing:
 - Global leaderboards for Wins and Rebirths, and in-server `leaderstats`.
 - AnalyticsService funnel: join, first chop, Level 5, first bank, first axe, first trail, first rebirth. Use it to tune the pacing table above with real data.
 - Track D1/D7 retention and session length from the Creator Dashboard. The first target is a median session of 10 minutes or more.
+
+## Sign-off (PM)
+
+- **Tester**: round 1 FAIL (5 major, 5 minor), round 2 FAIL (1 major, 4 minor), round 3 **PASS**. Its 4 leftover minor items were fixed afterwards (stricter save-lock check, skip chopping on any single over-speed tick, one final save per player on shutdown, a race in the client loading wait).
+- **CI**: luau-compile, selene and rojo build pass.
+- **Met in code**: criteria 1, 2, 6, 9, 10, 14, 16.
+- **Needs Syed in Studio**: criteria 3, 4, 5, 7, 8, 11, 12, 13, 15 (playtest list in the PR description).
+- **Roll call**: designer (pacing applied), senior dev (saving, anti-farm, fixes), builder (zones, hub, lighting), UI/VFX (HUD, phone pass, plant view), audio (hooks, ids pending), growth (pre-publish review, nothing published), tester (3 rounds) all reported.

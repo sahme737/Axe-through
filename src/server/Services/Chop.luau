@@ -63,7 +63,8 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			lastViolation[player] = now
 		end
 	end
-	local teleported = (blockedUntil[player] or 0) > now
+	local teleported = (blockedUntil[player] or 0) > now or (prev ~= nil and Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
+		> Formulas.walkSpeed(s.SpeedMult) * dt * Config.Movement.StepTolerance + Config.Movement.StepSlack)
 
 	if not teleported and not World.isInHub(pos) then
 		local axes = Formulas.axeCount(p.Level)
