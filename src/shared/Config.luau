@@ -324,6 +324,137 @@ Config.ServerBoard = {
 }
 
 ----------------------------------------------------------------------
+-- Plant monsters (docs/PLAN_MONSTERS.md). Cute living plants, three kinds:
+--   * BOSS GATES: a big boss guards the far end of zones 3, 6, 9 and 12. Beat it
+--     (or help beat it) to open the gate to the next zone, for good.
+--   * MINIONS roam the other zones from MinionFirstZone on.
+--   * WAKE-UPS: any chopped plant may spring alive as a mini monster.
+-- Beatable solo; friends make it faster and share the reward. Each zone needs an
+-- axe tier OR a level to hurt its monsters. HP and rewards are counted in "plants"
+-- of that zone, so a player who belongs there takes about the same time anywhere.
+----------------------------------------------------------------------
+export type MonsterDef = { Name: string, Boss: string, Model: string }
+
+Config.Monsters = {
+	BossZones = { 3, 6, 9, 12 }, -- a gate boss at the end of each; the gate after it opens per player
+	BossHpPlants = { [3] = 20, [6] = 35, [9] = 45, [12] = 55 } :: { [number]: number }, -- default 50
+	BossRewardPlants = 150, -- Wins and XP worth this many plants of the zone
+	BossRespawn = 90, -- seconds after a boss is beaten (others still need it to open their gate)
+	BossHealDelay = 15, -- seconds without a hit before an abandoned boss heals
+	BossHealPerSecond = 0.05, -- fraction of max HP per second
+	BossDenFromEnd = 12, -- the boss stands this far before the zone's far edge, in a plant-free den
+	DenRadius = 11,
+
+	MinionFirstZone = 4,
+	MinionsInBossZones = false,
+	MinionsPerZone = 3,
+	MinionHpPlants = 6, -- ~9 s solo for a player who chops this zone's plants in 1.5 s
+	MinionRewardPlants = 15,
+	MinionRespawn = 30,
+
+	WakeUp = {
+		Chance = 0.03, -- per plant broken
+		MaxPerZone = 4, -- awake at once
+		Lifetime = 45, -- seconds before it yawns and goes back to sleep
+		HpPlants = 3,
+		RewardPlants = 8,
+		Scale = 0.7,
+		DamageMult = 0.5, -- gentler bonks
+	},
+
+	-- damage share: helpers with at least MinShare of the damage get a reward of
+	-- at least MinReward of the full amount (top damage gets all of it), plus a team bonus
+	MinShare = 0.03,
+	MinReward = 0.5,
+	TeamBonusPerHelper = 0.1,
+	TeamBonusMax = 0.5,
+	-- gates: zone z's monsters need axe tier Gates[z].Axe equipped OR Level Gates[z].Level.
+	-- Zones before the first entry need nothing (wake-ups there are for everyone).
+	-- Zone 3 is the first boss: an Iron Axe or Level 8, what a new player has by then.
+	Gates = {
+		[3] = { Axe = 2, Level = 8 },
+		[4] = { Axe = 3, Level = 15 },
+		[5] = { Axe = 4, Level = 22 },
+		[6] = { Axe = 5, Level = 30 },
+		[7] = { Axe = 6, Level = 40 },
+		[8] = { Axe = 7, Level = 50 },
+		[9] = { Axe = 8, Level = 62 },
+		[10] = { Axe = 9, Level = 75 },
+		[11] = { Axe = 10, Level = 90 },
+		[12] = { Axe = 11, Level = 110 },
+	} :: { [number]: { Axe: number, Level: number } },
+	GateLevelPerZone = 20, -- zones past the table: +1 axe tier (capped) and +this many levels each
+	BlockedToastEvery = 6, -- seconds between "Needs Copper Axe" messages
+	GateWallHeight = 24,
+	-- movement and size
+	MinionSpeed = 7, -- studs/s while wandering
+	ChaseSpeed = 10,
+	AggroRange = 22, -- a minion walks toward the nearest player inside this
+	KeepDistance = 4.5, -- and stops this close
+	MinionHitRadius = 2.6, -- added to the axe ring radius (x the monster scale)
+	BossHitRadius = 2.3, -- x the boss scale...
+	BossHitRadiusMax = 6, -- ...up to this; keep (Orbit.MaxRadius + Orbit.HitPadding + this) < Combat.BossStompRadiusMax
+	MinionScale = 1, -- grows by ScalePerZone each zone ("bigger and bigger")
+	BossScale = 2.4,
+	ScalePerZone = 0.08,
+	HpReplicateInterval = 0.2,
+	GlowEyesFromZone = 7, -- monsters from this zone on get glowing pupils
+	GlowEyeColor = rgb(255, 80, 40),
+	-- one monster per zone theme (same order as ZoneThemes)
+	Roster = {
+		{ Name = "Bramble", Boss = "King Bramble", Model = "Bramble" },
+		{ Name = "Lilac", Boss = "Queen Lilac", Model = "Lilac" },
+		{ Name = "Wheatling", Boss = "King Wheatling", Model = "Wheatling" },
+		{ Name = "Prickles", Boss = "King Prickles", Model = "Prickles" },
+		{ Name = "Sniffles", Boss = "King Sniffles", Model = "Sniffles" },
+		{ Name = "Cattail Kid", Boss = "Captain Cattail", Model = "CattailKid" },
+		{ Name = "Gemmy", Boss = "King Gemmy", Model = "Gemmy" },
+		{ Name = "Pea Pod", Boss = "Big Pea Pod", Model = "PeaPod" },
+		{ Name = "Bouncy", Boss = "King Bouncy", Model = "Bouncy" },
+		{ Name = "Chilly", Boss = "Queen Chilly", Model = "Chilly" },
+	} :: { MonsterDef },
+	Badge = "BossSlayer", -- Config.Badges key, awarded for the first boss
+}
+
+-- Monsters fight back (Syed, 2026-12-08). Kid friendly: telegraphed attacks you can
+-- dodge, health comes back when you step out of the fight, and at 0 you are just
+-- "Bonked!" back to the start of the zone with everything kept.
+Config.Combat = {
+	MaxHealth = 100,
+	-- minions: a wind-up squash with a "!" then a bonk on anyone still close
+	MinionAttackEvery = 2.6, -- seconds between bonks for one minion
+	MinionWindup = 0.7,
+	MinionAttackRange = 6, -- studs at scale 1 (grows with the monster)
+	MinionDamage = 8, -- health per bonk in the first monster zone
+	MinionDamagePerZone = 0.75,
+	-- bosses: a slow stomp with a red ring on the ground; jump to dodge
+	BossStompEvery = 5,
+	BossWindup = 1.1,
+	BossStompRadius = 7, -- studs at scale 1 (x the boss scale)...
+	BossStompRadiusMax = 20, -- ...up to this: always more than the farthest an axe ring can hit the boss from
+	BossDamage = 20,
+	BossDamagePerZone = 1,
+	BossKnockback = 26, -- studs/s push away from the boss
+	JumpClearance = 0.8, -- studs above standing height that count as "in the air"
+	MaxDamagePerHit = 35,
+	-- healing
+	RegenDelay = 4, -- seconds without being hit ("catch your breath")
+	RegenPerSecond = 12, -- health per second once out of the fight
+	BuddyRange = 14, -- another player this close...
+	BuddyRegenMult = 1.5, -- ...heals you faster
+	BuddyInCombatPerSecond = 3, -- and a little even mid-fight
+	SapChanceMinion = 0.4,
+	SapCountBoss = 3,
+	SapHeal = 30,
+	SapLifetime = 20,
+	SapPickupRadius = 3.5,
+	SapColor = rgb(170, 255, 90),
+	-- Bonked
+	BonkDelay = 1.6, -- seconds of dizzy stars before popping back
+	SpawnShield = 3, -- seconds nobody can hit you after popping back
+}
+
+----------------------------------------------------------------------
 -- 3D models (milestone 3). Generated by tools/meshgen; import
 -- assets/meshes/AxeThroughMeshes.obj once in Studio, then paste each
 -- MeshPart's MeshId here (docs/MESHES.md has a script that prints this block).
@@ -405,6 +536,9 @@ Config.Meshes = {
 	ZoneTuft = "rbxassetid://138424959086976",
 	Shard = "rbxassetid://106159241041122",
 } :: { [string]: string }
+-- Plant monster pieces (tools/meshgen/gen_monsters.py -> assets/meshes/AxeThroughMonsters.obj).
+-- Same upload steps as above; empty = the part-built monster is used.
+Config.MonsterMeshes = {} :: { [string]: string }
 Config.MeshScale = {
 	Axe = 0.85, -- mesh axe: head at 5.4 studs, about 7.4 tall at scale 1
 	Plant = 1.0,
@@ -417,27 +551,36 @@ Config.Scatter = {
 }
 
 ----------------------------------------------------------------------
--- Audio. Only Roblox-licensed audio from the Creator Store: paste the
--- asset ids here in Studio (e.g. "rbxassetid://1234567890"). Empty = silent.
+-- Audio. Only Roblox-licensed audio from the Creator Store. Swap ids here
+-- as "rbxassetid://1234567890"; an empty Id means that sound is silent.
 ----------------------------------------------------------------------
+-- Picks from Roblox-licensed libraries (Roblox, APMOfficial, ProSoundEffects), 2026-12-08.
+-- Backups and notes: docs/SOUNDS.md. Swap any of them freely.
 Config.Sounds = {
-	Chop = { Id = "", Volume = 0.35, PitchMin = 0.9, PitchMax = 1.15 },
-	LevelUp = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Buy = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Bank = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	SpeedUp = { Id = "", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
-	Rebirth = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Error = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
-	Click = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
-	Reward = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Crit = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
-	Gem = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
-	Chest = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Combo = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	RushStart = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	RushEnd = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Chop = { Id = "rbxassetid://9120813044", Volume = 0.35, PitchMin = 1, PitchMax = 1.2 },
+	LevelUp = { Id = "rbxassetid://9117886786", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Buy = { Id = "rbxassetid://10066947742", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Bank = { Id = "rbxassetid://127645268874265", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	SpeedUp = { Id = "rbxassetid://15674975792", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
+	Rebirth = { Id = "rbxassetid://9116426026", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Error = { Id = "rbxassetid://17208353912", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
+	Click = { Id = "rbxassetid://15675059323", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
+	Reward = { Id = "rbxassetid://1845411858", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Crit = { Id = "rbxassetid://9117969687", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
+	Gem = { Id = "rbxassetid://9126073001", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
+	Chest = { Id = "rbxassetid://1844692556", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Combo = { Id = "rbxassetid://9126073064", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	RushStart = { Id = "rbxassetid://9114402205", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	RushEnd = { Id = "rbxassetid://1844584698", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	-- plant monsters
+	BossWake = { Id = "rbxassetid://9114624343", Volume = 0.7, PitchMin = 1.3, PitchMax = 1.45 }, -- a big silly yawn / roar
+	MonsterBeaten = { Id = "rbxassetid://9125641003", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- cartoon poof
+	Stomp = { Id = "rbxassetid://9113480915", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- boss ground thump
+	Bonk = { Id = "rbxassetid://12222124", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
+	Bonked = { Id = "rbxassetid://9125644661", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
+	Heal = { Id = "rbxassetid://9116394545", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
 } :: { [string]: SoundDef }
-Config.Music = { Id = "", Volume = 0.25 }
+Config.Music = { Id = "rbxassetid://1839048285", Volume = 0.25 } -- APM "Happy Adventure"
 Config.MaxChopSoundsPerSecond = 12
 
 ----------------------------------------------------------------------
@@ -458,7 +601,7 @@ Config.Leaderboards = {
 	BoardSize = Vector2.new(12, 15),
 }
 
-Config.Badges = { Zone5 = 0, Zone10 = 0, FirstRebirth = 0, Rebirth10 = 0, FirstAxe = 0 } :: { [string]: number }
+Config.Badges = { Zone5 = 0, Zone10 = 0, FirstRebirth = 0, Rebirth10 = 0, FirstAxe = 0, BossSlayer = 0 } :: { [string]: number }
 
 Config.Daily = {
 	CooldownHours = 20,

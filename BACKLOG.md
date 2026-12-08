@@ -40,12 +40,25 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - Passes: 2x Wins, Auto-Collect, +1 Axe, VIP, Fast Walk, Turbo Spin; cosmetic axe skins; Wins packs (3 sizes); 2x Wins boosts (5 and 15 min, saved); Premium bonus; optional rewarded ad.
 - Juice: camera shake, crit hit-pause, mega chop, flying Wins with a ticking counter, rebirth fireworks, growing axes, combo chop pitch.
 
+## Done (milestone 5: plant monsters, see docs/PLAN_MONSTERS.md)
+
+- Boss gates in zones 3, 6, 9 and 12. Beating the boss opens the next zone for good, per player, and is saved. The server pushes players back from closed gates, and nobody can chop through them.
+- Roaming minions in the zones between, from zone 4, and wake-up plants: a chopped plant has a 3% chance to spring alive.
+- Every monster needs that zone's axe tier or level. All fights are beatable solo, and team-ups share the reward (3%+ damage gets at least half, +10% per helper).
+- Monsters fight back with telegraphed bonks and boss stomps you can jump. Health heals when you step away, from sap drops and faster next to a friend. At 0 you are "Bonked!" back to the zone start with nothing lost.
+- 10 generated, sculpted smooth-shaded monsters that get meaner by zone, from grumpy to mean to fierce (69 pieces, `tools/meshgen/gen_monsters.py`), with part-built stand-ins until uploaded.
+- Health bar, boss bar, lock tags, stomp rings and banners. New empty sound slots: BossWake, MonsterBeaten, Stomp, Bonk, Bonked, Heal.
+
+Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate-strip exploit, bonk loop, R6 jump check, an anti-cheat bypass, out-ranging bosses).
+
 ## Next
 
 - Syed: create the passes, skins and products on the Creator Dashboard and paste ids into Config; set up Ads in Creator Hub once eligible.
+- Syed: upload `assets/meshes/AxeThroughMonsters.obj` in Studio and paste the ids into `Config.MonsterMeshes` (docs/MESHES.md); create the BossSlayer badge.
+- Playtest monsters: zone-3 boss solo time (~65 s planned), stomp fairness near the den, phone layout of the health and boss bars.
 
 - Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
-- Syed: pick sounds from docs/SOUNDS.md; publish with API Services on; then re-check saving and leaderboards live.
+- Syed: listen to the first-pick sounds (docs/SOUNDS.md) and swap any that do not fit; publish with API Services on; then re-check saving and leaderboards live.
 - Re-time pacing after the XP/price change (first axe ~1 min, first rebirth ~13 min).
 - Daily button countdown text and a bigger day-7 card.
 - Saving: schema migrations when `Profile.Version` changes; tune the movement check under 200 ms latency.

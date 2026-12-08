@@ -127,6 +127,9 @@ local function openChest(player: Player, s: PlayerData.Session, zone: number, po
 	Net.get(Net.ToClient.Drop):FireClient(player, "chest", pos, amount, kind, text)
 end
 
+-- Monsters.luau pays a chest to everyone who helped beat a boss.
+Rewards.openChest = openChest
+
 -- Called for each plant a player breaks. Returns true if a gem dropped
 -- (Chop caps gems per tick with allowGem).
 function Rewards.onKill(player: Player, s: PlayerData.Session, zone: number, pos: Vector3, now: number, allowGem: boolean): boolean

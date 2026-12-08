@@ -204,7 +204,9 @@ local function rebirth(player: Player)
 	-- client's fireworks go off where they land)
 	local char = player.Character
 	if char then
-		char:PivotTo(CFrame.new(Config.World.SpawnPosition + Vector3.new(0, 3, 0)))
+		local dest = Config.World.SpawnPosition + Vector3.new(0, 3, 0)
+		World.markMoved(player, dest)
+		char:PivotTo(CFrame.new(dest))
 	end
 	toast(player, "Rebirth " .. p.Rebirths .. "! Power " .. Formulas.mult(Formulas.rebirthMult(p.Rebirths)), "rebirth")
 end

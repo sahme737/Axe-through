@@ -35,6 +35,7 @@ export type Profile = {
 	-- Version 3
 	EquippedSkin: number, -- 0 = none (cosmetic axe skin, Config.AxeSkins)
 	BoostUntil: number, -- os.time() when a bought / ad 2x Wins boost ends, 0 = none
+	BossGates: { number }, -- boss zones whose gate this player has opened (plant monsters)
 }
 
 export type Session = {
@@ -88,6 +89,7 @@ local function defaultProfile(): Profile
 		Funnel = {},
 		EquippedSkin = 0,
 		BoostUntil = 0,
+		BossGates = {},
 	}
 end
 
@@ -199,6 +201,13 @@ local function reconcile(raw: any): Profile
 		p.EquippedSkin = 0
 	end
 	num("BoostUntil", 0, 1e11)
+	list("BossGates", 1e4)
+	-- saves from before boss gates: anyone who already chopped past a boss zone has its gate open
+	for _, k in Config.Monsters.BossZones do
+		if p.BestZone > k and not table.find(p.BossGates, k) then
+			table.insert(p.BossGates, k)
+		end
+	end
 	-- keep fields this server doesn't know (saved by a newer server during an update),
 	-- so an old server can't wipe them
 	for k, v in raw do
@@ -256,6 +265,7 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("OwnedTrails", joinList(p.OwnedTrails))
 	player:SetAttribute("OwnedAuras", joinList(p.OwnedAuras))
 	player:SetAttribute("BestZone", p.BestZone)
+	player:SetAttribute("BossGates", joinList(p.BossGates))
 	local cooldown = Config.Daily.CooldownHours * 3600
 	player:SetAttribute("DailyReadyAt", if p.LastDailyClaim == 0 then 0 else p.LastDailyClaim + cooldown)
 	local window = Config.Daily.StreakWindowHours * 3600

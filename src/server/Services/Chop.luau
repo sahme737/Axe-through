@@ -16,6 +16,7 @@ local Analytics = require(script.Parent.Analytics)
 local Badges = require(script.Parent.Badges)
 local Rewards = require(script.Parent.Rewards)
 local Rush = require(script.Parent.Rush)
+local Monsters = require(script.Parent.Monsters)
 
 local Chop = {}
 
@@ -70,6 +71,12 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	-- movement sanity: farther than walk speed allows means teleport / fly farming
 	local prev = lastPos[player]
 	lastPos[player] = pos
+	local moved = World.MovedTo[player]
+	if moved then
+		-- the server moved them (Bonked, boss gate): measure from where it put them
+		World.MovedTo[player] = nil
+		prev = moved
+	end
 	if prev then
 		local m = Config.Movement
 		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
@@ -104,13 +111,15 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		local gems = 0
 		local topZone = 0
 		World.query(pos, radius, function(plant)
-			if not plant.Alive then
+			-- no chopping through a boss gate you haven't opened (Monsters.luau)
+			if not plant.Alive or not Monsters.zoneOpen(p, plant.Zone) then
 				return
 			end
 			plant.Hp -= damage
 			if plant.Hp <= 0 then
 				local golden = plant.Golden -- read before kill(), which moves the gold elsewhere
 				World.kill(plant)
+				Monsters.onPlantKilled(plant.Zone, plant.Pos) -- maybe it springs alive
 				kills += 1
 				topZone = math.max(topZone, plant.Zone)
 				local goldMult = if golden then Config.Golden.RewardMult else 1
@@ -141,6 +150,9 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				World.showDamage(plant)
 			end
 		end)
+
+		-- plant monsters in reach take the same damage (if the player meets the zone's gate)
+		Monsters.hit(player, p, pos, radius, damage, now)
 
 		if kills > 0 then
 			Analytics.step(player, "FirstChop")
@@ -198,6 +210,7 @@ function Chop.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastPos[player] = nil
+		World.MovedTo[player] = nil
 		blockedUntil[player] = nil
 		lastViolation[player] = nil
 	end)
