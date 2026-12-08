@@ -114,4 +114,102 @@ function Formulas.mult(x: number): string
 	return "x" .. s
 end
 
+----------------------------------------------------------------------
+-- Plant monsters (Config.Monsters)
+----------------------------------------------------------------------
+-- Zone under a Z position (0 = hub or gate strip); same maths as World.zoneAt, for clients.
+function Formulas.zoneAt(z: number): number
+	local W = Config.World
+	if z < W.LaneStartZ then
+		return 0
+	end
+	local span = W.ZoneLength + W.GateLength
+	local k = math.floor((z - W.LaneStartZ) / span) + 1
+	local within = (z - W.LaneStartZ) - (k - 1) * span
+	if k > Config.Zones.Count or within > W.ZoneLength then
+		return 0
+	end
+	return k
+end
+
+function Formulas.isBossZone(zone: number): boolean
+	return table.find(Config.Monsters.BossZones, zone) ~= nil
+end
+
+function Formulas.hasMinions(zone: number): boolean
+	local m = Config.Monsters
+	return zone >= m.MinionFirstZone and (m.MinionsInBossZones or not Formulas.isBossZone(zone))
+end
+
+function Formulas.hasMonsters(zone: number): boolean
+	return Formulas.isBossZone(zone) or Formulas.hasMinions(zone)
+end
+
+function Formulas.monsterDef(zone: number): Config.MonsterDef
+	local roster = Config.Monsters.Roster
+	return roster[((zone - 1) % #roster) + 1]
+end
+
+-- Axe tier and level that each unlock hurting this zone's monsters.
+function Formulas.monsterGate(zone: number): (number, number)
+	local m = Config.Monsters
+	local gate = m.Gates[zone]
+	if gate then
+		return gate.Axe, gate.Level
+	end
+	local first, last = math.huge, 0
+	for z in m.Gates do
+		first = math.min(first, z)
+		last = math.max(last, z)
+	end
+	if zone < first or last == 0 then
+		return 1, 1
+	end
+	local base = m.Gates[last]
+	local extra = zone - last
+	return math.min(base.Axe + extra, #Config.Axes), base.Level + extra * m.GateLevelPerZone
+end
+
+function Formulas.canHurtMonster(zone: number, equippedAxe: number, level: number): boolean
+	local axe, lvl = Formulas.monsterGate(zone)
+	return equippedAxe >= axe or level >= lvl
+end
+
+function Formulas.monsterGateText(zone: number): string
+	local axe, lvl = Formulas.monsterGate(zone)
+	local def = Config.Axes[axe]
+	return string.format("Needs %s or Level %d", if def then def.Name else "a better axe", lvl)
+end
+
+-- kind: "Boss" | "Minion" | "WakeUp"
+function Formulas.monsterHp(zone: number, kind: string): number
+	local m = Config.Monsters
+	local plants = if kind == "Boss" then (m.BossHpPlants[zone] or 50) elseif kind == "WakeUp" then m.WakeUp.HpPlants else m.MinionHpPlants
+	return Formulas.zoneHp(zone) * plants
+end
+
+function Formulas.monsterRewardPlants(kind: string): number
+	local m = Config.Monsters
+	return if kind == "Boss" then m.BossRewardPlants elseif kind == "WakeUp" then m.WakeUp.RewardPlants else m.MinionRewardPlants
+end
+
+function Formulas.monsterScale(zone: number, kind: string): number
+	local m = Config.Monsters
+	local grow = 1 + m.ScalePerZone * math.max(zone - 1, 0)
+	local base = if kind == "Boss" then m.BossScale elseif kind == "WakeUp" then m.WakeUp.Scale else m.MinionScale
+	return base * grow
+end
+
+-- Share of a monster's full reward for one helper: 0 below MinShare of the damage,
+-- else at least MinReward (the top damage dealer gets 1), times the team bonus.
+function Formulas.monsterRewardMult(damage: number, total: number, top: number, helpers: number): number
+	local m = Config.Monsters
+	if total <= 0 or top <= 0 or damage / total < m.MinShare then
+		return 0
+	end
+	local base = m.MinReward + (1 - m.MinReward) * math.clamp(damage / top, 0, 1)
+	local team = 1 + math.min(m.TeamBonusPerHelper * math.max(helpers - 1, 0), m.TeamBonusMax)
+	return base * team
+end
+
 return Formulas

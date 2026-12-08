@@ -16,6 +16,7 @@ local Analytics = require(script.Parent.Analytics)
 local Badges = require(script.Parent.Badges)
 local Rewards = require(script.Parent.Rewards)
 local Rush = require(script.Parent.Rush)
+local Monsters = require(script.Parent.Monsters)
 
 local Chop = {}
 
@@ -88,13 +89,15 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		local gems = 0
 		local topZone = 0
 		World.query(pos, radius, function(plant)
-			if not plant.Alive then
+			-- no chopping through a boss gate you haven't opened (Monsters.luau)
+			if not plant.Alive or not Monsters.zoneOpen(p, plant.Zone) then
 				return
 			end
 			plant.Hp -= damage
 			if plant.Hp <= 0 then
 				local golden = plant.Golden -- read before kill(), which moves the gold elsewhere
 				World.kill(plant)
+				Monsters.onPlantKilled(plant.Zone, plant.Pos) -- maybe it springs alive
 				kills += 1
 				topZone = math.max(topZone, plant.Zone)
 				local goldMult = if golden then Config.Golden.RewardMult else 1
@@ -125,6 +128,9 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				World.showDamage(plant)
 			end
 		end)
+
+		-- plant monsters in reach take the same damage (if the player meets the zone's gate)
+		Monsters.hit(player, p, pos, radius, damage, now)
 
 		if kills > 0 then
 			Analytics.step(player, "FirstChop")

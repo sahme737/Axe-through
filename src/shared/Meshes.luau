@@ -9,6 +9,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent.Config)
 local MeshData = require(script.Parent.MeshData)
+local MonsterMeshData = require(script.Parent.MonsterMeshData)
+
+-- plant monster pieces live in their own generated table and id block (gen_monsters.py)
+local function dataFor(name: string): MeshData.Piece?
+	return MeshData[name] or MonsterMeshData[name]
+end
 
 local Meshes = {}
 
@@ -30,8 +36,15 @@ function Meshes.loadServer()
 	local folder = Instance.new("Folder")
 	folder.Name = FOLDER
 	local pending = 0
+	local ids: { [string]: string } = {}
 	for name, id in Config.Meshes do
-		if id ~= "" and MeshData[name] then
+		ids[name] = id
+	end
+	for name, id in Config.MonsterMeshes do
+		ids[name] = id
+	end
+	for name, id in ids do
+		if id ~= "" and dataFor(name) then
 			pending += 1
 			task.spawn(function()
 				local ok, result = pcall(function()
@@ -105,7 +118,7 @@ end
 function Meshes.piece(name: string, origin: CFrame, scale: number, color: Color3, parent: Instance, material: Enum.Material?): MeshPart?
 	ensure()
 	local template = templates[name]
-	local data = MeshData[name]
+	local data = dataFor(name)
 	if not template or not data then
 		return nil
 	end

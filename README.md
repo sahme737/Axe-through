@@ -30,11 +30,13 @@ src/server/      init.server.luau boots: World (map + plant grid + golden plants
                  Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters),
                  Leaderboards (global boards + leaderstats), Badges, Daily (daily reward),
                  Monetization (passes, Wins pack, receipts), Analytics (funnel + economy events),
-                 Rewards (crits, gems, chests, boosts, combo bonuses), Rush (server board, crown, Golden Rush race)
+                 Rewards (crits, gems, chests, boosts, combo bonuses), Rush (server board, crown, Golden Rush race),
+                 Monsters (plant monsters and bosses), Health (player health, healing, sap, Bonked)
 src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), Juice (combo counter, gems, chests,
                  boost timers), Race (server board, Golden Rush countdown and results), AxeOrbit (spinning axes),
                  Effects (chunks, sparkles, numbers), PlantView (hides chopped plants, HP bars),
-                 Audio (Config.Sounds hooks), CameraRig (high-angle follow camera)
+                 Audio (Config.Sounds hooks), CameraRig (high-angle follow camera),
+                 MonsterView (monster models, tags, stomp rings, boss bar), HealthView (health bar, Bonked, sap)
 docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md (how to match the look), reference frames
 ```
 
@@ -48,6 +50,7 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
 - **Instant rewards** (`Rewards.luau`, `Config.Combo/Crit/Drops/Golden`): each chop tick can crit (x5 damage); broken plants can drop a gem (pending Wins) or, at most every 45 s, a chest (banked Wins, a 30 s 2x Power or 2x Wins boost, or a free trail). Chopping in a row builds a combo; milestones (25, 50, 100...) pay bonus Wins. A couple of plants per zone are golden (x10 XP and Wins); when one breaks another turns golden. Everything is rolled on the server; clients get `Drop`/`Combo` events and the `Combo`, `PowerBoostEnds`, `WinsBoostEnds` attributes and only animate. Nothing random is sold.
 - **Competing on a server** (`Rush.luau`, `Config.Rush/ServerBoard`): every player's plants chopped since joining is the `ServerChops` attribute, which the board on the right ranks live; with 2+ players the leader wears a crown. Every ~9 minutes a **Golden Rush** runs (20 s warning, 60 s race): each zone gets 10 golden plants and whoever chops the most wins; top 3 and everyone who scored get Wins scaled to their best zone. Race state is in workspace attributes `RushState`/`RushAt`, scores in the `RushScore` attribute, results via the `Rush` remote.
+- **Plant monsters** (`Monsters.luau`, `Health.luau`, `Config.Monsters/Combat`, plan in `docs/PLAN_MONSTERS.md`): from zone 4 each monster zone has 3 roaming minions and a boss in a plant-free den at its centre. Axes hurt them through the normal chop tick, but only if the player has that zone's axe tier equipped or its level (`Config.Monsters.Gates`). HP and rewards are counted in plants of that zone. Everyone with 3%+ of the damage shares the reward (at least half, plus +10% per helper). Monsters fight back with telegraphed bonks and boss stomps (jump to dodge). Health is separate from the Humanoid: it refills after 4 s out of the fight, from sap drops, and faster next to a friend; at 0 you are "Bonked!" back to the zone start with everything kept. Each monster is one invisible server box with attributes; clients build and animate the model (`MonsterModels.luau`, meshes from `tools/meshgen/gen_monsters.py`, ids in `Config.MonsterMeshes`).
 - **Zone signs** (name and HP over each zone entrance) are fixed world signs; each client fades them out as the camera gets close (`Config.Ui.ZoneSignFadeNear` / `ZoneSignFadeFar`, in studs) so one never covers the screen or the phone buttons.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
@@ -55,7 +58,7 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 
 Everything below is wired in code but does nothing until you paste an id into `src/shared/Config.luau`:
 
-- **Badges**: create them on the Creator Dashboard, then fill `Config.Badges` (Zone5, Zone10, FirstRebirth, Rebirth10, FirstAxe).
+- **Badges**: create them on the Creator Dashboard, then fill `Config.Badges` (Zone5, Zone10, FirstRebirth, Rebirth10, FirstAxe, BossSlayer).
 - **Game passes**: create "2x Wins" and "Auto-Collect", then set `Config.Passes.DoubleWins.Id` / `AutoCollect.Id`. The Store button appears once any id is set.
 - **Wins Pack** developer product: set `Config.Products.WinsPack.Id`.
 - **Sounds**: see `docs/SOUNDS.md` for what each slot needs and what to search for; paste ids into `Config.Sounds` / `Config.Music`.

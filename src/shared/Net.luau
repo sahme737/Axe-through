@@ -25,6 +25,9 @@ Net.ToClient = {
 	DailyClaimed = "DailyClaimed", -- (day: number, amount: number)
 	Drop = "Drop", -- (kind "gem" | "chest", pos: Vector3, amount: number, rewardKind: string?, rewardText: string?)
 	Combo = "Combo", -- (milestone: number, word: string, bonusWins: number)
+	-- ("woke", bossName, zoneName) | ("defeated", name, boss, wins, xp, helpers, pos) | ("blocked", gateText)
+	-- | ("bonked", seconds) | ("sap", pos, heal) | ("knock", velocity)
+	Monster = "Monster",
 	Rush = "Rush", -- ("warn", seconds) | ("start", seconds) | ("end", top: { {Name, Score} }, place: number, prize: number)
 }
 

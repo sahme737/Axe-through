@@ -78,6 +78,16 @@ function World.zoneStartZ(zone: number): number
 	return W.LaneStartZ + (zone - 1) * (W.ZoneLength + W.GateLength)
 end
 
+-- The plant-free den near a boss zone's far end, where its gate boss stands.
+function World.denCenter(zone: number): Vector3
+	return Vector3.new(0, 0, World.zoneStartZ(zone) + W.ZoneLength - Config.Monsters.BossDenFromEnd)
+end
+
+-- Middle of the gate strip after a zone (where a boss gate wall stands).
+function World.gateZ(zone: number): number
+	return World.zoneStartZ(zone) + W.ZoneLength + W.GateLength / 2
+end
+
 -- 0 = hub / gate strip, otherwise the zone index under this Z.
 function World.zoneAt(z: number): number
 	if z < W.LaneStartZ then
@@ -498,6 +508,18 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 		end
 		sign(zFolder, Vector3.new(0, 14, z0 - 1), Formulas.zoneName(k), Formulas.short(Formulas.zoneHp(k)) .. " HP")
 
+		-- boss gate: a glowing wall across the gate strip after a boss zone. Solid for
+		-- everyone on the server; each client opens it locally once that player has beaten
+		-- the boss (MonsterView), and the server pushes back anyone past a closed gate.
+		if Formulas.isBossZone(k) and k < Config.Zones.Count then
+			local h = Config.Monsters.GateWallHeight
+			local wall = makePart({ Name = "BossGate", Size = Vector3.new(W.ZoneWidth, h, 1.2), CFrame = CFrame.new(0, h / 2, World.gateZ(k)),
+				Color = theme.Border, Material = Enum.Material.ForceField, Collide = true, Shadow = false }, zFolder)
+			wall.Transparency = 0.3
+			wall:SetAttribute("Zone", k)
+			CollectionService:AddTag(wall, "BossGate")
+		end
+
 		-- trees outside the lane, tinted toward the zone theme
 		for i = 0, math.floor(span / 14) do
 			for _, sx in { -1, 1 } do
@@ -544,6 +566,10 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 					0,
 					z0 + W.PlantSpacing / 2 + r * W.PlantSpacing + rng:NextNumber(-W.PlantJitter, W.PlantJitter)
 				)
+				-- boss zones keep a clearing near the far end for the boss (World.denCenter)
+				if Formulas.isBossZone(k) and (Vector3.new(pos.X, 0, pos.Z) - World.denCenter(k)).Magnitude < Config.Monsters.DenRadius then
+					continue
+				end
 				local model = Models.buildPlant(theme, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng)
 				model:SetAttribute("Zone", k)
 				model:SetAttribute("Alive", true)

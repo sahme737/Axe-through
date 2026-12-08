@@ -32,6 +32,7 @@ export type Profile = {
 	Receipts: { string }, -- last purchase ids granted (idempotent ProcessReceipt)
 	Badges: { [string]: boolean },
 	Funnel: { [string]: boolean },
+	BossGates: { number }, -- boss zones whose gate this player has opened (plant monsters)
 }
 
 export type Session = {
@@ -77,6 +78,7 @@ local function defaultProfile(): Profile
 		Receipts = {},
 		Badges = {},
 		Funnel = {},
+		BossGates = {},
 	}
 end
 
@@ -147,6 +149,13 @@ local function reconcile(raw: any): Profile
 	num("LastDailyClaim", 0, 1e11)
 	p.Badges = boolMap(raw.Badges)
 	p.Funnel = boolMap(raw.Funnel)
+	list("BossGates", 1e4)
+	-- saves from before boss gates: anyone who already chopped past a boss zone has its gate open
+	for _, k in Config.Monsters.BossZones do
+		if p.BestZone > k and not table.find(p.BossGates, k) then
+			table.insert(p.BossGates, k)
+		end
+	end
 	if type(raw.Receipts) == "table" then
 		for _, id in raw.Receipts do
 			if type(id) == "string" and #p.Receipts < Config.ReceiptHistory then
@@ -232,6 +241,7 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("OwnedTrails", joinList(p.OwnedTrails))
 	player:SetAttribute("OwnedAuras", joinList(p.OwnedAuras))
 	player:SetAttribute("BestZone", p.BestZone)
+	player:SetAttribute("BossGates", joinList(p.BossGates))
 	local cooldown = Config.Daily.CooldownHours * 3600
 	player:SetAttribute("DailyReadyAt", if p.LastDailyClaim == 0 then 0 else p.LastDailyClaim + cooldown)
 	local window = Config.Daily.StreakWindowHours * 3600
