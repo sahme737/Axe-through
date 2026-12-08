@@ -93,7 +93,13 @@ function Health.isAirborne(player: Player): boolean
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { char, workspace:FindFirstChild("Monsters") or char, workspace:FindFirstChild("Sap") or char }
+	local ignore: { Instance } = { workspace:FindFirstChild("Monsters") or char, workspace:FindFirstChild("Sap") or char }
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignore, other.Character) -- incl. our own; jumping over a friend still counts
+		end
+	end
+	params.FilterDescendantsInstances = ignore
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -30, 0), params)
 	local gap = if hit then root.Position.Y - hit.Position.Y else math.huge
 	return gap > standingHeight(root, humanoid) + C.JumpClearance
@@ -122,9 +128,10 @@ local function bonk(player: Player, s: State)
 			local z = World.zoneStartZ(zone) - 2.5
 			local standing = standingHeight(r, humanoid)
 			r.AssemblyLinearVelocity = Vector3.zero
-			World.markMoved(player)
+			local dest = Vector3.new(rng:NextNumber(-6, 6), standing + 0.5, z)
+			World.markMoved(player, dest)
 			-- facing +Z, into the zone (a CFrame faces -Z, so turn half a circle)
-			char:PivotTo(CFrame.new(rng:NextNumber(-6, 6), standing + 0.5, z) * CFrame.Angles(0, math.pi, 0))
+			char:PivotTo(CFrame.new(dest) * CFrame.Angles(0, math.pi, 0))
 		end
 		s.Bonked = false
 		s.Hp = C.MaxHealth

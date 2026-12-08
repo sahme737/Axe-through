@@ -181,6 +181,13 @@ function Formulas.monsterGateText(zone: number): string
 	return string.format("Needs %s or Level %d", if def then def.Name else "a better axe", lvl)
 end
 
+-- Short form for tight spots (boss bar): "Lv 15 or Copper Axe"
+function Formulas.monsterGateShort(zone: number): string
+	local axe, lvl = Formulas.monsterGate(zone)
+	local def = Config.Axes[axe]
+	return string.format("Lv %d or %s", lvl, if def then def.Name else "better axe")
+end
+
 -- kind: "Boss" | "Minion" | "WakeUp"
 function Formulas.monsterHp(zone: number, kind: string): number
 	local m = Config.Monsters

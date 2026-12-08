@@ -398,12 +398,12 @@ local function buildBossBar()
 	bossBar.BackgroundColor3 = P.UiPanelDark
 	bossBar.BackgroundTransparency = 0.2
 	bossBar.Position = UDim2.fromOffset(112, 226) -- under the health bar and its buddy tag (HealthView)
-	bossBar.Size = UDim2.fromOffset(240, 96)
+	bossBar.Size = UDim2.fromOffset(240, 118)
 	bossBar.Visible = false
 	bossBar.Parent = root
 	Ui.corner(bossBar, 12)
 	Ui.stroke(bossBar, 3, nil, true)
-	bossName = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 4), Color = P.UiYellow, Stroke = 2.5 })
+	bossName = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 4), Color = P.UiYellow, Stroke = 2.5, TextSize = 24 })
 	local back = Instance.new("Frame")
 	back.Position = UDim2.fromOffset(10, 38)
 	back.Size = UDim2.new(1, -20, 0, 20)
@@ -417,7 +417,10 @@ local function buildBossBar()
 	bossFill.BorderSizePixel = 0
 	bossFill.Parent = back
 	Ui.corner(bossFill, 6)
-	bossInfo = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 62), Stroke = 2 })
+	-- fixed 22 px text that wraps to a second line instead of shrinking (phones)
+	bossInfo = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 52), Position = UDim2.fromOffset(8, 62), Stroke = 2, TextSize = 22 })
+	bossInfo.TextWrapped = true
+	bossInfo.TextYAlignment = Enum.TextYAlignment.Top
 end
 
 local function updateBossBar(myPos: Vector3?)
@@ -445,12 +448,12 @@ local function updateBossBar(myPos: Vector3?)
 	bossFill.Size = UDim2.fromScale(v.LastHp, 1)
 	local helpers = v.Root:GetAttribute("Helpers")
 	local share = player:GetAttribute("BossShare")
-	local info = "👥 " .. tostring(if type(helpers) == "number" then helpers else 0) .. " helping"
+	local info = "👥 " .. tostring(if type(helpers) == "number" then helpers else 0)
 	if type(share) == "number" and share > 0 then
-		info ..= string.format("   ⚔ You: %d%%", math.floor(share * 100 + 0.5))
+		info ..= string.format("   ⚔ You %d%%", math.floor(share * 100 + 0.5))
 	end
 	if v.Lock.Visible then
-		info = "🔒 " .. Formulas.monsterGateText(v.Zone)
+		info = "🔒 " .. Formulas.monsterGateShort(v.Zone)
 	end
 	bossInfo.Text = info
 end

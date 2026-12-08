@@ -204,7 +204,9 @@ local function rebirth(player: Player)
 	-- send them home so the fresh run starts in the hub
 	local char = player.Character
 	if char then
-		char:PivotTo(CFrame.new(Config.World.SpawnPosition + Vector3.new(0, 3, 0)))
+		local dest = Config.World.SpawnPosition + Vector3.new(0, 3, 0)
+		World.markMoved(player, dest)
+		char:PivotTo(CFrame.new(dest))
 	end
 end
 

@@ -109,9 +109,9 @@ local function enforceGates(now: number)
 		if s and char and root then
 			for _, k in M.BossZones do
 				if k < Config.Zones.Count and not gateOpen(s.Profile, k) and root.Position.Z > World.gateZ(k) - 0.4 then
-					local back = World.gateZ(k) - 4
-					World.markMoved(player)
-					char:PivotTo(CFrame.new(root.Position.X, root.Position.Y, back) * CFrame.Angles(0, math.pi, 0))
+					local dest = Vector3.new(root.Position.X, root.Position.Y, World.gateZ(k) - 4)
+					World.markMoved(player, dest)
+					char:PivotTo(CFrame.new(dest) * CFrame.Angles(0, math.pi, 0))
 					root.AssemblyLinearVelocity = Vector3.zero
 					if now - (lastGateToast[player] or -math.huge) > 3 then
 						lastGateToast[player] = now
@@ -232,7 +232,9 @@ local function create(zone: number, kind: string, pos: Vector3?): Monster
 		Target = at,
 		NextWander = 0,
 		HalfHeight = size.Y / 2,
-		HitRadius = (if boss then M.BossHitRadius else M.MinionHitRadius) * scale,
+		-- a boss's hit radius stops growing at BossHitRadiusMax, so nobody's axe ring can
+		-- reach it from outside its (capped) stomp ring
+		HitRadius = if boss then math.min(M.BossHitRadius * scale, M.BossHitRadiusMax) else M.MinionHitRadius * scale,
 		Damage = {},
 		LastHit = 0,
 		HpSentAt = 0,
@@ -496,7 +498,7 @@ local function updateAttack(m: Monster, now: number): boolean
 		end
 		return false
 	end
-	if now >= m.NextAttack and #playersNear(m, range * 0.9) > 0 then
+	if now >= m.NextAttack and #playersNear(m, if m.Boss then range else range * 0.9) > 0 then
 		local windup = if m.Boss then C.BossWindup else C.MinionWindup
 		m.AttackLands = now + windup
 		m.Root:SetAttribute("AttackAt", workspace:GetServerTimeNow() + windup)

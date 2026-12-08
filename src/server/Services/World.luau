@@ -102,11 +102,12 @@ function World.zoneAt(z: number): number
 	return k
 end
 
--- Server-side teleports (Bonked, boss gate pushback) mark the player so Chop's
--- movement check doesn't count them as cheating.
-World.MovedAt = {} :: { [Player]: number }
-function World.markMoved(player: Player)
-	World.MovedAt[player] = os.clock()
+-- Server-side teleports (Bonked, boss gate pushback) record where the server put the
+-- player. Chop's next movement check measures from there instead of the old spot, so
+-- the teleport isn't counted as cheating and the check is never switched off.
+World.MovedTo = {} :: { [Player]: Vector3 }
+function World.markMoved(player: Player, destination: Vector3)
+	World.MovedTo[player] = destination
 end
 
 function World.isInHub(pos: Vector3): boolean
