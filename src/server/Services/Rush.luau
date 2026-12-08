@@ -78,7 +78,8 @@ local function finish()
 			PlayerData.addWins(e.Player, prize, true)
 			Analytics.source(e.Player, prize, s.Profile.Wins, Enum.AnalyticsEconomyTransactionType.Gameplay.Name, "GoldenRush")
 			PlayerData.sync(e.Player)
-			Net.get(Net.ToClient.Rush):FireClient(e.Player, "end", top, i, prize)
+			-- below the podium player count every scorer is "joined in" (place shown as 4+)
+			Net.get(Net.ToClient.Rush):FireClient(e.Player, "end", top, if podium then i else math.max(i, 4), prize)
 		end
 	end
 	-- players who didn't score still see the podium

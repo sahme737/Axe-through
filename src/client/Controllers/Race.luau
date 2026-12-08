@@ -235,7 +235,7 @@ local function showResults(root: Frame, top: { any }, place: number, prize: numb
 	Ui.gradient(panel, P.UiPanel, P.UiPanelDark, 90)
 	local scale = Instance.new("UIScale")
 	scale.Parent = panel
-	Ui.text(panel, { Text = "⭐ GOLDEN RUSH RESULTS", Size = UDim2.new(1, -80, 0, 44), Position = UDim2.fromOffset(16, 12), Color = GOLD, ZIndex = 21 })
+	Ui.text(panel, { Text = "⭐ GOLDEN RUSH RESULTS", Size = UDim2.new(1, -96, 0, 44), Position = UDim2.fromOffset(16, 12), Color = GOLD, ZIndex = 21 })
 
 	local close = Ui.button(panel, "X", P.UiRed, UDim2.fromOffset(64, 64), UDim2.new(1, -72, 0, 8))
 	close.ZIndex = 22
@@ -252,7 +252,7 @@ local function showResults(root: Frame, top: { any }, place: number, prize: numb
 		end
 		local name = tostring(entry.Name)
 		local sc = tonumber(entry.Score) or 0
-		local y = 66 + (i - 1) * 46
+		local y = 80 + (i - 1) * 46
 		Ui.text(panel, { Text = MEDALS[i] .. " " .. name, Size = UDim2.new(1, -150, 0, 38), Position = UDim2.fromOffset(24, y), Align = Enum.TextXAlignment.Left,
 			ZIndex = 21 })
 		Ui.text(panel, { Text = "⭐ " .. sc, Size = UDim2.fromOffset(110, 38), Position = UDim2.new(1, -130, 0, y), Align = Enum.TextXAlignment.Right,
@@ -265,7 +265,9 @@ local function showResults(root: Frame, top: { any }, place: number, prize: numb
 		line = string.format("You came %s!  +%s Wins", if place == 1 then "1st" elseif place == 2 then "2nd" else "3rd", Formulas.short(prize))
 		color = P.UiNextAxe
 	elseif place > 3 then
-		line = string.format("You came #%d!  +%s Wins for joining in", place, Formulas.short(prize))
+		line = if #Players:GetPlayers() < Config.Rush.MinPlayersForPodium
+			then string.format("+%s Wins for joining in! Race friends for bigger prizes", Formulas.short(prize))
+			else string.format("You came #%d!  +%s Wins for joining in", place, Formulas.short(prize))
 		color = P.UiYellow
 	else
 		line = "Chop golden plants next time for a prize!"
