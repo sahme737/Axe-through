@@ -335,6 +335,7 @@ local function defeat(m: Monster, now: number)
 			local p = s.Profile
 			local wins = Formulas.zoneWins(m.Zone) * plants * mult * Rewards.winsMult(player, s, now)
 			local xp = Formulas.zoneXp(m.Zone) * plants * mult * Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura)
+				* (if s.Vip then Config.Passes.Vip.XpMult else 1)
 			s.PendingWins += wins
 			PlayerData.addXp(player, xp)
 			-- a guaranteed gem on top

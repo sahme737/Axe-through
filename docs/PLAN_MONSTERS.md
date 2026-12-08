@@ -42,7 +42,7 @@ Syed's ask (2026-12-08): living plant monsters after the first zones, getting bi
 | UI and VFX | `MonsterView.luau` (local models, hop/blink/wobble/poof, tags, lock, stomp ring, boss bar, banners), `HealthView.luau` (health bar, buddy heal, low-health glow, dizzy stars, sap numbers) |
 | Graphics designer | Monster meshes in the generated low-poly style: `tools/meshgen/monsters.py`, `gen_monsters.py`, `assets/meshes/AxeThroughMonsters.obj`, `src/shared/MonsterMeshData.luau`. Part-built stand-ins until uploaded |
 | Audio | New empty slots: BossWake, MonsterBeaten, Stomp, Bonk, Bonked, Heal (Syed picks ids) |
-| Growth | Review: rewards earned only (no paid power against monsters), BossSlayer badge id to create, kid-safe tone (no death, no scary looks) |
+| Growth | Review: rewards earned only, never sold; paid passes (Extra Axe, Turbo Spin, 2x boosts, VIP XP, Premium) apply against monsters too (Syed, 2026-12-08), but gates still need the axe tier or level, BossSlayer badge id to create, kid-safe tone (no death, no scary looks) |
 | Tester | Code review for runtime errors, exploits, leaks and phone UI; manual playtest list |
 
 ## Acceptance criteria
