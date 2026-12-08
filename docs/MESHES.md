@@ -61,6 +61,6 @@ The monsters have their own generator, so they never clash with the main set:
 python tools/meshgen/gen_monsters.py
 ```
 
-This writes `assets/meshes/monsters/*.obj`, the combined `assets/meshes/AxeThroughMonsters.obj` (69 pieces, about 10,400 triangles: 10 monsters with Body / Accent / Eyes / Pupils / Mouth / Brows, most with Teeth, plus MonsterCrown, SapBlob and Pea), and `src/shared/MonsterMeshData.luau`. It also runs the same check as `check.py`.
+This writes `assets/meshes/monsters/*.obj`, the combined `assets/meshes/AxeThroughMonsters.obj` (69 pieces, about 48,600 triangles: 10 sculpted, smooth-shaded monsters of about 4,300 to 5,200 triangles each with Body / Accent / Eyes / Pupils / Mouth / Brows, most with Teeth, plus MonsterCrown, SapBlob and Pea), and `src/shared/MonsterMeshData.luau`. It also runs its own mesh check. Unlike the faceted main set, the monster OBJs carry smooth vertex normals (`vn`), so `check.py` doesn't apply to them; keep Roblox's imported normals. Regenerating needs `pip install numpy scipy scikit-image trimesh fast-simplification` (pymeshlab is used if installed). `--only Wheatling,Chilly` rebuilds just some monsters.
 
 Upload them the same way as above, using `AxeThroughMonsters.obj`. In the Command Bar script, change the first line of the output to `Config.MonsterMeshes = {` and paste the result over `Config.MonsterMeshes` in `Config.luau`. The script expects 69 pieces. Until then, the monsters use a part-built stand-in, so nothing breaks.

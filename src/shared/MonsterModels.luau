@@ -22,8 +22,8 @@ local TEETH = Color3.fromRGB(245, 238, 215)
 -- Where the crown sits on each mesh monster (scale 1), and how big it is there
 -- (from MonsterMeshData's header, written by gen_monsters.py).
 local CROWN_BASE: { [string]: number } = {
-	Wheatling = 3.85, Prickles = 3.1, Sniffles = 3.4, CattailKid = 3.85, Gemmy = 2.85,
-	PeaPod = 3.75, Bouncy = 4.15, Chilly = 3.2, Bramble = 3.55, Lilac = 4.4,
+	Wheatling = 4.3, Prickles = 3.2, Sniffles = 3.4, CattailKid = 4.4, Gemmy = 2.95,
+	PeaPod = 4.1, Bouncy = 4.6, Chilly = 3.3, Bramble = 3.85, Lilac = 4.6,
 }
 local CROWN_SIZE: { [string]: number } = { Bouncy = 1.4 } -- wide cap: a bigger crown
 

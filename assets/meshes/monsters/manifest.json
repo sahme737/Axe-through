@@ -3,1104 +3,1104 @@
   "group": "Wheatling",
   "name": "WheatlingBody",
   "file": "WheatlingBody.obj",
-  "tris": 408,
+  "tris": 2500,
   "min": [
-   -2.152,
+   -2.236,
    0.0,
-   -1.6
+   -1.635
   ],
   "max": [
-   2.135,
-   4.1,
-   1.614
+   2.225,
+   4.51,
+   1.542
   ]
  },
  {
   "group": "Wheatling",
   "name": "WheatlingAccent",
   "file": "WheatlingAccent.obj",
-  "tris": 320,
+  "tris": 1100,
   "min": [
-   -1.21,
-   1.413,
-   -1.278
+   -1.302,
+   1.145,
+   -1.328
   ],
   "max": [
-   1.21,
-   5.147,
-   1.151
+   1.297,
+   5.373,
+   1.301
   ]
  },
  {
   "group": "Wheatling",
   "name": "WheatlingEyes",
   "file": "WheatlingEyes.obj",
-  "tris": 160,
+  "tris": 420,
   "min": [
-   -0.977,
-   2.489,
-   -1.597
+   -1.024,
+   2.537,
+   -1.716
   ],
   "max": [
-   0.984,
-   3.522,
-   -0.769
+   1.02,
+   3.54,
+   -0.859
   ]
  },
  {
   "group": "Wheatling",
   "name": "WheatlingPupils",
   "file": "WheatlingPupils.obj",
-  "tris": 64,
+  "tris": 160,
   "min": [
-   -0.759,
-   2.717,
-   -1.611
+   -0.811,
+   2.813,
+   -1.712
   ],
   "max": [
-   0.762,
-   3.289,
-   -1.23
-  ]
- },
- {
-  "group": "Wheatling",
-  "name": "WheatlingMouth",
-  "file": "WheatlingMouth.obj",
-  "tris": 56,
-  "min": [
-   -0.401,
-   2.437,
-   -1.611
-  ],
-  "max": [
-   0.372,
-   2.697,
-   -1.261
+   0.816,
+   3.347,
+   -1.535
   ]
  },
  {
   "group": "Wheatling",
   "name": "WheatlingBrows",
   "file": "WheatlingBrows.obj",
-  "tris": 56,
+  "tris": 280,
   "min": [
-   -1.313,
-   3.014,
-   -1.853
+   -0.971,
+   3.083,
+   -1.737
   ],
   "max": [
-   1.32,
-   3.611,
-   -0.899
+   0.98,
+   3.576,
+   -0.927
+  ]
+ },
+ {
+  "group": "Wheatling",
+  "name": "WheatlingMouth",
+  "file": "WheatlingMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.399,
+   2.473,
+   -1.579
+  ],
+  "max": [
+   0.404,
+   2.728,
+   -1.341
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesBody",
   "file": "PricklesBody.obj",
-  "tris": 332,
+  "tris": 2700,
   "min": [
-   -3.13,
+   -3.194,
    0.0,
-   -1.999
+   -2.032
   ],
   "max": [
-   3.128,
-   3.634,
-   1.999
+   3.3,
+   3.86,
+   1.895
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesAccent",
   "file": "PricklesAccent.obj",
-  "tris": 80,
+  "tris": 500,
   "min": [
-   -0.576,
-   3.196,
-   -0.485
+   -0.711,
+   3.15,
+   -0.389
   ],
   "max": [
-   0.716,
-   3.687,
-   0.902
+   0.711,
+   3.549,
+   0.889
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesEyes",
   "file": "PricklesEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -1.055,
-   1.783,
-   -2.039
+   -0.946,
+   1.802,
+   -1.967
   ],
   "max": [
-   1.065,
-   2.707,
-   -1.204
+   0.941,
+   2.676,
+   -1.133
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesPupils",
   "file": "PricklesPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.78,
-   1.965,
-   -2.016
+   -0.773,
+   2.015,
+   -1.969
   ],
   "max": [
-   0.717,
-   2.444,
-   -1.648
-  ]
- },
- {
-  "group": "Prickles",
-  "name": "PricklesMouth",
-  "file": "PricklesMouth.obj",
-  "tris": 52,
-  "min": [
-   -0.69,
-   1.138,
-   -2.0
-  ],
-  "max": [
-   0.703,
-   1.593,
-   -1.412
+   0.774,
+   2.494,
+   -1.778
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesBrows",
   "file": "PricklesBrows.obj",
-  "tris": 42,
+  "tris": 280,
   "min": [
-   -1.207,
-   2.083,
+   -0.881,
+   2.039,
    -2.177
   ],
   "max": [
-   1.288,
-   2.762,
-   -1.18
+   0.884,
+   2.759,
+   -1.076
+  ]
+ },
+ {
+  "group": "Prickles",
+  "name": "PricklesMouth",
+  "file": "PricklesMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.685,
+   1.21,
+   -1.79
+  ],
+  "max": [
+   0.686,
+   1.631,
+   -1.107
   ]
  },
  {
   "group": "Prickles",
   "name": "PricklesTeeth",
   "file": "PricklesTeeth.obj",
-  "tris": 272,
+  "tris": 940,
   "min": [
-   -3.382,
-   1.069,
-   -2.089
+   -2.262,
+   1.198,
+   -1.83
   ],
   "max": [
-   3.234,
-   3.781,
-   2.384
+   2.475,
+   3.535,
+   2.299
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesBody",
   "file": "SnifflesBody.obj",
-  "tris": 356,
+  "tris": 2200,
   "min": [
-   -2.615,
+   -2.585,
    0.0,
-   -1.837
+   -1.889
   ],
   "max": [
-   2.644,
-   3.66,
-   1.831
+   2.56,
+   3.805,
+   1.76
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesAccent",
   "file": "SnifflesAccent.obj",
-  "tris": 160,
+  "tris": 700,
   "min": [
-   -0.537,
-   3.317,
-   -0.056
+   -0.519,
+   3.208,
+   -0.148
   ],
   "max": [
-   0.537,
-   5.329,
-   0.136
+   0.517,
+   5.303,
+   0.248
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesEyes",
   "file": "SnifflesEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -1.024,
-   1.546,
-   -1.838
+   -1.019,
+   1.705,
+   -1.85
   ],
   "max": [
-   1.028,
-   2.46,
-   -1.007
+   1.009,
+   2.581,
+   -1.063
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesPupils",
   "file": "SnifflesPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.739,
-   1.74,
-   -1.825
+   -0.727,
+   1.901,
+   -1.89
   ],
   "max": [
-   0.7,
-   2.211,
-   -1.468
-  ]
- },
- {
-  "group": "Sniffles",
-  "name": "SnifflesMouth",
-  "file": "SnifflesMouth.obj",
-  "tris": 52,
-  "min": [
-   -0.641,
-   1.046,
-   -1.846
-  ],
-  "max": [
-   0.643,
-   1.456,
-   -1.302
+   0.726,
+   2.393,
+   -1.736
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesBrows",
   "file": "SnifflesBrows.obj",
-  "tris": 50,
+  "tris": 280,
   "min": [
-   -1.211,
-   1.856,
-   -1.975
+   -0.96,
+   1.935,
+   -2.025
   ],
   "max": [
-   1.26,
-   2.528,
-   -1.027
+   0.96,
+   2.659,
+   -1.071
+  ]
+ },
+ {
+  "group": "Sniffles",
+  "name": "SnifflesMouth",
+  "file": "SnifflesMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.627,
+   1.223,
+   -1.642
+  ],
+  "max": [
+   0.618,
+   1.608,
+   -1.056
   ]
  },
  {
   "group": "Sniffles",
   "name": "SnifflesTeeth",
   "file": "SnifflesTeeth.obj",
-  "tris": 96,
+  "tris": 340,
   "min": [
-   -0.578,
-   0.979,
-   -1.935
+   -0.487,
+   1.236,
+   -1.684
   ],
   "max": [
-   0.555,
-   1.478,
-   -1.534
+   0.485,
+   1.615,
+   -1.391
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidBody",
   "file": "CattailKidBody.obj",
-  "tris": 606,
+  "tris": 1944,
   "min": [
-   -2.339,
+   -2.441,
    0.0,
-   -1.029
+   -0.85
   ],
   "max": [
-   2.342,
-   5.392,
-   0.825
+   2.402,
+   5.393,
+   0.881
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidAccent",
   "file": "CattailKidAccent.obj",
-  "tris": 132,
+  "tris": 1400,
   "min": [
-   -1.311,
-   1.22,
-   -1.329
+   -1.387,
+   0.623,
+   -1.508
   ],
   "max": [
-   1.354,
-   4.06,
-   1.347
+   1.376,
+   4.583,
+   1.379
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidEyes",
   "file": "CattailKidEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -0.946,
-   2.429,
-   -1.493
+   -0.856,
+   2.443,
+   -1.433
   ],
   "max": [
-   0.893,
+   0.85,
    3.285,
-   -0.71
+   -0.692
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidPupils",
   "file": "CattailKidPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.617,
-   2.611,
-   -1.515
+   -0.61,
+   2.587,
+   -1.471
   ],
   "max": [
-   0.615,
-   3.055,
-   -1.158
-  ]
- },
- {
-  "group": "CattailKid",
-  "name": "CattailKidMouth",
-  "file": "CattailKidMouth.obj",
-  "tris": 42,
-  "min": [
-   -0.512,
-   1.93,
-   -1.34
-  ],
-  "max": [
-   0.625,
-   2.356,
-   -0.869
+   0.613,
+   3.054,
+   -1.309
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidBrows",
   "file": "CattailKidBrows.obj",
-  "tris": 42,
+  "tris": 280,
   "min": [
-   -1.056,
-   2.716,
-   -1.562
+   -0.814,
+   2.647,
+   -1.637
   ],
   "max": [
-   1.098,
-   3.308,
-   -0.754
+   0.836,
+   3.357,
+   -0.719
+  ]
+ },
+ {
+  "group": "CattailKid",
+  "name": "CattailKidMouth",
+  "file": "CattailKidMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.567,
+   2.004,
+   -1.277
+  ],
+  "max": [
+   0.589,
+   2.333,
+   -0.682
   ]
  },
  {
   "group": "CattailKid",
   "name": "CattailKidTeeth",
   "file": "CattailKidTeeth.obj",
-  "tris": 84,
+  "tris": 340,
   "min": [
-   -0.477,
-   1.858,
-   -1.443
+   -0.437,
+   1.965,
+   -1.307
   ],
   "max": [
-   0.516,
-   2.381,
-   -1.074
+   0.434,
+   2.35,
+   -1.079
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyBody",
   "file": "GemmyBody.obj",
-  "tris": 290,
+  "tris": 2300,
   "min": [
-   -2.636,
+   -2.687,
    0.0,
-   -1.435
+   -1.943
   ],
   "max": [
-   2.662,
-   3.274,
-   1.722
+   2.69,
+   3.278,
+   1.573
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyAccent",
   "file": "GemmyAccent.obj",
-  "tris": 320,
+  "tris": 784,
   "min": [
-   -2.639,
-   0.35,
-   -1.638
+   -2.689,
+   0.063,
+   -1.729
   ],
   "max": [
-   2.639,
-   4.538,
-   2.123
+   2.695,
+   4.563,
+   2.023
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyEyes",
   "file": "GemmyEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -1.002,
-   1.443,
-   -1.596
+   -0.978,
+   1.558,
+   -1.885
   ],
   "max": [
-   0.972,
-   2.303,
-   -0.881
+   1.001,
+   2.409,
+   -1.064
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyPupils",
   "file": "GemmyPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.609,
-   1.601,
-   -1.605
+   -0.692,
+   1.771,
+   -1.922
   ],
   "max": [
-   0.596,
-   2.009,
-   -1.326
-  ]
- },
- {
-  "group": "Gemmy",
-  "name": "GemmyMouth",
-  "file": "GemmyMouth.obj",
-  "tris": 52,
-  "min": [
-   -0.713,
-   0.892,
-   -1.458
-  ],
-  "max": [
-   0.737,
-   1.51,
-   -0.977
+   0.699,
+   2.198,
+   -1.732
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyBrows",
   "file": "GemmyBrows.obj",
-  "tris": 44,
+  "tris": 280,
   "min": [
-   -1.142,
-   1.661,
-   -1.705
+   -0.921,
+   1.663,
+   -2.107
   ],
   "max": [
-   1.12,
-   2.315,
-   -0.868
+   0.925,
+   2.512,
+   -1.07
+  ]
+ },
+ {
+  "group": "Gemmy",
+  "name": "GemmyMouth",
+  "file": "GemmyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.741,
+   0.98,
+   -1.722
+  ],
+  "max": [
+   0.743,
+   1.668,
+   -1.008
   ]
  },
  {
   "group": "Gemmy",
   "name": "GemmyTeeth",
   "file": "GemmyTeeth.obj",
-  "tris": 68,
+  "tris": 340,
   "min": [
-   -0.541,
-   0.832,
-   -1.557
+   -0.487,
+   0.969,
+   -1.743
   ],
   "max": [
-   0.555,
-   1.552,
-   -1.148
+   0.499,
+   1.692,
+   -1.41
   ]
  },
  {
   "group": "PeaPod",
   "name": "PeaPodBody",
   "file": "PeaPodBody.obj",
-  "tris": 634,
+  "tris": 2500,
   "min": [
-   -2.236,
+   -2.372,
    0.0,
-   -2.049
+   -1.833
   ],
   "max": [
-   2.267,
-   4.443,
-   1.334
+   2.367,
+   4.655,
+   1.195
   ]
  },
  {
   "group": "PeaPod",
   "name": "PeaPodAccent",
   "file": "PeaPodAccent.obj",
-  "tris": 248,
+  "tris": 980,
   "min": [
-   -2.423,
-   0.762,
-   -1.472
+   -2.399,
+   0.519,
+   -1.617
   ],
   "max": [
-   2.423,
-   4.635,
-   1.475
+   2.396,
+   4.887,
+   1.486
   ]
  },
  {
   "group": "PeaPod",
   "name": "PeaPodEyes",
   "file": "PeaPodEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -1.04,
-   2.35,
-   -1.74
+   -0.988,
+   2.485,
+   -1.763
   ],
   "max": [
-   1.037,
-   3.219,
-   -1.025
+   0.986,
+   3.327,
+   -0.978
   ]
  },
  {
   "group": "PeaPod",
   "name": "PeaPodPupils",
   "file": "PeaPodPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.657,
-   2.553,
-   -1.748
+   -0.693,
+   2.659,
+   -1.799
   ],
   "max": [
-   0.66,
-   2.944,
-   -1.478
-  ]
- },
- {
-  "group": "PeaPod",
-  "name": "PeaPodMouth",
-  "file": "PeaPodMouth.obj",
-  "tris": 40,
-  "min": [
-   -0.368,
-   1.792,
-   -1.9
-  ],
-  "max": [
-   0.368,
-   2.431,
-   -1.331
+   0.699,
+   3.07,
+   -1.644
   ]
  },
  {
   "group": "PeaPod",
   "name": "PeaPodBrows",
   "file": "PeaPodBrows.obj",
-  "tris": 48,
+  "tris": 280,
   "min": [
-   -1.189,
-   2.579,
-   -1.913
+   -0.944,
+   2.571,
+   -1.993
   ],
   "max": [
-   1.189,
-   3.245,
-   -1.034
+   0.942,
+   3.444,
+   -1.01
+  ]
+ },
+ {
+  "group": "PeaPod",
+  "name": "PeaPodMouth",
+  "file": "PeaPodMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.326,
+   1.829,
+   -1.534
+  ],
+  "max": [
+   0.327,
+   2.493,
+   -0.684
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyBody",
   "file": "BouncyBody.obj",
-  "tris": 248,
+  "tris": 1400,
   "min": [
-   -2.143,
-   2.685,
-   -2.304
+   -2.171,
+   3.146,
+   -2.178
   ],
   "max": [
-   2.149,
-   5.161,
-   1.927
+   2.169,
+   5.493,
+   2.166
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyAccent",
   "file": "BouncyAccent.obj",
-  "tris": 580,
+  "tris": 2078,
   "min": [
-   -2.323,
+   -2.318,
    0.0,
-   -2.066
+   -2.004
   ],
   "max": [
-   2.323,
-   4.701,
-   1.73
+   2.32,
+   5.222,
+   1.992
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyEyes",
   "file": "BouncyEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -0.915,
-   1.45,
-   -1.483
+   -0.908,
+   1.99,
+   -1.528
   ],
   "max": [
-   0.91,
-   2.243,
-   -0.719
+   0.905,
+   2.803,
+   -0.753
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyPupils",
   "file": "BouncyPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.638,
-   1.613,
-   -1.44
+   -0.684,
+   2.157,
+   -1.547
   ],
   "max": [
-   0.638,
-   1.975,
-   -1.195
-  ]
- },
- {
-  "group": "Bouncy",
-  "name": "BouncyMouth",
-  "file": "BouncyMouth.obj",
-  "tris": 52,
-  "min": [
-   -0.668,
-   0.577,
-   -1.365
-  ],
-  "max": [
-   0.675,
-   1.223,
-   -0.891
+   0.683,
+   2.55,
+   -1.385
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyBrows",
   "file": "BouncyBrows.obj",
-  "tris": 44,
+  "tris": 280,
   "min": [
-   -1.118,
-   1.648,
-   -1.558
+   -0.887,
+   2.07,
+   -1.771
   ],
   "max": [
-   1.106,
-   2.302,
-   -0.761
+   0.874,
+   2.907,
+   -0.767
+  ]
+ },
+ {
+  "group": "Bouncy",
+  "name": "BouncyMouth",
+  "file": "BouncyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.678,
+   1.178,
+   -1.35
+  ],
+  "max": [
+   0.69,
+   1.862,
+   -0.624
   ]
  },
  {
   "group": "Bouncy",
   "name": "BouncyTeeth",
   "file": "BouncyTeeth.obj",
-  "tris": 68,
+  "tris": 340,
   "min": [
-   -0.511,
-   0.508,
-   -1.478
+   -0.457,
+   1.134,
+   -1.369
   ],
   "max": [
-   0.512,
-   1.238,
-   -1.058
+   0.462,
+   1.829,
+   -1.049
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyBody",
   "file": "ChillyBody.obj",
-  "tris": 242,
+  "tris": 2000,
   "min": [
-   -2.466,
+   -2.52,
    0.0,
-   -1.47
+   -1.882
   ],
   "max": [
-   2.466,
-   3.468,
-   1.511
+   2.511,
+   3.458,
+   1.408
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyAccent",
   "file": "ChillyAccent.obj",
-  "tris": 400,
+  "tris": 1220,
   "min": [
-   -2.6,
-   0.433,
-   -1.527
+   -2.542,
+   0.238,
+   -1.602
   ],
   "max": [
-   2.6,
-   4.467,
-   0.689
+   2.539,
+   4.575,
+   0.722
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyEyes",
   "file": "ChillyEyes.obj",
-  "tris": 120,
+  "tris": 420,
   "min": [
-   -0.94,
-   1.76,
-   -1.517
+   -0.98,
+   1.875,
+   -1.819
   ],
   "max": [
-   0.939,
-   2.589,
-   -0.834
+   0.976,
+   2.679,
+   -1.062
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyPupils",
   "file": "ChillyPupils.obj",
-  "tris": 48,
+  "tris": 160,
   "min": [
-   -0.58,
-   1.939,
-   -1.519
+   -0.69,
+   2.069,
+   -1.86
   ],
   "max": [
-   0.58,
-   2.314,
-   -1.273
-  ]
- },
- {
-  "group": "Chilly",
-  "name": "ChillyMouth",
-  "file": "ChillyMouth.obj",
-  "tris": 48,
-  "min": [
-   -0.673,
-   1.205,
-   -1.472
-  ],
-  "max": [
-   0.639,
-   1.781,
-   -0.988
+   0.693,
+   2.468,
+   -1.701
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyBrows",
   "file": "ChillyBrows.obj",
-  "tris": 44,
+  "tris": 280,
   "min": [
-   -1.123,
-   1.984,
-   -1.683
+   -0.931,
+   1.958,
+   -2.042
   ],
   "max": [
-   1.12,
-   2.636,
-   -0.868
+   0.932,
+   2.797,
+   -1.055
+  ]
+ },
+ {
+  "group": "Chilly",
+  "name": "ChillyMouth",
+  "file": "ChillyMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.707,
+   1.253,
+   -1.653
+  ],
+  "max": [
+   0.709,
+   1.921,
+   -0.924
   ]
  },
  {
   "group": "Chilly",
   "name": "ChillyTeeth",
   "file": "ChillyTeeth.obj",
-  "tris": 68,
+  "tris": 340,
   "min": [
-   -0.513,
-   1.144,
-   -1.585
+   -0.463,
+   1.237,
+   -1.67
   ],
   "max": [
-   0.495,
-   1.828,
-   -1.145
+   0.456,
+   1.944,
+   -1.331
   ]
  },
  {
   "group": "Bramble",
   "name": "BrambleBody",
   "file": "BrambleBody.obj",
-  "tris": 252,
+  "tris": 2872,
   "min": [
-   -1.802,
+   -2.098,
    0.0,
-   -1.61
+   -1.669
   ],
   "max": [
-   1.834,
-   3.884,
-   1.55
+   2.13,
+   4.235,
+   1.952
   ]
  },
  {
   "group": "Bramble",
   "name": "BrambleAccent",
   "file": "BrambleAccent.obj",
-  "tris": 270,
+  "tris": 900,
   "min": [
-   -1.941,
-   1.454,
-   -0.475
+   -2.113,
+   1.556,
+   -0.589
   ],
   "max": [
-   2.174,
-   4.274,
-   2.064
+   2.2,
+   4.656,
+   2.232
   ]
  },
  {
   "group": "Bramble",
   "name": "BrambleEyes",
   "file": "BrambleEyes.obj",
-  "tris": 160,
+  "tris": 420,
   "min": [
-   -1.004,
-   1.753,
-   -1.693
+   -0.956,
+   1.745,
+   -1.686
   ],
   "max": [
-   0.96,
-   2.785,
-   -0.811
+   0.954,
+   2.762,
+   -0.797
   ]
  },
  {
   "group": "Bramble",
   "name": "BramblePupils",
   "file": "BramblePupils.obj",
-  "tris": 64,
+  "tris": 160,
   "min": [
-   -0.769,
-   1.937,
-   -1.709
+   -0.807,
+   2.026,
+   -1.721
   ],
   "max": [
-   0.74,
-   2.531,
-   -1.263
-  ]
- },
- {
-  "group": "Bramble",
-  "name": "BrambleMouth",
-  "file": "BrambleMouth.obj",
-  "tris": 56,
-  "min": [
-   -0.368,
-   1.618,
-   -1.638
-  ],
-  "max": [
-   0.389,
-   1.865,
-   -1.32
+   0.775,
+   2.556,
+   -1.46
   ]
  },
  {
   "group": "Bramble",
   "name": "BrambleBrows",
   "file": "BrambleBrows.obj",
-  "tris": 42,
+  "tris": 280,
   "min": [
-   -1.194,
-   2.234,
-   -1.813
+   -0.907,
+   2.286,
+   -1.777
   ],
   "max": [
-   1.114,
-   2.78,
-   -0.781
+   0.892,
+   2.788,
+   -0.831
+  ]
+ },
+ {
+  "group": "Bramble",
+  "name": "BrambleMouth",
+  "file": "BrambleMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.399,
+   1.628,
+   -1.532
+  ],
+  "max": [
+   0.395,
+   1.879,
+   -1.303
   ]
  },
  {
   "group": "Lilac",
   "name": "LilacBody",
   "file": "LilacBody.obj",
-  "tris": 392,
+  "tris": 2000,
   "min": [
-   -1.728,
+   -1.83,
    0.0,
-   -1.475
+   -1.611
   ],
   "max": [
-   1.834,
-   4.746,
-   1.38
+   1.799,
+   4.827,
+   1.467
   ]
  },
  {
   "group": "Lilac",
   "name": "LilacAccent",
   "file": "LilacAccent.obj",
-  "tris": 168,
+  "tris": 1200,
   "min": [
-   -1.263,
-   3.544,
-   -1.258
+   -1.199,
+   3.867,
+   -0.961
   ],
   "max": [
-   0.895,
-   4.762,
-   1.035
+   1.238,
+   4.941,
+   1.357
   ]
  },
  {
   "group": "Lilac",
   "name": "LilacEyes",
   "file": "LilacEyes.obj",
-  "tris": 160,
+  "tris": 420,
   "min": [
-   -0.949,
-   2.566,
-   -1.546
+   -0.954,
+   2.536,
+   -1.64
   ],
   "max": [
-   0.94,
-   3.535,
-   -0.803
+   0.937,
+   3.549,
+   -0.753
   ]
  },
  {
   "group": "Lilac",
   "name": "LilacPupils",
   "file": "LilacPupils.obj",
-  "tris": 64,
+  "tris": 160,
   "min": [
-   -0.708,
-   2.735,
-   -1.569
+   -0.776,
+   2.78,
+   -1.65
   ],
   "max": [
-   0.709,
-   3.298,
-   -1.233
-  ]
- },
- {
-  "group": "Lilac",
-  "name": "LilacMouth",
-  "file": "LilacMouth.obj",
-  "tris": 56,
-  "min": [
-   -0.351,
-   2.398,
-   -1.491
-  ],
-  "max": [
-   0.384,
-   2.661,
-   -1.273
+   0.765,
+   3.341,
+   -1.437
   ]
  },
  {
   "group": "Lilac",
   "name": "LilacBrows",
   "file": "LilacBrows.obj",
-  "tris": 44,
+  "tris": 280,
   "min": [
-   -1.11,
-   3.033,
-   -1.684
+   -0.902,
+   3.084,
+   -1.708
   ],
   "max": [
-   1.098,
-   3.526,
-   -0.799
+   0.883,
+   3.571,
+   -0.81
+  ]
+ },
+ {
+  "group": "Lilac",
+  "name": "LilacMouth",
+  "file": "LilacMouth.obj",
+  "tris": 220,
+  "min": [
+   -0.4,
+   2.388,
+   -1.46
+  ],
+  "max": [
+   0.399,
+   2.669,
+   -1.257
   ]
  },
  {
   "group": "Shared",
   "name": "MonsterCrown",
   "file": "MonsterCrown.obj",
-  "tris": 280,
+  "tris": 1236,
   "min": [
-   -0.856,
+   -0.89,
    0.0,
-   -0.815
+   -0.875
   ],
   "max": [
-   0.855,
-   1.175,
-   0.891
+   0.89,
+   1.19,
+   0.92
   ]
  },
  {
   "group": "Shared",
   "name": "SapBlob",
   "file": "SapBlob.obj",
-  "tris": 120,
+  "tris": 440,
   "min": [
    -0.5,
    0.0,
-   -0.476
+   -0.5
   ],
   "max": [
    0.5,
    1.2,
-   0.476
+   0.5
   ]
  },
  {
   "group": "Shared",
   "name": "Pea",
   "file": "Pea.obj",
-  "tris": 80,
+  "tris": 240,
   "min": [
-   -0.304,
-   -0.308,
-   -0.3
+   -0.299,
+   -0.302,
+   -0.299
   ],
   "max": [
-   0.293,
-   0.295,
-   0.293
+   0.297,
+   0.301,
+   0.297
   ]
  }
 ]
