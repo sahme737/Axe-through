@@ -17,6 +17,7 @@ local Chop = {}
 
 local lastPos: { [Player]: Vector3 } = {}
 local blockedUntil: { [Player]: number } = {}
+local lastViolation: { [Player]: number } = {}
 
 local function boostMult(list: { Config.BoostDef }, index: number): number
 	local def = list[index]
@@ -55,7 +56,11 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
 		local allowed = Formulas.walkSpeed(s.SpeedMult) * dt * m.StepTolerance + m.StepSlack
 		if flat > allowed then
-			blockedUntil[player] = now + m.ViolationCooldown
+			-- one burst can be phone lag; two within a second is treated as cheating
+			if now - (lastViolation[player] or -math.huge) < 1 then
+				blockedUntil[player] = now + m.ViolationCooldown
+			end
+			lastViolation[player] = now
 		end
 	end
 	local teleported = (blockedUntil[player] or 0) > now
@@ -141,6 +146,7 @@ function Chop.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastPos[player] = nil
 		blockedUntil[player] = nil
+		lastViolation[player] = nil
 	end)
 end
 

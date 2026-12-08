@@ -10,11 +10,19 @@ local PlantView = {}
 
 local bars: { [Model]: Frame } = {}
 
+-- Local-only changes: the server never writes Transparency/CastShadow on plants.
+local shadowOrig: { [BasePart]: boolean } = {}
+
 local function setVisible(model: Model, visible: boolean)
-	local modifier = if visible then 0 else 1
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.LocalTransparencyModifier = modifier
+			local orig = shadowOrig[d]
+			if orig == nil then
+				orig = d.CastShadow
+				shadowOrig[d] = orig
+			end
+			d.Transparency = if visible then 0 else 1
+			d.CastShadow = visible and orig
 		end
 	end
 end

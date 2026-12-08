@@ -34,6 +34,8 @@ export type Session = {
 	SpeedMult: number,
 	Streak: number,
 	LastChop: number,
+	Saving: boolean,
+	Released: boolean,
 }
 
 local PlayerData = {}
@@ -177,9 +179,14 @@ local function save(player: Player, s: Session, releasing: boolean)
 	if not s.CanSave or not store then
 		return
 	end
-	if not s.Dirty and not releasing then
+	if not releasing and (s.Released or s.Saving or not s.Dirty) then
 		return
 	end
+	-- saves never overlap: the final save waits for an in-flight autosave
+	while s.Saving do
+		task.wait(0.1)
+	end
+	s.Saving = true
 	local dataStore = store :: DataStore
 	local snapshot: any = table.clone(s.Profile)
 	snapshot.Lock = if releasing then nil else { JobId = game.JobId, Time = os.time() }
@@ -190,16 +197,32 @@ local function save(player: Player, s: Session, releasing: boolean)
 				lostLock = true
 				return nil -- another server owns this profile now; don't overwrite it
 			end
+			if not releasing and type(old) == "table" and old.Lock == nil then
+				return nil -- already released by our final save; don't re-lock it
+			end
 			return snapshot
 		end)
 		return true
 	end)
+	s.Saving = false
 	if lostLock then
 		warn("[PlayerData] Another server holds the lock for " .. player.UserId .. "; save skipped.")
 		s.CanSave = false
 	elseif ok then
 		s.Dirty = false
 	end
+end
+
+local function releaseLock(player: Player, dataStore: DataStore)
+	pcall(function()
+		dataStore:UpdateAsync(keyFor(player), function(old: any)
+			if type(old) ~= "table" or type(old.Lock) ~= "table" or old.Lock.JobId ~= game.JobId then
+				return nil
+			end
+			old.Lock = nil
+			return old
+		end)
+	end)
 end
 
 local function load(player: Player)
@@ -228,6 +251,7 @@ local function load(player: Player)
 			if not ok or claimed or not player.Parent then
 				break
 			end
+			player:SetAttribute("LoadStatus", "Waiting for your save from another server...")
 			task.wait(5)
 		end
 		if claimed then
@@ -238,6 +262,10 @@ local function load(player: Player)
 		end
 	end
 	if not player.Parent then
+		-- left while loading: give the lock back so their next server doesn't wait
+		if canSave and store then
+			releaseLock(player, store :: DataStore)
+		end
 		return
 	end
 	sessions[player] = {
@@ -248,8 +276,11 @@ local function load(player: Player)
 		SpeedMult = 1,
 		Streak = 0,
 		LastChop = 0,
+		Saving = false,
+		Released = false,
 	}
 	PlayerData.sync(player)
+	player:SetAttribute("LoadStatus", nil)
 	player:SetAttribute("DataLoaded", true)
 	loadedSignal:Fire(player)
 end
@@ -335,6 +366,7 @@ function PlayerData.start()
 				s.PendingWins = 0
 				s.Dirty = true
 			end
+			s.Released = true
 			save(player, s, true)
 			sessions[player] = nil
 		end
@@ -361,6 +393,7 @@ function PlayerData.start()
 					s.Profile.Wins += s.PendingWins
 					s.PendingWins = 0
 				end
+				s.Released = true
 				save(player, s, true)
 				threads -= 1
 			end)
