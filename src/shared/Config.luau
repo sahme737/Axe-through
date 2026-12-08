@@ -256,9 +256,53 @@ Config.Sounds = {
 	Rebirth = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
 	Error = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
 	Click = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
+	Reward = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
 } :: { [string]: SoundDef }
 Config.Music = { Id = "", Volume = 0.25 }
 Config.MaxChopSoundsPerSecond = 12
+
+----------------------------------------------------------------------
+-- Milestone 2: leaderboards, badges, daily reward, passes, analytics.
+-- Every id is 0 until Syed creates it on the Creator Dashboard; 0 = feature skipped.
+----------------------------------------------------------------------
+Config.Leaderboards = {
+	Size = 10,
+	RefreshSeconds = 60,
+	MinBudget = 2,
+	MinWinsToList = 100, -- don't write players below this (and 0 rebirths)
+	WinsSuffix = "_TopWins", -- appended to DataStoreName
+	RebirthsSuffix = "_TopRebirths",
+	WinsBoardPosition = Vector3.new(-54, 0, 10),
+	RebirthsBoardPosition = Vector3.new(54, 0, 10),
+	BoardSize = Vector2.new(14, 18),
+}
+
+Config.Badges = { Zone5 = 0, Zone10 = 0, FirstRebirth = 0, Rebirth10 = 0, FirstAxe = 0 } :: { [string]: number }
+
+Config.Daily = {
+	CooldownHours = 20,
+	StreakWindowHours = 48,
+	Rewards = { 20, 30, 45, 60, 90, 120, 250 }, -- x zoneWins(BestZone); loops after day 7
+	AutoOpenDelay = 3,
+}
+
+-- RobuxPrice = the price to set on the website; the UI shows the live price from GetProductInfo.
+Config.Passes = {
+	DoubleWins = { Id = 0, RobuxPrice = 199, Mult = 2, Name = "2x Wins", Text = "Double Wins from every plant you chop." },
+	AutoCollect = { Id = 0, RobuxPrice = 149, Interval = 10, Name = "Auto-Collect", Text = "Your Wins bank every 10 s. No walking back!" },
+}
+
+Config.Products = {
+	WinsPack = { Id = 0, RobuxPrice = 29, BestZonePlants = 300, Name = "Wins Pack", Text = "Wins worth 300 plants from your best zone." },
+}
+
+Config.ReceiptHistory = 50
+
+Config.Analytics = {
+	Enabled = true,
+	EconomyBankInterval = 60,
+	Funnel = { "Joined", "FirstChop", "SecondAxe", "FirstBank", "FirstAxeBought", "FirstTrail", "FirstRebirth" },
+}
 
 -- Light anti-spam on client requests.
 Config.RequestsPerSecond = 6

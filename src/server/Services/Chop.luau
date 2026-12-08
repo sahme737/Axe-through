@@ -12,6 +12,8 @@ local Net = require(Shared.Net)
 
 local PlayerData = require(script.Parent.PlayerData)
 local World = require(script.Parent.World)
+local Analytics = require(script.Parent.Analytics)
+local Badges = require(script.Parent.Badges)
 
 local Chop = {}
 
@@ -41,10 +43,9 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 
 	-- bank pending wins when back in the hub ("Return +3 Wins")
 	if World.isInHub(pos) and s.PendingWins > 0 then
-		local amount = s.PendingWins
-		s.PendingWins = 0
-		PlayerData.addWins(player, amount)
-		Net.get(Net.ToClient.Banked):FireClient(player, amount)
+		local amount = PlayerData.bank(player)
+		Analytics.banked(player, amount, p.Wins)
+		Analytics.step(player, "FirstBank")
 		changed = true
 	end
 
@@ -86,7 +87,12 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				kills += 1
 				local xp = Formulas.zoneXp(plant.Zone) * xpMult
 				PlayerData.addXp(player, xp)
-				s.PendingWins += Formulas.zoneWins(plant.Zone)
+				local winsMult = if s.DoubleWins then Config.Passes.DoubleWins.Mult else 1
+				s.PendingWins += Formulas.zoneWins(plant.Zone) * winsMult
+				if plant.Zone > p.BestZone then
+					p.BestZone = plant.Zone
+					Badges.check(player)
+				end
 				p.TotalChopped += 1
 				local bp = plant.Body.Position
 				table.insert(batch, bp.X)
@@ -100,6 +106,10 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		end)
 
 		if kills > 0 then
+			Analytics.step(player, "FirstChop")
+			if p.Level >= Config.AxeMilestones[2] then
+				Analytics.step(player, "SecondAxe")
+			end
 			changed = true
 			s.LastChop = now
 			local before = s.Streak

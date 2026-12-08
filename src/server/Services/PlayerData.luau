@@ -24,6 +24,14 @@ export type Profile = {
 	EquippedTrail: number, -- 0 = none
 	EquippedAura: number, -- 0 = none
 	TotalChopped: number,
+	-- Version 2
+	WinsEarned: number, -- lifetime Wins from play (ranks the global board; packs excluded)
+	BestZone: number,
+	DailyStreak: number, -- days claimed in the current streak
+	LastDailyClaim: number, -- os.time() of the last claim, 0 = never
+	Receipts: { string }, -- last purchase ids granted (idempotent ProcessReceipt)
+	Badges: { [string]: boolean },
+	Funnel: { [string]: boolean },
 }
 
 export type Session = {
@@ -37,6 +45,8 @@ export type Session = {
 	Saving: boolean,
 	Released: boolean,
 	FinalSaved: boolean,
+	DoubleWins: boolean,
+	AutoCollect: boolean,
 }
 
 local PlayerData = {}
@@ -48,7 +58,7 @@ PlayerData.Loaded = loadedSignal.Event -- (player)
 
 local function defaultProfile(): Profile
 	return {
-		Version = 1,
+		Version = 2,
 		Level = 1,
 		Xp = 0,
 		Wins = 0,
@@ -60,7 +70,26 @@ local function defaultProfile(): Profile
 		EquippedTrail = 0,
 		EquippedAura = 0,
 		TotalChopped = 0,
+		WinsEarned = 0,
+		BestZone = 1,
+		DailyStreak = 0,
+		LastDailyClaim = 0,
+		Receipts = {},
+		Badges = {},
+		Funnel = {},
 	}
+end
+
+local function boolMap(v: any): { [string]: boolean }
+	local out = {}
+	if type(v) == "table" then
+		for k, flag in v do
+			if type(k) == "string" and flag == true then
+				out[k] = true
+			end
+		end
+	end
+	return out
 end
 
 -- Fill missing fields and drop bad values from older or hand-edited saves.
@@ -110,6 +139,50 @@ local function reconcile(raw: any): Profile
 	if p.EquippedAura ~= 0 and not table.find(p.OwnedAuras, p.EquippedAura) then
 		p.EquippedAura = 0
 	end
+
+	-- Version 2 fields
+	num("WinsEarned", 0, math.huge)
+	num("BestZone", 1, 1e4)
+	num("DailyStreak", 0, 1e6)
+	num("LastDailyClaim", 0, 1e11)
+	p.Badges = boolMap(raw.Badges)
+	p.Funnel = boolMap(raw.Funnel)
+	if type(raw.Receipts) == "table" then
+		for _, id in raw.Receipts do
+			if type(id) == "string" and #p.Receipts < Config.ReceiptHistory then
+				table.insert(p.Receipts, id)
+			end
+		end
+	end
+
+	-- migrate v1 -> v2: count current Wins as earned, and mark funnel steps the
+	-- player already passed so the funnel only measures new players
+	local version = if type(raw.Version) == "number" then raw.Version else 1
+	if version < 2 then
+		p.WinsEarned = p.Wins
+		p.BestZone = 1
+		local f = p.Funnel
+		f.Joined = true
+		if p.TotalChopped > 0 then
+			f.FirstChop = true
+		end
+		if p.Level >= 5 or p.Rebirths > 0 then
+			f.SecondAxe = true
+		end
+		if p.Wins > 0 or p.TotalChopped > 0 then
+			f.FirstBank = true
+		end
+		if #p.OwnedAxes > 1 then
+			f.FirstAxeBought = true
+		end
+		if #p.OwnedTrails > 0 then
+			f.FirstTrail = true
+		end
+		if p.Rebirths > 0 then
+			f.FirstRebirth = true
+		end
+	end
+	p.Version = 2
 	return p
 end
 
@@ -158,6 +231,37 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("OwnedAxes", joinList(p.OwnedAxes))
 	player:SetAttribute("OwnedTrails", joinList(p.OwnedTrails))
 	player:SetAttribute("OwnedAuras", joinList(p.OwnedAuras))
+	player:SetAttribute("BestZone", p.BestZone)
+	local cooldown = Config.Daily.CooldownHours * 3600
+	player:SetAttribute("DailyReadyAt", if p.LastDailyClaim == 0 then 0 else p.LastDailyClaim + cooldown)
+	local window = Config.Daily.StreakWindowHours * 3600
+	local streakAlive = p.LastDailyClaim > 0 and os.time() - p.LastDailyClaim <= window
+	local nextDay = if streakAlive then (p.DailyStreak % #Config.Daily.Rewards) + 1 else 1
+	player:SetAttribute("DailyDay", nextDay)
+	player:SetAttribute("HasDoubleWins", s.DoubleWins)
+	player:SetAttribute("HasAutoCollect", s.AutoCollect)
+
+	-- player list (leaderstats)
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then
+		stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		local wins = Instance.new("StringValue")
+		wins.Name = "Wins"
+		wins.Parent = stats
+		local reb = Instance.new("IntValue")
+		reb.Name = "Rebirths"
+		reb.Parent = stats
+		stats.Parent = player
+	end
+	local winsValue = stats:FindFirstChild("Wins") :: StringValue?
+	local rebValue = stats:FindFirstChild("Rebirths") :: IntValue?
+	if winsValue then
+		winsValue.Value = Formulas.short(p.Wins)
+	end
+	if rebValue then
+		rebValue.Value = p.Rebirths
+	end
 end
 
 function PlayerData.get(player: Player): Session?
@@ -175,6 +279,9 @@ local function lockIsOurs(old: any): boolean
 	local lock = old.Lock
 	return lock.JobId == game.JobId or os.time() - (tonumber(lock.Time) or 0) > LOCK_STALE_SECONDS
 end
+
+-- Called after every successful save (the leaderboards use it to submit scores).
+PlayerData.SaveHooks = {} :: { (Player, Profile) -> () }
 
 local function save(player: Player, s: Session, releasing: boolean)
 	if not s.CanSave or not store then
@@ -216,8 +323,12 @@ local function save(player: Player, s: Session, releasing: boolean)
 		s.CanSave = false
 	elseif ok then
 		s.Dirty = false
+		for _, hook in PlayerData.SaveHooks do
+			task.spawn(hook, player, s.Profile)
+		end
 	end
 end
+PlayerData._save = save
 
 local function releaseLock(player: Player, dataStore: DataStore)
 	pcall(function()
@@ -285,6 +396,8 @@ local function load(player: Player)
 		Saving = false,
 		Released = false,
 		FinalSaved = false,
+		DoubleWins = false,
+		AutoCollect = false,
 	}
 	PlayerData.sync(player)
 	player:SetAttribute("LoadStatus", nil)
@@ -317,13 +430,47 @@ function PlayerData.addXp(player: Player, amount: number)
 	end
 end
 
-function PlayerData.addWins(player: Player, amount: number)
+-- earned = true for Wins that come from play (counts toward the global board)
+function PlayerData.addWins(player: Player, amount: number, earned: boolean?)
 	local s = sessions[player]
 	if not s then
 		return
 	end
 	s.Profile.Wins += amount
+	if earned then
+		s.Profile.WinsEarned += amount
+	end
 	s.Dirty = true
+end
+
+-- Moves pending Wins into the bank. Returns the amount banked (0 if none).
+function PlayerData.bank(player: Player): number
+	local s = sessions[player]
+	if not s or s.PendingWins <= 0 then
+		return 0
+	end
+	local amount = s.PendingWins
+	s.PendingWins = 0
+	PlayerData.addWins(player, amount, true)
+	Net.get(Net.ToClient.Banked):FireClient(player, amount)
+	return amount
+end
+
+-- Saves immediately (used before confirming a purchase). Returns true on success.
+function PlayerData.saveNow(player: Player): boolean
+	local s = sessions[player]
+	if not s or not s.CanSave or not store then
+		return false
+	end
+	while s.Saving do
+		task.wait(0.1)
+	end
+	if s.Released then
+		return false
+	end
+	s.Dirty = true
+	PlayerData._save(player, s, false)
+	return s.CanSave and not s.Dirty
 end
 
 function PlayerData.spendWins(player: Player, amount: number): boolean
@@ -370,6 +517,7 @@ function PlayerData.start()
 			-- unbanked wins are kept on leave so players don't lose a run
 			if s.PendingWins > 0 then
 				s.Profile.Wins += s.PendingWins
+				s.Profile.WinsEarned += s.PendingWins
 				s.PendingWins = 0
 				s.Dirty = true
 			end
@@ -398,7 +546,9 @@ function PlayerData.start()
 			task.spawn(function()
 				if s.PendingWins > 0 then
 					s.Profile.Wins += s.PendingWins
+					s.Profile.WinsEarned += s.PendingWins
 					s.PendingWins = 0
+					s.Dirty = true
 				end
 				s.Released = true
 				save(player, s, true)

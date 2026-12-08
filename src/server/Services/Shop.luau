@@ -11,6 +11,8 @@ local Net = require(Shared.Net)
 local PlayerData = require(script.Parent.PlayerData)
 local World = require(script.Parent.World)
 local Cosmetics = require(script.Parent.Cosmetics)
+local Analytics = require(script.Parent.Analytics)
+local Badges = require(script.Parent.Badges)
 
 local Shop = {}
 
@@ -92,6 +94,9 @@ local function onPad(player: Player, index: number, pad: BasePart)
 		table.insert(p.OwnedAxes, index)
 		p.EquippedAxe = index
 		toast(player, "Bought " .. def.Name .. "!", "good")
+		Analytics.sink(player, def.Cost, p.Wins, Enum.AnalyticsEconomyTransactionType.Shop.Name, def.Name)
+		Analytics.step(player, "FirstAxeBought")
+		Badges.check(player)
 	else
 		toast(player, "Need " .. Formulas.short(def.Cost) .. " Wins", "bad")
 	end
@@ -133,6 +138,10 @@ local function buyBoost(player: Player, kind: BoostKind, raw: unknown)
 		p.EquippedAura = index
 	end
 	toast(player, "Bought " .. def.Name .. " " .. kind .. "!", "good")
+	Analytics.sink(player, def.Cost, p.Wins, Enum.AnalyticsEconomyTransactionType.Shop.Name, def.Name .. " " .. kind)
+	if kind == "Trail" then
+		Analytics.step(player, "FirstTrail")
+	end
 	PlayerData.sync(player)
 	Cosmetics.apply(player)
 end
@@ -184,6 +193,8 @@ local function rebirth(player: Player)
 		return
 	end
 	p.Rebirths += 1
+	Analytics.step(player, "FirstRebirth")
+	Badges.check(player)
 	p.Level = 1
 	p.Xp = 0
 	PlayerData.markDirty(player)

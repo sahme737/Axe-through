@@ -27,7 +27,9 @@ Or build a place file: `rojo build -o AxeThrough.rbxl`. CI also builds one and a
 ```
 src/shared/      Config (all numbers and colours), Formulas (pure maths), Models (part-built models), Net (remote names)
 src/server/      init.server.luau boots: World (map + plant grid), PlayerData (DataStore), Chop (damage loop),
-                 Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters)
+                 Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters),
+                 Leaderboards (global boards + leaderstats), Badges, Daily (daily reward),
+                 Monetization (passes, Wins pack, receipts), Analytics (funnel + economy events)
 src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), AxeOrbit (spinning axes),
                  Effects (chunks, sparkles, numbers), PlantView (hides chopped plants, HP bars),
                  Audio (Config.Sounds hooks), CameraRig (high-angle follow camera)
@@ -43,8 +45,18 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
+## Things only you can switch on
+
+Everything below is wired in code but does nothing until you paste an id into `src/shared/Config.luau`:
+
+- **Badges**: create them on the Creator Dashboard, then fill `Config.Badges` (Zone5, Zone10, FirstRebirth, Rebirth10, FirstAxe).
+- **Game passes**: create "2x Wins" and "Auto-Collect", then set `Config.Passes.DoubleWins.Id` / `AutoCollect.Id`. The Store button appears once any id is set.
+- **Wins Pack** developer product: set `Config.Products.WinsPack.Id`.
+- **Sounds**: see `docs/SOUNDS.md` for what each slot needs and what to search for; paste ids into `Config.Sounds` / `Config.Music`.
+- **Leaderboards and saving** need the place published with API Services enabled. Bump `Config.DataStoreName` before launch to start fresh.
+
 ## Not done yet
 
 - Sound asset ids: the hooks exist (`Config.Sounds`, `Config.Music`); pick Roblox-licensed sounds from the Creator Store and paste the ids.
 - Imported meshes and proper icons (see `docs/GRAPHICS_GUIDE.md`).
-- Game passes, badges, leaderboards.
+- Publishing (icon, thumbnails from the Roblox build, description, maturity questionnaire).

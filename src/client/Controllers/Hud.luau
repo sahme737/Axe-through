@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -294,14 +295,164 @@ local function buildRebirthMenu(root: Frame): Frame
 end
 
 ----------------------------------------------------------------------
+-- Daily reward and Robux store
+----------------------------------------------------------------------
+local function dailyReady(): boolean
+	local readyAt = attr("DailyReadyAt", 0)
+	return readyAt == 0 or workspace:GetServerTimeNow() >= readyAt
+end
+
+local function formatWait(seconds: number): string
+	seconds = math.max(0, math.floor(seconds))
+	return string.format("%dh %02dm", seconds // 3600, (seconds % 3600) // 60)
+end
+
+local function buildDailyMenu(root: Frame): Frame
+	local panel, body = makePanel(root, "Daily Reward", "🎁", "Come back every day. Day 7 is the big one!", Vector2.new(560, 330))
+	body.ScrollingEnabled = false
+	local rewards = Config.Daily.Rewards
+	local tiles: { Frame } = {}
+	local tileW = 70
+	for day = 1, #rewards do
+		local tile = Instance.new("Frame")
+		tile.Size = UDim2.fromOffset(tileW - 6, 96)
+		tile.Position = UDim2.fromOffset((day - 1) * tileW + 6, 6)
+		tile.BackgroundColor3 = P.UiCard
+		tile.ZIndex = 12
+		tile.Parent = body
+		Ui.corner(tile, 8)
+		Ui.stroke(tile, 2, P.UiStroke, true)
+		Ui.text(tile, { Text = "Day " .. day, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 4), ZIndex = 13, Stroke = 2 })
+		Ui.text(tile, { Text = if day == #rewards then "🏆🏆" else "🏆", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 30), ZIndex = 13, Stroke = 0 })
+		local amount = Ui.text(tile, { Text = "", Name = "Amount", Size = UDim2.new(1, -4, 0, 24), Position = UDim2.fromOffset(2, 66), ZIndex = 13, Stroke = 2, Color = P.UiYellow })
+		amount.Name = "Amount"
+		table.insert(tiles, tile)
+	end
+	local status = Ui.text(body, { Text = "", Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 112), ZIndex = 12, Stroke = 2 })
+	local btn = Ui.button(body, "Claim!", P.UiGreen, UDim2.new(0.6, 0, 0, 50), UDim2.new(0.2, 0, 0, 152))
+	btn.ZIndex = 12
+	btn.Activated:Connect(function()
+		if dailyReady() then
+			Net.get(Net.ToServer.ClaimDaily):FireServer()
+		end
+	end)
+	local function refresh()
+		local nextDay = attr("DailyDay", 1)
+		local perPlant = Formulas.zoneWins(attr("BestZone", 1))
+		for day, tile in tiles do
+			local amountLabel = tile:FindFirstChild("Amount") :: TextLabel?
+			if amountLabel then
+				amountLabel.Text = Formulas.short(rewards[day] * perPlant)
+			end
+			tile.BackgroundColor3 = if day == nextDay then P.UiGreen elseif day < nextDay then P.UiGray else P.UiCard
+		end
+		if dailyReady() then
+			status.Text = "Day " .. nextDay .. " reward is ready!"
+			btn.Text = "Claim!"
+			btn.BackgroundColor3 = P.UiGreen
+		else
+			status.Text = "Next reward in " .. formatWait(attr("DailyReadyAt", 0) - workspace:GetServerTimeNow())
+			btn.Text = "Come back later"
+			btn.BackgroundColor3 = P.UiGray
+		end
+	end
+	table.insert(refreshers, refresh)
+	task.spawn(function()
+		while true do
+			task.wait(30)
+			if panel.Visible then
+				refresh()
+			end
+		end
+	end)
+	return panel
+end
+
+type StoreItem = { Id: number, Name: string, Text: string, Kind: string, Attr: string? }
+
+local function storeEnabled(): boolean
+	return Config.Passes.DoubleWins.Id ~= 0 or Config.Passes.AutoCollect.Id ~= 0 or Config.Products.WinsPack.Id ~= 0
+end
+
+local function buildStoreMenu(root: Frame): Frame
+	local panel, body = makePanel(root, "Store", "💎", "Support the game and go faster.", Vector2.new(540, 330))
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(162, 220)
+	grid.CellPadding = UDim2.fromOffset(8, 8)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = body
+	local items: { StoreItem } = {
+		{ Id = Config.Passes.DoubleWins.Id, Name = Config.Passes.DoubleWins.Name, Text = Config.Passes.DoubleWins.Text, Kind = "Pass", Attr = "HasDoubleWins" },
+		{ Id = Config.Passes.AutoCollect.Id, Name = Config.Passes.AutoCollect.Name, Text = Config.Passes.AutoCollect.Text, Kind = "Pass", Attr = "HasAutoCollect" },
+		{ Id = Config.Products.WinsPack.Id, Name = Config.Products.WinsPack.Name, Text = Config.Products.WinsPack.Text, Kind = "Product" },
+	}
+	for i, item in items do
+		if item.Id == 0 then
+			continue
+		end
+		local card = Instance.new("Frame")
+		card.LayoutOrder = i
+		card.BackgroundColor3 = P.UiCard
+		card.ZIndex = 12
+		card.Parent = body
+		Ui.corner(card, 8)
+		Ui.stroke(card, 2, P.UiYellow, true)
+		Ui.text(card, { Text = item.Name, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 8), ZIndex = 13, Color = P.UiYellow })
+		local desc = Ui.text(card, { Text = item.Text, Size = UDim2.new(1, -12, 0, 110), Position = UDim2.fromOffset(6, 44), ZIndex = 13, Stroke = 1.5 })
+		desc.TextWrapped = true
+		local btn = Ui.button(card, "...", P.UiGreen, UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 1, -48))
+		btn.ZIndex = 13
+		local price = "Buy"
+		task.spawn(function()
+			local infoType = if item.Kind == "Pass" then Enum.InfoType.GamePass else Enum.InfoType.Product
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(item.Id, infoType)
+			end)
+			if ok and type(info) == "table" and type(info.PriceInRobux) == "number" then
+				price = "R$ " .. info.PriceInRobux
+			end
+			btn.Text = price
+		end)
+		btn.Activated:Connect(function()
+			if item.Kind == "Pass" then
+				if item.Attr and player:GetAttribute(item.Attr) == true then
+					return
+				end
+				MarketplaceService:PromptGamePassPurchase(player, item.Id)
+			else
+				MarketplaceService:PromptProductPurchase(player, item.Id)
+			end
+		end)
+		if item.Attr then
+			local attrName = item.Attr :: string
+			table.insert(refreshers, function()
+				if player:GetAttribute(attrName) == true then
+					btn.Text = "Owned"
+					btn.BackgroundColor3 = P.UiGray
+				else
+					btn.Text = price
+					btn.BackgroundColor3 = P.UiGreen
+				end
+			end)
+		end
+	end
+	return panel
+end
+
+----------------------------------------------------------------------
 -- Left-side menu buttons with red "!" dots
 ----------------------------------------------------------------------
-local function sideButton(root: Frame, y: number, icon: string, label: string, a: Color3, b: Color3): (TextButton, Frame)
+local function sideButton(root: Frame, y: number, icon: string, label: string, a: Color3, b: Color3, right: boolean?): (TextButton, Frame)
 	local btn = Instance.new("TextButton")
 	btn.Text = ""
 	btn.AutoButtonColor = true
 	btn.Size = UDim2.fromOffset(78, 78)
-	btn.Position = UDim2.fromOffset(12, y)
+	if right then
+		btn.AnchorPoint = Vector2.new(1, 0)
+		btn.Position = UDim2.new(1, -12, 0, y)
+	else
+		btn.Position = UDim2.fromOffset(12, y)
+	end
 	btn.BackgroundColor3 = Color3.new(1, 1, 1)
 	btn.Parent = root
 	Ui.corner(btn, 10)
@@ -484,6 +635,34 @@ function Hud.start()
 		toggleMenu(rebirthMenu)
 	end)
 
+	-- right side, under the gear: Daily reward and (only when ids are set) the Robux store
+	local dailyBtn, dailyDot = sideButton(root, 64, "🎁", "Daily", Color3.fromRGB(120, 255, 160), Color3.fromRGB(30, 170, 90), true)
+	local dailyMenu = buildDailyMenu(root)
+	dailyBtn.Activated:Connect(function()
+		toggleMenu(dailyMenu)
+	end)
+	table.insert(refreshers, function()
+		dailyDot.Visible = dailyReady()
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(30)
+			dailyDot.Visible = dailyReady()
+		end
+	end)
+	if storeEnabled() then
+		local storeBtn = sideButton(root, 154, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
+		local storeMenu = buildStoreMenu(root)
+		storeBtn.Activated:Connect(function()
+			toggleMenu(storeMenu)
+		end)
+	end
+	task.delay(Config.Daily.AutoOpenDelay, function()
+		if dailyReady() and openMenu == nil then
+			toggleMenu(dailyMenu)
+		end
+	end)
+
 	-- banner stack
 	bannerStack = Instance.new("Frame")
 	bannerStack.BackgroundTransparency = 1
@@ -557,7 +736,7 @@ function Hud.start()
 
 	-- react to state changes
 	local watched = { "Level", "Xp", "Wins", "PendingWins", "SpeedMult", "Rebirths", "AxeCount", "EquippedAxe", "EquippedTrail", "EquippedAura",
-		"OwnedAxes", "OwnedTrails", "OwnedAuras" }
+		"OwnedAxes", "OwnedTrails", "OwnedAuras", "BestZone", "DailyReadyAt", "DailyDay", "HasDoubleWins", "HasAutoCollect" }
 	local queued = false
 	for _, name in watched do
 		player:GetAttributeChangedSignal(name):Connect(function()
@@ -594,6 +773,12 @@ function Hud.start()
 		Audio.play("SpeedUp")
 	end)
 	Net.get(Net.ToClient.LevelUp).OnClientEvent:Connect(showLevelUp)
+	Net.get(Net.ToClient.DailyClaimed).OnClientEvent:Connect(function(day: number, amount: number)
+		banner("+" .. Formulas.short(amount) .. " Wins", P.UiYellow, 46, "Day " .. day .. " reward")
+		Audio.play("Reward")
+		Effects.levelUp()
+		closeMenus()
+	end)
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
 		Effects.onChopped(batch)
 		Audio.play("Chop")

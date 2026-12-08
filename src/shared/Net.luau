@@ -12,6 +12,7 @@ Net.ToServer = {
 	BuyAura = "BuyAura", -- (index: number)
 	EquipAura = "EquipAura", -- (index: number)
 	Rebirth = "Rebirth", -- ()
+	ClaimDaily = "ClaimDaily", -- ()
 }
 
 -- server -> client
@@ -21,6 +22,7 @@ Net.ToClient = {
 	LevelUp = "LevelUp", -- (oldLevel, newLevel, axesGained, totalAxes)
 	Banked = "Banked", -- (wins: number)
 	SpeedUp = "SpeedUp", -- (mult: number)
+	DailyClaimed = "DailyClaimed", -- (day: number, amount: number)
 }
 
 local FOLDER = "Remotes"
