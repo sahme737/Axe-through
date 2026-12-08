@@ -58,6 +58,7 @@ Models.shade = shade
 -- when posed with CFrame.lookAt(head, playerCentre)). Double blade along +/-X.
 ----------------------------------------------------------------------
 local AXE_PIECES = { "AxeBlade", "AxeEdge", "AxeHandle", "AxeMetal" }
+Models.AXE_PIECES = AXE_PIECES
 local AXE_HEAD_Y = 5.4 -- MeshData: blade centre height of the mesh axe
 
 function Models.buildAxe(def: Config.AxeDef, scale: number?): Model
