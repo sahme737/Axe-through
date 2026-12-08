@@ -20,6 +20,25 @@ local rotating = false
 local touchId: InputObject? = nil
 local smoothedFocus: Vector3? = nil
 
+-- Game-feel hooks (Juice): a short random shake and a field-of-view punch.
+local shakeAmp = 0
+local shakeUntil = 0
+local shakeTime = 0.2
+local fovKick = 0
+
+function CameraRig.shake(amount: number, seconds: number)
+	local now = os.clock()
+	if now > shakeUntil or amount > shakeAmp then
+		shakeAmp = amount
+		shakeTime = seconds
+	end
+	shakeUntil = math.max(shakeUntil, now + seconds)
+end
+
+function CameraRig.punch(degrees: number)
+	fovKick = math.max(fovKick, degrees)
+end
+
 function CameraRig.start()
 	local player = Players.LocalPlayer
 	local camera = workspace.CurrentCamera
@@ -74,14 +93,21 @@ function CameraRig.start()
 			yaw -= C.KeyTurnSpeed * dt
 		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.FieldOfView = C.Fov
+		fovKick = math.max(0, fovKick - dt * 30)
+		camera.FieldOfView = C.Fov + fovKick
 		local target = root.Position + Vector3.new(0, 1.5, 0)
 		local prev = smoothedFocus or target
 		local focus = prev:Lerp(target, math.clamp(dt * C.FollowSmoothing, 0, 1))
 		smoothedFocus = focus
 		local flat = math.cos(PITCH) * dist
 		local offset = Vector3.new(-math.sin(yaw) * flat, math.sin(PITCH) * dist, -math.cos(yaw) * flat)
-		camera.CFrame = CFrame.lookAt(focus + offset, focus)
+		local cf = CFrame.lookAt(focus + offset, focus)
+		local left = shakeUntil - os.clock()
+		if left > 0 then
+			local a = shakeAmp * math.clamp(left / shakeTime, 0, 1)
+			cf = cf * CFrame.new((math.random() - 0.5) * 2 * a, (math.random() - 0.5) * 2 * a, 0)
+		end
+		camera.CFrame = cf
 	end)
 end
 

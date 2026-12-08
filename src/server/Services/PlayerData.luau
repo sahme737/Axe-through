@@ -32,6 +32,9 @@ export type Profile = {
 	Receipts: { string }, -- last purchase ids granted (idempotent ProcessReceipt)
 	Badges: { [string]: boolean },
 	Funnel: { [string]: boolean },
+	-- Version 3
+	EquippedSkin: number, -- 0 = none (cosmetic axe skin, Config.AxeSkins)
+	BoostUntil: number, -- os.time() when a bought / ad 2x Wins boost ends, 0 = none
 }
 
 export type Session = {
@@ -47,6 +50,12 @@ export type Session = {
 	FinalSaved: boolean,
 	DoubleWins: boolean,
 	AutoCollect: boolean,
+	ExtraAxe: boolean,
+	Vip: boolean,
+	FastWalk: boolean,
+	TurboSpin: boolean,
+	Premium: boolean,
+	OwnedSkins: { [number]: boolean },
 }
 
 local PlayerData = {}
@@ -58,7 +67,7 @@ PlayerData.Loaded = loadedSignal.Event -- (player)
 
 local function defaultProfile(): Profile
 	return {
-		Version = 2,
+		Version = 3,
 		Level = 1,
 		Xp = 0,
 		Wins = 0,
@@ -77,6 +86,8 @@ local function defaultProfile(): Profile
 		Receipts = {},
 		Badges = {},
 		Funnel = {},
+		EquippedSkin = 0,
+		BoostUntil = 0,
 	}
 end
 
@@ -182,7 +193,20 @@ local function reconcile(raw: any): Profile
 			f.FirstRebirth = true
 		end
 	end
-	p.Version = 2
+	-- Version 3 fields (ownership of the skin is re-checked against the pass on join)
+	num("EquippedSkin", 0, #Config.AxeSkins)
+	if p.EquippedSkin % 1 ~= 0 then
+		p.EquippedSkin = 0
+	end
+	num("BoostUntil", 0, 1e11)
+	-- keep fields this server doesn't know (saved by a newer server during an update),
+	-- so an old server can't wipe them
+	for k, v in raw do
+		if type(k) == "string" and (p :: any)[k] == nil then
+			(p :: any)[k] = v
+		end
+	end
+	p.Version = math.max(3, if type(raw.Version) == "number" then raw.Version else 3)
 	return p
 end
 
@@ -224,7 +248,7 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("Rebirths", p.Rebirths)
 	player:SetAttribute("PendingWins", s.PendingWins)
 	player:SetAttribute("SpeedMult", s.SpeedMult)
-	player:SetAttribute("AxeCount", Formulas.axeCount(p.Level))
+	player:SetAttribute("AxeCount", PlayerData.axeCount(s))
 	player:SetAttribute("EquippedAxe", p.EquippedAxe)
 	player:SetAttribute("EquippedTrail", p.EquippedTrail)
 	player:SetAttribute("EquippedAura", p.EquippedAura)
@@ -240,6 +264,19 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("DailyDay", nextDay)
 	player:SetAttribute("HasDoubleWins", s.DoubleWins)
 	player:SetAttribute("HasAutoCollect", s.AutoCollect)
+	player:SetAttribute("HasExtraAxe", s.ExtraAxe)
+	player:SetAttribute("HasVip", s.Vip)
+	player:SetAttribute("HasFastWalk", s.FastWalk)
+	player:SetAttribute("HasTurboSpin", s.TurboSpin)
+	player:SetAttribute("IsPremium", s.Premium)
+	local skins = {}
+	for i in s.OwnedSkins do
+		table.insert(skins, i)
+	end
+	table.sort(skins)
+	player:SetAttribute("OwnedSkins", joinList(skins))
+	player:SetAttribute("EquippedSkin", if s.OwnedSkins[p.EquippedSkin] then p.EquippedSkin else 0)
+	player:SetAttribute("BoostEnds", p.BoostUntil) -- os.time(); clients compare with GetServerTimeNow()
 
 	-- player list (leaderstats)
 	local stats = player:FindFirstChild("leaderstats")
@@ -262,6 +299,11 @@ function PlayerData.sync(player: Player)
 	if rebValue then
 		rebValue.Value = p.Rebirths
 	end
+end
+
+-- Axes in the ring: level milestones plus the +1 Axe pass.
+function PlayerData.axeCount(s: Session): number
+	return Formulas.axeCount(s.Profile.Level) + (if s.ExtraAxe then Config.Passes.ExtraAxe.Axes else 0)
 end
 
 function PlayerData.get(player: Player): Session?
@@ -398,6 +440,12 @@ local function load(player: Player)
 		FinalSaved = false,
 		DoubleWins = false,
 		AutoCollect = false,
+		ExtraAxe = false,
+		Vip = false,
+		FastWalk = false,
+		TurboSpin = false,
+		Premium = false,
+		OwnedSkins = {},
 	}
 	PlayerData.sync(player)
 	player:SetAttribute("LoadStatus", nil)
@@ -415,7 +463,7 @@ function PlayerData.addXp(player: Player, amount: number)
 	end
 	local p = s.Profile
 	local oldLevel = p.Level
-	local oldAxes = Formulas.axeCount(oldLevel)
+	local oldAxes = PlayerData.axeCount(s)
 	p.Xp += amount
 	local guard = 0
 	while p.Xp >= Formulas.xpToNext(p.Level) and guard < 500 do
@@ -425,7 +473,7 @@ function PlayerData.addXp(player: Player, amount: number)
 	end
 	s.Dirty = true
 	if p.Level ~= oldLevel then
-		local newAxes = Formulas.axeCount(p.Level)
+		local newAxes = PlayerData.axeCount(s)
 		Net.get(Net.ToClient.LevelUp):FireClient(player, oldLevel, p.Level, newAxes - oldAxes, newAxes)
 	end
 end

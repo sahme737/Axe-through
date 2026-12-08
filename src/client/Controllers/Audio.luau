@@ -20,7 +20,8 @@ local function makeSound(id: string, volume: number, parent: Instance): Sound
 	return s
 end
 
-function Audio.play(name: string)
+-- pitchMult (optional) scales the random pitch, e.g. the chop rising with the combo.
+function Audio.play(name: string, pitchMult: number?)
 	local def = Config.Sounds[name]
 	local template = templates[name]
 	if not def or not template then
@@ -38,7 +39,7 @@ function Audio.play(name: string)
 		chopsInWindow += 1
 	end
 	local s = template:Clone()
-	s.PlaybackSpeed = def.PitchMin + math.random() * (def.PitchMax - def.PitchMin)
+	s.PlaybackSpeed = (def.PitchMin + math.random() * (def.PitchMax - def.PitchMin)) * (pitchMult or 1)
 	s.Parent = SoundService
 	s.Ended:Once(function()
 		s:Destroy()

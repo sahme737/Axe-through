@@ -14,6 +14,8 @@ local AxeOrbit = {}
 type Rig = {
 	Count: number,
 	AxeIndex: number,
+	Skin: number,
+	Scale: number,
 	Models: { Model },
 	Parts: { BasePart },
 	Offsets: { CFrame },
@@ -24,6 +26,29 @@ type Rig = {
 
 local rigs: { [Player]: Rig } = {}
 local folder: Folder
+local pausedUntil = 0 -- hit-pause for the local player's ring
+
+-- Freezes your own axe ring for a moment (crit hit-pause). Visual only.
+function AxeOrbit.hitPause(seconds: number)
+	pausedUntil = math.max(pausedUntil, os.clock() + seconds)
+end
+
+-- Axes look a little bigger as you level, in 5% steps so rigs rebuild rarely.
+local function scaleFor(level: number): number
+	local o = Config.Orbit
+	local grow = math.min((level - 1) * o.GrowPerLevel, o.MaxGrow)
+	return o.AxeScale * (1 + math.floor(grow * 20) / 20)
+end
+
+-- An owned cosmetic skin recolours the axe; Power still comes from the equipped axe.
+local function lookFor(axeIndex: number, skin: number): Config.AxeDef
+	local def = Config.Axes[axeIndex] or Config.Axes[1]
+	local s = Config.AxeSkins[skin]
+	if not s then
+		return def
+	end
+	return { Name = def.Name, Power = def.Power, Cost = def.Cost, Blade = s.Blade, Edge = s.Edge, Handle = s.Handle, Glow = s.Glow }
+end
 
 local function destroyRig(rig: Rig)
 	for _, m in rig.Models do
@@ -31,11 +56,13 @@ local function destroyRig(rig: Rig)
 	end
 end
 
-local function buildRig(count: number, axeIndex: number): Rig
-	local def = Config.Axes[axeIndex] or Config.Axes[1]
+local function buildRig(count: number, axeIndex: number, skin: number, scale: number): Rig
+	local def = lookFor(axeIndex, skin)
 	local rig: Rig = {
 		Count = count,
 		AxeIndex = axeIndex,
+		Skin = skin,
+		Scale = scale,
 		Models = {},
 		Parts = {},
 		Offsets = {},
@@ -44,7 +71,7 @@ local function buildRig(count: number, axeIndex: number): Rig
 		Radius = Formulas.orbitRadius(count),
 	}
 	for slot = 1, count do
-		local model = Models.buildAxe(def, Config.Orbit.AxeScale)
+		local model = Models.buildAxe(def, scale)
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") then
 				table.insert(rig.Parts, d)
@@ -78,17 +105,23 @@ local function step(dt: number)
 			end
 			continue
 		end
-		if not rig or rig.Count ~= count or rig.AxeIndex ~= axeIndex then
+		local skinAttr = player:GetAttribute("EquippedSkin")
+		local skin = if type(skinAttr) == "number" then skinAttr else 0
+		local levelAttr = player:GetAttribute("Level")
+		local scale = scaleFor(if type(levelAttr) == "number" then levelAttr else 1)
+		if not rig or rig.Count ~= count or rig.AxeIndex ~= axeIndex or rig.Skin ~= skin or rig.Scale ~= scale then
 			if rig then
 				destroyRig(rig)
 			end
-			rig = buildRig(count, axeIndex)
+			rig = buildRig(count, axeIndex, skin, scale)
 			rigs[player] = rig
 		end
 		local r = rig :: Rig
 		local speed = player:GetAttribute("SpeedMult")
 		local mult = if type(speed) == "number" then speed else 1
-		r.Phase += dt * Config.Orbit.RevsPerSecond * mult * math.pi * 2
+		if not (player == Players.LocalPlayer and os.clock() < pausedUntil) then
+			r.Phase += dt * Config.Orbit.RevsPerSecond * mult * math.pi * 2
+		end
 		local centre = root.Position + Vector3.new(0, Config.Orbit.Height, 0)
 		local slotCf = table.create(r.Count) :: { CFrame }
 		for slot = 1, r.Count do

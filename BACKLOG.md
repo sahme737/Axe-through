@@ -35,7 +35,14 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - Live server board with a leader crown, Golden Rush race with countdown, podium and prizes.
 - Sound slots: Crit, Gem, Chest, Combo, RushStart, RushEnd (ids still empty).
 
+## Done (milestone 4: monetization and game feel, see docs/PLAN_M4.md)
+
+- Passes: 2x Wins, Auto-Collect, +1 Axe, VIP, Fast Walk, Turbo Spin; cosmetic axe skins; Wins packs (3 sizes); 2x Wins boosts (5 and 15 min, saved); Premium bonus; optional rewarded ad.
+- Juice: camera shake, crit hit-pause, mega chop, flying Wins with a ticking counter, rebirth fireworks, growing axes, combo chop pitch.
+
 ## Next
+
+- Syed: create the passes, skins and products on the Creator Dashboard and paste ids into Config; set up Ads in Creator Hub once eligible.
 
 - Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
 - Syed: pick sounds from docs/SOUNDS.md; publish with API Services on; then re-check saving and leaderboards live.

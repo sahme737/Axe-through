@@ -91,6 +91,9 @@ end
 -- Boost timers (chest rewards), next to the left buttons under the Wins
 ----------------------------------------------------------------------
 local function boostMult(kind: string): number
+	if kind == "Paid" then
+		return Config.Products.BoostMult
+	end
 	for _, r in Config.Drops.ChestRewards do
 		if r.Kind == kind then
 			return r.Mult or 2
@@ -103,6 +106,7 @@ local function buildBoosts(root: Frame)
 	local defs = {
 		{ Attr = "PowerBoostEnds", Icon = "⚡", Name = "Power", Kind = "PowerBoost", Color = Color3.fromRGB(255, 150, 60) },
 		{ Attr = "WinsBoostEnds", Icon = "🏆", Name = "Wins", Kind = "WinsBoost", Color = P.UiYellow },
+		{ Attr = "BoostEnds", Icon = "💎", Name = "Wins", Kind = "Paid", Color = Color3.fromRGB(120, 230, 255) }, -- bought / ad boost
 	}
 	local labels: { TextLabel } = {}
 	for i, d in defs do
@@ -114,6 +118,7 @@ local function buildBoosts(root: Frame)
 	task.spawn(function()
 		while true do
 			local now = workspace:GetServerTimeNow()
+			local shown = 0
 			for i, d in defs do
 				local v = player:GetAttribute(d.Attr)
 				local left = if type(v) == "number" then v - now else 0
@@ -122,6 +127,9 @@ local function buildBoosts(root: Frame)
 					label.Visible = true
 					local secs = math.ceil(left)
 					label.Text = string.format("%s %s %s %d:%02d", d.Icon, Formulas.mult(boostMult(d.Kind)), d.Name, secs // 60, secs % 60)
+					-- stack visible timers without gaps
+					label.Position = UDim2.fromOffset(112, 92 + (shown) * 32)
+					shown += 1
 				else
 					label.Visible = false
 				end
@@ -242,10 +250,64 @@ local function openChest(pos: Vector3, kind: string, text: string)
 end
 
 ----------------------------------------------------------------------
+-- VIP: a gold tag over VIP players' heads (everyone sees it) and a chat prefix
+----------------------------------------------------------------------
+local VIP_GOLD = Color3.fromRGB(255, 210, 60)
+
+local function updateVipTags()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local head = char and char:FindFirstChild("Head") :: BasePart?
+		if head then
+			local tag = head:FindFirstChild("VipTag")
+			local vip = p:GetAttribute("HasVip") == true
+			if vip and not tag then
+				local gui = Instance.new("BillboardGui")
+				gui.Name = "VipTag"
+				gui.Size = UDim2.fromOffset(160, 34)
+				gui.StudsOffset = Vector3.new(0, 2.2, 0)
+				gui.LightInfluence = 0
+				gui.MaxDistance = 80
+				gui.Adornee = head
+				Ui.text(gui, { Text = "⭐ VIP " .. p.DisplayName, Size = UDim2.fromScale(1, 1), Color = VIP_GOLD, Stroke = 2 })
+				gui.Parent = head
+			elseif not vip and tag then
+				tag:Destroy()
+			end
+		end
+	end
+end
+
+local function hookVipChat()
+	local ok, TextChatService = pcall(function()
+		return game:GetService("TextChatService")
+	end)
+	if not ok then
+		return
+	end
+	TextChatService.OnIncomingMessage = function(message: TextChatMessage)
+		local props = Instance.new("TextChatMessageProperties")
+		local source = message.TextSource
+		local p = source and Players:GetPlayerByUserId(source.UserId)
+		if p and p:GetAttribute("HasVip") == true then
+			props.PrefixText = '<font color="#FFD23C">[VIP]</font> ' .. message.PrefixText
+		end
+		return props
+	end
+end
+
+----------------------------------------------------------------------
 function Juice.start()
 	local root = Hud.root()
 	buildCombo(root)
 	buildBoosts(root)
+	hookVipChat()
+	task.spawn(function()
+		while true do
+			pcall(updateVipTags)
+			task.wait(2)
+		end
+	end)
 
 	Net.get(Net.ToClient.Drop).OnClientEvent:Connect(function(kind: string, pos: Vector3, amount: number, rewardKind: string?, text: string?)
 		if typeof(pos) ~= "Vector3" then

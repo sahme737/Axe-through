@@ -16,6 +16,7 @@ local Ui = require(script.Parent.Ui)
 
 local Effects = {}
 Effects.ShowNumbers = true
+Effects.ShowShake = true -- camera shake / FOV punch (gear button)
 
 local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
 local PARK = CFrame.new(0, -1000, 0)
@@ -130,7 +131,37 @@ function Effects.levelUp()
 	Effects.sparkle(root.Position, Config.Palette.UiYellow, 45)
 end
 
+-- Mega-chop slow motion: debris moves at `scale` speed for a moment.
+local slowScale = 1
+local slowUntil = 0
+function Effects.slowMo(scale: number, seconds: number)
+	slowScale = scale
+	slowUntil = os.clock() + seconds
+end
+
+-- Rebirth fireworks: coloured bursts popping above the player over about a second.
+local FIREWORK_COLORS = {
+	Color3.fromRGB(255, 90, 120),
+	Color3.fromRGB(255, 220, 70),
+	Color3.fromRGB(110, 230, 255),
+	Color3.fromRGB(150, 255, 110),
+	Color3.fromRGB(210, 130, 255),
+}
+function Effects.fireworks(centre: Vector3)
+	for i = 1, 7 do
+		task.delay((i - 1) * 0.16, function()
+			local pos = centre + Vector3.new((math.random() - 0.5) * 18, 9 + math.random() * 7, (math.random() - 0.5) * 18)
+			local color = FIREWORK_COLORS[(i - 1) % #FIREWORK_COLORS + 1]
+			Effects.sparkle(pos, color, 50)
+			Effects.burst(pos, color, Color3.new(1, 1, 1), 10)
+		end)
+	end
+end
+
 local function update(dt: number)
+	if slowUntil > os.clock() then
+		dt *= slowScale
+	end
 	for _, c in chunks do
 		if c.Active then
 			c.Age += dt

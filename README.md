@@ -49,6 +49,8 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **Instant rewards** (`Rewards.luau`, `Config.Combo/Crit/Drops/Golden`): each chop tick can crit (x5 damage); broken plants can drop a gem (pending Wins) or, at most every 45 s, a chest (banked Wins, a 30 s 2x Power or 2x Wins boost, or a free trail). Chopping in a row builds a combo; milestones (25, 50, 100...) pay bonus Wins. A couple of plants per zone are golden (x10 XP and Wins); when one breaks another turns golden. Everything is rolled on the server; clients get `Drop`/`Combo` events and the `Combo`, `PowerBoostEnds`, `WinsBoostEnds` attributes and only animate. Nothing random is sold.
 - **Competing on a server** (`Rush.luau`, `Config.Rush/ServerBoard`): every player's plants chopped since joining is the `ServerChops` attribute, which the board on the right ranks live; with 2+ players the leader wears a crown. Every ~9 minutes a **Golden Rush** runs (20 s warning, 60 s race): each zone gets 10 golden plants and whoever chops the most wins; top 3 and everyone who scored get Wins scaled to their best zone. Race state is in workspace attributes `RushState`/`RushAt`, scores in the `RushScore` attribute, results via the `Rush` remote.
 - **Zone signs** (name and HP over each zone entrance) are fixed world signs; each client fades them out as the camera gets close (`Config.Ui.ZoneSignFadeNear` / `ZoneSignFadeFar`, in studs) so one never covers the screen or the phone buttons.
+- **Monetization** (`Monetization.luau`, `docs/PLAN_M4.md`): passes are checked on join and on purchase and kept as session flags (`HasExtraAxe`, `HasVip`... attributes); products are granted only in `ProcessReceipt` after a save, with a receipt history so retries never double-grant; the ad reward arrives the same way. Premium members get `Config.Premium.WinsMult`. Nothing random is sold.
+- **Game feel** (`Config.Juice`): crits shake the camera and freeze your axe ring for a beat, golden plants shake harder, 8+ plants in one tick is a "MEGA CHOP!" with slow-mo debris and an FOV punch, banking flies trophies into a ticking Wins counter, rebirth fires fireworks, axes grow with level (visual only), and the chop sound rises with the combo.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
 ## Things only you can switch on
@@ -56,9 +58,11 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 Everything below is wired in code but does nothing until you paste an id into `src/shared/Config.luau`:
 
 - **Badges**: create them on the Creator Dashboard, then fill `Config.Badges` (Zone5, Zone10, FirstRebirth, Rebirth10, FirstAxe).
-- **Game passes**: create "2x Wins" and "Auto-Collect", then set `Config.Passes.DoubleWins.Id` / `AutoCollect.Id`. The Store button appears once any id is set.
-- **Wins Pack** developer product: set `Config.Products.WinsPack.Id`.
+- **Game passes**: create them on the Creator Dashboard and paste the ids into `Config.Passes` (DoubleWins, AutoCollect, ExtraAxe, Vip, FastWalk, TurboSpin) and `Config.AxeSkins[n].PassId` (cosmetic skins). The Store button appears once any id is set; an item with id 0 is hidden.
+- **Developer products**: `Config.Products` (WinsPack, WinsPackBig, WinsPackHuge, Boost15, Boost5). Boosts are saved (`BoostUntil`) so they survive a rejoin.
+- **Rewarded ad** (optional): set `Products.Boost5.Id`, then in Creator Hub > Monetization > Ads turn serving on and pick Boost5 as the reward. The Store then shows "Watch an ad" to eligible players (Roblox hides ads from under-13s). Roblox only allows ads in eligible experiences (see `docs/PLAN_M4.md`).
 - **Sounds**: see `docs/SOUNDS.md` for what each slot needs and what to search for; paste ids into `Config.Sounds` / `Config.Music`.
+- **Publishing an update that changes the save format** (milestone 4 moved it to v3): publish with "Migrate To Latest Update" (or shut down old servers) so an old server can't save over new fields like a bought boost. From v3 on, unknown fields are kept, so later updates are safe.
 - **Leaderboards and saving** need the place published with API Services enabled. Bump `Config.DataStoreName` before launch to start fresh.
 
 ## Not done yet
