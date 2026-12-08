@@ -61,6 +61,6 @@ The monsters have their own generator, so they never clash with the main set:
 python tools/meshgen/gen_monsters.py
 ```
 
-This writes `assets/meshes/monsters/*.obj`, the combined `assets/meshes/AxeThroughMonsters.obj` (53 pieces, about 8,400 triangles: 10 monsters with Body / Accent / Eyes / Pupils / Mouth, plus MonsterCrown, SapBlob and Pea), and `src/shared/MonsterMeshData.luau`. It also runs the same check as `check.py`.
+This writes `assets/meshes/monsters/*.obj`, the combined `assets/meshes/AxeThroughMonsters.obj` (69 pieces, about 10,400 triangles: 10 monsters with Body / Accent / Eyes / Pupils / Mouth / Brows, most with Teeth, plus MonsterCrown, SapBlob and Pea), and `src/shared/MonsterMeshData.luau`. It also runs the same check as `check.py`.
 
-Upload them the same way as above, using `AxeThroughMonsters.obj`. In the Command Bar script, change the first line of the output to `Config.MonsterMeshes = {` and paste the result over `Config.MonsterMeshes` in `Config.luau`. The script expects 53 pieces. Until then, the monsters use a part-built stand-in, so nothing breaks.
+Upload them the same way as above, using `AxeThroughMonsters.obj`. In the Command Bar script, change the first line of the output to `Config.MonsterMeshes = {` and paste the result over `Config.MonsterMeshes` in `Config.luau`. The script expects 69 pieces. Until then, the monsters use a part-built stand-in, so nothing breaks.

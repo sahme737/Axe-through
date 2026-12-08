@@ -22,7 +22,6 @@ local Audio = require(script.Parent.Audio)
 local MonsterView = {}
 
 local P = Config.Palette
-local M = Config.Monsters
 local player = Players.LocalPlayer
 local DRAW_DISTANCE = 220
 
@@ -53,6 +52,7 @@ type View = {
 	Ring: BasePart?, -- boss stomp warning ring (outline)
 	RingFill: BasePart?, -- grows until the stomp lands
 	SlamAt: number, -- os.clock() of the last stomp, for the shockwave
+	Flashing: boolean,
 }
 
 local views: { [BasePart]: View } = {}
@@ -127,7 +127,8 @@ local function watch(root: BasePart)
 	end
 	local boss = root:GetAttribute("Boss") == true
 	local cf = groundCf(root)
-	local model, height = MonsterModels.build(modelName, Formulas.zoneTheme(zone), scale, boss, cf)
+	local glow = zone >= Config.Monsters.GlowEyesFromZone
+	local model, height = MonsterModels.build(modelName, Formulas.zoneTheme(zone), scale, boss, cf, glow)
 	model.Parent = modelsFolder
 	local v: View = {
 		Root = root,
@@ -156,6 +157,7 @@ local function watch(root: BasePart)
 		Ring = nil,
 		RingFill = nil,
 		SlamAt = -10,
+		Flashing = false,
 	}
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -176,7 +178,10 @@ local function watch(root: BasePart)
 			return
 		end
 		v.Alive = alive
-		if not alive then
+		if alive then
+			v.Cf = groundCf(root) -- rise where it respawned, no glide from where it fell
+			v.LastPos = v.Cf.Position
+		elseif root:GetAttribute("Slept") ~= true then
 			-- poof: sparkly burst in the monster's colours, then hidden
 			local theme = Formulas.zoneTheme(zone)
 			local at = v.Cf.Position + Vector3.new(0, v.Height / 2, 0)
@@ -268,7 +273,7 @@ updateRing = function(v: View, untilHit: number, now: number)
 		v.Ring = ring
 		v.RingFill = fill
 	end
-	local r = Config.Combat.BossStompRadius * v.Scale
+	local r = math.min(Config.Combat.BossStompRadius * v.Scale, Config.Combat.BossStompRadiusMax)
 	local flat = CFrame.new(v.Cf.Position + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 	local sinceSlam = now - v.SlamAt
 	if untilHit > 0 then
@@ -311,6 +316,11 @@ local function animate(v: View, now: number, dt: number, camPos: Vector3)
 	local goal = groundCf(v.Root)
 	if (goal.Position - camPos).Magnitude > DRAW_DISTANCE then
 		v.Cf = goal
+		for _, disc in { v.Ring, v.RingFill } do
+			if disc then
+				disc.Transparency = 1
+			end
+		end
 		return
 	end
 	-- follow the server box smoothly
@@ -351,12 +361,12 @@ local function animate(v: View, now: number, dt: number, camPos: Vector3)
 
 	v.Model:PivotTo(v.Cf * CFrame.new(0, hop + idle + rise + windup, 0) * CFrame.Angles(wobble + lean, 0, waddle))
 
-	-- flash toward white just after a hit
-	local flash = if sinceHit < 0.12 then 0.55 else 0
-	for part, color in v.Colors do
-		local want = if flash > 0 then color:Lerp(Color3.new(1, 1, 1), flash) else color
-		if part.Color ~= want then
-			part.Color = want
+	-- flash toward white just after a hit (only touch colours when the state changes)
+	local flashing = sinceHit < 0.12
+	if flashing ~= v.Flashing then
+		v.Flashing = flashing
+		for part, color in v.Colors do
+			part.Color = if flashing then color:Lerp(Color3.new(1, 1, 1), 0.55) else color
 		end
 	end
 
@@ -387,8 +397,8 @@ local function buildBossBar()
 	bossBar.Name = "BossBar"
 	bossBar.BackgroundColor3 = P.UiPanelDark
 	bossBar.BackgroundTransparency = 0.2
-	bossBar.Position = UDim2.fromOffset(12, 140) -- under the health bar (HealthView)
-	bossBar.Size = UDim2.fromOffset(330, 96)
+	bossBar.Position = UDim2.fromOffset(112, 226) -- under the health bar and its buddy tag (HealthView)
+	bossBar.Size = UDim2.fromOffset(240, 96)
 	bossBar.Visible = false
 	bossBar.Parent = root
 	Ui.corner(bossBar, 12)

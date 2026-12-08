@@ -382,7 +382,7 @@ Config.Monsters = {
 		[12] = { Axe = 11, Level = 110 },
 	} :: { [number]: { Axe: number, Level: number } },
 	GateLevelPerZone = 20, -- zones past the table: +1 axe tier (capped) and +this many levels each
-	BlockedToastEvery = 2.5, -- seconds between "Needs Copper Axe" messages
+	BlockedToastEvery = 6, -- seconds between "Needs Copper Axe" messages
 	GateWallHeight = 24,
 	-- movement and size
 	MinionSpeed = 7, -- studs/s while wandering
@@ -395,6 +395,8 @@ Config.Monsters = {
 	BossScale = 2.4,
 	ScalePerZone = 0.08,
 	HpReplicateInterval = 0.2,
+	GlowEyesFromZone = 7, -- monsters from this zone on get glowing pupils
+	GlowEyeColor = rgb(255, 80, 40),
 	-- one monster per zone theme (same order as ZoneThemes)
 	Roster = {
 		{ Name = "Bramble", Boss = "King Bramble", Model = "Bramble" },
@@ -425,7 +427,8 @@ Config.Combat = {
 	-- bosses: a slow stomp with a red ring on the ground; jump to dodge
 	BossStompEvery = 5,
 	BossWindup = 1.1,
-	BossStompRadius = 7, -- studs at scale 1 (x the boss scale)
+	BossStompRadius = 7, -- studs at scale 1 (x the boss scale)...
+	BossStompRadiusMax = 16, -- ...but never past the den edge plus a bit
 	BossDamage = 20,
 	BossDamagePerZone = 1,
 	BossKnockback = 26, -- studs/s push away from the boss

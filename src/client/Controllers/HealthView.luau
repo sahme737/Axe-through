@@ -61,13 +61,14 @@ end
 function HealthView.start()
 	local root = Hud.root()
 
-	-- health bar: top-left under the Wins counter, shown in monster zones or when hurt
+	-- health bar: right of the Rebirth / Trails buttons and under the boost timers
+	-- (Juice), left of the centre banners; shown in monster zones or when hurt
 	local bar = Instance.new("Frame")
 	bar.Name = "HealthBar"
 	bar.BackgroundColor3 = P.UiPanelDark
 	bar.BackgroundTransparency = 0.2
-	bar.Position = UDim2.fromOffset(12, 96)
-	bar.Size = UDim2.fromOffset(250, 38)
+	bar.Position = UDim2.fromOffset(112, 160)
+	bar.Size = UDim2.fromOffset(240, 38)
 	bar.Visible = false
 	bar.Parent = root
 	Ui.corner(bar, 10)
@@ -89,7 +90,7 @@ function HealthView.start()
 	fill.Parent = back
 	Ui.corner(fill, 6)
 	local value = Ui.text(back, { Text = "", Size = UDim2.fromScale(1, 1), Stroke = 2, TextSize = 22 })
-	local buddy = Ui.text(bar, { Text = "💚 Buddy heal", Size = UDim2.fromOffset(170, 24), Position = UDim2.fromOffset(256, 7), Align = Enum.TextXAlignment.Left,
+	local buddy = Ui.text(bar, { Text = "💚 Buddy heal", Size = UDim2.fromOffset(170, 24), Position = UDim2.fromOffset(6, 40), Align = Enum.TextXAlignment.Left,
 		Color = HEART_GREEN, Stroke = 2, TextSize = 22 })
 	buddy.Visible = false
 
@@ -97,7 +98,9 @@ function HealthView.start()
 	local glow = Instance.new("Frame")
 	glow.Name = "LowHealth"
 	glow.BackgroundTransparency = 1
-	glow.Size = UDim2.fromScale(1, 1)
+	-- inset by the stroke width: a Border stroke draws outside the frame
+	glow.Position = UDim2.fromOffset(28, 28)
+	glow.Size = UDim2.new(1, -56, 1, -56)
 	glow.Visible = false
 	glow.ZIndex = 0
 	glow.Parent = root
@@ -162,7 +165,12 @@ function HealthView.start()
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if typeof(vel) == "Vector3" and hrp and vel.Magnitude < 200 then
-				hrp.AssemblyLinearVelocity = vel
+				-- an impulse plus a hop out of the walk state, so Humanoid movement doesn't cancel it
+				local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
+				hrp:ApplyImpulse(vel * hrp.AssemblyMass)
 			end
 		end
 	end)

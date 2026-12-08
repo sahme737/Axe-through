@@ -36,10 +36,7 @@ function Meshes.loadServer()
 	local folder = Instance.new("Folder")
 	folder.Name = FOLDER
 	local pending = 0
-	local ids: { [string]: string } = {}
-	for name, id in Config.Meshes do
-		ids[name] = id
-	end
+	local ids: { [string]: string } = table.clone(Config.Meshes)
 	for name, id in Config.MonsterMeshes do
 		ids[name] = id
 	end

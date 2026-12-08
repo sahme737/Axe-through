@@ -55,6 +55,9 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	-- movement sanity: farther than walk speed allows means teleport / fly farming
 	local prev = lastPos[player]
 	lastPos[player] = pos
+	if World.MovedAt[player] and now - World.MovedAt[player] < 0.5 then
+		prev = nil -- the server moved them (Bonked, boss gate): not a teleport hack
+	end
 	if prev then
 		local m = Config.Movement
 		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
@@ -188,6 +191,7 @@ function Chop.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastPos[player] = nil
+		World.MovedAt[player] = nil
 		blockedUntil[player] = nil
 		lastViolation[player] = nil
 	end)

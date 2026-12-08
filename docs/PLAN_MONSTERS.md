@@ -8,7 +8,11 @@ Syed's ask (2026-12-08): living plant monsters after the first zones, getting bi
   - **Boss gates** in zones 3, 6, 9 and 12 (`BossZones`). A big boss stands in a plant-free den near the far end of the zone. A glowing wall blocks the gate strip after it until that player helps beat the boss (3%+ of the damage). After that, the gate stays open for good (saved in `Profile.BossGates`). Saves from before this, already past a boss zone, get its gate opened. The server pushes anyone past a closed gate back, and nobody can chop plants through a closed gate.
   - **Roaming minions** (3 per zone) in the other zones, from zone 4 on (`MinionFirstZone`, `MinionsInBossZones = false`).
   - **Wake-up plants**: any chopped plant has a 3% chance (`WakeUp.Chance`) to spring alive as a small monster. At most 4 are awake per zone. A wake-up has the HP of 3 plants and gives a reward worth 8 plants, bonks at half strength, and goes back to sleep after 45 s if nobody fights it.
-- **Roster** (`Config.Monsters.Roster`, one per zone theme, cute and silly): Bramble (thorn bush), Lilac (blossom tree), Wheatling (wheat, the first boss), Prickles (cactus), Sniffles (onion), Cattail Kid (reeds), Gemmy (crystal), Pea Pod, Bouncy (shroom), Chilly (coral). Bosses are the "King" or "Queen" version with a crown. Size grows `ScalePerZone` (8%) each zone.
+- **Roster and look** (`Config.Monsters.Roster`, one per zone theme). Syed asked on 2026-12-08 for mean, powerful monsters, so the look gets meaner by zone. They are cartoon villains with no gore, so they stay all-ages.
+  - **Grumpy** (the first bosses, which Syed said can stay cuter): Bramble (thorn bush), Lilac (blossom tree) and Wheatling (wheat, the first boss).
+  - **Mean** (heavy brows, toothy grins, fists): Prickles (cactus), Sniffles (onion) and Cattail Kid (reeds).
+  - **Fierce** (fangs, horns, claws, hunched): Gemmy (crystal), Pea Pod, Bouncy (shroom) and Chilly (coral). From zone 7 their pupils glow red (`GlowEyesFromZone`).
+  - Bosses are the "King" or "Queen" version with a crown. Size grows by `ScalePerZone` (8%) each zone.
 - **Gate (axe or level).** Zone z's monsters need axe tier `Gates[z].Axe` equipped OR level `Gates[z].Level`.
   - Zones 1 and 2 need nothing, so anyone can fight the wake-ups there.
   - Zone 3, the first boss, needs the Iron Axe or Level 8, which is what a new player has by then.

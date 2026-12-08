@@ -110,6 +110,7 @@ local function enforceGates(now: number)
 			for _, k in M.BossZones do
 				if k < Config.Zones.Count and not gateOpen(s.Profile, k) and root.Position.Z > World.gateZ(k) - 0.4 then
 					local back = World.gateZ(k) - 4
+					World.markMoved(player)
 					char:PivotTo(CFrame.new(root.Position.X, root.Position.Y, back) * CFrame.Angles(0, math.pi, 0))
 					root.AssemblyLinearVelocity = Vector3.zero
 					if now - (lastGateToast[player] or -math.huge) > 3 then
@@ -303,8 +304,8 @@ end
 ----------------------------------------------------------------------
 local function defeat(m: Monster, now: number)
 	m.Alive = false
+	m.Root:SetAttribute("Alive", false) -- before clearing AttackAt, so clients don't play a stomp
 	cancelAttack(m)
-	m.Root:SetAttribute("Alive", false)
 	m.Root:SetAttribute("Hp", 0)
 	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight, m.Pos.Z)
 	if m.Boss then
@@ -369,8 +370,14 @@ function Monsters.hit(player: Player, p: PlayerData.Profile, pos: Vector3, ringR
 	end
 	local hitAny = false
 	local blockedZone = 0
+	-- only monsters in the zone you stand in: no hitting a boss from the gate strip,
+	-- where it can't fight back
+	local myZone = World.zoneAt(pos.Z)
+	if myZone == 0 then
+		return false
+	end
 	for _, m in table.clone(Monsters.List) do -- defeat() may remove wake-ups from the list
-		if m.Alive then
+		if m.Alive and m.Zone == myZone then
 			local dx, dz = m.Pos.X - pos.X, m.Pos.Z - pos.Z
 			local reach = ringRadius + m.HitRadius
 			if dx * dx + dz * dz <= reach * reach and Monsters.zoneOpen(p, m.Zone) then
@@ -402,18 +409,41 @@ end
 -- Behaviour
 ----------------------------------------------------------------------
 type Target = { Player: Player, Pos: Vector3 }
+type Fighter = { Player: Player, Pos: Vector3, Zone: number, Axe: number, Level: number, Hittable: boolean }
 
--- Players in this monster's zone (alive, not Bonked) within `range` on the ground plane.
-local function playersNear(m: Monster, range: number, now: number): { Target }
-	local out = {}
+-- Every player's position and zone, gathered once per tick (cheap for many monsters).
+local fighters: { Fighter } = {}
+
+local function gatherFighters(now: number)
+	table.clear(fighters)
 	for _, player in Players:GetPlayers() do
+		local s = PlayerData.get(player)
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-		if root and humanoid and humanoid.Health > 0 and World.zoneAt(root.Position.Z) == m.Zone and Health.canBeHit(player, now) then
-			local dx, dz = root.Position.X - m.Pos.X, root.Position.Z - m.Pos.Z
+		if s and root and humanoid and humanoid.Health > 0 then
+			table.insert(fighters, {
+				Player = player,
+				Pos = root.Position,
+				Zone = World.zoneAt(root.Position.Z),
+				Axe = s.Profile.EquippedAxe,
+				Level = s.Profile.Level,
+				Hittable = Health.canBeHit(player, now),
+			})
+		end
+	end
+end
+
+-- Players in this monster's zone within `range` who can fight it: monsters leave
+-- alone anyone who can't hurt them yet (below the zone's axe/level gate) and anyone
+-- seeing stars or shielded.
+local function playersNear(m: Monster, range: number): { Target }
+	local out = {}
+	for _, f in fighters do
+		if f.Zone == m.Zone and f.Hittable and Formulas.canHurtMonster(m.Zone, f.Axe, f.Level) then
+			local dx, dz = f.Pos.X - m.Pos.X, f.Pos.Z - m.Pos.Z
 			if dx * dx + dz * dz <= range * range then
-				table.insert(out, { Player = player, Pos = root.Position })
+				table.insert(out, { Player = f.Player, Pos = f.Pos })
 			end
 		end
 	end
@@ -434,7 +464,7 @@ local function nearest(m: Monster, list: { Target }): Vector3?
 end
 
 local function attackRange(m: Monster): number
-	return if m.Boss then C.BossStompRadius * m.Scale else C.MinionAttackRange * m.Scale
+	return if m.Boss then math.min(C.BossStompRadius * m.Scale, C.BossStompRadiusMax) else C.MinionAttackRange * m.Scale
 end
 
 local function attackDamage(m: Monster): number
@@ -456,7 +486,7 @@ local function updateAttack(m: Monster, now: number): boolean
 		end
 		cancelAttack(m)
 		m.NextAttack = now + attackEvery(m)
-		for _, t in playersNear(m, range, now) do
+		for _, t in playersNear(m, range) do
 			if not (m.Boss and Health.isAirborne(t.Player)) then
 				Health.damage(t.Player, attackDamage(m), now)
 				if m.Boss then
@@ -466,7 +496,7 @@ local function updateAttack(m: Monster, now: number): boolean
 		end
 		return false
 	end
-	if now >= m.NextAttack and #playersNear(m, range * 0.9, now) > 0 then
+	if now >= m.NextAttack and #playersNear(m, range * 0.9) > 0 then
 		local windup = if m.Boss then C.BossWindup else C.MinionWindup
 		m.AttackLands = now + windup
 		m.Root:SetAttribute("AttackAt", workspace:GetServerTimeNow() + windup)
@@ -485,17 +515,18 @@ end
 
 local function step(m: Monster, now: number, dt: number)
 	if m.Kind == "WakeUp" and now >= m.Expires and (next(m.Damage) == nil or now - m.LastHit > M.WakeUp.Lifetime / 3) then
-		-- nobody fought it: it yawns and goes back to sleep
+		-- nobody fought it: it yawns and goes back to sleep (clients sink it, no poof)
 		m.Alive = false
-		cancelAttack(m)
+		m.Root:SetAttribute("Slept", true)
 		m.Root:SetAttribute("Alive", false)
+		cancelAttack(m)
 		remove(m)
 		return
 	end
 
 	local windingUp = updateAttack(m, now)
 	if m.Boss then
-		local target = nearest(m, playersNear(m, M.AggroRange * 2, now))
+		local target = nearest(m, playersNear(m, M.AggroRange * 2))
 		if target and not windingUp then
 			faceToward(m, target)
 		end
@@ -512,7 +543,7 @@ local function step(m: Monster, now: number, dt: number)
 	end
 
 	local speed = M.MinionSpeed
-	local chase = nearest(m, playersNear(m, M.AggroRange, now))
+	local chase = nearest(m, playersNear(m, M.AggroRange))
 	if chase then
 		speed = M.ChaseSpeed
 		local away = Vector3.new(m.Pos.X - chase.X, 0, m.Pos.Z - chase.Z)
@@ -565,6 +596,7 @@ function Monsters.start()
 		local stepDt = math.min(acc, 0.5)
 		acc = 0
 		local now = os.clock()
+		gatherFighters(now)
 		for _, m in table.clone(Monsters.List) do -- wake-ups may fall asleep (removed) mid-loop
 			if m.Alive then
 				step(m, now, stepDt)

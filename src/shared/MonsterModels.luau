@@ -4,7 +4,8 @@
 -- Config.MonsterMeshes, otherwise a cute part-built stand-in.
 --
 -- Every model has the pivot at its ground centre, faces -Z, and names its pieces
--- Body, Accent, Eyes, Pupils, Mouth (and Crown on bosses) so MonsterView can
+-- Body, Accent, Eyes, Pupils, Mouth, Brows, Teeth (some have no Teeth) and Crown on
+-- bosses, so MonsterView can
 -- blink, flash and hide them.
 local Config = require(script.Parent.Config)
 local Meshes = require(script.Parent.Meshes)
@@ -16,12 +17,13 @@ local MonsterModels = {}
 local WHITE = Color3.fromRGB(255, 255, 255)
 local DARK = Color3.fromRGB(30, 22, 34)
 local GOLD = Color3.fromRGB(255, 205, 60)
+local TEETH = Color3.fromRGB(245, 238, 215)
 
 -- Where the crown sits on each mesh monster (scale 1), and how big it is there
 -- (from MonsterMeshData's header, written by gen_monsters.py).
 local CROWN_BASE: { [string]: number } = {
-	Wheatling = 3.85, Prickles = 3.5, Sniffles = 3.45, CattailKid = 4.0, Gemmy = 2.5,
-	PeaPod = 4.05, Bouncy = 4.2, Chilly = 3.1, Bramble = 3.55, Lilac = 4.4,
+	Wheatling = 3.85, Prickles = 3.1, Sniffles = 3.4, CattailKid = 3.85, Gemmy = 2.85,
+	PeaPod = 3.75, Bouncy = 4.15, Chilly = 3.2, Bramble = 3.55, Lilac = 4.4,
 }
 local CROWN_SIZE: { [string]: number } = { Bouncy = 1.4 } -- wide cap: a bigger crown
 
@@ -57,6 +59,11 @@ local function partMonster(model: Model, origin: CFrame, s: number, main: Color3
 	ball("Eyes", Vector3.new(1.05, 1.15, 0.6), Vector3.new(0.62, 2.85, -1.5), WHITE)
 	ball("Pupils", Vector3.new(0.5, 0.55, 0.3), Vector3.new(-0.6, 2.8, -1.78), DARK)
 	ball("Pupils", Vector3.new(0.5, 0.55, 0.3), Vector3.new(0.6, 2.8, -1.78), DARK)
+	-- angry brows slanting down toward the middle
+	for _, side in { -1, 1 } do
+		makePart({ Name = "Brows", Size = Vector3.new(1.1, 0.26, 0.3) * s,
+			CFrame = origin * CFrame.new(Vector3.new(0.6 * side, 3.55, -1.62) * s) * CFrame.Angles(0, 0, 0.45 * side), Color = DARK }, model)
+	end
 	makePart({ Name = "Mouth", Size = Vector3.new(0.9, 0.28, 0.3) * s, CFrame = origin * CFrame.new(Vector3.new(0, 1.95, -1.68) * s), Color = DARK }, model)
 	return 5 * s
 end
@@ -81,7 +88,8 @@ local function crown(model: Model, origin: CFrame, s: number, top: number, size:
 end
 
 -- Returns the model (pivot at `origin`) and its height in studs.
-function MonsterModels.build(name: string, theme: Config.ZoneTheme, scale: number, boss: boolean, origin: CFrame): (Model, number)
+-- glow: late-zone monsters get glowing pupils (Config.Monsters.GlowEyesFromZone).
+function MonsterModels.build(name: string, theme: Config.ZoneTheme, scale: number, boss: boolean, origin: CFrame, glow: boolean?): (Model, number)
 	local model = Instance.new("Model")
 	model.Name = name
 	local top: number
@@ -97,6 +105,9 @@ function MonsterModels.build(name: string, theme: Config.ZoneTheme, scale: numbe
 		piece("Eyes", WHITE)
 		piece("Pupils", DARK)
 		piece("Mouth", DARK)
+		-- optional menace pieces (mean tiers): angry brows and chunky teeth
+		piece("Brows", DARK)
+		piece("Teeth", TEETH)
 		top = meshTop(name) * scale
 		if boss and CROWN_BASE[name] then
 			crown(model, origin, scale, CROWN_BASE[name] * scale + 0.1 * scale, CROWN_SIZE[name] or 1)
@@ -109,6 +120,14 @@ function MonsterModels.build(name: string, theme: Config.ZoneTheme, scale: numbe
 	if boss then
 		crown(model, origin, scale * 0.9, top, 1)
 		top += 1.2 * scale
+	end
+	if glow then
+		for _, d in model:GetChildren() do
+			if d:IsA("BasePart") and d.Name == "Pupils" then
+				d.Color = Config.Monsters.GlowEyeColor
+				d.Material = Enum.Material.Neon
+			end
+		end
 	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then

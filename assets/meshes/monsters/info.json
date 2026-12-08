@@ -1,91 +1,91 @@
 {
  "Wheatling": {
   "zone": 3,
-  "eyeY": 3.05,
+  "eyeY": 3.0,
   "eyeZ": -1.61,
-  "mouthY": 2.44,
-  "mouthZ": -1.53,
+  "mouthY": 2.57,
+  "mouthZ": -1.61,
   "crownY": 3.85,
   "height": 5.15
  },
  "Prickles": {
   "zone": 4,
-  "eyeY": 2.3,
-  "eyeZ": -1.87,
-  "mouthY": 1.72,
-  "mouthZ": -1.76,
-  "crownY": 3.5,
-  "height": 4.24
+  "eyeY": 2.2,
+  "eyeZ": -2.02,
+  "mouthY": 1.37,
+  "mouthZ": -2.0,
+  "crownY": 3.1,
+  "height": 3.78
  },
  "Sniffles": {
   "zone": 5,
-  "eyeY": 1.99,
-  "eyeZ": -1.68,
-  "mouthY": 1.4,
-  "mouthZ": -1.61,
-  "crownY": 3.45,
-  "height": 5.4
+  "eyeY": 1.98,
+  "eyeZ": -1.82,
+  "mouthY": 1.25,
+  "mouthZ": -1.85,
+  "crownY": 3.4,
+  "height": 5.33
  },
  "CattailKid": {
   "zone": 6,
-  "eyeY": 2.86,
-  "eyeZ": -1.25,
-  "mouthY": 2.3,
-  "mouthZ": -1.21,
-  "crownY": 4.0,
-  "height": 5.34
+  "eyeY": 2.83,
+  "eyeZ": -1.51,
+  "mouthY": 2.14,
+  "mouthZ": -1.34,
+  "crownY": 3.85,
+  "height": 5.39
  },
  "Gemmy": {
   "zone": 7,
-  "eyeY": 1.58,
-  "eyeZ": -1.57,
-  "mouthY": 1.01,
-  "mouthZ": -1.38,
-  "crownY": 2.5,
-  "height": 4.01
+  "eyeY": 1.81,
+  "eyeZ": -1.61,
+  "mouthY": 1.2,
+  "mouthZ": -1.46,
+  "crownY": 2.85,
+  "height": 4.54
  },
  "PeaPod": {
   "zone": 8,
-  "eyeY": 2.65,
-  "eyeZ": -1.36,
-  "mouthY": 2.13,
-  "mouthZ": -1.22,
-  "crownY": 4.05,
-  "height": 5.07
+  "eyeY": 2.75,
+  "eyeZ": -1.75,
+  "mouthY": 2.11,
+  "mouthZ": -1.9,
+  "crownY": 3.75,
+  "height": 4.63
  },
  "Bouncy": {
   "zone": 9,
-  "eyeY": 1.77,
-  "eyeZ": -1.32,
-  "mouthY": 1.06,
-  "mouthZ": -1.18,
-  "crownY": 4.2,
-  "height": 4.42
+  "eyeY": 1.79,
+  "eyeZ": -1.44,
+  "mouthY": 0.9,
+  "mouthZ": -1.37,
+  "crownY": 4.15,
+  "height": 5.16
  },
  "Chilly": {
   "zone": 10,
-  "eyeY": 2.04,
+  "eyeY": 2.13,
   "eyeZ": -1.52,
-  "mouthY": 1.52,
-  "mouthZ": -1.38,
-  "crownY": 3.1,
-  "height": 4.27
+  "mouthY": 1.49,
+  "mouthZ": -1.47,
+  "crownY": 3.2,
+  "height": 4.47
  },
  "Bramble": {
   "zone": 11,
-  "eyeY": 2.22,
-  "eyeZ": -1.72,
-  "mouthY": 1.63,
-  "mouthZ": -1.56,
+  "eyeY": 2.23,
+  "eyeZ": -1.71,
+  "mouthY": 1.74,
+  "mouthZ": -1.64,
   "crownY": 3.55,
   "height": 4.27
  },
  "Lilac": {
   "zone": 12,
-  "eyeY": 3.0,
-  "eyeZ": -1.59,
-  "mouthY": 2.48,
-  "mouthZ": -1.46,
+  "eyeY": 3.02,
+  "eyeZ": -1.57,
+  "mouthY": 2.53,
+  "mouthZ": -1.49,
   "crownY": 4.4,
   "height": 4.76
  }

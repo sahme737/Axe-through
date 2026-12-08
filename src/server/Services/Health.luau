@@ -20,7 +20,6 @@ local Net = require(Shared.Net)
 local World = require(script.Parent.World)
 
 local C = Config.Combat
-local W = Config.World
 
 type State = {
 	Hp: number,
@@ -28,6 +27,7 @@ type State = {
 	ShieldUntil: number,
 	Bonked: boolean,
 	Buddy: boolean,
+	BonkToken: number,
 }
 
 type Sap = { Part: BasePart, Pos: Vector3, Expires: number }
@@ -42,7 +42,7 @@ local rng = Random.new()
 local function stateFor(player: Player): State
 	local s = states[player]
 	if not s then
-		s = { Hp = C.MaxHealth, LastDamage = -math.huge, ShieldUntil = 0, Bonked = false, Buddy = false }
+		s = { Hp = C.MaxHealth, LastDamage = -math.huge, ShieldUntil = 0, Bonked = false, Buddy = false, BonkToken = 0 }
 		states[player] = s
 		player:SetAttribute("MaxHealth", C.MaxHealth)
 		player:SetAttribute("Health", C.MaxHealth)
@@ -77,13 +77,26 @@ function Health.isBonked(player: Player): boolean
 end
 
 -- True when the player is in the air (jumped over a boss stomp).
+-- Root height above the floor when standing (R15 uses HipHeight; R6 has 2-stud legs).
+local function standingHeight(root: BasePart, humanoid: Humanoid): number
+	local legs = if humanoid.RigType == Enum.HumanoidRigType.R6 then 2 else humanoid.HipHeight
+	return legs + root.Size.Y / 2
+end
+
+-- True when the player is off the ground (jumped over a boss stomp): a ray down from
+-- the root finds the floor, wherever it is, and compares with the standing height.
 function Health.isAirborne(player: Player): boolean
 	local root, humanoid = rootOf(player)
-	if not root or not humanoid then
+	local char = player.Character
+	if not root or not humanoid or not char then
 		return false
 	end
-	local standing = humanoid.HipHeight + root.Size.Y / 2
-	return root.Position.Y > standing + C.JumpClearance
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char, workspace:FindFirstChild("Monsters") or char, workspace:FindFirstChild("Sap") or char }
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -30, 0), params)
+	local gap = if hit then root.Position.Y - hit.Position.Y else math.huge
+	return gap > standingHeight(root, humanoid) + C.JumpClearance
 end
 
 local function bonk(player: Player, s: State)
@@ -94,8 +107,11 @@ local function bonk(player: Player, s: State)
 	local root = rootOf(player)
 	local zone = if root then World.zoneAt(root.Position.Z) else 0
 	Net.get(Net.ToClient.Monster):FireClient(player, "bonked", C.BonkDelay)
+	s.BonkToken += 1
+	local token = s.BonkToken
 	task.delay(C.BonkDelay, function()
-		if states[player] ~= s or not player.Parent then
+		-- a reset or respawn during the stars cancels the trip (CharacterAdded bumps the token)
+		if states[player] ~= s or not player.Parent or s.BonkToken ~= token then
 			return
 		end
 		local r, humanoid = rootOf(player)
@@ -104,8 +120,9 @@ local function bonk(player: Player, s: State)
 			-- the paved gate strip just before this zone (past any boss gate wall in its
 			-- middle, which this player has opened to get here): no plants, no monsters
 			local z = World.zoneStartZ(zone) - 2.5
-			local standing = humanoid.HipHeight + r.Size.Y / 2
+			local standing = standingHeight(r, humanoid)
 			r.AssemblyLinearVelocity = Vector3.zero
+			World.markMoved(player)
 			-- facing +Z, into the zone (a CFrame faces -Z, so turn half a circle)
 			char:PivotTo(CFrame.new(rng:NextNumber(-6, 6), standing + 0.5, z) * CFrame.Angles(0, math.pi, 0))
 		end
@@ -250,6 +267,7 @@ function Health.start()
 		player.CharacterAdded:Connect(function()
 			-- a fresh character (reset, rejoin) starts at full health
 			local s = stateFor(player)
+			s.BonkToken += 1
 			s.Hp = C.MaxHealth
 			s.Bonked = false
 			s.LastDamage = -math.huge

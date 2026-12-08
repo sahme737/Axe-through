@@ -1,13 +1,19 @@
-"""Living plant monsters for Axe Through: one cute critter per zone from zone 3 on.
+"""Living plant monsters for Axe Through: one cartoon villain per zone from zone 3 on.
 
 Same style as models.py: faceted, flat-shaded, chunky, single-colour pieces
-that the game tints with MeshPart.Color. Every monster <M> has five pieces:
+that the game tints with MeshPart.Color. Menace ramps by zone: tier 0 grumpy
+(Wheatling, Bramble, Lilac), tier 1 mean (Prickles, Sniffles, CattailKid:
+heavy brows, toothy grin, fists), tier 2 fierce (Gemmy, PeaPod, Bouncy,
+Chilly: fanged jaws, horns/crests, armour, claws, hunched). All-ages cartoon
+villains: no blood, no realistic teeth. Every monster <M> has:
 
     <M>Body    main colour (zone theme Main)
-    <M>Accent  second colour (zone theme Accent): flower, spots, spikes, sprout...
-    <M>Eyes    eye whites (also the little glints and Sniffles' tears)
-    <M>Pupils  dark pupils, a separate piece so the game can blink / look
+    <M>Accent  second colour (zone theme Accent): flower, crystals, horns, claws...
+    <M>Eyes    eye whites (tier 0 also has small glints in this piece)
+    <M>Pupils  dark pupils, a separate piece (blink / look / glow red)
     <M>Mouth   dark mouth
+    <M>Brows   dark angry brows (they also hide the top of the eye whites)
+    <M>Teeth   off-white teeth and fangs (only where used; Prickles' spines too)
 
 plus the shared MonsterCrown (boss crown, origin at its base centre), SapBlob
 (heal pickup, origin at its bottom) and Pea (projectile, origin at its centre).
@@ -15,7 +21,7 @@ plus the shared MonsterCrown (boss crown, origin at its base centre), SapBlob
 Units are studs, +Y up, origin = ground centre between the feet; monsters
 face -Z (Roblox forward), so the face is on the -Z side. Minions are about
 4-5 studs tall at scale 1; bosses are the same mesh scaled about 2.5x.
-Budget about 700 triangles per monster. Run gen_monsters.py to write them.
+Budget about 900 triangles per monster. Run gen_monsters.py to write them.
 """
 from __future__ import annotations
 
@@ -173,77 +179,224 @@ def spike(length: float, radius: float, sides: int = 5, soft: bool = True) -> Me
 
 
 # --- faces --------------------------------------------------------------------
-class Face:
-    """Eyes, pupils, glints and a mouth fitted onto a body mesh."""
+# menace tiers: 0 = grumpy (early zones), 1 = mean, 2 = fierce
+TIER = {
+    0: {"eye_tall": 1.0, "pupil": 0.5, "sharp": False, "look": (0.12, -0.12), "low": 0.62, "slant": 0.62,
+        "thick": 0.34, "glint": True},
+    1: {"eye_tall": 0.9, "pupil": 0.4, "sharp": True, "look": (0.16, -0.24), "low": 0.55, "slant": 0.9,
+        "thick": 0.44, "glint": False},
+    2: {"eye_tall": 0.86, "pupil": 0.34, "sharp": True, "look": (0.18, -0.26), "low": 0.55, "slant": 1.05,
+        "thick": 0.5, "glint": False},
+}
 
-    def __init__(self, target: Mesh, centre, *, eye_az=0.36, eye_el=0.22, eye_r=0.5, eye_tall=1.18,
-                 pupil=0.56, look=(0.12, -0.08), mouth_el=-0.2, mouth="smile", mouth_w=0.5, mouth_h=0.28,
-                 blend=0.45, eye_tilt=0.0):
+
+class Face:
+    """Eyes, pupils, angry brows, a mouth and teeth fitted onto a body mesh.
+
+    Brows are dark slabs standing in front of the top of each eye, slanted
+    down toward the nose; they hide the top of the eye white, so the eyes read
+    as narrowed. Mouth styles: frown, smirk, grin (D shape, a row of blocky
+    teeth), jaw (wide open, chunky fangs), o (round cannon)."""
+
+    def __init__(self, target: Mesh, centre, *, tier=0, eye_az=0.36, eye_el=0.22, eye_r=0.5, mouth_el=-0.2,
+                 mouth="frown", mouth_w=0.5, mouth_h=0.28, blend=0.45, n_teeth=6, **over):
+        cfg = dict(TIER[tier])
+        cfg.update(over)
+        self.cfg = cfg
         self.t, self.c = target, np.array(centre, dtype=float)
         self.eyes, self.pupils, self.mouth = Mesh(), Mesh(), Mesh()
+        self.brows, self.teeth = Mesh(), Mesh()
         self.eye_info = []
+        eye_tall = cfg["eye_tall"]
         for side in (-1, 1):
             d = fdir(side * eye_az, eye_el)
             p, n = surface(target, self.c, d, blend)
-            # eye: a big faceted dome, a bit taller than wide
             e = dome(eye_r, eye_r * 0.42, 10, 0.3, 1.0, eye_tall)
-            e.rotate(ry=side * eye_tilt)
             put(e, n, p)
             self.eyes.add(e)
-            # pupil sits on the eye's front, nudged toward the nose (look) and down
             f = frame(n)
             right, up = f[:3, 0], f[:3, 2]
+            look = cfg["look"]
             off = right * (-side * look[0] * eye_r) + up * (look[1] * eye_r)
             hit = raycast(e, p + n * 0.05, n * eye_r * 0.4 + off)
             q, _ = hit if hit is not None else (p + n * eye_r * 0.42, n)
-            pr = eye_r * pupil
-            pu = button(pr, pr * 0.28, 8, 0.12, 1.0, 1.12)
+            pr = eye_r * cfg["pupil"]
+            if cfg["sharp"]:
+                pu = button(pr, pr * 0.3, 6, 0.12, 0.8, 1.35)  # small, pointy, upright
+            else:
+                pu = button(pr, pr * 0.28, 8, 0.12, 1.0, 1.12)
             put(pu, n, q - n * 0.035)
             self.pupils.add(pu)
-            # glint: tiny white dome on the pupil's upper outer side (part of Eyes)
-            gq = q + right * (side * pr * 0.32) + up * (pr * 0.42) + n * (pr * 0.2)
-            self.eyes.add(put(button(pr * 0.27, pr * 0.14, 5, 0.08), n, gq))
+            if cfg["glint"]:
+                gq = q + right * (side * pr * 0.32) + up * (pr * 0.42) + n * (pr * 0.2)
+                self.eyes.add(put(button(pr * 0.27, pr * 0.14, 5, 0.08), n, gq))
+            self._brow(p, n, side, eye_r, eye_tall)
             self.eye_info.append((p, n))
         md = fdir(0, mouth_el)
         self.mp, self.mn = surface(target, self.c, md, blend)
-        self.mouth_w, self.mouth_h = mouth_w, mouth_h
-        if mouth == "smile":
-            self._smile(mouth_el, mouth_w, mouth_h)
-        elif mouth == "open":
-            self._open(mouth_el, mouth_w, mouth_h, d_shape=True)
-        elif mouth == "o":
-            self._open(mouth_el, mouth_w, mouth_h, d_shape=False)
+        self.w, self.h = mouth_w, mouth_h
+        getattr(self, "_" + mouth)(n_teeth)
 
-    def _onto(self, el0, x, y, push):
-        """Surface point at offset (x right, y up) in studs-ish from the mouth centre."""
-        f = frame(self.mn)
-        right, up = f[:3, 0], f[:3, 2]
-        target = self.mp + right * x + up * y
-        d = target - self.c
-        p, n = surface(self.t, self.c, d, 0.3)
-        return p + n * push
+    # -- helpers
+    def _proj(self, base, n, x, y, push):
+        f = frame(n)
+        q = base + f[:3, 0] * x + f[:3, 2] * y
+        sp, sn = surface(self.t, self.c, q - self.c, 0.3)
+        return sp + sn * push, sn
 
-    def _smile(self, el0, w, h):
-        path = []
-        for i in range(7):
-            s = i / 6 * 2 - 1
-            path.append(self._onto(el0, s * w, -h * (1 - s * s) + h * 0.5, 0.04))
-        self.mouth.add(tube(path, [0.06, 0.08, 0.09, 0.09, 0.09, 0.08, 0.06], 4, roll=math.pi / 4))
+    def _onto(self, x, y, push):
+        return self._proj(self.mp, self.mn, x, y, push)[0]
 
-    def _open(self, el0, w, h, d_shape):
+    def _brow(self, p, n, side, r, tall):
+        c = self.cfg
         pts = []
-        n = 12
-        for i in range(n):
-            a = i / n * TAU
-            x, y = math.cos(a) * w, math.sin(a) * h
-            if d_shape and y > 0:
-                y *= 0.18  # flat-ish top lip: a happy D
-            for push in (0.06, -0.25):
-                pts.append(self._onto(el0, x, y, push))
+        w = r * 1.18
+        for t in (-1.0, -0.3, 0.4, 1.0):  # outer -> inner
+            x = -side * t * w
+            k = (t + 1) / 2
+            yb = r * tall * (c["low"] - c["slant"] * k)
+            th = r * c["thick"] * (0.6 + 0.5 * k)
+            for y in (yb, yb + th):
+                for push in (r * 0.42 + 0.09, -0.12):
+                    pts.append(self._proj(p, n, x, y, push)[0])
+        self.brows.add(hull(pts))
+
+    def _arc(self, ys):
+        path = [self._onto((i / 6 * 2 - 1) * self.w, ys(i / 6 * 2 - 1), 0.04) for i in range(7)]
+        self.mouth.add(tube(path, [0.07, 0.09, 0.1, 0.1, 0.1, 0.09, 0.07], 4, roll=math.pi / 4))
+
+    def _frown(self, _n):
+        h = self.h
+        self._arc(lambda s: h * (1 - s * s) - h * 0.5)
+
+    def _smirk(self, _n):
+        h = self.h
+        self._arc(lambda s: h * ((s + 1) ** 2) / 4 - h * 0.45)
+
+    def _outline(self, top_k):
+        pts = []
+        for i in range(14):
+            a = i / 14 * TAU
+            x, y = math.cos(a) * self.w, math.sin(a) * self.h
+            if y > 0:
+                y *= top_k
+            for push in (0.06, -0.28):
+                pts.append(self._onto(x, y, push))
         self.mouth.add(hull(pts))
 
+    def _o(self, _n):
+        pts = []
+        for i in range(12):
+            a = i / 12 * TAU
+            for push in (0.06, -0.28):
+                pts.append(self._onto(math.cos(a) * self.w, math.sin(a) * self.h, push))
+        self.mouth.add(hull(pts))
+
+    def _tooth(self, x, y_edge, width, height, down=True, fang=False):
+        """Blocky tooth or triangular fang hanging from (x, y_edge) on the mouth's rim."""
+        sp, sn = self._proj(self.mp, self.mn, x, y_edge, 0.0)
+        s = -1 if down else 1
+        pts = []
+        for dz in (-0.1, 0.11):
+            for xx in (-width / 2, width / 2):
+                pts.append([xx, dz, -s * 0.05])
+            if fang:
+                pts.append([0, dz * 0.7, s * height])
+            else:
+                for xx in (-width * 0.42, width * 0.42):
+                    pts.append([xx, dz * 0.9, s * height])
+        m = hull(pts)
+        self.teeth.add(put(m, sn, sp + sn * 0.03))
+
+    def _grin(self, n_teeth):
+        """Wide D-shaped grin, flat top lip with a row of chunky blocky teeth."""
+        w, h = self.w, self.h
+        self._outline(0.12)
+        top = h * 0.12
+        tw = 2 * w * 0.82 / n_teeth
+        for i in range(n_teeth):
+            x = -w * 0.82 + tw * (i + 0.5)
+            self._tooth(x, top, tw * 0.9, h * (0.42 if abs(x) < w * 0.5 else 0.32))
+        for x in (-w * 0.28, w * 0.28):  # two bottom teeth poking up
+            yb = -h * math.sqrt(max(0.0, 1 - (x / w) ** 2))
+            self._tooth(x, yb, tw * 0.8, h * 0.32, down=False)
+
+    def _jaw(self, n_teeth):
+        """Big open jaw: two chunky top fangs, two lower fangs, blocky teeth between."""
+        w, h = self.w, self.h
+        k = 0.4
+        self._outline(k)
+
+        def ytop(x):
+            return h * k * math.sqrt(max(0.0, 1 - (x / w) ** 2))
+
+        def ybot(x):
+            return -h * math.sqrt(max(0.0, 1 - (x / w) ** 2))
+
+        for x in (-w * 0.56, w * 0.56):
+            self._tooth(x, ytop(x), w * 0.26, h * 0.78, fang=True)
+        for x in (-w * 0.36, w * 0.36):
+            self._tooth(x, ybot(x), w * 0.2, h * 0.52, down=False, fang=True)
+        for x in (-w * 0.2, 0.0, w * 0.2)[: max(0, n_teeth)]:
+            self._tooth(x, ytop(x), w * 0.18, h * 0.3)
+
     def pieces(self, name: str) -> dict:
-        return {f"{name}Eyes": self.eyes, f"{name}Pupils": self.pupils, f"{name}Mouth": self.mouth}
+        out = {f"{name}Eyes": self.eyes, f"{name}Pupils": self.pupils, f"{name}Mouth": self.mouth,
+               f"{name}Brows": self.brows}
+        if self.teeth.v:
+            out[f"{name}Teeth"] = self.teeth
+        return out
+
+
+# --- body parts ----------------------------------------------------------------
+def arm(shoulder, hand, r0: float, r1: float, rng: random.Random, sag: float = -0.2, fist: float = 0.0,
+        sides: int = 6) -> Mesh:
+    """Chunky arm (tube) from shoulder to hand, sagging a little, with an optional round fist."""
+    s, h = np.array(shoulder, dtype=float), np.array(hand, dtype=float)
+    mid = (s + h) / 2 + np.array([0, sag, 0])
+    m = tube([s, mid, h], [r0, (r0 + r1) / 2, r1], sides)
+    if fist:
+        m.add(blob(fist, fist * 0.9, fist, 14, rng, 0.08).translate(*h))
+    return m
+
+
+def claws(hand, d, size: float, n: int = 3, spread: float = 0.55) -> Mesh:
+    """Cartoon claws / root fingers: n stubby cones fanning out from hand along d."""
+    d = np.array(d, dtype=float)
+    d /= np.linalg.norm(d)
+    side = np.cross(d, [0, 1.0, 0])
+    if np.linalg.norm(side) < 1e-6:
+        side = np.array([1.0, 0, 0])
+    side /= np.linalg.norm(side)
+    m = Mesh()
+    for i in range(n):
+        k = (i - (n - 1) / 2) * spread
+        dd = d + side * k + np.array([0, -0.25, 0])
+        cone = lathe([(size * 0.32, -0.05), (size * 0.2, size * 0.55), (0, size)], 4)
+        m.add(orient(cone, dd, np.array(hand) + dd / np.linalg.norm(dd) * size * 0.2))
+    return m
+
+
+def horn(base, d, length: float, r: float, curl=(0, 1.0, 0), sides: int = 5) -> Mesh:
+    """Curved cartoon horn from base along d, curling toward curl, tapering to a blunt point."""
+    b, d, c = (np.array(v, dtype=float) for v in (base, d, curl))
+    d /= np.linalg.norm(d)
+    path = [b - d * 0.15, b + d * length * 0.45, b + d * length * 0.8 + c * length * 0.18,
+            b + d * length * 0.95 + c * length * 0.45]
+    return tube(path, [r, r * 0.72, r * 0.42, r * 0.08], sides)
+
+
+def plate(at, n, w: float, h: float, t: float, rng: random.Random) -> Mesh:
+    """Armour plate: a thick faceted shield-shaped slab lying on a surface."""
+    pts = []
+    for i in range(7):
+        a = i / 7 * TAU
+        x, z = math.cos(a) * w, math.sin(a) * h
+        for y in (-0.1, t * (0.6 + 0.4 * (1 - abs(math.cos(a)) * 0.5))):
+            pts.append([x * (1 + rng.uniform(-0.08, 0.08)), y, z])
+    pts.append([0, t * 1.25, 0])
+    return put(hull(pts), n, at)
+
 
 
 # --- the roster ------------------------------------------------------------------
@@ -286,155 +439,160 @@ def wheatling() -> dict:
         base = np.array([0, 3.75, 0.15]) + d * 0.2
         ear = lathe([(0.1, -0.1), (0.25, ln * 0.3), (0.2, ln * 0.78), (0, ln)], 5, rng, 0.05, stagger=True)
         acc.add(orient(ear, d, base))
-    face = Face(body, (0, 2.7, 0), eye_az=0.38, eye_el=0.26, eye_r=0.5, eye_tall=1.15, mouth_el=-0.12,
-                mouth="open", mouth_w=0.4, mouth_h=0.26)
+    face = Face(body, (0, 2.7, 0), tier=0, eye_az=0.38, eye_el=0.24, eye_r=0.52, mouth_el=-0.1,
+                mouth="frown", mouth_w=0.38, mouth_h=0.14)
     out = {"WheatlingBody": body, "WheatlingAccent": acc}
     out.update(face.pieces("Wheatling"))
     return out
 
 
 def prickles() -> dict:
-    """Zone 4, cactus: round ribbed cactus ball, arm nubs, a pink flower on top."""
+    """Zone 4, cactus (mean): a squat, wide ribbed cactus brute flexing two
+    chunky arms with round fists, off-white spines (in the Teeth piece), a
+    pink flower on its head and a wide toothy grin."""
     rng = rng_for("prickles")
-    body = lathe([(0, 0.3), (0.95, 0.45), (1.6, 1.1), (1.78, 1.95), (1.6, 2.8), (1.05, 3.45), (0, 3.7)], 14,
+    body = lathe([(0, 0.3), (1.1, 0.42), (1.85, 0.95), (2.05, 1.7), (1.9, 2.45), (1.4, 3.05), (0, 3.3)], 14,
                  ribs=0.1)
     acc = Mesh()
     for side in (-1, 1):
         x = side
-        body.add(tube([(x * 1.4, 1.95, 0.05), (x * 1.98, 2.05, -0.05), (x * 2.22, 2.42, -0.1),
-                       (x * 2.24, 2.75, -0.1)], [0.36, 0.34, 0.31, 0.22], 6))
-        body.add(foot(0.5, 0.34, 0.62, x * 0.72, -0.2, rng, -x * 0.25))
-        acc.add(button(0.13, 0.08, 5, 0.06).translate(x * 2.24, 2.82, -0.1))  # pink fingertip
-    face = Face(body, (0, 2.0, 0), eye_az=0.34, eye_el=0.2, eye_r=0.52, mouth_el=-0.12, mouth="open",
-                mouth_w=0.36, mouth_h=0.24)
-    acc.add(_flower((0.1, 3.6, -0.15), fdir(0.15, 1.15), 0.5, 5, rng))
-    for a, e in ((0.4, 0.3), (1.3, -0.15), (2.3, 0.45), (3.3, 0.05), (4.2, 0.5), (5.0, -0.2)):
-        dd = _dir(a, e)
-        if dd[2] < -0.3:
+        body.add(tube([(x * 1.6, 1.9, 0.05), (x * 2.35, 1.95, -0.1), (x * 2.65, 2.45, -0.2),
+                       (x * 2.65, 2.95, -0.2)], [0.5, 0.47, 0.44, 0.4], 6))
+        body.add(blob(0.55, 0.5, 0.55, 16, rng, 0.08).translate(x * 2.65, 3.15, -0.25))
+        body.add(foot(0.62, 0.38, 0.74, x * 0.85, -0.25, rng, -x * 0.3))
+    face = Face(body, (0, 1.8, 0), tier=1, eye_az=0.34, eye_el=0.26, eye_r=0.5, mouth_el=-0.16, mouth="grin",
+                mouth_w=0.72, mouth_h=0.36, n_teeth=6)
+    acc.add(_flower((0.0, 3.25, 0.25), _dir(0, 1.35), 0.42, 5, rng))
+    # spines: short cones on the rib ridges, kept off the face
+    golden = math.pi * (3 - math.sqrt(5))
+    for i in range(16):
+        y = 1 - (i + 0.5) / 16 * 1.4
+        d = _dir(i * golden + 0.5, math.asin(max(-1, min(1, y))))
+        if d[2] < -0.3 and d[1] < 0.65:
             continue
-        p, n = surface(body, (0, 2.0, 0), dd, 0.5)
-        acc.add(put(button(0.14, 0.09, 5, 0.06), n, p))
+        p, n = surface(body, (0, 1.8, 0), d, 0.6)
+        face.teeth.add(orient(spike(0.42, 0.1, 4, soft=False), n, p))
     out = {"PricklesBody": body, "PricklesAccent": acc}
     out.update(face.pieces("Prickles"))
     return out
 
 
 def sniffles() -> dict:
-    """Zone 5, onion: plump bulb with layer ridges, sprout hair, teary eyes, waddly feet."""
+    """Zone 5, onion (mean): an angry, wide onion bulb with a spiky sprout
+    mohawk, stubby fists on its hips and a wide toothy grin."""
     rng = rng_for("sniffles")
-    body = lathe([(0, 0.32), (0.85, 0.4), (1.5, 0.95), (1.64, 1.65), (1.38, 2.4), (0.82, 3.0), (0.36, 3.45),
-                  (0.24, 3.7), (0, 3.76)], 14, rng, 0.015, ribs=0.05)
+    body = lathe([(0, 0.3), (1.0, 0.38), (1.72, 0.9), (1.86, 1.6), (1.6, 2.35), (0.95, 2.95), (0.42, 3.35),
+                  (0.26, 3.6), (0, 3.66)], 14, rng, 0.015, ribs=0.06)
     for side in (-1, 1):
-        body.add(foot(0.52, 0.32, 0.66, side * 0.78, -0.15, rng, -side * 0.55))
+        body.add(foot(0.6, 0.36, 0.72, side * 0.9, -0.15, rng, -side * 0.45))
+        body.add(arm((side * 1.6, 1.7, 0.05), (side * 2.25, 1.25, -0.25), 0.34, 0.3, rng, -0.05, 0.42))
     acc = Mesh()
-    for a, ln, bend in ((0.5, 1.55, 0.6), (2.6, 1.35, 0.75), (4.5, 1.75, 0.5)):
-        lf = leaf(ln, 0.5, 0.16, bend, 4, curl=0.45)
-        lf.rotate(rx=-0.3).rotate(ry=a).translate(0, 3.5, 0)
+    for i, (a, ln, tilt) in enumerate(((0, 1.9, 0.0), (0, 1.5, -0.35), (0, 1.5, 0.35), (math.pi, 1.3, -0.3),
+                                       (math.pi, 1.3, 0.3))):
+        lf = leaf(ln, 0.48, 0.16, 0.12, 3, curl=0.45)  # stiff, upright sprout spikes
+        lf.rotate(rx=-0.1).rotate(rz=tilt).rotate(ry=a).translate(0, 3.35, 0.05)
         acc.add(lf)
-    face = Face(body, (0, 1.7, 0), eye_az=0.38, eye_el=0.16, eye_r=0.5, eye_tall=1.12, look=(0.05, 0.12),
-                mouth_el=-0.2, mouth="o", mouth_w=0.2, mouth_h=0.16)
-    # a round tear welling under the outer corner of each eye
-    for side, (p, n) in zip((-1, 1), face.eye_info):
-        f = frame(n)
-        right, up = f[:3, 0], f[:3, 2]
-        q = p + right * (side * 0.4) + up * -0.6
-        q2, n2 = surface(body, (0, 1.7, 0), q - np.array([0, 1.7, 0]), 0.5)
-        s = 0.16
-        drop = lathe([(0, -s), (s * 0.85, -s * 0.5), (s * 0.7, s * 0.5), (0, s * 1.6)], 6).scale(1, 1, 0.55)
-        drop.apply(frame((0, 1.0, 0), -n2))
-        face.eyes.add(drop.translate(*(q2 + n2 * s * 0.2)))
+    face = Face(body, (0, 1.65, 0), tier=1, eye_az=0.36, eye_el=0.24, eye_r=0.5, mouth_el=-0.16, mouth="grin",
+                mouth_w=0.66, mouth_h=0.32, n_teeth=6)
     out = {"SnifflesBody": body, "SnifflesAccent": acc}
     out.update(face.pieces("Sniffles"))
     return out
 
 
 def cattail_kid() -> dict:
-    """Zone 6, reeds: a fat fuzzy cattail head on a skirt of reed blades,
-    leafy arms and a stalk tip on top."""
+    """Zone 6, reeds (mean): a broad fuzzy cattail head on a skirt of reed
+    blades, thick reed-bundle arms with fists, blade spikes on its shoulders
+    and back, and a wide toothy grin."""
     rng = rng_for("cattail")
     body, acc = Mesh(), Mesh()
     for i in range(6):
         a = i / 6 * TAU + 0.3
-        lf = leaf(rng.uniform(2.0, 2.3), 0.72, 0.16, -0.4, 3, curl=0.3)
-        lf.rotate(rx=0.16).rotate(ry=-a + math.pi / 2).translate(math.cos(a) * 0.5, 0, math.sin(a) * 0.5)
+        lf = leaf(rng.uniform(1.8, 2.0), 0.85, 0.18, -0.45, 3, curl=0.3)
+        lf.rotate(rx=0.22).rotate(ry=-a + math.pi / 2).translate(math.cos(a) * 0.6, 0, math.sin(a) * 0.6)
         body.add(lf)
-    for side in (-1, 1):
-        body.add(foot(0.46, 0.3, 0.6, side * 0.6, -0.25, rng, -side * 0.2))
-        lf = leaf(1.2, 0.8, 0.16, 0.5, 3, curl=0.4)  # leafy arm reaching out and down
-        lf.rotate(rx=0.35).rotate(rz=-1.85).translate(1.02, 2.25, -0.05)
-        body.add(mirror_x(lf) if side < 0 else lf)
-    for a, tilt, ln in ((-0.6, 0.35, 1.5), (0.5, -0.4, 1.7)):
-        lf = leaf(ln, 0.42, 0.12, 0.45, 3, curl=0.3)
-        lf.rotate(rz=tilt).rotate(ry=math.pi + a).translate(0, 3.7, 0.4)
-        body.add(lf)
-    head = lathe([(0.55, 1.35), (0.98, 1.6), (1.12, 2.15), (1.12, 3.05), (0.98, 3.7), (0.62, 4.12), (0, 4.24)],
+    head = lathe([(0.6, 1.2), (1.15, 1.45), (1.32, 2.0), (1.32, 2.85), (1.15, 3.5), (0.7, 3.92), (0, 4.04)],
                  11, rng, 0.05, stagger=True)
     acc.add(head)
-    body.add(lathe([(0.14, 4.0), (0.1, 4.6), (0.06, 4.95), (0, 5.05)], 5))
-    face = Face(head, (0, 2.6, 0), eye_az=0.4, eye_el=0.25, eye_r=0.44, eye_tall=1.2, mouth_el=-0.28,
-                mouth="smile", mouth_w=0.34, mouth_h=0.16)
+    body.add(lathe([(0.15, 3.85), (0.11, 4.4), (0.06, 4.75), (0, 4.85)], 5))
+    for side in (-1, 1):
+        body.add(foot(0.55, 0.34, 0.68, side * 0.7, -0.25, rng, -side * 0.25))
+        body.add(arm((side * 1.15, 2.4, 0.05), (side * 1.95, 1.45, -0.3), 0.32, 0.28, rng, 0.1, 0.42))
+        # shoulder blades pointing up and out like spiky pauldrons
+        for k, (tilt, ln) in enumerate(((0.55, 1.2), (0.95, 1.0))):
+            lf = leaf(ln, 0.42, 0.12, 0.25, 3, curl=0.3)
+            lf.rotate(rz=-tilt).translate(1.1, 2.6, 0.2 + 0.25 * k)
+            body.add(mirror_x(lf) if side < 0 else lf)
+    for a, tilt, ln in ((-0.5, 0.35, 1.5), (0.5, -0.35, 1.6), (0.0, 0.0, 1.8)):
+        lf = leaf(ln, 0.42, 0.12, 0.45, 3, curl=0.3)
+        lf.rotate(rz=tilt).rotate(ry=math.pi + a).translate(0, 3.5, 0.45)
+        body.add(lf)
+    face = Face(head, (0, 2.5, 0), tier=1, eye_az=0.38, eye_el=0.28, eye_r=0.46, mouth_el=-0.2, mouth="grin",
+                mouth_w=0.62, mouth_h=0.3, n_teeth=5)
     out = {"CattailKidBody": body, "CattailKidAccent": acc}
     out.update(face.pieces("CattailKid"))
     return out
 
 
 def gemmy() -> dict:
-    """Zone 7, crystal: squat faceted rock critter with glowing crystals on its back."""
+    """Zone 7, crystal (fierce): a hunched rock brute with crystal horns, a
+    crystal crest down its back, rock armour plates on its shoulders, crystal
+    claws and a big fanged jaw."""
     rng = rng_for("gemmy")
-    body = lump(1.72, 1.3, 1.5, rng, 1, 0.07, flat_bottom=0.75).translate(0, 1.32, 0.05)
-    for side in (-1, 1):
-        body.add(foot(0.55, 0.36, 0.62, side * 0.85, -0.55, rng, -side * 0.15))
+    body = lump(1.95, 1.5, 1.65, rng, 1, 0.07, flat_bottom=0.7).rotate(rx=-0.18).translate(0, 1.55, 0.1)
     acc = Mesh()
-    spec = [(0, 0.95, 1.75, 0.36, -0.3), (0.75, 0.55, 1.3, 0.3, -0.7), (-0.8, 0.6, 1.35, 0.3, -0.75),
-            (0.35, 1.25, 1.0, 0.26, -0.85), (-0.42, 1.2, 1.05, 0.25, -0.8)]
+    for side in (-1, 1):
+        body.add(foot(0.62, 0.4, 0.72, side * 0.95, -0.6, rng, -side * 0.15))
+        body.add(arm((side * 1.6, 1.9, -0.1), (side * 2.15, 0.85, -0.75), 0.48, 0.4, rng, 0.0, 0.5))
+        p, n = surface(body, (0, 1.6, 0), _dir(math.pi / 2 - side * math.pi / 2, 0.75), 0.5)
+        body.add(plate(p, n, 0.75, 0.6, 0.28, rng))  # shoulder armour
+        acc.add(claws((side * 2.2, 0.62, -1.05), (side * 0.25, -0.2, -1), 0.55, 3, 0.6))
+        hb, hn = surface(body, (0, 1.6, 0), fdir(side * 0.5, 0.95), 0.5)
+        acc.add(horn(hb, hn + np.array([side * 0.6, 0.5, 0.3]), 1.15, 0.24, (side * 0.1, 0.4, -0.6), 5))
+    spec = [(0, 0.95, 1.9, 0.38, -0.3), (0.72, 0.6, 1.4, 0.3, -0.7), (-0.75, 0.62, 1.45, 0.3, -0.75),
+            (0.0, 1.45, 1.3, 0.3, -1.0)]
     for x, z, h, r, tilt in spec:
         c = lathe([(r * 0.8, -0.35), (r, h * 0.12), (r * 0.94, h * 0.7), (0, h)], 6)
         c.rotate(ry=rng.uniform(0, TAU))
         d = np.array([x * 0.5, 1.0, -tilt * 0.9])
         d /= np.linalg.norm(d)
-        base = raycast(body, (0, 1.3, 0), np.array([x, 1.2, z]))[0]
+        base = raycast(body, (0, 1.5, 0), np.array([x, 1.2, z]))[0]
         acc.add(orient(c, d, base))
-    tip = lathe([(0.17, -0.3), (0.2, 0.08), (0.18, 0.35), (0, 0.6)], 6).rotate(ry=0.3)
-    p, n = surface(body, (0, 1.3, 0), fdir(0.12, 1.05), 0.5)
-    acc.add(orient(tip, n + np.array([0, 0.6, 0]), p))
-    face = Face(body, (0, 1.4, 0), eye_az=0.38, eye_el=0.15, eye_r=0.54, eye_tall=1.12, mouth_el=-0.22,
-                mouth="open", mouth_w=0.42, mouth_h=0.26)
+    face = Face(body, (0, 1.6, 0), tier=2, eye_az=0.36, eye_el=0.2, eye_r=0.5, mouth_el=-0.2, mouth="jaw",
+                mouth_w=0.78, mouth_h=0.46)
     out = {"GemmyBody": body, "GemmyAccent": acc}
     out.update(face.pieces("Gemmy"))
     return out
 
 
 def peapod() -> dict:
-    """Zone 8, spike pod: a standing pea pod (lens-shaped, seams up both sides,
-    pointy curled tip) with a round O mouth for spitting peas, leaf arms and
-    soft pink nubs on its back."""
+    """Zone 8, spike pod (fierce): a hunched, armoured pea pod with a round
+    cannon mouth and a scowl, thorns down its back, root-claw hands."""
     rng = rng_for("peapod")
-    prof = [(0, 0.32), (0.75, 0.42), (1.18, 0.95), (1.3, 1.75), (1.22, 2.6), (0.95, 3.35), (0.55, 3.95),
-            (0.22, 4.35), (0, 4.6)]
+    prof = [(0, 0.32), (0.85, 0.42), (1.35, 0.95), (1.5, 1.75), (1.4, 2.6), (1.1, 3.35), (0.65, 3.95),
+            (0.26, 4.3), (0, 4.5)]
     body = lathe(prof, 12, rng, 0.015, lobes=[(2, 0.1, math.pi / 2)])
     for side in (-1, 1):
-        body.add(foot(0.5, 0.32, 0.62, side * 0.66, -0.2, rng, -side * 0.25))
-        # seam ridge up each side
         path = [(side * r * 1.1, y, 0.0) for r, y in prof[1:-1:2]]
-        body.add(tube(path, 0.1, 4))
+        body.add(tube(path, 0.12, 4))  # seam ridge
+    for y, r in ((1.35, 1.52), (2.3, 1.47)):  # armour bands
+        body.add(torus(r, 0.13, 10, 4, 1.2).translate(0, y, 0))
+    body.rotate(rx=-0.16)
     acc = Mesh()
-    for k in range(3):  # little leafy cap where the pod meets its stem
-        lf = leaf(0.75, 0.45, 0.12, -0.3, 2, curl=0.3)
-        lf.rotate(rx=1.2).rotate(ry=k / 3 * TAU + 0.4).translate(0, 4.15, 0)
-        acc.add(lf)
-    acc.add(tube([(0, 4.3, 0), (0.05, 4.75, 0.08), (0.3, 5.0, 0.12), (0.5, 4.95, 0.1)], [0.12, 0.1, 0.08, 0.06], 4))
     for side in (-1, 1):
-        # stubby arms with round mitten hands
-        body.add(tube([(side * 1.1, 1.85, 0.0), (side * 1.55, 1.7, -0.1), (side * 1.8, 1.45, -0.2)],
-                      [0.26, 0.23, 0.2], 6))
-        body.add(blob(0.27, 0.27, 0.27, 12, rng, 0.06).translate(side * 1.85, 1.38, -0.22))
-    for a, e in ((1.15, 0.45), (2.0, 0.45), (1.3, -0.3), (1.85, -0.3)):
-        dd = _dir(a, e)
-        p, n = surface(body, (0, 2.0, 0), dd, 0.5)
-        acc.add(orient(spike(0.4, 0.22, 4), n, p))
-    face = Face(body, (0, 2.3, 0), eye_az=0.36, eye_el=0.32, eye_r=0.52, eye_tall=1.15, mouth_el=-0.14,
-                mouth="o", mouth_w=0.27, mouth_h=0.3)
-    lips = torus(0.33, 0.12, 9, 4, 0.85).scale(1, 1, 1.1)
+        body.add(foot(0.58, 0.36, 0.7, side * 0.75, -0.3, rng, -side * 0.25))
+        body.add(arm((side * 1.3, 2.2, -0.2), (side * 1.95, 1.2, -0.75), 0.3, 0.26, rng, 0.0, 0.32))
+        acc.add(claws((side * 2.0, 1.05, -0.95), (side * 0.3, -0.3, -1), 0.5, 3, 0.65))
+    for k in range(3):  # leafy cap
+        lf = leaf(0.75, 0.45, 0.12, -0.3, 2, curl=0.3)
+        lf.rotate(rx=1.2).rotate(ry=k / 3 * TAU + 0.4).translate(0, 4.05, 0.6)
+        acc.add(lf)
+    for i in range(5):  # thorn crest down the back
+        e = 1.25 - i * 0.32
+        p, n = surface(body, (0, 2.2, 0), _dir(math.pi / 2, e), 0.5)
+        acc.add(orient(spike(0.55 - i * 0.03, 0.2, 4, soft=False), n + np.array([0, 0.3, 0.2]), p))
+    face = Face(body, (0, 2.3, 0), tier=2, eye_az=0.36, eye_el=0.32, eye_r=0.5, mouth_el=-0.12, mouth="o",
+                mouth_w=0.36, mouth_h=0.36)
+    lips = torus(0.42, 0.14, 10, 4, 0.9).scale(1, 1, 1.0)
     put(lips, face.mn, face.mp + face.mn * 0.02)
     body.add(lips)
     out = {"PeaPodBody": body, "PeaPodAccent": acc}
@@ -443,59 +601,65 @@ def peapod() -> dict:
 
 
 def bouncy() -> dict:
-    """Zone 9, shroom: big red spotted cap, a chubby stem with the face, stubby legs."""
+    """Zone 9, shroom (fierce): a burly toadstool with its cap pulled low,
+    spiky studs and two horns on the cap, root-claw hands and a fanged jaw."""
     rng = rng_for("bouncy")
-    cap = lathe([(0.9, 2.45), (1.75, 2.55), (2.02, 2.8), (1.9, 3.3), (1.45, 3.92), (0.7, 4.28), (0, 4.35)], 14,
+    cap = lathe([(1.0, 2.75), (1.9, 2.85), (2.15, 3.08), (2.0, 3.5), (1.5, 4.0), (0.7, 4.3), (0, 4.36)], 14,
                 rng, 0.02)
+    cap.rotate(rx=-0.06)
     acc = Mesh()
-    acc.add(lathe([(0.7, 0.4), (1.0, 0.55), (1.18, 1.05), (1.15, 1.85), (0.95, 2.6)], 10, rng, 0.02))
+    acc.add(lathe([(0.8, 0.4), (1.2, 0.55), (1.38, 1.05), (1.34, 2.0), (1.08, 2.95)], 10, rng, 0.02))
     n = 14
-    rings = [[[math.cos(i / n * TAU) * 0.92, 2.42, math.sin(i / n * TAU) * 0.92] for i in range(n)],
-             [[math.cos(i / n * TAU) * (1.72 if i % 2 else 1.5), 2.5 if i % 2 else 2.56,
-               math.sin(i / n * TAU) * (1.72 if i % 2 else 1.5)] for i in range(n)],
-             [[math.cos(i / n * TAU) * 1.5, 2.7, math.sin(i / n * TAU) * 1.5] for i in range(n)]]
-    acc.add(loft(rings))
+    rings = [[[math.cos(i / n * TAU) * 1.0, 2.32, math.sin(i / n * TAU) * 1.0] for i in range(n)],
+             [[math.cos(i / n * TAU) * (1.95 if i % 2 else 1.7), 2.42 if i % 2 else 2.48,
+               math.sin(i / n * TAU) * (1.95 if i % 2 else 1.7)] for i in range(n)],
+             [[math.cos(i / n * TAU) * 1.7, 2.62, math.sin(i / n * TAU) * 1.7] for i in range(n)]]
+    acc.add(loft(rings).translate(0, 0.38, 0).rotate(rx=-0.06))
     for side in (-1, 1):
-        acc.add(foot(0.46, 0.42, 0.56, side * 0.6, -0.1, rng, -side * 0.2))
+        acc.add(foot(0.55, 0.46, 0.66, side * 0.7, -0.15, rng, -side * 0.2))
+        acc.add(arm((side * 1.15, 1.7, -0.05), (side * 1.85, 0.95, -0.55), 0.3, 0.26, rng, 0.0, 0.34))
+        acc.add(claws((side * 1.9, 0.8, -0.75), (side * 0.3, -0.3, -1), 0.5, 3, 0.65))
+        hb, hn = surface(cap, (0, 3.0, 0), _dir(math.pi / 2 + side * 1.2, 0.85), 0.5)
+        cap.add(horn(hb, hn + np.array([0, 0.6, 0]), 1.0, 0.24, (side * 0.6, 0.2, -0.3), 5))
     for i in range(7):
         a = i / 6 * TAU + rng.uniform(-0.25, 0.25)
-        e = rng.uniform(0.3, 0.75) if i < 6 else 1.45
+        e = rng.uniform(0.3, 0.7) if i < 6 else 1.45
         p, nn = surface(cap, (0, 2.9, 0), _dir(a, e), 0.5)
-        acc.add(put(button(rng.uniform(0.3, 0.4), 0.08, 5, 0.06), nn, p))
-    face = Face(acc, (0, 1.5, 0), eye_az=0.4, eye_el=0.25, eye_r=0.42, eye_tall=1.2, pupil=0.62,
-                mouth_el=-0.32, mouth="open", mouth_w=0.32, mouth_h=0.2)
+        acc.add(orient(spike(0.36, 0.26, 5, soft=False), nn, p))
+    face = Face(acc, (0, 1.55, 0), tier=2, eye_az=0.4, eye_el=0.24, eye_r=0.46, mouth_el=-0.4, mouth="jaw",
+                mouth_w=0.72, mouth_h=0.42)
     out = {"BouncyBody": cap, "BouncyAccent": acc}
     out.update(face.pieces("Bouncy"))
     return out
 
 
 def chilly() -> dict:
-    """Zone 10, coral: a frosty round blob with branchy coral antlers and rosy cheeks."""
+    """Zone 10, coral (fierce): a hunched frost brute with sharp branching
+    coral horns, ice-shard armour on its shoulders, claws and a fanged jaw."""
     rng = rng_for("chilly")
-    body = lump(1.55, 1.42, 1.4, rng, 1, 0.06).translate(0, 1.78, 0)
-    for side in (-1, 1):
-        body.add(foot(0.5, 0.32, 0.6, side * 0.72, -0.25, rng, -side * 0.2))
+    body = lump(1.75, 1.55, 1.55, rng, 1, 0.06).rotate(rx=-0.15).translate(0, 1.85, 0.05)
     acc = Mesh()
     for side in (-1, 1):
-        p0 = np.array([side * 0.75, 2.85, 0.15])
-        p1 = p0 + np.array([side * 0.35, 0.55, 0.05])
-        p2 = p1 + np.array([side * 0.2, 0.65, 0.1])
-        acc.add(tube([p0 - np.array([side * 0.1, 0.15, 0]), p0, p1, p2], [0.22, 0.2, 0.16, 0.13], 5))
-        acc.add(lump(0.24, 0.24, 0.24, rng, 0, 0.12).translate(*p2))
-        q1 = p1 + np.array([side * 0.55, 0.3, -0.05])
-        acc.add(tube([p1, p1 + np.array([side * 0.3, 0.08, 0]), q1], [0.14, 0.12, 0.1], 5))
-        acc.add(lump(0.2, 0.2, 0.2, rng, 0, 0.12).translate(*q1))
-        q2 = p0 + np.array([-side * 0.05, 0.7, 0.2])
-        acc.add(tube([p0 + np.array([0, 0.2, 0]), q2], [0.12, 0.1], 5))
-        acc.add(lump(0.17, 0.17, 0.17, rng, 0, 0.12).translate(*q2))
-    face = Face(body, (0, 1.8, 0), eye_az=0.36, eye_el=0.2, eye_r=0.5, eye_tall=1.15, mouth_el=-0.2,
-                mouth="smile", mouth_w=0.36, mouth_h=0.18)
-    for side in (-1, 1):
-        p, n = surface(body, (0, 1.8, 0), fdir(side * 0.64, -0.06), 0.5)
-        acc.add(put(button(0.24, 0.06, 7, 0.06, 1.3, 0.8), n, p))
+        body.add(foot(0.6, 0.38, 0.7, side * 0.85, -0.3, rng, -side * 0.2))
+        body.add(arm((side * 1.45, 2.0, -0.1), (side * 2.1, 0.95, -0.7), 0.4, 0.34, rng, 0.0, 0.42))
+        acc.add(claws((side * 2.15, 0.75, -0.95), (side * 0.3, -0.3, -1), 0.55, 3, 0.6))
+        p0 = np.array([side * 0.85, 3.0, 0.1])
+        acc.add(horn(p0, (side * 0.55, 1.0, 0.15), 1.6, 0.24, (side * 0.3, 0.1, 0.5), 5))
+        p1 = p0 + np.array([side * 0.45, 0.75, 0.1])
+        acc.add(horn(p1, (side * 1.0, 0.45, -0.1), 0.85, 0.14, (0, 1.0, 0), 4))
+        p2 = p0 + np.array([side * 0.2, 0.35, 0.05])
+        acc.add(horn(p2, (-side * 0.25, 1.0, 0.35), 0.8, 0.13, (0, 0.2, 0.8), 4))
+        # ice-shard armour on the shoulder
+        sp, sn = surface(body, (0, 1.9, 0), _dir(math.pi / 2 - side * math.pi / 2, 0.55), 0.5)
+        for k in range(3):
+            g = lathe([(0.2, -0.15), (0.2, 0.15), (0, 0.55 + 0.1 * k)], 4)
+            acc.add(orient(g, sn + np.array([0, 0.5 + 0.3 * k, 0.3 * (k - 1)]), sp + np.array([0, 0, 0.3 * (k - 1)])))
+    face = Face(body, (0, 1.9, 0), tier=2, eye_az=0.36, eye_el=0.22, eye_r=0.48, mouth_el=-0.2, mouth="jaw",
+                mouth_w=0.74, mouth_h=0.44)
     out = {"ChillyBody": body, "ChillyAccent": acc}
     out.update(face.pieces("Chilly"))
     return out
+
 
 
 def bramble() -> dict:
@@ -520,8 +684,8 @@ def bramble() -> dict:
         a = d + nrm + np.array([0, 0.35, 0])
         a /= np.linalg.norm(a)
         acc.add(orient(spike(rng.uniform(0.6, 0.78), 0.25, 5), a, p - a * 0.1))
-    face = Face(main, (0, 2.0, 0), eye_az=0.36, eye_el=0.15, eye_r=0.52, eye_tall=1.15, mouth_el=-0.22,
-                mouth="open", mouth_w=0.38, mouth_h=0.24)
+    face = Face(main, (0, 2.0, 0), tier=0, eye_az=0.36, eye_el=0.17, eye_r=0.52, mouth_el=-0.2,
+                mouth="frown", mouth_w=0.36, mouth_h=0.14)
     out = {"BrambleBody": body, "BrambleAccent": acc}
     out.update(face.pieces("Bramble"))
     return out
@@ -547,8 +711,8 @@ def lilac() -> dict:
     acc = Mesh()
     fp, fn = surface(canopy, (0, 3.2, 0), fdir(-0.8, 0.55), 0.5)
     acc.add(_flower(fp, fn + np.array([0, 0.4, 0]), 0.36, 5, rng))  # a blossom tucked by its ear
-    face = Face(canopy, (0, 2.95, 0), eye_az=0.36, eye_el=0.06, eye_r=0.5, eye_tall=1.15, mouth_el=-0.32,
-                mouth="smile", mouth_w=0.38, mouth_h=0.18)
+    face = Face(canopy, (0, 2.95, 0), tier=0, eye_az=0.36, eye_el=0.08, eye_r=0.5, mouth_el=-0.3,
+                mouth="smirk", mouth_w=0.36, mouth_h=0.16)
     golden = math.pi * (3 - math.sqrt(5))
     n = 0
     for i in range(60):
@@ -605,8 +769,8 @@ def pea() -> dict:
 
 # where MonsterCrown's base sits on each head at scale 1 (studs above the ground, measured
 # after grounding; the crown's base ring is 1.6 studs across)
-CROWN_Y = {"Wheatling": 3.85, "Prickles": 3.5, "Sniffles": 3.45, "CattailKid": 4.0, "Gemmy": 2.5, "PeaPod": 4.05,
-           "Bouncy": 4.2, "Chilly": 3.1, "Bramble": 3.55, "Lilac": 4.4}
+CROWN_Y = {"Wheatling": 3.85, "Prickles": 3.1, "Sniffles": 3.4, "CattailKid": 3.85, "Gemmy": 2.85, "PeaPod": 3.75,
+           "Bouncy": 4.15, "Chilly": 3.2, "Bramble": 3.55, "Lilac": 4.4}
 
 ROSTER = [  # (name, zone, builder)
     ("Wheatling", 3, wheatling), ("Prickles", 4, prickles), ("Sniffles", 5, sniffles), ("CattailKid", 6, cattail_kid), ("Gemmy", 7, gemmy),

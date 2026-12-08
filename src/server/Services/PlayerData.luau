@@ -149,13 +149,6 @@ local function reconcile(raw: any): Profile
 	num("LastDailyClaim", 0, 1e11)
 	p.Badges = boolMap(raw.Badges)
 	p.Funnel = boolMap(raw.Funnel)
-	list("BossGates", 1e4)
-	-- saves from before boss gates: anyone who already chopped past a boss zone has its gate open
-	for _, k in Config.Monsters.BossZones do
-		if p.BestZone > k and not table.find(p.BossGates, k) then
-			table.insert(p.BossGates, k)
-		end
-	end
 	if type(raw.Receipts) == "table" then
 		for _, id in raw.Receipts do
 			if type(id) == "string" and #p.Receipts < Config.ReceiptHistory then
@@ -192,6 +185,13 @@ local function reconcile(raw: any): Profile
 		end
 	end
 	p.Version = 2
+	list("BossGates", 1e4)
+	-- saves from before boss gates: anyone who already chopped past a boss zone has its gate open
+	for _, k in Config.Monsters.BossZones do
+		if p.BestZone > k and not table.find(p.BossGates, k) then
+			table.insert(p.BossGates, k)
+		end
+	end
 	return p
 end
 
