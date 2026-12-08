@@ -194,6 +194,7 @@ local function rebirth(player: Player)
 	end
 	p.Rebirths += 1
 	Analytics.step(player, "FirstRebirth")
+	Analytics.progression(player, "Rebirths", p.Rebirths)
 	Badges.check(player)
 	p.Level = 1
 	p.Xp = 0

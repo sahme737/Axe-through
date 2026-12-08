@@ -127,7 +127,7 @@ Config.Zones = {
 	Count = 12, -- raise for more zones; each adds ~170 plants
 	BaseHp = 20, -- 20, 80, 320 ... zone 8 = 328K, zone 9 = 1.31M (matches the trailer)
 	HpGrowth = 4,
-	BaseXp = 30,
+	BaseXp = 8, -- playtest: 30 took Level 1 -> 6 in ~6 s
 	XpGrowth = 3.6,
 	BaseWins = 1,
 	WinsGrowth = 2,
@@ -151,8 +151,8 @@ Config.ZoneThemes = {
 ----------------------------------------------------------------------
 Config.Axes = {
 	{ Name = "Starter Axe", Power = 10, Cost = 0, Blade = rgb(170, 170, 178), Edge = rgb(225, 225, 232), Handle = rgb(120, 78, 44) },
-	{ Name = "Iron Axe", Power = 25, Cost = 50, Blade = rgb(120, 126, 136), Edge = rgb(200, 205, 215), Handle = rgb(60, 50, 44) },
-	{ Name = "Copper Axe", Power = 60, Cost = 160, Blade = rgb(196, 110, 62), Edge = rgb(240, 170, 120), Handle = rgb(70, 44, 30) },
+	{ Name = "Iron Axe", Power = 25, Cost = 120, Blade = rgb(120, 126, 136), Edge = rgb(200, 205, 215), Handle = rgb(60, 50, 44) },
+	{ Name = "Copper Axe", Power = 60, Cost = 400, Blade = rgb(196, 110, 62), Edge = rgb(240, 170, 120), Handle = rgb(70, 44, 30) },
 	{ Name = "Shadow Axe", Power = 150, Cost = 500, Blade = rgb(52, 52, 64), Edge = rgb(120, 120, 140), Handle = rgb(28, 28, 34) },
 	{ Name = "Blaze Axe", Power = 380, Cost = 1600, Blade = rgb(252, 108, 25), Edge = rgb(255, 214, 170), Handle = rgb(40, 30, 28) },
 	{ Name = "Emerald Axe", Power = 950, Cost = 5000, Blade = rgb(46, 190, 110), Edge = rgb(190, 255, 210), Handle = rgb(30, 40, 34) },

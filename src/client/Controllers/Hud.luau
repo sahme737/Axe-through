@@ -142,7 +142,7 @@ end
 local function makePanel(root: Frame, title: string, icon: string, subtitle: string, size: Vector2): (Frame, Frame)
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.fromScale(0.5, 0.52)
+	panel.Position = UDim2.fromScale(0.5, 0.47)
 	panel.Size = UDim2.fromOffset(size.X, size.Y)
 	panel.BackgroundColor3 = P.UiPanel
 	panel.Visible = false
@@ -185,7 +185,7 @@ local function toggleMenu(menu: Frame)
 end
 
 local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef }, icon: string, effectText: string): Frame
-	local panel, body = makePanel(root, kind .. "s", icon, kind .. "s boost your " .. effectText .. ". Buy them with Wins.", Vector2.new(540, 470))
+	local panel, body = makePanel(root, kind .. "s", icon, kind .. "s boost your " .. effectText .. ". Buy them with Wins.", Vector2.new(540, math.min(420, 96 + math.ceil(#list / 3) * 140)))
 	local grid = Instance.new("UIGridLayout")
 	grid.CellSize = UDim2.fromOffset(162, 132)
 	grid.CellPadding = UDim2.fromOffset(8, 8)
@@ -411,7 +411,9 @@ local function buildStoreMenu(root: Frame): Frame
 			if ok and type(info) == "table" and type(info.PriceInRobux) == "number" then
 				price = "R$ " .. info.PriceInRobux
 			end
-			btn.Text = price
+			if not (item.Attr and player:GetAttribute(item.Attr) == true) then
+				btn.Text = price
+			end
 		end)
 		btn.Activated:Connect(function()
 			if item.Kind == "Pass" then
@@ -446,7 +448,7 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	local btn = Instance.new("TextButton")
 	btn.Text = ""
 	btn.AutoButtonColor = true
-	btn.Size = UDim2.fromOffset(78, 78)
+	btn.Size = UDim2.fromOffset(88, 88) -- >= 44 px at UIScale 0.5
 	if right then
 		btn.AnchorPoint = Vector2.new(1, 0)
 		btn.Position = UDim2.new(1, -12, 0, y)
@@ -531,6 +533,7 @@ local function setupPads()
 			local gui = Instance.new("BillboardGui")
 			gui.Size = UDim2.fromOffset(200, 78)
 			gui.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+			gui.AlwaysOnTop = true -- the hedge behind the shop would hide it
 			gui.LightInfluence = 0
 			gui.MaxDistance = 120
 			gui.Adornee = display.PrimaryPart or display:FindFirstChildWhichIsA("BasePart")
@@ -618,9 +621,9 @@ function Hud.start()
 	end)
 
 	-- left buttons
-	local rebirthBtn, rebirthDot = sideButton(root, 92, "🔄", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
-	local trailsBtn, trailsDot = sideButton(root, 182, "💨", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
-	local auraBtn, auraDot = sideButton(root, 272, "✨", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
+	local rebirthBtn, rebirthDot = sideButton(root, 88, "🔄", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
+	local trailsBtn, trailsDot = sideButton(root, 188, "💨", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
+	local auraBtn, auraDot = sideButton(root, 288, "✨", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
 
 	local trailsMenu = buildBoostMenu(root, "Trail", Config.Trails, "💨", "Axe Power")
 	local auraMenu = buildBoostMenu(root, "Aura", Config.Auras, "✨", "XP")
@@ -651,7 +654,7 @@ function Hud.start()
 		end
 	end)
 	if storeEnabled() then
-		local storeBtn = sideButton(root, 154, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
+		local storeBtn = sideButton(root, 164, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
 		local storeMenu = buildStoreMenu(root)
 		storeBtn.Activated:Connect(function()
 			toggleMenu(storeMenu)
@@ -753,6 +756,10 @@ function Hud.start()
 
 	-- server events
 	Net.get(Net.ToClient.Toast).OnClientEvent:Connect(function(text: string, kind: string)
+		if kind == "auto" then
+			banner(text, P.UiYellow, 26) -- small: Auto-Collect fires every few seconds
+			return
+		end
 		local color = if kind == "bad" then Color3.fromRGB(255, 110, 110) elseif kind == "rebirth" then P.UiRebirth else P.UiNextAxe
 		banner(text, color, 36)
 		if kind == "rebirth" then

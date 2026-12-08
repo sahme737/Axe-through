@@ -5,6 +5,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserService = game:GetService("UserService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -31,22 +32,33 @@ local function budget(kind: Enum.DataStoreRequestType): boolean
 	return ok and n >= L.MinBudget
 end
 
-local function nameFor(userId: number): string
-	local cached = nameCache[userId]
-	if cached then
-		return cached
+-- Fills nameCache for any unknown ids in one batched call ("DisplayName (@user)").
+local function fetchNames(userIds: { number })
+	local missing = {}
+	for _, id in userIds do
+		if not nameCache[id] then
+			local p = Players:GetPlayerByUserId(id)
+			if p then
+				nameCache[id] = p.DisplayName .. " (@" .. p.Name .. ")"
+			else
+				table.insert(missing, id)
+			end
+		end
 	end
-	local p = Players:GetPlayerByUserId(userId)
-	if p then
-		nameCache[userId] = p.Name
-		return p.Name
+	if #missing == 0 then
+		return
 	end
-	local ok, name = pcall(function()
-		return Players:GetNameFromUserIdAsync(userId)
+	local ok, infos = pcall(function()
+		return UserService:GetUserInfosByUserIdsAsync(missing)
 	end)
-	local result = if ok and type(name) == "string" then name else "Player"
-	nameCache[userId] = result
-	return result
+	if ok and type(infos) == "table" then
+		for _, info in infos do
+			if type(info) == "table" and type(info.Id) == "number" then
+				nameCache[info.Id] = tostring(info.DisplayName) .. " (@" .. tostring(info.Username) .. ")"
+			end
+		end
+	end
+	-- failed lookups stay uncached and are retried on the next refresh
 end
 
 local function buildBoard(title: string, position: Vector3, parent: Instance): { TextLabel }
@@ -105,9 +117,19 @@ local function buildBoard(title: string, position: Vector3, parent: Instance): {
 	return rows
 end
 
+local function showOffline(board: Board)
+	for i, row in board.Rows do
+		row.Text = if i == 1 then "Leaderboards turn on when the game is published" else ""
+	end
+end
+
 local function refresh(board: Board)
 	local store = board.Store
-	if not store or not budget(Enum.DataStoreRequestType.GetSortedAsync) then
+	if PlayerData.isOffline() or not store then
+		showOffline(board)
+		return
+	end
+	if not budget(Enum.DataStoreRequestType.GetSortedAsync) then
 		return
 	end
 	local ok, pages = pcall(function()
@@ -117,11 +139,16 @@ local function refresh(board: Board)
 		return
 	end
 	local entries = (pages :: DataStorePages):GetCurrentPage()
+	local ids = {}
+	for _, e in entries do
+		table.insert(ids, tonumber(string.match(tostring(e.key), "%d+")) or 0)
+	end
+	fetchNames(ids)
 	for i, row in board.Rows do
 		local e = entries[i]
 		if e then
-			local userId = tonumber(string.match(tostring(e.key), "%d+")) or 0
-			row.Text = string.format("%d. %s  %s", i, nameFor(userId), Formulas.short(tonumber(e.value) or 0))
+			local userId = ids[i]
+			row.Text = string.format("%d. %s  %s", i, nameCache[userId] or "Player", Formulas.short(tonumber(e.value) or 0))
 		else
 			row.Text = string.format("%d. ...", i)
 		end
@@ -149,6 +176,9 @@ local function submit(player: Player, profile: PlayerData.Profile)
 			end
 		end
 	end
+	if not player.Parent then
+		lastSubmitted[player.UserId] = nil -- final save after leaving
+	end
 end
 
 function Leaderboards.start()
@@ -173,9 +203,6 @@ function Leaderboards.start()
 	end
 
 	table.insert(PlayerData.SaveHooks, submit)
-	Players.PlayerRemoving:Connect(function(player)
-		lastSubmitted[player.UserId] = nil
-	end)
 
 	task.spawn(function()
 		while true do

@@ -92,6 +92,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				if plant.Zone > p.BestZone then
 					p.BestZone = plant.Zone
 					Badges.check(player)
+					Analytics.progression(player, "Zones", plant.Zone)
 				end
 				p.TotalChopped += 1
 				local bp = plant.Body.Position

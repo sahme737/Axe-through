@@ -281,7 +281,8 @@ local function buildShop(map: Folder)
 	local startX = -(count - 1) * spacing / 2
 	local hz = W.HubSize.Y / 2
 	for i, def in Config.Axes do
-		local x = startX + (i - 1) * spacing
+		-- cheapest on the left as you face the shop (looking south, -Z), so X decreases with i
+		local x = -(startX + (i - 1) * spacing)
 		local pz = -hz + 5
 		-- pedestal (stump-like cylinder)
 		makePart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 2.6, 2.6),

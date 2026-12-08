@@ -30,6 +30,7 @@ local function claim(player: Player)
 	local t = os.time()
 	local cooldown = Config.Daily.CooldownHours * 3600
 	if p.LastDailyClaim > 0 and t - p.LastDailyClaim < cooldown then
+		Net.get(Net.ToClient.Toast):FireClient(player, "Daily reward not ready yet", "bad")
 		return
 	end
 	local window = Config.Daily.StreakWindowHours * 3600
@@ -45,6 +46,7 @@ local function claim(player: Player)
 	PlayerData.addWins(player, amount, true)
 	PlayerData.sync(player)
 	Net.get(Net.ToClient.DailyClaimed):FireClient(player, day, amount)
+	Analytics.custom(player, "DailyClaim", day)
 	Analytics.source(player, amount, p.Wins, Enum.AnalyticsEconomyTransactionType.TimedReward.Name, "DailyDay" .. day)
 end
 

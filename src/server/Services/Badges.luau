@@ -24,10 +24,10 @@ function Badges.award(player: Player, key: string)
 		if ok and has then
 			return
 		end
-		local awarded = pcall(function()
-			BadgeService:AwardBadge(player.UserId, id)
+		local awardOk, awarded = pcall(function()
+			return BadgeService:AwardBadge(player.UserId, id)
 		end)
-		if not awarded then
+		if not (awardOk and awarded == true) then
 			s.Profile.Badges[key] = nil -- try again next time
 		end
 	end)

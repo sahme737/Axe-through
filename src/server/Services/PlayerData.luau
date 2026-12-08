@@ -246,7 +246,7 @@ function PlayerData.sync(player: Player)
 	if not stats then
 		stats = Instance.new("Folder")
 		stats.Name = "leaderstats"
-		local wins = Instance.new("StringValue")
+		local wins = Instance.new("IntValue")
 		wins.Name = "Wins"
 		wins.Parent = stats
 		local reb = Instance.new("IntValue")
@@ -254,10 +254,10 @@ function PlayerData.sync(player: Player)
 		reb.Parent = stats
 		stats.Parent = player
 	end
-	local winsValue = stats:FindFirstChild("Wins") :: StringValue?
+	local winsValue = stats:FindFirstChild("Wins") :: IntValue?
 	local rebValue = stats:FindFirstChild("Rebirths") :: IntValue?
 	if winsValue then
-		winsValue.Value = Formulas.short(p.Wins)
+		winsValue.Value = math.floor(math.min(p.Wins, 2 ^ 53))
 	end
 	if rebValue then
 		rebValue.Value = p.Rebirths
@@ -444,7 +444,7 @@ function PlayerData.addWins(player: Player, amount: number, earned: boolean?)
 end
 
 -- Moves pending Wins into the bank. Returns the amount banked (0 if none).
-function PlayerData.bank(player: Player): number
+function PlayerData.bank(player: Player, silent: boolean?): number
 	local s = sessions[player]
 	if not s or s.PendingWins <= 0 then
 		return 0
@@ -452,8 +452,15 @@ function PlayerData.bank(player: Player): number
 	local amount = s.PendingWins
 	s.PendingWins = 0
 	PlayerData.addWins(player, amount, true)
-	Net.get(Net.ToClient.Banked):FireClient(player, amount)
+	if not silent then
+		Net.get(Net.ToClient.Banked):FireClient(player, amount)
+	end
 	return amount
+end
+
+-- True when DataStores are unavailable (unpublished place / API access off).
+function PlayerData.isOffline(): boolean
+	return store == nil
 end
 
 -- Saves immediately (used before confirming a purchase). Returns true on success.

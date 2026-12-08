@@ -64,6 +64,28 @@ function Analytics.banked(player: Player, amount: number, balance: number)
 	end
 end
 
+function Analytics.progression(player: Player, path: string, level: number)
+	if not Config.Analytics.Enabled then
+		return
+	end
+	task.spawn(function()
+		pcall(function()
+			AnalyticsService:LogProgressionCompleteEvent(player, path, level)
+		end)
+	end)
+end
+
+function Analytics.custom(player: Player, name: string, value: number)
+	if not Config.Analytics.Enabled then
+		return
+	end
+	task.spawn(function()
+		pcall(function()
+			AnalyticsService:LogCustomEvent(player, name, value)
+		end)
+	end)
+end
+
 function Analytics.forget(player: Player)
 	lastBankLog[player] = nil
 	bankedSinceLog[player] = nil
