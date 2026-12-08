@@ -100,6 +100,10 @@ def main() -> None:
                     vi, _, ni = tok.split("/")
                     parts.append(f"{int(vi) + voff}//{int(ni) + noff}")
                 combined.append("f " + " ".join(parts))
+            elif ln.startswith("o "):
+                # Studio's importer splits on groups, not objects: write both
+                combined.append(ln)
+                combined.append("g " + ln[2:])
             elif not ln.startswith("#"):
                 combined.append(ln)
         voff += nv
