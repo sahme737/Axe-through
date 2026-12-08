@@ -83,7 +83,7 @@ function Effects.sparkle(pos: Vector3, color: Color3, count: number)
 	sparkEmitter:Emit(count)
 end
 
-function Effects.number(pos: Vector3, text: string)
+function Effects.number(pos: Vector3, text: string, color: Color3?, prefix: string?, big: boolean?)
 	if not Effects.ShowNumbers or floating >= Config.Ui.MaxFloatingNumbers then
 		return
 	end
@@ -91,12 +91,12 @@ function Effects.number(pos: Vector3, text: string)
 	local anchor = Models.makePart({ Name = "Num", Size = Vector3.one * 0.2, CFrame = CFrame.new(pos), Color = Color3.new(1, 1, 1), Shadow = false }, folder)
 	anchor.Transparency = 1
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(250, 58)
+	gui.Size = if big then UDim2.fromOffset(320, 76) else UDim2.fromOffset(250, 58)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.StudsOffsetWorldSpace = Vector3.new(math.random() * 2 - 1, 3, 0)
 	gui.Parent = anchor
-	local label = Ui.text(gui, { Text = "🪓 " .. text, Size = UDim2.fromScale(1, 1), Stroke = 2.5 })
+	local label = Ui.text(gui, { Text = (prefix or "🪓 ") .. text, Size = UDim2.fromScale(1, 1), Stroke = 2.5, Color = color })
 	local tweenInfo = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(gui, tweenInfo, { StudsOffsetWorldSpace = gui.StudsOffsetWorldSpace + Vector3.new(0, 3.5, 0) }):Play()
 	local fade = TweenService:Create(label, TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.55), { TextTransparency = 1 })
@@ -149,21 +149,44 @@ local function update(dt: number)
 	end
 end
 
--- Server batch: { x, y, z, zone, xp, x, y, z, zone, xp, ... }
-function Effects.onChopped(batch: { number })
+-- Server batch: { x, y, z, zone, xp, flags, ... }; flags: 1 = crit, 2 = golden.
+-- Returns whether the batch had a crit and whether it had a golden plant.
+local CRIT_COLOR = Color3.fromRGB(255, 120, 40)
+function Effects.onChopped(batch: { number }): (boolean, boolean)
 	local axeIndex = Players.LocalPlayer:GetAttribute("EquippedAxe")
 	local axe = Config.Axes[if type(axeIndex) == "number" then axeIndex else 1] or Config.Axes[1]
+	local gold = Config.Golden.Color
 	local shown = 0
-	for i = 1, #batch - 4, 5 do
+	local anyCrit, anyGolden = false, false
+	for i = 1, #batch - 5, 6 do
 		local pos = Vector3.new(batch[i], batch[i + 1], batch[i + 2])
 		local theme = Formulas.zoneTheme(batch[i + 3])
-		Effects.burst(pos, theme.Main, theme.Accent, 7)
-		Effects.sparkle(pos, axe.Edge, 4)
-		if shown < 4 then
-			Effects.number(pos, "+" .. Formulas.short(batch[i + 4]))
-			shown += 1
+		local flags = batch[i + 5]
+		local crit = flags % 2 == 1
+		local golden = flags >= 2
+		anyCrit = anyCrit or crit
+		anyGolden = anyGolden or golden
+		if golden then
+			Effects.burst(pos, gold, Color3.new(1, 1, 1), 14)
+			Effects.sparkle(pos, gold, 24)
+			Effects.number(pos, "+" .. Formulas.short(batch[i + 4]), gold, "⭐ ", true) -- shown even past the per-batch cap (still obeys Numbers OFF)
+		elseif crit then
+			Effects.burst(pos, theme.Main, CRIT_COLOR, 11)
+			Effects.sparkle(pos, CRIT_COLOR, 8)
+			if shown < 4 then
+				Effects.number(pos, "CRIT! +" .. Formulas.short(batch[i + 4]), CRIT_COLOR, "💥 ", true)
+				shown += 1
+			end
+		else
+			Effects.burst(pos, theme.Main, theme.Accent, 7)
+			Effects.sparkle(pos, axe.Edge, 4)
+			if shown < 4 then
+				Effects.number(pos, "+" .. Formulas.short(batch[i + 4]))
+				shown += 1
+			end
 		end
 	end
+	return anyCrit, anyGolden
 end
 
 -- soft glow disc under the player's feet (the trailer's blue/green ring)

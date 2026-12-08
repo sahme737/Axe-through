@@ -26,11 +26,13 @@ Or build a place file: `rojo build -o AxeThrough.rbxl`. CI also builds one and a
 
 ```
 src/shared/      Config (all numbers and colours), Formulas (pure maths), Models (part-built models), Net (remote names)
-src/server/      init.server.luau boots: World (map + plant grid), PlayerData (DataStore), Chop (damage loop),
+src/server/      init.server.luau boots: World (map + plant grid + golden plants), PlayerData (DataStore), Chop (damage loop),
                  Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters),
                  Leaderboards (global boards + leaderstats), Badges, Daily (daily reward),
-                 Monetization (passes, Wins pack, receipts), Analytics (funnel + economy events)
-src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), AxeOrbit (spinning axes),
+                 Monetization (passes, Wins pack, receipts), Analytics (funnel + economy events),
+                 Rewards (crits, gems, chests, boosts, combo bonuses), Rush (server board, crown, Golden Rush race)
+src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), Juice (combo counter, gems, chests,
+                 boost timers), Race (server board, Golden Rush countdown and results), AxeOrbit (spinning axes),
                  Effects (chunks, sparkles, numbers), PlantView (hides chopped plants, HP bars),
                  Audio (Config.Sounds hooks), CameraRig (high-angle follow camera)
 docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md (how to match the look), reference frames
@@ -44,6 +46,8 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **Anti-farm checks**: chopping pauses for a second if a character moves faster than its walk speed allows, axe pads need you standing on them, and saves use a session lock so a quick server hop can't overwrite newer progress.
 - **Wins are pending** while you're in the lane and get banked when you cross back into the hub. Leaving the game banks them too.
 - **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
+- **Instant rewards** (`Rewards.luau`, `Config.Combo/Crit/Drops/Golden`): each chop tick can crit (x5 damage); broken plants can drop a gem (pending Wins) or, at most every 45 s, a chest (banked Wins, a 30 s 2x Power or 2x Wins boost, or a free trail). Chopping in a row builds a combo; milestones (25, 50, 100...) pay bonus Wins. A couple of plants per zone are golden (x10 XP and Wins); when one breaks another turns golden. Everything is rolled on the server; clients get `Drop`/`Combo` events and the `Combo`, `PowerBoostEnds`, `WinsBoostEnds` attributes and only animate. Nothing random is sold.
+- **Competing on a server** (`Rush.luau`, `Config.Rush/ServerBoard`): every player's plants chopped since joining is the `ServerChops` attribute, which the board on the right ranks live; with 2+ players the leader wears a crown. Every ~9 minutes a **Golden Rush** runs (20 s warning, 60 s race): each zone gets 10 golden plants and whoever chops the most wins; top 3 and everyone who scored get Wins scaled to their best zone. Race state is in workspace attributes `RushState`/`RushAt`, scores in the `RushScore` attribute, results via the `Rush` remote.
 - **Zone signs** (name and HP over each zone entrance) are fixed world signs; each client fades them out as the camera gets close (`Config.Ui.ZoneSignFadeNear` / `ZoneSignFadeFar`, in studs) so one never covers the screen or the phone buttons.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 

@@ -29,6 +29,12 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - Sound guide (docs/SOUNDS.md).
 - Second Studio playtest fixes: unbroken plants now block the player in every zone (invisible 5x12x5 colliders, respawn never traps a player), leaderboards moved off the spawn view, shop labels raised, bigger close buttons on phones.
 
+## Done (milestone 3, batch A: instant rewards and competition, see docs/PLAN_M3.md)
+
+- Combo counter and milestone bonuses, crits, gems, chests (Wins, 2x boosts, free trail), golden plants.
+- Live server board with a leader crown, Golden Rush race with countdown, podium and prizes.
+- Sound slots: Crit, Gem, Chest, Combo, RushStart, RushEnd (ids still empty).
+
 ## Next
 
 - Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
@@ -39,6 +45,9 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - Syed picks Creator Store audio IDs in Studio (chop, level up, buy, bank, speed up, rebirth, click, error, music).
 - Multiplayer test with 4 or more clients: shared plants, contention in zone 1, trails and auras showing on other players.
 - Phone pass in the device emulator (iPhone SE, iPhone 14, iPad): jump button and thumbstick clear, text readable at UIScale 0.5.
+
+- Milestone 3 batch B (pitched, Syed to pick): quick quests and a free gift every few minutes, co-op giant plant, weekly global board, server-wide shout-outs for rebirths and Mythic trails.
+- Playtest milestone 3 with 2+ clients: race timing, crown, board readability on phones; re-check pacing with crits and drops on.
 
 ## Later
 

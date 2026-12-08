@@ -21,6 +21,8 @@ export type BoostDef = {
 	ColorB: Color3,
 }
 
+export type ChestReward = { Kind: string, Weight: number, Plants: number?, Seconds: number?, Mult: number? }
+
 export type SoundDef = { Id: string, Volume: number, PitchMin: number, PitchMax: number }
 
 export type ZoneTheme = {
@@ -244,11 +246,79 @@ Config.Palette = {
 Config.Ui = {
 	Font = Enum.Font.FredokaOne,
 	MaxFloatingNumbers = 28,
+	MaxBanners = 3, -- centre banners on screen at once (oldest is dropped)
 	MinScale = 0.5, -- smallest UIScale (phones); keep every text row >= 22 design px
 	StrokeThickness = 3,
 	FootGlowSize = 6.5, -- studs across
 	ZoneSignFadeNear = 28, -- zone signs are hidden when the camera is closer than this (studs)
 	ZoneSignFadeFar = 48, -- and fully shown from this far away, so they never fill the screen
+}
+
+----------------------------------------------------------------------
+-- Milestone 3: instant rewards and side-by-side competition (docs/PLAN_M3.md).
+-- Every bonus below is earned by playing; nothing random is ever sold.
+----------------------------------------------------------------------
+-- Combo: the chop streak (same counter as the speed chain) shown big on screen.
+-- Hitting a milestone pays pending Wins worth BonusPlants plants of the zone you are chopping
+-- (not your best zone, so farming zone 1 never beats pushing forward).
+Config.Combo = {
+	ShowFrom = 5, -- counter appears from this many chops in a row
+	Milestones = { 25, 50, 100, 200, 400, 800 },
+	BonusPlants = { 5, 10, 25, 50, 100, 200 },
+	Words = { "NICE!", "GREAT!", "AWESOME!", "AMAZING!", "INSANE!", "LEGENDARY!" },
+}
+
+-- Crits: each chop tick may crit, multiplying that tick's damage.
+Config.Crit = {
+	Chance = 0.12,
+	Mult = 5,
+}
+
+-- Lucky drops when a plant breaks. Gems pay instantly; chests open with a surprise.
+Config.Drops = {
+	GemChance = 0.03,
+	GemPlants = 10, -- a gem is worth this many plants of the zone it dropped in
+	MaxGemsPerTick = 2,
+	TrailFallbackPlants = 120, -- a Trail chest when you own every trail pays Wins worth this many plants
+	ChestChance = 0.004,
+	ChestCooldown = 45, -- seconds between chests for one player
+	-- chest rewards, picked by weight
+	ChestRewards = {
+		{ Kind = "Wins", Weight = 55, Plants = 40 }, -- Wins worth 40 plants of the zone the chest dropped in
+		{ Kind = "PowerBoost", Weight = 20, Seconds = 30, Mult = 2 },
+		{ Kind = "WinsBoost", Weight = 20, Seconds = 30, Mult = 2 },
+		{ Kind = "Trail", Weight = 5 }, -- cheapest trail you don't own (Wins x3 if you own them all)
+	} :: { ChestReward },
+}
+
+-- Golden plants: a few per zone, worth much more. When one breaks another appears.
+Config.Golden = {
+	PerZone = 2,
+	RewardMult = 10, -- XP and Wins
+	Color = rgb(255, 205, 60),
+	Tint = 0.65, -- how far plant colours move toward gold (client-side)
+}
+
+-- Golden Rush: a server-wide race. Most golden plants chopped in the time wins.
+-- Every zone gets the same number of golden plants, so new and strong players
+-- each have targets where they play.
+Config.Rush = {
+	FirstDelay = 120, -- seconds after the server starts
+	Interval = 480, -- from the end of one race to the next warning (full cycle 480 + 20 + 60 s)
+	Warning = 20, -- countdown before it starts
+	Duration = 60,
+	GoldenPerZone = 10, -- golden plants per zone while a rush is live
+	PrizePlants = { 300, 150, 75 }, -- 1st, 2nd, 3rd: Wins worth this many plants of their best zone
+	JoinPlants = 25, -- everyone else with MinScore
+	MinScore = 1,
+	MinPlayersForPodium = 2, -- with fewer players on the server, everyone who scored gets JoinPlants (no free 1st place solo)
+}
+
+-- Live board of this server: plants chopped since joining. The leader wears a crown.
+Config.ServerBoard = {
+	Rows = 3,
+	RefreshSeconds = 1,
+	CrownSeconds = 2,
 }
 
 ----------------------------------------------------------------------
@@ -358,6 +428,12 @@ Config.Sounds = {
 	Error = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
 	Click = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
 	Reward = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Crit = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
+	Gem = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
+	Chest = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Combo = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	RushStart = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	RushEnd = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
 } :: { [string]: SoundDef }
 Config.Music = { Id = "", Volume = 0.25 }
 Config.MaxChopSoundsPerSecond = 12

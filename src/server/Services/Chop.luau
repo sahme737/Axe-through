@@ -14,6 +14,8 @@ local PlayerData = require(script.Parent.PlayerData)
 local World = require(script.Parent.World)
 local Analytics = require(script.Parent.Analytics)
 local Badges = require(script.Parent.Badges)
+local Rewards = require(script.Parent.Rewards)
+local Rush = require(script.Parent.Rush)
 
 local Chop = {}
 
@@ -71,24 +73,37 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		local axes = Formulas.axeCount(p.Level)
 		local axeDef = Config.Axes[p.EquippedAxe] or Config.Axes[1]
 		local perHit = Formulas.hitDamage(axeDef.Power, boostMult(Config.Trails, p.EquippedTrail), p.Rebirths)
-		local damage = perHit * axes * Config.Orbit.RevsPerSecond * s.SpeedMult * dt
+		local crit = Rewards.rollCrit()
+		local damage = perHit * axes * Config.Orbit.RevsPerSecond * s.SpeedMult * dt * Rewards.powerMult(player, now)
+		if crit then
+			damage *= Config.Crit.Mult
+		end
 		local radius = Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
 		local xpMult = Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura)
+		local winsMult = Rewards.winsMult(player, s, now)
 
 		local batch: { number } = {}
 		local kills = 0
+		local goldenKills = 0
+		local gems = 0
+		local topZone = 0
 		World.query(pos, radius, function(plant)
 			if not plant.Alive then
 				return
 			end
 			plant.Hp -= damage
 			if plant.Hp <= 0 then
+				local golden = plant.Golden -- read before kill(), which moves the gold elsewhere
 				World.kill(plant)
 				kills += 1
-				local xp = Formulas.zoneXp(plant.Zone) * xpMult
+				topZone = math.max(topZone, plant.Zone)
+				local goldMult = if golden then Config.Golden.RewardMult else 1
+				if golden then
+					goldenKills += 1
+				end
+				local xp = Formulas.zoneXp(plant.Zone) * xpMult * goldMult
 				PlayerData.addXp(player, xp)
-				local winsMult = if s.DoubleWins then Config.Passes.DoubleWins.Mult else 1
-				s.PendingWins += Formulas.zoneWins(plant.Zone) * winsMult
+				s.PendingWins += Formulas.zoneWins(plant.Zone) * winsMult * goldMult
 				if plant.Zone > p.BestZone then
 					p.BestZone = plant.Zone
 					Badges.check(player)
@@ -96,11 +111,16 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				end
 				p.TotalChopped += 1
 				local bp = plant.Pos -- the Body collider is tall and invisible; effects go at plant height
-				table.insert(batch, bp.X)
-				table.insert(batch, bp.Y + 2)
-				table.insert(batch, bp.Z)
+				local fxPos = Vector3.new(bp.X, bp.Y + 2, bp.Z)
+				if Rewards.onKill(player, s, plant.Zone, fxPos, now, gems < Config.Drops.MaxGemsPerTick) then
+					gems += 1
+				end
+				table.insert(batch, fxPos.X)
+				table.insert(batch, fxPos.Y)
+				table.insert(batch, fxPos.Z)
 				table.insert(batch, plant.Zone)
 				table.insert(batch, xp)
+				table.insert(batch, (if crit then 1 else 0) + (if golden then 2 else 0))
 			else
 				World.showDamage(plant)
 			end
@@ -120,14 +140,19 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 				s.SpeedMult = math.min(s.SpeedMult + Config.Speed.Step * steps, Config.Speed.Max)
 				Net.get(Net.ToClient.SpeedUp):FireClient(player, s.SpeedMult)
 			end
+			Rewards.onCombo(player, s, before, s.Streak, topZone, now)
+			Rush.onKills(player, kills, goldenKills)
+			player:SetAttribute("Combo", s.Streak)
 			Net.get(Net.ToClient.Chopped):FireClient(player, batch)
 		end
 	end
 
 	-- the speed chain breaks when you stop chopping
-	if s.SpeedMult > 1 and now - s.LastChop > Config.Speed.ResetAfter then
+	-- (also the combo: any streak resets, not only once the speed has gone up)
+	if s.Streak > 0 and now - s.LastChop > Config.Speed.ResetAfter then
 		s.SpeedMult = 1
 		s.Streak = 0
+		player:SetAttribute("Combo", 0)
 		changed = true
 	end
 

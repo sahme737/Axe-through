@@ -50,6 +50,16 @@ end
 local bannerStack: Frame
 
 local function banner(text: string, color: Color3, height: number, sub: string?)
+	-- keep the middle of the screen readable: drop the oldest when too many stack up
+	local live: { Instance } = {}
+	for _, child in bannerStack:GetChildren() do
+		if child:IsA("Frame") then
+			table.insert(live, child)
+		end
+	end
+	for i = 1, #live - (Config.Ui.MaxBanners - 1) do
+		live[i]:Destroy()
+	end
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.new(1, 0, 0, height + (if sub then 22 else 0))
@@ -74,6 +84,16 @@ local function banner(text: string, color: Color3, height: number, sub: string?)
 		fade.Completed:Wait()
 		holder:Destroy()
 	end)
+end
+
+-- Shared with the other HUD controllers (Juice, Race).
+function Hud.banner(text: string, color: Color3, height: number, sub: string?)
+	banner(text, color, height, sub)
+end
+
+local rootFrame: Frame? = nil
+function Hud.root(): Frame
+	return rootFrame :: Frame
 end
 
 ----------------------------------------------------------------------
@@ -599,6 +619,7 @@ function Hud.start()
 	end
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
+	rootFrame = root
 
 	-- top-left Wins
 	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
@@ -789,8 +810,13 @@ function Hud.start()
 		closeMenus()
 	end)
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
-		Effects.onChopped(batch)
+		local crit, golden = Effects.onChopped(batch)
 		Audio.play("Chop")
+		if golden then
+			Audio.play("Gem")
+		elseif crit then
+			Audio.play("Crit")
+		end
 	end)
 end
 
