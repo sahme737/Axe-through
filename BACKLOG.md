@@ -35,7 +35,21 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - Live server board with a leader crown, Golden Rush race with countdown, podium and prizes.
 - Sound slots: Crit, Gem, Chest, Combo, RushStart, RushEnd (ids still empty).
 
+## Done (milestone 4: plant monsters, see docs/PLAN_MONSTERS.md)
+
+- Boss gates in zones 3, 6, 9 and 12. Beating the boss opens the next zone for good, per player, and is saved. The server pushes players back from closed gates, and nobody can chop through them.
+- Roaming minions in the zones between, from zone 4, and wake-up plants: a chopped plant has a 3% chance to spring alive.
+- Every monster needs that zone's axe tier or level. All fights are beatable solo, and team-ups share the reward (3%+ damage gets at least half, +10% per helper).
+- Monsters fight back with telegraphed bonks and boss stomps you can jump. Health heals when you step away, from sap drops and faster next to a friend. At 0 you are "Bonked!" back to the zone start with nothing lost.
+- 10 generated low-poly monsters that get meaner by zone, from grumpy to mean to fierce (69 pieces, `tools/meshgen/gen_monsters.py`), with part-built stand-ins until uploaded.
+- Health bar, boss bar, lock tags, stomp rings and banners. New empty sound slots: BossWake, MonsterBeaten, Stomp, Bonk, Bonked, Heal.
+
+Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate-strip exploit, bonk loop, R6 jump check, an anti-cheat bypass, out-ranging bosses).
+
 ## Next
+
+- Syed: upload `assets/meshes/AxeThroughMonsters.obj` in Studio and paste the ids into `Config.MonsterMeshes` (docs/MESHES.md); create the BossSlayer badge; pick the 6 monster sounds.
+- Playtest monsters: zone-3 boss solo time (~65 s planned), stomp fairness near the den, phone layout of the health and boss bars.
 
 - Syed: create badges, passes and the Wins Pack on the Creator Dashboard; paste ids into Config.
 - Syed: pick sounds from docs/SOUNDS.md; publish with API Services on; then re-check saving and leaderboards live.
