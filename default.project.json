@@ -2,19 +2,16 @@
   "name": "AxeThrough",
   "tree": {
     "$className": "DataModel",
-
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
       }
     },
-
     "ServerScriptService": {
       "Server": {
         "$path": "src/server"
       }
     },
-
     "StarterPlayer": {
       "$properties": {
         "CameraMaxZoomDistance": 70,
@@ -28,39 +25,61 @@
         }
       }
     },
-
     "Workspace": {
       "$properties": {
         "StreamingEnabled": false,
         "Gravity": 196.2
       }
     },
-
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "ClockTime": 14.2,
+        "ClockTime": 14.5,
         "GeographicLatitude": 35,
-        "Brightness": 3,
-        "Ambient": [0.47, 0.47, 0.53],
-        "OutdoorAmbient": [0.6, 0.6, 0.66],
-        "ColorShift_Top": [1.0, 0.96, 0.88],
-        "ColorShift_Bottom": [0.0, 0.0, 0.0],
-        "EnvironmentDiffuseScale": 0.45,
-        "EnvironmentSpecularScale": 0.25,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.55,
+          0.55,
+          0.6
+        ],
+        "OutdoorAmbient": [
+          0.62,
+          0.62,
+          0.66
+        ],
+        "ColorShift_Top": [
+          1.0,
+          0.94,
+          0.84
+        ],
+        "ColorShift_Bottom": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0,
         "GlobalShadows": true,
-        "ShadowSoftness": 0.25,
-        "ExposureCompensation": 0.15
+        "ShadowSoftness": 0.45,
+        "ExposureCompensation": 0.1
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.32,
-          "Offset": 0.22,
-          "Color": [0.85, 0.86, 0.95],
-          "Decay": [0.72, 0.68, 0.85],
+          "Density": 0.36,
+          "Offset": 0.3,
+          "Color": [
+            0.82,
+            0.86,
+            0.92
+          ],
+          "Decay": [
+            0.75,
+            0.78,
+            0.88
+          ],
           "Glare": 0,
-          "Haze": 1.4
+          "Haze": 2.2
         }
       },
       "Sky": {
@@ -75,18 +94,22 @@
       "Bloom": {
         "$className": "BloomEffect",
         "$properties": {
-          "Intensity": 0.55,
-          "Size": 28,
-          "Threshold": 1.45
+          "Intensity": 0.3,
+          "Size": 24,
+          "Threshold": 1.6
         }
       },
       "ColorCorrection": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Brightness": 0.03,
-          "Contrast": 0.12,
-          "Saturation": 0.28,
-          "TintColor": [1.0, 0.985, 0.95]
+          "Brightness": 0.02,
+          "Contrast": 0.05,
+          "Saturation": 0.0,
+          "TintColor": [
+            1.0,
+            0.98,
+            0.95
+          ]
         }
       },
       "SunRays": {
@@ -99,14 +122,13 @@
       "DepthOfField": {
         "$className": "DepthOfFieldEffect",
         "$properties": {
-          "FarIntensity": 0.12,
-          "FocusDistance": 45,
-          "InFocusRadius": 60,
+          "FarIntensity": 0.22,
+          "FocusDistance": 30,
+          "InFocusRadius": 45,
           "NearIntensity": 0
         }
       }
     },
-
     "SoundService": {
       "$properties": {
         "RespectFilteringEnabled": true

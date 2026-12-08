@@ -13,27 +13,27 @@ Set in `default.project.json`, so Rojo applies it on sync.
 | Property | Value | Why |
 |---|---|---|
 | Technology | **Future** | Soft sun shadows and proper point lights for aura glow. Falls back to Voxel on weak phones. |
-| ClockTime | 14.2 | High sun, short shadows slightly to one side, as in the trailer |
+| ClockTime | 14.5 | High sun, short shadows slightly to one side, as in the trailer |
 | GeographicLatitude | 35 | Tilts the sun so shadows fall toward the camera's lower-right |
-| Brightness | 3 | Bright, cartoon midday |
-| Ambient | (120, 120, 135) | Lifts shadow sides so nothing goes black |
-| OutdoorAmbient | (153, 153, 168) | Slightly cool fill, matching the lilac haze |
-| ColorShift_Top | (255, 245, 224) | Warm sunlit faces |
-| EnvironmentDiffuseScale | 0.45 | Some sky bounce without washing out colours |
-| EnvironmentSpecularScale | 0.25 | Keeps plastic looking matte |
+| Brightness | 2.6 | Soft warm daylight (milestone 3: toned down from 3) |
+| Ambient | (140, 140, 153) | Lifts shadow sides so nothing goes black |
+| OutdoorAmbient | (158, 158, 168) | Slightly cool fill, matching the lilac haze |
+| ColorShift_Top | (255, 240, 214) | Warm sunlit faces |
+| EnvironmentDiffuseScale | 0.6 | Some sky bounce without washing out colours |
+| EnvironmentSpecularScale | 0 | No reflections: the trailer is matte and painted-looking |
 | GlobalShadows | true | |
-| ShadowSoftness | 0.25 | The trailer's shadows are soft but defined |
-| ExposureCompensation | 0.15 | A touch brighter, as in the footage |
+| ShadowSoftness | 0.45 | The trailer's shadows are soft but defined |
+| ExposureCompensation | 0.1 | A touch brighter, as in the footage |
 
 ## 2. Post-processing (children of Lighting)
 
 | Effect | Settings | Notes |
 |---|---|---|
-| **Atmosphere** | Density 0.32, Offset 0.22, Color (217, 219, 242), Decay (184, 173, 217), Glare 0, Haze 1.4 | Gives the pale lilac-blue fade on distant trees and fields |
-| **ColorCorrectionEffect** | Saturation 0.28, Contrast 0.12, Brightness 0.03, TintColor (255, 251, 242) | The trailer is noticeably more saturated than default Roblox |
-| **BloomEffect** | Intensity 0.55, Size 28, Threshold 1.45 | Only neon parts, sparkles and trails bloom; grass and paths should not |
+| **Atmosphere** | Density 0.36, Offset 0.3, Color (209, 219, 235), Decay (191, 199, 224), Glare 0, Haze 2.2 | Gives the pale lilac-blue fade on distant trees and fields |
+| **ColorCorrectionEffect** | Saturation 0, Contrast 0.05, Brightness 0.02, TintColor (255, 250, 242) | Milestone 3: the boost made everything look neon and cheap; the trailer is colourful but natural |
+| **BloomEffect** | Intensity 0.3, Size 24, Threshold 1.6 | Only neon parts, sparkles and trails bloom; grass and paths should not |
 | **SunRaysEffect** | Intensity 0.04, Spread 0.6 | Very faint; turn it off if it looks hazy on your monitor |
-| **DepthOfFieldEffect** | FarIntensity 0.12, FocusDistance 45, InFocusRadius 60, NearIntensity 0 | Softens the far horizon a little. Optional |
+| **DepthOfFieldEffect** | FarIntensity 0.22, FocusDistance 30, InFocusRadius 45, NearIntensity 0 | Softens the far horizon a little. Optional |
 | **Sky** | SunAngularSize 14, StarCount 0 | For the sky itself, upload a pale blue gradient skybox with soft white clouds (6 faces). The default sky is close but too saturated at the horizon |
 
 Tuning order: Atmosphere first (it changes everything far away), then ColorCorrection Saturation, then Bloom Threshold.
@@ -133,7 +133,7 @@ For the light rays seen at level-up, add a ParticleEmitter with a thin vertical 
 
 ## 8. Camera
 
-`src/client/Controllers/CameraRig.luau`: pitch 38°, distance 30 (zoom 18 to 60), FOV 70, light smoothing. For the top-down "endless zones" shot, set the pitch to 60°.
+`src/client/Controllers/CameraRig.luau`: pitch 32°, distance 24 (zoom 14 to 60), FOV 70, light smoothing. For the top-down "endless zones" shot, set the pitch to 60°.
 
 ## 9. What Roblox can't match exactly
 

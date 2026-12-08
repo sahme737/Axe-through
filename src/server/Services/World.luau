@@ -204,6 +204,48 @@ local function buildGround(map: Folder)
 	makePart({ Name = "HubGround", Size = Vector3.new(W.HubSize.X, 1, W.HubSize.Y), CFrame = CFrame.new(0, -0.5, 0), Color = P.Grass, Collide = true }, map)
 end
 
+-- Distant rolling hills and a far tree line, so the horizon fades into haze
+-- like the trailer instead of ending at a hard grass edge. Non-colliding.
+local function buildHorizon(map: Folder)
+	local rng = Random.new(4242) -- own seed: changing the horizon must not reshuffle the hub or plants
+	local far = Instance.new("Folder")
+	far.Name = "Horizon"
+	far.Parent = map
+	local laneEnd = World.zoneStartZ(Config.Zones.Count) + W.ZoneLength
+	local function hill(x: number, z: number, w: number, h: number, color: Color3)
+		local part = makePart({ Name = "Hill", Size = Vector3.new(w, h, w * rng:NextNumber(0.7, 1.1)),
+			CFrame = CFrame.new(x, -h * 0.25, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), Color = color, Shadow = false }, far)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = part
+	end
+	local z = -140
+	while z < laneEnd + 200 do
+		for _, sx in { -1, 1 } do
+			hill(sx * rng:NextNumber(150, 260), z + rng:NextNumber(-20, 20), rng:NextNumber(90, 170), rng:NextNumber(26, 60),
+				lerpColor(P.GrassDark, Models.shade(P.GrassDark, 0.85)))
+		end
+		z += 70
+	end
+	-- a far tree line between the lane and the hills
+	z = -100
+	while z < laneEnd + 100 do
+		for _, sx in { -1, 1 } do
+			local x = sx * rng:NextNumber(85, 130)
+			local leaf = if rng:NextNumber() < 0.12 then P.PurpleLeaf else lerpColor(P.TreeLeaf, P.TreeLeafDark)
+			local tree = Models.buildTree(CFrame.new(x, 0, z + rng:NextNumber(-6, 6)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf,
+				rng:NextNumber(1.4, 2.2), far)
+			for _, d in tree:GetDescendants() do
+				if d:IsA("BasePart") then -- unreachable scenery: no physics, no far shadows
+					d.CanCollide = false
+					d.CastShadow = false
+				end
+			end
+		end
+		z += 18
+	end
+end
+
 local function buildHub(map: Folder)
 	local hub = Instance.new("Folder")
 	hub.Name = "Hub"
@@ -461,6 +503,7 @@ function World.build()
 	plantsFolder.Name = "Plants"
 
 	buildGround(map)
+	buildHorizon(map)
 	buildHub(map)
 	buildShop(map)
 	buildLane(map, plantsFolder)

@@ -550,7 +550,7 @@ local function setupPads()
 					status.Text = "EQUIPPED"
 					status.TextColor3 = P.UiNextAxe
 					pad.Color = P.PadEquipped
-					pad.Material = Enum.Material.Neon
+					pad.Material = Enum.Material.SmoothPlastic
 				elseif owned[i] then
 					status.Text = "OWNED"
 					status.TextColor3 = P.UiYellow

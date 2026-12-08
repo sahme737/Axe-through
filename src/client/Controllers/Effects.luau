@@ -25,7 +25,7 @@ local sparkPart: BasePart
 type Chunk = { Part: BasePart, Vel: Vector3, Spin: Vector3, Age: number, Life: number, Size: number, Active: boolean, Rot: CFrame }
 local chunks: { Chunk } = {}
 local nextChunk = 1
-local MAX_CHUNKS = 140
+local MAX_CHUNKS = 220
 
 local floating = 0
 
@@ -61,7 +61,7 @@ function Effects.burst(pos: Vector3, colorA: Color3, colorB: Color3, count: numb
 		c.Active = true
 		c.Age = 0
 		c.Life = 0.55 + math.random() * 0.35
-		c.Size = 0.45 + math.random() * 0.5
+		c.Size = 0.8 + math.random() * 0.7 -- chunky debris like the trailer
 		c.Vel = Vector3.new((math.random() - 0.5) * 26, 14 + math.random() * 14, (math.random() - 0.5) * 26)
 		c.Spin = Vector3.new(math.random() * 10, math.random() * 10, math.random() * 10)
 		c.Rot = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
@@ -85,7 +85,7 @@ function Effects.number(pos: Vector3, text: string)
 	local anchor = Models.makePart({ Name = "Num", Size = Vector3.one * 0.2, CFrame = CFrame.new(pos), Color = Color3.new(1, 1, 1), Shadow = false }, folder)
 	anchor.Transparency = 1
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(190, 42)
+	gui.Size = UDim2.fromOffset(250, 58)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.StudsOffsetWorldSpace = Vector3.new(math.random() * 2 - 1, 3, 0)
@@ -151,7 +151,7 @@ function Effects.onChopped(batch: { number })
 	for i = 1, #batch - 4, 5 do
 		local pos = Vector3.new(batch[i], batch[i + 1], batch[i + 2])
 		local theme = Formulas.zoneTheme(batch[i + 3])
-		Effects.burst(pos, theme.Main, theme.Accent, 5)
+		Effects.burst(pos, theme.Main, theme.Accent, 7)
 		Effects.sparkle(pos, axe.Edge, 4)
 		if shown < 4 then
 			Effects.number(pos, "+" .. Formulas.short(batch[i + 4]))
@@ -160,9 +160,35 @@ function Effects.onChopped(batch: { number })
 	end
 end
 
+-- soft glow disc under the player's feet (the trailer's blue/green ring)
+local glow: BasePart? = nil
+local function updateGlow()
+	local char = Players.LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local g = glow
+	if not g then
+		return
+	end
+	if root then
+		local t = os.clock()
+		local d = Config.Ui.FootGlowSize * (1 + 0.06 * math.sin(t * 4))
+		g.Size = Vector3.new(0.1, d, d)
+		g.CFrame = CFrame.new(root.Position - Vector3.new(0, 2.9, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	else
+		g.CFrame = PARK
+	end
+end
+
 function Effects.start()
 	setupPools()
-	RunService.RenderStepped:Connect(update)
+	local g = Models.makePart({ Name = "FootGlow", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 6, 6), CFrame = PARK,
+		Color = Config.Palette.FootGlow, Material = Enum.Material.Neon, Shadow = false }, folder)
+	g.Transparency = 0.55
+	glow = g
+	RunService.RenderStepped:Connect(function(dt: number)
+		update(dt)
+		updateGlow()
+	end)
 end
 
 return Effects

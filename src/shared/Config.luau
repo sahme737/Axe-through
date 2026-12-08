@@ -78,9 +78,9 @@ Config.Server = {
 }
 
 Config.Camera = {
-	PitchDegrees = 38,
-	StartDistance = 30,
-	MinDistance = 18,
+	PitchDegrees = 32, -- trailer sits about 30-35 degrees down, close to the player
+	StartDistance = 24,
+	MinDistance = 14,
 	MaxDistance = 60,
 	Fov = 70,
 	KeyTurnSpeed = 2.2, -- radians/s for Q/E
@@ -138,12 +138,12 @@ Config.Zones = {
 }
 
 Config.ZoneThemes = {
-	{ Name = "Thorn Bushes", Style = "bush", Main = rgb(86, 178, 92), Accent = rgb(240, 200, 122), Ground = rgb(150, 128, 92), Border = rgb(120, 220, 80) },
-	{ Name = "Lilac Thicket", Style = "tree", Main = rgb(173, 123, 211), Accent = rgb(245, 160, 215), Ground = rgb(104, 82, 150), Border = rgb(200, 150, 240) },
-	{ Name = "Wheat Spikes", Style = "grass", Main = rgb(232, 176, 72), Accent = rgb(255, 214, 120), Ground = rgb(96, 62, 40), Border = rgb(214, 128, 92) },
+	{ Name = "Thorn Bushes", Style = "bush", Main = rgb(70, 160, 84), Accent = rgb(236, 190, 90), Ground = rgb(122, 104, 74), Border = rgb(124, 190, 84) },
+	{ Name = "Lilac Thicket", Style = "tree", Main = rgb(212, 150, 205), Accent = rgb(240, 180, 220), Ground = rgb(72, 52, 104), Border = rgb(160, 120, 200) },
+	{ Name = "Wheat Spikes", Style = "grass", Main = rgb(228, 160, 60), Accent = rgb(245, 200, 110), Ground = rgb(84, 56, 38), Border = rgb(200, 126, 90) },
 	{ Name = "Cactus Flats", Style = "cactus", Main = rgb(88, 163, 145), Accent = rgb(214, 91, 108), Ground = rgb(228, 205, 151), Border = rgb(82, 190, 170) },
 	{ Name = "Onion Patch", Style = "bulb", Main = rgb(236, 196, 168), Accent = rgb(120, 190, 90), Ground = rgb(140, 90, 60), Border = rgb(240, 170, 120) },
-	{ Name = "Pale Reeds", Style = "reed", Main = rgb(190, 200, 150), Accent = rgb(150, 170, 110), Ground = rgb(110, 116, 84), Border = rgb(160, 235, 80) },
+	{ Name = "Pale Reeds", Style = "reed", Main = rgb(190, 200, 150), Accent = rgb(150, 170, 110), Ground = rgb(110, 116, 84), Border = rgb(140, 196, 90) },
 	{ Name = "Crystal Thorns", Style = "crystal", Main = rgb(58, 42, 85), Accent = rgb(170, 100, 255), Ground = rgb(40, 34, 60), Border = rgb(140, 90, 230) },
 	{ Name = "Spike Pods", Style = "pod", Main = rgb(222, 178, 120), Accent = rgb(250, 120, 160), Ground = rgb(165, 114, 49), Border = rgb(240, 200, 130) },
 	{ Name = "Red Shrooms", Style = "shroom", Main = rgb(214, 56, 48), Accent = rgb(250, 240, 225), Ground = rgb(150, 105, 70), Border = rgb(255, 110, 90) },
@@ -206,21 +206,21 @@ Config.RarityColors = {
 -- Palette for the hub and UI (sampled from the trailer)
 ----------------------------------------------------------------------
 Config.Palette = {
-	Grass = rgb(150, 205, 98),
-	GrassDark = rgb(118, 178, 76),
-	Path = rgb(229, 214, 182),
-	PathGrout = rgb(190, 172, 140),
+	Grass = rgb(122, 182, 80),
+	GrassDark = rgb(98, 156, 66),
+	Path = rgb(214, 196, 160),
+	PathGrout = rgb(150, 132, 104),
 	Stone = rgb(118, 114, 106),
 	StoneLight = rgb(146, 140, 130),
-	Hedge = rgb(96, 170, 70),
-	TreeLeaf = rgb(92, 172, 72),
-	TreeLeafDark = rgb(72, 140, 60),
+	Hedge = rgb(74, 140, 62),
+	TreeLeaf = rgb(70, 138, 60),
+	TreeLeafDark = rgb(54, 112, 50),
 	TreeTrunk = rgb(140, 86, 46),
-	PurpleLeaf = rgb(173, 123, 211),
+	PurpleLeaf = rgb(150, 110, 190),
 	Flower = rgb(250, 140, 170),
 	Pedestal = rgb(236, 230, 214),
 	PadOwned = rgb(249, 149, 37),
-	PadEquipped = rgb(99, 240, 140),
+	PadEquipped = rgb(90, 200, 120),
 	PadLocked = rgb(225, 59, 54),
 
 	UiText = rgb(255, 255, 255),
@@ -238,6 +238,7 @@ Config.Palette = {
 	UiNextAxe = rgb(140, 255, 90),
 	UiRebirth = rgb(200, 130, 255),
 	HpRed = rgb(235, 30, 40),
+	FootGlow = rgb(120, 220, 255),
 }
 
 Config.Ui = {
@@ -245,6 +246,7 @@ Config.Ui = {
 	MaxFloatingNumbers = 28,
 	MinScale = 0.5, -- smallest UIScale (phones); keep every text row >= 22 design px
 	StrokeThickness = 3,
+	FootGlowSize = 6.5, -- studs across
 }
 
 ----------------------------------------------------------------------
