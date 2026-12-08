@@ -75,14 +75,15 @@ local function refreshPasses(player: Player)
 	if not s then
 		return
 	end
+	-- only ever turn flags on here: a slow lookup must not undo a purchase made meanwhile
 	for _, id in { Pa.DoubleWins.Id, Pa.AutoCollect.Id, Pa.ExtraAxe.Id, Pa.Vip.Id, Pa.FastWalk.Id, Pa.TurboSpin.Id } do
-		if id ~= 0 then
-			setPass(s, id, ownsPass(player, id))
+		if id ~= 0 and ownsPass(player, id) then
+			setPass(s, id, true)
 		end
 	end
 	for _, skin in Config.AxeSkins do
-		if skin.PassId ~= 0 then
-			setPass(s, skin.PassId, ownsPass(player, skin.PassId))
+		if skin.PassId ~= 0 and ownsPass(player, skin.PassId) then
+			setPass(s, skin.PassId, true)
 		end
 	end
 	s.Premium = player.MembershipType == Enum.MembershipType.Premium

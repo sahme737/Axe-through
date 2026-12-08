@@ -21,7 +21,7 @@ Out: paid random chests (never), "skip zone" (plants physically block you, so a 
 5. Skins [Studio]: owned skins equip and unequip from the Store and change only the axe colours.
 6. Premium members get x1.1 Wins.
 7. Rewarded ad: the Store shows "Watch an ad" only when `GetAdAvailabilityNowAsync` says IsAvailable; completing it grants 5 minutes of 2x Wins; at most one offer per 5 minutes.
-8. Juice [Studio]: crits shake the camera a little (at most every 0.4 s) and freeze your axe ring for 50 ms; golden plants shake more; 8+ plants in one tick (or 3 per axe, whichever is more) shows "MEGA CHOP!" with slow-mo debris and an FOV punch (at most every 20 s); the gear button turns shake off; banking flies trophies into the Wins counter, which ticks up; rebirth fires fireworks and a big shake; axes grow up to +50% with level (visual only); the chop sound rises in pitch with the combo.
+8. Juice [Studio]: crits shake the camera a little (at most every 0.4 s) and freeze your axe ring for 50 ms; golden plants shake more; 8+ plants in one tick shows "MEGA CHOP!" with slow-mo debris and an FOV punch (at most every 20 s); the gear button turns shake off; banking flies trophies into the Wins counter, which ticks up; rebirth fires fireworks and a big shake; axes grow up to +50% with level (visual only); the chop sound rises in pitch with the combo.
 9. Phones: Store cards stay tappable; nothing new covers the jump button.
 10. README, SOUNDS and this plan are up to date.
 

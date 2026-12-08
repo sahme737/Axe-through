@@ -969,8 +969,7 @@ function Hud.start()
 		local combo = attr("Combo", 0)
 		Audio.play("Chop", 1 + J.ComboPitchMax * math.clamp(combo / J.ComboPitchAt, 0, 1))
 		local kills = #batch // 6
-		local megaAt = math.max(J.MegaChopKills, J.MegaPerAxe * attr("AxeCount", 1))
-		if kills >= megaAt and os.clock() - lastMega >= J.MegaCooldown then
+		if kills >= J.MegaChopKills and os.clock() - lastMega >= J.MegaCooldown then
 			lastMega = os.clock()
 			banner("MEGA CHOP!", Color3.fromRGB(255, 120, 60), 54, kills .. " at once")
 			Effects.slowMo(J.MegaSlowMo, J.MegaSlowTime)

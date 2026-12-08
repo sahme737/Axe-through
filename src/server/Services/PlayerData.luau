@@ -202,7 +202,7 @@ local function reconcile(raw: any): Profile
 	-- keep fields this server doesn't know (saved by a newer server during an update),
 	-- so an old server can't wipe them
 	for k, v in raw do
-		if type(k) == "string" and (p :: any)[k] == nil then
+		if type(k) == "string" and k ~= "Lock" and (p :: any)[k] == nil then
 			(p :: any)[k] = v
 		end
 	end
