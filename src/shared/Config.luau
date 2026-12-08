@@ -246,6 +246,7 @@ Config.Palette = {
 Config.Ui = {
 	Font = Enum.Font.FredokaOne,
 	MaxFloatingNumbers = 28,
+	MaxBanners = 3, -- centre banners on screen at once (oldest is dropped)
 	MinScale = 0.5, -- smallest UIScale (phones); keep every text row >= 22 design px
 	StrokeThickness = 3,
 	FootGlowSize = 6.5, -- studs across

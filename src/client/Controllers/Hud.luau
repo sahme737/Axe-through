@@ -50,6 +50,16 @@ end
 local bannerStack: Frame
 
 local function banner(text: string, color: Color3, height: number, sub: string?)
+	-- keep the middle of the screen readable: drop the oldest when too many stack up
+	local live: { Instance } = {}
+	for _, child in bannerStack:GetChildren() do
+		if child:IsA("Frame") then
+			table.insert(live, child)
+		end
+	end
+	for i = 1, #live - (Config.Ui.MaxBanners - 1) do
+		live[i]:Destroy()
+	end
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.new(1, 0, 0, height + (if sub then 22 else 0))
