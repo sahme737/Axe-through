@@ -80,6 +80,9 @@ function Models.buildAxe(def: Config.AxeDef, scale: number?): Model
 		Meshes.piece("AxeEdge", origin, ms, def.Edge, model, bladeMat)
 		Meshes.piece("AxeHandle", origin, ms, def.Handle, model)
 		Meshes.piece("AxeMetal", origin, ms, shade(def.Blade, 0.55):Lerp(Color3.fromRGB(140, 144, 152), 0.6), model)
+		-- optional v2 detail
+		Meshes.piece("AxeRidge", origin, ms, shade(def.Blade, 0.72), model, bladeMat)
+		Meshes.piece("AxeWrap", origin, ms, shade(def.Handle, 0.6):Lerp(Color3.fromRGB(112, 72, 44), 0.7), model)
 		for _, d in model:GetChildren() do
 			if d:IsA("BasePart") then
 				d.CastShadow = d.Name == "Core"
@@ -252,20 +255,27 @@ end
 
 -- mesh pieces per plant style. Use: which theme colour ("Main", "Accent",
 -- "Trunk" or "White"), times Shade.
-type PlantPiece = { Name: string, Use: string, Shade: number }
-local function pp(name: string, use: string, k: number?): PlantPiece
-	return { Name = name, Use = use, Shade = k or 1 }
+type PlantPiece = { Name: string, Use: string, Shade: number, Optional: boolean }
+local function pp(name: string, use: string, k: number?, optional: boolean?): PlantPiece
+	return { Name = name, Use = use, Shade = k or 1, Optional = optional == true }
 end
 local PLANT_MESHES: { [string]: { PlantPiece } } = {
-	bush = { pp("ThornBody", "Main"), pp("ThornSpikes", "Accent") },
-	tree = { pp("BlossomCanopy", "Main"), pp("BlossomTrunk", "Trunk") },
-	grass = { pp("WheatLeaves", "Main"), pp("WheatBase", "Main", 0.6) },
+	bush = { pp("ThornBody", "Main"), pp("ThornSpikes", "Accent"), pp("ThornBodyB", "Main", 1.18, true) },
+	tree = { pp("BlossomCanopy", "Main"), pp("BlossomTrunk", "Trunk"), pp("BlossomFlowers", "Accent", 1, true) },
+	grass = { pp("WheatLeaves", "Main"), pp("WheatBase", "Main", 0.6), pp("WheatLeavesB", "Main", 0.8, true) },
 	cactus = { pp("CactusBody", "Main"), pp("CactusFlowers", "Accent") },
 	bulb = { pp("OnionBody", "Main"), pp("OnionLeaves", "Accent") },
 	reed = { pp("ReedBlades", "Main"), pp("ReedHeads", "Main", 0.55) },
 	crystal = { pp("CrystalBody", "Main"), pp("CrystalTips", "Accent") },
-	pod = { pp("PodBody", "Main"), pp("PodStalk", "Main", 1.08), pp("PodBands", "Main", 0.7), pp("PodSpikes", "White"), pp("PodSpots", "Accent") },
-	shroom = { pp("ShroomCap", "Main"), pp("ShroomStem", "Accent"), pp("ShroomSpots", "Accent") },
+	pod = {
+		pp("PodBody", "Main"),
+		pp("PodStalk", "Main", 1.08),
+		pp("PodBands", "Main", 0.7),
+		pp("PodSpikes", "White"),
+		pp("PodSpots", "Accent"),
+		pp("PodSpikesBase", "Main", 0.8, true),
+	},
+	shroom = { pp("ShroomCap", "Main"), pp("ShroomStem", "Accent"), pp("ShroomSpots", "Accent"), pp("ShroomGills", "Accent", 0.8, true) },
 	coral = { pp("CoralBranches", "Main"), pp("CoralTips", "Accent") },
 }
 
@@ -285,7 +295,9 @@ local function meshPlant(model: Model, cf: CFrame, t: Config.ZoneTheme, rng: Ran
 	end
 	local names = {}
 	for _, p in pieces do
-		table.insert(names, p.Name)
+		if not p.Optional then
+			table.insert(names, p.Name)
+		end
 	end
 	if not Meshes.has(names) then
 		return nil
@@ -334,6 +346,10 @@ function Models.buildTree(cf: CFrame, leaf: Color3, scale: number, parent: Insta
 			trunk.CanCollide = true
 		end
 		Meshes.piece(if round then "TreeCanopyRound" else "TreeCanopyTiered", cf, ms, leaf, model)
+		local light = Meshes.piece(if round then "TreeCanopyRoundB" else "TreeCanopyTieredB", cf, ms, shade(leaf, 1.16), model)
+		if light then
+			light.CastShadow = false
+		end
 		model.Parent = parent
 		return model
 	end
@@ -345,6 +361,23 @@ function Models.buildTree(cf: CFrame, leaf: Color3, scale: number, parent: Insta
 	makePart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 4 * s, CFrame = cf * CFrame.new(0.4 * s, 11 * s, -0.6 * s), Color = shade(leaf, 1.05) }, model)
 	model.Parent = parent
 	return model
+end
+
+-- Small ground detail (mesh only; returns nil without meshes)
+function Models.buildRock(cf: CFrame, scale: number, color: Color3, parent: Instance): BasePart?
+	local rock = Meshes.piece(if (math.floor(cf.Position.X + cf.Position.Z) % 2) == 0 then "Rock1" else "Rock2", cf, scale, color, parent)
+	if rock then
+		rock.CastShadow = scale > 1.2
+	end
+	return rock
+end
+
+function Models.buildZoneTuft(cf: CFrame, scale: number, color: Color3, parent: Instance): BasePart?
+	local tuft = Meshes.piece("ZoneTuft", cf, scale, color, parent)
+	if tuft then
+		tuft.CastShadow = false
+	end
+	return tuft
 end
 
 function Models.buildFlower(cf: CFrame, color: Color3, parent: Instance)

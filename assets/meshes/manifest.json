@@ -3,16 +3,16 @@
   "group": "Axe",
   "name": "AxeBlade",
   "file": "AxeBlade.obj",
-  "tris": 1136,
+  "tris": 616,
   "min": [
-   -2.938,
-   3.479,
-   -0.2
+   -2.744,
+   3.637,
+   -0.21
   ],
   "max": [
-   2.938,
-   7.321,
-   0.2
+   2.744,
+   7.163,
+   0.21
   ],
   "preview": "#f26a1b"
  },
@@ -20,16 +20,16 @@
   "group": "Axe",
   "name": "AxeEdge",
   "file": "AxeEdge.obj",
-  "tris": 1136,
+  "tris": 304,
   "min": [
-   -3.31,
-   3.2,
-   -0.059
+   -3.3,
+   3.18,
+   -0.085
   ],
   "max": [
-   3.31,
-   7.6,
-   0.059
+   3.3,
+   7.62,
+   0.085
   ],
   "preview": "#fff4e6"
  },
@@ -37,16 +37,16 @@
   "group": "Axe",
   "name": "AxeHandle",
   "file": "AxeHandle.obj",
-  "tris": 28,
+  "tris": 60,
   "min": [
    -0.2,
-   0.15,
-   -0.2
+   0.3,
+   -0.19
   ],
   "max": [
    0.2,
-   6.45,
-   0.2
+   6.3,
+   0.19
   ],
   "preview": "#2b2320"
  },
@@ -54,33 +54,67 @@
   "group": "Axe",
   "name": "AxeMetal",
   "file": "AxeMetal.obj",
-  "tris": 138,
+  "tris": 776,
   "min": [
-   -0.375,
+   -0.41,
    0.0,
-   -0.3
+   -0.42
   ],
   "max": [
-   0.375,
-   7.15,
-   0.3
+   0.41,
+   7.43,
+   0.42
   ],
   "preview": "#8a8f99"
+ },
+ {
+  "group": "Axe",
+  "name": "AxeRidge",
+  "file": "AxeRidge.obj",
+  "tris": 232,
+  "min": [
+   -2.245,
+   4.942,
+   -0.236
+  ],
+  "max": [
+   2.245,
+   5.858,
+   0.236
+  ],
+  "preview": "#b8521a"
+ },
+ {
+  "group": "Axe",
+  "name": "AxeWrap",
+  "file": "AxeWrap.obj",
+  "tris": 300,
+  "min": [
+   -0.251,
+   0.535,
+   -0.255
+  ],
+  "max": [
+   0.263,
+   2.435,
+   0.259
+  ],
+  "preview": "#7a4a2c"
  },
  {
   "group": "Thorn",
   "name": "ThornBody",
   "file": "ThornBody.obj",
-  "tris": 192,
+  "tris": 480,
   "min": [
-   -1.866,
-   0.105,
-   -1.482
+   -1.96,
+   0.01,
+   -1.686
   ],
   "max": [
-   1.939,
-   2.96,
-   1.42
+   1.97,
+   3.046,
+   1.653
   ],
   "preview": "#46a054"
  },
@@ -88,33 +122,50 @@
   "group": "Thorn",
   "name": "ThornSpikes",
   "file": "ThornSpikes.obj",
-  "tris": 144,
+  "tris": 260,
   "min": [
-   -2.664,
-   0.753,
-   -2.358
+   -2.164,
+   0.697,
+   -2.369
   ],
   "max": [
-   2.452,
-   3.53,
-   1.69
+   2.11,
+   3.751,
+   2.199
   ],
   "preview": "#ecbe5a"
+ },
+ {
+  "group": "Thorn",
+  "name": "ThornBodyB",
+  "file": "ThornBodyB.obj",
+  "tris": 160,
+  "min": [
+   -1.577,
+   1.317,
+   -0.877
+  ],
+  "max": [
+   1.581,
+   3.13,
+   0.945
+  ],
+  "preview": "#5cbc64"
  },
  {
   "group": "Blossom",
   "name": "BlossomTrunk",
   "file": "BlossomTrunk.obj",
-  "tris": 36,
+  "tris": 220,
   "min": [
-   -0.517,
-   0.0,
-   -0.242
+   -0.588,
+   -0.117,
+   -0.6
   ],
   "max": [
-   0.28,
-   2.6,
-   0.242
+   0.895,
+   2.967,
+   0.401
   ],
   "preview": "#6b4a3a"
  },
@@ -122,33 +173,50 @@
   "group": "Blossom",
   "name": "BlossomCanopy",
   "file": "BlossomCanopy.obj",
-  "tris": 160,
+  "tris": 398,
   "min": [
-   -1.342,
-   1.976,
-   -1.185
+   -1.542,
+   1.858,
+   -1.585
   ],
   "max": [
-   1.391,
-   4.931,
-   1.169
+   1.561,
+   5.052,
+   1.162
   ],
   "preview": "#d496cd"
+ },
+ {
+  "group": "Blossom",
+  "name": "BlossomFlowers",
+  "file": "BlossomFlowers.obj",
+  "tris": 240,
+  "min": [
+   -1.595,
+   2.714,
+   -1.619
+  ],
+  "max": [
+   1.488,
+   5.15,
+   1.182
+  ],
+  "preview": "#f6c2ee"
  },
  {
   "group": "Wheat",
   "name": "WheatLeaves",
   "file": "WheatLeaves.obj",
-  "tris": 608,
+  "tris": 432,
   "min": [
-   -2.02,
-   -0.104,
-   -1.531
+   -1.977,
+   -0.086,
+   -1.444
   ],
   "max": [
-   2.03,
-   4.329,
-   1.602
+   1.629,
+   3.219,
+   1.834
   ],
   "preview": "#e4a03c"
  },
@@ -156,33 +224,50 @@
   "group": "Wheat",
   "name": "WheatBase",
   "file": "WheatBase.obj",
-  "tris": 24,
+  "tris": 72,
   "min": [
-   -0.496,
+   -0.576,
    0.0,
-   -0.536
+   -0.594
   ],
   "max": [
+   0.587,
    0.55,
-   0.5,
-   0.536
+   0.572
   ],
   "preview": "#9a6a2c"
+ },
+ {
+  "group": "Wheat",
+  "name": "WheatLeavesB",
+  "file": "WheatLeavesB.obj",
+  "tris": 288,
+  "min": [
+   -0.389,
+   -0.033,
+   -0.751
+  ],
+  "max": [
+   1.016,
+   4.09,
+   0.523
+  ],
+  "preview": "#c4842e"
  },
  {
   "group": "Cactus",
   "name": "CactusBody",
   "file": "CactusBody.obj",
-  "tris": 206,
+  "tris": 480,
   "min": [
-   -1.656,
+   -1.686,
    0.0,
-   -0.75
+   -0.78
   ],
   "max": [
-   1.69,
-   3.651,
-   0.75
+   1.687,
+   3.6,
+   0.78
   ],
   "preview": "#58a391"
  },
@@ -190,16 +275,16 @@
   "group": "Cactus",
   "name": "CactusFlowers",
   "file": "CactusFlowers.obj",
-  "tris": 60,
+  "tris": 276,
   "min": [
-   -0.472,
-   3.438,
-   -0.519
+   -0.784,
+   0.87,
+   -0.523
   ],
   "max": [
-   0.558,
-   3.797,
-   0.459
+   0.789,
+   3.693,
+   0.773
   ],
   "preview": "#d65b6c"
  },
@@ -207,16 +292,16 @@
   "group": "Onion",
   "name": "OnionBody",
   "file": "OnionBody.obj",
-  "tris": 58,
+  "tris": 252,
   "min": [
-   -1.248,
-   0.05,
-   -1.232
+   -1.228,
+   0.0,
+   -1.252
   ],
   "max": [
-   1.229,
-   2.55,
-   1.247
+   1.272,
+   2.68,
+   1.257
   ],
   "preview": "#ecc4a8"
  },
@@ -224,16 +309,16 @@
   "group": "Onion",
   "name": "OnionLeaves",
   "file": "OnionLeaves.obj",
-  "tris": 152,
+  "tris": 240,
   "min": [
-   -0.597,
-   2.3,
-   -0.403
+   -0.286,
+   2.284,
+   -0.214
   ],
   "max": [
-   0.394,
-   4.583,
-   0.332
+   0.362,
+   4.799,
+   0.308
   ],
   "preview": "#78be5a"
  },
@@ -241,16 +326,16 @@
   "group": "Reeds",
   "name": "ReedBlades",
   "file": "ReedBlades.obj",
-  "tris": 380,
+  "tris": 552,
   "min": [
-   -0.648,
-   0.0,
-   -0.759
+   -0.902,
+   -0.002,
+   -1.023
   ],
   "max": [
-   1.41,
-   5.114,
-   0.736
+   1.685,
+   4.906,
+   0.951
   ],
   "preview": "#bec896"
  },
@@ -258,16 +343,16 @@
   "group": "Reeds",
   "name": "ReedHeads",
   "file": "ReedHeads.obj",
-  "tris": 60,
+  "tris": 294,
   "min": [
-   -0.311,
-   3.6,
-   -0.4
+   -0.305,
+   3.5,
+   -0.427
   ],
   "max": [
-   0.46,
-   5.0,
-   0.398
+   0.47,
+   5.4,
+   0.425
   ],
   "preview": "#8a6a44"
  },
@@ -275,16 +360,16 @@
   "group": "Crystal",
   "name": "CrystalBody",
   "file": "CrystalBody.obj",
-  "tris": 100,
+  "tris": 402,
   "min": [
-   -1.036,
-   -0.164,
-   -1.418
+   -1.74,
+   -0.183,
+   -1.368
   ],
   "max": [
-   1.049,
-   2.83,
-   1.187
+   1.466,
+   2.929,
+   1.1
   ],
   "preview": "#3a2a55"
  },
@@ -292,16 +377,16 @@
   "group": "Crystal",
   "name": "CrystalTips",
   "file": "CrystalTips.obj",
-  "tris": 50,
+  "tris": 168,
   "min": [
-   -0.421,
-   1.105,
-   -1.418
+   -1.73,
+   0.449,
+   -1.367
   ],
   "max": [
-   0.585,
-   3.811,
-   1.187
+   1.474,
+   3.645,
+   1.104
   ],
   "preview": "#aa64ff"
  },
@@ -309,16 +394,16 @@
   "group": "Pod",
   "name": "PodStalk",
   "file": "PodStalk.obj",
-  "tris": 72,
+  "tris": 128,
   "min": [
-   -0.198,
-   0.0,
-   -0.214
+   -0.226,
+   -0.01,
+   -0.236
   ],
   "max": [
-   0.22,
-   2.1,
-   0.214
+   0.24,
+   2.11,
+   0.236
   ],
   "preview": "#e8c060"
  },
@@ -326,16 +411,16 @@
   "group": "Pod",
   "name": "PodBands",
   "file": "PodBands.obj",
-  "tris": 48,
+  "tris": 162,
   "min": [
-   -0.189,
-   0.42,
-   -0.205
+   -0.252,
+   0.3,
+   -0.264
   ],
   "max": [
-   0.21,
-   1.68,
-   0.205
+   0.268,
+   1.8,
+   0.264
   ],
   "preview": "#9a7a30"
  },
@@ -343,16 +428,16 @@
   "group": "Pod",
   "name": "PodBody",
   "file": "PodBody.obj",
-  "tris": 56,
+  "tris": 136,
   "min": [
-   -0.992,
-   1.789,
-   -1.016
+   -1.064,
+   1.918,
+   -1.007
   ],
   "max": [
-   0.952,
-   3.69,
-   0.997
+   1.047,
+   3.811,
+   1.036
   ],
   "preview": "#dea878"
  },
@@ -360,16 +445,16 @@
   "group": "Pod",
   "name": "PodSpikes",
   "file": "PodSpikes.obj",
-  "tris": 72,
+  "tris": 192,
   "min": [
-   -1.777,
-   2.479,
-   -1.129
+   -2.019,
+   2.1,
+   -1.681
   ],
   "max": [
-   1.77,
-   4.079,
-   1.381
+   1.56,
+   4.554,
+   1.842
   ],
   "preview": "#f4f0e8"
  },
@@ -377,33 +462,50 @@
   "group": "Pod",
   "name": "PodSpots",
   "file": "PodSpots.obj",
-  "tris": 64,
+  "tris": 80,
   "min": [
-   -0.968,
-   2.399,
-   -0.992
+   -0.915,
+   2.407,
+   -0.969
   ],
   "max": [
-   1.021,
-   2.8,
-   1.018
+   0.993,
+   3.205,
+   0.973
   ],
   "preview": "#fa78a0"
+ },
+ {
+  "group": "Pod",
+  "name": "PodSpikesBase",
+  "file": "PodSpikesBase.obj",
+  "tris": 192,
+  "min": [
+   -1.106,
+   2.22,
+   -1.016
+  ],
+  "max": [
+   0.976,
+   3.835,
+   1.062
+  ],
+  "preview": "#b88a60"
  },
  {
   "group": "Shroom",
   "name": "ShroomStem",
   "file": "ShroomStem.obj",
-  "tris": 28,
+  "tris": 120,
   "min": [
-   -0.55,
+   -0.624,
    0.0,
-   -0.55
+   -0.605
   ],
   "max": [
-   0.55,
-   1.9,
-   0.55
+   0.608,
+   1.85,
+   0.606
   ],
   "preview": "#f5e8d2"
  },
@@ -411,16 +513,16 @@
   "group": "Shroom",
   "name": "ShroomCap",
   "file": "ShroomCap.obj",
-  "tris": 94,
+  "tris": 224,
   "min": [
-   -1.7,
-   1.55,
-   -1.617
+   -1.859,
+   1.64,
+   -1.846
   ],
   "max": [
-   1.7,
-   2.95,
-   1.617
+   1.864,
+   3.25,
+   1.788
   ],
   "preview": "#d63830"
  },
@@ -428,33 +530,50 @@
   "group": "Shroom",
   "name": "ShroomSpots",
   "file": "ShroomSpots.obj",
-  "tris": 96,
+  "tris": 192,
   "min": [
-   -1.611,
-   2.081,
-   -1.608
+   -1.813,
+   1.961,
+   -1.124
   ],
   "max": [
-   1.738,
-   2.643,
-   1.597
+   1.631,
+   3.309,
+   1.353
   ],
   "preview": "#faf0e1"
+ },
+ {
+  "group": "Shroom",
+  "name": "ShroomGills",
+  "file": "ShroomGills.obj",
+  "tris": 144,
+  "min": [
+   -1.468,
+   1.42,
+   -1.468
+  ],
+  "max": [
+   1.468,
+   1.78,
+   1.468
+  ],
+  "preview": "#e6d4b8"
  },
  {
   "group": "Coral",
   "name": "CoralBranches",
   "file": "CoralBranches.obj",
-  "tris": 144,
+  "tris": 584,
   "min": [
-   -1.011,
+   -1.643,
    0.0,
-   -1.75
+   -1.811
   ],
   "max": [
-   1.114,
-   3.53,
-   1.088
+   1.452,
+   3.09,
+   1.666
   ],
   "preview": "#dedaf5"
  },
@@ -462,16 +581,16 @@
   "group": "Coral",
   "name": "CoralTips",
   "file": "CoralTips.obj",
-  "tris": 120,
+  "tris": 220,
   "min": [
-   -1.212,
-   2.478,
-   -1.941
+   -1.826,
+   2.177,
+   -1.977
   ],
   "max": [
-   1.271,
-   3.767,
-   1.309
+   1.565,
+   3.353,
+   1.848
   ],
   "preview": "#a096e6"
  },
@@ -479,16 +598,16 @@
   "group": "TreeTiered",
   "name": "TreeTrunk",
   "file": "TreeTrunk.obj",
-  "tris": 24,
+  "tris": 380,
   "min": [
-   -0.496,
-   0.0,
-   -0.536
+   -1.299,
+   -0.172,
+   -1.431
   ],
   "max": [
-   0.55,
-   5.0,
-   0.536
+   1.459,
+   5.2,
+   1.43
   ],
   "preview": "#7a5234"
  },
@@ -496,67 +615,118 @@
   "group": "TreeTiered",
   "name": "TreeCanopyTiered",
   "file": "TreeCanopyTiered.obj",
-  "tris": 208,
+  "tris": 504,
   "min": [
-   -2.838,
-   3.8,
-   -3.013
+   -2.921,
+   3.1,
+   -3.244
   ],
   "max": [
-   3.175,
-   9.106,
-   3.093
+   3.387,
+   7.3,
+   3.142
   ],
   "preview": "#468a3c"
+ },
+ {
+  "group": "TreeTiered",
+  "name": "TreeCanopyTieredB",
+  "file": "TreeCanopyTieredB.obj",
+  "tris": 392,
+  "min": [
+   -1.936,
+   6.05,
+   -2.177
+  ],
+  "max": [
+   2.188,
+   9.3,
+   2.042
+  ],
+  "preview": "#5aa64a"
  },
  {
   "group": "TreeRound",
   "name": "TreeCanopyRound",
   "file": "TreeCanopyRound.obj",
-  "tris": 224,
+  "tris": 648,
   "min": [
-   -3.556,
-   3.473,
-   -2.622
+   -3.646,
+   4.196,
+   -3.221
   ],
   "max": [
-   3.603,
-   8.927,
-   2.712
+   3.674,
+   8.974,
+   3.368
   ],
   "preview": "#3f8037"
+ },
+ {
+  "group": "TreeRound",
+  "name": "TreeCanopyRoundB",
+  "file": "TreeCanopyRoundB.obj",
+  "tris": 238,
+  "min": [
+   -2.588,
+   6.196,
+   -1.766
+  ],
+  "max": [
+   2.665,
+   9.201,
+   1.912
+  ],
+  "preview": "#52a044"
  },
  {
   "group": "Hedge",
   "name": "HedgeSegment",
   "file": "HedgeSegment.obj",
-  "tris": 52,
+  "tris": 168,
   "min": [
-   -2.056,
+   -2.288,
    0.0,
-   -1.231
+   -1.247
   ],
   "max": [
-   2.188,
-   1.441,
-   1.231
+   2.264,
+   1.483,
+   1.251
   ],
   "preview": "#4a8c3e"
+ },
+ {
+  "group": "Hedge",
+  "name": "HedgeSegmentB",
+  "file": "HedgeSegmentB.obj",
+  "tris": 84,
+  "min": [
+   -1.329,
+   0.705,
+   -0.816
+  ],
+  "max": [
+   1.621,
+   1.536,
+   0.784
+  ],
+  "preview": "#5ea84e"
  },
  {
   "group": "Hub",
   "name": "Cobble1",
   "file": "Cobble1.obj",
-  "tris": 56,
+  "tris": 64,
   "min": [
-   -0.823,
+   -0.781,
    0.0,
-   -0.653
+   -0.731
   ],
   "max": [
-   0.871,
-   0.32,
-   0.655
+   0.793,
+   0.315,
+   0.647
   ],
   "preview": "#d6c4a0"
  },
@@ -564,16 +734,16 @@
   "group": "Hub",
   "name": "Cobble2",
   "file": "Cobble2.obj",
-  "tris": 56,
+  "tris": 64,
   "min": [
-   -0.908,
+   -1.024,
    0.0,
-   -0.559
+   -0.668
   ],
   "max": [
-   0.989,
+   0.936,
    0.32,
-   0.619
+   0.588
   ],
   "preview": "#cdb994"
  },
@@ -581,16 +751,16 @@
   "group": "Hub",
   "name": "Cobble3",
   "file": "Cobble3.obj",
-  "tris": 44,
+  "tris": 64,
   "min": [
-   -0.833,
+   -0.872,
    0.0,
-   -0.783
+   -0.746
   ],
   "max": [
-   0.766,
-   0.32,
-   0.832
+   0.863,
+   0.314,
+   0.704
   ],
   "preview": "#dccaa8"
  },
@@ -598,16 +768,16 @@
   "group": "Hub",
   "name": "WallBlock",
   "file": "WallBlock.obj",
-  "tris": 44,
+  "tris": 56,
   "min": [
    -1.5,
-   -0.675,
-   -0.8
+   -0.695,
+   -0.835
   ],
   "max": [
    1.5,
-   0.675,
-   0.8
+   0.695,
+   0.835
   ],
   "preview": "#8f8a80"
  },
@@ -615,16 +785,16 @@
   "group": "Hub",
   "name": "Pillar",
   "file": "Pillar.obj",
-  "tris": 132,
+  "tris": 440,
   "min": [
-   -1.35,
+   -1.4,
    0.0,
-   -1.35
+   -1.4
   ],
   "max": [
-   1.35,
-   7.725,
-   1.35
+   1.4,
+   7.72,
+   1.4
   ],
   "preview": "#a8a196"
  },
@@ -632,16 +802,16 @@
   "group": "Hub",
   "name": "PillarBall",
   "file": "PillarBall.obj",
-  "tris": 76,
+  "tris": 140,
   "min": [
-   -0.823,
-   7.721,
-   -0.826
+   -0.847,
+   7.712,
+   -0.848
   ],
   "max": [
-   0.821,
-   9.379,
-   0.849
+   0.846,
+   9.388,
+   0.842
   ],
   "preview": "#d8c9a4"
  },
@@ -649,16 +819,16 @@
   "group": "Hub",
   "name": "ShopPost",
   "file": "ShopPost.obj",
-  "tris": 100,
+  "tris": 288,
   "min": [
-   -1.35,
+   -1.38,
    0.0,
-   -1.284
+   -1.38
   ],
   "max": [
-   1.35,
-   3.45,
-   1.284
+   1.38,
+   3.5,
+   1.38
   ],
   "preview": "#ece6d6"
  },
@@ -666,16 +836,16 @@
   "group": "Hub",
   "name": "Trophy",
   "file": "Trophy.obj",
-  "tris": 236,
+  "tris": 552,
   "min": [
-   -1.4,
+   -1.452,
    0.0,
-   -0.999
+   -1.07
   ],
   "max": [
-   1.4,
+   1.452,
    2.45,
-   0.999
+   1.07
   ],
   "preview": "#f0c040"
  },
@@ -683,16 +853,16 @@
   "group": "Hub",
   "name": "FlowerPetals",
   "file": "FlowerPetals.obj",
-  "tris": 80,
+  "tris": 120,
   "min": [
-   -0.529,
-   1.027,
-   -0.558
+   -0.341,
+   1.085,
+   -0.383
   ],
   "max": [
-   0.6,
-   1.175,
-   0.509
+   0.403,
+   1.286,
+   0.383
   ],
   "preview": "#fa8caa"
  },
@@ -700,16 +870,16 @@
   "group": "Hub",
   "name": "FlowerStem",
   "file": "FlowerStem.obj",
-  "tris": 54,
+  "tris": 104,
   "min": [
-   -0.489,
-   0.0,
-   -0.048
+   -0.448,
+   -0.054,
+   -0.058
   ],
   "max": [
-   0.05,
-   1.1,
-   0.216
+   0.386,
+   1.103,
+   0.194
   ],
   "preview": "#4e9a3c"
  },
@@ -717,16 +887,16 @@
   "group": "Hub",
   "name": "FlowerCentre",
   "file": "FlowerCentre.obj",
-  "tris": 16,
+  "tris": 20,
   "min": [
-   -0.122,
-   1.084,
-   -0.109
+   -0.131,
+   1.082,
+   -0.121
   ],
   "max": [
-   0.095,
-   1.224,
-   0.116
+   0.127,
+   1.242,
+   0.129
   ],
   "preview": "#ffd94a"
  },
@@ -734,17 +904,85 @@
   "group": "Hub",
   "name": "GrassTuft",
   "file": "GrassTuft.obj",
-  "tris": 228,
+  "tris": 224,
   "min": [
-   -0.138,
-   -0.01,
-   -0.135
+   -0.453,
+   -0.021,
+   -0.377
   ],
   "max": [
-   0.131,
-   1.431,
-   0.136
+   0.189,
+   1.416,
+   0.322
   ],
   "preview": "#5aa046"
+ },
+ {
+  "group": "Props",
+  "name": "Rock1",
+  "file": "Rock1.obj",
+  "tris": 32,
+  "min": [
+   -0.721,
+   0.0,
+   -0.5
+  ],
+  "max": [
+   0.805,
+   0.622,
+   0.523
+  ],
+  "preview": "#a49c90"
+ },
+ {
+  "group": "Props",
+  "name": "Rock2",
+  "file": "Rock2.obj",
+  "tris": 56,
+  "min": [
+   -1.125,
+   -0.008,
+   -0.797
+  ],
+  "max": [
+   1.25,
+   0.843,
+   0.875
+  ],
+  "preview": "#968f84"
+ },
+ {
+  "group": "Props",
+  "name": "ZoneTuft",
+  "file": "ZoneTuft.obj",
+  "tris": 96,
+  "min": [
+   -0.133,
+   -0.019,
+   -0.337
+  ],
+  "max": [
+   0.136,
+   1.098,
+   0.117
+  ],
+  "preview": "#62a84a"
+ },
+ {
+  "group": "Props",
+  "name": "Shard",
+  "file": "Shard.obj",
+  "tris": 16,
+  "min": [
+   -0.417,
+   -0.45,
+   -0.409
+  ],
+  "max": [
+   0.381,
+   0.5,
+   0.405
+  ],
+  "preview": "#46a054"
  }
 ]

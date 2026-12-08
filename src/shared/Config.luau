@@ -315,11 +315,31 @@ Config.Meshes = {
 	FlowerStem = "",
 	FlowerCentre = "",
 	GrassTuft = "",
+	-- optional detail pieces (v2); each model works without them
+	AxeRidge = "",
+	AxeWrap = "",
+	ThornBodyB = "",
+	BlossomFlowers = "",
+	WheatLeavesB = "",
+	ShroomGills = "",
+	PodSpikesBase = "",
+	TreeCanopyTieredB = "",
+	TreeCanopyRoundB = "",
+	HedgeSegmentB = "",
+	Rock1 = "",
+	Rock2 = "",
+	ZoneTuft = "",
+	Shard = "",
 } :: { [string]: string }
 Config.MeshScale = {
-	Axe = 0.85, -- the mesh axe is 6.3 studs long at scale 1
+	Axe = 0.85, -- mesh axe: head at 5.4 studs, about 7.4 tall at scale 1
 	Plant = 1.0,
 	Tree = 1.45,
+}
+Config.Scatter = {
+	TuftsPerZone = 70, -- non-colliding grass clumps between plants (mesh only)
+	RocksPerZone = 14,
+	HubRocks = 18,
 }
 
 ----------------------------------------------------------------------

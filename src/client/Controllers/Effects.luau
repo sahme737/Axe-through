@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Formulas = require(Shared.Formulas)
 local Models = require(Shared.Models)
+local Meshes = require(Shared.Meshes)
 local Ui = require(script.Parent.Ui)
 
 local Effects = {}
@@ -34,7 +35,11 @@ local function setupPools()
 	folder.Name = "LocalFx"
 	folder.Parent = workspace
 	for _ = 1, MAX_CHUNKS do
-		local p = Models.makePart({ Name = "Chunk", Size = Vector3.one * 0.6, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+		-- faceted mesh shard when the meshes are loaded, else a cube
+		local p: BasePart = Meshes.piece("Shard", PARK, 1, Color3.new(1, 1, 1), folder)
+			or Models.makePart({ Name = "Chunk", Size = Vector3.one * 0.6, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)
+		p.Name = "Chunk"
+		p.CastShadow = false
 		table.insert(chunks, { Part = p, Vel = Vector3.zero, Spin = Vector3.zero, Age = 0, Life = 0, Size = 0.6, Active = false, Rot = CFrame.identity })
 	end
 	sparkPart = Models.makePart({ Name = "Spark", Size = Vector3.one * 0.2, CFrame = PARK, Color = Color3.new(1, 1, 1), Shadow = false }, folder)

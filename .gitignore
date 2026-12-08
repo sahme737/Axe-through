@@ -5,3 +5,4 @@
 roblox.yml
 sourcemap.json
 /build/
+__pycache__/
