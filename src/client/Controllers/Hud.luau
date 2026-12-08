@@ -531,7 +531,7 @@ local function setupPads()
 			local pad = pads[i]
 			local display = displays[i]
 			local gui = Instance.new("BillboardGui")
-			gui.Size = UDim2.fromOffset(200, 78)
+			gui.Size = UDim2.new(7, 0, 2.7, 0) -- studs, so it shrinks with the screen and fits the 9.5-stud pad spacing
 			-- StudsOffsetWorldSpace follows the adornee's rotation, and the axe handle is
 			-- tipped over, so lift the label in camera space (screen up) instead
 			gui.StudsOffset = Vector3.new(0, 4.5, 0)

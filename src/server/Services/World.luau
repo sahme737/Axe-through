@@ -163,11 +163,15 @@ local function tilePath(parent: Instance, minX: number, maxX: number, minZ: numb
 end
 
 local function sign(parent: Instance, pos: Vector3, title: string, hpText: string)
-	local anchor = makePart({ Name = "ZoneSign", Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(pos), Color = P.Stone }, parent)
+	-- a fixed overhead sign facing the player walking up the lane (a billboard
+	-- turned with the camera and filled a phone screen when passing under it)
+	local anchor = makePart({ Name = "ZoneSign", Size = Vector3.new(26, 11, 0.2), CFrame = CFrame.new(pos), Color = P.Stone }, parent)
 	anchor.Transparency = 1
-	local gui = Instance.new("BillboardGui")
+	local gui = Instance.new("SurfaceGui")
 	gui.Name = "ZoneLabel"
-	gui.Size = UDim2.new(26, 0, 11, 0)
+	gui.Face = Enum.NormalId.Front -- -Z, toward the hub
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
 	gui.LightInfluence = 0
 	gui.MaxDistance = 260
 	gui.Parent = anchor
