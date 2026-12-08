@@ -23,6 +23,12 @@ Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed
 | `Error` | Can't afford it, or a locked item | A soft "bonk" or two-note buzz that is gentle, not harsh. | under 0.4 s | `error soft`, `denied`, `UI error`, `bonk`, `wrong` |
 | `Click` | Every UI button | A light pop or tick, very quiet and neutral. | under 0.15 s | `UI click`, `button pop`, `tap`, `bubble pop` |
 | `Reward` (new in milestone 2) | Daily reward claim, Wins pack granted | A gift opening: a sparkle burst plus a small fanfare. It can be bigger than Buy. | 0.8 to 2 s | `reward fanfare`, `gift open`, `treasure chest open`, `prize`, `bonus` |
+| `Crit` (new in milestone 3) | A crit breaks a plant (orange "CRIT!") | A punchy, bright impact with a little crunch, stronger than Chop but still short. | under 0.4 s | `critical hit`, `impact punchy`, `smash cartoon`, `power hit` |
+| `Gem` (new in milestone 3) | A gem flies into you, or a golden plant breaks | A high sparkly "ting", glassy and cheerful. | under 0.5 s | `gem pickup`, `crystal ting`, `sparkle collect`, `diamond` |
+| `Chest` (new in milestone 3) | A lucky chest bursts open | A lid pop plus a magical sparkle and short fanfare. | 0.8 to 1.5 s | `chest open`, `treasure open`, `loot reveal`, `magic reveal` |
+| `Combo` (new in milestone 3) | Combo milestone banner ("NICE!", "GREAT!") | A quick rising "ding-ding-ding", like a combo meter filling. | 0.4 to 1 s | `combo`, `streak`, `bonus ding`, `arcade bonus` |
+| `RushStart` (new in milestone 3) | Golden Rush begins | An exciting race start: horn, whistle or "3-2-1-go" fanfare. | 0.8 to 2 s | `race start`, `whistle start`, `fanfare go`, `event start` |
+| `RushEnd` (new in milestone 3) | Golden Rush results podium | A victory fanfare that still sounds fine if you didn't win. | 1 to 2.5 s | `victory fanfare`, `results`, `winner jingle`, `game over happy` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes

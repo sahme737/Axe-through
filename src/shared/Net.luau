@@ -17,12 +17,15 @@ Net.ToServer = {
 
 -- server -> client
 Net.ToClient = {
-	Chopped = "Chopped", -- ({ {x, y, z, zone, xp} }) batched each tick
+	Chopped = "Chopped", -- ({ x, y, z, zone, xp, flags, ... }) batched each tick; flags: 1 = crit, 2 = golden
 	Toast = "Toast", -- (text: string, kind: string)
 	LevelUp = "LevelUp", -- (oldLevel, newLevel, axesGained, totalAxes)
 	Banked = "Banked", -- (wins: number)
 	SpeedUp = "SpeedUp", -- (mult: number)
 	DailyClaimed = "DailyClaimed", -- (day: number, amount: number)
+	Drop = "Drop", -- (kind "gem" | "chest", pos: Vector3, amount: number, rewardKind: string?, rewardText: string?)
+	Combo = "Combo", -- (milestone: number, word: string, bonusWins: number)
+	Rush = "Rush", -- ("warn", seconds) | ("start", seconds) | ("end", top: { {Name, Score} }, place: number, prize: number)
 }
 
 local FOLDER = "Remotes"

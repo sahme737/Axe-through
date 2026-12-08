@@ -22,11 +22,13 @@ export type Plant = {
 	MaxHp: number,
 	Alive: boolean,
 	HpSentAt: number,
+	Golden: boolean,
 }
 
 local World = {}
 World.Plants = {} :: { Plant }
 World.ShopPads = {} :: { [BasePart]: number }
+World.ZonePlants = {} :: { { Plant } }
 
 local CELL = Config.Server.GridCell
 local grid: { [number]: { Plant } } = {}
@@ -392,6 +394,8 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 		end
 
 		-- plant field
+		local zonePlants: { Plant } = {}
+		World.ZonePlants[k] = zonePlants
 		local pFolder = Instance.new("Folder")
 		pFolder.Name = zFolder.Name
 		pFolder.Parent = plantsFolder
@@ -419,8 +423,10 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 					MaxHp = maxHp,
 					Alive = true,
 					HpSentAt = 0,
+					Golden = false,
 				}
 				table.insert(World.Plants, plant)
+				table.insert(zonePlants, plant)
 				addToGrid(plant)
 			end
 		end
@@ -452,11 +458,67 @@ function World.showDamage(plant: Plant)
 	plant.Model:SetAttribute("Hp", math.floor(f * 100 + 0.5) / 100)
 end
 
+----------------------------------------------------------------------
+-- Golden plants: a few random plants per zone are worth far more. The client
+-- tints and sparkles any plant with the "Golden" attribute. When one breaks,
+-- another alive plant in the same zone turns golden, so the count stays even.
+----------------------------------------------------------------------
+local goldenTarget = Config.Golden.PerZone
+local goldenCount: { [number]: number } = {}
+local goldRng = Random.new()
+
+local function setGolden(plant: Plant, golden: boolean)
+	if plant.Golden == golden then
+		return
+	end
+	plant.Golden = golden
+	goldenCount[plant.Zone] = (goldenCount[plant.Zone] or 0) + (if golden then 1 else -1)
+	plant.Model:SetAttribute("Golden", if golden then true else nil)
+end
+
+local function refillGolden(zone: number)
+	local list = World.ZonePlants[zone]
+	if not list or #list == 0 then
+		return
+	end
+	local tries = 0
+	while (goldenCount[zone] or 0) < goldenTarget and tries < 200 do
+		tries += 1
+		local plant = list[goldRng:NextInteger(1, #list)]
+		if plant.Alive and not plant.Golden then
+			setGolden(plant, true)
+		end
+	end
+	-- too many (the target went down after a rush): drop the extras
+	if (goldenCount[zone] or 0) > goldenTarget then
+		for _, plant in list do
+			if (goldenCount[zone] or 0) <= goldenTarget then
+				break
+			end
+			if plant.Golden then
+				setGolden(plant, false)
+			end
+		end
+	end
+end
+
+-- Golden plants per zone (Rush raises it while a race is live).
+function World.setGoldenTarget(n: number)
+	goldenTarget = math.max(0, math.floor(n))
+	for zone in World.ZonePlants do
+		refillGolden(zone)
+	end
+end
+
 function World.kill(plant: Plant)
 	plant.Alive = false
 	plant.Body.CanCollide = false
 	plant.Model:SetAttribute("Alive", false)
 	plant.Model:SetAttribute("Hp", nil)
+	if plant.Golden then
+		setGolden(plant, false)
+		refillGolden(plant.Zone) -- after Alive = false, so this plant isn't picked again
+	end
 	task.delay(W.RespawnTime, function()
 		World.respawn(plant)
 	end)
@@ -494,6 +556,10 @@ function World.respawn(plant: Plant)
 	plant.HpSentAt = 0
 	plant.Body.CanCollide = true
 	plant.Model:SetAttribute("Alive", true)
+	-- a zone that ran short (every plant was dead when gold had to move) tops up here
+	if (goldenCount[plant.Zone] or 0) < goldenTarget then
+		refillGolden(plant.Zone)
+	end
 end
 
 function World.build()
@@ -510,6 +576,7 @@ function World.build()
 
 	map.Parent = workspace
 	plantsFolder.Parent = workspace
+	World.setGoldenTarget(Config.Golden.PerZone)
 end
 
 return World

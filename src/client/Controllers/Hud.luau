@@ -76,6 +76,16 @@ local function banner(text: string, color: Color3, height: number, sub: string?)
 	end)
 end
 
+-- Shared with the other HUD controllers (Juice, Race).
+function Hud.banner(text: string, color: Color3, height: number, sub: string?)
+	banner(text, color, height, sub)
+end
+
+local rootFrame: Frame? = nil
+function Hud.root(): Frame
+	return rootFrame :: Frame
+end
+
 ----------------------------------------------------------------------
 -- Level-up splash
 ----------------------------------------------------------------------
@@ -599,6 +609,7 @@ function Hud.start()
 	end
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
+	rootFrame = root
 
 	-- top-left Wins
 	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
@@ -789,8 +800,13 @@ function Hud.start()
 		closeMenus()
 	end)
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
-		Effects.onChopped(batch)
+		local crit, golden = Effects.onChopped(batch)
 		Audio.play("Chop")
+		if golden then
+			Audio.play("Gem")
+		elseif crit then
+			Audio.play("Crit")
+		end
 	end)
 end
 
