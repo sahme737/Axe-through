@@ -1,7 +1,9 @@
 --!strict
--- Low-poly models built from primitive Parts, so the place works with no uploaded assets.
--- For a 1:1 look, swap these for the imported meshes listed in docs/GRAPHICS_GUIDE.md.
+-- Models for the world. When the milestone 3 meshes are loaded (Meshes.luau,
+-- ids in Config.Meshes) each builder uses them; otherwise it falls back to the
+-- original primitive-Part look, so the place always works.
 local Config = require(script.Parent.Config)
+local Meshes = require(script.Parent.Meshes)
 
 local Models = {}
 
@@ -55,12 +57,37 @@ Models.shade = shade
 -- Axe: pivot at the head. Handle points down local -Z (toward the player
 -- when posed with CFrame.lookAt(head, playerCentre)). Double blade along +/-X.
 ----------------------------------------------------------------------
+local AXE_PIECES = { "AxeBlade", "AxeEdge", "AxeHandle", "AxeMetal" }
+Models.AXE_PIECES = AXE_PIECES
+local AXE_HEAD_Y = 5.4 -- MeshData: blade centre height of the mesh axe
+
 function Models.buildAxe(def: Config.AxeDef, scale: number?): Model
 	local s = scale or 1
 	local model = Instance.new("Model")
 	model.Name = def.Name
 	local o = CFrame.identity
 	local bladeMat = if def.Glow then Enum.Material.Neon else MATERIAL
+
+	if Meshes.has(AXE_PIECES) then
+		-- mesh axe stands along +Y with the head at AXE_HEAD_Y; turn it so the
+		-- head sits at the pivot and the handle runs down local -Z
+		local ms = s * Config.MeshScale.Axe
+		local origin = o * CFrame.new(0, 0, -AXE_HEAD_Y * ms) * CFrame.Angles(math.pi / 2, 0, 0)
+		local core = Meshes.piece("AxeBlade", origin, ms, def.Blade, model, bladeMat)
+		if core then
+			core.Name = "Core"
+		end
+		Meshes.piece("AxeEdge", origin, ms, def.Edge, model, bladeMat)
+		Meshes.piece("AxeHandle", origin, ms, def.Handle, model)
+		Meshes.piece("AxeMetal", origin, ms, shade(def.Blade, 0.55):Lerp(Color3.fromRGB(140, 144, 152), 0.6), model)
+		for _, d in model:GetChildren() do
+			if d:IsA("BasePart") then
+				d.CastShadow = d.Name == "Core"
+			end
+		end
+		model.WorldPivot = o
+		return model
+	end
 
 	makePart({ Name = "Handle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3.8, 0.34, 0.34) * s,
 		CFrame = o * CFrame.new(0, 0, -2.0 * s) * CFrame.Angles(0, math.pi / 2, 0), Color = def.Handle, Shadow = false }, model)
@@ -223,11 +250,65 @@ builders.coral = function(model, cf, t, rng)
 	return body
 end
 
+-- mesh pieces per plant style. Use: which theme colour ("Main", "Accent",
+-- "Trunk" or "White"), times Shade.
+type PlantPiece = { Name: string, Use: string, Shade: number }
+local function pp(name: string, use: string, k: number?): PlantPiece
+	return { Name = name, Use = use, Shade = k or 1 }
+end
+local PLANT_MESHES: { [string]: { PlantPiece } } = {
+	bush = { pp("ThornBody", "Main"), pp("ThornSpikes", "Accent") },
+	tree = { pp("BlossomCanopy", "Main"), pp("BlossomTrunk", "Trunk") },
+	grass = { pp("WheatLeaves", "Main"), pp("WheatBase", "Main", 0.6) },
+	cactus = { pp("CactusBody", "Main"), pp("CactusFlowers", "Accent") },
+	bulb = { pp("OnionBody", "Main"), pp("OnionLeaves", "Accent") },
+	reed = { pp("ReedBlades", "Main"), pp("ReedHeads", "Main", 0.55) },
+	crystal = { pp("CrystalBody", "Main"), pp("CrystalTips", "Accent") },
+	pod = { pp("PodBody", "Main"), pp("PodStalk", "Main", 1.08), pp("PodBands", "Main", 0.7), pp("PodSpikes", "White"), pp("PodSpots", "Accent") },
+	shroom = { pp("ShroomCap", "Main"), pp("ShroomStem", "Accent"), pp("ShroomSpots", "Accent") },
+	coral = { pp("CoralBranches", "Main"), pp("CoralTips", "Accent") },
+}
+
+local function pieceColor(p: PlantPiece, t: Config.ZoneTheme): Color3
+	local base = if p.Use == "Accent"
+		then t.Accent
+		elseif p.Use == "Trunk" then Config.Palette.TreeTrunk
+		elseif p.Use == "White" then Color3.fromRGB(244, 240, 232)
+		else t.Main
+	return if p.Shade == 1 then base else shade(base, p.Shade)
+end
+
+local function meshPlant(model: Model, cf: CFrame, t: Config.ZoneTheme, rng: Random): BasePart?
+	local pieces = PLANT_MESHES[t.Style]
+	if not pieces then
+		return nil
+	end
+	local names = {}
+	for _, p in pieces do
+		table.insert(names, p.Name)
+	end
+	if not Meshes.has(names) then
+		return nil
+	end
+	local scale = Config.MeshScale.Plant * rng:NextNumber(0.9, 1.1)
+	local mat = if t.Style == "crystal" then Enum.Material.Neon else nil
+	local core: BasePart? = nil
+	for i, p in pieces do
+		local part = Meshes.piece(p.Name, cf, scale, pieceColor(p, t), model, if i == 2 then mat else nil)
+		if part and i == 1 then
+			core = part
+		elseif part then
+			part.CastShadow = false -- one shadow caster per plant keeps phones fast
+		end
+	end
+	return core
+end
+
 function Models.buildPlant(theme: Config.ZoneTheme, cf: CFrame, rng: Random): Model
 	local model = Instance.new("Model")
 	model.Name = "Plant"
 	local builder = builders[theme.Style] or builders.bush
-	local core = builder(model, cf, theme, rng)
+	local core = meshPlant(model, cf, theme, rng) or builder(model, cf, theme, rng)
 	core.Name = "Core"
 	core.CanCollide = false
 	local size = Config.World.PlantCollider
@@ -245,6 +326,17 @@ function Models.buildTree(cf: CFrame, leaf: Color3, scale: number, parent: Insta
 	local model = Instance.new("Model")
 	model.Name = "Tree"
 	local s = scale
+	if Meshes.has({ "TreeTrunk", "TreeCanopyTiered", "TreeCanopyRound" }) then
+		local ms = s * Config.MeshScale.Tree
+		local round = (math.floor(cf.Position.X * 0.37 + cf.Position.Z * 0.61) % 3) == 0
+		local trunk = Meshes.piece("TreeTrunk", cf, ms, Config.Palette.TreeTrunk, model)
+		if trunk then
+			trunk.CanCollide = true
+		end
+		Meshes.piece(if round then "TreeCanopyRound" else "TreeCanopyTiered", cf, ms, leaf, model)
+		model.Parent = parent
+		return model
+	end
 	makePart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(6 * s, 1.6 * s, 1.6 * s), CFrame = cf * CFrame.new(0, 3 * s, 0) * CYL_UP,
 		Color = Config.Palette.TreeTrunk, Collide = true }, model)
 	makePart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 7 * s, CFrame = cf * CFrame.new(0, 8 * s, 0), Color = leaf }, model)
@@ -256,6 +348,17 @@ function Models.buildTree(cf: CFrame, leaf: Color3, scale: number, parent: Insta
 end
 
 function Models.buildFlower(cf: CFrame, color: Color3, parent: Instance)
+	if Meshes.has({ "FlowerStem", "FlowerPetals", "FlowerCentre" }) then
+		local colors: { [string]: Color3 } =
+			{ FlowerStem = Config.Palette.TreeLeafDark, FlowerPetals = color, FlowerCentre = Color3.fromRGB(255, 220, 90) }
+		for name, c in colors do
+			local part = Meshes.piece(name, cf, 1.3, c, parent)
+			if part then
+				part.CastShadow = false
+			end
+		end
+		return
+	end
 	local h = 1.6
 	makePart({ Size = Vector3.new(0.15, h, 0.15), CFrame = cf * CFrame.new(0, h / 2, 0), Color = Config.Palette.TreeLeafDark, Shadow = false }, parent)
 	for i = 1, 4 do
@@ -268,6 +371,11 @@ function Models.buildFlower(cf: CFrame, color: Color3, parent: Instance)
 end
 
 function Models.buildTuft(cf: CFrame, color: Color3, parent: Instance)
+	local tuft = Meshes.piece("GrassTuft", cf, 1.1, color, parent)
+	if tuft then
+		tuft.CastShadow = false
+		return
+	end
 	for i = 1, 3 do
 		local a = i * 2.1
 		makePart({ Wedge = true, Size = Vector3.new(0.12, 1.2, 0.4), CFrame = cf * CFrame.Angles(0, a, 0) * CFrame.Angles(-0.25, 0, 0) * CFrame.new(0, 0.6, 0),

@@ -41,6 +41,7 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 ## How it works
 
 - **Server decides everything.** Ten times a second the server finds plants inside each player's axe ring (via a spatial grid) and applies `power x trail x rebirth x axes x spins/sec x time` damage. Clients only draw the axes and effects.
+- **3D models**: axes, plants, trees, flowers and grass use generated low-poly meshes (`tools/meshgen`, ids in `Config.Meshes`, setup in `docs/MESHES.md`). With no ids set, everything falls back to the original part-built models.
 - **Plants are solid**, so higher-HP zones physically block you until you're strong enough. Plants are never re-parented: each plant's `Body` is an invisible box (`Config.World.PlantCollider`, wider than the plant spacing and taller than a jump) so no zone's art can be stepped over or slipped between; the server flips `Alive`/`Hp` attributes and the Body's `CanCollide`, and each client hides plants and draws HP bars locally, which keeps network traffic low.
 - **Anti-farm checks**: chopping pauses for a second if a character moves faster than its walk speed allows, axe pads need you standing on them, and saves use a session lock so a quick server hop can't overwrite newer progress.
 - **Wins are pending** while you're in the lane and get banked when you cross back into the hub. Leaving the game banks them too.

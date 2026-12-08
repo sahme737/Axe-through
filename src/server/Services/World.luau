@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Formulas = require(Shared.Formulas)
 local Models = require(Shared.Models)
+local Meshes = require(Shared.Meshes)
 
 local P = Config.Palette
 local W = Config.World
@@ -102,10 +103,48 @@ local function lerpColor(a: Color3, b: Color3): Color3
 	return a:Lerp(b, rng:NextNumber())
 end
 
+-- Mesh version of the wall: bevelled stone blocks over dark grout, topped by a
+-- row of rounded hedge segments (the trailer's hub wall). Colliders stay boxes.
+local WALL_MESHES = { "WallBlock", "HedgeSegment" }
+local function meshWall(parent: Instance, base: CFrame, length: number, rows: number, hedge: boolean)
+	local blockScale, blockL, blockH, depth = 1.2, 3.7, 1.62, 1.8
+	makePart({ Name = "Grout", Size = Vector3.new(depth - 0.2, rows * blockH, length), CFrame = base * CFrame.new(0, rows * blockH / 2, -length / 2),
+		Color = Models.shade(P.Stone, 0.55), Collide = true }, parent)
+	local turn = CFrame.Angles(0, math.pi / 2, 0) -- block's long axis (X) along the wall
+	for r = 0, rows - 1 do
+		local z = -(if r % 2 == 0 then blockL / 2 else blockL)
+		while z > -length + blockL * 0.3 do
+			local block = Meshes.piece("WallBlock", base * CFrame.new(0, r * blockH + blockH / 2, z) * turn, blockScale,
+				lerpColor(P.Stone, P.StoneLight), parent)
+			if block then
+				block.CastShadow = r == rows - 1
+			end
+			z -= blockL
+		end
+	end
+	if hedge then
+		local top = rows * blockH
+		local box = makePart({ Name = "Hedge", Size = Vector3.new(depth + 1.2, 2.2, length), CFrame = base * CFrame.new(0, top + 1.1, -length / 2),
+			Color = P.Hedge, Collide = true }, parent)
+		box.Transparency = 1
+		local step = 4.4
+		local z = -step / 2
+		while z > -length - 0.5 do
+			Meshes.piece("HedgeSegment", base * CFrame.new(rng:NextNumber(-0.1, 0.1), top - 0.05, math.max(z, -length + 2)) * turn,
+				1.3 * rng:NextNumber(0.95, 1.05), Models.shade(P.Hedge, rng:NextNumber(0.92, 1.08)), parent)
+			z -= step
+		end
+	end
+end
+
 -- Stone brick wall from a to b (on the XZ plane), with a hedge on top.
 local function brickWall(parent: Instance, a: Vector3, b: Vector3, rows: number, hedge: boolean)
 	local length = (b - a).Magnitude
 	local base = CFrame.lookAt(a, b) -- -Z along the wall
+	if Meshes.has(WALL_MESHES) then
+		meshWall(parent, base, length, rows, hedge)
+		return
+	end
 	local brickL, brickH, depth = 4, 1.6, 1.8
 	makePart({ Name = "Grout", Size = Vector3.new(depth - 0.3, rows * brickH, length), CFrame = base * CFrame.new(0, rows * brickH / 2, -length / 2),
 		Color = Models.shade(P.Stone, 0.7), Collide = true }, parent)
@@ -139,11 +178,46 @@ local function brickWall(parent: Instance, a: Vector3, b: Vector3, rows: number,
 end
 
 -- Cream cobblestone tiles laid over a grout base.
+local COBBLES = { "Cobble1", "Cobble2", "Cobble3" }
+local paved: { { X: NumberRange, Y: NumberRange } } = {}
 local function tilePath(parent: Instance, minX: number, maxX: number, minZ: number, maxZ: number)
 	local tile = 3.6
 	local gap = 0.35
 	makePart({ Name = "PathBase", Size = Vector3.new(maxX - minX, 0.2, maxZ - minZ),
 		CFrame = CFrame.new((minX + maxX) / 2, 0.1, (minZ + maxZ) / 2), Color = P.PathGrout, Collide = true }, parent)
+	if Meshes.has(COBBLES) then
+		-- rounded, irregular stones in offset rows, like the trailer's hub paths;
+		-- skip spots an earlier path already paved so overlapping paths don't z-fight
+		local cw, cd = 2.35, 1.9
+		local row = 0
+		local z = minZ + cd / 2
+		while z < maxZ - cd * 0.3 do
+			local x = minX + cw / 2 + (if row % 2 == 0 then 0 else cw / 2)
+			while x < maxX - cw * 0.3 do
+				local covered = false
+				for _, r in paved do
+					if x > r.X.Min and x < r.X.Max and z > r.Y.Min and z < r.Y.Max then
+						covered = true
+						break
+					end
+				end
+				if not covered then
+					-- origin just above the base so feet (on PathBase, top 0.2) only sink a little
+					local stone = Meshes.piece(COBBLES[rng:NextInteger(1, 3)],
+						CFrame.new(x + rng:NextNumber(-0.1, 0.1), 0.05, z + rng:NextNumber(-0.08, 0.08)) * CFrame.Angles(0, rng:NextNumber(-0.15, 0.15), 0),
+						rng:NextNumber(0.97, 1.06), lerpColor(P.Path, Models.shade(P.Path, 0.9)), parent)
+					if stone then
+						stone.CastShadow = false
+					end
+				end
+				x += cw
+			end
+			z += cd
+			row += 1
+		end
+		table.insert(paved, { X = NumberRange.new(minX, maxX), Y = NumberRange.new(minZ, maxZ) })
+		return
+	end
 	local x = minX
 	local row = 0
 	while x < maxX - 0.5 do
@@ -225,7 +299,7 @@ local function buildHorizon(map: Folder)
 	while z < laneEnd + 200 do
 		for _, sx in { -1, 1 } do
 			hill(sx * rng:NextNumber(150, 260), z + rng:NextNumber(-20, 20), rng:NextNumber(90, 170), rng:NextNumber(26, 60),
-				lerpColor(P.GrassDark, Models.shade(P.GrassDark, 0.85)))
+				P.GrassDark:Lerp(Models.shade(P.GrassDark, 0.85), rng:NextNumber()))
 		end
 		z += 70
 	end
@@ -234,7 +308,7 @@ local function buildHorizon(map: Folder)
 	while z < laneEnd + 100 do
 		for _, sx in { -1, 1 } do
 			local x = sx * rng:NextNumber(85, 130)
-			local leaf = if rng:NextNumber() < 0.12 then P.PurpleLeaf else lerpColor(P.TreeLeaf, P.TreeLeafDark)
+			local leaf = if rng:NextNumber() < 0.12 then P.PurpleLeaf else P.TreeLeaf:Lerp(P.TreeLeafDark, rng:NextNumber())
 			local tree = Models.buildTree(CFrame.new(x, 0, z + rng:NextNumber(-6, 6)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf,
 				rng:NextNumber(1.4, 2.2), far)
 			for _, d in tree:GetDescendants() do
@@ -261,6 +335,17 @@ local function buildHub(map: Folder)
 	brickWall(hub, Vector3.new(hx, 0, -hz), Vector3.new(hx, 0, hz), 3, true)
 	brickWall(hub, Vector3.new(-hx, 0, hz), Vector3.new(-opening - 1.5, 0, hz), 3, true)
 	brickWall(hub, Vector3.new(opening + 1.5, 0, hz), Vector3.new(hx, 0, hz), 3, true)
+	-- stone gate pillars with ball tops framing the lane (mesh only)
+	if Meshes.has({ "Pillar", "PillarBall" }) then
+		for _, sx in { -1, 1 } do
+			local cf = CFrame.new(sx * (opening + 2.2), 0, hz)
+			local pillar = Meshes.piece("Pillar", cf, 1.25, P.StoneLight, hub)
+			if pillar then
+				pillar.CanCollide = true
+			end
+			Meshes.piece("PillarBall", cf, 1.25, P.Path, hub)
+		end
+	end
 
 	-- paths: spawn to lane, and the shop walkway
 	tilePath(hub, -8, 8, -34, W.LaneStartZ)
@@ -332,14 +417,23 @@ local function buildShop(map: Folder)
 		-- cheapest on the left as seen from the hub with the starting camera (looking +Z), so X decreases with i
 		local x = -(startX + (i - 1) * spacing)
 		local pz = -hz + 5
-		-- pedestal (stump-like cylinder)
-		makePart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 2.6, 2.6),
-			CFrame = CFrame.new(x, 1.1, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = P.Pedestal, Collide = true }, shop)
-		makePart({ Name = "PedestalTop", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 3.0, 3.0),
-			CFrame = CFrame.new(x, 2.3, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = Models.shade(P.Pedestal, 0.92), Collide = true }, shop)
-		-- display axe standing on its handle
+		-- display post: stepped stone base + short column (mesh), or the old stump
+		local post = Meshes.piece("ShopPost", CFrame.new(x, 0, pz), 1, P.Pedestal, shop)
+		local topY = 2.5
+		if post then
+			post.CanCollide = true
+			topY = 3.45 -- MeshData: ShopPost height
+		else
+			makePart({ Name = "Pedestal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.2, 2.6, 2.6),
+				CFrame = CFrame.new(x, 1.1, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = P.Pedestal, Collide = true }, shop)
+			makePart({ Name = "PedestalTop", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 3.0, 3.0),
+				CFrame = CFrame.new(x, 2.3, pz) * CFrame.Angles(0, 0, math.pi / 2), Color = Models.shade(P.Pedestal, 0.92), Collide = true }, shop)
+		end
+		-- display axe standing on its handle (head height = post top + handle length)
 		local axe = Models.buildAxe(def, 1.15)
-		axe:PivotTo(CFrame.new(x, 7.4, pz) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, 0, 0.0))
+		local handle = if Meshes.has(Models.AXE_PIECES) then 5.4 * Config.MeshScale.Axe * 1.15 else 4.9
+		local headY = topY + handle
+		axe:PivotTo(CFrame.new(x, headY, pz) * CFrame.Angles(-math.pi / 2, 0, 0))
 		axe.Name = "Display"
 		axe:SetAttribute("AxeIndex", i)
 		axe.Parent = shop

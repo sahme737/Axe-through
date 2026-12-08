@@ -1,0 +1,12 @@
+# selene std: Roblox plus the Content datatype (newer than the pinned selene's bundled list)
+base: roblox
+name: roblox_content
+globals:
+  Content.fromUri:
+    args:
+      - type: string
+  Content.fromObject:
+    args:
+      - type: any
+  Content.none:
+    property: read-only
