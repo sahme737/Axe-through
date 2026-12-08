@@ -86,7 +86,10 @@ function Models.buildAxe(def: Config.AxeDef, scale: number?): Model
 end
 
 ----------------------------------------------------------------------
--- Plants. Each returns a Model whose PrimaryPart "Body" is the only collider.
+-- Plants. Each builder returns its main visual part ("Core"); buildPlant then
+-- adds an invisible box "Body" (the PrimaryPart and the only collider). The
+-- box is wider than the gaps and taller than a jump, so a living plant always
+-- blocks the player, whatever the zone's art looks like.
 ----------------------------------------------------------------------
 type Builder = (model: Model, cf: CFrame, t: Config.ZoneTheme, rng: Random) -> BasePart
 
@@ -224,7 +227,13 @@ function Models.buildPlant(theme: Config.ZoneTheme, cf: CFrame, rng: Random): Mo
 	local model = Instance.new("Model")
 	model.Name = "Plant"
 	local builder = builders[theme.Style] or builders.bush
-	local body = builder(model, cf, theme, rng)
+	local core = builder(model, cf, theme, rng)
+	core.Name = "Core"
+	core.CanCollide = false
+	local size = Config.World.PlantCollider
+	local body = makePart({ Name = "Body", Size = size, CFrame = CFrame.new(cf.Position) * CFrame.new(0, size.Y / 2, 0),
+		Color = theme.Main, Collide = true, Shadow = false }, model)
+	body.Transparency = 1
 	model.PrimaryPart = body
 	return model
 end

@@ -66,7 +66,8 @@ local function buildBoard(title: string, position: Vector3, parent: Instance): {
 	local model = Instance.new("Model")
 	model.Name = title:gsub("%s", "") .. "Board"
 	-- posts + panel facing the hub centre
-	local facing = CFrame.lookAt(position, Vector3.new(0, position.Y, position.Z))
+	local spawnAt = Config.World.SpawnPosition
+	local facing = CFrame.lookAt(position, Vector3.new(spawnAt.X, position.Y, spawnAt.Z))
 	for _, side in { -1, 1 } do
 		Models.makePart({ Name = "Post", Size = Vector3.new(1, size.Y + 2, 1), CFrame = facing * CFrame.new(side * (size.X / 2 + 0.5), (size.Y + 2) / 2, 0),
 			Color = P.TreeTrunk, Collide = true }, model)

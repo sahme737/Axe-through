@@ -95,9 +95,9 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 					Analytics.progression(player, "Zones", plant.Zone)
 				end
 				p.TotalChopped += 1
-				local bp = plant.Body.Position
+				local bp = plant.Pos -- the Body collider is tall and invisible; effects go at plant height
 				table.insert(batch, bp.X)
-				table.insert(batch, bp.Y)
+				table.insert(batch, bp.Y + 2)
 				table.insert(batch, bp.Z)
 				table.insert(batch, plant.Zone)
 				table.insert(batch, xp)

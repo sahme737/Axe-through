@@ -15,7 +15,7 @@ local shadowOrig: { [BasePart]: boolean } = {}
 
 local function setVisible(model: Model, visible: boolean)
 	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
+		if d:IsA("BasePart") and d.Name ~= "Body" then -- Body is the invisible collider
 			local orig = shadowOrig[d]
 			if orig == nil then
 				orig = d.CastShadow
@@ -41,7 +41,7 @@ end
 local function showBar(model: Model, fraction: number)
 	local fill = bars[model]
 	if not fill then
-		local body = model.PrimaryPart
+		local body = model:FindFirstChild("Core") :: BasePart? or model.PrimaryPart
 		if not body then
 			return
 		end

@@ -153,7 +153,7 @@ local function makePanel(root: Frame, title: string, icon: string, subtitle: str
 	Ui.gradient(panel, P.UiPanel, P.UiPanelDark, 90)
 	Ui.text(panel, { Text = icon .. " " .. title, Size = UDim2.fromOffset(300, 38), Position = UDim2.fromOffset(16, 8), Align = Enum.TextXAlignment.Left, ZIndex = 11 })
 	Ui.text(panel, { Text = subtitle, Size = UDim2.new(1, -32, 0, 24), Position = UDim2.fromOffset(16, 46), Align = Enum.TextXAlignment.Left, Stroke = 1.5, ZIndex = 11 })
-	local close = Ui.button(panel, "X", P.UiRed, UDim2.fromOffset(40, 40), UDim2.new(1, -30, 0, -10))
+	local close = Ui.button(panel, "X", P.UiRed, UDim2.fromOffset(64, 64), UDim2.new(1, -46, 0, -18)) -- ~32 px on phones
 	close.ZIndex = 12
 	close.Activated:Connect(closeMenus)
 
@@ -532,7 +532,7 @@ local function setupPads()
 			local display = displays[i]
 			local gui = Instance.new("BillboardGui")
 			gui.Size = UDim2.fromOffset(200, 78)
-			gui.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+			gui.StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0) -- high enough to clear the bottom bar from the shop
 			gui.AlwaysOnTop = true -- the hedge behind the shop would hide it
 			gui.LightInfluence = 0
 			gui.MaxDistance = 70 -- AlwaysOnTop, so keep it from showing from the lane

@@ -27,6 +27,7 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 - leaderstats, two global leaderboards in the hub, badge hooks, daily streak reward, 2x Wins and Auto-Collect passes, Wins Pack with safe receipts, analytics funnel/economy/progression events, profile v2 migration.
 - Studio playtest on Syed's PC and its fixes (pacing, shop labels/order, phone sizes).
 - Sound guide (docs/SOUNDS.md).
+- Second Studio playtest fixes: unbroken plants now block the player in every zone (invisible 5x12x5 colliders, respawn never traps a player), leaderboards moved off the spawn view, shop labels raised, bigger close buttons on phones.
 
 ## Next
 

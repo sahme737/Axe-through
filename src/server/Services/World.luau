@@ -419,8 +419,9 @@ end
 function World.respawn(plant: Plant)
 	-- wait until nobody is standing on the spot
 	local clear = Config.Server.RespawnClearRadius
+	local blocked = false
 	for _ = 1, 30 do
-		local blocked = false
+		blocked = false
 		for _, player in Players:GetPlayers() do
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -436,6 +437,11 @@ function World.respawn(plant: Plant)
 			break
 		end
 		task.wait(3)
+	end
+	if blocked then
+		-- never force a solid box onto someone (it would trap or fling them); try again later
+		task.delay(W.RespawnTime, World.respawn, plant)
+		return
 	end
 	plant.Hp = plant.MaxHp
 	plant.Alive = true

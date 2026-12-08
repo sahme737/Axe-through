@@ -71,7 +71,7 @@ Config.Movement = {
 Config.Server = {
 	Tick = 0.1, -- chop loop period
 	GridCell = 8, -- spatial grid cell size (studs)
-	RespawnClearRadius = 4, -- a plant won't respawn on top of a player
+	RespawnClearRadius = 5, -- a plant won't respawn on top of a player (collider corner + body)
 	PadCooldown = 1.5, -- seconds between pad actions per axe
 	PadReach = 12, -- max studs from a pad to buy/equip on it
 	HpReplicateInterval = 0.25, -- how often a damaged plant's HP is sent to clients
@@ -115,7 +115,10 @@ Config.World = {
 	ZoneLength = 64,
 	GateLength = 10,
 	PlantSpacing = 4.5,
-	PlantJitter = 0.8,
+	PlantJitter = 0.5, -- keep jitter*2 + gaps below the collider overlap or players slip through
+	-- invisible blocker per plant: wider than the spacing (neighbours overlap, so
+	-- even jittered gaps stay under a character's width) and taller than a jump
+	PlantCollider = Vector3.new(5, 12, 5),
 	RespawnTime = 25,
 	BorderHeight = 3,
 }
@@ -272,9 +275,11 @@ Config.Leaderboards = {
 	MinWinsToList = 100, -- don't write players below this (and 0 rebirths)
 	WinsSuffix = "_TopWins", -- appended to DataStoreName
 	RebirthsSuffix = "_TopRebirths",
-	WinsBoardPosition = Vector3.new(-54, 0, 10),
-	RebirthsBoardPosition = Vector3.new(54, 0, 10),
-	BoardSize = Vector2.new(14, 18),
+	-- far corners of the hub by the lane, angled toward the spawn, so they don't
+	-- crowd the screen at spawn
+	WinsBoardPosition = Vector3.new(-40, 0, 40),
+	RebirthsBoardPosition = Vector3.new(40, 0, 40),
+	BoardSize = Vector2.new(12, 15),
 }
 
 Config.Badges = { Zone5 = 0, Zone10 = 0, FirstRebirth = 0, Rebirth10 = 0, FirstAxe = 0 } :: { [string]: number }
