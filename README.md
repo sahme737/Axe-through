@@ -17,7 +17,7 @@ Or build a place file: `rojo build -o AxeThrough.rbxl`. CI also builds one and a
 ## Controls
 
 - Move: WASD / thumbstick. Walk into the plants: anything inside your axe ring gets chopped.
-- Camera: right-drag (or one-finger drag on mobile) or Q / E to turn, mouse wheel to zoom.
+- Camera: right-drag (or one-finger drag on mobile) or Q / E to turn, mouse wheel or pinch to zoom.
 - Walk back into the hub to bank your Wins.
 - Step on an axe pad to buy or equip it. Trails, Aura and Rebirth are the buttons on the left.
 - The gear (top-right) turns the floating numbers on or off.
@@ -29,20 +29,22 @@ src/shared/      Config (all numbers and colours), Formulas (pure maths), Models
 src/server/      init.server.luau boots: World (map + plant grid), PlayerData (DataStore), Chop (damage loop),
                  Shop (pads, trails, auras, rebirth), Cosmetics (trail + aura on characters)
 src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), AxeOrbit (spinning axes),
-                 Effects (chunks, sparkles, numbers), CameraRig (high-angle follow camera)
+                 Effects (chunks, sparkles, numbers), PlantView (hides chopped plants, HP bars),
+                 Audio (Config.Sounds hooks), CameraRig (high-angle follow camera)
 docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md (how to match the look), reference frames
 ```
 
 ## How it works
 
 - **Server decides everything.** Ten times a second the server finds plants inside each player's axe ring (via a spatial grid) and applies `power x trail x rebirth x axes x spins/sec x time` damage. Clients only draw the axes and effects.
-- **Plants are solid**, so higher-HP zones physically block you until you're strong enough.
+- **Plants are solid**, so higher-HP zones physically block you until you're strong enough. Plants are never re-parented: the server flips `Alive`/`Hp` attributes and the Body's `CanCollide`, and each client hides plants and draws HP bars locally, which keeps network traffic low.
+- **Anti-farm checks**: chopping pauses for a second if a character moves faster than its walk speed allows, axe pads need you standing on them, and saves use a session lock so a quick server hop can't overwrite newer progress.
 - **Wins are pending** while you're in the lane and get banked when you cross back into the hub. Leaving the game banks them too.
 - **State reaches the client** through attributes on the Player (`Level`, `Xp`, `Wins`, `AxeCount`, ...), and pop-ups through RemoteEvents in `ReplicatedStorage/Remotes`.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
 ## Not done yet
 
-- Sounds and music.
+- Sound asset ids: the hooks exist (`Config.Sounds`, `Config.Music`); pick Roblox-licensed sounds from the Creator Store and paste the ids.
 - Imported meshes and proper icons (see `docs/GRAPHICS_GUIDE.md`).
 - Game passes, badges, leaderboards.

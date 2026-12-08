@@ -9,7 +9,9 @@ if player:GetAttribute("DataLoaded") ~= true then
 end
 
 local Controllers = script:WaitForChild("Controllers")
+require(Controllers.Audio).start()
 require(Controllers.Effects).start()
+require(Controllers.PlantView).start()
 require(Controllers.Hud).start()
 require(Controllers.AxeOrbit).start()
 require(Controllers.CameraRig).start()

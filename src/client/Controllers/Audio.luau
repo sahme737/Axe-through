@@ -1,0 +1,71 @@
+--!strict
+-- Plays the sounds named in Config.Sounds. Missing ids are silently skipped,
+-- so the game runs before any audio is chosen. Chop sounds are rate-limited.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local Audio = {}
+
+local templates: { [string]: Sound } = {}
+local chopWindowStart = 0
+local chopsInWindow = 0
+
+local function makeSound(id: string, volume: number, parent: Instance): Sound
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = volume
+	s.Parent = parent
+	return s
+end
+
+function Audio.play(name: string)
+	local def = Config.Sounds[name]
+	local template = templates[name]
+	if not def or not template then
+		return
+	end
+	if name == "Chop" then
+		local now = os.clock()
+		if now - chopWindowStart >= 1 then
+			chopWindowStart = now
+			chopsInWindow = 0
+		end
+		if chopsInWindow >= Config.MaxChopSoundsPerSecond then
+			return
+		end
+		chopsInWindow += 1
+	end
+	local s = template:Clone()
+	s.PlaybackSpeed = def.PitchMin + math.random() * (def.PitchMax - def.PitchMin)
+	s.Parent = SoundService
+	s.Ended:Once(function()
+		s:Destroy()
+	end)
+	s:Play()
+	-- Ended never fires if the asset fails to load, so clean up regardless
+	task.delay(math.max(s.TimeLength, 3) + 1, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
+
+function Audio.start()
+	local folder = Instance.new("Folder")
+	folder.Name = "AxeSounds"
+	folder.Parent = SoundService
+	for name, def in Config.Sounds do
+		if def.Id ~= "" then
+			templates[name] = makeSound(def.Id, def.Volume, folder)
+		end
+	end
+	if Config.Music.Id ~= "" then
+		local music = makeSound(Config.Music.Id, Config.Music.Volume, folder)
+		music.Looped = true
+		music:Play()
+	end
+end
+
+return Audio

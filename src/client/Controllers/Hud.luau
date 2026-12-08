@@ -11,6 +11,7 @@ local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local Ui = require(script.Parent.Ui)
 local Effects = require(script.Parent.Effects)
+local Audio = require(script.Parent.Audio)
 
 local P = Config.Palette
 local player = Players.LocalPlayer
@@ -117,6 +118,7 @@ local function showLevelUp(oldLevel: number, newLevel: number, axesGained: numbe
 	levelSplash.Visible = true
 	Ui.pop(levelScale)
 	Effects.levelUp()
+	Audio.play("LevelUp")
 	task.delay(2.2, function()
 		if token == splashToken then
 			levelSplash.Visible = false
@@ -149,7 +151,7 @@ local function makePanel(root: Frame, title: string, icon: string, subtitle: str
 	Ui.stroke(panel, 3, P.UiStroke, true)
 	Ui.gradient(panel, P.UiPanel, P.UiPanelDark, 90)
 	Ui.text(panel, { Text = icon .. " " .. title, Size = UDim2.fromOffset(300, 38), Position = UDim2.fromOffset(16, 8), Align = Enum.TextXAlignment.Left, ZIndex = 11 })
-	Ui.text(panel, { Text = subtitle, Size = UDim2.new(1, -32, 0, 18), Position = UDim2.fromOffset(16, 48), Align = Enum.TextXAlignment.Left, Stroke = 1.5, ZIndex = 11 })
+	Ui.text(panel, { Text = subtitle, Size = UDim2.new(1, -32, 0, 24), Position = UDim2.fromOffset(16, 46), Align = Enum.TextXAlignment.Left, Stroke = 1.5, ZIndex = 11 })
 	local close = Ui.button(panel, "X", P.UiRed, UDim2.fromOffset(40, 40), UDim2.new(1, -30, 0, -10))
 	close.ZIndex = 12
 	close.Activated:Connect(closeMenus)
@@ -157,8 +159,8 @@ local function makePanel(root: Frame, title: string, icon: string, subtitle: str
 	local body = Instance.new("ScrollingFrame")
 	body.BackgroundTransparency = 1
 	body.BorderSizePixel = 0
-	body.Position = UDim2.fromOffset(12, 74)
-	body.Size = UDim2.new(1, -24, 1, -86)
+	body.Position = UDim2.fromOffset(12, 78)
+	body.Size = UDim2.new(1, -24, 1, -90)
 	body.ScrollBarThickness = 6
 	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	body.CanvasSize = UDim2.new()
@@ -168,6 +170,7 @@ local function makePanel(root: Frame, title: string, icon: string, subtitle: str
 end
 
 local function toggleMenu(menu: Frame)
+	Audio.play("Click")
 	if openMenu == menu then
 		closeMenus()
 		return
@@ -181,9 +184,9 @@ local function toggleMenu(menu: Frame)
 end
 
 local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef }, icon: string, effectText: string): Frame
-	local panel, body = makePanel(root, kind .. "s", icon, kind .. "s boost your " .. effectText .. ". Buy them with Wins.", Vector2.new(480, 420))
+	local panel, body = makePanel(root, kind .. "s", icon, kind .. "s boost your " .. effectText .. ". Buy them with Wins.", Vector2.new(540, 470))
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(144, 108)
+	grid.CellSize = UDim2.fromOffset(162, 132)
 	grid.CellPadding = UDim2.fromOffset(8, 8)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = body
@@ -208,12 +211,12 @@ local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef
 		bar.Parent = card
 		Ui.corner(bar, 6)
 		Ui.gradient(bar, def.ColorA, def.ColorB, 0)
-		Ui.text(card, { Text = def.Name, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 20), ZIndex = 13, Stroke = 2 })
-		Ui.text(card, { Text = def.Rarity, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 42), ZIndex = 13, Stroke = 1.5,
+		Ui.text(card, { Text = def.Name, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 20), ZIndex = 13, Stroke = 2 })
+		Ui.text(card, { Text = def.Rarity, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 45), ZIndex = 13, Stroke = 1.5,
 			Color = Config.RarityColors[def.Rarity] })
-		Ui.text(card, { Text = Formulas.mult(def.Mult) .. " " .. effectText, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 57), ZIndex = 13, Stroke = 1.5,
+		Ui.text(card, { Text = Formulas.mult(def.Mult) .. " " .. effectText, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 67), ZIndex = 13, Stroke = 1.5,
 			Color = P.UiYellow })
-		local btn = Ui.button(card, "", P.UiBlue, UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34))
+		local btn = Ui.button(card, "", P.UiBlue, UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 1, -38))
 		btn.ZIndex = 13
 
 		btn.Activated:Connect(function()
@@ -248,17 +251,36 @@ local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef
 end
 
 local function buildRebirthMenu(root: Frame): Frame
-	local panel, body = makePanel(root, "Rebirth", "🔄", "Go back to Level 1 for a permanent Axe Power boost.", Vector2.new(420, 300))
+	local panel, body = makePanel(root, "Rebirth", "🔄", "Go back to Level 1 for a permanent Axe Power boost.", Vector2.new(460, 320))
 	body.ScrollingEnabled = false
 	local multLine = Ui.text(body, { Text = "", Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 10), Color = P.UiRebirth, ZIndex = 12 })
 	multLine.RichText = true
 	local need = Ui.text(body, { Text = "", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 76), ZIndex = 12, Stroke = 2 })
-	Ui.text(body, { Text = "Keeps your Wins, axes, trails and auras.", Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 104),
+	Ui.text(body, { Text = "Keeps your Wins, axes, trails and auras.", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 104),
 		ZIndex = 12, Stroke = 1.5 })
 	local btn = Ui.button(body, "Rebirth!", P.UiGreen, UDim2.new(0.7, 0, 0, 48), UDim2.new(0.15, 0, 0, 140))
 	btn.ZIndex = 12
+	-- two taps so a stray tap on a phone can't reset your run
+	local armedUntil = 0
 	btn.Activated:Connect(function()
-		Net.get(Net.ToServer.Rebirth):FireServer()
+		local lvl = attr("Level", 1)
+		if lvl < Formulas.rebirthLevel(attr("Rebirths", 0)) then
+			Net.get(Net.ToServer.Rebirth):FireServer() -- server replies with the requirement
+			return
+		end
+		if os.clock() < armedUntil then
+			armedUntil = 0
+			btn.Text = "Rebirth!"
+			Net.get(Net.ToServer.Rebirth):FireServer()
+		else
+			armedUntil = os.clock() + 3
+			btn.Text = "Tap again to confirm"
+			task.delay(3, function()
+				if os.clock() >= armedUntil then
+					btn.Text = "Rebirth!"
+				end
+			end)
+		end
 	end)
 	table.insert(refreshers, function()
 		local reb = attr("Rebirths", 0)
@@ -287,13 +309,13 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	Ui.gradient(btn, a, b, 90)
 	local ic = Instance.new("TextLabel")
 	ic.BackgroundTransparency = 1
-	ic.Size = UDim2.new(1, 0, 0.66, 0)
+	ic.Size = UDim2.new(1, 0, 0.6, 0)
 	ic.Position = UDim2.fromScale(0, 0.04)
 	ic.Text = icon
 	ic.TextScaled = true
 	ic.Font = Config.Ui.Font
 	ic.Parent = btn
-	Ui.text(btn, { Text = label, Size = UDim2.new(1, 0, 0.26, 0), Position = UDim2.fromScale(0, 0.7), Stroke = 2 })
+	Ui.text(btn, { Text = label, Size = UDim2.new(1, 4, 0.32, 0), Position = UDim2.new(0, -2, 0.64, 0), Stroke = 2 })
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromOffset(24, 24)
 	dot.Position = UDim2.new(1, -14, 0, -8)
@@ -339,7 +361,16 @@ local function setupPads()
 			end
 		end
 		scan()
-		while #Config.Axes > 0 and (pads[#Config.Axes] == nil or displays[#Config.Axes] == nil) do
+		local function complete(): boolean
+			for i = 1, #Config.Axes do
+				local d = displays[i]
+				if pads[i] == nil or d == nil or d:FindFirstChildWhichIsA("BasePart") == nil then
+					return false
+				end
+			end
+			return true
+		end
+		while not complete() do
 			task.wait(0.5)
 			scan()
 		end
@@ -388,7 +419,7 @@ function Hud.start()
 	screen = Instance.new("ScreenGui")
 	screen.Name = "AxeHud"
 	screen.ResetOnSpawn = false
-	screen.IgnoreGuiInset = true
+	screen.IgnoreGuiInset = false -- keep the HUD clear of Roblox's top-bar buttons
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.Parent = player:WaitForChild("PlayerGui")
 
@@ -402,18 +433,21 @@ function Hud.start()
 	local uiScale = Instance.new("UIScale")
 	uiScale.Parent = root
 	local function rescale()
-		local vp = workspace.CurrentCamera.ViewportSize
+		local vp = screen.AbsoluteSize
+		if vp.X < 1 or vp.Y < 1 then
+			return
+		end
 		local s = math.min(vp.X / 1280, vp.Y / 720)
-		uiScale.Scale = math.clamp(s, 0.45, 2)
+		uiScale.Scale = math.clamp(s, Config.Ui.MinScale, 2)
 		root.Size = UDim2.fromOffset(vp.X / uiScale.Scale, vp.Y / uiScale.Scale)
 	end
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
 
 	-- top-left Wins
 	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
 	local winsLabel = Ui.text(root, { Text = "0", Size = UDim2.fromOffset(220, 44), Position = UDim2.fromOffset(70, 14), Align = Enum.TextXAlignment.Left })
-	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(260, 22), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
+	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(300, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
 		Color = P.UiYellow, Stroke = 2 })
 
 	-- settings gear: toggles floating numbers
@@ -473,10 +507,10 @@ function Hud.start()
 	bottom.Parent = root
 
 	local speedLabel = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(200, 24), Position = UDim2.new(0.5, -100, 0, 0), Color = P.UiText, Stroke = 2.5 })
-	local nextAxe = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(240, 22), Position = UDim2.fromOffset(0, 34), Align = Enum.TextXAlignment.Left, Stroke = 2.5 })
+	local nextAxe = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(250, 26), Position = UDim2.fromOffset(0, 32), Align = Enum.TextXAlignment.Left, Stroke = 2.5 })
 	nextAxe.RichText = true
 	local totalAxe = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(240, 28), Position = UDim2.new(0.5, -120, 0, 30), Stroke = 2.5 })
-	local rebirthLabel = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(200, 22), Position = UDim2.new(1, -200, 0, 34), Align = Enum.TextXAlignment.Right,
+	local rebirthLabel = Ui.text(bottom, { Text = "", Size = UDim2.fromOffset(210, 26), Position = UDim2.new(1, -210, 0, 32), Align = Enum.TextXAlignment.Right,
 		Color = P.UiRebirth, Stroke = 2.5 })
 
 	local bar = Instance.new("Frame")
@@ -505,7 +539,7 @@ function Hud.start()
 		local speed = attr("SpeedMult", 1)
 		local reb = attr("Rebirths", 0)
 		winsLabel.Text = Formulas.short(wins)
-		pendingLabel.Text = if pending > 0 then "+" .. Formulas.short(pending) .. " to claim (return to hub)" else ""
+		pendingLabel.Text = if pending > 0 then "+" .. Formulas.short(pending) .. " Wins: return to claim" else ""
 		levelText.Text = "Level " .. level
 		xpText.Text = Formulas.short(xp) .. "/" .. Formulas.short(need)
 		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
@@ -544,16 +578,26 @@ function Hud.start()
 		banner(text, color, 36)
 		if kind == "rebirth" then
 			Effects.levelUp()
+			Audio.play("Rebirth")
+		elseif kind == "bad" then
+			Audio.play("Error")
+		else
+			Audio.play("Buy")
 		end
 	end)
 	Net.get(Net.ToClient.Banked).OnClientEvent:Connect(function(amount: number)
 		banner("+" .. Formulas.short(amount) .. " Wins", P.UiYellow, 46, "Return")
+		Audio.play("Bank")
 	end)
 	Net.get(Net.ToClient.SpeedUp).OnClientEvent:Connect(function(mult: number)
 		banner("Speed " .. Formulas.mult(mult) .. "!", P.UiYellow, 40)
+		Audio.play("SpeedUp")
 	end)
 	Net.get(Net.ToClient.LevelUp).OnClientEvent:Connect(showLevelUp)
-	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(Effects.onChopped)
+	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
+		Effects.onChopped(batch)
+		Audio.play("Chop")
+	end)
 end
 
 return Hud

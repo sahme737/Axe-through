@@ -2,17 +2,20 @@
 -- High-angle follow camera like the trailer: ~38 degrees down, player centred in the lower half.
 -- Right-drag / one-finger drag / Q-E turn it, wheel zooms.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local C = Config.Camera
+
 local CameraRig = {}
 
-local PITCH = math.rad(38)
-local MIN_DIST, MAX_DIST = 18, 60
-local FOV = 70
+local PITCH = math.rad(C.PitchDegrees)
 
 local yaw = 0
-local dist = 30
+local dist = C.StartDistance
+local pinchStart = dist
 local rotating = false
 local touchId: InputObject? = nil
 local smoothedFocus: Vector3? = nil
@@ -39,11 +42,23 @@ function CameraRig.start()
 	end)
 	UserInputService.InputChanged:Connect(function(input, processed)
 		if input.UserInputType == Enum.UserInputType.MouseMovement and rotating then
-			yaw -= input.Delta.X * 0.006
+			yaw -= input.Delta.X * C.MouseSensitivity
 		elseif input.UserInputType == Enum.UserInputType.MouseWheel and not processed then
-			dist = math.clamp(dist - input.Position.Z * 3, MIN_DIST, MAX_DIST)
+			dist = math.clamp(dist - input.Position.Z * 3, C.MinDistance, C.MaxDistance)
 		elseif input == touchId then
-			yaw -= input.Delta.X * 0.008
+			yaw -= input.Delta.X * C.TouchSensitivity
+		end
+	end)
+
+	-- two-finger pinch zoom on phones
+	UserInputService.TouchPinch:Connect(function(_positions, scale, _velocity, state, processed)
+		if processed then
+			return
+		end
+		if state == Enum.UserInputState.Begin then
+			pinchStart = dist
+		elseif scale > 0 then
+			dist = math.clamp(pinchStart / scale, C.MinDistance, C.MaxDistance)
 		end
 	end)
 
@@ -54,15 +69,15 @@ function CameraRig.start()
 			return
 		end
 		if UserInputService:IsKeyDown(Enum.KeyCode.Q) then
-			yaw += 2.2 * dt
+			yaw += C.KeyTurnSpeed * dt
 		elseif UserInputService:IsKeyDown(Enum.KeyCode.E) then
-			yaw -= 2.2 * dt
+			yaw -= C.KeyTurnSpeed * dt
 		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.FieldOfView = FOV
+		camera.FieldOfView = C.Fov
 		local target = root.Position + Vector3.new(0, 1.5, 0)
 		local prev = smoothedFocus or target
-		local focus = prev:Lerp(target, math.clamp(dt * 14, 0, 1))
+		local focus = prev:Lerp(target, math.clamp(dt * C.FollowSmoothing, 0, 1))
 		smoothedFocus = focus
 		local flat = math.cos(PITCH) * dist
 		local offset = Vector3.new(-math.sin(yaw) * flat, math.sin(PITCH) * dist, -math.cos(yaw) * flat)

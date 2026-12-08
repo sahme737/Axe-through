@@ -21,6 +21,8 @@ export type BoostDef = {
 	ColorB: Color3,
 }
 
+export type SoundDef = { Id: string, Volume: number, PitchMin: number, PitchMax: number }
+
 export type ZoneTheme = {
 	Name: string,
 	Style: string, -- "bush" | "tree" | "grass" | "cactus" | "bulb" | "crystal" | "pod" | "shroom" | "coral" | "reed"
@@ -58,6 +60,35 @@ Config.Speed = {
 	MaxWalk = 36,
 }
 
+-- Anti-cheat: the server ignores chopping when a character moves farther per tick
+-- than walk speed allows (teleport / fly farming).
+Config.Movement = {
+	StepTolerance = 1.5, -- x the allowed walk distance per tick
+	StepSlack = 2, -- studs of slack per tick (lag, jumps)
+	ViolationCooldown = 1, -- seconds with no chopping after a violation
+}
+
+Config.Server = {
+	Tick = 0.1, -- chop loop period
+	GridCell = 8, -- spatial grid cell size (studs)
+	RespawnClearRadius = 4, -- a plant won't respawn on top of a player
+	PadCooldown = 1.5, -- seconds between pad actions per axe
+	PadReach = 12, -- max studs from a pad to buy/equip on it
+	HpReplicateInterval = 0.25, -- how often a damaged plant's HP is sent to clients
+}
+
+Config.Camera = {
+	PitchDegrees = 38,
+	StartDistance = 30,
+	MinDistance = 18,
+	MaxDistance = 60,
+	Fov = 70,
+	KeyTurnSpeed = 2.2, -- radians/s for Q/E
+	MouseSensitivity = 0.006,
+	TouchSensitivity = 0.008,
+	FollowSmoothing = 14,
+}
+
 Config.Level = {
 	BaseXp = 50, -- Level 1 -> 2 costs 50 (matches "0/50" in the trailer)
 	Growth = 1.6, -- Level 54 -> 3.3T, Level 55 -> 5.3T in the trailer
@@ -68,7 +99,7 @@ Config.AxeMilestones = { 1, 5, 12, 22, 35, 55, 80, 110, 150, 200, 260, 330 }
 
 Config.Rebirth = {
 	PerRebirth = 0.8, -- multiplier = 1 + 0.8 * rebirths (x5.8 at 6, x6.6 at 7 in the trailer)
-	BaseLevel = 25,
+	BaseLevel = 30,
 	LevelPerRebirth = 5,
 }
 
@@ -97,9 +128,9 @@ Config.Zones = {
 	BaseHp = 20, -- 20, 80, 320 ... zone 8 = 328K, zone 9 = 1.31M (matches the trailer)
 	HpGrowth = 4,
 	BaseXp = 30,
-	XpGrowth = 4.2,
+	XpGrowth = 3.6,
 	BaseWins = 1,
-	WinsGrowth = 3,
+	WinsGrowth = 2,
 }
 
 Config.ZoneThemes = {
@@ -208,8 +239,26 @@ Config.Palette = {
 Config.Ui = {
 	Font = Enum.Font.FredokaOne,
 	MaxFloatingNumbers = 28,
+	MinScale = 0.5, -- smallest UIScale (phones); keep every text row >= 22 design px
 	StrokeThickness = 3,
 }
+
+----------------------------------------------------------------------
+-- Audio. Only Roblox-licensed audio from the Creator Store: paste the
+-- asset ids here in Studio (e.g. "rbxassetid://1234567890"). Empty = silent.
+----------------------------------------------------------------------
+Config.Sounds = {
+	Chop = { Id = "", Volume = 0.35, PitchMin = 0.9, PitchMax = 1.15 },
+	LevelUp = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Buy = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Bank = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	SpeedUp = { Id = "", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
+	Rebirth = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Error = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
+	Click = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
+} :: { [string]: SoundDef }
+Config.Music = { Id = "", Volume = 0.25 }
+Config.MaxChopSoundsPerSecond = 12
 
 -- Light anti-spam on client requests.
 Config.RequestsPerSecond = 6

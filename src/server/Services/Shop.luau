@@ -58,9 +58,15 @@ end
 ----------------------------------------------------------------------
 local padCooldown: { [Player]: { [number]: number } } = {}
 
-local function onPad(player: Player, index: number)
+local function onPad(player: Player, index: number, pad: BasePart)
 	local s = PlayerData.get(player)
 	if not s then
+		return
+	end
+	-- touch events can be faked from anywhere; require the player to actually be on the pad
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or (root.Position - pad.Position).Magnitude > Config.Server.PadReach then
 		return
 	end
 	local cd = padCooldown[player]
@@ -72,7 +78,7 @@ local function onPad(player: Player, index: number)
 	if (cd[index] or 0) > now then
 		return
 	end
-	cd[index] = now + 1.5
+	cd[index] = now + Config.Server.PadCooldown
 
 	local p = s.Profile
 	local def = Config.Axes[index]
@@ -196,7 +202,7 @@ function Shop.start()
 			local model = hit:FindFirstAncestorOfClass("Model")
 			local player = model and Players:GetPlayerFromCharacter(model)
 			if player then
-				onPad(player, index)
+				onPad(player, index, pad)
 			end
 		end)
 	end

@@ -21,15 +21,14 @@ export type Plant = {
 	Hp: number,
 	MaxHp: number,
 	Alive: boolean,
-	Bar: BillboardGui?,
-	Fill: Frame?,
+	HpSentAt: number,
 }
 
 local World = {}
 World.Plants = {} :: { Plant }
 World.ShopPads = {} :: { [BasePart]: number }
 
-local CELL = 8
+local CELL = Config.Server.GridCell
 local grid: { [number]: { Plant } } = {}
 
 local function cellKey(cx: number, cz: number): number
@@ -362,6 +361,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 				)
 				local model = Models.buildPlant(theme, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng)
 				model:SetAttribute("Zone", k)
+				model:SetAttribute("Alive", true)
 				model.Parent = pFolder
 				local plant: Plant = {
 					Model = model,
@@ -371,8 +371,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 					Hp = maxHp,
 					MaxHp = maxHp,
 					Alive = true,
-					Bar = nil,
-					Fill = nil,
+					HpSentAt = 0,
 				}
 				table.insert(World.Plants, plant)
 				addToGrid(plant)
@@ -391,52 +390,34 @@ end
 
 ----------------------------------------------------------------------
 -- Plant life cycle
+-- Plants stay parented forever. State goes to clients as attributes on the
+-- model ("Alive", "Hp" as a 0..1 fraction); clients hide dead plants and draw
+-- HP bars locally (PlantView.luau). Only the Body's CanCollide changes here,
+-- because collision has to be decided by the server.
 ----------------------------------------------------------------------
 function World.showDamage(plant: Plant)
-	if not plant.Bar then
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "Hp"
-		gui.Size = UDim2.new(3.4, 0, 0.42, 0)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
-		gui.LightInfluence = 0
-		gui.MaxDistance = 90
-		local back = Instance.new("Frame")
-		back.Size = UDim2.fromScale(1, 1)
-		back.BackgroundColor3 = Color3.new(0, 0, 0)
-		back.BorderSizePixel = 0
-		back.Parent = gui
-		local fill = Instance.new("Frame")
-		fill.Name = "Fill"
-		fill.Position = UDim2.fromScale(0.04, 0.15)
-		fill.BackgroundColor3 = P.UiBarGreen
-		fill.BorderSizePixel = 0
-		fill.Parent = back
-		gui.Parent = plant.Body
-		plant.Bar = gui
-		plant.Fill = fill
+	local now = os.clock()
+	if now - plant.HpSentAt < Config.Server.HpReplicateInterval then
+		return
 	end
+	plant.HpSentAt = now
 	local f = math.clamp(plant.Hp / plant.MaxHp, 0, 1)
-	local fill = plant.Fill :: Frame
-	fill.Size = UDim2.fromScale(0.92 * f, 0.7)
+	plant.Model:SetAttribute("Hp", math.floor(f * 100 + 0.5) / 100)
 end
 
 function World.kill(plant: Plant)
 	plant.Alive = false
-	if plant.Bar then
-		plant.Bar:Destroy()
-		plant.Bar = nil
-		plant.Fill = nil
-	end
-	plant.Model.Parent = nil
+	plant.Body.CanCollide = false
+	plant.Model:SetAttribute("Alive", false)
+	plant.Model:SetAttribute("Hp", nil)
 	task.delay(W.RespawnTime, function()
 		World.respawn(plant)
 	end)
 end
 
-local plantFolders: { [number]: Folder } = {}
-
 function World.respawn(plant: Plant)
 	-- wait until nobody is standing on the spot
+	local clear = Config.Server.RespawnClearRadius
 	for _ = 1, 30 do
 		local blocked = false
 		for _, player in Players:GetPlayers() do
@@ -444,7 +425,7 @@ function World.respawn(plant: Plant)
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root then
 				local d = Vector3.new(root.Position.X - plant.Pos.X, 0, root.Position.Z - plant.Pos.Z).Magnitude
-				if d < 4 then
+				if d < clear then
 					blocked = true
 					break
 				end
@@ -457,7 +438,9 @@ function World.respawn(plant: Plant)
 	end
 	plant.Hp = plant.MaxHp
 	plant.Alive = true
-	plant.Model.Parent = plantFolders[plant.Zone]
+	plant.HpSentAt = 0
+	plant.Body.CanCollide = true
+	plant.Model:SetAttribute("Alive", true)
 end
 
 function World.build()
@@ -470,13 +453,6 @@ function World.build()
 	buildHub(map)
 	buildShop(map)
 	buildLane(map, plantsFolder)
-
-	for _, f in plantsFolder:GetChildren() do
-		local k = tonumber(string.sub(f.Name, 5))
-		if k then
-			plantFolders[k] = f :: Folder
-		end
-	end
 
 	map.Parent = workspace
 	plantsFolder.Parent = workspace

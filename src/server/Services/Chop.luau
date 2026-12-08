@@ -15,10 +15,8 @@ local World = require(script.Parent.World)
 
 local Chop = {}
 
-local TICK = 0.1
-local MAX_STEP_DISTANCE = 12 -- studs per tick; farther jumps (teleports) skip chopping that tick
-
 local lastPos: { [Player]: Vector3 } = {}
+local blockedUntil: { [Player]: number } = {}
 
 local function boostMult(list: { Config.BoostDef }, index: number): number
 	local def = list[index]
@@ -49,9 +47,18 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		changed = true
 	end
 
+	-- movement sanity: farther than walk speed allows means teleport / fly farming
 	local prev = lastPos[player]
 	lastPos[player] = pos
-	local teleported = prev ~= nil and (pos - prev).Magnitude > MAX_STEP_DISTANCE * math.max(s.SpeedMult, 1)
+	if prev then
+		local m = Config.Movement
+		local flat = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
+		local allowed = Formulas.walkSpeed(s.SpeedMult) * dt * m.StepTolerance + m.StepSlack
+		if flat > allowed then
+			blockedUntil[player] = now + m.ViolationCooldown
+		end
+	end
+	local teleported = (blockedUntil[player] or 0) > now
 
 	if not teleported and not World.isInHub(pos) then
 		local axes = Formulas.axeCount(p.Level)
@@ -121,7 +128,7 @@ function Chop.start()
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt
-		if acc < TICK then
+		if acc < Config.Server.Tick then
 			return
 		end
 		local step = math.min(acc, 0.5)
@@ -133,6 +140,7 @@ function Chop.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastPos[player] = nil
+		blockedUntil[player] = nil
 	end)
 end
 

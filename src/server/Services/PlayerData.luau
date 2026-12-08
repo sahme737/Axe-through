@@ -161,6 +161,18 @@ function PlayerData.get(player: Player): Session?
 	return sessions[player]
 end
 
+-- Session lock: each save carries { JobId, Time }. A server only writes while it
+-- holds the lock, so a fast server hop can't overwrite newer data with older data.
+local LOCK_STALE_SECONDS = 1800
+
+local function lockIsOurs(old: any): boolean
+	if type(old) ~= "table" or type(old.Lock) ~= "table" then
+		return true
+	end
+	local lock = old.Lock
+	return lock.JobId == game.JobId or os.time() - (tonumber(lock.Time) or 0) > LOCK_STALE_SECONDS
+end
+
 local function save(player: Player, s: Session, releasing: boolean)
 	if not s.CanSave or not store then
 		return
@@ -169,14 +181,23 @@ local function save(player: Player, s: Session, releasing: boolean)
 		return
 	end
 	local dataStore = store :: DataStore
-	local snapshot = table.clone(s.Profile)
+	local snapshot: any = table.clone(s.Profile)
+	snapshot.Lock = if releasing then nil else { JobId = game.JobId, Time = os.time() }
+	local lostLock = false
 	local ok = withRetries("save " .. player.UserId, function()
-		dataStore:UpdateAsync(keyFor(player), function(_old: any)
+		dataStore:UpdateAsync(keyFor(player), function(old: any)
+			if not lockIsOurs(old) then
+				lostLock = true
+				return nil -- another server owns this profile now; don't overwrite it
+			end
 			return snapshot
 		end)
 		return true
 	end)
-	if ok then
+	if lostLock then
+		warn("[PlayerData] Another server holds the lock for " .. player.UserId .. "; save skipped.")
+		s.CanSave = false
+	elseif ok then
 		s.Dirty = false
 	end
 end
@@ -186,11 +207,31 @@ local function load(player: Player)
 	local canSave = false
 	if store then
 		local dataStore = store :: DataStore
-		local ok, result = withRetries("load " .. player.UserId, function()
-			return dataStore:GetAsync(keyFor(player))
-		end)
-		if ok then
-			profile = reconcile(result)
+		local loaded: any = nil
+		local claimed = false
+		for attempt = 1, 7 do
+			local force = attempt == 7 -- after ~30 s, assume the old server died without releasing
+			local ok = withRetries("load " .. player.UserId, function()
+				dataStore:UpdateAsync(keyFor(player), function(old: any)
+					if not force and not lockIsOurs(old) then
+						claimed = false
+						return nil
+					end
+					local data: any = if type(old) == "table" then old else {}
+					data.Lock = { JobId = game.JobId, Time = os.time() }
+					loaded = data
+					claimed = true
+					return data
+				end)
+				return true
+			end)
+			if not ok or claimed or not player.Parent then
+				break
+			end
+			task.wait(5)
+		end
+		if claimed then
+			profile = reconcile(loaded)
 			canSave = true
 		else
 			warn("[PlayerData] Could not load data; this session will not save so nothing is overwritten.")
