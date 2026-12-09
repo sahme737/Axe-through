@@ -587,8 +587,164 @@ Config.Music = {
 		"rbxassetid://139242395374944", -- Playground Adventure (FunziWorld Music), the trap game's 2nd lobby track
 		"rbxassetid://1837386058", -- Pop It (APM), picked in the sound picker
 	} :: { string },
+	-- First-join intro trailer track (Syed's pick, the same as the trap game's intro): "Pirate Battle (30)"
+	-- (APM, 30.9 s). About 141 BPM, a bar hit every 1.70 s from 1.09 s, climax 24.9-27.4 s. Plays once;
+	-- the playlist above is ducked while it plays (Audio.duckMusic).
+	Intro = { Id = "rbxassetid://1842943982", Volume = 0.35 },
 }
 Config.MaxChopSoundsPerSecond = 12
+
+----------------------------------------------------------------------
+-- First-join intro trailer (client only, docs/PLAN_INTRO.md). Every moment is a
+-- beat number n on the music grid: time = FirstBeat + n * 60 / Bpm. A multiple of 4
+-- is a bar downbeat. Shot geometry is in Controllers/Intro.luau (it films the real
+-- world from World.luau); timings, captions, colours and fonts are here.
+----------------------------------------------------------------------
+Config.Intro = {
+	Enabled = true,
+	Music = { Bpm = 141, BeatsPerBar = 4, FirstBeat = 1.09 },
+	EndBeat = 64, -- hand-off to the normal camera (28.3 s)
+	SkipAfter = 1, -- seconds before Skip shows
+	WaitForSave = 15, -- the intro waits at most this long for the IntroSeen attribute
+	CharacterWait = 8, -- and for your character (the avatar clone is made from it)
+	MusicLoadWait = 4, -- and for the track to load, then plays anyway
+	MusicSyncSeconds = 8, -- the clock snaps to the track's real position once the audio starts (late phone loads)
+	MusicStopFade = 1.5, -- the track fades out over this long after the hand-off
+	MusicResumeFade = 1.2, -- the playlist fades back in over this long
+	LiteFrameTime = 1 / 30, -- average frame time in the first second above this = lite mode (fewer effects)
+	DisplayOrder = 50,
+	Fov = 70,
+
+	-- shot starts (beats); each shot runs to the next one
+	Shots = {
+		Chop = 0,
+		Pop = 8,
+		LevelUp = 12,
+		Bank = 16,
+		Shop = 22,
+		Trails = 28,
+		Boss = 32,
+		Rebirth = 44,
+		Endless = 50,
+		Title = 56,
+		Swoop = 60,
+	},
+	-- single moments (beats)
+	Beats = {
+		Banked = 20, -- crossing the return line
+		Bought = 26, -- the ring turns into Blaze Axes
+		BossWake = 32,
+		TeamUp = 36,
+		BossBeaten = 40,
+		GateOpen = 41,
+		Rebirth = 46,
+		TitleSub = 58,
+		TitleOut = 62,
+	},
+	-- caption cards: { beat, line 1, line 2 (optional) }; the card leaves when the next one arrives
+	Captions = {
+		{ 0, "AXES SPIN", "CHOP THE THORNS!" },
+		{ 8, "PLANTS POP", "+WINS  +XP" },
+		{ 12, "LEVEL UP!", "MORE AXES!" },
+		{ 16, "BANK YOUR WINS", "AT THE HUB" },
+		{ 22, "BUY STRONGER AXES", "" },
+		{ 28, "TRAILS & AURAS", "MORE POWER!" },
+		{ 32, "BOSS GATES!", "BEAT THE BOSS" },
+		{ 36, "TEAM UP!", "SHARE THE WINS" },
+		{ 40, "GATE OPEN!", "NEXT ZONE!" },
+		{ 44, "REBIRTH!", "PERMANENT POWER!" },
+		{ 50, "ENDLESS ZONES!", "HOW FAR CAN YOU GO?" },
+	} :: { { any } },
+	CaptionEndBeat = 55.5, -- the last card leaves before the title
+	Title = "AXE THROUGH",
+	TitleSub = "Chop your way through!",
+	SkipText = "SKIP ⏩",
+	BankText = "+1.2K WINS",
+	BoughtText = "BOUGHT BLAZE AXE!",
+	-- what the hero carries in each part (axe index into Config.Axes, axe count)
+	Hero = {
+		StartAxe = 1,
+		StartCount = 3,
+		LevelCount = 6,
+		BoughtAxe = 5, -- Blaze
+		Trail = 5, -- Prism (Config.Trails)
+		Aura = 5, -- Galaxy (Config.Auras)
+		RebirthAxe = 12, -- Celestial, one big axe after rebirth
+		EndlessCount = 8,
+		WalkSpeed = 9, -- studs/s in the chop shots
+		RunSpeed = 15, -- the endless sprint
+	},
+	BossZone = 3,
+	EndlessZone = 5,
+
+	-- look
+	Font = Enum.Font.LuckiestGuy, -- headline captions (GRAPHICS_GUIDE section 7)
+	SubFont = Enum.Font.FredokaOne,
+	CaptionPalette = { rgb(255, 221, 51), rgb(124, 255, 107), rgb(94, 231, 255), rgb(255, 143, 216), rgb(255, 154, 60) },
+	CardTop = 0.16, -- share of the screen height
+	CardHeight = 0.24,
+	CardWidth = 0.64, -- leaves the top-right corner free for Skip
+	CardTilt = -3, -- degrees
+	CardPopSeconds = 0.34,
+	CardSlamFrom = 2.2,
+	CardSpinDeg = 14,
+	CardSwayDeg = 1.6,
+	CardSwayHz = 1.4,
+	CardBreathe = 0.025,
+	CardLineStagger = 0.12,
+	CardOutSeconds = 0.18,
+	TextMin = 22, -- px: readable on the smallest phones
+	TextMax = 96,
+	Stroke = 4,
+	TitleColor = rgb(255, 221, 51),
+	SubColor = rgb(255, 255, 255),
+	SkipColor = rgb(40, 150, 255),
+	SkipHeightPx = 56,
+	SkipWidthPx = 132,
+	SkipTopPx = 64, -- below Roblox's top bar
+	SkipFadeSeconds = 0.3,
+	FadeInSeconds = 0.9,
+	-- camera punches (degrees, negative = push in), shakes (radians), flashes, speed lines; beats
+	FovPunches = {
+		{ 0, -4, 0.4 },
+		{ 12, -6, 0.5 },
+		{ 20, -5, 0.4 },
+		{ 26, -4, 0.35 },
+		{ 32, -5, 0.45 },
+		{ 40, -8, 0.6 },
+		{ 46, -7, 0.5 },
+		{ 56, -8, 0.6 },
+	} :: { { number } },
+	Shakes = {
+		{ 12, 0.35, 0.014 },
+		{ 40, 0.5, 0.028 },
+		{ 46, 0.4, 0.02 },
+		{ 56, 0.4, 0.022 },
+	} :: { { number } },
+	Flashes = {
+		{ 0, rgb(255, 255, 255), 0.85, 0.35 },
+		{ 12, rgb(255, 221, 51), 0.7, 0.35 },
+		{ 20, rgb(255, 227, 110), 0.7, 0.35 },
+		{ 40, rgb(255, 255, 255), 0.55, 0.4 },
+		{ 46, rgb(200, 130, 255), 0.6, 0.4 },
+		{ 56, rgb(255, 255, 255), 0.5, 0.45 },
+	} :: { { any } },
+	SpeedLines = {
+		{ 50, 56, 0.8 },
+		{ 60, 64, 1 },
+	} :: { { number } },
+	SpeedLineCount = 18,
+	SpeedLineLiteCount = 8,
+	ConfettiCount = 36, -- UI confetti on the title (skipped in lite mode)
+	ConfettiColors = { rgb(255, 90, 120), rgb(255, 221, 51), rgb(110, 230, 255), rgb(150, 255, 110), rgb(210, 130, 255) },
+	SwoopFovExtra = 20, -- the swoop starts this much wider and settles on Config.Camera.Fov
+	-- Roblox's own default animations (public). R15 / R6 ids; a missing one just slides.
+	Anims = {
+		R15 = { Idle = 507766666, Walk = 507777826, Run = 507767714, Cheer = 507770677 },
+		R6 = { Idle = 180435571, Walk = 180426354, Run = 180426354, Cheer = 129423030 },
+	} :: { [string]: { [string]: number } },
+	BuddyColors = { { rgb(255, 204, 153), rgb(80, 160, 255), rgb(40, 60, 120) }, { rgb(190, 130, 90), rgb(255, 120, 80), rgb(60, 50, 50) } }, -- skin, shirt, legs
+}
 
 ----------------------------------------------------------------------
 -- Milestone 2: leaderboards, badges, daily reward, passes, analytics.

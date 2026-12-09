@@ -47,3 +47,5 @@ require(Controllers.MonsterView).start()
 require(Controllers.HealthView).start()
 require(Controllers.AxeOrbit).start()
 require(Controllers.CameraRig).start()
+-- last: the first-join intro trailer takes over the camera, HUD and music once everything is running
+require(Controllers.Intro).start()

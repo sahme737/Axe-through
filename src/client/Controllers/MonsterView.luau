@@ -56,6 +56,7 @@ type View = {
 }
 
 local views: { [BasePart]: View } = {}
+local stageHidden = false -- the intro trailer is playing (MonsterView.setStageHidden)
 local updateRing: (View, number, number) -> ()
 local modelsFolder: Folder
 
@@ -188,7 +189,7 @@ local function watch(root: BasePart)
 			Effects.burst(at, theme.Main, theme.Accent, if boss then 40 else 16)
 			Effects.sparkle(at, P.UiYellow, if boss then 30 else 10)
 		end
-		v.Gui.Enabled = alive
+		v.Gui.Enabled = alive and not stageHidden
 		if not alive then
 			for _, disc in { v.Ring, v.RingFill } do
 				if disc then
@@ -513,6 +514,29 @@ local function addGate(wall: Instance)
 end
 
 ----------------------------------------------------------------------
+-- The intro trailer films its own boss: the real monsters, their tags and stomp rings
+-- are hidden while it plays, then pop back in.
+function MonsterView.setStageHidden(on: boolean)
+	if stageHidden == on then
+		return
+	end
+	stageHidden = on
+	for _, v in views do
+		if on then
+			setHidden(v, true)
+			v.Gui.Enabled = false
+			for _, disc in { v.Ring, v.RingFill } do
+				if disc then
+					disc.Transparency = 1
+				end
+			end
+		else
+			v.Pop = 0 -- animate() pops it back up
+			v.Gui.Enabled = v.Alive
+		end
+	end
+end
+
 function MonsterView.start()
 	modelsFolder = Instance.new("Folder")
 	modelsFolder.Name = "MonsterModels"
@@ -550,8 +574,10 @@ function MonsterView.start()
 		local now = os.clock()
 		local cam = workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else Vector3.zero
-		for _, v in views do
-			animate(v, now, dt, camPos)
+		if not stageHidden then
+			for _, v in views do
+				animate(v, now, dt, camPos)
+			end
 		end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?

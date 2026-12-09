@@ -15,6 +15,7 @@ Net.ToServer = {
 	ClaimDaily = "ClaimDaily", -- ()
 	EquipSkin = "EquipSkin", -- (index: number, 0 = none)
 	RequestAd = "RequestAd", -- () play the rewarded ad (server checks product id and cooldown)
+	IntroDone = "IntroDone", -- (skipped: boolean, second: number?) the first-join intro ended; only sets IntroSeen
 }
 
 -- server -> client

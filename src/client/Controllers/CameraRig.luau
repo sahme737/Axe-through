@@ -39,11 +39,32 @@ function CameraRig.punch(degrees: number)
 	fovKick = math.max(fovKick, degrees)
 end
 
+-- The intro trailer owns the camera while it plays. Resuming starts the follow from
+-- the character again (no glide from a stale focus).
+local suspended = false
+function CameraRig.setSuspended(on: boolean)
+	suspended = on
+	smoothedFocus = nil
+	shakeUntil = 0
+	fovKick = 0
+end
+
+-- The view this rig shows for a character root at rest (the intro's last frame).
+function CameraRig.pose(rootPosition: Vector3): CFrame
+	local focus = rootPosition + Vector3.new(0, 1.5, 0)
+	local flat = math.cos(PITCH) * dist
+	local offset = Vector3.new(-math.sin(yaw) * flat, math.sin(PITCH) * dist, -math.cos(yaw) * flat)
+	return CFrame.lookAt(focus + offset, focus)
+end
+
 function CameraRig.start()
 	local player = Players.LocalPlayer
 	local camera = workspace.CurrentCamera
 
 	UserInputService.InputBegan:Connect(function(input, processed)
+		if suspended then
+			return
+		end
 		if input.UserInputType == Enum.UserInputType.MouseButton2 then
 			rotating = true
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
@@ -60,6 +81,9 @@ function CameraRig.start()
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input, processed)
+		if suspended then
+			return
+		end
 		if input.UserInputType == Enum.UserInputType.MouseMovement and rotating then
 			yaw -= input.Delta.X * C.MouseSensitivity
 		elseif input.UserInputType == Enum.UserInputType.MouseWheel and not processed then
@@ -71,7 +95,7 @@ function CameraRig.start()
 
 	-- two-finger pinch zoom on phones
 	UserInputService.TouchPinch:Connect(function(_positions, scale, _velocity, state, processed)
-		if processed then
+		if processed or suspended then
 			return
 		end
 		if state == Enum.UserInputState.Begin then
@@ -82,6 +106,9 @@ function CameraRig.start()
 	end)
 
 	RunService:BindToRenderStep("AxeCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		if suspended then
+			return
+		end
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not root then

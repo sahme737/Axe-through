@@ -51,7 +51,16 @@ Tester: PASS on round 3 (rounds 1 and 2 failed and were fixed). Code-side sign-o
 
 Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate-strip exploit, bonk loop, R6 jump check, an anti-cheat bypass, out-ranging bosses).
 
+## Done (first-join intro trailer, see docs/PLAN_INTRO.md)
+
+- ~28 s beat-matched fly-through on "Pirate Battle (30)" (the trap game's intro track) that teaches the loop: chop, pop, level up, bank, shop, trails and auras, boss gate with a team-up, rebirth, title, then a swoop down to the normal camera.
+- Client-only actors (avatar clone with its own axe ring, buddies, the zone-3 boss); real plants pop locally and come back. Caption cards, flashes, shakes, FOV punches, speed lines, confetti, and a Skip button from second 1. Lite mode on slow devices.
+- Every way it ends restores the camera, controls, HUD, CoreGui, character, monsters, plants and music. `Profile.IntroSeen` and the `IntroDone` remote (sets the flag only, rate-limited), plus `IntroDone` / `IntroSkipped` analytics.
+
 ## Next
+
+- Playtest the intro in Studio: cuts on the music's hits, the hand-off to the normal camera, Skip at 1 s, 10 s and 27 s, a reset mid-intro, the phone emulator (Skip clear of the top bar, captions readable), and with API access that it plays only once.
+- Maybe later: a "Watch intro" button (the HUD has no settings menu yet; the gear only cycles numbers and shake).
 
 - Syed: create the passes, skins and products on the Creator Dashboard and paste ids into Config; set up Ads in Creator Hub once eligible.
 - Syed: upload `assets/meshes/AxeThroughMonsters.obj` in Studio and paste the ids into `Config.MonsterMeshes` (docs/MESHES.md); create the BossSlayer badge.
