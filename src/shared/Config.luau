@@ -579,7 +579,15 @@ Config.Sounds = {
 	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
 	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
 } :: { [string]: SoundDef }
-Config.Music = { Id = "rbxassetid://1837386058", Volume = 0.25 }
+-- Background music plays these tracks in order, then starts over. One track = it loops.
+Config.Music = {
+	Volume = 0.25,
+	Tracks = {
+		"rbxassetid://1839029058", -- Happyland (APM), the trap game's lobby track
+		"rbxassetid://139242395374944", -- Playground Adventure (FunziWorld Music), the trap game's 2nd lobby track
+		"rbxassetid://1837386058", -- Pop It (APM), picked in the sound picker
+	} :: { string },
+}
 Config.MaxChopSoundsPerSecond = 12
 
 ----------------------------------------------------------------------

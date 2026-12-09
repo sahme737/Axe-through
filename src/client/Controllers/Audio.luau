@@ -62,11 +62,49 @@ function Audio.start()
 			templates[name] = makeSound(def.Id, def.Volume, folder)
 		end
 	end
-	if Config.Music.Id ~= "" then
-		local music = makeSound(Config.Music.Id, Config.Music.Volume, folder)
+	Audio.startMusic(folder)
+end
+
+-- Plays Config.Music.Tracks in order and wraps around; a single track loops.
+-- A track that fails to load is skipped after a few seconds.
+function Audio.startMusic(folder: Instance)
+	local tracks: { string } = {}
+	for _, id in Config.Music.Tracks do
+		if id ~= "" then
+			table.insert(tracks, id)
+		end
+	end
+	if #tracks == 0 then
+		return
+	end
+	local music = makeSound(tracks[1], Config.Music.Volume, folder)
+	music.Name = "Music"
+	if #tracks == 1 then
 		music.Looped = true
 		music:Play()
+		return
 	end
+	local index = 1
+	local token = 0
+	local function playCurrent()
+		token += 1
+		local mine = token
+		music.SoundId = tracks[index]
+		music.TimePosition = 0
+		music:Play()
+		task.delay(8, function()
+			-- never loaded: move on so the playlist doesn't stall
+			if token == mine and not music.IsLoaded then
+				index = index % #tracks + 1
+				playCurrent()
+			end
+		end)
+	end
+	music.Ended:Connect(function()
+		index = index % #tracks + 1
+		playCurrent()
+	end)
+	playCurrent()
 end
 
 return Audio

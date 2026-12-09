@@ -64,7 +64,7 @@ Everything below is wired in code but does nothing until you paste an id into `s
 - **Game passes**: create them on the Creator Dashboard and paste the ids into `Config.Passes` (DoubleWins, AutoCollect, ExtraAxe, Vip, FastWalk, TurboSpin) and `Config.AxeSkins[n].PassId` (cosmetic skins). The Store button appears once any id is set; an item with id 0 is hidden.
 - **Developer products**: `Config.Products` (WinsPack, WinsPackBig, WinsPackHuge, Boost15, Boost5). Boosts are saved (`BoostUntil`) so they survive a rejoin.
 - **Rewarded ad** (optional): set `Products.Boost5.Id`, then in Creator Hub > Monetization > Ads turn serving on and pick Boost5 as the reward. The Store then shows "Watch an ad" to eligible players (Roblox hides ads from under-13s). Roblox only allows ads in eligible experiences (see `docs/PLAN_M4.md`).
-- **Sounds**: see `docs/SOUNDS.md` for what each slot needs; all slots are filled with Syed's by-ear picks from the sound picker place (`tools/soundpicker`).
+- **Sounds**: see `docs/SOUNDS.md` for what each slot needs; all slots are filled with Syed's by-ear picks from the sound picker place (`tools/soundpicker`). Background music is a playlist (`Config.Music.Tracks`) played in order and repeated.
 - **Publishing an update that changes the save format** (milestone 4 moved it to v3): publish with "Migrate To Latest Update" (or shut down old servers) so an old server can't save over new fields like a bought boost. From v3 on, unknown fields are kept, so later updates are safe.
 - **Leaderboards and saving** need the place published with API Services enabled. Bump `Config.DataStoreName` before launch to start fresh.
 

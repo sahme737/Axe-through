@@ -8,7 +8,7 @@ Chosen in the sound picker place (`tools/soundpicker`: build it with `rojo build
 
 | Slot | Id | Name |
 |---|---|---|
-| Music | 1837386058 | Pop It (APM, synth pop) |
+| Music | 1839029058, 139242395374944, 1837386058 | Playlist in order: Happyland (APM) and Playground Adventure (FunziWorld Music), both from Syed's trap game, then Pop It (APM); repeats |
 | Chop | 9114559794 | Wood mallet hit (PSE) |
 | Bank | 9126073026 | Bright bell ding (PSE) |
 | Buy | 99366249808641 | TutorialPurchase_01 (Roblox) |
