@@ -1,6 +1,35 @@
 # Sound shortlist
 
-Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. Ids are picked by ear only.
+Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. Ids are picked by ear only, in the sound picker place.
+
+## Syed's picks (2026-12-08, chosen by ear)
+
+Chosen in the sound picker place (`tools/soundpicker`: build it with `rojo build tools/soundpicker/default.project.json -o SoundPicker.rbxl`, press Play, audition, Pick, Show picks). To change a sound, add candidates to `tools/soundpicker/src/Candidates.luau`, audition again, and paste the new id into Config.
+
+| Slot | Id | Name |
+|---|---|---|
+| Music | 1837386058 | Pop It (APM, synth pop) |
+| Chop | 9114559794 | Wood mallet hit (PSE) |
+| Bank | 9126073026 | Bright bell ding (PSE) |
+| Buy | 99366249808641 | TutorialPurchase_01 (Roblox) |
+| LevelUp | 9116422213 | Magic Transformation 17 (PSE) |
+| Gem | 9119834602 | Sparkle burst 9 (PSE) |
+| Crit | 9113263649 | Balloon Pop 3 (PSE) |
+| Combo | 9113867249 | Bright synth hit 2 (PSE) |
+| Reward | 9045967401 | Playfully Determined 8-bit tag (APM) |
+| Chest | 16480580064 | Roblox 8-bit flourish 02 |
+| Rebirth | 9119816710 | Synth power-up rise (PSE) |
+| SpeedUp | 9125648134 | Magic zoom up whoosh (PSE) |
+| Click | 15675059323 | Roblox UI bright click |
+| Error | 9125946536 | Short raspy tone (PSE) |
+| RushStart | 9117261163 | Double whistle burst (PSE) |
+| RushEnd | 1839997929 | Game show correct answer (APM) |
+| BossWake | 9114625030 | Goblin Growl 9 (PSE) |
+| MonsterBeaten | 9125640290 | Punchy magic poof (PSE) |
+| Stomp | 9114036371 | Cartoon deep impact (PSE) |
+| Bonk | 9113438543 | Bike horn squeeze (PSE) |
+| Bonked | 9120297827 | Spin swish (PSE) |
+| Heal | 9116421827 | Cartoon shimmer (PSE) |
 
 ## Rejected first picks (2026-12-08)
 

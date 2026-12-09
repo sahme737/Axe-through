@@ -554,33 +554,32 @@ Config.Scatter = {
 -- Audio. Only Roblox-licensed audio from the Creator Store. Swap ids here
 -- as "rbxassetid://1234567890"; an empty Id means that sound is silent.
 ----------------------------------------------------------------------
--- 2026-12-08: blind first picks were pulled (Syed: none fit). Ids come from
--- Syed picking by ear (sound picker place), never by title alone.
+-- Picked by Syed by ear in the sound picker place (tools/soundpicker), 2026-12-08.
 Config.Sounds = {
-	Chop = { Id = "", Volume = 0.35, PitchMin = 1, PitchMax = 1.2 },
-	LevelUp = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Buy = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Bank = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	SpeedUp = { Id = "", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
-	Rebirth = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Error = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
-	Click = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
-	Reward = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Crit = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
-	Gem = { Id = "", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
-	Chest = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Combo = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	RushStart = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	RushEnd = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Chop = { Id = "rbxassetid://9114559794", Volume = 0.35, PitchMin = 1, PitchMax = 1.2 },
+	LevelUp = { Id = "rbxassetid://9116422213", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Buy = { Id = "rbxassetid://99366249808641", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Bank = { Id = "rbxassetid://9126073026", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	SpeedUp = { Id = "rbxassetid://9125648134", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
+	Rebirth = { Id = "rbxassetid://9119816710", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Error = { Id = "rbxassetid://9125946536", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
+	Click = { Id = "rbxassetid://15675059323", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
+	Reward = { Id = "rbxassetid://9045967401", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Crit = { Id = "rbxassetid://9113263649", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
+	Gem = { Id = "rbxassetid://9119834602", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
+	Chest = { Id = "rbxassetid://16480580064", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Combo = { Id = "rbxassetid://9113867249", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	RushStart = { Id = "rbxassetid://9117261163", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	RushEnd = { Id = "rbxassetid://1839997929", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
 	-- plant monsters
-	BossWake = { Id = "", Volume = 0.7, PitchMin = 1.3, PitchMax = 1.45 }, -- a big silly yawn / roar
-	MonsterBeaten = { Id = "", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- cartoon poof
-	Stomp = { Id = "", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- boss ground thump
-	Bonk = { Id = "", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
-	Bonked = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
-	Heal = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
+	BossWake = { Id = "rbxassetid://9114625030", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a big silly yawn / roar
+	MonsterBeaten = { Id = "rbxassetid://9125640290", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- cartoon poof
+	Stomp = { Id = "rbxassetid://9114036371", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- boss ground thump
+	Bonk = { Id = "rbxassetid://9113438543", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
+	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
+	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
 } :: { [string]: SoundDef }
-Config.Music = { Id = "", Volume = 0.25 }
+Config.Music = { Id = "rbxassetid://1837386058", Volume = 0.25 }
 Config.MaxChopSoundsPerSecond = 12
 
 ----------------------------------------------------------------------
