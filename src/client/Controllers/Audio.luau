@@ -123,6 +123,14 @@ function Audio.playIntroMusic(): boolean
 	return true
 end
 
+-- Moves the intro's track to `seconds` (the trailer clock, when the audio started late).
+function Audio.seekIntroMusic(seconds: number)
+	local s = introMusic
+	if s and s.IsPlaying then
+		s.TimePosition = math.max(seconds, 0)
+	end
+end
+
 -- Fades the intro's track out and stops it.
 function Audio.stopIntroMusic(fadeSeconds: number)
 	local s = introMusic

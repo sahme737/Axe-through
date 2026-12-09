@@ -78,7 +78,7 @@ local function controls(): any?
 	local module = scripts and scripts:FindFirstChild("PlayerModule")
 	if module and module:IsA("ModuleScript") then
 		local ok, result = pcall(function()
-			return (require(module) :: any):GetControls()
+			return require(module :: any):GetControls()
 		end)
 		if ok then
 			return result
@@ -188,18 +188,22 @@ local function run()
 	gui.DisplayOrder = I.DisplayOrder
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
+	-- Skip lives in its own ScreenGui inside the device's safe area (clears notches and the top bar)
+	local skipGui = Instance.new("ScreenGui")
+	skipGui.Name = "AxeIntroSkip"
+	skipGui.ResetOnSpawn = false
+	skipGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	skipGui.DisplayOrder = I.DisplayOrder + 1
+	skipGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
 	local savedGuis: { [ScreenGui]: boolean } = {}
 	local guisHidden = true
 	local function hideGui(g: Instance)
-		if guisHidden and g:IsA("ScreenGui") and g ~= gui and savedGuis[g] == nil then
+		if guisHidden and g:IsA("ScreenGui") and g ~= gui and g ~= skipGui and savedGuis[g] == nil then
 			savedGuis[g] = g.Enabled
 			g.Enabled = false
 		end
 	end
-	for _, g in playerGui:GetChildren() do
-		hideGui(g)
-	end
-	table.insert(conns, playerGui.ChildAdded:Connect(hideGui))
 	local function restoreGuis()
 		guisHidden = false
 		for g, was in savedGuis do
@@ -209,34 +213,12 @@ local function run()
 		end
 		table.clear(savedGuis)
 	end
-
 	local savedCore: { [Enum.CoreGuiType]: boolean } = {}
-	for _, item in Enum.CoreGuiType:GetEnumItems() do
-		if item ~= Enum.CoreGuiType.All then
-			local ok, on = pcall(function()
-				return StarterGui:GetCoreGuiEnabled(item)
-			end)
-			if ok then
-				savedCore[item] = on
-				pcall(function()
-					StarterGui:SetCoreGuiEnabled(item, false)
-				end)
-			end
-		end
-	end
-	local ctl = controls()
-	if ctl then
-		pcall(function()
-			ctl:Disable()
-		end)
-	end
-	CameraRig.setSuspended(true)
-	AxeOrbit.setLocalHidden(true)
-	MonsterView.setStageHidden(true)
-	gui.Parent = playerGui
+	local ctl: any? = nil
 
-	local charParts = characterParts() -- your real character is hidden until the swoop
+	local charParts: { BasePart } = {} -- your real character is hidden until the swoop
 	local charHidden = true
+	local charFx: { [Instance]: boolean } = {} -- your real trail / aura, switched off locally
 	local plantLists: { [number]: { PlantRef } } = {}
 	local poppedPlants: { PlantRef } = {}
 	local gateWall: BasePart? = nil
@@ -245,6 +227,25 @@ local function run()
 		if wall:IsA("BasePart") and wall:GetAttribute("Zone") == I.BossZone then
 			gateWall = wall
 		end
+	end
+	local function hideCharacterBit(d: Instance)
+		if d:IsA("BasePart") then
+			table.insert(charParts, d)
+			if charHidden then
+				d.LocalTransparencyModifier = 1
+			end
+		elseif (d:IsA("Trail") or d:IsA("ParticleEmitter") or d:IsA("Light")) and charFx[d] == nil then
+			charFx[d] = (d :: any).Enabled
+			;(d :: any).Enabled = false
+		end
+	end
+	local function restoreCharacterFx()
+		for d, was in charFx do
+			if d.Parent then
+				(d :: any).Enabled = was
+			end
+		end
+		table.clear(charFx)
 	end
 
 	local function restoreWorld()
@@ -265,16 +266,23 @@ local function run()
 		for _, part in characterParts() do
 			part.LocalTransparencyModifier = 0
 		end
+		restoreCharacterFx()
 		AxeOrbit.setLocalHidden(false)
 		MonsterView.setStageHidden(false)
 		IntroActors.cleanup()
 	end
 
-	-- From here everything above is off: a setup error must put it all back.
+	-- Set before anything is taken over: a setup error at any point puts it all back.
 	emergencyRestore = function()
+		local alreadyFinished = finished
+		finished = true
+		if not alreadyFinished then
+			tell(true, os.clock() - t0)
+		end
 		local finish = restoreAll
 		if finish then
 			finish()
+			gui:Destroy()
 			return
 		end
 		for _, c in conns do
@@ -287,9 +295,10 @@ local function run()
 				StarterGui:SetCoreGuiEnabled(item, was)
 			end)
 		end
-		if ctl then
+		local c = ctl
+		if c then
 			pcall(function()
-				ctl:Enable()
+				c:Enable()
 			end)
 		end
 		try("camera", function()
@@ -300,9 +309,49 @@ local function run()
 			CameraRig.setSuspended(false)
 		end)
 		gui:Destroy()
+		skipGui:Destroy()
 		Audio.stopIntroMusic(0.5)
 		Audio.duckMusic(false, I.MusicResumeFade)
 		playing = false
+	end
+
+	-- Take over
+	for _, g in playerGui:GetChildren() do
+		hideGui(g)
+	end
+	table.insert(conns, playerGui.ChildAdded:Connect(hideGui))
+	for _, item in Enum.CoreGuiType:GetEnumItems() do
+		if item ~= Enum.CoreGuiType.All then
+			local ok, on = pcall(function()
+				return StarterGui:GetCoreGuiEnabled(item)
+			end)
+			if ok then
+				savedCore[item] = on
+				pcall(function()
+					StarterGui:SetCoreGuiEnabled(item, false)
+				end)
+			end
+		end
+	end
+	ctl = controls()
+	local c0 = ctl
+	if c0 then
+		pcall(function()
+			c0:Disable()
+		end)
+	end
+	CameraRig.setSuspended(true)
+	AxeOrbit.setLocalHidden(true)
+	MonsterView.setStageHidden(true)
+	gui.Parent = playerGui
+	skipGui.Parent = playerGui
+	local realCharacter = player.Character
+	if realCharacter then
+		for _, d in realCharacter:GetDescendants() do
+			hideCharacterBit(d)
+		end
+		-- accessories that load late are hidden too
+		table.insert(conns, realCharacter.DescendantAdded:Connect(hideCharacterBit))
 	end
 
 	local stage = IntroActors.begin()
@@ -324,6 +373,40 @@ local function run()
 		c.MaxTextSize = max or I.TextMax
 		c.Parent = label
 	end
+
+	-- Skip: top-right below Roblox's top bar, phone-sized, from second SkipAfter
+	local skip = Instance.new("TextButton")
+	skip.Name = "Skip"
+	skip.AnchorPoint = Vector2.new(1, 0)
+	skip.Position = UDim2.new(1, -12, 0, I.SkipTopPx)
+	skip.Size = UDim2.fromOffset(I.SkipWidthPx, I.SkipHeightPx)
+	skip.BackgroundColor3 = I.SkipColor
+	skip.AutoButtonColor = true
+	skip.Font = I.SubFont
+	skip.Text = I.SkipText
+	skip.TextScaled = true
+	skip.TextColor3 = Color3.new(1, 1, 1)
+	skip.ZIndex = 90
+	skip.Visible = false
+	do
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 12)
+		corner.Parent = skip
+		local border = stroke(skip, 3)
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke(skip, 2)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0.18, 0)
+		pad.PaddingBottom = UDim.new(0.18, 0)
+		pad.PaddingLeft = UDim.new(0.08, 0)
+		pad.PaddingRight = UDim.new(0.08, 0)
+		pad.Parent = skip
+		textLimit(skip, 30)
+	end
+	local skipScale = Instance.new("UIScale")
+	skipScale.Scale = 0
+	skipScale.Parent = skip
+	skip.Parent = skipGui
 
 	local black = Instance.new("Frame")
 	black.Name = "Black"
@@ -462,8 +545,16 @@ local function run()
 		local _, rot = IntroMath.cardPose(age, motion)
 		c.frame.Rotation = I.CardTilt + rot
 		c.outer.Scale = math.max(out, 0.001)
+		-- the slam-in never grows past the Skip button's left edge
+		local cap = math.huge
+		local screenW = gui.AbsoluteSize.X
+		local halfW = c.frame.AbsoluteSize.X / 2
+		if screenW > 1 and halfW > 1 then
+			local skipLeft = math.min(skip.AbsolutePosition.X + skipGui.AbsolutePosition.X, screenW - I.SkipWidthPx - 12)
+			cap = math.max(1, (skipLeft - screenW / 2) / halfW)
+		end
 		for i, line in c.lines do
-			local sc = IntroMath.cardPose(age - (i - 1) * I.CardLineStagger, motion)
+			local sc = math.min(IntroMath.cardPose(age - (i - 1) * I.CardLineStagger, motion), cap)
 			c.scales[i].Scale = math.max(sc, 0.001)
 			line.Visible = sc > 0.01
 		end
@@ -569,39 +660,6 @@ local function run()
 		end
 	end
 
-	-- Skip: top-right below Roblox's top bar, phone-sized, from second SkipAfter
-	local skip = Instance.new("TextButton")
-	skip.Name = "Skip"
-	skip.AnchorPoint = Vector2.new(1, 0)
-	skip.Position = UDim2.new(1, -16, 0, I.SkipTopPx)
-	skip.Size = UDim2.fromOffset(I.SkipWidthPx, I.SkipHeightPx)
-	skip.BackgroundColor3 = I.SkipColor
-	skip.AutoButtonColor = true
-	skip.Font = I.SubFont
-	skip.Text = I.SkipText
-	skip.TextScaled = true
-	skip.TextColor3 = Color3.new(1, 1, 1)
-	skip.ZIndex = 90
-	skip.Visible = false
-	do
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 12)
-		corner.Parent = skip
-		local border = stroke(skip, 3)
-		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke(skip, 2)
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0.18, 0)
-		pad.PaddingBottom = UDim.new(0.18, 0)
-		pad.PaddingLeft = UDim.new(0.08, 0)
-		pad.PaddingRight = UDim.new(0.08, 0)
-		pad.Parent = skip
-		textLimit(skip, 30)
-	end
-	local skipScale = Instance.new("UIScale")
-	skipScale.Scale = 0
-	skipScale.Parent = skip
-	skip.Parent = gui
 
 	----------------------------------------------------------------------
 	-- Actors
@@ -1066,11 +1124,13 @@ local function run()
 				StarterGui:SetCoreGuiEnabled(item, was)
 			end)
 		end
-		if ctl then
+		local c = ctl
+		if c then
 			pcall(function()
-				ctl:Enable()
+				c:Enable()
 			end)
 		end
+		skipGui:Destroy()
 		try("music", function()
 			Audio.stopIntroMusic(I.MusicStopFade) -- the track's ending rings out under the hand-off
 			Audio.duckMusic(false, I.MusicResumeFade)
@@ -1156,7 +1216,13 @@ local function run()
 				local pos = Audio.introMusicTime()
 				if pos and pos > 0 then
 					synced = true
-					t0 = os.clock() - pos
+					local drift = (os.clock() - t0) - pos
+					if math.abs(drift) <= I.MusicSnapDrift then
+						t0 = os.clock() - pos -- small: snap the clock to the audio
+					else
+						-- the track started late: seek it to the trailer instead of rewinding the picture
+						Audio.seekIntroMusic(os.clock() - t0)
+					end
 				elseif os.clock() - t0 > I.MusicSyncSeconds then
 					synced = true -- no audio (muted or failed): the clock runs on its own
 				end
@@ -1249,6 +1315,11 @@ function Intro.start()
 		end
 		deadline = os.clock() + I.CharacterWait
 		while not rootPart() and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		-- the avatar clone copies your accessories, so give them a moment to load
+		deadline = os.clock() + I.AppearanceWait
+		while not player:HasAppearanceLoaded() and os.clock() < deadline do
 			task.wait(0.1)
 		end
 		deadline = os.clock() + I.MusicLoadWait
