@@ -213,9 +213,7 @@ local function reconcile(raw: any): Profile
 		end
 	end
 	-- intro trailer: saves from before it that already have progress count as seen
-	if raw.IntroSeen == true then
-		p.IntroSeen = true
-	elseif raw.IntroSeen == nil and (p.TotalChopped > 0 or p.Rebirths > 0) then
+	if raw.IntroSeen == true or (raw.IntroSeen == nil and (p.TotalChopped > 0 or p.Rebirths > 0)) then
 		p.IntroSeen = true
 	end
 	-- keep fields this server doesn't know (saved by a newer server during an update),
