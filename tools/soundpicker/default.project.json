@@ -1,0 +1,20 @@
+{
+  "name": "AxeThroughSoundPicker",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Candidates": { "$path": "src/Candidates.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Picker": { "$path": "src/Picker.client.luau" }
+      }
+    },
+    "Workspace": {
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": { "Anchored": true, "Size": [128, 1, 128], "Position": [0, -0.5, 0] }
+      }
+    }
+  }
+}

@@ -554,34 +554,199 @@ Config.Scatter = {
 -- Audio. Only Roblox-licensed audio from the Creator Store. Swap ids here
 -- as "rbxassetid://1234567890"; an empty Id means that sound is silent.
 ----------------------------------------------------------------------
--- Picks from Roblox-licensed libraries (Roblox, APMOfficial, ProSoundEffects), 2026-12-08.
--- Backups and notes: docs/SOUNDS.md. Swap any of them freely.
+-- Picked by Syed by ear in the sound picker place (tools/soundpicker), 2026-12-08.
 Config.Sounds = {
-	Chop = { Id = "rbxassetid://9120813044", Volume = 0.35, PitchMin = 1, PitchMax = 1.2 },
-	LevelUp = { Id = "rbxassetid://9117886786", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Buy = { Id = "rbxassetid://10066947742", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Bank = { Id = "rbxassetid://127645268874265", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	SpeedUp = { Id = "rbxassetid://15674975792", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
-	Rebirth = { Id = "rbxassetid://9116426026", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Error = { Id = "rbxassetid://17208353912", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
+	Chop = { Id = "rbxassetid://9114559794", Volume = 0.35, PitchMin = 1, PitchMax = 1.2 },
+	LevelUp = { Id = "rbxassetid://9116422213", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Buy = { Id = "rbxassetid://99366249808641", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Bank = { Id = "rbxassetid://9126073026", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	SpeedUp = { Id = "rbxassetid://9125648134", Volume = 0.45, PitchMin = 1, PitchMax = 1 },
+	Rebirth = { Id = "rbxassetid://9119816710", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Error = { Id = "rbxassetid://9125946536", Volume = 0.5, PitchMin = 1, PitchMax = 1 },
 	Click = { Id = "rbxassetid://15675059323", Volume = 0.4, PitchMin = 1, PitchMax = 1 },
-	Reward = { Id = "rbxassetid://1845411858", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	Crit = { Id = "rbxassetid://9117969687", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
-	Gem = { Id = "rbxassetid://9126073001", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
-	Chest = { Id = "rbxassetid://1844692556", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	Combo = { Id = "rbxassetid://9126073064", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
-	RushStart = { Id = "rbxassetid://9114402205", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
-	RushEnd = { Id = "rbxassetid://1844584698", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Reward = { Id = "rbxassetid://9045967401", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	Crit = { Id = "rbxassetid://9113263649", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.1 },
+	Gem = { Id = "rbxassetid://9119834602", Volume = 0.45, PitchMin = 0.95, PitchMax = 1.2 },
+	Chest = { Id = "rbxassetid://16480580064", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	Combo = { Id = "rbxassetid://9113867249", Volume = 0.6, PitchMin = 1, PitchMax = 1 },
+	RushStart = { Id = "rbxassetid://9117261163", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
+	RushEnd = { Id = "rbxassetid://1839997929", Volume = 0.7, PitchMin = 1, PitchMax = 1 },
 	-- plant monsters
-	BossWake = { Id = "rbxassetid://9114624343", Volume = 0.7, PitchMin = 1.3, PitchMax = 1.45 }, -- a big silly yawn / roar
-	MonsterBeaten = { Id = "rbxassetid://9125641003", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- cartoon poof
-	Stomp = { Id = "rbxassetid://9113480915", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- boss ground thump
-	Bonk = { Id = "rbxassetid://12222124", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
-	Bonked = { Id = "rbxassetid://9125644661", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
-	Heal = { Id = "rbxassetid://9116394545", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
+	BossWake = { Id = "rbxassetid://9114625030", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a big silly yawn / roar
+	MonsterBeaten = { Id = "rbxassetid://9125640290", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- cartoon poof
+	Stomp = { Id = "rbxassetid://9114036371", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- boss ground thump
+	Bonk = { Id = "rbxassetid://9113438543", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
+	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
+	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
 } :: { [string]: SoundDef }
-Config.Music = { Id = "rbxassetid://1839048285", Volume = 0.25 } -- APM "Happy Adventure"
+-- Background music plays these tracks in order, then starts over. One track = it loops.
+Config.Music = {
+	Volume = 0.25,
+	Tracks = {
+		"rbxassetid://1839029058", -- Happyland (APM), the trap game's lobby track
+		"rbxassetid://139242395374944", -- Playground Adventure (FunziWorld Music), the trap game's 2nd lobby track
+		"rbxassetid://1837386058", -- Pop It (APM), picked in the sound picker
+	} :: { string },
+	-- First-join intro trailer track (Syed's pick, the same as the trap game's intro): "Pirate Battle (30)"
+	-- (APM, 30.9 s). About 141 BPM, a bar hit every 1.70 s from 1.09 s, climax 24.9-27.4 s. Plays once;
+	-- the playlist above is ducked while it plays (Audio.duckMusic).
+	Intro = { Id = "rbxassetid://1842943982", Volume = 0.35 },
+}
 Config.MaxChopSoundsPerSecond = 12
+
+----------------------------------------------------------------------
+-- First-join intro trailer (client only, docs/PLAN_INTRO.md). Every moment is a
+-- beat number n on the music grid: time = FirstBeat + n * 60 / Bpm. A multiple of 4
+-- is a bar downbeat. Shot geometry is in Controllers/Intro.luau (it films the real
+-- world from World.luau); timings, captions, colours and fonts are here.
+----------------------------------------------------------------------
+Config.Intro = {
+	Enabled = true,
+	Music = { Bpm = 141, BeatsPerBar = 4, FirstBeat = 1.09 },
+	EndBeat = 64, -- hand-off to the normal camera (28.3 s)
+	SkipAfter = 1, -- seconds before Skip shows
+	WaitForSave = 15, -- the intro waits at most this long for the IntroSeen attribute
+	CharacterWait = 8, -- and for your character (the avatar clone is made from it)
+	MusicLoadWait = 4, -- and for the track to load, then plays anyway
+	MusicSyncSeconds = 8, -- how long the intro watches for the audio to start (late phone loads)
+	MusicSnapDrift = 0.3, -- drift under this snaps the clock to the audio; more seeks the audio to the clock
+	AppearanceWait = 5, -- the intro waits at most this long for your accessories to load (the clone copies them)
+	MusicStopFade = 1.5, -- the track fades out over this long after the hand-off
+	MusicResumeFade = 1.2, -- the playlist fades back in over this long
+	LiteFrameTime = 1 / 30, -- average frame time in the first second above this = lite mode (fewer effects)
+	DisplayOrder = 50,
+	Fov = 70,
+
+	-- shot starts (beats); each shot runs to the next one
+	Shots = {
+		Chop = 0,
+		Pop = 8,
+		LevelUp = 12,
+		Bank = 16,
+		Shop = 22,
+		Trails = 28,
+		Boss = 32,
+		Rebirth = 44,
+		Endless = 50,
+		Title = 56,
+		Swoop = 60,
+	},
+	-- single moments (beats)
+	Beats = {
+		Banked = 20, -- crossing the return line
+		Bought = 26, -- the ring turns into Blaze Axes
+		BossWake = 32,
+		TeamUp = 36,
+		BossBeaten = 40,
+		GateOpen = 41,
+		Rebirth = 46,
+		TitleSub = 58,
+		TitleOut = 62,
+	},
+	-- caption cards: { beat, line 1, line 2 (optional) }; the card leaves when the next one arrives
+	Captions = {
+		{ 0, "AXES SPIN", "CHOP THE THORNS!" },
+		{ 8, "PLANTS POP", "+WINS  +XP" },
+		{ 12, "LEVEL UP!", "MORE AXES!" },
+		{ 16, "BANK YOUR WINS", "AT THE HUB" },
+		{ 22, "BUY STRONGER AXES", "" },
+		{ 28, "TRAILS & AURAS", "MORE POWER!" },
+		{ 32, "BOSS GATES!", "BEAT THE BOSS" },
+		{ 36, "TEAM UP!", "SHARE THE WINS" },
+		{ 40, "GATE OPEN!", "NEXT ZONE!" },
+		{ 44, "REBIRTH!", "PERMANENT POWER!" },
+		{ 50, "ENDLESS ZONES!", "HOW FAR CAN YOU GO?" },
+	} :: { { any } },
+	CaptionEndBeat = 55.5, -- the last card leaves before the title
+	Title = "AXE THROUGH",
+	TitleSub = "Chop your way through!",
+	SkipText = "SKIP ⏩",
+	BankText = "+1.2K WINS",
+	BoughtText = "BOUGHT BLAZE AXE!",
+	-- what the hero carries in each part (axe index into Config.Axes, axe count)
+	Hero = {
+		StartAxe = 1,
+		StartCount = 3,
+		LevelCount = 6,
+		BoughtAxe = 5, -- Blaze
+		Trail = 5, -- Prism (Config.Trails)
+		Aura = 5, -- Galaxy (Config.Auras)
+		RebirthAxe = 12, -- Celestial, one big axe after rebirth
+		EndlessCount = 8,
+		WalkSpeed = 9, -- studs/s in the chop shots
+		RunSpeed = 15, -- the endless sprint
+	},
+	BossZone = 3,
+	EndlessZone = 5,
+
+	-- look
+	Font = Enum.Font.LuckiestGuy, -- headline captions (GRAPHICS_GUIDE section 7)
+	SubFont = Enum.Font.FredokaOne,
+	CaptionPalette = { rgb(255, 221, 51), rgb(124, 255, 107), rgb(94, 231, 255), rgb(255, 143, 216), rgb(255, 154, 60) },
+	CardTop = 0.16, -- share of the screen height
+	CardHeight = 0.24,
+	CardWidth = 0.56, -- leaves the top-right corner free for Skip (667 px phones too)
+	CardTilt = -3, -- degrees
+	CardPopSeconds = 0.34,
+	CardSlamFrom = 1.6, -- slam-in stays clear of Skip (0.56 x 1.6 < 0.9 of the width)
+	CardSpinDeg = 14,
+	CardSwayDeg = 1.6,
+	CardSwayHz = 1.4,
+	CardBreathe = 0.025,
+	CardLineStagger = 0.12,
+	CardOutSeconds = 0.18,
+	TextMin = 22, -- px: readable on the smallest phones
+	TextMax = 96,
+	Stroke = 4,
+	TitleColor = rgb(255, 221, 51),
+	SubColor = rgb(255, 255, 255),
+	SkipColor = rgb(40, 150, 255),
+	SkipHeightPx = 56,
+	SkipWidthPx = 132,
+	SkipTopPx = 8, -- inside the CoreUISafeInsets area (already below the top bar and notch)
+	SkipFadeSeconds = 0.3,
+	FadeInSeconds = 0.9,
+	-- camera punches (degrees, negative = push in), shakes (radians), flashes, speed lines; beats
+	FovPunches = {
+		{ 0, -4, 0.4 },
+		{ 12, -6, 0.5 },
+		{ 20, -5, 0.4 },
+		{ 26, -4, 0.35 },
+		{ 32, -5, 0.45 },
+		{ 40, -8, 0.6 },
+		{ 46, -7, 0.5 },
+		{ 56, -8, 0.6 },
+	} :: { { number } },
+	Shakes = {
+		{ 12, 0.35, 0.014 },
+		{ 40, 0.5, 0.028 },
+		{ 46, 0.4, 0.02 },
+		{ 56, 0.4, 0.022 },
+	} :: { { number } },
+	Flashes = {
+		{ 0, rgb(255, 255, 255), 0.85, 0.35 },
+		{ 12, rgb(255, 221, 51), 0.7, 0.35 },
+		{ 20, rgb(255, 227, 110), 0.7, 0.35 },
+		{ 40, rgb(255, 255, 255), 0.55, 0.4 },
+		{ 46, rgb(200, 130, 255), 0.6, 0.4 },
+		{ 56, rgb(255, 255, 255), 0.5, 0.45 },
+	} :: { { any } },
+	SpeedLines = {
+		{ 50, 56, 0.8 },
+		{ 60, 64, 1 },
+	} :: { { number } },
+	SpeedLineCount = 18,
+	SpeedLineLiteCount = 8,
+	ConfettiCount = 36, -- UI confetti on the title (skipped in lite mode)
+	ConfettiColors = { rgb(255, 90, 120), rgb(255, 221, 51), rgb(110, 230, 255), rgb(150, 255, 110), rgb(210, 130, 255) },
+	SwoopFovExtra = 20, -- the swoop starts this much wider and settles on Config.Camera.Fov
+	-- Roblox's own default animations (public). R15 / R6 ids; a missing one just slides.
+	Anims = {
+		R15 = { Idle = 507766666, Walk = 507777826, Run = 507767714, Cheer = 507770677 },
+		R6 = { Idle = 180435571, Walk = 180426354, Run = 180426354, Cheer = 129423030 },
+	} :: { [string]: { [string]: number } },
+	BuddyColors = { { rgb(255, 204, 153), rgb(80, 160, 255), rgb(40, 60, 120) }, { rgb(190, 130, 90), rgb(255, 120, 80), rgb(60, 50, 50) } }, -- skin, shirt, legs
+}
 
 ----------------------------------------------------------------------
 -- Milestone 2: leaderboards, badges, daily reward, passes, analytics.

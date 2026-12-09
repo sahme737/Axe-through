@@ -1,39 +1,39 @@
 # Sound shortlist
 
-Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. On 2026-12-08 Syed asked Claude to fill every slot with a first pick that can be swapped; those picks are listed below.
+Axe Through only uses **Roblox-licensed audio from the Creator Store**, and Syed picks every id in Studio. This page describes what each slot in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) should sound like and what to search for. Ids are picked by ear only, in the sound picker place.
 
-## Current picks (2026-12-08)
+## Syed's picks (2026-12-08, chosen by ear)
 
-All picks are free assets from Roblox's licensed libraries: **Roblox**, **APMOfficial** (APM Music) and **ProSoundEffects**.
-They were chosen by title, creator and length on 2026-12-08 without listening, so play each one in Studio and swap any you don't like.
-To swap a sound, put the new id in `Config.Sounds` / `Config.Music` (`src/shared/Config.luau`) as `"rbxassetid://<id>"`.
+Chosen in the sound picker place (`tools/soundpicker`: build it with `rojo build tools/soundpicker/default.project.json -o SoundPicker.rbxl`, press Play, audition, Pick, Show picks). To change a sound, add candidates to `tools/soundpicker/src/Candidates.luau`, audition again, and paste the new id into Config.
 
-| Slot | Pick | Name (creator, length) | Backup |
-|---|---|---|---|
-| Music | 1839048285 | Happy Adventure (APM, ~105 s) | 127049229667267 Whimsical Walk; also 9045966575, 95854834681311, 1847448583, 9046598930 |
-| Chop | 9120813044 | Wood Chops Exterior Sharp Cracking Strikes 1 (PSE, 0.5 s), pitched 1.0-1.2 | 9126236679 |
-| LevelUp | 9117886786 | Power Up Sweeteners 17 (PSE, 2 s) | 1839901345 |
-| Buy | 10066947742 | RBLX UI Purchase (Roblox, ~1 s) | 17208380755 |
-| Bank | 127645268874265 | CoinTransfer_01 (Roblox, ~2 s) | 9113849492 |
-| SpeedUp | 15674975792 | Roblox_UI_Whoosh_03 (Roblox, ~1 s) | 9125648149 |
-| Rebirth | 9116426026 | Magic Transformation 7 (PSE, 5.1 s) | 9116420738 |
-| Error | 17208353912 | Roblox GUI - Negative (Roblox) | 1839997989 |
-| Click | 15675059323 | Roblox_UI_Bright_Click (Roblox) | 10128760939 |
-| Reward | 1845411858 | Top Prize (APM, ~5 s) | 1839997916 |
-| Crit | 9117969687 | Punch Kit Beefy Hit 2 (PSE, 1.8 s) | 9113572552 |
-| Gem | 9126073001 | Synth Sparkle Tone Ding (PSE, 1.2 s) | 17208319162 |
-| Chest | 1844692556 | Game Show fanfare (APM, ~2 s) | 1836473422; chest creak 9120873789 |
-| Combo | 9126073064 | Synth Sparkle Tone Ding, short (PSE, 1.1 s) | 12221990 |
-| RushStart | 9114402205 | Dual Air Horns 2 (PSE, 1.2 s) | 9114661198 |
-| RushEnd | 1844584698 | Winner (APM, ~5 s) | 1836473422 |
-| BossWake | 9114624343 | Goblin Growl 2 (PSE, 3 s), pitched up 1.3-1.45 to sound goofier | 9116303194 |
-| MonsterBeaten | 9125641003 | Magic Poofs Short Breathy Bursts (PSE, 1.2 s) | 9116406643 |
-| Stomp | 9113480915 | Body Fall Thud 2 (PSE, 1.1 s) | 9113343286 |
-| Bonk | 12222124 | Short spring sound (Roblox, ~1 s) | 9125994570 |
-| Bonked | 9125644661 | Magic Twirling Spinning Chimes (PSE, 2.5 s), stand-in: no dizzy-birds sound exists | 1845384493 |
-| Heal | 9116394545 | Magic Glows Soft Chiming Hits 1 (PSE, 2.1 s) | 9116394876 |
+| Slot | Id | Name |
+|---|---|---|
+| Music | 1839029058, 139242395374944, 1837386058 | Playlist in order: Happyland (APM) and Playground Adventure (FunziWorld Music), both from Syed's trap game, then Pop It (APM); repeats |
+| Chop | 9114559794 | Wood mallet hit (PSE) |
+| Bank | 9126073026 | Bright bell ding (PSE) |
+| Buy | 99366249808641 | TutorialPurchase_01 (Roblox) |
+| LevelUp | 9116422213 | Magic Transformation 17 (PSE) |
+| Gem | 9119834602 | Sparkle burst 9 (PSE) |
+| Crit | 9113263649 | Balloon Pop 3 (PSE) |
+| Combo | 9113867249 | Bright synth hit 2 (PSE) |
+| Reward | 9045967401 | Playfully Determined 8-bit tag (APM) |
+| Chest | 16480580064 | Roblox 8-bit flourish 02 |
+| Rebirth | 9119816710 | Synth power-up rise (PSE) |
+| SpeedUp | 9125648134 | Magic zoom up whoosh (PSE) |
+| Click | 15675059323 | Roblox UI bright click |
+| Error | 9125946536 | Short raspy tone (PSE) |
+| RushStart | 9117261163 | Double whistle burst (PSE) |
+| RushEnd | 1839997929 | Game show correct answer (APM) |
+| BossWake | 9114625030 | Goblin Growl 9 (PSE) |
+| MonsterBeaten | 9125640290 | Punchy magic poof (PSE) |
+| Stomp | 9114036371 | Cartoon deep impact (PSE) |
+| Bonk | 9113438543 | Bike horn squeeze (PSE) |
+| Bonked | 9120297827 | Spin swish (PSE) |
+| Heal | 9116421827 | Cartoon shimmer (PSE) |
 
-Fun extras: slide whistles 9119197896, 9119198140.
+## Rejected first picks (2026-12-08)
+
+Claude filled every slot by title and length without hearing them; Syed played them and none fit (the music sounded like an old jazz record, not game music; coin and monster sounds were off). All ids were removed. New ids must be chosen by ear: Syed listens and picks, never title-only guesses. Avoid these: 1839048285, 127645268874265, 9114624343 and the rest of that set (see git history).
 
 ## How to pick and paste
 

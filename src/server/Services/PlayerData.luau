@@ -36,6 +36,7 @@ export type Profile = {
 	EquippedSkin: number, -- 0 = none (cosmetic axe skin, Config.AxeSkins)
 	BoostUntil: number, -- os.time() when a bought / ad 2x Wins boost ends, 0 = none
 	BossGates: { number }, -- boss zones whose gate this player has opened (plant monsters)
+	IntroSeen: boolean, -- watched or skipped the first-join intro trailer (no version bump: v3 keeps unknown fields)
 }
 
 export type Session = {
@@ -65,6 +66,8 @@ local sessions: { [Player]: Session } = {}
 local store: DataStore? = nil
 local loadedSignal = Instance.new("BindableEvent")
 PlayerData.Loaded = loadedSignal.Event -- (player)
+local introSignal = Instance.new("BindableEvent")
+PlayerData.IntroFinished = introSignal.Event -- (player, skipped: boolean, second: number) for analytics
 
 local function defaultProfile(): Profile
 	return {
@@ -90,6 +93,7 @@ local function defaultProfile(): Profile
 		EquippedSkin = 0,
 		BoostUntil = 0,
 		BossGates = {},
+		IntroSeen = false,
 	}
 end
 
@@ -208,6 +212,10 @@ local function reconcile(raw: any): Profile
 			table.insert(p.BossGates, k)
 		end
 	end
+	-- intro trailer: saves from before it that already have progress count as seen
+	if raw.IntroSeen == true or (raw.IntroSeen == nil and (p.TotalChopped > 0 or p.Rebirths > 0)) then
+		p.IntroSeen = true
+	end
 	-- keep fields this server doesn't know (saved by a newer server during an update),
 	-- so an old server can't wipe them
 	for k, v in raw do
@@ -287,6 +295,7 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("OwnedSkins", joinList(skins))
 	player:SetAttribute("EquippedSkin", if s.OwnedSkins[p.EquippedSkin] then p.EquippedSkin else 0)
 	player:SetAttribute("BoostEnds", p.BoostUntil) -- os.time(); clients compare with GetServerTimeNow()
+	player:SetAttribute("IntroSeen", p.IntroSeen)
 
 	-- player list (leaderstats)
 	local stats = player:FindFirstChild("leaderstats")
@@ -561,6 +570,27 @@ function PlayerData.forEach(fn: (Player, Session) -> ())
 	end
 end
 
+-- The client says the first-join intro ended (watched or skipped). The only thing it
+-- can change is IntroSeen false -> true, once per session; the arguments are only
+-- used for analytics and are type- and range-checked.
+local introAsked: { [Player]: number } = {}
+local function introDone(player: Player, skipped: any, second: any)
+	local now = os.clock()
+	if now - (introAsked[player] or -math.huge) < 2 then
+		return
+	end
+	introAsked[player] = now
+	local s = sessions[player]
+	if not s or s.Profile.IntroSeen then
+		return
+	end
+	s.Profile.IntroSeen = true
+	s.Dirty = true
+	player:SetAttribute("IntroSeen", true)
+	local sec = if type(second) == "number" and second == second then math.clamp(math.floor(second), 0, 60) else 0
+	introSignal:Fire(player, skipped == true, sec)
+end
+
 function PlayerData.start()
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(Config.DataStoreName)
@@ -571,12 +601,14 @@ function PlayerData.start()
 		warn("[PlayerData] DataStores unavailable (enable Studio API access to save): " .. tostring(result))
 	end
 
+	Net.get(Net.ToServer.IntroDone).OnServerEvent:Connect(introDone)
 	Players.PlayerAdded:Connect(load)
 	for _, player in Players:GetPlayers() do
 		task.spawn(load, player)
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
+		introAsked[player] = nil
 		local s = sessions[player]
 		if s then
 			-- unbanked wins are kept on leave so players don't lose a run

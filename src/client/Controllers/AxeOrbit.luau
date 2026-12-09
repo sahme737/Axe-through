@@ -56,7 +56,7 @@ local function destroyRig(rig: Rig)
 	end
 end
 
-local function buildRig(count: number, axeIndex: number, skin: number, scale: number): Rig
+local function buildRig(count: number, axeIndex: number, skin: number, scale: number, parent: Instance?): Rig
 	local def = lookFor(axeIndex, skin)
 	local rig: Rig = {
 		Count = count,
@@ -79,7 +79,7 @@ local function buildRig(count: number, axeIndex: number, skin: number, scale: nu
 				table.insert(rig.PartAxe, slot)
 			end
 		end
-		model.Parent = folder
+		model.Parent = parent or folder
 		table.insert(rig.Models, model)
 	end
 	return rig
@@ -87,6 +87,61 @@ end
 
 local parts: { BasePart } = {}
 local cframes: { CFrame } = {}
+
+-- CFrame of axe slot `slot` of `count` around `centre` (shared by the live rings and the intro's ring).
+local function slotFrame(centre: Vector3, phase: number, slot: number, count: number, radius: number, t: number): CFrame
+	local a = phase + (slot - 1) * (math.pi * 2 / count)
+	local bob = math.sin(t * 6 + slot) * 0.15
+	local pos = centre + Vector3.new(math.cos(a) * radius, bob, math.sin(a) * radius)
+	-- handle points at the player, blades sweep tangentially, slight tilt so the blade face reads from above
+	return CFrame.lookAt(pos, Vector3.new(centre.X, pos.Y, centre.Z)) * CFrame.Angles(0, 0, math.rad(18))
+end
+
+-- The intro trailer hides your own ring while it shows a clone of you with its own.
+local localHidden = false
+function AxeOrbit.setLocalHidden(on: boolean)
+	localHidden = on
+end
+
+-- A standalone ring for a local actor (the intro trailer's avatar clone).
+-- place(centre, phase) moves it; destroy() removes it. Visual only.
+export type Ring = {
+	Count: number,
+	Radius: number,
+	place: (centre: Vector3, phase: number) -> (),
+	destroy: () -> (),
+}
+function AxeOrbit.makeRing(count: number, axeIndex: number, scale: number, parent: Instance): Ring
+	local rig = buildRig(count, axeIndex, 0, scale, parent)
+	local ringParts: { BasePart } = {}
+	local ringCframes: { CFrame } = {}
+	local slotCf: { CFrame } = table.create(count)
+	local ring: Ring = {
+		Count = count,
+		Radius = rig.Radius,
+		place = function(centre: Vector3, phase: number)
+			local t = os.clock()
+			for slot = 1, count do
+				slotCf[slot] = slotFrame(centre, phase, slot, count, rig.Radius, t)
+			end
+			table.clear(ringParts)
+			table.clear(ringCframes)
+			for i, part in rig.Parts do
+				if part.Parent then
+					table.insert(ringParts, part)
+					table.insert(ringCframes, slotCf[rig.PartAxe[i]] * rig.Offsets[i])
+				end
+			end
+			if #ringParts > 0 then
+				workspace:BulkMoveTo(ringParts, ringCframes, Enum.BulkMoveMode.FireCFrameChanged)
+			end
+		end,
+		destroy = function()
+			destroyRig(rig)
+		end,
+	}
+	return ring
+end
 
 local function step(dt: number)
 	table.clear(parts)
@@ -98,7 +153,8 @@ local function step(dt: number)
 		local count = player:GetAttribute("AxeCount")
 		local axeIndex = player:GetAttribute("EquippedAxe")
 		local rig = rigs[player]
-		if not root or type(count) ~= "number" or type(axeIndex) ~= "number" then
+		local hidden = localHidden and player == Players.LocalPlayer
+		if hidden or not root or type(count) ~= "number" or type(axeIndex) ~= "number" then
 			if rig then
 				destroyRig(rig)
 				rigs[player] = nil
@@ -122,14 +178,10 @@ local function step(dt: number)
 		if not (player == Players.LocalPlayer and os.clock() < pausedUntil) then
 			r.Phase += dt * Config.Orbit.RevsPerSecond * mult * math.pi * 2
 		end
-		local centre = root.Position + Vector3.new(0, Config.Orbit.Height, 0)
+		local centre = (root :: BasePart).Position + Vector3.new(0, Config.Orbit.Height, 0)
 		local slotCf = table.create(r.Count) :: { CFrame }
 		for slot = 1, r.Count do
-			local a = r.Phase + (slot - 1) * (math.pi * 2 / r.Count)
-			local bob = math.sin(t * 6 + slot) * 0.15
-			local pos = centre + Vector3.new(math.cos(a) * r.Radius, bob, math.sin(a) * r.Radius)
-			-- handle points at the player, blades sweep tangentially, slight tilt so the blade face reads from above
-			slotCf[slot] = CFrame.lookAt(pos, Vector3.new(centre.X, pos.Y, centre.Z)) * CFrame.Angles(0, 0, math.rad(18))
+			slotCf[slot] = slotFrame(centre, r.Phase, slot, r.Count, r.Radius, t)
 		end
 		for i, part in r.Parts do
 			table.insert(parts, part)
