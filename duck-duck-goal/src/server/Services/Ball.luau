@@ -12,6 +12,7 @@ local BallModel = require(Shared:WaitForChild("BallModel"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 
 local B = Config.Ball
+local BS = Config.Arena.BoostStrips
 local UP = Vector3.yAxis
 
 local Ball = {}
@@ -260,6 +261,17 @@ local function physics(root: Part)
 		local pull = Geo.goalSuction(sign, pos)
 		if pull then
 			f += pull * (mass * Ball.SuctionScale)
+		end
+	end
+	-- boost strips push the ball up the wall too, like the ducks (Config.Arena.BoostStrips)
+	local strip = Geo.boostStripAt(pos, r)
+	if strip then
+		if vel:Dot(strip) < BS.BallSpeed then
+			f += strip * (BS.BallAccel * mass)
+		end
+		if strip.Y > 0 then
+			-- cancel gravity along the strip so the push wins all the way up
+			f += strip * (mass * g * strip.Y)
 		end
 	end
 	force.Force = f
