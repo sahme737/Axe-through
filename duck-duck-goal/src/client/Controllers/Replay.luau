@@ -67,6 +67,7 @@ type Track = {
 }
 
 local tracks: { Track } = {}
+local deadCount = 0 -- tracks marked Dead since the last prune
 local times: { number } = table.create(N, 0)
 local written = 0 -- samples taken so far
 local sampleClock = 0
@@ -106,8 +107,9 @@ local function addTrack(model: Model, isBall: boolean)
 	}
 	table.insert(tracks, track)
 	model.AncestryChanged:Connect(function()
-		if not model:IsDescendantOf(Workspace) then
+		if not track.Dead and not model:IsDescendantOf(Workspace) then
 			track.Dead = true
+			deadCount += 1
 		end
 	end)
 end
@@ -132,11 +134,17 @@ local function prune()
 			table.remove(tracks, i)
 		end
 	end
+	deadCount = 0
 end
 
 local function onHeartbeat()
 	if frozen or playing then
 		return
+	end
+	-- ducks that left mid-match (players leaving, bots swapped out): drop their tracks now, not only
+	-- after the next goal (recording only, so no replay holds on to them)
+	if deadCount > 0 then
+		prune()
 	end
 	local now = os.clock()
 	local stop = freezeAt
@@ -1123,7 +1131,12 @@ function Replay.start()
 			if not processed and (k == Enum.KeyCode.Space or k == Enum.KeyCode.Return or k == Enum.KeyCode.KeypadEnter) then
 				Replay.skip()
 			end
-		elseif k == Enum.KeyCode.ButtonA then
+		elseif
+			k == Enum.KeyCode.ButtonA
+			-- touch: a tap anywhere skips (the pill is a button too); a short grace so a thumb that
+			-- was already moving at the goal doesn't skip it by accident
+			or (io.UserInputType == Enum.UserInputType.Touch and not processed and realT >= Config.Hud.ReplayTapGrace)
+		then
 			Replay.skip()
 		end
 	end)

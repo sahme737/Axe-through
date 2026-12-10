@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local TextFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TextFx"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local UiKit = {}
 
@@ -396,7 +397,7 @@ function UiKit.popIn(scale: UIScale)
 	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 end
 
--- A 1280x720 layout scaled to the screen (clamped like the HUD).
+-- A 1280x720 layout scaled to the screen (floor 0.65; on touch Config.Hud.TouchScaleMin, via Input).
 function UiKit.autoScale(gui: ScreenGui): UIScale
 	local s = Instance.new("UIScale")
 	s.Parent = gui
@@ -405,7 +406,7 @@ function UiKit.autoScale(gui: ScreenGui): UIScale
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		s.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.65, Config.Hud.ScaleMax)
+		s.Scale = Input.uiScale(v, 0.65)
 	end
 	rescale()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)

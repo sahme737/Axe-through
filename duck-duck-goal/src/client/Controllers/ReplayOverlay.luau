@@ -166,7 +166,7 @@ local function buildOverlay()
 	bottomBar = frame(root, UDim2.fromScale(1, LB.Height), UDim2.fromScale(0, 1 + LB.Height), Vector2.new(0, 1), LB.Color, LB.Transparency)
 	bottomBar.Name = "BottomBar"
 
-	-- a 1280x720 stage scaled to the screen (UIScale floor 0.65, like the HUD's touch rule)
+	-- a 1280x720 stage scaled to the screen (UIScale floor 0.65; Config.Hud.TouchScaleMin on touch)
 	local stage = frame(root, UDim2.fromOffset(1280, 720), UDim2.new(), nil, nil, 1)
 	stage.Name = "Stage"
 	local scale = Instance.new("UIScale")
@@ -176,7 +176,7 @@ local function buildOverlay()
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		local s = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.65, Config.Hud.ScaleMax)
+		local s = Input.uiScale(v, 0.65)
 		scale.Scale = s
 		stage.Size = UDim2.fromOffset(v.X / s, v.Y / s)
 	end
