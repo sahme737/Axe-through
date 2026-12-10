@@ -255,6 +255,12 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.ZIndex = 3
 	name.Parent = pill
+	-- VIP pass owners get a gold name (Shop sets the duck's Vip attribute)
+	local function paintVip()
+		name.TextColor3 = if model:GetAttribute("Vip") == true then Config.Shop.Vip.TagColor else Color3.new(1, 1, 1)
+	end
+	paintVip()
+	model:GetAttributeChangedSignal("Vip"):Connect(paintVip)
 	local flex = Instance.new("UIFlexItem")
 	flex.FlexMode = Enum.UIFlexMode.Fill
 	flex.Parent = name

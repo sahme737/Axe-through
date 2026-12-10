@@ -121,6 +121,132 @@ local function hat(model: Model, root: BasePart, kind: string)
 		blob(model, root, "HatBrim", Vector3.new(2.6, 0.35, 1.7), head * CFrame.new(0, 0.85, 0.05), black)
 		blob(model, root, "HatTop", Vector3.new(2.0, 1.0, 1.25), head * CFrame.new(0, 1.15, 0.05), black)
 		blob(model, root, "HatSkull", Vector3.new(0.4, 0.4, 0.1), head * CFrame.new(0, 1.2, -0.62), Color3.new(1, 1, 1))
+	elseif kind == "Crown" then
+		local gold = Color3.fromRGB(255, 200, 40)
+		local band = block(
+			model,
+			root,
+			"CrownBand",
+			Vector3.new(0.55, 1.35, 1.35),
+			head * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			gold,
+			Enum.PartType.Cylinder
+		)
+		band.Material = Enum.Material.Metal
+		band.Reflectance = 0.3
+		for i = 0, 4 do
+			local a = math.rad(i * 72)
+			local point = blob(
+				model,
+				root,
+				"CrownPoint",
+				Vector3.new(0.32, 0.6, 0.32),
+				head * CFrame.new(math.sin(a) * 0.58, 1.42, -math.cos(a) * 0.58),
+				gold,
+				Enum.Material.Metal
+			)
+			point.Reflectance = 0.3
+			blob(
+				model,
+				root,
+				"CrownTip",
+				Vector3.new(0.18, 0.18, 0.18),
+				head * CFrame.new(math.sin(a) * 0.58, 1.75, -math.cos(a) * 0.58),
+				gold,
+				Enum.Material.Metal
+			)
+		end
+		local gems = { Color3.fromRGB(255, 50, 80), Color3.fromRGB(60, 140, 255), Color3.fromRGB(60, 220, 120) }
+		for i, x in { -0.4, 0, 0.4 } do
+			blob(
+				model,
+				root,
+				"CrownGem",
+				Vector3.new(0.22, 0.26, 0.12),
+				head * CFrame.new(x, 1.0, -0.66 + math.abs(x) * 0.18),
+				gems[i],
+				Enum.Material.Neon
+			)
+		end
+	elseif kind == "CowboyHat" then
+		local brown = Color3.fromRGB(160, 100, 50)
+		blob(model, root, "HatBrim", Vector3.new(2.9, 0.22, 2.5), head * CFrame.new(0, 0.82, 0.05), brown)
+		blob(model, root, "HatTop", Vector3.new(1.45, 1.05, 1.55), head * CFrame.new(0, 1.22, 0.05), brown)
+		blob(model, root, "HatBand", Vector3.new(1.5, 0.28, 1.6), head * CFrame.new(0, 0.98, 0.05), Color3.fromRGB(70, 40, 25))
+		blob(model, root, "HatDent", Vector3.new(0.5, 0.3, 1.1), head * CFrame.new(0, 1.72, 0.05), darker(brown, 0.85))
+	elseif kind == "PropellerCap" then
+		local red = Color3.fromRGB(240, 60, 60)
+		local blue = Color3.fromRGB(50, 110, 240)
+		blob(model, root, "CapDome", Vector3.new(1.95, 1.1, 1.95), head * CFrame.new(0, 0.72, 0.05), red)
+		blob(model, root, "CapPanel", Vector3.new(0.7, 1.12, 1.97), head * CFrame.new(0, 0.73, 0.05), blue)
+		blob(model, root, "CapVisor", Vector3.new(1.3, 0.16, 0.9), head * CFrame.new(0, 0.62, -0.95), blue)
+		block(
+			model,
+			root,
+			"CapStem",
+			Vector3.new(0.4, 0.14, 0.14),
+			head * CFrame.new(0, 1.42, 0.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 210, 40),
+			Enum.PartType.Cylinder
+		)
+		-- the propeller is held by a Weld (not a WeldConstraint) so clients can spin it (Celebrations)
+		local yellow = Color3.fromRGB(255, 210, 40)
+		local hub = Instance.new("Part")
+		hub.Name = "PropellerHub"
+		hub.Size = Vector3.new(1.9, 0.08, 0.34)
+		hub.Color = yellow
+		hub.Material = Enum.Material.SmoothPlastic
+		hub.CanCollide = false
+		hub.CanQuery = false
+		hub.CanTouch = false
+		hub.Massless = true
+		local offset = head * CFrame.new(0, 1.62, 0.05)
+		hub.CFrame = root.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Name = "Spin"
+		weld.Part0 = root
+		weld.Part1 = hub
+		weld.C0 = offset
+		weld.Parent = hub
+		hub.Parent = model
+		local blade2 = block(model, root, "PropellerBlade", Vector3.new(0.34, 0.08, 1.9), offset, Color3.fromRGB(240, 60, 60))
+		local wc = blade2:FindFirstChildOfClass("WeldConstraint")
+		if wc then
+			wc.Part0 = hub -- rides on the spinning hub
+		end
+	elseif kind == "VikingHelmet" then
+		local steel = Color3.fromRGB(170, 178, 190)
+		local dome = blob(model, root, "HelmDome", Vector3.new(2.1, 1.3, 2.1), head * CFrame.new(0, 0.7, 0.05), steel, Enum.Material.Metal)
+		dome.Reflectance = 0.2
+		block(
+			model,
+			root,
+			"HelmBand",
+			Vector3.new(0.32, 2.12, 2.12),
+			head * CFrame.new(0, 0.4, 0.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(150, 95, 45),
+			Enum.PartType.Cylinder
+		)
+		blob(model, root, "HelmRidge", Vector3.new(0.3, 0.35, 2.0), head * CFrame.new(0, 1.3, 0.05), Color3.fromRGB(150, 95, 45))
+		local horn = Color3.fromRGB(245, 235, 210)
+		for _, side in { -1, 1 } do
+			blob(
+				model,
+				root,
+				"HelmHorn",
+				Vector3.new(0.5, 1.1, 0.5),
+				head * CFrame.new(side * 1.12, 1.05, 0.05) * CFrame.Angles(0, 0, math.rad(-side * 40)),
+				horn
+			)
+			blob(
+				model,
+				root,
+				"HelmHornTip",
+				Vector3.new(0.3, 0.7, 0.3),
+				head * CFrame.new(side * 1.5, 1.65, 0.05) * CFrame.Angles(0, 0, math.rad(-side * 15)),
+				horn
+			)
+		end
 	end
 end
 
@@ -158,8 +284,70 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 	return body
 end
 
+-- A body finish from the shop (Chrome, Lava Glow, Galaxy, VIP Gold). Looks only.
+export type Finish = { Material: Enum.Material?, Reflectance: number?, Sparkle: boolean? }
+
+local BODY_PARTS = { DuckBody = true, DuckWings = true, Body = true, Chest = true, Tail = true, Head = true, WingL = true, WingR = true }
+
+local function applyFinish(model: Model, finish: Finish?)
+	if not finish then
+		return
+	end
+	local first: BasePart? = nil
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and BODY_PARTS[p.Name] then
+			if finish.Material then
+				p.Material = finish.Material
+			end
+			if finish.Reflectance then
+				p.Reflectance = finish.Reflectance
+			end
+			if not first and (p.Name == "DuckBody" or p.Name == "Body") then
+				first = p
+			end
+		end
+	end
+	local body = first
+	if finish.Sparkle and body then
+		-- twinkling stars across the body (Galaxy)
+		local stars = Instance.new("ParticleEmitter")
+		stars.Name = "GalaxyStars"
+		stars.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		stars.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 140, 255))
+		stars.LightEmission = 1
+		stars.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.5, 0.35),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		stars.Lifetime = NumberRange.new(0.6, 1.1)
+		stars.Rate = 14
+		stars.Speed = NumberRange.new(0)
+		stars.LockedToPart = true
+		stars.Shape = Enum.ParticleEmitterShape.Box
+		stars.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		stars.Parent = body
+	end
+end
+
+-- Removes every visual piece (everything but the collision sphere and its physics), so a duck can
+-- be rebuilt with new cosmetics mid-match without touching its physics.
+function DuckModel.clear(model: Model, root: BasePart)
+	for _, child in model:GetChildren() do
+		if child ~= root and child:IsA("BasePart") then
+			child:Destroy()
+		end
+	end
+end
+
 -- Adds the visual duck to `model`, welded to `root`. Returns the body part (for colour changes).
-function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
+function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKind: string, finish: Finish?): Part
+	local body = DuckModel.buildPlain(model, root, bodyColor, hatKind)
+	applyFinish(model, finish)
+	return body
+end
+
+function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
 	if MeshKit.has(table.unpack(DUCK_MESHES)) then
 		return meshDuck(model, root, bodyColor, hatKind)
 	end

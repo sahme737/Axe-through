@@ -1,0 +1,335 @@
+--!strict
+-- Saves each player's Bread, owned cosmetics, equipped items, stats and processed purchase ids in a
+-- DataStore. Loads with retries and a session lock (so two servers never write over each other),
+-- autosaves, and saves on leave and on shutdown. A failed load never saves over the stored data:
+-- the player plays on a temporary profile and is told their items will not save this visit.
+-- State the client shows is published as Player attributes: Bread, Owned, Vip, DataReady.
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Catalog = require(Shared:WaitForChild("Catalog"))
+
+local S = Config.Shop
+local VERSION = 1
+local MAX_PURCHASE_IDS = 50
+
+export type Profile = {
+	Version: number,
+	Bread: number,
+	Owned: { [string]: boolean },
+	Equip: { [string]: string },
+	Stats: { Matches: number, Wins: number, Goals: number },
+	Purchases: { string }, -- recent processed receipt ids (newest last)
+	Lock: { JobId: string, Time: number }?,
+}
+
+type Session = {
+	Profile: Profile,
+	Saveable: boolean, -- false when the load failed: never write this profile over the store
+	Dirty: boolean,
+	Saving: boolean,
+	Removed: boolean,
+}
+
+local PlayerData = {}
+PlayerData.Loaded = Instance.new("BindableEvent") -- (player) after a profile is ready
+
+local store: DataStore? = nil
+local sessions: { [Player]: Session } = {}
+local jobId = if game.JobId ~= "" then game.JobId else "studio-" .. HttpService:GenerateGUID(false)
+
+local function newProfile(): Profile
+	local equip = table.clone(S.Defaults)
+	return {
+		Version = VERSION,
+		Bread = S.StartingBread,
+		Owned = {},
+		Equip = equip,
+		Stats = { Matches = 0, Wins = 0, Goals = 0 },
+		Purchases = {},
+		Lock = nil,
+	}
+end
+
+local function num(v: unknown, default: number): number
+	return if type(v) == "number" and v == v then v else default
+end
+
+-- Bring stored data up to the current shape, dropping anything unknown.
+local function migrate(raw: unknown): Profile
+	local p = newProfile()
+	if type(raw) ~= "table" then
+		return p
+	end
+	local t = raw :: { [string]: any }
+	p.Bread = math.clamp(math.floor(num(t.Bread, S.StartingBread)), 0, S.MaxBread)
+	if type(t.Owned) == "table" then
+		for id, on in t.Owned do
+			if on == true and Catalog.get(id) then
+				p.Owned[id] = true
+			end
+		end
+	end
+	if type(t.Equip) == "table" then
+		for kind, id in t.Equip do
+			local item = Catalog.get(id)
+			if type(kind) == "string" and item and item.Kind == kind then
+				p.Equip[kind] = id
+			end
+		end
+	end
+	if type(t.Stats) == "table" then
+		p.Stats.Matches = num(t.Stats.Matches, 0)
+		p.Stats.Wins = num(t.Stats.Wins, 0)
+		p.Stats.Goals = num(t.Stats.Goals, 0)
+	end
+	if type(t.Purchases) == "table" then
+		for _, id in t.Purchases do
+			if type(id) == "string" then
+				table.insert(p.Purchases, id)
+			end
+		end
+	end
+	if type(t.Lock) == "table" and type(t.Lock.JobId) == "string" and type(t.Lock.Time) == "number" then
+		p.Lock = { JobId = t.Lock.JobId, Time = t.Lock.Time }
+	end
+	return p
+end
+
+local function keyFor(userId: number): string
+	return "u_" .. tostring(userId)
+end
+
+local function publish(player: Player, session: Session)
+	local p = session.Profile
+	player:SetAttribute("Bread", p.Bread)
+	player:SetAttribute("Owned", Catalog.ownedText(p.Owned))
+	for kind, id in p.Equip do
+		player:SetAttribute("Equip" .. kind, id)
+	end
+end
+
+-- Writes the profile with UpdateAsync, keeping (or releasing) our lock. Returns success.
+local function write(player: Player, session: Session, release: boolean): boolean
+	local ds = store
+	if not ds or not session.Saveable then
+		return false
+	end
+	local key = keyFor(player.UserId)
+	local snapshot = table.clone(session.Profile)
+	snapshot.Lock = if release then nil else { JobId = jobId, Time = os.time() }
+	local stolen = false
+	for attempt = 1, 4 do
+		local ok, err = pcall(function()
+			ds:UpdateAsync(key, function(old: unknown)
+				-- another server took the session over (ours went stale): don't write over it
+				if type(old) == "table" then
+					local lock = (old :: any).Lock
+					if type(lock) == "table" and lock.JobId ~= jobId and type(lock.Time) == "number" then
+						if os.time() - lock.Time < S.LockMinutes * 60 then
+							stolen = true
+							return nil
+						end
+					end
+				end
+				return snapshot
+			end)
+		end)
+		if ok then
+			if stolen then
+				warn("[PlayerData] session for", player.Name, "is held by another server; not saving")
+				session.Saveable = false
+				return false
+			end
+			return true
+		end
+		warn("[PlayerData] save failed for", player.Name, err)
+		task.wait(attempt * 2)
+	end
+	return false
+end
+
+local function save(player: Player, release: boolean): boolean
+	local session = sessions[player]
+	if not session then
+		return false
+	end
+	-- one save at a time per player
+	while session.Saving do
+		task.wait(0.1)
+	end
+	session.Saving = true
+	local wasDirty = session.Dirty
+	session.Dirty = false
+	local ok = write(player, session, release)
+	if not ok and wasDirty then
+		session.Dirty = true
+	end
+	session.Saving = false
+	return ok
+end
+
+local function load(player: Player)
+	local profile: Profile? = nil
+	local saveable = false
+	local ds = store
+	if ds then
+		local key = keyFor(player.UserId)
+		for attempt = 1, 6 do
+			local locked = false
+			local ok, result = pcall(function()
+				return ds:UpdateAsync(key, function(old: unknown)
+					local p = migrate(old)
+					local lock = p.Lock
+					if lock and lock.JobId ~= jobId and os.time() - lock.Time < S.LockMinutes * 60 then
+						locked = true
+						return nil -- leave it alone; try again shortly
+					end
+					p.Lock = { JobId = jobId, Time = os.time() }
+					return p
+				end)
+			end)
+			if not player.Parent then
+				return
+			end
+			if ok and not locked then
+				profile = migrate(result)
+				saveable = true
+				break
+			end
+			if not ok then
+				warn("[PlayerData] load failed for", player.Name, result)
+			end
+			-- after the last tries a lock is taken over (its server most likely crashed mid-save)
+			if locked and attempt >= 5 then
+				local okForce, forced = pcall(function()
+					return ds:UpdateAsync(key, function(old: unknown)
+						local p = migrate(old)
+						p.Lock = { JobId = jobId, Time = os.time() }
+						return p
+					end)
+				end)
+				if okForce then
+					profile = migrate(forced)
+					saveable = true
+					break
+				end
+			end
+			task.wait(if locked then 5 else attempt * 2)
+		end
+	end
+	if not player.Parent then
+		return
+	end
+	local final = profile or newProfile()
+	sessions[player] = { Profile = final, Saveable = saveable, Dirty = false, Saving = false, Removed = false }
+	if not saveable then
+		player:SetAttribute("DataWarning", "Your items can't be saved right now. Rejoin later to keep progress.")
+	end
+	publish(player, sessions[player])
+	player:SetAttribute("DataReady", true)
+	PlayerData.Loaded:Fire(player)
+end
+
+----------------------------------------------------------------------------------------------------
+-- API for Shop
+----------------------------------------------------------------------------------------------------
+
+function PlayerData.get(player: Player): Profile?
+	local session = sessions[player]
+	return if session then session.Profile else nil
+end
+
+function PlayerData.isSaveable(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and session.Saveable
+end
+
+-- Call after changing a profile: republishes attributes and marks it for the next save.
+function PlayerData.changed(player: Player)
+	local session = sessions[player]
+	if not session then
+		return
+	end
+	session.Dirty = true
+	publish(player, session)
+end
+
+-- Save right away (used after a Robux purchase, which must be stored before it is confirmed).
+function PlayerData.saveNow(player: Player): boolean
+	return save(player, false)
+end
+
+function PlayerData.hasPurchase(profile: Profile, purchaseId: string): boolean
+	return table.find(profile.Purchases, purchaseId) ~= nil
+end
+
+function PlayerData.addPurchase(profile: Profile, purchaseId: string)
+	table.insert(profile.Purchases, purchaseId)
+	while #profile.Purchases > MAX_PURCHASE_IDS do
+		table.remove(profile.Purchases, 1)
+	end
+end
+
+function PlayerData.start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(S.DataStore)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[PlayerData] DataStores unavailable (in Studio, turn on API access); progress won't save:", result)
+	end
+
+	Players.PlayerAdded:Connect(load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		local session = sessions[player]
+		if not session or session.Removed then
+			return -- shutdown is already saving it
+		end
+		session.Removed = true
+		save(player, true)
+		sessions[player] = nil
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(S.AutosaveSeconds)
+			for player, session in sessions do
+				if session.Dirty and not session.Removed then
+					task.spawn(save, player, false)
+				end
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		for player, session in sessions do
+			if not session.Removed then
+				session.Removed = true
+				task.spawn(function()
+					save(player, true)
+					sessions[player] = nil
+				end)
+			end
+		end
+		-- wait for every save, including ones PlayerRemoving started
+		local start = os.clock()
+		while next(sessions) ~= nil and os.clock() - start < 25 do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData
