@@ -348,6 +348,17 @@ local function update(dt: number)
 		local root = d.Root
 		local pos = root.Position
 		if (pos - camPos).Magnitude > X.MaxDistance then
+			-- out of range the face stops updating and the ^/@ glyph gui hides (its MaxDistance), so a
+			-- happy, bonked or mid-blink face would freeze with its pupils hidden: blank white eyes.
+			-- Put it back to neutral once before leaving it.
+			if d.Face.ShowGlyph ~= "" or d.Stars or d.Applied[1] ~= 1 or d.Applied[2] ~= 1 then
+				showFace(d.Face, "", false, false)
+				releaseStars(d)
+				d.Applied[1], d.Applied[2] = 1, 1
+				applyMeshes(d, 1, 1, false)
+				d.BlinkUntil = 0
+				d.Look = Vector3.zero
+			end
 			continue
 		end
 		-- blinks
