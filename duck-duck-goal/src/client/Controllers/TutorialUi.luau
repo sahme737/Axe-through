@@ -288,6 +288,13 @@ local function onRender()
 		end
 		if at then
 			anchor.Position = at + Vector3.new(0, math.sin(now * 5) * 1.2, 0)
+			-- hide the "HERE" arrow while it would sit behind the step card or the hint pill at the top
+			local bb = anchor:FindFirstChildOfClass("BillboardGui")
+			if bb then
+				local screen = Workspace.CurrentCamera:WorldToViewportPoint(anchor.Position)
+				local guard = card.AbsolutePosition.Y + card.AbsoluteSize.Y + (if hintPill.Visible then hintPill.AbsoluteSize.Y + 30 else 0) + 70
+				bb.Enabled = not card.Visible or screen.Y > guard
+			end
 		end
 	end
 end
@@ -313,7 +320,7 @@ local function buildGui()
 	gui.Enabled = false
 	local stage = UiKit.stage(gui)
 
-	card = UiKit.frame(stage, UDim2.fromOffset(660, 132), UDim2.new(0.5, 0, 0, 22), Vector2.new(0.5, 0), WHITE, 0.04)
+	card = UiKit.frame(stage, UDim2.fromOffset(660, 150), UDim2.new(0.5, 0, 0, 22), Vector2.new(0.5, 0), WHITE, 0.04)
 	UiKit.corner(card, UDim.new(0, 24))
 	UiKit.borderStroke(card, NAVY, 3, 0.2)
 	cardScale = Instance.new("UIScale")
@@ -327,13 +334,15 @@ local function buildGui()
 	titleLabel.Size = UDim2.new(1, -40, 0, 48)
 	titleLabel.Position = UDim2.fromOffset(20, 20)
 	textLabel = UiKit.label(card, "", UiKit.BOLD, 24, HC.SubText)
-	textLabel.Size = UDim2.new(1, -40, 0, 50)
-	textLabel.Position = UDim2.fromOffset(20, 68)
+	textLabel.Size = UDim2.new(1, -40, 0, 46)
+	textLabel.Position = UDim2.fromOffset(20, 66)
 	UiKit.fit(textLabel, 24)
-	local dotRow = UiKit.frame(card, UDim2.new(1, 0, 0, 14), UDim2.new(0.5, 0, 1, 10), Vector2.new(0.5, 0), nil, 1)
+	-- progress dots inside the card's bottom edge (they used to hang under it and collide with the hint)
+	local dotRow = UiKit.frame(card, UDim2.new(1, 0, 0, 18), UDim2.new(0.5, 0, 1, -12), Vector2.new(0.5, 1), nil, 1)
 	local dl = Instance.new("UIListLayout")
 	dl.FillDirection = Enum.FillDirection.Horizontal
 	dl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	dl.VerticalAlignment = Enum.VerticalAlignment.Center
 	dl.Padding = UDim.new(0, 10)
 	dl.Parent = dotRow
 	for _ = 1, #T.Steps do
@@ -343,7 +352,7 @@ local function buildGui()
 		table.insert(dots, d)
 	end
 
-	hintPill = UiKit.frame(stage, UDim2.fromOffset(0, 46), UDim2.new(0.5, 0, 0, 190), Vector2.new(0.5, 0), Color3.fromRGB(255, 236, 140))
+	hintPill = UiKit.frame(stage, UDim2.fromOffset(0, 46), UDim2.new(0.5, 0, 0, 188), Vector2.new(0.5, 0), Color3.fromRGB(255, 236, 140))
 	hintPill.AutomaticSize = Enum.AutomaticSize.X
 	hintPill.Visible = false
 	UiKit.corner(hintPill, UDim.new(0.5, 0))
