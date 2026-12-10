@@ -1710,7 +1710,7 @@ Config.Cutscene = {
 				-- frame, then a wide side shot so the mega quack blows them away in full view
 				{ T0 = 0, T1 = 1.15, From = Vector3.new(-30, 6, -7.5), To = Vector3.new(-24, 4.5, -7.5), Look = Vector3.new(0, 1.5, -7.5), Fov = 52 },
 				{ T0 = 1.15, T1 = 3.2, From = Vector3.new(-13, 2.5, -15), To = Vector3.new(-11, 2.5, -13), Look = Vector3.new(0, 2, -2), Fov = 55 },
-				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-26, 9, -12), To = Vector3.new(-30, 11, -14), Look = Vector3.new(0, 1.5, -12), Fov = 58, FovTo = 54 },
+				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-26, 9, -12), To = Vector3.new(-30, 11, -15), Look = Vector3.new(0, 1.5, -15), Fov = 60, FovTo = 56 },
 			},
 		},
 		Geyser = {
@@ -1729,7 +1729,7 @@ Config.Cutscene = {
 			Shots = {
 				{ T0 = 0, T1 = 1.1, From = Vector3.new(-16, 4, -18), To = Vector3.new(-12, 3, -14), Look = Vector3.new(0, 0.5, 0), Fov = 54 },
 				-- rides up beside the duck (FollowY: share of the duck's height the camera climbs)
-				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(14, 1, -14), To = Vector3.new(12, 1, -12), Look = Vector3.new(0, 0.5, 0), Fov = 55, Track = true, FollowY = 0.8 },
+				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(-14, 1, -14), To = Vector3.new(-12, 1, -12), Look = Vector3.new(0, 0.5, 0), Fov = 55, Track = true, FollowY = 0.8 },
 				{ T0 = 3.4, T1 = 5.2, From = Vector3.new(0, 18, -14), To = Vector3.new(-4, 12, -11), Look = Vector3.new(0, 0, 0), Fov = 56, Track = true },
 			},
 		},
