@@ -136,12 +136,12 @@ Config.Goal = {
 	Inflow = {
 		-- Syed (Dec 10, 5 PM): "need a lot more water ... like a jetstream", so the streams overlap into
 		-- solid sheets (then "maybe 5x more": counts x2, widths x1.6, near-opaque body): each stream is a translucent water body plus foam scrolling on top of it
-		Inner = 64, -- streams around the lip down the inside of the funnel
-		Outer = 32, -- streams pulled up off the pool surface into the lower lip
+		Inner = 110, -- streams around the lip down the inside of the funnel (kept wholly inside it)
+		Outer = 0, -- streams pulled up off the pool surface into the lower lip (off: Syed wants the water strictly inside the goal)
 		Spiral = 0.6, -- radians each inner stream turns on its way down (a whirlpool twist)
 		Speed = 2.4, -- texture tiles per second (the water's flow speed)
 		TileLength = 8, -- studs per texture tile
-		InnerWidth = { 12, 5 }, -- at the lip, at the throat
+		InnerWidth = { 7, 4.5 }, -- at the lip, at the throat
 		OuterWidth = { 20, 12 }, -- on the pool, at the lip
 		OuterReach = { 6, 20 }, -- studs out from the lip where the outer streams start (nearest, farthest)
 		OuterSpread = 42, -- studs wide across the pool in front of the goal

@@ -910,13 +910,14 @@ local function buildGoal(folder: Folder, sign: number)
 		local pe = emitter(att, SPARKLES, white, hot, 0.22, 0, G.GlitterRate, NumberRange.new(0.5, 0.9), NumberRange.new(1, 3), 60, 1)
 		pe.Drag = 2
 	end
-	-- suction: water streaks pulled in from in front of the mouth and over the rim
+	-- suction: water streaks swirling down from just inside the lip
 	local droplet = Config.texture("DropletStreak", SPARKLES)
 	for k = 0, 2 do
 		local phase = k / 3 * math.pi * 2 + 0.5
-		local att = swirl(emitterPart, G.MouthRadius * 1.15, -4, phase, 0.8, depth * 0.7, 0.5)
+		-- inside the mouth (Syed: the water must run strictly inside the goal)
+		local att = swirl(emitterPart, G.MouthRadius * 0.7, 1.5, phase, 0.8, depth * 0.7, 0.5)
 		att:SetAttribute("Suction", k)
-		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), G.WaterSize[1], G.WaterSize[2], G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
+		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), G.WaterSize[1], G.WaterSize[2], G.WaterRate, NumberRange.new(0.8, 1.0), NumberRange.new(11, 15), 12, 0.3)
 		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	end
