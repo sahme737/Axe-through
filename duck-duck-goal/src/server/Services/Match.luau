@@ -833,11 +833,21 @@ local function voteCount(done: { [Player]: boolean }): (number, number)
 end
 
 -- publishes the open phase's count for the HUD's skip pill; true when the majority is reached
+local holdPhases = false -- Studio trailer capture: nobody voting doesn't end a phase (Match.setHoldPhases)
+
 local function majority(done: { [Player]: boolean }): boolean
 	local yes, need = voteCount(done)
 	state:SetAttribute("SkipVotes", yes)
 	state:SetAttribute("SkipNeeded", need)
+	if need == 0 and holdPhases then
+		return false -- an all-bot match being filmed: play the celebration and replay in full
+	end
 	return yes >= need
+end
+
+-- Studio trailer capture (Services/Trailer): with no voters the celebration and replay run their full time
+function Match.setHoldPhases(on: boolean)
+	holdPhases = on
 end
 
 -- A skip vote (or "done with the replay"). `phase` is "Celebrate" or "Replay" (anything else counts

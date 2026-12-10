@@ -83,6 +83,7 @@ local function setMode(player: Player, on: boolean)
 		end
 		watchers[player] = true
 		Bots.setKeepers(not T.NoKeepers)
+		Match.setHoldPhases(true)
 		Ball.setSuctionGrace(not T.NoSuctionGrace)
 		player:SetAttribute("Trailer", true)
 		player:SetAttribute("InMatch", true)
@@ -96,6 +97,7 @@ local function setMode(player: Player, on: boolean)
 			restoreCelebrations()
 			restoreSkills()
 			Bots.setKeepers(true)
+			Match.setHoldPhases(false)
 			Ball.setSuctionGrace(true)
 		end
 	end
