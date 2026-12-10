@@ -327,13 +327,13 @@ function Geo.underGoal(pos: Vector3, margin: number): boolean
 end
 
 -- True when pos is in the closed-off space behind a funnel's throat (under the plate from the back
--- cap to the wall): goal-frame depth between Depth and Depth + 8, close to the axis, below the cap's
--- top. Ducks found there are rescued.
+-- cap to the wall, between the side walls): only the sealed box, so ducks riding the wall beside a
+-- goal or sliding off the plate are never caught. Ducks found there are rescued.
 function Geo.behindThroat(pos: Vector3): boolean
 	for _, sign in { -1, 1 } do
 		local lp = Geo.goalFrame(sign):PointToObjectSpace(pos)
 		local depth = -lp.Z
-		if depth > G.Depth and depth < G.Depth + 8 and Vector2.new(lp.X, lp.Y).Magnitude < G.ThroatRadius + 6 and lp.Y < G.ThroatRadius + 1 then
+		if depth > G.Depth and depth < G.Depth + 5 and math.abs(lp.X) < G.ThroatRadius + 1 and lp.Y < G.ThroatRadius - 1 then
 			return true
 		end
 	end
