@@ -103,7 +103,10 @@ Syed previewed these on the Creator Store and sent the links (`create.roblox.com
 | `TutorialStep` / `TutorialFinish` | 18448089848 / 81614326929268 | Tutorial |
 | `UiClick` / `UiSwoosh` / `UiInvite` | 117649901456711 / 134487107455539 / 103324063373698 | Home screen |
 | `Music` | 106305358189075, 85489731488738 | Background, alternating |
+| `CrowdCheer` | 100341405277751, 104395379650232, 94090490676801 | Syed's own uploads: a goal, together with the `Goal` air horn (random variant) |
+| `CrowdGasp` | 116500378748825 | Syed's own upload: a near miss |
+| `CrowdLoop` (loop) | 91431473372285 | Syed's own upload: crowd ambience, always on quietly |
 
-Still open: `CrowdGasp` and `CrowdLoop` (Syed will supply royalty-free files to upload), `CrowdCheer`, and every wave 2 slot above.
+Still open: every wave 2 slot above.
 
 **Check in Studio:** some picks are other creators' uploads, which only play in his experience if they are public. Watch Output for "failed to load" after publishing.
