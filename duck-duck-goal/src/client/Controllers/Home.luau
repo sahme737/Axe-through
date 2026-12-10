@@ -790,8 +790,8 @@ local function buildModes()
 		send("PlayOnline", nil)
 	end)
 	table.insert(onlineLabels, onlineSub)
-	local comp, compFace
-	comp, compFace = modeCard(row, 1.5 * CARD_GAP, {
+	local comp: Frame
+	comp = modeCard(row, 1.5 * CARD_GAP, {
 		Key = "Competitive",
 		Emoji = "🏆",
 		Title = "COMPETITIVE",
@@ -804,7 +804,10 @@ local function buildModes()
 		toast("Competitive is coming soon!")
 		-- a little "locked" wiggle
 		local info = TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
-		TweenService:Create(compFace, info, { Position = UDim2.fromOffset(6, 0) }):Play()
+		-- (the holder, not the face: the face's position is the press/hover spring)
+		local homePos = UDim2.new(0.5, 1.5 * CARD_GAP, 0.5, 0)
+		comp.Position = homePos
+		TweenService:Create(comp, info, { Position = homePos + UDim2.fromOffset(6, 0) }):Play()
 	end)
 	s.Focus = botsFace
 	local cards = { bots, coop, online, comp }
