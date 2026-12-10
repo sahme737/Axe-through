@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Catalog = require(Shared:WaitForChild("Catalog"))
 local Net = require(Shared:WaitForChild("Net"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 
@@ -22,6 +23,10 @@ local rng = Random.new()
 local joinedAt: { [Player]: number } = {}
 local requests: { [Player]: number } = {}
 local vipCache: { [Player]: boolean } = {}
+local pendingReceipts: { [string]: boolean } = {} -- receipts whose grant is still being saved
+local lastRestyle: { [Player]: number } = {}
+local restyleQueued: { [Player]: boolean } = {}
+local matchState: Configuration? = nil
 local resultRemote: RemoteEvent
 local rewardRemote: RemoteEvent
 local celebrateRemote: RemoteEvent
@@ -37,7 +42,7 @@ end
 local function lookFromIds(hat: string, color: string, trail: string, dunk: string): Ducks.Look
 	local colorItem = Catalog.get(color) or Catalog.get(S.Defaults.Color)
 	assert(colorItem, "default colour missing from Config.Shop.Items")
-	local finish = nil
+	local finish: DuckModel.Finish? = nil
 	if colorItem.Material or colorItem.Reflectance or colorItem.Sparkle then
 		finish = { Material = colorItem.Material, Reflectance = colorItem.Reflectance, Sparkle = colorItem.Sparkle }
 	end
@@ -99,7 +104,28 @@ function Shop.botLook(): Ducks.Look
 	return lookFromIds(randomOf(hats), randomOf(colors), trail, dunk)
 end
 
--- Rebuild the player's duck (if they have one) with their current look.
+-- Bring the player's duck (if they have one) up to their current look. Trail, dunk and VIP are
+-- attributes and change at once; a new hat or colour rebuilds the duck's parts, at most once per
+-- RestyleCooldown (the latest pick wins) and never during the goal replay, which hides the live
+-- ducks' parts and would show freshly built ones.
+local function rebuildBody(player: Player)
+	local duck = Ducks.forPlayer(player)
+	if not duck then
+		return
+	end
+	local look = Shop.lookFor(player)
+	local m = duck.Model
+	if m:GetAttribute("Hat") ~= look.Hat or m:GetAttribute("ColorId") ~= look.ColorId then
+		Ducks.restyle(duck, look)
+		lastRestyle[player] = os.clock()
+	end
+end
+
+local function inReplay(): boolean
+	local st = matchState
+	return st ~= nil and st:GetAttribute("State") == "Replay"
+end
+
 local function refreshDuck(player: Player)
 	local duck = Ducks.forPlayer(player)
 	if not duck then
@@ -107,13 +133,25 @@ local function refreshDuck(player: Player)
 	end
 	local look = Shop.lookFor(player)
 	local m = duck.Model
-	if m:GetAttribute("Hat") == look.Hat and m:GetAttribute("ColorId") == look.ColorId then
-		m:SetAttribute("Trail", look.Trail)
-		m:SetAttribute("Dunk", look.Dunk)
-	else
-		Ducks.restyle(duck, look)
-	end
+	m:SetAttribute("Trail", look.Trail)
+	m:SetAttribute("Dunk", look.Dunk)
 	m:SetAttribute("Vip", isVip(player))
+	if m:GetAttribute("Hat") == look.Hat and m:GetAttribute("ColorId") == look.ColorId then
+		return
+	end
+	if restyleQueued[player] then
+		return -- the queued rebuild will pick up the latest look
+	end
+	restyleQueued[player] = true
+	task.spawn(function()
+		while player.Parent and (os.clock() - (lastRestyle[player] or -math.huge) < S.RestyleCooldown or inReplay()) do
+			task.wait(0.2)
+		end
+		restyleQueued[player] = nil
+		if player.Parent then
+			rebuildBody(player)
+		end
+	end)
 end
 
 -- Match calls this when a player's duck is spawned, so it wears their look from the start.
@@ -218,21 +256,36 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet -- granted when they next join
 	end
+	-- a purchase right after joining can arrive before the profile has loaded
+	local waited = 0
+	while not PlayerData.isLoaded(player) and player.Parent and waited < 15 do
+		task.wait(0.5)
+		waited += 0.5
+	end
 	local profile = PlayerData.get(player)
 	if not profile or not PlayerData.isSaveable(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local purchaseId = tostring(info.PurchaseId)
+	if pendingReceipts[purchaseId] then
+		-- the same receipt is still being saved: only confirm once that save has gone through
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	if PlayerData.hasPurchase(profile, purchaseId) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
+	pendingReceipts[purchaseId] = true
 	local before = profile.Bread
 	profile.Bread = math.min(S.MaxBread, profile.Bread + bundle.Bread)
+	local granted = profile.Bread - before
 	PlayerData.addPurchase(profile, purchaseId)
 	PlayerData.changed(player)
 	-- the grant must be stored before Roblox is told it went through
-	if not PlayerData.saveNow(player) then
-		profile.Bread = before
+	local saved = PlayerData.saveNow(player)
+	pendingReceipts[purchaseId] = nil
+	if not saved then
+		-- take back only this grant (other Bread may have arrived while the save was retrying)
+		profile.Bread = math.max(0, profile.Bread - granted)
 		local i = table.find(profile.Purchases, purchaseId)
 		if i then
 			table.remove(profile.Purchases, i)
@@ -250,7 +303,8 @@ local function setVip(player: Player, on: boolean)
 	refreshDuck(player)
 end
 
-local function checkVip(player: Player)
+local checkVip: (Player) -> ()
+checkVip = function(player: Player)
 	local passId = S.Vip.PassId
 	if passId <= 0 then
 		setVip(player, false)
@@ -269,6 +323,12 @@ local function checkVip(player: Player)
 		end
 		task.wait(attempt * 2)
 	end
+	-- Roblox's service is having trouble: try again in a minute rather than drop their perks
+	task.delay(60, function()
+		if player.Parent and not vipCache[player] then
+			checkVip(player)
+		end
+	end)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -314,14 +374,31 @@ local function statOf(duck: Ducks.Duck, name: string): number
 	return if type(v) == "number" then v else 0
 end
 
--- Pays every player who finished the match and opens their free chest.
-function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?)
+-- How long a player has been in this match: from Match's MatchJoinedAt (os.time, set when they get
+-- a duck) when present, else from when they joined the server. Nil when they aren't in the match.
+local function secondsInMatch(player: Player): number?
+	local inMatch = player:GetAttribute("InMatch")
+	if inMatch == false then
+		return nil
+	end
+	local at = player:GetAttribute("MatchJoinedAt")
+	if type(at) == "number" then
+		return os.time() - at
+	end
+	local joined = joinedAt[player]
+	return if joined then os.clock() - joined else nil
+end
+
+-- Pays every player who finished the match and opens their free chest. `scale` (default 1) scales
+-- the Bread, e.g. Config.Shop.Rewards.BotDifficultyScale for an easy bot game.
+function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 	local R = S.Rewards
-	local now = os.clock()
+	local mult = math.clamp(scale or 1, 0, 1)
 	for _, duck in Ducks.List do
 		local player = duck.Player
 		local profile = if player then PlayerData.get(player) else nil
-		if player and profile and now - (joinedAt[player] or now) >= R.MinSeconds then
+		local played = if player then secondsInMatch(player) else nil
+		if player and profile and played and played >= R.MinSeconds then
 			local lines: { { any } } = {}
 			local total = 0
 			local function add(label: string, amount: number)
@@ -338,7 +415,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?)
 			add("Saves", statOf(duck, "Saves") * R.Save)
 			add("Shots", statOf(duck, "Shots") * R.Shot)
 			add("MVP", if duck == mvp then R.Mvp else 0)
-			total = math.min(total, R.Cap)
+			total = math.floor(math.min(total, R.Cap) * mult + 0.5)
 			local vip = isVip(player)
 			if vip then
 				local bonus = math.floor(total * (S.Vip.BreadMultiplier - 1) + 0.5)
@@ -373,6 +450,10 @@ end
 ----------------------------------------------------------------------------------------------------
 
 function Shop.start()
+	matchState = ReplicatedStorage:FindFirstChild("Match") :: Configuration?
+	task.spawn(function()
+		matchState = ReplicatedStorage:WaitForChild("Match") :: Configuration
+	end)
 	resultRemote = Net.get(Net.ToClient.ShopResult)
 	rewardRemote = Net.get(Net.ToClient.Reward)
 	celebrateRemote = Net.get(Net.ToClient.Celebrate)
@@ -405,6 +486,8 @@ function Shop.start()
 		joinedAt[player] = nil
 		requests[player] = nil
 		vipCache[player] = nil
+		lastRestyle[player] = nil
+		restyleQueued[player] = nil
 	end)
 	PlayerData.Loaded.Event:Connect(function(player: Player)
 		refreshDuck(player)

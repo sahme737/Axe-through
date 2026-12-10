@@ -841,7 +841,10 @@ export type ShopItem = {
 Config.Shop = {
 	DataStore = "DuckDuckGoalPlayers_v1",
 	AutosaveSeconds = 120,
-	LockMinutes = 10, -- a session lock older than this is treated as stale (crashed server)
+	LockStaleSeconds = 300, -- a session lock not refreshed for this long is stale (its server crashed);
+	-- locks are refreshed on every autosave, so this must stay well over AutosaveSeconds
+	RestyleCooldown = 1, -- seconds between rebuilds of one duck's hat/colour (the latest pick wins)
+	UiScaleMinTouch = 0.7, -- shop screens' UIScale floor on touch, so 15 px text stays >= 10.5 px
 	StartingBread = 100,
 	MaxBread = 10_000_000,
 	RequestsPerSecond = 6, -- buy/equip requests a player may send per second
@@ -854,7 +857,9 @@ Config.Shop = {
 		Shot = 2,
 		Mvp = 15,
 		Cap = 150, -- most Bread from one match (before the VIP bonus)
-		MinSeconds = 60, -- a player must have been in the server this long to earn
+		MinSeconds = 60, -- a player must have been in the match this long to earn
+		-- bot games pay less on easier difficulties (Match passes the scale to Shop.rewardMatch)
+		BotDifficultyScale = { Easy = 0.4, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
 		ItemChance = 0.25, -- else Bread

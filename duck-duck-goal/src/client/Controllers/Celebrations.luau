@@ -32,6 +32,7 @@ local rng = Random.new()
 local fx: Folder
 local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local scale = if touch then C.TouchScale else 1
+local flakeScale = if touch then C.TouchScale * 0.5 else 1 -- real tumbling parts cost more than particles
 
 local function count(n: number): number
 	return math.max(1, math.floor(n * scale + 0.5))
@@ -92,7 +93,7 @@ local function flash(pos: Vector3, color: Color3, brightness: number, range: num
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Brightness = brightness
-	light.Range = range
+	light.Range = math.min(range, 60) -- Roblox caps PointLight range at 60
 	light.Shadows = false
 	light.Parent = h
 	TweenService:Create(light, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 }):Play()
@@ -193,7 +194,7 @@ local function confetti(mouth: Vector3, outward: Vector3)
 				shockwave(base, aim, Color3.fromRGB(255, 230, 120), 18, 0.5)
 				sparks:Emit(count(K.PerBlast))
 				smoke:Emit(count(8))
-				for _ = 1, count(K.PerBlast * 0.4) do
+				for _ = 1, math.max(1, math.floor(K.PerBlast * 0.4 * flakeScale)) do
 					local v = spreadDir(aim, K.Spread) * rng:NextNumber(K.Speed[1], K.Speed[2])
 					local c = K.Colors[rng:NextInteger(1, #K.Colors)]
 					flake(base, v, Vector3.new(0.7, 0.06, 0.4), c, nil, 3.5)
@@ -432,7 +433,8 @@ local function showPill(text: string, color: Color3)
 	pill.BackgroundColor3 = color
 	pill.Visible = true
 	local cam = Workspace.CurrentCamera
-	local base = math.clamp(math.min(cam.ViewportSize.X / 1280, cam.ViewportSize.Y / 720), Config.Hud.ScaleMin, Config.Hud.ScaleMax)
+	local floor = if touch then math.max(Config.Hud.ScaleMin, Config.Shop.UiScaleMinTouch) else Config.Hud.ScaleMin
+	local base = math.clamp(math.min(cam.ViewportSize.X / 1280, cam.ViewportSize.Y / 720), floor, Config.Hud.ScaleMax)
 	pillScale.Scale = base * 0.3
 	TweenService:Create(pillScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = base }):Play()
 	task.delay(C.PillSeconds, function()
@@ -447,7 +449,17 @@ end
 ----------------------------------------------------------------------------------------------------
 
 type TrailKit = { Trail: Trail, Emitters: { ParticleEmitter } }
-type Tracked = { Model: Model, Root: BasePart, Kit: TrailKit?, KitId: string, On: boolean, Hub: Part?, Spin: Weld?, SpinBase: CFrame }
+type Tracked = {
+	Model: Model,
+	Root: BasePart,
+	Kit: TrailKit?,
+	KitId: string,
+	On: boolean,
+	Hub: Part?,
+	Spin: Weld?,
+	SpinBase: CFrame, -- the server's C0
+	Angle: number,
+}
 
 local tracked: { [Model]: Tracked } = {}
 
@@ -585,7 +597,17 @@ local function track(model: Model)
 	if not root or not root:IsA("BasePart") or not model.Parent then
 		return
 	end
-	local t: Tracked = { Model = model, Root = root, Kit = nil, KitId = "", On = false, Hub = nil, Spin = nil, SpinBase = CFrame.identity }
+	local t: Tracked = {
+		Model = model,
+		Root = root,
+		Kit = nil,
+		KitId = "",
+		On = false,
+		Hub = nil,
+		Spin = nil,
+		SpinBase = CFrame.identity,
+		Angle = 0,
+	}
 	tracked[model] = t
 	findHub(t)
 	model.ChildAdded:Connect(function(child)
@@ -633,8 +655,8 @@ local function updateTrails(dt: number)
 		end
 		local weld = t.Spin
 		if weld and weld.Parent then
-			t.SpinBase = t.SpinBase * CFrame.Angles(0, spin, 0)
-			weld.C0 = t.SpinBase
+			t.Angle = (t.Angle + spin) % (math.pi * 2)
+			weld.C0 = t.SpinBase * CFrame.Angles(0, t.Angle, 0)
 		end
 	end
 end
