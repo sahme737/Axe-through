@@ -139,6 +139,8 @@ end
 -- the last help level set up right in front of the goal.
 local function scoreStep(): number
 	goalSign = nil
+	-- start from a clean spot (the ball may have drifted into a goal during the bump step)
+	placeBall(ORIGIN + T.ScoreBallStart)
 	local c = attrs()
 	local mouth = Geo.goalTarget(attackSign())
 	c:SetAttribute("Target", mouth)
@@ -238,6 +240,11 @@ local function run(player: Player)
 	if exit and player.Parent then
 		exit(player)
 	end
+end
+
+-- Creates the attributes folder up front, so clients can wait for it on every server.
+function Tutorial.init()
+	attrs()
 end
 
 function Tutorial.isActive(): boolean

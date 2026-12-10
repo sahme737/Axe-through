@@ -425,7 +425,7 @@ local function buildGui()
 	skipButton.BackgroundTransparency = 0.12
 	skipButton.Size = UDim2.fromOffset(180, 44)
 	skipButton.AnchorPoint = Vector2.new(1, 0)
-	skipButton.Position = UDim2.new(1, -24, 0, 84)
+	skipButton.Position = UDim2.new(1, -24, 0, 140) -- under the shop's button and toasts
 	skipButton.Parent = stage
 	UiKit.corner(skipButton, UDim.new(0.5, 0))
 	UiKit.borderStroke(skipButton, NAVY, 2, 0.4)
@@ -488,6 +488,8 @@ local function refreshStep()
 	if not active then
 		return
 	end
+	-- the goal replay brings the score pill back when it ends, so hide it again on every change
+	setScorePillHidden(true)
 	local id = info:GetAttribute("Step")
 	local index = info:GetAttribute("Index")
 	local idx = if type(index) == "number" then index else 0
@@ -543,7 +545,10 @@ local function refreshStep()
 		lastTarget = target
 	end
 
-	if id == "Done" then
+	if id == "Leaving" then
+		-- still here (the trip home may have failed): keep the card and its button up
+		finish.Visible = true
+	elseif id == "Done" then
 		finishToken += 1
 		local token = finishToken
 		finish.Visible = true

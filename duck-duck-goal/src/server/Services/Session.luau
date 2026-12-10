@@ -33,6 +33,8 @@ local requests: { [Player]: { Count: number, Since: number } } = {}
 local squadOf: { [Player]: Player } = {} -- member (or leader) -> leader
 local invites: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> time sent
 local teleporting: { [Player]: boolean } = {}
+local declined: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> blocked until
+local lastLeave: { [Player]: number } = {}
 
 local function isDifficulty(v: unknown): boolean
 	return type(v) == "string" and table.find(Config.Difficulty.Order, v) ~= nil
@@ -96,8 +98,17 @@ local function leaveSquad(player: Player)
 	end
 end
 
-local function invite(leader: Player, target: Player)
+-- `quiet`: an automatic invite (a friend arriving from the leader's Roblox invite), so the leader
+-- gets no "invite sent" toast.
+local function invite(leader: Player, target: Player, quiet: boolean?)
 	if target == leader or not target.Parent then
+		return
+	end
+	local block = declined[target]
+	if block and (block[leader.UserId] or 0) > os.clock() then
+		if not quiet then
+			toast(leader, target.DisplayName .. " said no thanks earlier")
+		end
 		return
 	end
 	local mine = squadOf[leader]
@@ -125,7 +136,9 @@ local function invite(leader: Player, target: Player)
 	end
 	pending[leader.UserId] = now
 	notice:FireClient(target, "SquadInvite", leader.UserId, leader.DisplayName)
-	toast(leader, "Invite sent to " .. target.DisplayName)
+	if not quiet then
+		toast(leader, "Invite sent to " .. target.DisplayName)
+	end
 end
 
 local function accept(player: Player, leaderId: number)
@@ -196,16 +209,17 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 	return false
 end
 
--- Sends `players` to a new reserved server running `kind` (Bots or Tutorial).
-local function startPrivate(players: { Player }, kind: string, difficulty: string?)
+-- Sends `players` to a new reserved server running `kind` (Bots or Tutorial). Returns true once
+-- they're on their way (or, in Studio, once the server has switched).
+local function startPrivate(players: { Player }, kind: string, difficulty: string?): boolean
 	for _, p in players do
 		if teleporting[p] then
-			return
+			return false
 		end
 	end
 	if isStudio and S.StudioInPlace then
 		switchInPlace(kind, difficulty, players)
-		return
+		return true
 	end
 	for _, p in players do
 		teleporting[p] = true
@@ -216,19 +230,15 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 	options:SetTeleportData({ Kind = kind, Difficulty = difficulty or S.DefaultDifficulty })
 	local ok = teleport(players, options)
 	if ok then
-		return -- they're on their way (TeleportInitFailed clears the flag if it falls over)
+		return true -- on their way (TeleportInitFailed clears the flag if it falls over)
 	end
+	-- a live public server never switches mode in place: other people share it
 	for _, p in players do
 		teleporting[p] = nil
+		notice:FireClient(p, "TeleportFailed", nil, nil)
+		toast(p, "Couldn't start the game. Please try again.")
 	end
-	if #Players:GetPlayers() == 1 and #players == 1 then
-		switchInPlace(kind, difficulty, players)
-	else
-		for _, p in players do
-			notice:FireClient(p, "TeleportFailed", nil, nil)
-			toast(p, "Couldn't start the game. Please try again.")
-		end
-	end
+	return false
 end
 
 -- Back to the home screen: leave the match here, or travel to a public server.
@@ -236,11 +246,24 @@ local function goHome(player: Player)
 	local kind = info:GetAttribute("Kind")
 	if kind == "Online" then
 		Match.leave(player)
+		lastLeave[player] = os.clock()
 		return
 	end
 	if not reserved or isStudio then
-		-- this server switched in place: switch it back
-		switchInPlace("Online", nil, {})
+		-- this server switched in place (Studio). If others still play its game, just step out;
+		-- otherwise switch it back.
+		local others = false
+		for _, p in Players:GetPlayers() do
+			if p ~= player and p:GetAttribute("InMatch") == true then
+				others = true
+			end
+		end
+		if others and kind ~= "Tutorial" then
+			Match.leave(player)
+			lastLeave[player] = os.clock()
+		else
+			switchInPlace("Online", nil, {})
+		end
 		return
 	end
 	if teleporting[player] then
@@ -280,12 +303,21 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 	local kind = info:GetAttribute("Kind")
 	if action == "PlayOnline" then
 		if kind ~= "Online" then
-			goHome(player)
+			if reserved then
+				goHome(player)
+			elseif not Match.join(player) then
+				-- Studio, switched in place: join that game, unless it's someone's tutorial
+				toast(player, "Someone is doing the tutorial. Try again in a minute.")
+			end
+			return
+		end
+		if os.clock() - (lastLeave[player] or -math.huge) < S.RejoinCooldown then
+			toast(player, "Just a moment...")
 			return
 		end
 		leaveSquad(player)
 		local ok, why = Match.join(player)
-		if not ok and why == "full" then
+		if not ok and why == "full" and not teleporting[player] then
 			if isStudio then
 				toast(player, "This match is full of people")
 			else
@@ -318,10 +350,13 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 		end
 		PlayerData.setFlag(player, "Difficulty", arg :: string)
 		local group = members(player)
-		for _, m in group do
-			setSquad(m, nil)
+		if startPrivate(group, "Bots", arg :: string) then
+			for _, m in group do
+				if m.Parent then
+					setSquad(m, nil)
+				end
+			end
 		end
-		startPrivate(group, "Bots", arg :: string)
 	elseif action == "Tutorial" then
 		leaveSquad(player)
 		startPrivate({ player }, "Tutorial", nil)
@@ -347,6 +382,9 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 			local pending = invites[player]
 			if pending and pending[arg] then
 				pending[arg] = nil
+				local block = declined[player] or {}
+				declined[player] = block
+				block[arg] = os.clock() + S.DeclineBlock
 				local leader = Players:GetPlayerByUserId(arg)
 				if leader then
 					toast(leader, player.DisplayName .. " said no thanks")
@@ -394,7 +432,7 @@ end
 
 local function waitForData(player: Player)
 	local start = os.clock()
-	while player.Parent and not PlayerData.isLoaded(player) and os.clock() - start < 12 do
+	while player.Parent and not PlayerData.isLoaded(player) and os.clock() - start < S.DataWait do
 		task.wait(0.2)
 	end
 end
@@ -444,9 +482,15 @@ local function onPlayerAdded(player: Player)
 		end
 	elseif join.SquadLeader then
 		-- came from a friend's Roblox invite: offer their squad
+		-- launch data comes from the client, so only offer the squad if they really are friends
 		local leader = Players:GetPlayerByUserId(join.SquadLeader)
 		if leader then
-			invite(leader, player)
+			local ok, friends = pcall(function()
+				return leader:IsFriendsWith(player.UserId)
+			end)
+			if ok and friends then
+				invite(leader, player, true)
+			end
 		end
 	end
 end
@@ -455,6 +499,8 @@ local function onPlayerRemoving(player: Player)
 	leaveSquad(player)
 	squadOf[player] = nil
 	invites[player] = nil
+	declined[player] = nil
+	lastLeave[player] = nil
 	requests[player] = nil
 	teleporting[player] = nil
 	Tutorial.playerLeft(player)
@@ -481,6 +527,13 @@ function Session.start()
 		task.spawn(PlayerData.saveNow, player)
 	end
 	Tutorial.OnExit = goHome
+	Tutorial.init()
+	-- a profile that loads after we stopped waiting (a slow session-lock takeover) still counts
+	PlayerData.Loaded.Event:Connect(function(player: Player)
+		if player.Parent and PlayerData.getFlag(player, FLAG) == true then
+			player:SetAttribute("TutorialDone", true)
+		end
+	end)
 
 	Net.get(Net.ToServer.Lobby).OnServerEvent:Connect(onLobby)
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult, message: string)

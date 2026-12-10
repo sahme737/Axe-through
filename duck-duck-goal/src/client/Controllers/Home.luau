@@ -22,7 +22,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
-local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard") :: ModuleScript)
+local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard"))
 
 local HC = Config.Home
 local SC = Config.Session
@@ -81,6 +81,8 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local thumbs: { [number]: string } = {}
+local friendCache: { [number]: boolean } = {}
+local coopToken = 0
 
 local function avatar(parent: Instance, userId: number, size: number): ImageLabel
 	local img = Instance.new("ImageLabel")
@@ -393,6 +395,8 @@ local function buildCoopPanel()
 	end
 
 	refreshCoop = function()
+		coopToken += 1
+		local token = coopToken
 		for _, c in squadRow:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()
@@ -427,10 +431,24 @@ local function buildCoopPanel()
 				UiKit.corner(row, UDim.new(0, 12))
 				local img = avatar(row, p.UserId, 40)
 				img.Position = UDim2.fromOffset(6, 6)
-				local isFriend = false
-				pcall(function()
-					isFriend = player:IsFriendsWith(p.UserId)
-				end)
+				-- friendship is a web call: cached, looked up in the background, then a redraw
+				local cachedFriend = friendCache[p.UserId]
+				local isFriend = cachedFriend == true
+				if cachedFriend == nil then
+					friendCache[p.UserId] = false
+					local uid = p.UserId
+					task.spawn(function()
+						local ok, yes = pcall(function()
+							return player:IsFriendsWith(uid)
+						end)
+						if ok and yes then
+							friendCache[uid] = true
+							if token == coopToken and coopPanel.Visible then
+								refreshCoop()
+							end
+						end
+					end)
+				end
 				local n = UiKit.label(row, p.DisplayName .. (if isFriend then "  ⭐ friend" else ""), UiKit.BOLD, 20, HC.CardText)
 				n.TextXAlignment = Enum.TextXAlignment.Left
 				n.Size = UDim2.new(1, -200, 1, 0)
@@ -861,7 +879,12 @@ local function refresh()
 	local ready = attrBool(player, "Ready")
 	local inMatch = attrBool(player, "InMatch")
 	local kind = session:GetAttribute("Kind")
-	local showHome = ready and kind == "Online" and not inMatch and loading == nil
+	-- a Studio server that switched mode in place still shows home to anyone without a duck
+	local reservedServer = session:GetAttribute("Reserved") == true
+	local showHome = ready
+		and (kind == "Online" or (not reservedServer and kind ~= "Tutorial"))
+		and not inMatch
+		and loading == nil
 	homeRoot.Visible = showHome
 	if not showHome then
 		closePanels()

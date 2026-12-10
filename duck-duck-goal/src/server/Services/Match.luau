@@ -175,6 +175,7 @@ function Match.spawnPlayerDuck(player: Player, team: string, slot: number): Duck
 	local duck = Ducks.spawn(team, player.DisplayName, slot, player, Shop.lookFor(player))
 	Shop.onDuckSpawned(duck)
 	player:SetAttribute("InMatch", true)
+	player:SetAttribute("MatchJoinedAt", os.time()) -- for rewards: time actually in the match
 	return duck
 end
 
