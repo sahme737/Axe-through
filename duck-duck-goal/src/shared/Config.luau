@@ -2037,7 +2037,7 @@ Config.Home = {
 		SkyBottom = Color3.fromRGB(150, 236, 255),
 		-- floating beach balls: offset from Origin, W = scale of the real ball
 		Balls = {
-			{ X = -50, Y = 10, Z = -20, W = 0.8 }, -- (out wide: at -34, 14, -30 it sat on the left duck's head on Co-op)
+			{ X = -58, Y = 14, Z = -20, W = 0.8 }, -- (out wide, off the Main and Co-op frames: at -34, 14, -30 it sat on the left duck's head on Co-op)
 			{ X = 30, Y = 20, Z = -40, W = 1 },
 			{ X = -60, Y = 26, Z = -10, W = 0.9 },
 			{ X = 56, Y = 9, Z = -14, W = 0.6 },
