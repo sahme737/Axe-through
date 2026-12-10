@@ -70,22 +70,22 @@ Config.Arena = {
 }
 
 Config.Goal = {
-	MouthRadius = 14,
-	ThroatRadius = 6.5,
+	MouthRadius = 17, -- was 14: Syed found scoring far too hard (Dec 9)
+	ThroatRadius = 7.5,
 	Depth = 16, -- funnel length along its axis
 	Tilt = 30, -- degrees the mouth faces above horizontal (inward and up)
-	MouthHeight = 18, -- mouth centre above the water; the lower lip is about 6 above the water
+	MouthHeight = 19, -- mouth centre above the water; the lower lip is about 4.3 above the water
 	EdgeOffset = 1, -- mouth centre distance out from the pool edge: the lower lip hangs over the
 	-- water and the throat rests on the curved wall
 	ScoreDepth = 6.5, -- ball centre this deep inside the funnel counts as a goal
-	ScoreRadius = 8,
+	ScoreRadius = 9.5,
 	Segments = 30,
 	-- suction: the throat sucks water in, and a ball near the mouth with it
-	SuctionRadius = 24, -- from the mouth centre
-	SuctionAccel = 220, -- studs/s^2 at the mouth centre, fading to 0 at SuctionRadius: a ball popped
-	-- a few studs up against the goal's front (about 20-21 from the mouth) gets pulled in; one
-	-- floating on the water there is only nudged against the front and stays put
-	SuctionCone = 50, -- degrees off the funnel axis, measured from the throat (the lip is at ~41)
+	SuctionRadius = 32, -- from the mouth centre
+	SuctionAccel = 260, -- studs/s^2 at the mouth centre, fading to 0 at SuctionRadius
+	SuctionLift = 120, -- extra upward pull (same fade) on a ball below the mouth, so one rolling up
+	-- on the water in front of a goal gets lifted over the lip instead of stalling against it
+	SuctionCone = 62, -- degrees off the funnel axis, measured from the throat; wide enough to reach the water in front of the lip
 	SparkRate = 110, -- per stream (SparkStreams of them per goal swirl into the throat)
 	SparkStreams = 3,
 	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
@@ -1026,7 +1026,7 @@ Config.Difficulty = {
 		BoostDistance = 70,
 		BoostMin = 45,
 		JumpReach = 6,
-		DunkRange = 25,
+		DunkRange = 30,
 		Lead = 0.4,
 		DodgeChance = 0.15,
 	} :: BotSkill,
@@ -1037,7 +1037,7 @@ Config.Difficulty = {
 		BoostDistance = 30,
 		BoostMin = 8,
 		JumpReach = 10,
-		DunkRange = 45,
+		DunkRange = 60, -- (was Config.Goal.BotDunkRange, raised in the "easier scoring" pass)
 		Lead = 1,
 		DodgeChance = 1,
 	} :: BotSkill,
@@ -1048,7 +1048,7 @@ Config.Difficulty = {
 		BoostDistance = 20,
 		BoostMin = 4,
 		JumpReach = 13,
-		DunkRange = 62,
+		DunkRange = 72,
 		Lead = 1.25,
 		DodgeChance = 1,
 	} :: BotSkill,
