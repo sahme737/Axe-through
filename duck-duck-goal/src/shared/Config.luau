@@ -103,7 +103,6 @@ Config.Goal = {
 	CageStruts = 6,
 	CageTube = 0.25,
 	BaseRadius = 9, -- orange ring on the curved wall under the funnel
-	BotDunkRange = 45, -- bot attackers jump under a lined-up ball this close to the goal
 }
 
 -- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
@@ -321,13 +320,10 @@ Config.Bots = {
 		"Drake Splash",
 		"Feathers",
 	},
-	ThinkRate = 0.1, -- seconds between decisions
+	-- think rate, aim error, boost and jump reach are per skill level: Config.Difficulty
 	ApproachOffset = 3, -- studs behind the ball when lining up a shot
-	BoostDistance = 30, -- boost when the target is farther than this
-	JumpReach = 10, -- horizontal distance to try a jump at a high ball
 	KeeperDistance = 20, -- keeper waits this far out from its goal
 	ClearRadius = 45, -- keeper attacks the ball when it's this close to the goal
-	Mistake = 0.12, -- 0..1, random aim error
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -816,6 +812,10 @@ Config.Sounds = {
 	DunkBubbles = { Id = "", Volume = 0.9 }, -- big bubble pop
 	DunkFireworks = { Id = "", Volume = 0.9 }, -- rocket bursts
 	ChestOpen = { Id = "", Volume = 0.8 },
+	TutorialStep = { Id = "", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
+	TutorialFinish = { Id = "", Volume = 0.9 }, -- tutorial: finished
+	UiClick = { Id = "", Volume = 0.5 }, -- home screen buttons
+	UiInvite = { Id = "", Volume = 0.7 }, -- a squad invite arrives
 	Purchase = { Id = "", Volume = 0.7 },
 }
 Config.Music = { Id = "", Volume = 0.3 }
@@ -993,6 +993,207 @@ Config.Celebrations = {
 		},
 	},
 	PropellerSpin = 720, -- degrees per second
+}
+
+----------------------------------------------------------------------------------------------------
+-- Home screen, match modes and the tutorial (docs/TUTORIAL_HOME_PLAN.md)
+----------------------------------------------------------------------------------------------------
+
+-- Bot skill presets. Opponent bots use the level picked on the home screen; bot teammates use
+-- Session.TeammateDifficulty; online servers use Session.OnlineDifficulty.
+export type BotSkill = {
+	ThinkRate: number, -- seconds between decisions
+	Mistake: number, -- radians of random steering error
+	SpeedScale: number, -- share of full swim input (1 = as fast as a player)
+	BoostDistance: number, -- boost when the target is farther than this
+	BoostMin: number, -- only start boosting with at least this much meter
+	JumpReach: number, -- horizontal reach for jumping at a high ball
+	DunkRange: number, -- attackers try a dunk jump with the ball this close to the goal
+	Lead: number, -- how far ahead of a moving ball they aim (1 = normal)
+	DodgeChance: number, -- 0..1 chance to take the mid-air dash into the ball for a header
+}
+Config.Difficulty = {
+	Order = { "Easy", "Medium", "Hard" },
+	Easy = {
+		ThinkRate = 0.28,
+		Mistake = 0.4,
+		SpeedScale = 0.68,
+		BoostDistance = 70,
+		BoostMin = 45,
+		JumpReach = 6,
+		DunkRange = 25,
+		Lead = 0.4,
+		DodgeChance = 0.15,
+	} :: BotSkill,
+	Medium = {
+		ThinkRate = 0.1,
+		Mistake = 0.12,
+		SpeedScale = 1,
+		BoostDistance = 30,
+		BoostMin = 8,
+		JumpReach = 10,
+		DunkRange = 45,
+		Lead = 1,
+		DodgeChance = 1,
+	} :: BotSkill,
+	Hard = {
+		ThinkRate = 0.05,
+		Mistake = 0.035,
+		SpeedScale = 1,
+		BoostDistance = 20,
+		BoostMin = 4,
+		JumpReach = 13,
+		DunkRange = 62,
+		Lead = 1.25,
+		DodgeChance = 1,
+	} :: BotSkill,
+	Blurb = {
+		Easy = "Slow, friendly ducks",
+		Medium = "A fair game",
+		Hard = "Fast ducks that love to dunk",
+	},
+}
+
+Config.Session = {
+	-- Studio can't teleport, so the server switches its own mode in place instead. A live teleport
+	-- that fails also switches in place when the player is alone on the server.
+	StudioInPlace = true,
+	StudioAlwaysTutorial = false, -- true: every Studio join starts with the tutorial (testing)
+	TeleportRetries = 3,
+	TeleportRetryDelay = 2,
+	DefaultDifficulty = "Medium",
+	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games
+	OnlineDifficulty = "Medium", -- bots filling an online match
+	SquadMax = 3, -- you plus two (one team)
+	InviteCooldown = 6, -- seconds between squad invites to the same player
+	InviteExpiry = 30, -- seconds a squad invite stays open
+	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
+	LobbyWindow = 5,
+	WelcomeAutoStart = 6, -- seconds the first-join welcome card waits before starting the tutorial
+	SplashMaxTime = 15, -- the loading card always fades by this many seconds after joining
+}
+
+Config.Home = {
+	Background = Color3.fromRGB(10, 34, 66),
+	BackgroundTransparency = 0.45,
+	Card = Color3.fromRGB(255, 255, 255),
+	CardText = Color3.fromRGB(22, 40, 74),
+	SubText = Color3.fromRGB(88, 104, 134),
+	Navy = Color3.fromRGB(18, 34, 78),
+	Bots = { Color3.fromRGB(255, 196, 60), Color3.fromRGB(255, 138, 40) },
+	Coop = { Color3.fromRGB(96, 228, 140), Color3.fromRGB(32, 178, 150) },
+	Online = { Color3.fromRGB(110, 190, 255), Color3.fromRGB(64, 110, 255) },
+	Neutral = { Color3.fromRGB(245, 248, 255), Color3.fromRGB(214, 224, 242) },
+	Chip = {
+		Easy = Color3.fromRGB(96, 210, 120),
+		Medium = Color3.fromRGB(255, 186, 60),
+		Hard = Color3.fromRGB(255, 86, 86),
+	},
+	Toast = Color3.fromRGB(24, 40, 80),
+	MenuKey = Enum.KeyCode.M, -- opens the in-match menu
+}
+
+export type TutorialStep = {
+	Id: string,
+	Kind: string, -- "Hoop" (on the water), "Dive" (under it), "Air" (above it), "Ball", "Goal"
+	Pos: Vector3?, -- hoop centre, from the arena origin
+	Radius: number?, -- how close (horizontally) counts as through the hoop
+	Title: string,
+	Keyboard: string,
+	Gamepad: string,
+	Touch: string,
+	Hint: string,
+}
+Config.Tutorial = {
+	Team = "Blue",
+	WelcomeTime = 4, -- welcome card before the first step
+	StepPause = 1.4, -- "Nice!" between steps
+	HintAfter = 15, -- seconds on a step before its hint shows
+	BoostNeeded = 0.35, -- seconds of boosting needed on the way to the boost hoop
+	DiveDepth = 5, -- the duck's centre this far under the water counts as diving
+	AirHeight = 4, -- ...and this far above it as jumping
+	HoopVertical = 3, -- extra vertical slack for a hoop on the water
+	BallStart = Vector3.new(20, 3, 0), -- bump-the-ball step: the ball drops here (from the origin)
+	ScoreBallStart = Vector3.new(80, 3, 0), -- score step: the ball starts here, on the way to the goal
+	-- the goal's suction grows the longer the score step takes (help level 0, 1, 2)
+	Suction = { 1.8, 3, 5.5 },
+	HelpAfter = { 25, 50 }, -- seconds into the score step for help levels 1 and 2
+	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
+	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
+	LeashDistance = 120,
+	FinishTime = 7, -- finish card before going home (or press the button)
+	SaveFlag = "TutorialDone",
+	Colors = {
+		Hoop = Color3.fromRGB(255, 214, 64),
+		HoopDone = Color3.fromRGB(120, 255, 150),
+		Dive = Color3.fromRGB(90, 220, 255),
+		Air = Color3.fromRGB(255, 120, 220),
+		Arrow = Color3.fromRGB(255, 236, 120),
+	},
+	Steps = {
+		{
+			Id = "Swim",
+			Kind = "Hoop",
+			Pos = Vector3.new(-35, 2.5, 0),
+			Radius = 7,
+			Title = "SWIM",
+			Keyboard = "Press W A S D to swim through the ring",
+			Gamepad = "Use the left stick to swim through the ring",
+			Touch = "Drag on the left of the screen to swim through the ring",
+			Hint = "The camera follows the ring. Just swim forward!",
+		},
+		{
+			Id = "Boost",
+			Kind = "Hoop",
+			Pos = Vector3.new(40, 2.5, -40),
+			Radius = 7,
+			Title = "BOOST",
+			Keyboard = "Hold SHIFT (or the left mouse button) to zoom to the far ring",
+			Gamepad = "Hold RT to zoom to the far ring",
+			Touch = "Hold the BOOST dial to zoom to the far ring",
+			Hint = "Boost on the way there. It refills by itself.",
+		},
+		{
+			Id = "Dive",
+			Kind = "Dive",
+			Pos = Vector3.new(70, -10, 20),
+			Radius = 9,
+			Title = "DIVE",
+			Keyboard = "Hold Q or CTRL to dive down to the bubble ring. Let go to burst out!",
+			Gamepad = "Hold LT to dive down to the bubble ring. Let go to burst out!",
+			Touch = "Swipe down to dive to the bubble ring. Let go to burst out!",
+			Hint = "Swim over the ring, then hold dive.",
+		},
+		{
+			Id = "Jump",
+			Kind = "Air",
+			Pos = Vector3.new(20, 7, 40),
+			Radius = 8,
+			Title = "JUMP",
+			Keyboard = "Press SPACE to jump through the ring in the air",
+			Gamepad = "Press A to jump through the ring in the air",
+			Touch = "Tap JUMP to jump through the ring in the air",
+			Hint = "Press jump again in the air to dash. Great for headers!",
+		},
+		{
+			Id = "Touch",
+			Kind = "Ball",
+			Title = "BUMP THE BALL",
+			Keyboard = "Swim into the ball to hit it",
+			Gamepad = "Swim into the ball to hit it",
+			Touch = "Swim into the ball to hit it",
+			Hint = "Boost into it for a harder hit!",
+		},
+		{
+			Id = "Score",
+			Kind = "Goal",
+			Title = "SCORE A GOAL!",
+			Keyboard = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Gamepad = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Touch = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Hint = "Get close to the goal: it sucks the ball in!",
+		},
+	} :: { TutorialStep },
 }
 
 return Config

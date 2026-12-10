@@ -2,6 +2,11 @@
 -- Match flow: teams and bot fill, kickoff countdown, clock, goals, goal replay, golden-goal overtime,
 -- results.
 -- State is published as attributes on ReplicatedStorage.Match for the HUD.
+-- Players get a duck only through Match.join (Session calls it when they press Play, or when they
+-- arrive in a bot game). The server's mode (Match.configure) decides teams and bot skill:
+--   Online   real people balanced over both teams, bots (Session.OnlineDifficulty) fill the rest
+--   Bots     every person on Blue, Red bots at the picked difficulty (co-op is the same with a squad)
+--   Tutorial no loop and no bots; Tutorial.luau drives the lesson and reuses Match.scoreGoal
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -35,6 +40,13 @@ local replayDone: { [Player]: boolean } = {}
 local replayWatchers: { [Player]: boolean } = {} -- players who had a duck when the goal went in
 local lastSkip: { [Player]: number } = {}
 local rng = Random.new()
+local mode = { Kind = "Online", Difficulty = Config.Session.OnlineDifficulty }
+local loopThread: thread? = nil
+local running = false
+
+-- Tutorial.luau sets this; in Tutorial mode a goal calls it instead of ending a loop round
+Match.OnTutorialGoal = nil :: ((sign: number) -> ())?
+Match.OnTutorialTouch = nil :: ((duck: Ducks.Duck) -> ())?
 
 local function setState(name: string)
 	state:SetAttribute("State", name)
@@ -96,6 +108,12 @@ local function spawnBot(team: string, slot: number): Ducks.Duck
 		end
 	end
 	local duck = Ducks.spawn(team, name, slot, nil, Shop.botLook())
+	-- skill preset for Bots.luau
+	local skill = Config.Session.OnlineDifficulty
+	if mode.Kind == "Bots" then
+		skill = if team == "Red" then mode.Difficulty else Config.Session.TeammateDifficulty
+	end
+	duck.Model:SetAttribute("Skill", skill)
 	return duck
 end
 
@@ -132,63 +150,88 @@ local function humans(team: string): number
 	return n
 end
 
-local function onPlayerAdded(player: Player)
-	if Ducks.forPlayer(player) then
-		return
-	end
-	-- join the team with fewer people, taking a bot's place
-	local team = if humans("Blue") <= humans("Red") then "Blue" else "Red"
-	local slot: number? = nil
+local function liveState(): boolean
+	local current = state:GetAttribute("State")
+	return current == "Playing" or current == "Goal"
+end
+
+-- Takes a bot's place on `team`. Returns the slot, or nil when the team is all people.
+local function takeBotSlot(team: string): number?
 	for s = 1, M.TeamSize do
 		local d = slotOwner(team, s)
 		if d and d.IsBot then
-			slot = s
 			Ducks.remove(d)
-			break
+			return s
+		elseif not d then
+			return s
 		end
 	end
-	if not slot then
-		-- team full of people: try the other team
-		team = if team == "Blue" then "Red" else "Blue"
-		for s = 1, M.TeamSize do
-			local d = slotOwner(team, s)
-			if d and d.IsBot then
-				slot = s
-				Ducks.remove(d)
-				break
-			end
-		end
-	end
-	if not slot then
-		warn("[Match] no free slot for", player.Name)
-		return
-	end
+	return nil
+end
+
+-- Gives a player a duck on `team` and `slot` (the slot must be free). Used by join and the tutorial.
+function Match.spawnPlayerDuck(player: Player, team: string, slot: number): Ducks.Duck
 	player:SetAttribute("Team", team)
 	local duck = Ducks.spawn(team, player.DisplayName, slot, player, Shop.lookFor(player))
 	Shop.onDuckSpawned(duck)
-	local current = state:GetAttribute("State")
-	if current == "Playing" or current == "Goal" then
-		Ducks.unfreeze(duck)
-	end
+	player:SetAttribute("InMatch", true)
+	return duck
 end
 
-local function onPlayerRemoving(player: Player)
+-- Puts a player into this server's match. Returns false (and a reason) when there's no room.
+function Match.join(player: Player): (boolean, string?)
+	if Ducks.forPlayer(player) then
+		return true, nil
+	end
+	if mode.Kind == "Tutorial" then
+		return false, "tutorial"
+	end
+	local first = if mode.Kind == "Bots"
+		then "Blue"
+		elseif humans("Blue") <= humans("Red") then "Blue"
+		else "Red"
+	local team = first
+	local slot = takeBotSlot(team)
+	if not slot then
+		-- team full of people: try the other team
+		team = if first == "Blue" then "Red" else "Blue"
+		slot = takeBotSlot(team)
+	end
+	if not slot then
+		return false, "full"
+	end
+	local duck = Match.spawnPlayerDuck(player, team, slot)
+	if running and liveState() then
+		Ducks.unfreeze(duck)
+	end
+	return true, nil
+end
+
+-- Takes a player's duck out (back to the home screen, or they left). A bot takes the spot while a
+-- match is running.
+function Match.leave(player: Player)
 	replayDone[player] = nil
 	replayWatchers[player] = nil
-	lastSkip[player] = nil
 	for _, d in table.clone(Ducks.List) do
 		if d.Player == player or (d.Player == nil and not d.IsBot) then
 			local team, slot = d.Team, d.Slot
 			Ducks.remove(d)
-			if not slotOwner(team, slot) then
+			if running and not slotOwner(team, slot) then
 				local bot = spawnBot(team, slot)
-				local current = state:GetAttribute("State")
-				if current == "Playing" or current == "Goal" then
+				if liveState() then
 					Ducks.unfreeze(bot)
 				end
 			end
 		end
 	end
+	if player.Parent then
+		player:SetAttribute("InMatch", false)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	Match.leave(player)
+	lastSkip[player] = nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -196,6 +239,10 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
+	local tutorialTouch = Match.OnTutorialTouch
+	if mode.Kind == "Tutorial" and tutorialTouch then
+		tutorialTouch(duck)
+	end
 	local now = os.clock()
 	table.insert(touches, { Duck = duck, Team = duck.Team, Name = duck.Name, Time = now })
 	if #touches > 12 then
@@ -402,6 +449,27 @@ local function results()
 	Shop.rewardMatch(winner, mvp)
 end
 
+-- The whole goal sequence: hold the ball, DUNCK banner and celebration, then the goal replay (the
+-- Replay phase, with its skip votes). Yields until it's over. The tutorial calls it too.
+function Match.scoreGoal(sign: number)
+	Ball.hold()
+	-- votes are open from the goal: a client may finish its replay just as the server's
+	-- Replay phase starts
+	table.clear(replayDone)
+	table.clear(replayWatchers)
+	for _, d in Ducks.List do
+		local p = d.Player
+		if p then
+			replayWatchers[p] = true
+		end
+	end
+	replayOpen = true
+	setState("Goal")
+	awardGoal(sign)
+	task.wait(M.GoalCelebration)
+	replay()
+end
+
 local function loop()
 	while true do
 		resetStats()
@@ -412,22 +480,7 @@ local function loop()
 			if result == "goal" then
 				local sign = pendingGoal
 				if sign then
-					Ball.hold()
-					-- votes are open from the goal: a client may finish its replay just as the server's
-					-- Replay phase starts
-					table.clear(replayDone)
-					table.clear(replayWatchers)
-					for _, d in Ducks.List do
-						local p = d.Player
-						if p then
-							replayWatchers[p] = true
-						end
-					end
-					replayOpen = true
-					setState("Goal")
-					awardGoal(sign)
-					task.wait(M.GoalCelebration)
-					replay()
+					Match.scoreGoal(sign)
 				end
 				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
 				if state:GetAttribute("Overtime") == true or mercy then
@@ -447,6 +500,69 @@ local function loop()
 	end
 end
 
+function Match.kind(): string
+	return mode.Kind
+end
+
+function Match.difficulty(): string
+	return mode.Difficulty
+end
+
+function Match.setState(name: string)
+	setState(name)
+end
+
+function Match.resetScore()
+	resetStats()
+end
+
+-- Sets the mode for the next Match.begin. Unknown difficulties fall back to the default.
+function Match.configure(kind: string, difficulty: string?)
+	mode.Kind = kind
+	local d = difficulty or Config.Session.DefaultDifficulty
+	if not table.find(Config.Difficulty.Order, d) then
+		d = Config.Session.DefaultDifficulty
+	end
+	mode.Difficulty = if kind == "Online" then Config.Session.OnlineDifficulty else d
+	state:SetAttribute("Kind", kind)
+	state:SetAttribute("Difficulty", mode.Difficulty)
+end
+
+-- Stops the match loop and clears every duck (people go back to having none). Used when the server
+-- switches mode in place (Studio, or a failed teleport with one person on the server).
+function Match.stop()
+	local t = loopThread
+	loopThread = nil
+	running = false
+	if t and coroutine.status(t) ~= "dead" and t ~= coroutine.running() then
+		task.cancel(t)
+	end
+	pendingGoal = nil
+	replayOpen = false
+	table.clear(replayDone)
+	table.clear(replayWatchers)
+	table.clear(touches)
+	for _, d in table.clone(Ducks.List) do
+		local p = d.Player
+		Ducks.remove(d)
+		if p and p.Parent then
+			p:SetAttribute("InMatch", false)
+		end
+	end
+	Ball.reset()
+	setState("Waiting")
+end
+
+-- Fills empty spots with bots and starts the loop (not in Tutorial mode).
+function Match.begin()
+	if running or mode.Kind == "Tutorial" then
+		return
+	end
+	running = true
+	fillBots()
+	loopThread = task.spawn(loop)
+end
+
 function Match.start(arena: Folder)
 	Players.CharacterAutoLoads = false
 	state = Instance.new("Configuration")
@@ -459,6 +575,8 @@ function Match.start(arena: Folder)
 	state:SetAttribute("ScoreRed", 0)
 	state:SetAttribute("Winner", "")
 	state:SetAttribute("TeamSize", M.TeamSize)
+	state:SetAttribute("Kind", mode.Kind)
+	state:SetAttribute("Difficulty", mode.Difficulty)
 	state.Parent = ReplicatedStorage
 
 	goalRemote = Net.get(Net.ToClient.Goal)
@@ -475,19 +593,23 @@ function Match.start(arena: Folder)
 
 	Ball.OnTouch = onTouch
 	Ball.OnGoal = function(sign: number)
-		if state:GetAttribute("State") == "Playing" and not pendingGoal then
-			pendingGoal = sign
-			Ball.hold()
+		if state:GetAttribute("State") ~= "Playing" or pendingGoal then
+			return
 		end
+		if mode.Kind == "Tutorial" then
+			local cb = Match.OnTutorialGoal
+			if cb then
+				Ball.hold()
+				cb(sign)
+			end
+			return
+		end
+		pendingGoal = sign
+		Ball.hold()
 	end
 
-	fillBots()
-	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
-	for _, player in Players:GetPlayers() do
-		task.spawn(onPlayerAdded, player)
-	end
-	task.spawn(loop)
+	-- Session.start picks the mode and calls Match.begin
 end
 
 return Match

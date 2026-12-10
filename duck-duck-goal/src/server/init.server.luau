@@ -1,5 +1,6 @@
 --!strict
--- Server entry point. Order matters: remotes, arena, ducks and ball, then bots and the match.
+-- Server entry point. Order matters: remotes, arena, ducks and ball, then bots, the match and the
+-- session (mode, home screen requests, tutorial).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
@@ -13,6 +14,7 @@ local Bots = require(Services.Bots)
 local Match = require(Services.Match)
 local PlayerData = require(Services.PlayerData)
 local Shop = require(Services.Shop)
+local Session = require(Services.Session)
 
 local arena = ArenaBuilder.build()
 Ducks.init(arena)
@@ -23,3 +25,4 @@ Bots.start()
 PlayerData.start()
 Shop.start()
 Match.start(arena)
+Session.start() -- picks this server's mode (home screen, bot game or tutorial) and starts the match

@@ -19,6 +19,7 @@ local Ball = {}
 Ball.Model = nil :: Model?
 Ball.Root = nil :: Part?
 Ball.Live = false -- false while frozen for kickoff or a goal
+Ball.SuctionScale = 1 -- goal suction multiplier (the tutorial turns it up)
 
 -- set by Match
 Ball.OnTouch = nil :: ((duck: Ducks.Duck, ballVelBefore: Vector3, ballVelAfter: Vector3) -> ())?
@@ -83,6 +84,15 @@ function Ball.reset(panelSet: number?)
 	table.clear(inRange)
 	lastPos = nil
 	stillSince = os.clock()
+end
+
+-- Freeze the ball at a position (the tutorial sets it up; Ball.release() lets it go).
+function Ball.moveTo(pos: Vector3)
+	Ball.reset()
+	local model = Ball.Model
+	if model then
+		model:PivotTo(CFrame.new(pos))
+	end
 end
 
 function Ball.release()
@@ -157,7 +167,7 @@ local function physics(root: Part)
 	for _, sign in { -1, 1 } do
 		local pull = Geo.goalSuction(sign, pos)
 		if pull then
-			f += pull * mass
+			f += pull * (mass * Ball.SuctionScale)
 		end
 	end
 	force.Force = f

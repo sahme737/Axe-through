@@ -9,6 +9,7 @@ local Net = {}
 Net.ToServer = {
 	SetBoost = "SetBoost", -- (on: boolean) the meter itself is counted on the server
 	SkipReplay = "SkipReplay", -- () this player is done with the goal replay (skipped or finished)
+	Lobby = "Lobby", -- (action: string, arg: unknown) home screen, squads, tutorial (Session.luau)
 	ShopBuy = "ShopBuy", -- (itemId: string) buy a cosmetic with Bread
 	ShopEquip = "ShopEquip", -- (itemId: string) wear an owned cosmetic
 }
@@ -19,6 +20,7 @@ Net.ToClient = {
 	Feed = "Feed", -- (name: string, team: string, kind: string, detail: string, points: number)
 	BallHit = "BallHit", -- (position: Vector3, speed: number)
 	MatchEnd = "MatchEnd", -- (winner: string, mvp: string)
+	Notice = "Notice", -- (kind: string, a: unknown, b: unknown) home screen: squad invites, toasts, teleports
 	ShopResult = "ShopResult", -- (ok: boolean, message: string)
 	Reward = "Reward", -- ({ Total, Lines = { {label, amount} }, Chest = { Kind, Id?, Bread? }, Vip })
 	Celebrate = "Celebrate", -- (dunkId: string, mouth: Vector3, outward: Vector3, team: string, scorer: string)

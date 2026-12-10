@@ -6,6 +6,9 @@ See `docs/PLAN_M1.md`. Code done. Waiting on CI and Syed's Studio playtest for t
 ## Shop: first monetization set (in review)
 See `docs/PLAN_SHOP.md`. Bread currency and saving, shop with 6 hats, 6 colours, 3 boost trails, 3 dunk explosions, VIP pass, Bread bundles, free earned chest after each match. Waiting on: Syed creating the pass and products (ids into `Config.Shop`), sound picks for the new slots, and a Studio playtest.
 
+## Tutorial and home screen (in review)
+See `docs/TUTORIAL_HOME_PLAN.md`. First-join welcome card and guided tutorial (swim, boost, dive, jump, bump the ball, score a real goal with its replay), home screen with Play vs bots and Co-op (Easy / Medium / Hard), Play online, How to play and Invite friends, co-op squads, in-match Menu, loading card through teleports. Waiting on: Syed's Studio playtest (hoop positions, tutorial goal help, bot difficulty feel), sound picks for the new slots, then a live test of teleports and invites (they only work in the published game). Set the place's max players to about 8 in Creator Hub so people on the home screen don't block a 3v3.
+
 ## Next
 - **Feel pass after the first playtest**: swim speed, boost strength, ball weight and bounce, jump height, camera distance (all in `Config.luau`).
 - **Sounds**: candidates for every slot in `docs/SOUNDS.md`, which Syed previews and approves.
@@ -17,6 +20,6 @@ See `docs/PLAN_SHOP.md`. Bread currency and saving, shop with 6 hats, 6 colours,
 ## Later
 - Shop wave 2: season pass ("Pond Pass"), celebrations and quack sounds, more hats, colours, trails and dunks, rewarded ads, a subscription once retention is proven (see the monetization plan doc).
 - XP and levels (saving is done: `PlayerData`).
-- Lobby, matchmaking and private matches; 1v1 and 2v2 modes.
+- Cross-server matchmaking (a queue that fills a reserved server with real people), private matches; 1v1 and 2v2 modes.
 - Phone tuning (button layout, UI scale, performance on low-end devices).
 - Store page, icon and thumbnails.

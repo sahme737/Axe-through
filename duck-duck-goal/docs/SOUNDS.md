@@ -30,6 +30,10 @@ Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes liv
 | `DunkFireworks` | Fireworks dunk explosion | Rocket whistles and bright bangs with crackle | `fireworks`, `firework burst`, `rocket whistle` |
 | `ChestOpen` | The free chest opens on the reward card | A short magical reveal sting | `chest open`, `reward reveal`, `treasure` |
 | `Purchase` | A shop purchase goes through | A cheerful coin or cash-register ding | `purchase`, `coin collect`, `ka-ching` |
+| `TutorialStep` | A tutorial step is done ("NICE!") | A bright, short success chime | `success chime`, `level up short`, `correct answer` |
+| `TutorialFinish` | The tutorial is finished | A happy little fanfare, 1 to 2 s | `victory fanfare short`, `win jingle` |
+| `UiClick` | Home screen buttons | A soft, bubbly click or pop | `ui click`, `bubble pop small`, `button pop` |
+| `UiInvite` | A squad invite arrives | A friendly two-note notification | `notification`, `invite ding` |
 
 ## Next step
 The Creator Store can't be reached from Claude's cloud session. The options are for Syed to pick in Studio's Toolbox, or for Claude to search the store in the Claude app's browser on his PC (only with his OK) and put together a preview place with 2 or 3 candidates per slot. Either way, Syed listens and approves before any id goes into `Config.luau`.

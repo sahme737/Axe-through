@@ -2,6 +2,7 @@
 -- Bot brains. Each team's ducks (players included) are ranked by how well placed they are for the
 -- ball every think: first is the attacker, second the support, third the keeper. Bots play their
 -- rank's role; their physics runs on the server through the same DuckPhysics as players.
+-- Each bot plays at the skill preset named by its model's Skill attribute (Config.Difficulty).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -52,8 +53,20 @@ local function rankTeam(team: string, ballPos: Vector3, attackSign: number): { D
 	return list
 end
 
-local function attackTarget(me: Vector3, ballPos: Vector3, ballVel: Vector3, attackSign: number): (Vector3, boolean)
-	local lead = math.clamp(flat(ballPos - me).Magnitude / 45, 0, 1)
+local function skillOf(duck: Ducks.Duck): Config.BotSkill
+	local name = duck.Model:GetAttribute("Skill")
+	local preset = if type(name) == "string" then (Config.Difficulty :: any)[name] else nil
+	return if type(preset) == "table" and preset.ThinkRate then preset :: Config.BotSkill else Config.Difficulty.Medium
+end
+
+local function attackTarget(
+	me: Vector3,
+	ballPos: Vector3,
+	ballVel: Vector3,
+	attackSign: number,
+	skill: Config.BotSkill
+): (Vector3, boolean)
+	local lead = math.clamp(flat(ballPos - me).Magnitude / 45, 0, 1) * skill.Lead
 	local bp = Geo.clampInside(ballPos + flat(ballVel) * lead, Config.Arena.BotMargin + 4)
 	local goal = Geo.goalTarget(attackSign)
 	local dirToGoal = unitOr(flat(goal - bp), Vector3.xAxis)
@@ -71,7 +84,7 @@ local function attackTarget(me: Vector3, ballPos: Vector3, ballVel: Vector3, att
 		local side = if (me - bp):Dot(perp) >= 0 then 1 else -1
 		behind += perp * side * (BR + 7)
 	end
-	return behind, flat(behind - me).Magnitude > BC.BoostDistance
+	return behind, flat(behind - me).Magnitude > skill.BoostDistance
 end
 
 local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Part, now: number)
@@ -83,13 +96,14 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local ballVel = ballRoot.AssemblyLinearVelocity
 	local target: Vector3
 	local boost = false
+	local skill = skillOf(duck)
 
 	if role == 1 then
-		target, boost = attackTarget(me, ballPos, ballVel, attackSign)
+		target, boost = attackTarget(me, ballPos, ballVel, attackSign, skill)
 	elseif role == 3 then
 		local own = Geo.goalTarget(ownSign)
 		if flat(ballPos - own).Magnitude < BC.ClearRadius then
-			target, boost = attackTarget(me, ballPos, ballVel, attackSign)
+			target, boost = attackTarget(me, ballPos, ballVel, attackSign, skill)
 		else
 			target = own + unitOr(flat(ballPos - own), Vector3.xAxis * -ownSign) * BC.KeeperDistance
 			boost = flat(target - me).Magnitude > 45
@@ -113,9 +127,9 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local dist = toTarget.Magnitude
 	local move = Vector3.zero
 	if dist > 2.5 then
-		move = toTarget.Unit * math.clamp(dist / 8, 0.35, 1)
+		move = toTarget.Unit * math.clamp(dist / 8, 0.35, 1) * skill.SpeedScale
 		-- a little human error
-		local err = rng:NextNumber(-BC.Mistake, BC.Mistake)
+		local err = rng:NextNumber(-skill.Mistake, skill.Mistake)
 		move = CFrame.fromAxisAngle(Vector3.yAxis, err):VectorToWorldSpace(move)
 	end
 
@@ -131,14 +145,19 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local lined = unitOr(flat(toBall), Vector3.xAxis):Dot(unitOr(flat(goal - ballPos), Vector3.xAxis)) > 0.6
 	local dunk = role == 1
 		and lined
-		and flat(goal - ballPos).Magnitude < Config.Goal.BotDunkRange
+		and flat(goal - ballPos).Magnitude < skill.DunkRange
 		and horiz < BR + DR + 3
 		and toBall.Y > -1
 		and toBall.Y < 6
-	if duck.State.AirTime == 0 and (dunk or (toBall.Y > 4 and toBall.Y < 16 and horiz < BC.JumpReach)) and now - brain.JumpedAt > 0.8 then
+	if duck.State.AirTime == 0 and (dunk or (toBall.Y > 4 and toBall.Y < 16 and horiz < skill.JumpReach)) and now - brain.JumpedAt > 0.8 then
 		input.JumpPressed = true
 		brain.JumpedAt = now
-	elseif duck.State.AirTime > 0.25 and not duck.State.DodgeUsed and toBall.Magnitude < BR + DR + 5 then
+	elseif
+		duck.State.AirTime > 0.25
+		and not duck.State.DodgeUsed
+		and toBall.Magnitude < BR + DR + 5
+		and rng:NextNumber() < skill.DodgeChance
+	then
 		input.JumpPressed = true
 		move = unitOr(flat(toBall), move)
 	end
@@ -146,7 +165,7 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	-- unstick
 	local speed = duck.Root.AssemblyLinearVelocity.Magnitude
 	if speed < 2 and dist > 10 then
-		brain.StuckTime += BC.ThinkRate
+		brain.StuckTime += skill.ThinkRate
 		if brain.StuckTime > 1.5 then
 			brain.StuckTime = 0
 			input.JumpPressed = true
@@ -157,7 +176,7 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 
 	input.Move = move
 	input.Aim = unitOr(toBall, duck.State.Facing)
-	input.Boost = boost and duck.Boost > 8
+	input.Boost = boost and (duck.Boost > skill.BoostMin or (duck.Boosting and duck.Boost > 0))
 	input.Dive = false
 end
 
@@ -181,7 +200,7 @@ local function onHeartbeat(dt: number)
 				brains[duck] = brain
 			end
 			if now >= brain.NextThink then
-				brain.NextThink = now + BC.ThinkRate
+				brain.NextThink = now + skillOf(duck).ThinkRate
 				if not ranked then
 					ranked = true
 					for teamName, team in Config.Teams do
