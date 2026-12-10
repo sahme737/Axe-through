@@ -682,7 +682,8 @@ local function buildCollection()
 		local col = data.Collection
 		local have = 0
 		for _, c in cells do
-			local got = owned[c.Id] == true
+			local prog0 = if type(col) == "table" then col[c.Id] else nil
+			local got = owned[c.Id] == true or (type(prog0) == "table" and prog0.Owned == true)
 			if got then
 				have += 1
 			end
@@ -692,6 +693,8 @@ local function buildCollection()
 			local prog = if type(col) == "table" then col[c.Id] else nil
 			if got then
 				c.Sub.Text = "Unlocked!"
+			elseif type(prog) == "table" and type(prog.Text) == "string" and prog.Text ~= "" then
+				c.Sub.Text = prog.Text
 			elseif type(prog) == "table" and num(prog.Target) > 0 then
 				c.Sub.Text = string.format("%s  (%d/%d)", c.Milestone, math.min(num(prog.Progress), num(prog.Target)), num(prog.Target))
 			else
@@ -1051,7 +1054,7 @@ local function onUpdate(update: unknown)
 	gotFirst = true
 	local oldCount = streak()
 	for k, v in u do
-		if k ~= "QuestDone" and k ~= "Unlocks" then
+		if k ~= "QuestDone" and k ~= "Unlocks" and k ~= "StreakDay" then
 			data[k] = v
 		end
 	end
@@ -1064,14 +1067,19 @@ local function onUpdate(update: unknown)
 			end
 		end
 		local newCount, _, today = streak()
-		if today and newCount ~= oldCount then
+		if type(u.StreakDay) == "number" then
+			queueChip(string.format("🔥 Streak day %d!", u.StreakDay), "StreakDay")
+		elseif today and newCount ~= oldCount then
 			queueChip(string.format("🔥 Streak day %d!", newCount), "StreakDay")
 		end
 	end
 	if type(u.Unlocks) == "table" then
 		for _, r in u.Unlocks do
 			local t = rewardText(r)
-			if t then
+			local source = if type(r) == "table" then (r :: Dict).Source else nil
+			if t and source == "StarterHat" then
+				queueCard("NEW HAT!", { t, "It's on your duck now!" }, HC.Gold, "NewItem")
+			elseif t and source ~= "LevelUp" then
 				queueChip("🔓 Unlocked: " .. t, "Unlock")
 			end
 		end

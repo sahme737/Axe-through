@@ -817,6 +817,12 @@ local function onSaveClip()
 				promptSave(cs, capture)
 			end, {})
 		end)
+		if started then
+			-- analytics only (ClipSaved); the Progress remote is rate-limited on the server
+			pcall(function()
+				Net.get(Net.Meta.Progress):FireServer("Clip", nil)
+			end)
+		end
 		if not started then
 			recording = false
 			if screenshot() then
