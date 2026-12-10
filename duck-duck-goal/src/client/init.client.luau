@@ -1,6 +1,13 @@
 --!strict
 -- Client entry point.
+local StarterGui = game:GetService("StarterGui")
+
 local Controllers = script:WaitForChild("Controllers")
+
+-- Tab is our scoreboard, so hide Roblox's player list
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+end)
 
 require(Controllers.Input).start()
 require(Controllers.DuckControl).start()

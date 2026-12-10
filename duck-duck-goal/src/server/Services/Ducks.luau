@@ -32,6 +32,7 @@ export type Duck = {
 	SpeedStrikes: number,
 	Rescuing: boolean,
 	BoostToggles: number,
+	LastPos: Vector3?,
 }
 
 local Ducks = {}
@@ -135,6 +136,7 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 		SpeedStrikes = 0,
 		Rescuing = false,
 		BoostToggles = 0,
+		LastPos = nil,
 	}
 	align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 	table.insert(Ducks.List, duck)
@@ -239,15 +241,19 @@ local function onHeartbeat(dt: number)
 			duck.Model:SetAttribute("Boosting", using)
 		end
 
-		if not duck.Frozen and not duck.Root.Anchored then
+		if not duck.Frozen and not duck.Root.Anchored and not duck.Rescuing then
 			local pos = duck.Root.Position
-			if Geo.isOutOfBounds(pos, margin) then
+			local inset = -Geo.signedDistance(pos)
+			-- slipped behind the ramp (e.g. through the gap around a goal funnel)
+			local trapped = inset > 0 and inset < Config.Arena.RampRadius and pos.Y < Geo.groundY(pos) - D.Radius - 1
+			if Geo.isOutOfBounds(pos, margin) or trapped then
 				rescue(duck)
 			elseif duck.Player then
-				-- sanity check: a player-owned duck far above the speed cap is reset
+				-- sanity checks on a player-owned duck: speed far over the cap, or a jump in position
 				local speed = duck.Root.AssemblyLinearVelocity.Magnitude
-				if speed > D.MaxSpeed * 1.35 then
-					duck.SpeedStrikes += 1
+				local moved = if duck.LastPos then (pos - duck.LastPos).Magnitude else 0
+				if speed > D.MaxSpeed * 1.35 or moved > D.MaxSpeed * dt * 1.5 + 2 then
+					duck.SpeedStrikes += 5
 					if duck.SpeedStrikes > 20 then
 						duck.SpeedStrikes = 0
 						rescue(duck)
@@ -256,6 +262,9 @@ local function onHeartbeat(dt: number)
 					duck.SpeedStrikes = math.max(0, duck.SpeedStrikes - 1)
 				end
 			end
+			duck.LastPos = pos
+		else
+			duck.LastPos = nil
 		end
 	end
 end
@@ -270,9 +279,9 @@ function Ducks.start()
 		if not duck then
 			return
 		end
-		-- rate limit: at most 20 toggles per second
+		-- rate limit: at most 20 toggles per second (turning boost off is always accepted)
 		duck.BoostToggles += 1
-		if duck.BoostToggles > 20 then
+		if on and duck.BoostToggles > 20 then
 			return
 		end
 		duck.Boosting = on

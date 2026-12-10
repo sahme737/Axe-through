@@ -91,10 +91,22 @@ end
 
 -- Keep a point inside the playable floor area (used by bots for targets).
 function Geo.clampInside(pos: Vector3, margin: number): Vector3
-	local p = pos - A.Origin
-	local hx = A.HalfLength - margin
-	local hz = A.HalfWidth - margin
-	return A.Origin + Vector3.new(math.clamp(p.X, -hx, hx), p.Y, math.clamp(p.Z, -hz, hz))
+	local d = Geo.signedDistance(pos)
+	if d <= -margin then
+		return pos
+	end
+	-- pull straight toward the centre until we're margin inside the rounded outline
+	local o = Vector3.new(A.Origin.X, pos.Y, A.Origin.Z)
+	local lo, hi = 0, 1 -- fraction of the way from the centre to pos
+	for _ = 1, 16 do
+		local mid = (lo + hi) / 2
+		if Geo.signedDistance(o:Lerp(pos, mid)) <= -margin then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return o:Lerp(pos, lo)
 end
 
 function Geo.isOutOfBounds(pos: Vector3, margin: number): boolean
@@ -133,10 +145,9 @@ function Geo.isInGoal(sign: number, pos: Vector3): boolean
 	return Vector2.new(lp.X, lp.Y).Magnitude < G.ScoreRadius
 end
 
--- Point a little in front of the mouth: where shots aim and keepers guard.
+-- Centre of the funnel mouth: where shots aim and keepers guard.
 function Geo.goalTarget(sign: number): Vector3
-	local cf = Geo.goalFrame(sign)
-	return cf.Position + cf.LookVector * 4
+	return Geo.goalFrame(sign).Position
 end
 
 return Geo

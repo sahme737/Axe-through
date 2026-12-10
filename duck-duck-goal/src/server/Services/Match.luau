@@ -26,7 +26,7 @@ type Touch = { Duck: Ducks.Duck, Team: string, Name: string, Time: number }
 local touches: { Touch } = {}
 local lastShot: { [Ducks.Duck]: number } = {}
 local pendingGoal: number? = nil -- goal sign scored into, set by the ball
-local score = { Blue = 0, Red = 0 }
+local score: { [string]: number } = { Blue = 0, Red = 0 }
 local rng = Random.new()
 
 local function setState(name: string)
@@ -127,6 +127,9 @@ local function humans(team: string): number
 end
 
 local function onPlayerAdded(player: Player)
+	if Ducks.forPlayer(player) then
+		return
+	end
 	-- join the team with fewer people, taking a bot's place
 	local team = if humans("Blue") <= humans("Red") then "Blue" else "Red"
 	local slot: number? = nil
@@ -359,9 +362,8 @@ local function loop()
 					awardGoal(sign)
 					task.wait(M.GoalCelebration)
 				end
-				if state:GetAttribute("Overtime") == true then
-					over = true
-				elseif M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals then
+				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
+				if state:GetAttribute("Overtime") == true or mercy then
 					over = true
 				end
 			else

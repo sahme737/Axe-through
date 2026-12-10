@@ -82,12 +82,21 @@ local function watch(folder: Instance)
 	folder.ChildAdded:Connect(check)
 end
 
+local wasAnchored = true
+
 local function step(dt: number)
 	local r = rig
 	local model = DuckControl.Duck
 	if not r or not model or r.Root.Anchored then
 		Input.consumeJump()
+		wasAnchored = true
 		return
+	end
+	if wasAnchored then
+		-- just released for kickoff: start fresh from where the server placed us
+		wasAnchored = false
+		local f = flat(r.Root.CFrame.LookVector)
+		DuckControl.State = DuckPhysics.newState(if f.Magnitude > 0.01 then f.Unit else -Vector3.zAxis)
 	end
 	local frozen = model:GetAttribute("Frozen") == true
 	local cam = Workspace.CurrentCamera

@@ -21,6 +21,7 @@ local pitch = math.rad(-12)
 local camPos: Vector3? = nil
 local lookPos: Vector3? = nil
 local fov = CC.FieldOfView
+local poolSet = false
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 
@@ -85,10 +86,15 @@ local function update(dt: number)
 	end
 
 	-- keep the camera inside the stadium and off the floor
-	local arena = Workspace:FindFirstChild("Arena")
-	local pool = arena and arena:FindFirstChild("Pool")
-	if pool then
-		rayParams.FilterDescendantsInstances = { pool }
+	if not poolSet then
+		local arena = Workspace:FindFirstChild("Arena")
+		local pool = arena and arena:FindFirstChild("Pool")
+		if pool then
+			rayParams.FilterDescendantsInstances = { pool }
+			poolSet = true
+		end
+	end
+	if poolSet then
 		local dir = desiredCam - target
 		local hit = Workspace:Raycast(target, dir, rayParams)
 		if hit then

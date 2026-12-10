@@ -14,7 +14,9 @@
     },
     "StarterPlayer": {
       "$properties": {
-        "EnableMouseLockOption": false
+        "EnableMouseLockOption": false,
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable"
       },
       "StarterPlayerScripts": {
         "Client": {
@@ -39,10 +41,26 @@
         "ClockTime": 14,
         "GeographicLatitude": 30,
         "Brightness": 3,
-        "Ambient": [0.5, 0.5, 0.55],
-        "OutdoorAmbient": [0.6, 0.58, 0.56],
-        "ColorShift_Top": [1.0, 0.95, 0.86],
-        "ColorShift_Bottom": [0.0, 0.0, 0.0],
+        "Ambient": [
+          0.5,
+          0.5,
+          0.55
+        ],
+        "OutdoorAmbient": [
+          0.6,
+          0.58,
+          0.56
+        ],
+        "ColorShift_Top": [
+          1.0,
+          0.95,
+          0.86
+        ],
+        "ColorShift_Bottom": [
+          0.0,
+          0.0,
+          0.0
+        ],
         "EnvironmentDiffuseScale": 0.7,
         "EnvironmentSpecularScale": 0.6,
         "GlobalShadows": true,
@@ -54,8 +72,16 @@
         "$properties": {
           "Density": 0.28,
           "Offset": 0.2,
-          "Color": [0.86, 0.84, 0.8],
-          "Decay": [0.84, 0.72, 0.6],
+          "Color": [
+            0.86,
+            0.84,
+            0.8
+          ],
+          "Decay": [
+            0.84,
+            0.72,
+            0.6
+          ],
           "Glare": 0.2,
           "Haze": 1.6
         }
@@ -82,7 +108,11 @@
           "Brightness": 0.02,
           "Contrast": 0.08,
           "Saturation": 0.12,
-          "TintColor": [1.0, 0.99, 0.96]
+          "TintColor": [
+            1.0,
+            0.99,
+            0.96
+          ]
         }
       },
       "SunRays": {

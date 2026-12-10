@@ -3,6 +3,7 @@
 -- when someone scores.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -39,7 +40,8 @@ local function build()
 		local off = 4 + (row + 0.55) * A.StandRowDepth
 		local y = Geo.WallTopY + 1 + row * A.StandRowRise
 		local length = base + 2 * math.pi * off
-		local count = math.floor(length / E.CrowdSpacing)
+		local spacing = if UserInputService.TouchEnabled then E.CrowdSpacingTouch else E.CrowdSpacing
+		local count = math.floor(length / spacing)
 		for i = 0, count - 1 do
 			if rng:NextNumber() > 0.14 then
 				local t = (i + rng:NextNumber(-0.2, 0.2)) / count

@@ -154,6 +154,7 @@ type Tracked = {
 	Model: Model,
 	Root: BasePart,
 	Ring: Part,
+	RingGui: SurfaceGui?,
 	Tag: BillboardGui?,
 	Spray: ParticleEmitter,
 	Wake: ParticleEmitter,
@@ -255,7 +256,7 @@ local function track(model: Model)
 	wake.Rate = 0
 	wake.Parent = att
 
-	tracked[model] = { Model = model, Root = root, Ring = ring, Tag = tag, Spray = boostSpray, Wake = wake, LastY = root.Position.Y }
+	tracked[model] = { Model = model, Root = root, Ring = ring, RingGui = ring:FindFirstChildOfClass("SurfaceGui"), Tag = tag, Spray = boostSpray, Wake = wake, LastY = root.Position.Y }
 	model.Destroying:Connect(function()
 		local t = tracked[model]
 		if t then
@@ -300,6 +301,7 @@ function Effects.start()
 	buildSplash()
 	buildUnderwater()
 	local landing = ringPart(Color3.new(1, 1, 1), 12, true)
+	local landingGui = landing:FindFirstChildOfClass("SurfaceGui")
 	local ballLastY = 0
 
 	task.spawn(function()
@@ -346,7 +348,7 @@ function Effects.start()
 			local height = pos.Y - surfaceY
 			t.Ring.Transparency = 1
 			t.Ring.CFrame = CFrame.new(pos.X, surfaceY + 0.12, pos.Z)
-			local ringGui = t.Ring:FindFirstChildOfClass("SurfaceGui")
+			local ringGui = t.RingGui
 			if ringGui then
 				ringGui.Enabled = height < 40
 			end
@@ -380,14 +382,12 @@ function Effects.start()
 				local p = pos + Vector3.new(vel.X, 0, vel.Z) * t
 				landPos = Vector3.new(p.X, math.max(Geo.WaterY, Geo.groundY(p)), p.Z)
 				landing.CFrame = CFrame.new(landPos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, os.clock() * 0.8, 0)
-				local lg = landing:FindFirstChildOfClass("SurfaceGui")
-				if lg then
-					lg.Enabled = true
+				if landingGui then
+					landingGui.Enabled = true
 				end
 			else
-				local lg = landing:FindFirstChildOfClass("SurfaceGui")
-				if lg then
-					lg.Enabled = false
+				if landingGui then
+					landingGui.Enabled = false
 				end
 			end
 			if (ballLastY - Geo.WaterY - r * 0.5) * (pos.Y - Geo.WaterY - r * 0.5) < 0 and math.abs(vel.Y) > E.SplashSpeed and Geo.signedDistance(pos) < 0 then

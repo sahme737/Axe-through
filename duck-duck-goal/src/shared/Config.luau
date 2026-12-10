@@ -31,7 +31,7 @@ Config.Goal = {
 	Tilt = 35, -- degrees the mouth leans back from vertical (mouth faces inward and up)
 	MouthHeight = 12, -- mouth centre above the water
 	InsetFromWall = 16, -- mouth centre distance in from the end wall
-	ScoreDepth = 9, -- ball centre this deep inside the funnel counts as a goal
+	ScoreDepth = 6.5, -- ball centre this deep inside the funnel counts as a goal
 	ScoreRadius = 8,
 	Segments = 30,
 }
@@ -90,6 +90,8 @@ Config.Ball = {
 	HitMinSpeed = 3,
 	HitCooldown = 0.15,
 	TouchRange = 0.8, -- added to the two radii
+	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)
+	StuckTime = 8, -- seconds nearly still before the ball is dropped at the centre again
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -120,10 +122,11 @@ Config.Points = {
 	ShotLookahead = 2.2, -- seconds of predicted flight checked for "on target"
 }
 
+export type TeamInfo = { Name: string, Color: Color3, Dark: Color3, Sign: number }
 Config.Teams = {
 	Blue = { Name = "BLUE", Color = Color3.fromRGB(46, 128, 255), Dark = Color3.fromRGB(24, 70, 170), Sign = -1 },
 	Red = { Name = "RED", Color = Color3.fromRGB(255, 72, 72), Dark = Color3.fromRGB(170, 30, 30), Sign = 1 },
-}
+} :: { [string]: TeamInfo }
 
 ----------------------------------------------------------------------------------------------------
 -- Bots
@@ -216,6 +219,7 @@ Config.Effects = {
 	RingSize = 6,
 	TagMaxDistance = 260,
 	CrowdSpacing = 3.6,
+	CrowdSpacingTouch = 5.5, -- fewer fans on tablets and phones
 	CrowdBounce = 1.6,
 }
 

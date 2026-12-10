@@ -26,6 +26,9 @@ Ball.OnGoal = nil :: ((goalSign: number) -> ())?
 
 local force: VectorForce
 local lastHit: { [Ducks.Duck]: number } = {}
+local inRange: { [Ducks.Duck]: boolean } = {}
+local lastPos: Vector3? = nil
+local stillSince = 0
 local hitRemote: RemoteEvent
 
 local function spawnPosition(): Vector3
@@ -45,6 +48,7 @@ function Ball.create(parent: Instance)
 	force.Force = Vector3.zero
 	force.Parent = root
 	model.Parent = parent
+	model:PivotTo(CFrame.new(spawnPosition()))
 	Ball.Model = model
 	Ball.Root = root
 	Ducks.excludeFromRays(model)
@@ -75,6 +79,9 @@ function Ball.reset(panelSet: number?)
 		end
 	end
 	table.clear(lastHit)
+	table.clear(inRange)
+	lastPos = nil
+	stillSince = os.clock()
 end
 
 function Ball.release()
@@ -158,12 +165,17 @@ local function touches(root: Part)
 		if not duck.Frozen then
 			local dpos = duck.Root.Position
 			local offset = bpos - dpos
-			if offset.Magnitude < reach and now - (lastHit[duck] or 0) > B.HitCooldown then
+			local near = offset.Magnitude < reach
+			local wasNear = inRange[duck] == true
+			inRange[duck] = near or nil
+			if near and now - (lastHit[duck] or 0) > B.HitCooldown then
 				lastHit[duck] = now
 				local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
 				local before = root.AssemblyLinearVelocity
-				local rel = (duck.Root.AssemblyLinearVelocity - before):Dot(n)
-				if rel > B.HitMinSpeed then
+				-- the duck's velocity comes from its owner's client, so cap what it can add
+				local rel = math.min((duck.Root.AssemblyLinearVelocity - before):Dot(n), B.MaxHitSpeed)
+				local hit = rel > B.HitMinSpeed
+				if hit then
 					local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
 					if after.Magnitude > B.MaxSpeed then
 						after = after.Unit * B.MaxSpeed
@@ -171,8 +183,9 @@ local function touches(root: Part)
 					root.AssemblyLinearVelocity = after
 					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude)
 				end
+				-- only real hits and new contacts count as touches (no points for resting on it)
 				local cb = Ball.OnTouch
-				if cb then
+				if cb and (hit or not wasNear) then
 					cb(duck, before, root.AssemblyLinearVelocity)
 				end
 			end
@@ -188,8 +201,12 @@ local function onHeartbeat()
 	physics(root)
 	touches(root)
 	local pos = root.Position
+	local prev = lastPos or pos
+	lastPos = pos
+	local midway = (prev + pos) / 2
 	for _, sign in { -1, 1 } do
-		if Geo.isInGoal(sign, pos) then
+		-- also test halfway from last frame so a very fast shot can't skip the scoring zone
+		if Geo.isInGoal(sign, pos) or Geo.isInGoal(sign, midway) then
 			local cb = Ball.OnGoal
 			if cb then
 				cb(sign)
@@ -197,7 +214,13 @@ local function onHeartbeat()
 			return
 		end
 	end
-	if Geo.isOutOfBounds(pos, Config.Match.OutOfBoundsMargin) then
+	-- stuck somewhere (or parked on a ledge): drop it at the centre again
+	local now = os.clock()
+	-- a ball floating in the pool is always reachable, so only count time spent still above it
+	if root.AssemblyLinearVelocity.Magnitude > 2 or pos.Y < Geo.WaterY + B.Radius * 1.2 then
+		stillSince = now
+	end
+	if Geo.isOutOfBounds(pos, Config.Match.OutOfBoundsMargin) or now - stillSince > B.StuckTime then
 		Ball.reset()
 		Ball.release()
 	end

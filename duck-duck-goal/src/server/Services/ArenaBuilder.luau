@@ -53,7 +53,9 @@ local function quad(
 ): Part?
 	local right = ((b - a) + (d - c)) / 2
 	local up = ((c - a) + (d - b)) / 2
-	local width, height = right.Magnitude, up.Magnitude
+	-- use the longer edge so tapering pieces (funnel panels, corners) leave no slits
+	local width = math.max((b - a).Magnitude, (d - c).Magnitude)
+	local height = up.Magnitude
 	if width < 0.05 or height < 0.05 then
 		return nil
 	end
@@ -330,7 +332,8 @@ local function buildGoal(folder: Folder, sign: number)
 		Enum.Material.Neon
 	)
 	cap.Shape = Enum.PartType.Cylinder
-	cap.CustomPhysicalProperties = WALL_PHYS
+	-- soak up the ball so a hard shot doesn't bounce straight back out
+	cap.CustomPhysicalProperties = PhysicalProperties.new(1, 0.6, 0, 1, 100)
 
 	-- glow and sparkles swirling out of the funnel
 	local emitterPart = part(goal, "Emitter", Vector3.one, CFrame.lookAt(mouth + look * (depth - 1), mouth), innerColor)

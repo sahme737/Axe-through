@@ -71,7 +71,8 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function buildLogo()
-	local holder = frame(gui, UDim2.fromOffset(230, 96), UDim2.fromOffset(18, 10), nil, nil, 1)
+	-- below the Roblox menu buttons
+	local holder = frame(gui, UDim2.fromOffset(230, 96), UDim2.fromOffset(18, 60), nil, nil, 1)
 	local top = label(holder, "Duck Duck", Enum.Font.FredokaOne, 30, Color3.fromRGB(255, 196, 60))
 	top.Size = UDim2.new(1, 0, 0, 32)
 	top.TextXAlignment = Enum.TextXAlignment.Left
@@ -117,9 +118,9 @@ local function buildScorePill(): ScorePill
 	clock.AnchorPoint = Vector2.new(0.5, 0)
 	clock.Position = UDim2.fromScale(0.5, 0)
 
-	local tagFrame = frame(gui, UDim2.fromOffset(120, 22), UDim2.new(0.5, 0, 0, 70), Vector2.new(0.5, 0), NAVY, 0.25)
+	local tagFrame = frame(gui, UDim2.fromOffset(140, 26), UDim2.new(0.5, 0, 0, 70), Vector2.new(0.5, 0), NAVY, 0.25)
 	corner(tagFrame)
-	local tag = label(tagFrame, "3V3 MATCH", Enum.Font.GothamBold, 12, WHITE)
+	local tag = label(tagFrame, "3V3 MATCH", Enum.Font.GothamBold, 16, WHITE)
 	tag.Size = UDim2.fromScale(1, 1)
 	return { Blue = blue, Red = red, Clock = clock, Tag = tag }
 end
@@ -130,9 +131,9 @@ local function buildDial(): Dial
 	local size = 124
 	local root = frame(gui, UDim2.fromOffset(size, size), UDim2.new(1, -24, 1, -24), Vector2.new(1, 1), NAVY, 1)
 	if Input.Touch then
-		-- keep the bottom-right clear for the touch buttons
-		root.AnchorPoint = Vector2.new(1, 0.5)
-		root.Position = UDim2.new(1, -24, 0.42, 0)
+		-- keep the bottom-right clear for the touch buttons: dial goes top-right
+		root.AnchorPoint = Vector2.new(1, 0)
+		root.Position = UDim2.new(1, -20, 0, 20)
 	end
 	local inner = frame(root, UDim2.fromScale(0.74, 0.74), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), Color3.fromRGB(24, 60, 150))
 	corner(inner)
@@ -140,7 +141,7 @@ local function buildDial(): Dial
 	local n = label(inner, "0", Enum.Font.GothamBlack, 36, WHITE)
 	n.Size = UDim2.new(1, 0, 0.6, 0)
 	n.Position = UDim2.fromScale(0, 0.12)
-	local word = label(inner, "BOOST", Enum.Font.GothamBold, 12, WHITE)
+	local word = label(inner, "BOOST", Enum.Font.GothamBold, 16, WHITE)
 	word.Size = UDim2.new(1, 0, 0.2, 0)
 	word.Position = UDim2.fromScale(0, 0.66)
 	local segs = {}
@@ -176,7 +177,7 @@ local function buildFeed()
 	local key = frame(hint, UDim2.fromOffset(44, 22), UDim2.fromOffset(4, 4), nil, NAVY, 0)
 	corner(key, UDim.new(0, 5))
 	stroke(key, WHITE, 1.5, 0.3)
-	local k = label(key, if Input.Touch then "TAP" else "TAB", Enum.Font.GothamBold, 11, WHITE)
+	local k = label(key, if Input.Touch then "TAP" else "TAB", Enum.Font.GothamBold, 16, WHITE)
 	k.Size = UDim2.fromScale(1, 1)
 	local t = label(hint, "Scoreboard", Enum.Font.GothamMedium, 15, WHITE)
 	t.Size = UDim2.new(1, -56, 1, 0)
@@ -222,9 +223,9 @@ local function pushFeed(name: string, team: string, kind: string, detail: string
 		l.LayoutOrder = order
 	end
 	text(name, Enum.Font.GothamBold, 16, WHITE, 2)
-	text(kind, Enum.Font.GothamBlack, 13, Color3.fromRGB(255, 220, 120), 3)
+	text(kind, Enum.Font.GothamBlack, 16, Color3.fromRGB(255, 220, 120), 3)
 	if detail ~= "" then
-		text(detail, Enum.Font.GothamMedium, 14, Color3.fromRGB(200, 206, 230), 4)
+		text(detail, Enum.Font.GothamMedium, 16, Color3.fromRGB(200, 206, 230), 4)
 	end
 	local badge = frame(row, UDim2.fromOffset(0, 20), UDim2.new(), nil, Color3.fromRGB(255, 200, 40))
 	badge.AutomaticSize = Enum.AutomaticSize.X
@@ -234,7 +235,7 @@ local function pushFeed(name: string, team: string, kind: string, detail: string
 	bp.PaddingLeft = UDim.new(0, 7)
 	bp.PaddingRight = UDim.new(0, 7)
 	bp.Parent = badge
-	local bl = label(badge, "+" .. points, Enum.Font.GothamBlack, 13, NAVY)
+	local bl = label(badge, "+" .. points, Enum.Font.GothamBlack, 16, NAVY)
 	bl.AutomaticSize = Enum.AutomaticSize.X
 	bl.Size = UDim2.fromOffset(0, 20)
 
@@ -363,7 +364,7 @@ local function boardRow(parent: Frame, order: number, color: Color3, transparenc
 	nameCell.TextXAlignment = Enum.TextXAlignment.Left
 	nameCell.TextTruncate = Enum.TextTruncate.AtEnd
 	for i = 2, #cells do
-		local c = label(row, cells[i], if bold then Enum.Font.GothamBlack else Enum.Font.GothamMedium, 15, WHITE)
+		local c = label(row, cells[i], if bold then Enum.Font.GothamBlack else Enum.Font.GothamMedium, 17, WHITE)
 		c.Size = UDim2.new(0.11, 0, 1, 0)
 		c.Position = UDim2.new(0.45 + (i - 2) * 0.11, 0, 0, 0)
 	end
@@ -423,7 +424,7 @@ function Hud.start()
 	uiScale.Parent = gui
 	local function rescale()
 		local v = Workspace.CurrentCamera.ViewportSize
-		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.5, 1.4)
+		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.65, 1.4)
 	end
 	rescale()
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)

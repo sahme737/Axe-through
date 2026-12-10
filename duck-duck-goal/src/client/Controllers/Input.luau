@@ -234,6 +234,10 @@ end
 function Input.start()
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
 		if io.UserInputType == Enum.UserInputType.Keyboard then
+			if io.KeyCode == Enum.KeyCode.Tab then
+				Input.Scoreboard = true
+				return
+			end
 			if processed then
 				return
 			end
@@ -242,8 +246,6 @@ function Input.start()
 				Input.JumpQueued = true
 			elseif io.KeyCode == Enum.KeyCode.F then
 				toggleBallCam()
-			elseif io.KeyCode == Enum.KeyCode.Tab then
-				Input.Scoreboard = true
 			end
 			refresh()
 		elseif io.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -317,7 +319,7 @@ function Input.start()
 		refresh()
 	end)
 
-	Input.Touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	Input.Touch = UserInputService.TouchEnabled
 	if UserInputService.TouchEnabled then
 		buildTouch()
 	end
