@@ -94,31 +94,39 @@ function UiKit.fit(l: TextLabel | TextButton, size: number)
 	c.Parent = l
 end
 
--- The "Duckball" logo in the trailer's colours (text placeholder until a logo image exists).
+-- The "Duckball" logo: one word on one line, "DUCK" in cream-orange and "BALL!" in green-teal,
+-- thick dark plum outline with a mint glow (text placeholder until a logo image exists).
 function UiKit.logo(parent: Instance, scale: number): Frame
 	local holder = UiKit.frame(parent, UDim2.fromOffset(330 * scale, 190 * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
-	local function word(text: string, size: number, h: number, y: number, x: number, top: Color3, bottom: Color3, outline: number)
+	local row = UiKit.frame(holder, UDim2.new(1, 0, 0, 96 * scale), UDim2.fromOffset(0, 40 * scale), nil, nil, 1)
+	row.Name = "Row"
+	row.Rotation = -5
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	local function word(text: string, order: number, size: number, top: Color3, bottom: Color3, outline: number)
 		local mint = Color3.fromRGB(120, 240, 200)
-		local glow = UiKit.label(holder, text, UiKit.LOGO, size * scale, mint)
-		glow.Size = UDim2.new(1, 0, 0, h * scale)
-		glow.Position = UDim2.fromOffset(x * scale, y * scale)
-		glow.TextXAlignment = Enum.TextXAlignment.Left
+		local box = UiKit.frame(row, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+		box.AutomaticSize = Enum.AutomaticSize.X
+		box.LayoutOrder = order
+		local glow = UiKit.label(box, text, UiKit.LOGO, size * scale, mint)
 		glow.TextWrapped = false
-		glow.Rotation = -5
+		glow.AutomaticSize = Enum.AutomaticSize.X
+		glow.Size = UDim2.fromScale(0, 1)
 		UiKit.stroke(glow, mint, (outline + 4) * scale, 0.35)
-		local l = UiKit.label(holder, text, UiKit.LOGO, size * scale, UiKit.WHITE)
-		l.Size = UDim2.new(1, 0, 0, h * scale)
-		l.Position = UDim2.fromOffset(x * scale, y * scale)
-		l.TextXAlignment = Enum.TextXAlignment.Left
+		local l = UiKit.label(box, text, UiKit.LOGO, size * scale, UiKit.WHITE)
 		l.TextWrapped = false
-		l.Rotation = -5
+		l.AutomaticSize = Enum.AutomaticSize.X
+		l.Size = UDim2.fromScale(0, 1)
 		l.ZIndex = 2
 		UiKit.stroke(l, Color3.fromRGB(52, 26, 66), outline * scale)
 		UiKit.gradient(l, top, bottom)
 	end
-	word("Duck", 60, 66, 6, 40, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
-	word("BALL!", 96, 104, 64, 8, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
+	word("DUCK", 1, 58, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 7)
+	word("BALL!", 2, 58, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
 	return holder
 end
 

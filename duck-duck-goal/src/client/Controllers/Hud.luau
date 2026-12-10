@@ -187,28 +187,35 @@ local function buildLogo()
 		img.Parent = logoHolder
 		return
 	end
-	-- text placeholder in the trailer's colours: cream-orange "Duck Duck" over a green-teal "GOAL!",
-	-- both in a thick dark plum outline, GOAL! with a mint glow
-	local function word(text: string, size: number, h: number, y: number, x: number, top: Color3, bottom: Color3, outline: number)
+	-- text placeholder: one word on one line, cream-orange "DUCK" + green-teal "BALL!", thick dark
+	-- plum outline with a mint glow behind
+	local row = frame(logoHolder, UDim2.new(1, 0, 0, 56), UDim2.fromOffset(4, 22), nil, nil, 1)
+	row.Name = "Row"
+	row.Rotation = -5
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	local function word(text: string, order: number, size: number, top: Color3, bottom: Color3, outline: number)
 		-- a mint copy with a fatter stroke behind, peeking out round the dark outline
 		local mint = Color3.fromRGB(120, 240, 200)
-		local glow = label(logoHolder, text, LOGO, size, mint)
-		glow.Size = UDim2.new(1, 0, 0, h)
-		glow.Position = UDim2.fromOffset(x, y)
-		glow.TextXAlignment = Enum.TextXAlignment.Left
-		glow.Rotation = -5
+		local box = frame(row, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+		box.AutomaticSize = Enum.AutomaticSize.X
+		box.LayoutOrder = order
+		local glow = label(box, text, LOGO, size, mint)
+		glow.AutomaticSize = Enum.AutomaticSize.X
+		glow.Size = UDim2.fromScale(0, 1)
 		stroke(glow, mint, outline + 4, 0.35)
-		local l = label(logoHolder, text, LOGO, size, WHITE)
-		l.Size = UDim2.new(1, 0, 0, h)
-		l.Position = UDim2.fromOffset(x, y)
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		l.Rotation = -5
+		local l = label(box, text, LOGO, size, WHITE)
+		l.AutomaticSize = Enum.AutomaticSize.X
+		l.Size = UDim2.fromScale(0, 1)
 		l.ZIndex = 2
 		stroke(l, Color3.fromRGB(52, 26, 66), outline)
 		gradient(l, top, bottom)
 	end
-	word("Duck", 36, 40, 6, 26, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
-	word("BALL!", 60, 64, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+	word("DUCK", 1, 40, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
+	word("BALL!", 2, 40, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
 end
 
 -- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top
