@@ -1633,7 +1633,7 @@ Config.Session = {
 	DataWait = 25, -- seconds to wait for a saved profile before treating the player as new
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
-	WelcomeAutoStart = 6, -- seconds the first-join welcome card waits before starting the tutorial
+	WelcomeAutoStart = 3, -- seconds the first-join welcome card waits before starting the tutorial
 	-- saves are released before a teleport; the arriving server retries a held lock every
 	-- FastLockRetry seconds for the first FastLockWindow seconds (then every LockRetry seconds)
 	TeleportReleaseWait = 6, -- most seconds a teleport waits for those saves
@@ -1644,7 +1644,15 @@ Config.Session = {
 		InviteLimit = "Slow down! Try inviting again in a minute.",
 		InviteBlocked = "Couldn't invite them right now",
 		Declined = "Couldn't join right now",
+		-- wave 2 (P5)
+		RankedLocked = "Ranked unlocks at Level %d. Keep playing!",
+		RankedLeader = "The squad leader starts the game",
+		RankedLoading = "You + %s vs 3 BOTS", -- %s = "2 BOTS", "1 friend + 1 BOT", "2 friends"
+		Busy = "Just a moment...",
 	},
+	-- wave 2 (P5): Ranked (light) starts from here; the tier and points live in Config.Ranked (P1)
+	RankedUnlockLevel = 3, -- used when Config.Ranked.UnlockLevel is missing
+	NewbieCheck = 1, -- seconds between checks that keep Online bots at Easy while a new player plays
 }
 
 Config.Home = {
@@ -1765,7 +1773,8 @@ Config.Tutorial = {
 	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
 	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
 	LeashDistance = 120,
-	FinishTime = 7, -- finish card before going home (or press the button)
+	FinishTime = 3, -- the "LET'S PLAY!" card, then this server switches to a Bots Easy match (or press the button)
+	FirstMatchDifficulty = "Easy", -- the match that follows the tutorial on the same server
 	SaveFlag = "TutorialDone",
 	Colors = {
 		Hoop = Color3.fromRGB(255, 214, 64),
@@ -1798,28 +1807,6 @@ Config.Tutorial = {
 			Hint = "Boost on the way there. It refills by itself.",
 		},
 		{
-			Id = "Dive",
-			Kind = "Dive",
-			Pos = Vector3.new(70, -10, 20),
-			Radius = 9,
-			Title = "DIVE",
-			Keyboard = "Hold Q or CTRL to dive down to the bubble ring. Let go to burst out!",
-			Gamepad = "Hold LT to dive down to the bubble ring. Let go to burst out!",
-			Touch = "Hold the DIVE button (or swipe down) to dive to the bubble ring. Let go to burst out!",
-			Hint = "Swim over the ring, then hold dive.",
-		},
-		{
-			Id = "Jump",
-			Kind = "Air",
-			Pos = Vector3.new(20, 7, 40),
-			Radius = 8,
-			Title = "JUMP",
-			Keyboard = "Press SPACE to jump through the ring in the air",
-			Gamepad = "Press A to jump through the ring in the air",
-			Touch = "Tap JUMP to jump through the ring in the air",
-			Hint = "Press jump again in the air to dash. Great for headers!",
-		},
-		{
 			Id = "Touch",
 			Kind = "Ball",
 			Title = "BUMP THE BALL",
@@ -1838,6 +1825,56 @@ Config.Tutorial = {
 			Hint = "Get close to the goal: it sucks the ball in!",
 		},
 	} :: { TutorialStep },
+	-- wave 2 (P5): card texts
+	Text = {
+		WelcomeTitle = "Hi! Let's learn to play",
+		WelcomeSub = "Swim, boost, bump the ball... and score your first goal!",
+		FinishTitle = "YOU DID IT! 🎉",
+		FinishSub = "You scored your first goal. Now let's play a real match!",
+		FinishButton = "LET'S PLAY!",
+		FinishCount = "Your first match starts in %d...",
+	},
+}
+
+-- First session (docs/SPEC_WAVE2.md section 1; Session.luau, Tutorial.luau, TutorialUi.luau).
+-- Progression (P1) reads StarterHat and GuaranteedFirstChest.
+Config.FirstSession = {
+	StarterHat = "PropellerCap", -- granted when the tutorial goal scores, or after match 1 if skipped
+	GuaranteedFirstChest = true, -- the first chest is always an item (Flags.FirstChestDone, P1)
+	-- "Easy until ready": while Stats.Matches < EasyMatches and Stats.Wins == 0 the player has the
+	-- NewPlayer attribute: Vs bots preselects Easy, and an Online match's bots play at Easy
+	EasyMatches = 3,
+	EasyDifficulty = "Easy",
+	DayMatches = 3, -- the first matches use the Day mood (Moods reads the NewPlayer attribute)
+	-- in-match tips during the first match only, top-centre under the score pill. At = seconds of
+	-- match clock played; skipped if the player already did it (dived / jumped / bonked)
+	TipTime = 5,
+	TipTop = 118, -- layout px from the top (under the score pill and mode chip)
+	TipTextSize = 24,
+	TipColors = { Color3.fromRGB(255, 246, 196), Color3.fromRGB(255, 214, 92) }, -- gradient top, bottom
+	Tips = {
+		{
+			Id = "Dive",
+			At = 20,
+			Keyboard = "Hold Q or CTRL to DIVE. Let go to burst out!",
+			Gamepad = "Hold LT to DIVE. Let go to burst out!",
+			Touch = "Hold DIVE to dive under. Let go to burst out!",
+		},
+		{
+			Id = "Jump",
+			At = 45,
+			Keyboard = "Press SPACE to JUMP. Press it again in the air to dash!",
+			Gamepad = "Press A to JUMP. Press it again in the air to dash!",
+			Touch = "Tap JUMP to jump. Tap again in the air to dash!",
+		},
+		{
+			Id = "Bonk",
+			At = 70,
+			Keyboard = "BOOST into a rival duck to BONK them!",
+			Gamepad = "BOOST into a rival duck to BONK them!",
+			Touch = "BOOST into a rival duck to BONK them!",
+		},
+	},
 }
 
 -- Game feel: shot juice, trick callouts with a light combo bonus, near misses, bump shakes
