@@ -2039,7 +2039,7 @@ Config.Home = {
 			{ X = 30, Y = 20, Z = -40, W = 1 },
 			{ X = -60, Y = 26, Z = -10, W = 0.9 },
 			{ X = 56, Y = 9, Z = -14, W = 0.6 },
-			{ X = 4, Y = 30, Z = -60, W = 1.2 },
+			{ X = -30, Y = 32, Z = -60, W = 1.2 }, -- (left of the duck: centred, it bobbed onto the duck's head on PC)
 		} :: { { X: number, Y: number, Z: number, W: number } },
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
@@ -2130,6 +2130,7 @@ Config.Home = {
 	-- ProgressUi (level bar, quests, streak, collection, weekly board, level-up / tier-up cards)
 	Progress = {
 		StripPos = Vector2.new(410, 20), -- the meta strip on the Main screen, right of the logo (x is a cap)
+		ChipRowMinHeight = 590, -- layout px: shorter screens (narrow phones) leave out the Golden Ball / champ chips
 		StripButtonHeight = 96, -- QUESTS / STREAK / DUCKS / BOARD height in layout px (~52 pt on a phone)
 		CounterRoom = 240, -- layout px kept free at the right for the shop counter
 		Bar = { Color3.fromRGB(120, 240, 140), Color3.fromRGB(40, 196, 120) },
