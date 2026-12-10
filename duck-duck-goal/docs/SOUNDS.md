@@ -25,6 +25,11 @@ Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes liv
 | `Horn` | GO after the 3-2-1, and full time | A stadium air horn, Rocket League style | `stadium horn`, `air horn` |
 | `Underwater` (loop) | While the camera is under water | A muffled underwater ambience with bubbles | `underwater ambience`, `bubbles loop` |
 | `Music` | Menus and results, quietly during play | Upbeat, energetic and fun, 150 to 165 BPM (or half-time 80), no vocals | `upbeat sports`, `energetic pop`, `game show`, `fun action` |
+| `DunkConfetti` | Confetti Cannon dunk explosion | Two party-popper or cannon pops with a sparkly tail | `party popper`, `confetti cannon`, `celebration pop` |
+| `DunkBubbles` | Bubble Burst dunk explosion | One big wet bubble pop, then fizzing | `bubble pop big`, `bubbles burst` |
+| `DunkFireworks` | Fireworks dunk explosion | Rocket whistles and bright bangs with crackle | `fireworks`, `firework burst`, `rocket whistle` |
+| `ChestOpen` | The free chest opens on the reward card | A short magical reveal sting | `chest open`, `reward reveal`, `treasure` |
+| `Purchase` | A shop purchase goes through | A cheerful coin or cash-register ding | `purchase`, `coin collect`, `ka-ching` |
 
 ## Next step
 The Creator Store can't be reached from Claude's cloud session. The options are for Syed to pick in Studio's Toolbox, or for Claude to search the store in the Claude app's browser on his PC (only with his OK) and put together a preview place with 2 or 3 candidates per slot. Either way, Syed listens and approves before any id goes into `Config.luau`.
