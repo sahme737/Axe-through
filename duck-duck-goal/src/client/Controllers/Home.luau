@@ -10,6 +10,7 @@
 -- Shows server state only (Player attributes Ready, TutorialDone, InMatch, SquadHost, Difficulty;
 -- ReplicatedStorage.Session Kind) and sends requests on the Lobby remote; the server decides.
 local GuiService = game:GetService("GuiService")
+local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -281,7 +282,7 @@ local function goBack()
 end
 
 -- Back button and a big title across the top of a sub screen.
-local function header(s: Screen, title: string, sub: string)
+local function header(s: Screen, title: string, sub: string): TextLabel
 	local back = UiKit.chunky(s.Group, "BACK", UDim2.fromOffset(150, 66), BACK, 26, { Icon = "‹", Depth = 6 })
 	back.Holder.Position = UDim2.fromOffset(40, 30)
 	back.Root.Activated:Connect(goBack)
@@ -296,6 +297,7 @@ local function header(s: Screen, title: string, sub: string)
 	st.Size = UDim2.fromOffset(760, 30)
 	st.Position = UDim2.fromOffset(214, 86)
 	UiKit.fx(st, "Label")
+	return st
 end
 
 local function onlineCount(): number
@@ -633,7 +635,8 @@ local function modeCard(parent: Instance, index: number, info: CardInfo, onPick:
 		local circle = UiKit.frame(art, UDim2.fromOffset(c[1], c[1]), UDim2.fromScale(c[2], c[3]), Vector2.new(0.5, 0.5), WHITE, if c[1] > 200 then 0.9 else 0.84)
 		UiKit.corner(circle, UDim.new(0.5, 0))
 	end
-	local badge = UiKit.frame(art, UDim2.fromOffset(0, 34), UDim2.fromOffset(14, 14), nil, WHITE, 0.05)
+	-- (the tag sits at the bottom of the picture, under the prop, so the prop never hides it)
+	local badge = UiKit.frame(art, UDim2.fromOffset(0, 34), UDim2.new(0.5, 0, 1, -8), Vector2.new(0.5, 1), WHITE, 0.05)
 	badge.AutomaticSize = Enum.AutomaticSize.X
 	badge.ZIndex = 5
 	UiKit.corner(badge, UDim.new(0.5, 0))
@@ -720,12 +723,20 @@ local function modeCard(parent: Instance, index: number, info: CardInfo, onPick:
 end
 
 -- Keep each sign's button over its sign (they move with the camera's glide and lean).
+local modesSub: TextLabel? = nil -- the Modes title's lower line: the signs keep below it
+
 local function placeSignHits()
 	local g = screens.Modes and screens.Modes.Group
 	if not g then
 		return
 	end
 	local onModes = current == "Modes"
+	local st = modesSub
+	local viewH = Workspace.CurrentCamera.ViewportSize.Y
+	if onModes and st and viewH > 0 then
+		local bottom = st.AbsolutePosition.Y + st.AbsoluteSize.Y + GuiService:GetGuiInset().Y + 8
+		MenuStage.setTopInset(bottom / viewH)
+	end
 	local layout = stage.Size.X.Offset
 	local factor = if layout > 0 then stage.AbsoluteSize.X / layout else 1
 	for _, h in signHits do
@@ -752,7 +763,7 @@ end
 
 local function buildModes()
 	local s = newScreen("Modes", "Modes", "Main")
-	header(s, "CHOOSE A MODE", "How do you want to play?")
+	modesSub = header(s, "CHOOSE A MODE", "How do you want to play?")
 	local g = s.Group
 	local bots = modeCard(g, 1, {
 		Key = "Bots",

@@ -2015,7 +2015,11 @@ Config.Home = {
 		SideSpacing = 14,
 		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
-		TagSize = Vector2.new(9, 1.7), -- name plate over a podium duck, in studs
+		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
+		-- lights on the stage (kept soft: strong ones bleach the ducks under the game's bloom)
+		PodiumGlow = 0.4,
+		KeyLight = 1.3,
+		SignGlow = 1.1, -- a hovered sign's light
 		TagHeight = 4.6, -- name plate height above the podium top, times DuckScale
 		PodiumTop = Color3.fromRGB(255, 255, 255),
 		RimMain = Color3.fromRGB(255, 214, 60),
@@ -2041,7 +2045,7 @@ Config.Home = {
 		Shots = {
 			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
 			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
-			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22 },
+			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
 		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number? } },
@@ -2070,14 +2074,15 @@ Config.Home = {
 		Signs = {
 			Size = Vector3.new(9, 13, 0.6), -- board, in studs (keep Canvas the same shape)
 			Canvas = Vector2.new(290, 420), -- card layout pixels on the board
-			Spacing = 10.6, -- centre to centre
+			Spacing = 11, -- centre to centre
 			Z = 6, -- in front of the podiums
 			Bottom = 1.2, -- board's lower edge above the floor
 			ArcBack = 0.2, -- outer signs sit this much further back per stud from the centre
-			HoverLift = 0.7,
-			HoverForward = 1.4,
-			PropUp = 2.85, -- the 3D prop sits over the card's picture, this far above the board's centre
+			HoverLift = 0.6,
+			HoverForward = 0.8,
+			PropUp = 3.25, -- the 3D prop sits over the card's picture, this far above the board's centre
 			PropForward = 2.2,
+			TopRoom = 4, -- studs above the board kept clear of the screen's title (wide phones pull back)
 		},
 		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster

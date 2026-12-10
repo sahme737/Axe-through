@@ -76,6 +76,7 @@ type Sign = {
 
 local signs: { Sign } = {}
 local signFolder: Folder? = nil
+local topInset = 0 -- share of the screen's height taken by the title at the top (Modes)
 local signsUp = false
 local afterRender: (() -> ())? = nil
 local pointer = Vector2.zero -- smoothed mouse position, -1..1 from the screen's centre
@@ -187,7 +188,7 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	local glow = Instance.new("PointLight")
 	glow.Color = rim
 	glow.Range = d * 1.6
-	glow.Brightness = 1.2
+	glow.Brightness = MS.PodiumGlow
 	glow.Parent = top
 	-- a puff of sparkles when a new duck lands on this podium
 	local burst = Instance.new("ParticleEmitter")
@@ -423,7 +424,7 @@ local function buildBackdrop(parent: Instance)
 		local spot = Instance.new("SpotLight")
 		spot.Angle = 35
 		spot.Range = 40
-		spot.Brightness = 3
+		spot.Brightness = MS.KeyLight
 		spot.Color = Color3.fromRGB(255, 244, 220)
 		spot.Face = Enum.NormalId.Front
 		spot.Parent = face
@@ -526,17 +527,17 @@ end
 
 local function buildProp(kind: string): Model?
 	if kind == "Bots" then
-		local m = buildDuck(MenuStage.look("Tangerine", "Goggles", ""), 1.45)
+		local m = buildDuck(MenuStage.look("Tangerine", "Goggles", ""), 1.25)
 		return m
 	elseif kind == "Coop" then
 		local m = Instance.new("Model")
 		m.Name = "Squad"
 		local squad = {
-			{ Color = "Lime", Hat = "Mohawk", X = -1.35, Y = 0 },
-			{ Color = "Sky", Hat = "PropellerCap", X = 1.35, Y = 0.25 },
+			{ Color = "Lime", Hat = "Mohawk", X = -1.2, Y = 0 },
+			{ Color = "Sky", Hat = "PropellerCap", X = 1.2, Y = 0.25 },
 		}
 		for _, spec in squad do
-			local d = buildDuck(MenuStage.look(spec.Color, spec.Hat, ""), 1.1)
+			local d = buildDuck(MenuStage.look(spec.Color, spec.Hat, ""), 0.95)
 			d:PivotTo(CFrame.new(spec.X, spec.Y, 0) * CFrame.Angles(0, spec.X * 0.25, 0))
 			d.Parent = m
 		end
@@ -545,10 +546,12 @@ local function buildProp(kind: string): Model?
 	elseif kind == "Online" then
 		local m = BallModel.build(1)
 		anchorAll(m)
-		m:ScaleTo(0.42)
+		m:ScaleTo(0.36)
 		return m
 	elseif kind == "Ranked" then
-		return buildTrophy()
+		local m = buildTrophy()
+		m:ScaleTo(0.85)
+		return m
 	end
 	return nil
 end
@@ -727,6 +730,11 @@ function MenuStage.signRect(key: string): (Vector2?, Vector2?)
 	return Vector2.new(minX, minY), Vector2.new(maxX - minX, maxY - minY)
 end
 
+-- How much of the screen's height (0..1) the screen title covers at the top.
+function MenuStage.setTopInset(share: number)
+	topInset = math.clamp(share, 0, 0.45)
+end
+
 -- Called at the end of every stage frame, after the camera moved (Home places the sign buttons).
 function MenuStage.onAfterRender(fn: () -> ())
 	afterRender = fn
@@ -826,6 +834,24 @@ local function shotFrame(now: number): CFrame
 			eye = look + off.Unit * need
 		end
 	end
+	local room = s.FitWidth and topInset > 0
+	if room then
+		-- keep the top of the signs below the screen's title: back off until it clears
+		local top = O + Vector3.new(0, SG.Bottom + SG.Size.Y + SG.TopRoom, SG.Z)
+		local tanHalf = math.tan(math.rad(MS.FieldOfView / 2))
+		local allowed = math.max(0.1, 1 - 2 * topInset) * tanHalf -- (tan of the highest angle above centre)
+		local dir = (eye - look).Unit
+		for _ = 1, 30 do
+			local fwd = (look - eye).Unit
+			local up = fwd:Cross(Vector3.yAxis):Cross(fwd).Unit
+			local rel = top - eye
+			local ahead = rel:Dot(fwd)
+			if ahead <= 0 or rel:Dot(up) / ahead <= allowed then
+				break
+			end
+			eye += dir * 1.5
+		end
+	end
 	eye += sway
 	local base = CFrame.lookAt(eye, look)
 	-- lean with the mouse, so the scene moves in layers like a real space
@@ -872,7 +898,7 @@ local function renderSigns(now: number, frameDt: number)
 			* CFrame.new(0, signLift(sg) + bob + h * SG.HoverLift - sg.PressT * 0.3, -h * SG.HoverForward + sg.PressT * 0.5)
 			* CFrame.Angles(math.rad(-4 * h), math.sin(now * 0.45 + sg.Phase) * math.rad(2.5) + wiggle, math.sin(now * 0.7 + sg.Phase) * math.rad(0.8))
 		sg.Model:PivotTo(cf)
-		local bright = math.floor(25 * h + 0.5) / 10
+		local bright = math.floor(10 * SG.SignGlow * h + 0.5) / 10
 		if sg.Glow.Brightness ~= bright then
 			sg.Glow.Brightness = bright
 		end
@@ -880,7 +906,7 @@ local function renderSigns(now: number, frameDt: number)
 		local mat = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		if sg.Back.Material ~= mat then
 			sg.Back.Material = mat
-			sg.Back.Color = if lit then sg.BackColor:Lerp(WHITE, 0.25) else sg.BackColor
+			sg.Back.Color = sg.BackColor
 		end
 		local prop = sg.Prop
 		if prop then
