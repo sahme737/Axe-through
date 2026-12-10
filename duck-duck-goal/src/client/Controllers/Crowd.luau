@@ -145,14 +145,17 @@ local function buildInflow(goal: Instance, g: GoalFx, sign: number)
 		table.insert(g.Beams, b)
 	end
 	-- down the inside: a cone's straight lines from the lip to the throat, twisted a little
+	-- a FaceCamera ribbon reaches half its width either side of its line, so the lines sit that far
+	-- in from the skin: the streams stay strictly inside the funnel from every angle
 	local nIn = math.max(1, I.Inner)
-	local rIn = G.MouthRadius - 0.6
-	local rOut = G.ThroatRadius * 0.75
+	local startDepth = 0.8
+	local rIn = Geo.goalRadiusAt(startDepth) - I.InnerWidth[1] * 1.15 / 2 - 0.4 -- 1.15: the water body is wider
+	local rOut = math.max(0.5, Geo.goalRadiusAt(G.Depth * 0.95) - I.InnerWidth[2] * 1.15 / 2 - 0.4)
 	for i = 1, nIn do
 		local a = (i - 1) / nIn * math.pi * 2
 		local b = a + I.Spiral
 		stream(
-			Vector3.new(math.cos(a) * rIn, math.sin(a) * rIn, 0.6),
+			Vector3.new(math.cos(a) * rIn, math.sin(a) * rIn, -startDepth),
 			Vector3.new(math.cos(b) * rOut, math.sin(b) * rOut, -G.Depth * 0.95),
 			I.InnerWidth[1],
 			I.InnerWidth[2]
@@ -161,7 +164,7 @@ local function buildInflow(goal: Instance, g: GoalFx, sign: number)
 	-- up off the pool: start on the water in front of the goal, end just inside the lower lip
 	local waterY = f.Position.Y - G.MouthHeight + 0.35
 	local inward = Vector3.new(-sign, 0, 0)
-	local nOut = math.max(1, I.Outer)
+	local nOut = I.Outer
 	local rng = Random.new(sign > 0 and 7 or 11)
 	local lipWorld = f:PointToWorldSpace(Vector3.new(0, -G.MouthRadius, 0))
 	for i = 1, nOut do
