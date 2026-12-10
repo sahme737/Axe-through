@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local MeshKit = require(Shared:WaitForChild("MeshKit"))
 
 local A = Config.Arena
 local G = Config.Goal
@@ -271,6 +272,8 @@ local function buildGoal(folder: Folder, sign: number)
 	goal.Parent = folder
 
 	local cf = Geo.goalFrame(sign)
+	-- smooth mesh funnel once imported; collision stays part-built (hidden)
+	local useMesh = MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalRings", "GoalBack")
 	local look, right, up = cf.LookVector, cf.RightVector, cf.UpVector
 	local mouth, depth = cf.Position, G.Depth
 	local n = G.Segments
@@ -287,9 +290,13 @@ local function buildGoal(folder: Folder, sign: number)
 		local shell = quad(goal, "Shell", ring(p0, 0, 0), ring(p1, 0, 0), ring(p0, depth, 0), ring(p1, depth, 0), 1, radialOut, outerColor)
 		if shell then
 			shell.CustomPhysicalProperties = WALL_PHYS
+			if useMesh then
+				shell.Transparency = 1
+				shell.CastShadow = false
+			end
 		end
 		-- glowing inner skin with ring bands (visual only)
-		local bands = 4
+		local bands = if useMesh then 0 else 4
 		for b = 0, bands - 1 do
 			local d0, d1 = depth * b / bands, depth * (b + 1) / bands
 			local skin = quad(goal, "Glow", ring(p0, d0, -0.15), ring(p1, d0, -0.15), ring(p0, d1, -0.15), ring(p1, d1, -0.15), 0.12, -radialOut, innerColor, Enum.Material.Neon)
@@ -306,6 +313,10 @@ local function buildGoal(folder: Folder, sign: number)
 		local tube = part(goal, "Rim", Vector3.new(len + 0.6, 2.2, 2.2), CFrame.lookAt((a + bp) / 2, bp) * CFrame.Angles(0, math.rad(90), 0), outerColor)
 		tube.Shape = Enum.PartType.Cylinder
 		tube.CustomPhysicalProperties = WALL_PHYS
+		if useMesh then
+			tube.Transparency = 1
+			tube.CastShadow = false
+		end
 	end
 	-- back cap
 	local capR = G.ThroatRadius + 0.6
@@ -320,6 +331,20 @@ local function buildGoal(folder: Folder, sign: number)
 	cap.Shape = Enum.PartType.Cylinder
 	-- soak up the ball so a hard shot doesn't bounce straight back out
 	cap.CustomPhysicalProperties = PhysicalProperties.new(1, 0.6, 0, 1, 100)
+	if useMesh then
+		cap.Transparency = 1
+		local function piece(name: string, color: Color3, material: Enum.Material?): Part
+			local p = MeshKit.piece(name, cf, color, material)
+			p.Anchored = true
+			p.Parent = goal
+			return p
+		end
+		piece("GoalShell", outerColor)
+		piece("GoalRim", outerColor).Reflectance = 0.1
+		piece("GoalInner", innerColor, Enum.Material.Neon).CastShadow = false
+		piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
+		piece("GoalBack", innerColor, Enum.Material.Neon)
+	end
 
 	-- glow and sparkles swirling out of the funnel
 	local emitterPart = part(goal, "Emitter", Vector3.one, CFrame.lookAt(mouth + look * (depth - 1), mouth), innerColor)

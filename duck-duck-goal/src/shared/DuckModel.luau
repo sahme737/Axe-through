@@ -3,7 +3,9 @@
 -- uploaded meshes. The duck faces -Z (Roblox forward). Visual parts are massless and welded to the
 -- collision sphere ("Root").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local MeshKit = require(Shared:WaitForChild("MeshKit"))
 
 local DuckModel = {}
 
@@ -122,8 +124,45 @@ local function hat(model: Model, root: BasePart, kind: string)
 	end
 end
 
+local DUCK_MESHES = { "DuckBody", "DuckWings", "DuckBeak", "DuckEyeWhites", "DuckPupils", "DuckEyeShine" }
+local HAT_MESHES: { [string]: { string } } = {
+	Mohawk = { "HatMohawk" },
+	Goggles = { "HatGogglesStrap", "HatGogglesLenses" },
+	PirateHat = { "HatPirate", "HatPirateSkull" },
+}
+
+-- The smooth mesh duck (used once its meshes are imported).
+local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
+	local body = MeshKit.welded(model, root, "DuckBody", bodyColor)
+	MeshKit.welded(model, root, "DuckWings", darker(bodyColor, 0.88))
+	MeshKit.welded(model, root, "DuckBeak", Config.Colors.Beak)
+	MeshKit.welded(model, root, "DuckEyeWhites", Color3.new(1, 1, 1))
+	MeshKit.welded(model, root, "DuckPupils", Color3.fromRGB(20, 20, 26))
+	MeshKit.welded(model, root, "DuckEyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
+	local hatPieces = HAT_MESHES[hatKind]
+	if hatPieces and MeshKit.has(table.unpack(hatPieces)) then
+		if hatKind == "Mohawk" then
+			MeshKit.welded(model, root, "HatMohawk", Color3.fromRGB(255, 92, 170))
+		elseif hatKind == "Goggles" then
+			MeshKit.welded(model, root, "HatGogglesStrap", Color3.fromRGB(40, 50, 70))
+			local lens = MeshKit.welded(model, root, "HatGogglesLenses", Color3.fromRGB(110, 230, 255), Enum.Material.Glass)
+			lens.Transparency = 0.15
+			lens.Reflectance = 0.3
+		elseif hatKind == "PirateHat" then
+			MeshKit.welded(model, root, "HatPirate", Color3.fromRGB(30, 30, 36))
+			MeshKit.welded(model, root, "HatPirateSkull", Color3.new(1, 1, 1))
+		end
+	else
+		hat(model, root, hatKind)
+	end
+	return body
+end
+
 -- Adds the visual duck to `model`, welded to `root`. Returns the body part (for colour changes).
 function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
+	if MeshKit.has(table.unpack(DUCK_MESHES)) then
+		return meshDuck(model, root, bodyColor, hatKind)
+	end
 	local wing = darker(bodyColor, 0.88)
 	local body = blob(model, root, "Body", Vector3.new(2.9, 2.0, 3.6), CFrame.new(0, -0.05, 0.15), bodyColor)
 	blob(model, root, "Chest", Vector3.new(2.3, 1.9, 1.8), CFrame.new(0, 0.15, -0.95), bodyColor)

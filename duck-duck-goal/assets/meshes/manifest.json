@@ -1,0 +1,704 @@
+[
+ {
+  "group": "Duck",
+  "name": "DuckBody",
+  "file": "DuckBody.obj",
+  "tris": 2438,
+  "min": [
+   -1.466,
+   -1.127,
+   -1.922
+  ],
+  "max": [
+   1.466,
+   2.525,
+   2.15
+  ],
+  "size": [
+   2.933,
+   3.651,
+   4.072
+  ],
+  "center": [
+   0.0,
+   0.699,
+   0.114
+  ],
+  "preview": "#d6ec3c"
+ },
+ {
+  "group": "Duck",
+  "name": "DuckWings",
+  "file": "DuckWings.obj",
+  "tris": 936,
+  "min": [
+   -1.543,
+   -0.44,
+   -0.604
+  ],
+  "max": [
+   1.543,
+   0.834,
+   1.452
+  ],
+  "size": [
+   3.087,
+   1.274,
+   2.055
+  ],
+  "center": [
+   0.0,
+   0.197,
+   0.424
+  ],
+  "preview": "#c4da30"
+ },
+ {
+  "group": "Duck",
+  "name": "DuckBeak",
+  "file": "DuckBeak.obj",
+  "tris": 744,
+  "min": [
+   -0.598,
+   0.95,
+   -2.454
+  ],
+  "max": [
+   0.598,
+   1.55,
+   -1.35
+  ],
+  "size": [
+   1.195,
+   0.6,
+   1.104
+  ],
+  "center": [
+   0.0,
+   1.25,
+   -1.902
+  ],
+  "preview": "#ff8c1e"
+ },
+ {
+  "group": "Duck",
+  "name": "DuckEyeWhites",
+  "file": "DuckEyeWhites.obj",
+  "tris": 360,
+  "min": [
+   -0.713,
+   1.577,
+   -1.878
+  ],
+  "max": [
+   0.713,
+   2.129,
+   -1.485
+  ],
+  "size": [
+   1.426,
+   0.552,
+   0.392
+  ],
+  "center": [
+   0.0,
+   1.853,
+   -1.681
+  ],
+  "preview": "#ffffff"
+ },
+ {
+  "group": "Duck",
+  "name": "DuckPupils",
+  "file": "DuckPupils.obj",
+  "tris": 360,
+  "min": [
+   -0.578,
+   1.748,
+   -1.931
+  ],
+  "max": [
+   0.578,
+   2.007,
+   -1.747
+  ],
+  "size": [
+   1.156,
+   0.258,
+   0.184
+  ],
+  "center": [
+   0.0,
+   1.878,
+   -1.839
+  ],
+  "preview": "#14141a"
+ },
+ {
+  "group": "Duck",
+  "name": "DuckEyeShine",
+  "file": "DuckEyeShine.obj",
+  "tris": 40,
+  "min": [
+   -0.567,
+   1.917,
+   -1.929
+  ],
+  "max": [
+   0.477,
+   1.994,
+   -1.852
+  ],
+  "size": [
+   1.044,
+   0.077,
+   0.077
+  ],
+  "center": [
+   -0.045,
+   1.955,
+   -1.89
+  ],
+  "preview": "#ffffff"
+ },
+ {
+  "group": "Hats",
+  "name": "HatMohawk",
+  "file": "HatMohawk.obj",
+  "tris": 1608,
+  "min": [
+   -0.225,
+   1.739,
+   -1.981
+  ],
+  "max": [
+   0.225,
+   3.474,
+   0.601
+  ],
+  "size": [
+   0.449,
+   1.735,
+   2.582
+  ],
+  "center": [
+   0.0,
+   2.606,
+   -0.69
+  ],
+  "preview": "#ff5caa"
+ },
+ {
+  "group": "Hats",
+  "name": "HatGogglesStrap",
+  "file": "HatGogglesStrap.obj",
+  "tris": 2356,
+  "min": [
+   -1.037,
+   1.506,
+   -2.042
+  ],
+  "max": [
+   1.037,
+   2.256,
+   0.137
+  ],
+  "size": [
+   2.074,
+   0.751,
+   2.179
+  ],
+  "center": [
+   0.0,
+   1.881,
+   -0.952
+  ],
+  "preview": "#2a3246"
+ },
+ {
+  "group": "Hats",
+  "name": "HatGogglesLenses",
+  "file": "HatGogglesLenses.obj",
+  "tris": 640,
+  "min": [
+   -0.823,
+   1.607,
+   -1.978
+  ],
+  "max": [
+   0.823,
+   2.161,
+   -1.546
+  ],
+  "size": [
+   1.645,
+   0.553,
+   0.432
+  ],
+  "center": [
+   0.0,
+   1.884,
+   -1.762
+  ],
+  "preview": "#6ee6ff"
+ },
+ {
+  "group": "Hats",
+  "name": "HatPirate",
+  "file": "HatPirate.obj",
+  "tris": 2560,
+  "min": [
+   -1.575,
+   1.964,
+   -1.988
+  ],
+  "max": [
+   1.575,
+   3.429,
+   0.891
+  ],
+  "size": [
+   3.149,
+   1.464,
+   2.878
+  ],
+  "center": [
+   0.0,
+   2.697,
+   -0.549
+  ],
+  "preview": "#1e1e24"
+ },
+ {
+  "group": "Hats",
+  "name": "HatPirateSkull",
+  "file": "HatPirateSkull.obj",
+  "tris": 960,
+  "min": [
+   -0.281,
+   2.758,
+   -2.081
+  ],
+  "max": [
+   0.281,
+   3.125,
+   -1.9
+  ],
+  "size": [
+   0.563,
+   0.367,
+   0.181
+  ],
+  "center": [
+   0.0,
+   2.941,
+   -1.991
+  ],
+  "preview": "#f4f4f0"
+ },
+ {
+  "group": "Ball",
+  "name": "BallPanelA",
+  "file": "BallPanelA.obj",
+  "tris": 560,
+  "min": [
+   0.0,
+   -5.5,
+   0.0
+  ],
+  "max": [
+   5.5,
+   5.5,
+   4.763
+  ],
+  "size": [
+   5.5,
+   11.0,
+   4.763
+  ],
+  "center": [
+   2.75,
+   0.0,
+   2.382
+  ],
+  "preview": "#f03232"
+ },
+ {
+  "group": "Ball",
+  "name": "BallPanelB",
+  "file": "BallPanelB.obj",
+  "tris": 560,
+  "min": [
+   -5.5,
+   -5.5,
+   0.0
+  ],
+  "max": [
+   0.0,
+   5.5,
+   4.763
+  ],
+  "size": [
+   5.5,
+   11.0,
+   4.763
+  ],
+  "center": [
+   -2.75,
+   0.0,
+   2.382
+  ],
+  "preview": "#ffce28"
+ },
+ {
+  "group": "Ball",
+  "name": "BallPanelC",
+  "file": "BallPanelC.obj",
+  "tris": 560,
+  "min": [
+   -2.75,
+   -5.5,
+   -5.5
+  ],
+  "max": [
+   2.75,
+   5.5,
+   0.0
+  ],
+  "size": [
+   5.5,
+   11.0,
+   5.5
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -2.75
+  ],
+  "preview": "#285ae6"
+ },
+ {
+  "group": "Ball",
+  "name": "BallPanelWhite",
+  "file": "BallPanelWhite.obj",
+  "tris": 1680,
+  "min": [
+   -5.5,
+   -5.5,
+   -4.763
+  ],
+  "max": [
+   5.5,
+   5.5,
+   5.5
+  ],
+  "size": [
+   11.0,
+   11.0,
+   10.263
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.368
+  ],
+  "preview": "#faf8f2"
+ },
+ {
+  "group": "Ball",
+  "name": "BallCap",
+  "file": "BallCap.obj",
+  "tris": 1024,
+  "min": [
+   -1.291,
+   -5.566,
+   -1.291
+  ],
+  "max": [
+   1.291,
+   5.566,
+   1.291
+  ],
+  "size": [
+   2.583,
+   11.132,
+   2.583
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "preview": "#faf8f2"
+ },
+ {
+  "group": "Goal",
+  "name": "GoalShell",
+  "file": "GoalShell.obj",
+  "tris": 3840,
+  "min": [
+   -15.669,
+   -15.669,
+   -16.3
+  ],
+  "max": [
+   15.669,
+   15.669,
+   0.0
+  ],
+  "size": [
+   31.338,
+   31.338,
+   16.3
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -8.15
+  ],
+  "preview": "#ff6c24"
+ },
+ {
+  "group": "Goal",
+  "name": "GoalRim",
+  "file": "GoalRim.obj",
+  "tris": 3072,
+  "min": [
+   -15.85,
+   -15.85,
+   -1.1
+  ],
+  "max": [
+   15.85,
+   15.85,
+   1.1
+  ],
+  "size": [
+   31.7,
+   31.7,
+   2.2
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "preview": "#ff7a30"
+ },
+ {
+  "group": "Goal",
+  "name": "GoalInner",
+  "file": "GoalInner.obj",
+  "tris": 2304,
+  "min": [
+   -13.836,
+   -13.836,
+   -16.0
+  ],
+  "max": [
+   13.836,
+   13.836,
+   0.0
+  ],
+  "size": [
+   27.672,
+   27.672,
+   16.0
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -8.0
+  ],
+  "preview": "#e8361c"
+ },
+ {
+  "group": "Goal",
+  "name": "GoalRings",
+  "file": "GoalRings.obj",
+  "tris": 6144,
+  "min": [
+   -12.949,
+   -12.949,
+   -15.095
+  ],
+  "max": [
+   12.949,
+   12.949,
+   -1.805
+  ],
+  "size": [
+   25.899,
+   25.899,
+   13.291
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -8.45
+  ],
+  "preview": "#ff9a50"
+ },
+ {
+  "group": "Goal",
+  "name": "GoalBack",
+  "file": "GoalBack.obj",
+  "tris": 1536,
+  "min": [
+   -6.976,
+   -6.976,
+   -17.3
+  ],
+  "max": [
+   6.976,
+   6.976,
+   -16.003
+  ],
+  "size": [
+   13.951,
+   13.951,
+   1.297
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -16.651
+  ],
+  "preview": "#c02a14"
+ },
+ {
+  "group": "Stadium",
+  "name": "ChevronPanel",
+  "file": "ChevronPanel.obj",
+  "tris": 300,
+  "min": [
+   -4.0,
+   -2.25,
+   -0.15
+  ],
+  "max": [
+   4.0,
+   2.25,
+   0.15
+  ],
+  "size": [
+   8.0,
+   4.5,
+   0.3
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "preview": "#3c78ff"
+ },
+ {
+  "group": "Stadium",
+  "name": "ChevronArrows",
+  "file": "ChevronArrows.obj",
+  "tris": 648,
+  "min": [
+   -3.104,
+   -1.604,
+   -0.35
+  ],
+  "max": [
+   3.264,
+   1.604,
+   -0.05
+  ],
+  "size": [
+   6.368,
+   3.208,
+   0.3
+  ],
+  "center": [
+   0.08,
+   0.0,
+   -0.2
+  ],
+  "preview": "#ffffff"
+ },
+ {
+  "group": "Stadium",
+  "name": "FloodlightHead",
+  "file": "FloodlightHead.obj",
+  "tris": 408,
+  "min": [
+   -8.0,
+   -4.5,
+   -0.6
+  ],
+  "max": [
+   8.0,
+   4.5,
+   1.9
+  ],
+  "size": [
+   16.0,
+   9.0,
+   2.5
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.65
+  ],
+  "preview": "#e6e8ee"
+ },
+ {
+  "group": "Stadium",
+  "name": "FloodlightLamps",
+  "file": "FloodlightLamps.obj",
+  "tris": 1620,
+  "min": [
+   -7.25,
+   -3.95,
+   -0.85
+  ],
+  "max": [
+   7.25,
+   3.95,
+   -0.35
+  ],
+  "size": [
+   14.5,
+   7.9,
+   0.5
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -0.6
+  ],
+  "preview": "#fffbe6"
+ },
+ {
+  "group": "Stadium",
+  "name": "CrowdDuck",
+  "file": "CrowdDuck.obj",
+  "tris": 80,
+  "min": [
+   -0.8,
+   -1.028,
+   -0.8
+  ],
+  "max": [
+   0.8,
+   0.9,
+   0.941
+  ],
+  "size": [
+   1.6,
+   1.928,
+   1.741
+  ],
+  "center": [
+   0.0,
+   -0.064,
+   0.071
+  ],
+  "preview": "#ffd628"
+ }
+]

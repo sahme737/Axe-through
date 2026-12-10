@@ -2,7 +2,9 @@
 -- The beach ball: a white sphere with three coloured stripes through the poles (flattened
 -- ellipsoids that poke out of the sphere along great circles) and white pole caps.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local MeshKit = require(Shared:WaitForChild("MeshKit"))
 
 local BallModel = {}
 
@@ -34,9 +36,24 @@ function BallModel.build(panelSet: number): (Model, Part)
 	model.PrimaryPart = root
 
 	local colors = Config.Colors.BallPanels[panelSet] or Config.Colors.BallPanels[1]
+	if MeshKit.has("BallPanelA", "BallPanelB", "BallPanelC", "BallPanelWhite", "BallCap") then
+		-- smooth gores: colour and white alternate around the ball; the root itself is hidden
+		root.Transparency = 1
+		local white = Color3.fromRGB(250, 250, 246)
+		local names = { "BallPanelA", "BallPanelB", "BallPanelC" }
+		for i, name in names do
+			local gore = MeshKit.welded(model, root, name, colors[i] or white)
+			gore.Reflectance = 0.08
+			gore:SetAttribute("PanelIndex", i)
+		end
+		MeshKit.welded(model, root, "BallPanelWhite", white).Reflectance = 0.08
+		MeshKit.welded(model, root, "BallCap", white)
+		return model, root
+	end
 	for i, color in colors do
 		local band = Instance.new("Part")
 		band.Name = "Stripe" .. i
+		band:SetAttribute("PanelIndex", i)
 		band.Size = Vector3.new(2 * r * 1.07, 2 * r * 1.07, 2 * r * 0.55)
 		band.Color = color
 		band.Material = Enum.Material.SmoothPlastic

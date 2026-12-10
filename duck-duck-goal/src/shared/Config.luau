@@ -238,6 +238,43 @@ Config.Water = {
 	ParticleScaleTouch = 0.5, -- particle counts and rates on tablets/phones
 }
 
+----------------------------------------------------------------------------------------------------
+-- Smooth meshes (tools/meshgen -> assets/meshes). Paste each piece's asset id after the one-time
+-- Studio import; a model switches from its part-built fallback once all its pieces have ids.
+----------------------------------------------------------------------------------------------------
+Config.Meshes = {
+	Scale = 1, -- SpecialMesh scale (the OBJs are in studs)
+	Reflectance = 0.06,
+	Ids = {
+		DuckBody = "",
+		DuckWings = "",
+		DuckBeak = "",
+		DuckEyeWhites = "",
+		DuckPupils = "",
+		DuckEyeShine = "",
+		HatMohawk = "",
+		HatGogglesStrap = "",
+		HatGogglesLenses = "",
+		HatPirate = "",
+		HatPirateSkull = "",
+		BallPanelA = "",
+		BallPanelB = "",
+		BallPanelC = "",
+		BallPanelWhite = "",
+		BallCap = "",
+		GoalShell = "",
+		GoalRim = "",
+		GoalInner = "",
+		GoalRings = "",
+		GoalBack = "",
+		ChevronPanel = "",
+		ChevronArrows = "",
+		FloodlightHead = "",
+		FloodlightLamps = "",
+		CrowdDuck = "",
+	} :: { [string]: string },
+}
+
 Config.Sounds = {
 	Splash = { Id = "", Volume = 0.6 },
 	BigSplash = { Id = "", Volume = 0.8 },

@@ -70,10 +70,11 @@ function Ball.reset(panelSet: number?)
 	if panelSet then
 		local colors = Config.Colors.BallPanels[panelSet]
 		if colors then
-			for i, color in colors do
-				local stripe = model:FindFirstChild("Stripe" .. i)
-				if stripe and stripe:IsA("BasePart") then
-					stripe.Color = color
+			-- stripes (part ball) and gores (mesh ball) carry their colour slot as PanelIndex
+			for _, p in model:GetChildren() do
+				local i = p:GetAttribute("PanelIndex")
+				if p:IsA("BasePart") and type(i) == "number" and colors[i] then
+					p.Color = colors[i]
 				end
 			end
 		end

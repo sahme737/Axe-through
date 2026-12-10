@@ -6,7 +6,7 @@ See `docs/PLAN_M1.md`. Code done. Waiting on CI and Syed's Studio playtest for t
 ## Next
 - **Feel pass after the first playtest**: swim speed, boost strength, ball weight and bounce, jump height, camera distance (all in `Config.luau`).
 - **Sounds**: candidates for every slot in `docs/SOUNDS.md`, which Syed previews and approves.
-- **Meshes** (graphics designer): a proper rubber duck, beach-ball gores, funnel goals with the glowing ring interior, stadium details (chevron light panels, net, floodlights) and desert mesas. Same pipeline as Axe Through: Python generates OBJ files, then one Studio import on Syed's account (ask first).
+- **Meshes**: duck, hats, ball gores and funnel goals are generated (`tools/meshgen`, `assets/meshes`) and wired through `MeshKit` with part fallbacks. Waiting on the one Studio import on Syed's account (ask first), then paste ids into `Config.Meshes.Ids`. Still to wire: chevron panels, floodlight heads, crowd ducks (meshes exist). Still to model: desert mesas, net.
 - **Water look**: waves, splashes, wakes and spray done (Water.luau). Still to do: caustics on the pool floor, a better underwater view.
 - **Goal replays**: record ball and duck positions, then play them back from cinematic cameras with "Skip replay".
 - **Goal explosion** and a kickoff camera sweep.
