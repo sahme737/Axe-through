@@ -177,6 +177,10 @@ local function detectTouch(root: BasePart, now: number)
 	if rel <= B.HitMinSpeed and toward <= B.DribbleMinSpeed and wasNear then
 		return
 	end
+	-- the server only accepts a duck moving into the ball; other contacts are left to its own detection
+	if duckVel:Dot(n) <= 0 then
+		return
+	end
 	lastClaim = now
 	touchRemote:FireServer(ball.Position, duckVel, root.Position)
 	if CH.LocalResponse and rel > B.HitMinSpeed then

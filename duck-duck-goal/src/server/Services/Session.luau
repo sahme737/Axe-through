@@ -748,7 +748,7 @@ local function onPlayerAdded(player: Player)
 	local kind = info:GetAttribute("Kind")
 	if not reserved and kind ~= "Online" then
 		return -- Studio, switched in place: the home screen lets them join or wait
-	elseif kind == "Ranked" and levelOf(player) < rankedUnlockLevel() then
+	elseif kind == "Ranked" and PlayerData.isLoaded(player) and levelOf(player) < rankedUnlockLevel() then
 		-- teleport data comes through the client: check the unlock again here
 		toast(player, string.format(S.Text.RankedLocked, rankedUnlockLevel()))
 		goHome(player)

@@ -1039,7 +1039,9 @@ local function begin()
 			if ok and played == true then
 				-- never longer than the cut plus a little slack
 				task.delay((R :: any).PotgMax + 2, function()
-					if not recording then
+					-- a SAVE CLIP replay may be running: its own onDone opens the podium
+					local busy = type(Replay.isPlaying) == "function" and Replay.isPlaying()
+					if not recording and not busy then
 						enterPodium(t)
 					end
 				end)
