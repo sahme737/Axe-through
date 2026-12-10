@@ -1,0 +1,217 @@
+--!strict
+-- Bot brains. Each team's ducks (players included) are ranked by how well placed they are for the
+-- ball every think: first is the attacker, second the support, third the keeper. Bots play their
+-- rank's role; their physics runs on the server through the same DuckPhysics as players.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local DuckPhysics = require(Shared:WaitForChild("DuckPhysics"))
+local Ducks = require(script.Parent:WaitForChild("Ducks"))
+local Ball = require(script.Parent:WaitForChild("Ball"))
+
+local BC = Config.Bots
+local BR = Config.Ball.Radius
+local DR = Config.Duck.Radius
+
+local Bots = {}
+
+type Brain = { NextThink: number, StuckTime: number, WantJump: boolean, JumpedAt: number }
+local brains: { [Ducks.Duck]: Brain } = {}
+local rng = Random.new()
+local idleInput = DuckPhysics.emptyInput()
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function unitOr(v: Vector3, fallback: Vector3): Vector3
+	return if v.Magnitude > 1e-3 then v.Unit else fallback
+end
+
+local function rankTeam(team: string, ballPos: Vector3, attackSign: number): { Ducks.Duck }
+	local list = {}
+	for _, d in Ducks.List do
+		if d.Team == team then
+			table.insert(list, d)
+		end
+	end
+	local goal = Geo.goalTarget(attackSign)
+	local dirToGoal = unitOr(flat(goal - ballPos), Vector3.xAxis)
+	local scores: { [Ducks.Duck]: number } = {}
+	for _, d in list do
+		local rel = flat(ballPos - d.Root.Position)
+		local behind = unitOr(rel, dirToGoal):Dot(dirToGoal) -- 1 = lined up behind the ball
+		scores[d] = rel.Magnitude - behind * 25
+	end
+	table.sort(list, function(a, b)
+		return scores[a] < scores[b]
+	end)
+	return list
+end
+
+local function attackTarget(me: Vector3, ballPos: Vector3, ballVel: Vector3, attackSign: number): (Vector3, boolean)
+	local lead = math.clamp(flat(ballPos - me).Magnitude / 45, 0, 1)
+	local bp = Geo.clampInside(ballPos + flat(ballVel) * lead, Config.Arena.BotMargin + 4)
+	local goal = Geo.goalTarget(attackSign)
+	local dirToGoal = unitOr(flat(goal - bp), Vector3.xAxis)
+	local toBall = flat(bp - me)
+	local aligned = unitOr(toBall, dirToGoal):Dot(dirToGoal) > 0.55
+	local nearGoal = flat(goal - bp).Magnitude < 70
+	if aligned then
+		local target = bp + dirToGoal * 6
+		return target, toBall.Magnitude > 14 or nearGoal
+	end
+	local behind = bp - dirToGoal * (BR + DR + BC.ApproachOffset)
+	-- if we're on the wrong side, swing round the ball instead of pushing it backwards
+	if toBall:Dot(dirToGoal) < 0 then
+		local perp = Vector3.new(-dirToGoal.Z, 0, dirToGoal.X)
+		local side = if (me - bp):Dot(perp) >= 0 then 1 else -1
+		behind += perp * side * (BR + 7)
+	end
+	return behind, flat(behind - me).Magnitude > BC.BoostDistance
+end
+
+local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Part, now: number)
+	local team = Config.Teams[duck.Team]
+	local attackSign = -team.Sign
+	local ownSign = team.Sign
+	local me = duck.Root.Position
+	local ballPos = ballRoot.Position
+	local ballVel = ballRoot.AssemblyLinearVelocity
+	local target: Vector3
+	local boost = false
+
+	if role == 1 then
+		target, boost = attackTarget(me, ballPos, ballVel, attackSign)
+	elseif role == 3 then
+		local own = Geo.goalTarget(ownSign)
+		if flat(ballPos - own).Magnitude < BC.ClearRadius then
+			target, boost = attackTarget(me, ballPos, ballVel, attackSign)
+		else
+			target = own + unitOr(flat(ballPos - own), Vector3.xAxis * -ownSign) * BC.KeeperDistance
+			boost = flat(target - me).Magnitude > 45
+		end
+	else
+		local goal = Geo.goalTarget(attackSign)
+		local dirToGoal = unitOr(flat(goal - ballPos), Vector3.xAxis * attackSign)
+		local perp = Vector3.new(-dirToGoal.Z, 0, dirToGoal.X)
+		local side = if duck.Slot % 2 == 0 then 1 else -1
+		target = ballPos - dirToGoal * 42 + perp * side * 22
+		boost = flat(target - me).Magnitude > 60
+	end
+	-- targets stay on the water (the curved wall is for riding, not standing)
+	target = Geo.clampInside(target, Config.Arena.BotMargin)
+	-- never steer at the closed-off space under a funnel (the dunk jump and suction do the scoring)
+	if Geo.underGoal(target, 3) or Geo.insideFunnel(target, 4) then
+		target = Geo.clampInPool(target, Geo.GoalLipInset + 3)
+	end
+
+	local toTarget = flat(target - me)
+	local dist = toTarget.Magnitude
+	local move = Vector3.zero
+	if dist > 2.5 then
+		move = toTarget.Unit * math.clamp(dist / 8, 0.35, 1)
+		-- a little human error
+		local err = rng:NextNumber(-BC.Mistake, BC.Mistake)
+		move = CFrame.fromAxisAngle(Vector3.yAxis, err):VectorToWorldSpace(move)
+	end
+
+	-- jump at a high ball that's close, then dodge into it for a header
+	local toBall = ballPos - me
+	local horiz = flat(toBall).Magnitude
+	local input = duck.Input
+	input.JumpPressed = false
+	input.Leap = nil -- full forward leap (the unstick jump); jumps at the ball set their own
+	-- the funnels hang on the wall with the lower lip above the water, so a floating ball has to be
+	-- lifted in: near the goal, the attacker jumps up under the ball from behind to pop it up to the
+	-- lip, where the goal's suction takes it (a dunk)
+	local goal = Geo.goalTarget(-team.Sign)
+	local lined = unitOr(flat(toBall), Vector3.xAxis):Dot(unitOr(flat(goal - ballPos), Vector3.xAxis)) > 0.6
+	local dunk = role == 1
+		and lined
+		and flat(goal - ballPos).Magnitude < Config.Goal.BotDunkRange
+		and horiz < BR + DR + 3
+		and toBall.Y > -1
+		and toBall.Y < 6
+	if duck.State.AirTime == 0 and (dunk or (toBall.Y > 4 and toBall.Y < 16 and horiz < BC.JumpReach)) and now - brain.JumpedAt > 0.8 then
+		input.JumpPressed = true
+		brain.JumpedAt = now
+		-- leap toward the ball, not the role target; a dunk pops straight up under it, and a ball
+		-- nearly overhead gets little forward push so the bot doesn't overshoot it
+		move = unitOr(flat(toBall), move)
+		input.Leap = if dunk then 0 else math.clamp((horiz - (BR + DR) * 0.5) / BC.JumpReach, 0, 1)
+	elseif duck.State.AirTime > 0.25 and not duck.State.DodgeUsed and toBall.Magnitude < BR + DR + 5 then
+		input.JumpPressed = true
+		move = unitOr(flat(toBall), move)
+	end
+
+	-- unstick
+	local speed = duck.Root.AssemblyLinearVelocity.Magnitude
+	if speed < 2 and dist > 10 then
+		brain.StuckTime += BC.ThinkRate
+		if brain.StuckTime > 1.5 then
+			brain.StuckTime = 0
+			input.JumpPressed = true
+		end
+	else
+		brain.StuckTime = 0
+	end
+
+	input.Move = move
+	input.Aim = unitOr(toBall, duck.State.Facing)
+	input.Boost = boost and duck.Boost > 8
+	input.Dive = false
+end
+
+local function onHeartbeat(dt: number)
+	local ballRoot = Ball.Root
+	if not ballRoot then
+		return
+	end
+	local now = os.clock()
+	local roles: { [Ducks.Duck]: number } = {}
+	local ranked = false
+	for _, duck in Ducks.List do
+		if duck.IsBot and not duck.Root.Anchored and duck.Frozen then
+			-- results screen: float without input
+			DuckPhysics.step(duck.Rig, duck.State, idleInput, false, dt)
+			duck.Boosting = false
+		elseif duck.IsBot and not duck.Root.Anchored then
+			local brain = brains[duck]
+			if not brain then
+				brain = { NextThink = 0, StuckTime = 0, WantJump = false, JumpedAt = 0 }
+				brains[duck] = brain
+			end
+			if now >= brain.NextThink then
+				brain.NextThink = now + BC.ThinkRate
+				if not ranked then
+					ranked = true
+					for teamName, team in Config.Teams do
+						for i, d in rankTeam(teamName, ballRoot.Position, -team.Sign) do
+							roles[d] = i
+						end
+					end
+				end
+				think(duck, brain, roles[duck] or 2, ballRoot, now)
+			end
+			DuckPhysics.step(duck.Rig, duck.State, duck.Input, duck.Boost > 0, dt)
+			duck.Input.JumpPressed = false
+			duck.Boosting = duck.Input.Boost
+		end
+	end
+	-- forget removed bots
+	for duck in brains do
+		if not table.find(Ducks.List, duck) then
+			brains[duck] = nil
+		end
+	end
+end
+
+function Bots.start()
+	RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+return Bots

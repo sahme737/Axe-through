@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Duck Duck Goal mesh preview</title>
+<style>html,body{margin:0;background:#8fd0f0}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const scene = new URLSearchParams(location.search).get('scene') || 'hero';
+const W = 1280, H = 720;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+const world = new THREE.Scene();
+world.background = new THREE.Color(0x9fd6f2);
+const pmrem = new THREE.PMREMGenerator(renderer);
+world.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+world.environmentIntensity = 0.55;
+
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(-30, 50, -40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40; sun.shadow.camera.right = 40; sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+world.add(sun);
+world.add(new THREE.HemisphereLight(0xcfe9ff, 0xd8b88a, 0.9));
+
+// --- loading ----------------------------------------------------------------
+function parseObj(text) {
+  const v = [], n = [], pos = [], nor = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim().split(/\s+/);
+    if (t[0] === 'v') v.push(t.slice(1, 4).map(Number));
+    else if (t[0] === 'vn') n.push(t.slice(1, 4).map(Number));
+    else if (t[0] === 'f') {
+      for (const tok of t.slice(1, 4)) {
+        const [vi, , ni] = tok.split('/');
+        pos.push(...v[+vi - 1]);
+        nor.push(...n[+ni - 1]);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+const manifest = await (await fetch('/meshes/manifest.json')).json();
+const geo = {};
+await Promise.all(manifest.map(async (m) => { geo[m.name] = parseObj(await (await fetch('/meshes/' + m.file)).text()); }));
+
+function mat(color, opts = {}) {
+  return new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(color), roughness: opts.rough ?? 0.32, metalness: 0,
+    clearcoat: opts.coat ?? 0.7, clearcoatRoughness: 0.18,
+    emissive: new THREE.Color(opts.emissive ?? 0x000000), emissiveIntensity: opts.ei ?? 1,
+    transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1,
+  });
+}
+function piece(name, color, opts) {
+  const m = new THREE.Mesh(geo[name], mat(color, opts));
+  m.castShadow = opts?.shadow ?? true;
+  m.receiveShadow = true;
+  return m;
+}
+const darker = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
+
+// --- models -----------------------------------------------------------------
+function duck(body, hats = []) {
+  const g = new THREE.Group();
+  g.add(piece('DuckBody', body));
+  g.add(piece('DuckWings', darker(body, 0.88)));
+  g.add(piece('DuckBeak', 0xff8c1e));
+  g.add(piece('DuckEyeWhites', 0xffffff, { rough: 0.2 }));
+  g.add(piece('DuckPupils', 0x14141a, { rough: 0.15 }));
+  g.add(piece('DuckEyeShine', 0xffffff, { emissive: 0xffffff, ei: 0.8 }));
+  for (const h of hats) {
+    if (h === 'Mohawk') g.add(piece('HatMohawk', 0xff5caa));
+    if (h === 'Goggles') {
+      g.add(piece('HatGogglesStrap', 0x2a3246));
+      g.add(piece('HatGogglesLenses', 0x6ee6ff, { rough: 0.05, opacity: 0.8 }));
+    }
+    if (h === 'Pirate') {
+      g.add(piece('HatPirate', 0x1e1e24));
+      g.add(piece('HatPirateSkull', 0xf4f4f0));
+    }
+  }
+  return g;
+}
+function ball(cols) {
+  const g = new THREE.Group();
+  g.add(piece('BallPanelA', cols[0]));
+  g.add(piece('BallPanelB', cols[1]));
+  g.add(piece('BallPanelC', cols[2]));
+  g.add(piece('BallPanelWhite', 0xfaf8f2));
+  g.add(piece('BallCap', 0xfaf8f2));
+  return g;
+}
+function goal(red = true) {
+  const g = new THREE.Group();
+  const outer = red ? 0xff6c24 : 0x4696ff;
+  const inner = red ? 0xff3c18 : 0x286eff;
+  g.add(piece('GoalShell', outer));
+  g.add(piece('GoalRim', outer));
+  g.add(piece('GoalInner', inner, { emissive: inner, ei: 0.55 }));
+  g.add(piece('GoalRings', red ? 0xffa060 : 0x9cc4ff, { emissive: red ? 0xff8040 : 0x80b0ff, ei: 0.7 }));
+  g.add(piece('GoalBack', darker(inner, 0.7), { emissive: inner, ei: 0.3 }));
+  return g;
+}
+function water(y, size = 200) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshPhysicalMaterial({ color: 0x26c4ba, roughness: 0.15, clearcoat: 1, transparent: true, opacity: 0.88 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
+  world.add(m);
+}
+function floor(y, color = 0xe8cea4) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
+  world.add(m);
+}
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 1000);
+function look(px, py, pz, tx, ty, tz, fov = 40) {
+  camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz);
+}
+function add(obj, x = 0, y = 0, z = 0, ry = 0, rx = 0) {
+  obj.position.set(x, y, z); obj.rotation.set(rx, ry, 0, 'YXZ'); world.add(obj); return obj;
+}
+
+const GREEN = 0xd6ec3c, YELLOW = 0xffd628, RED = 0xf64646, PURPLE = 0xd65cdc, ORANGE = 0xff9628;
+const S = {
+  hero() {
+    water(-0.7);
+    add(ball([0xf03232, 0xffce28, 0x285ae6]), 1, 3.8, 10, 0.6, 0.3);
+    add(duck(GREEN, ['Mohawk', 'Goggles']), -3.6, 0, 0, -0.5);
+    add(duck(RED, ['Pirate']), 0.4, 0, 1.5, 0.1);
+    add(duck(PURPLE, ['Mohawk']), 4.2, 0, 0, 0.6);
+    look(0, 3.2, -11, 0.3, 1.6, 2, 45);
+  },
+  duck_front() { water(-0.7); add(duck(GREEN, ['Mohawk', 'Goggles']), 0, 0, 0, 0); look(0, 2.2, -8.5, 0, 1.0, 0, 38); },
+  duck_side() { water(-0.7); add(duck(YELLOW), 0, 0, 0, 0); look(9, 1.6, 0, 0, 0.9, 0, 38); },
+  duck_back() { water(-0.7); add(duck(GREEN, ['Mohawk', 'Goggles']), 0, 0, 0, 0); look(-4, 3.2, 8, 0, 1.0, 0, 38); },
+  duck_rear34() { water(-0.7); add(duck(YELLOW, ['Pirate']), 0, 0, 0, 0); look(6, 3.5, 6.5, 0, 0.9, 0, 34); },
+  tail() { add(duck(YELLOW), 0, 0, 0, 0); const w = new THREE.Mesh(geo.DuckBody, new THREE.MeshBasicMaterial({ color: 0x000000, wireframe: true })); world.add(w); look(4, 2.5, 5, 0, 0.8, 1.6, 22); },
+  crowd() {
+    floor(-1.05);
+    const ccols = [0xffd628, 0xf64646, 0x3c78ff, 0xffffff, 0xffd628];
+    for (let i = 0; i < 5; i++) {
+      const d = new THREE.Mesh(geo.CrowdDuck, mat(ccols[i])); d.castShadow = true;
+      d.position.set(-4.4 + i * 2.2, 0, 0); d.rotation.y = -1.2 + i * 0.6; world.add(d);
+    }
+    look(0, 2.5, -9, 0, 0, 0, 40);
+  },
+  duck_top() { water(-0.7); add(duck(ORANGE), 0, 0, 0, 0); look(-5, 6, -5, 0, 0.8, 0, 38); },
+  hats() {
+    water(-0.7);
+    add(duck(GREEN, ['Mohawk']), -4.5, 0, 0, -0.45);
+    add(duck(YELLOW, ['Goggles']), 0, 0, 0, -0.2);
+    add(duck(RED, ['Pirate']), 4.5, 0, 0, 0.35);
+    look(0, 3.0, -10, 0, 1.6, 0, 48);
+  },
+  ball() {
+    water(-4.5);
+    add(ball([0xf03232, 0xffce28, 0x285ae6]), -6.5, 0, 0, 0.4, 0.35);
+    add(ball([0xff7a1e, 0xffdc3c, 0xf03c3c]), 6.5, 0, 0, 2.2, -0.9);
+    add(duck(GREEN, ['Mohawk', 'Goggles']), 0, -3.8, -6, -0.3);
+    look(0, 3, -26, 0, 0, 0, 40);
+  },
+  goal() {
+    water(-14);
+    add(goal(true), 0, 0, 0, 0, -0.61);
+    add(ball([0xf03232, 0xfaf8f2, 0xffce28]), -6, 2, 4);
+    add(duck(GREEN, ['Mohawk', 'Goggles']), 6, -6, 6, 2.6);
+    look(16, 9, 34, 0, -1, -4, 45);
+  },
+  goal_side() {
+    water(-14);
+    add(goal(false), 0, 0, 0, 0, -0.61);
+    look(38, 2, 6, 0, -2, -8, 45);
+  },
+  stadium() {
+    floor(-6);
+    const cols = [0x3c78ff, 0xffc83c, 0xff5a46];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group();
+      g.add(piece('ChevronPanel', cols[i % 3], { emissive: cols[i % 3], ei: 0.35 }));
+      g.add(piece('ChevronArrows', 0xffffff, { emissive: 0xffffff, ei: 0.4 }));
+      add(g, -12 + i * 8.2, 2.5, 0, 0);
+    }
+    const f = new THREE.Group();
+    f.add(piece('FloodlightHead', 0xe6e8ee));
+    f.add(piece('FloodlightLamps', 0xfffbe6, { emissive: 0xfff6d0, ei: 1.2 }));
+    add(f, 0, 13, 4, 0, 0.25);
+    const ccols = [0xffd628, 0xffd628, 0xf64646, 0x3c78ff, 0xffffff];
+    let k = 0;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 12; c++) {
+      const d = new THREE.Mesh(geo.CrowdDuck, mat(ccols[(k++ * 7 + r) % ccols.length]));
+      d.castShadow = true;
+      d.position.set(-13 + c * 2.2, -4.9 + r * 0.9, -4 - r * 2.2);
+      world.add(d);
+    }
+    look(0, 5, -24, 0, 3, 0, 50);
+  },
+};
+S[scene]();
+renderer.render(world, camera);
+window.done = true;
+</script></body></html>

@@ -1,0 +1,503 @@
+--!strict
+-- Match flow: teams and bot fill, kickoff countdown, clock, goals, goal replay, golden-goal overtime,
+-- results.
+-- State is published as attributes on ReplicatedStorage.Match for the HUD.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+local Ducks = require(script.Parent:WaitForChild("Ducks"))
+local Ball = require(script.Parent:WaitForChild("Ball"))
+
+local M = Config.Match
+local P = Config.Points
+local TEAMS = { "Blue", "Red" }
+
+local Match = {}
+
+local state: Configuration
+local goalRemote: RemoteEvent
+local feedRemote: RemoteEvent
+local endRemote: RemoteEvent
+local jumbotron: TextLabel?
+
+type Touch = { Duck: Ducks.Duck, Team: string, Name: string, Time: number }
+local touches: { Touch } = {}
+local lastShot: { [Ducks.Duck]: number } = {}
+local pendingGoal: number? = nil -- goal sign scored into, set by the ball
+local score: { [string]: number } = { Blue = 0, Red = 0 }
+-- goal replay: players who are done with it (skipped or watched it to the end)
+local replayOpen = false
+local replayDone: { [Player]: boolean } = {}
+local replayWatchers: { [Player]: boolean } = {} -- players who had a duck when the goal went in
+local lastSkip: { [Player]: number } = {}
+local rng = Random.new()
+
+local function setState(name: string)
+	state:SetAttribute("State", name)
+end
+
+local function updateJumbotron()
+	local label = jumbotron
+	if not label then
+		return
+	end
+	local clock = state:GetAttribute("Clock")
+	local secs = if type(clock) == "number" then clock else 0
+	local ot = state:GetAttribute("Overtime") == true
+	local timeText = string.format("%s%d:%02d", if ot then "+" else "", secs // 60, secs % 60)
+	label.Text = string.format(
+		'<font color="#5aa0ff">BLUE %d</font>   %s   <font color="#ff6464">%d RED</font>',
+		score.Blue,
+		timeText,
+		score.Red
+	)
+end
+
+local function publishScore()
+	state:SetAttribute("ScoreBlue", score.Blue)
+	state:SetAttribute("ScoreRed", score.Red)
+	updateJumbotron()
+end
+
+local function addStat(duck: Ducks.Duck, stat: string, amount: number)
+	local v = duck.Model:GetAttribute(stat)
+	duck.Model:SetAttribute(stat, (if type(v) == "number" then v else 0) + amount)
+end
+
+local function feed(duck: Ducks.Duck, kind: string, detail: string, points: number)
+	feedRemote:FireAllClients(duck.Name, duck.Team, kind, detail, points)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Teams and bots
+----------------------------------------------------------------------------------------------------
+
+local function usedNames(): { [string]: boolean }
+	local used = {}
+	for _, d in Ducks.List do
+		used[d.Name] = true
+	end
+	return used
+end
+
+local function spawnBot(team: string, slot: number): Ducks.Duck
+	local used = usedNames()
+	local name = "Duck"
+	local pool = table.clone(Config.Bots.Names)
+	while #pool > 0 do
+		local pick = table.remove(pool, rng:NextInteger(1, #pool)) :: string
+		if not used[pick] then
+			name = pick
+			break
+		end
+	end
+	local hats = Config.Hats
+	local duck = Ducks.spawn(team, name, slot, nil, rng:NextInteger(1, #Config.Colors.DuckBody), hats[rng:NextInteger(1, #hats)])
+	return duck
+end
+
+local function slotOwner(team: string, slot: number): Ducks.Duck?
+	for _, d in Ducks.List do
+		if d.Team == team and d.Slot == slot then
+			return d
+		end
+	end
+	return nil
+end
+
+local function fillBots()
+	for _, team in TEAMS do
+		for slot = 1, M.TeamSize do
+			if not slotOwner(team, slot) then
+				local bot = spawnBot(team, slot)
+				local current = state:GetAttribute("State")
+				if current == "Playing" or current == "Goal" then
+					Ducks.unfreeze(bot)
+				end
+			end
+		end
+	end
+end
+
+local function humans(team: string): number
+	local n = 0
+	for _, d in Ducks.List do
+		if d.Team == team and d.Player then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function onPlayerAdded(player: Player)
+	if Ducks.forPlayer(player) then
+		return
+	end
+	-- join the team with fewer people, taking a bot's place
+	local team = if humans("Blue") <= humans("Red") then "Blue" else "Red"
+	local slot: number? = nil
+	for s = 1, M.TeamSize do
+		local d = slotOwner(team, s)
+		if d and d.IsBot then
+			slot = s
+			Ducks.remove(d)
+			break
+		end
+	end
+	if not slot then
+		-- team full of people: try the other team
+		team = if team == "Blue" then "Red" else "Blue"
+		for s = 1, M.TeamSize do
+			local d = slotOwner(team, s)
+			if d and d.IsBot then
+				slot = s
+				Ducks.remove(d)
+				break
+			end
+		end
+	end
+	if not slot then
+		warn("[Match] no free slot for", player.Name)
+		return
+	end
+	player:SetAttribute("Team", team)
+	local colors = #Config.Colors.DuckBody
+	local hats = Config.Hats
+	local id = math.abs(player.UserId)
+	local duck = Ducks.spawn(team, player.DisplayName, slot, player, (id % colors) + 1, hats[(id // 7) % #hats + 1])
+	local current = state:GetAttribute("State")
+	if current == "Playing" or current == "Goal" then
+		Ducks.unfreeze(duck)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	replayDone[player] = nil
+	replayWatchers[player] = nil
+	lastSkip[player] = nil
+	for _, d in table.clone(Ducks.List) do
+		if d.Player == player or (d.Player == nil and not d.IsBot) then
+			local team, slot = d.Team, d.Slot
+			Ducks.remove(d)
+			if not slotOwner(team, slot) then
+				local bot = spawnBot(team, slot)
+				local current = state:GetAttribute("State")
+				if current == "Playing" or current == "Goal" then
+					Ducks.unfreeze(bot)
+				end
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Touches, shots, saves, goals
+----------------------------------------------------------------------------------------------------
+
+local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
+	local now = os.clock()
+	table.insert(touches, { Duck = duck, Team = duck.Team, Name = duck.Name, Time = now })
+	if #touches > 12 then
+		table.remove(touches, 1)
+	end
+	addStat(duck, "Points", P.Touch)
+	local team = Config.Teams[duck.Team]
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	local pos = root.Position
+	-- save: the ball was going into our goal and now isn't
+	if Ball.headingInto(team.Sign, pos, before, P.ShotLookahead) and not Ball.headingInto(team.Sign, pos, after, P.ShotLookahead) then
+		addStat(duck, "Saves", 1)
+		addStat(duck, "Points", P.Save)
+		feed(duck, "SAVE", "", P.Save)
+		return
+	end
+	-- shot: now heading into their goal, and it wasn't before
+	local attackSign = -team.Sign
+	if
+		now - (lastShot[duck] or 0) > 1
+		and Ball.headingInto(attackSign, pos, after, P.ShotLookahead)
+		and not Ball.headingInto(attackSign, pos, before, P.ShotLookahead)
+	then
+		lastShot[duck] = now
+		addStat(duck, "Shots", 1)
+		addStat(duck, "Points", P.Shot)
+		feed(duck, "SHOT", string.format("%d km/h [predicted]", math.floor(after.Magnitude + 0.5)), P.Shot)
+	end
+end
+
+local function awardGoal(goalSign: number)
+	local root = Ball.Root
+	local speed = if root then root.AssemblyLinearVelocity.Magnitude else 0
+	local pos = if root then root.Position else Vector3.zero
+	-- the goal at sign -1 is Blue's, so a ball in it scores for Red
+	local scoring = if goalSign < 0 then "Red" else "Blue"
+	score[scoring] += 1
+	publishScore()
+
+	local scorer: Touch? = nil
+	local assist: Touch? = nil
+	for i = #touches, 1, -1 do
+		local t = touches[i]
+		if t.Team == scoring then
+			if not scorer then
+				scorer = t
+			elseif t.Duck ~= scorer.Duck and scorer.Time - t.Time <= P.AssistWindow then
+				assist = t
+				break
+			end
+		end
+	end
+	local scorerName = "Own goal"
+	local assistName = ""
+	if scorer and scorer.Duck.Model.Parent then
+		scorerName = scorer.Name
+		addStat(scorer.Duck, "Goals", 1)
+		addStat(scorer.Duck, "Points", P.Goal)
+		feed(scorer.Duck, "GOAL", string.format("%d km/h", math.floor(speed + 0.5)), P.Goal)
+	end
+	if assist and assist.Duck.Model.Parent then
+		assistName = assist.Name
+		addStat(assist.Duck, "Assists", 1)
+		addStat(assist.Duck, "Points", P.Assist)
+		feed(assist.Duck, "ASSIST", "", P.Assist)
+	end
+	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Flow
+----------------------------------------------------------------------------------------------------
+
+local function kickoff()
+	table.clear(touches)
+	pendingGoal = nil
+	Ball.reset(rng:NextInteger(1, #Config.Colors.BallPanels))
+	Ducks.placeAll()
+	setState("Countdown")
+	for n = M.CountdownTime, 1, -1 do
+		state:SetAttribute("Countdown", n)
+		task.wait(1)
+	end
+	state:SetAttribute("Countdown", 0)
+	Ducks.unfreezeAll()
+	Ball.release()
+	setState("Playing")
+end
+
+-- Runs the clock until a goal or time-up. Returns "goal" or "time".
+local function play(): string
+	local overtime = state:GetAttribute("Overtime") == true
+	local last = os.clock()
+	local acc = 0
+	while true do
+		task.wait(0.05)
+		if pendingGoal then
+			return "goal"
+		end
+		local now = os.clock()
+		acc += now - last
+		last = now
+		while acc >= 1 do
+			acc -= 1
+			local clock = state:GetAttribute("Clock")
+			local c = if type(clock) == "number" then clock else 0
+			if overtime then
+				state:SetAttribute("Clock", c + 1)
+			else
+				c = math.max(0, c - 1)
+				state:SetAttribute("Clock", c)
+				if c <= 0 then
+					updateJumbotron()
+					return "time"
+				end
+			end
+			updateJumbotron()
+		end
+	end
+end
+
+-- A client is done with the replay. Only counts while one is open, once per player per replay,
+-- and requests faster than SkipCooldown are dropped. Arguments are ignored.
+local function onSkipReplay(player: Player)
+	local now = os.clock()
+	if now - (lastSkip[player] or -math.huge) < Config.Replay.SkipCooldown then
+		return
+	end
+	lastSkip[player] = now
+	if not replayOpen or replayDone[player] or not replayWatchers[player] then
+		return
+	end
+	replayDone[player] = true
+end
+
+-- True once every player who saw the goal is done (bots don't vote; players who joined after the
+-- goal have nothing to replay).
+local function everyoneSkipped(): boolean
+	for p in replayWatchers do
+		if p.Parent and not replayDone[p] then
+			return false
+		end
+	end
+	return true
+end
+
+-- After the DUNCK banner and the white flash: clients play the goal replay. The ducks wait on their
+-- kickoff spots (the ball stays in the funnel) and the clock is stopped; the phase ends after
+-- ReplayTime or as soon as every player is done with it.
+local function replay()
+	if Config.Replay.Enabled and M.ReplayTime > 0 then
+		setState("Replay")
+		Ducks.placeAll()
+		local start = os.clock()
+		while os.clock() - start < M.ReplayTime do
+			task.wait(0.1)
+			if everyoneSkipped() then
+				break
+			end
+		end
+	end
+	replayOpen = false
+	table.clear(replayDone)
+	table.clear(replayWatchers)
+end
+
+local function resetStats()
+	for _, d in Ducks.List do
+		for _, stat in { "Points", "Goals", "Assists", "Saves", "Shots" } do
+			d.Model:SetAttribute(stat, 0)
+		end
+	end
+	table.clear(lastShot)
+	score.Blue, score.Red = 0, 0
+	state:SetAttribute("Overtime", false)
+	state:SetAttribute("Clock", M.Length)
+	state:SetAttribute("Winner", "")
+	publishScore()
+end
+
+local function results()
+	Ducks.freezeAll()
+	Ball.hold()
+	setState("Results")
+	local winner = if score.Blue > score.Red then "Blue" elseif score.Red > score.Blue then "Red" else "Draw"
+	state:SetAttribute("Winner", winner)
+	local mvp: Ducks.Duck? = nil
+	local best = -1
+	for _, d in Ducks.List do
+		local pts = d.Model:GetAttribute("Points")
+		local v = if type(pts) == "number" then pts else 0
+		-- MVP comes from the winning team when there is one
+		if (winner == "Draw" or d.Team == winner) and v > best then
+			best = v
+			mvp = d
+		end
+	end
+	endRemote:FireAllClients(winner, if mvp then mvp.Name else "")
+end
+
+local function loop()
+	while true do
+		resetStats()
+		local over = false
+		while not over do
+			kickoff()
+			local result = play()
+			if result == "goal" then
+				local sign = pendingGoal
+				if sign then
+					-- votes are open from the goal: a client may finish its replay just as the server's
+					-- Replay phase starts
+					table.clear(replayDone)
+					table.clear(replayWatchers)
+					for _, d in Ducks.List do
+						local p = d.Player
+						if p then
+							replayWatchers[p] = true
+						end
+					end
+					replayOpen = true
+					setState("Goal")
+					awardGoal(sign)
+					task.wait(M.GoalCelebration)
+					replay()
+				end
+				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
+				if state:GetAttribute("Overtime") == true or mercy then
+					over = true
+				end
+			else
+				if score.Blue == score.Red then
+					state:SetAttribute("Overtime", true)
+					state:SetAttribute("Clock", 0)
+				else
+					over = true
+				end
+			end
+		end
+		results()
+		task.wait(M.ResultsTime)
+	end
+end
+
+function Match.start(arena: Folder)
+	Players.CharacterAutoLoads = false
+	state = Instance.new("Configuration")
+	state.Name = "Match"
+	state:SetAttribute("State", "Waiting")
+	state:SetAttribute("Clock", M.Length)
+	state:SetAttribute("Countdown", 0)
+	state:SetAttribute("Overtime", false)
+	state:SetAttribute("ScoreBlue", 0)
+	state:SetAttribute("ScoreRed", 0)
+	state:SetAttribute("Winner", "")
+	state:SetAttribute("TeamSize", M.TeamSize)
+	state.Parent = ReplicatedStorage
+
+	goalRemote = Net.get(Net.ToClient.Goal)
+	feedRemote = Net.get(Net.ToClient.Feed)
+	endRemote = Net.get(Net.ToClient.MatchEnd)
+	Net.get(Net.ToServer.SkipReplay).OnServerEvent:Connect(onSkipReplay)
+	local screen = arena:FindFirstChild("Jumbotron", true)
+	if screen then
+		local label = screen:FindFirstChild("Score", true)
+		if label and label:IsA("TextLabel") then
+			jumbotron = label
+		end
+	end
+
+	Ball.OnTouch = onTouch
+	Ball.OnCarry = function(duck: Ducks.Duck)
+		-- dribbling: the carrier becomes the last toucher again (goal and assist credit, no points)
+		-- if someone else brushed the ball meanwhile; already last, nothing changes
+		local last = touches[#touches]
+		if last and last.Duck == duck then
+			return
+		end
+		table.insert(touches, { Duck = duck, Team = duck.Team, Name = duck.Name, Time = os.clock() })
+		if #touches > 12 then
+			table.remove(touches, 1)
+		end
+	end
+	Ball.OnGoal = function(sign: number)
+		if state:GetAttribute("State") == "Playing" and not pendingGoal then
+			pendingGoal = sign
+			Ball.swallow(sign) -- drawn smoothly down the funnel
+		end
+	end
+
+	fillBots()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	task.spawn(loop)
+end
+
+return Match
