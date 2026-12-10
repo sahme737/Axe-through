@@ -1472,6 +1472,7 @@ Config.Juice = {
 		HitMinSpeed = 45, -- slower taps don't shake
 		HitFullSpeed = 130, -- full HitAmount at this speed
 		HitAmount = 0.28,
+		HitPowerScale = 1.4, -- hit power (closing speed) x this is compared with the speeds above
 		HitDuration = 0.22,
 		-- duck-on-duck bumps involving our duck
 		BumpMinSpeed = 28, -- closing speed (studs/s) for a bump to count
@@ -1487,7 +1488,23 @@ Config.Juice = {
 	},
 	-- impact punch: the field of view snaps in a few degrees and eases back (reads like a tiny freeze)
 	Punch = { MinSpeed = 70, Fov = 3.5, Time = 0.14 },
-	ImpactBurst = { MinSpeed = 55, Count = 14, Screamer = 30 }, -- sparkle ring where the ball was hit
+	-- every duck-to-ball hit gets feedback sized by how HARD the duck hit it (its closing speed, so
+	-- nudging an already-fast ball while dribbling stays small): the first tier whose Power it
+	-- reaches, top down. A ball leaving at ScreamerSpeed always gets the Screamer tier (pink).
+	-- Ring = white shock ring (studs across at its widest), Sparks = sparkle count, Flash = how white
+	-- the ball flashes (0..1), Recoil = the hitting duck's head-back tilt (radians).
+	-- Shake/punch only for our own duck (Shake above).
+	Hit = {
+		{ Power = 80, Ring = 13, Sparks = 18, Flash = 0.4, Recoil = 0.26 }, -- hard
+		{ Power = 50, Ring = 10, Sparks = 10, Flash = 0.25, Recoil = 0.18 }, -- solid
+		{ Power = 25, Ring = 6, Sparks = 4, Flash = 0.1, Recoil = 0.08 }, -- tap (softer touches show nothing extra)
+	},
+	HitScreamer = { Power = 0, Ring = 16, Sparks = 30, Flash = 0.55, Recoil = 0.32 },
+	HitRepeat = 0.35, -- the same duck's ring/flash/recoil wait this long unless the new hit is a bigger tier
+	HitRingTime = 0.28,
+	HitFlashTime = 0.16,
+	HitRecoilTime = 0.3,
+	HitDuckRange = 12, -- fallback when the server names no hitter: the nearest duck within this
 	ScreamerSpeed = 100, -- km/h (studs/s) for a SCREAMER
 	-- ball trail colour by speed (Water's ball trail): first entry whose Speed the ball reaches, top down
 	TrailColors = {
@@ -1520,7 +1537,7 @@ Config.Juice = {
 	-- + Extra of its centre, and gets more than Leave studs further out again without going in
 	NearMiss = { Extra = 6, Leave = 10, MinSpeed = 25, Cooldown = 5, Texts = { "OOOH!", "SO CLOSE!", "ALMOST!" } },
 	-- callouts: big text for our own tricks and near misses, under the score pill
-	Callout = { Y = 0.22, TextSize = 46, SubSize = 24, Time = 1.6 },
+	Callout = { Y = 0.2, TextSize = 46, SubSize = 24, Time = 1.6, AfterKickoff = 0.9 }, -- AfterKickoff: a held goal trick waits this long after GO
 	TrickColor = Color3.fromRGB(255, 214, 70),
 	ComboColor = Color3.fromRGB(255, 120, 170),
 	NearMissColor = Color3.new(1, 1, 1),

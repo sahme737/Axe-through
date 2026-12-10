@@ -18,7 +18,7 @@ Net.ToServer = {
 Net.ToClient = {
 	Goal = "Goal", -- (scoringTeam: string, scorer: string, assist: string, speed: number, position: Vector3)
 	Feed = "Feed", -- (name: string, team: string, kind: string, detail: string, points: number)
-	BallHit = "BallHit", -- (position: Vector3, speed: number)
+	BallHit = "BallHit", -- (position: Vector3, speed: number, power: number, duck: Model) speed = ball speed after the hit; power = how hard the duck hit it (closing speed, capped); duck = who hit it
 	MatchEnd = "MatchEnd", -- (winner: string, mvp: string)
 	Notice = "Notice", -- (kind: string, a: unknown, b: unknown) home screen: squad invites, toasts, teleports
 	ShopResult = "ShopResult", -- (ok: boolean, message: string)

@@ -40,7 +40,7 @@ local chatRemote: RemoteEvent
 ----------------------------------------------------------------------------------------------------
 
 type Piece = { Part: BasePart, Weld: WeldConstraint, Rel: CFrame }
-type Playing = { Model: Model, Root: BasePart, Pieces: { Piece }, Id: string, Start: number, Time: number }
+type Playing = { Model: Model, Root: BasePart, Pieces: { Piece }, Id: string, Start: number, Time: number, Amp: number }
 local playing: { [Model]: Playing } = {}
 
 local TAU = math.pi * 2
@@ -50,7 +50,7 @@ local function ease(t: number): number
 end
 
 -- offset of the duck's visuals from its collision sphere at time t (0..1) of an emote
-local function pose(id: string, t: number): CFrame
+local function pose(id: string, t: number, amp: number): CFrame
 	local hopArc = math.sin(math.pi * t)
 	if id == "Quack" then
 		local tilt = math.sin(t * TAU) * 0.35 * (1 - t)
@@ -66,6 +66,12 @@ local function pose(id: string, t: number): CFrame
 		return CFrame.new(0, 0.6 * math.abs(math.sin(t * 3 * math.pi)), 0) * CFrame.Angles(0, 0.25 * math.sin(t * TAU), 0)
 	elseif id == "Party" then
 		return CFrame.new(0, 2 * math.abs(math.sin(t * TAU)), 0)
+	elseif id == "Recoil" then
+		-- head snaps back on contact and settles (Recoil strength is set per hit)
+		-- the duck faces -Z, so a positive X turn tips the head up and back; snaps in over the
+		-- first ~6% and eases out
+		local a = amp * math.min(1, t * 16) * (1 - t) * (1 - t)
+		return CFrame.new(0, 0.2 * a, 0) * CFrame.Angles(a, 0, 0)
 	end
 	return CFrame.identity
 end
@@ -91,7 +97,7 @@ function Social.stopAll()
 	end
 end
 
-local function animate(model: Model, id: string, time: number)
+local function animate(model: Model, id: string, time: number, amp: number?)
 	local root = model:FindFirstChild("Root")
 	if not root or not root:IsA("BasePart") then
 		return
@@ -122,7 +128,17 @@ local function animate(model: Model, id: string, time: number)
 		piece.Weld.Enabled = false
 		piece.Part.Anchored = true
 	end
-	playing[model] = { Model = model, Root = root, Pieces = pieces, Id = id, Start = os.clock(), Time = time }
+	playing[model] = { Model = model, Root = root, Pieces = pieces, Id = id, Start = os.clock(), Time = time, Amp = amp or 0 }
+end
+
+-- a quick head-back recoil when a duck hits the ball (from Juice); never interrupts an emote and
+-- never starts during the goal celebration (the replay clones ducks then)
+function Social.recoil(model: Model, angle: number, time: number)
+	local cur = playing[model]
+	if (cur and cur.Id ~= "Recoil") or match == nil or match:GetAttribute("State") ~= "Playing" then
+		return
+	end
+	animate(model, "Recoil", time, angle)
 end
 
 local function stepAnimations()
@@ -135,7 +151,7 @@ local function stepAnimations()
 		if t >= 1 or not model.Parent or not p.Root.Parent then
 			restore(p)
 		else
-			local base = p.Root.CFrame * pose(p.Id, t)
+			local base = p.Root.CFrame * pose(p.Id, t, p.Amp)
 			for _, piece in p.Pieces do
 				piece.Part.CFrame = base * piece.Rel
 			end

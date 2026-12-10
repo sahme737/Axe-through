@@ -19,6 +19,7 @@ local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 local Crowd = require(script.Parent:WaitForChild("Crowd"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
+local Social = require(script.Parent:WaitForChild("Social"))
 
 local J = Config.Juice
 local SH = J.Shake
@@ -120,7 +121,7 @@ local function holder(name: string, pos: Vector3): Part
 	return p
 end
 
-local function impactBurst(pos: Vector3, screamer: boolean)
+local function impactBurst(pos: Vector3, count: number, screamer: boolean)
 	local e = burst
 	local p = burstPart
 	if not e or not p or not p.Parent then
@@ -146,8 +147,116 @@ local function impactBurst(pos: Vector3, screamer: boolean)
 	p.CFrame = CFrame.new(pos)
 	local color = if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 0.85)
 	e.Color = ColorSequence.new(color)
-	e:Emit(if screamer then J.ImpactBurst.Screamer else J.ImpactBurst.Count)
+	e:Emit(count)
 end
+
+-- a white shock ring that pops out from the contact point, facing the camera
+local function impactRing(pos: Vector3, studs: number, color: Color3)
+	local p = holder("ImpactRing", pos)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromScale(studs * 0.25, studs * 0.25)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 260
+	bb.Parent = p
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromScale(1, 1)
+	ring.BackgroundTransparency = 1
+	ring.Parent = bb
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = ring
+	local st = Instance.new("UIStroke")
+	st.Color = color
+	st.Thickness = 5
+	st.Transparency = 0.1
+	st.Parent = ring
+	p.Parent = fx()
+	local info = TweenInfo.new(J.HitRingTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(bb, info, { Size = UDim2.fromScale(studs, studs) }):Play()
+	TweenService:Create(st, info, { Transparency = 1, Thickness = 1 }):Play()
+	task.delay(J.HitRingTime + 0.05, function()
+		p:Destroy()
+	end)
+end
+
+-- the ball flashes white for a moment (one Highlight, reused)
+local flash: Highlight? = nil
+local flashToken = 0
+local function ballFlash(strength: number)
+	local arena = Workspace:FindFirstChild("Arena")
+	local ball = arena and arena:FindFirstChild("Ball")
+	if not ball then
+		return
+	end
+	local h = flash
+	if not h or h.Parent ~= ball then
+		if h then
+			h:Destroy()
+		end
+		h = Instance.new("Highlight")
+		h.FillColor = Color3.new(1, 1, 1)
+		h.OutlineTransparency = 1
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = ball
+		flash = h
+	end
+	if not h then
+		return
+	end
+	local hl: Highlight = h
+	flashToken += 1
+	local token = flashToken
+	hl.Enabled = true
+	hl.FillTransparency = 1 - strength
+	local tween = TweenService:Create(hl, TweenInfo.new(J.HitFlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FillTransparency = 1 })
+	tween.Completed:Connect(function()
+		-- off between flashes (no highlight pass, nothing for the replay to copy)
+		if token == flashToken and hl.Parent then
+			hl.Enabled = false
+		end
+	end)
+	tween:Play()
+end
+
+-- the duck nearest the hit point (the one that hit it)
+local function hitter(pos: Vector3): Model?
+	local arena = Workspace:FindFirstChild("Arena")
+	local folder = arena and arena:FindFirstChild("Ducks")
+	if not folder then
+		return nil
+	end
+	local best: Model? = nil
+	local bestD = J.HitDuckRange
+	for _, m in folder:GetChildren() do
+		local root = m:FindFirstChild("Root")
+		if m:IsA("Model") and root and root:IsA("BasePart") then
+			local d = (root.Position - pos).Magnitude
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+	return best
+end
+
+type HitTier = { Power: number, Ring: number, Sparks: number, Flash: number, Recoil: number }
+local function hitTier(power: number, speed: number): (HitTier?, number)
+	if speed >= J.ScreamerSpeed then
+		return J.HitScreamer, 0
+	end
+	for i, tier in J.Hit do
+		if power >= tier.Power then
+			return tier, i
+		end
+	end
+	return nil, math.huge
+end
+
+-- last ring/flash/recoil per hitting duck: { time, rank } (rank 0 = screamer, 1 = hard, ...)
+local lastHitFx: { [Model]: { Time: number, Rank: number } } = setmetatable({}, { __mode = "k" }) :: any
+local unknownHitter = Instance.new("Model") -- throttle key for hits with no known duck
 
 -- a little cartoon word that pops up at a point and floats away (BONK!)
 local function popWord(pos: Vector3, text: string, color: Color3)
@@ -270,7 +379,16 @@ local function buildCallout(gui: ScreenGui): Callout
 	return { Root = root, Scale = scale, Big = big, BigStroke = bigStroke, Sub = sub, SubStroke = subStroke }
 end
 
+type Pending = { Big: string, BigColor: Color3, Sub: string, SubColor: Color3 }
+local pendingCallout: Pending? = nil
+
 local function showCallout(big: string, bigColor: Color3, sub: string, subColor: Color3)
+	local st = match:GetAttribute("State")
+	if st == "Goal" or st == "Replay" then
+		-- the goal banner fills the middle of the screen: hold our trick until the next kickoff
+		pendingCallout = { Big = big, BigColor = bigColor, Sub = sub, SubColor = subColor }
+		return
+	end
 	if replaying() then
 		return
 	end
@@ -316,7 +434,7 @@ function Juice.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Juice"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets -- same frame as the Hud (score pill, countdown)
 	gui.DisplayOrder = 4 -- under the HUD (5), which holds the touch buttons
 	local uiScale = Instance.new("UIScale")
 	uiScale.Parent = gui
@@ -336,19 +454,41 @@ function Juice.start()
 	RunService:BindToRenderStep("DuckJuice", Enum.RenderPriority.Camera.Value + 2, onRender)
 	RunService.Heartbeat:Connect(checkBumps)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number)
+	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?, who: Instance?)
 		if type(speed) ~= "number" or typeof(pos) ~= "Vector3" or replaying() then
 			return
 		end
 		local screamer = speed >= J.ScreamerSpeed
-		if speed >= J.ImpactBurst.MinSpeed then
-			impactBurst(pos, screamer)
+		local tier, rank = hitTier(if type(power) == "number" then power else speed, speed)
+		if tier then
+			impactBurst(pos, tier.Sparks, screamer)
+			-- the server names the hitter (our view of moving ducks lags or leads the server's)
+			local duck: Model? = if typeof(who) == "Instance" and who:IsA("Model") then who else hitter(pos)
+			-- dribbling touches come every few frames: one ring/flash/recoil per duck per HitRepeat,
+			-- unless this hit is a bigger tier than the last
+			local now = os.clock()
+			local key = duck or unknownHitter -- never unthrottled, even with no hitter
+			local last = lastHitFx[key]
+			if not last or now - last.Time >= J.HitRepeat or rank < last.Rank then
+				lastHitFx[key] = { Time = now, Rank = rank }
+				if duck then
+					Social.recoil(duck, tier.Recoil, J.HitRecoilTime)
+				end
+				-- nudge the ring toward the camera so the ball doesn't hide a hit on its far side
+				local cam = Workspace.CurrentCamera.CFrame.Position
+				local toCam = cam - pos
+				local ringPos = if toCam.Magnitude > 1e-3 then pos + toCam.Unit * 2 else pos
+				impactRing(ringPos, tier.Ring, if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 1))
+				ballFlash(tier.Flash)
+			end
 		end
+		-- shake and punch go by hit power too, so a fast dribble doesn't rattle the camera
+		local hard = if type(power) == "number" then math.max(power * SH.HitPowerScale, if screamer then speed else 0) else speed
 		local me = DuckControl.Root
-		if me and (me.Position - pos).Magnitude <= SH.HitNear and speed >= SH.HitMinSpeed then
-			local k = math.clamp((speed - SH.HitMinSpeed) / (SH.HitFullSpeed - SH.HitMinSpeed), 0.2, 1)
+		if me and (me.Position - pos).Magnitude <= SH.HitNear and hard >= SH.HitMinSpeed then
+			local k = math.clamp((hard - SH.HitMinSpeed) / (SH.HitFullSpeed - SH.HitMinSpeed), 0.2, 1)
 			Juice.shake(SH.HitAmount * k, SH.HitDuration)
-			if speed >= J.Punch.MinSpeed then
+			if hard >= J.Punch.MinSpeed then
 				Juice.punch(J.Punch.Fov * k)
 			end
 		end
@@ -383,9 +523,23 @@ function Juice.start()
 	end)
 
 	match:GetAttributeChangedSignal("State"):Connect(function()
-		if match:GetAttribute("State") == "Replay" then
+		local st = match:GetAttribute("State")
+		if st == "Goal" or st == "Replay" then
 			calloutToken += 1
 			callout.Root.Visible = false
+		elseif st == "Playing" then
+			-- a trick from the goal: show it once the kickoff's GO! has cleared (dropped at full time)
+			local p = pendingCallout
+			pendingCallout = nil
+			if p then
+				task.delay(J.Callout.AfterKickoff, function()
+					if match:GetAttribute("State") == "Playing" then
+						showCallout(p.Big, p.BigColor, p.Sub, p.SubColor)
+					end
+				end)
+			end
+		elseif st ~= "Countdown" then
+			pendingCallout = nil
 		end
 	end)
 end
