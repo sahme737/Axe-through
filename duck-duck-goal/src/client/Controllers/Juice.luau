@@ -1,0 +1,393 @@
+--!strict
+-- Shot juice and game feel on the client (numbers in Config.Juice):
+-- * camera shake on hard ball hits near our duck, hard bumps into other ducks, and goals
+-- * an "impact punch": the field of view snaps in a few degrees and eases back on big hits
+-- * a sparkle burst where the ball was hit (bigger and pink for a SCREAMER), a "BONK!" on big bumps
+-- * callouts under the score pill for our own tricks (from the server's Trick event) and near misses
+-- The shake runs after CameraRig each frame and does nothing while the goal replay owns the camera.
+-- Everything here is visual: the server decides tricks, points and near misses (Services/Feel).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
+local Crowd = require(script.Parent:WaitForChild("Crowd"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
+
+local J = Config.Juice
+local SH = J.Shake
+local player = Players.LocalPlayer
+
+local Juice = {}
+
+type Shake = { Amount: number, Duration: number, Start: number }
+local shakes: { Shake } = {}
+local punchStart = -math.huge
+local punchAmount = 0
+local seed = math.random() * 100
+local match: Configuration
+
+local function replaying(): boolean
+	return match:GetAttribute("State") == "Replay" or CameraRig.isSuspended()
+end
+
+function Juice.shake(amount: number, duration: number)
+	if amount <= 0 or duration <= 0 then
+		return
+	end
+	if #shakes >= 8 then
+		table.remove(shakes, 1)
+	end
+	table.insert(shakes, { Amount = amount, Duration = duration, Start = os.clock() })
+end
+
+function Juice.punch(fov: number)
+	punchStart = os.clock()
+	punchAmount = fov
+end
+
+local function onRender()
+	if #shakes == 0 and os.clock() - punchStart > J.Punch.Time then
+		return
+	end
+	if replaying() then
+		table.clear(shakes)
+		punchStart = -math.huge
+		return
+	end
+	local now = os.clock()
+	local total = 0
+	for i = #shakes, 1, -1 do
+		local s = shakes[i]
+		local t = (now - s.Start) / s.Duration
+		if t >= 1 then
+			table.remove(shakes, i)
+		else
+			total += s.Amount * (1 - t) * (1 - t)
+		end
+	end
+	local cam = Workspace.CurrentCamera
+	if total > 0 then
+		total = math.min(total, SH.MaxOffset)
+		local f = now * SH.Frequency
+		local ox = math.noise(f, seed, 0) * 2 * total
+		local oy = math.noise(seed, f, 0) * 2 * total
+		local roll = math.noise(f, 0, seed) * 2 * math.rad(SH.MaxRoll) * (total / SH.MaxOffset)
+		cam.CFrame = cam.CFrame * CFrame.new(ox, oy, 0) * CFrame.Angles(0, 0, roll)
+	end
+	local pt = (now - punchStart) / J.Punch.Time
+	-- only while CameraRig rewrites the FOV every frame (it does when we have a duck)
+	if pt >= 0 and pt < 1 and DuckControl.Root then
+		-- snaps in at once, eases back out
+		cam.FieldOfView = cam.FieldOfView - punchAmount * (1 - pt) * (1 - pt)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- World effects (under Workspace.LocalFx, which the replay takes out of the world while it plays)
+----------------------------------------------------------------------------------------------------
+
+local fxFolder: Instance? = nil
+local burstPart: Part? = nil
+local burst: ParticleEmitter? = nil
+
+local function fx(): Instance
+	local f = fxFolder
+	if f and f.Parent then
+		return f
+	end
+	local found = Workspace:FindFirstChild("LocalFx") or Workspace
+	fxFolder = found
+	return found
+end
+
+local function holder(name: string, pos: Vector3): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.one
+	p.CFrame = CFrame.new(pos)
+	return p
+end
+
+local function impactBurst(pos: Vector3, screamer: boolean)
+	local e = burst
+	local p = burstPart
+	if not e or not p or not p.Parent then
+		p = holder("ImpactBurst", pos)
+		local em = Instance.new("ParticleEmitter")
+		em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		em.Rate = 0
+		em.Lifetime = NumberRange.new(0.25, 0.45)
+		em.Speed = NumberRange.new(28, 45)
+		em.SpreadAngle = Vector2.new(180, 180)
+		em.Drag = 6
+		em.LightEmission = 0.8
+		em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+		em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+		em.Parent = p
+		p.Parent = fx()
+		burstPart, burst = p, em
+		e = em
+	end
+	if not e or not p then
+		return
+	end
+	p.CFrame = CFrame.new(pos)
+	local color = if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 0.85)
+	e.Color = ColorSequence.new(color)
+	e:Emit(if screamer then J.ImpactBurst.Screamer else J.ImpactBurst.Count)
+end
+
+-- a little cartoon word that pops up at a point and floats away (BONK!)
+local function popWord(pos: Vector3, text: string, color: Color3)
+	local p = holder("PopWord", pos)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(140, 50)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 140
+	bb.Parent = p
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.Text = text
+	l.TextColor3 = color
+	l.TextScaled = true
+	l.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+	l.Rotation = math.random(-12, 12)
+	l.Parent = bb
+	local st = Instance.new("UIStroke")
+	st.Color = J.CalloutStroke
+	st.Thickness = 3
+	st.Parent = l
+	p.Parent = fx()
+	TweenService:Create(bb, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 4, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.35), { TextTransparency = 1 }):Play()
+	TweenService:Create(st, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.35), { Transparency = 1 }):Play()
+	task.delay(0.75, function()
+		p:Destroy()
+	end)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Bumps: our duck against other ducks (their velocities replicate to us)
+----------------------------------------------------------------------------------------------------
+
+local lastBump: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local duckFolder: Instance? = nil
+
+local function checkBumps()
+	local me = DuckControl.Root
+	if not me or replaying() then
+		return
+	end
+	local folder = duckFolder
+	if not folder or not folder.Parent then
+		local arena = Workspace:FindFirstChild("Arena")
+		folder = arena and arena:FindFirstChild("Ducks")
+		duckFolder = folder
+	end
+	if not folder then
+		return
+	end
+	local myPos = me.Position
+	local myVel = me.AssemblyLinearVelocity
+	local reach = Config.Duck.Radius * 2 + 0.8
+	local now = os.clock()
+	for _, model in folder:GetChildren() do
+		if model ~= DuckControl.Duck and model:IsA("Model") then
+			local root = model:FindFirstChild("Root")
+			if root and root:IsA("BasePart") then
+				local offset = root.Position - myPos
+				local d = offset.Magnitude
+				if d < reach and d > 1e-3 then
+					local n = offset / d
+					local closing = (myVel - root.AssemblyLinearVelocity):Dot(n)
+					if closing >= SH.BumpMinSpeed and now - (lastBump[model] or -math.huge) >= SH.BumpCooldown then
+						lastBump[model] = now
+						local k = math.clamp((closing - SH.BumpMinSpeed) / (SH.BumpFullSpeed - SH.BumpMinSpeed), 0.25, 1)
+						Juice.shake(SH.BumpAmount * k, SH.BumpDuration)
+						if closing >= SH.BumpBonkSpeed then
+							popWord(myPos + offset * 0.5 + Vector3.new(0, 2.5, 0), "BONK!", Color3.new(1, 1, 1))
+							Audio.play("Bonk")
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Callouts (screen): our tricks and near misses, centred under the score pill
+----------------------------------------------------------------------------------------------------
+
+type Callout = { Root: Frame, Scale: UIScale, Big: TextLabel, BigStroke: UIStroke, Sub: TextLabel, SubStroke: UIStroke }
+local callout: Callout
+local calloutToken = 0
+
+local function buildCallout(gui: ScreenGui): Callout
+	local C = J.Callout
+	local root = Instance.new("Frame")
+	root.Name = "Callout"
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, C.Y)
+	root.Size = UDim2.fromOffset(700, C.TextSize + C.SubSize + 16)
+	root.BackgroundTransparency = 1
+	root.Visible = false
+	root.Parent = gui
+	local scale = Instance.new("UIScale")
+	scale.Parent = root
+	local function text(size: number, y: number): (TextLabel, UIStroke)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.new(1, 0, 0, size + 6)
+		l.Position = UDim2.fromOffset(0, y)
+		l.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+		l.TextSize = size
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.Text = ""
+		l.Parent = root
+		local st = Instance.new("UIStroke")
+		st.Color = J.CalloutStroke
+		st.Thickness = math.max(2, size / 12)
+		st.Parent = l
+		return l, st
+	end
+	local big, bigStroke = text(C.TextSize, 0)
+	local sub, subStroke = text(math.max(C.SubSize, Config.Hud.MinTextSize), C.TextSize + 6)
+	return { Root = root, Scale = scale, Big = big, BigStroke = bigStroke, Sub = sub, SubStroke = subStroke }
+end
+
+local function showCallout(big: string, bigColor: Color3, sub: string, subColor: Color3)
+	if replaying() then
+		return
+	end
+	calloutToken += 1
+	local token = calloutToken
+	local c = callout
+	c.Big.Text = big
+	c.Big.TextColor3 = bigColor
+	c.Sub.Text = sub
+	c.Sub.TextColor3 = subColor
+	for _, l in { c.Big, c.Sub } do
+		l.TextTransparency = 0
+	end
+	c.BigStroke.Transparency = 0
+	c.SubStroke.Transparency = 0
+	c.Root.Visible = true
+	c.Scale.Scale = 0.55
+	local pop = TweenService:Create(c.Scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	pop:Play()
+	task.delay(J.Callout.Time, function()
+		if token ~= calloutToken then
+			return
+		end
+		local info = TweenInfo.new(0.3)
+		for _, l in { c.Big, c.Sub } do
+			TweenService:Create(l, info, { TextTransparency = 1 }):Play()
+		end
+		TweenService:Create(c.BigStroke, info, { Transparency = 1 }):Play()
+		TweenService:Create(c.SubStroke, info, { Transparency = 1 }):Play()
+		task.delay(0.32, function()
+			if token == calloutToken then
+				c.Root.Visible = false
+			end
+		end)
+	end)
+end
+
+----------------------------------------------------------------------------------------------------
+
+function Juice.start()
+	match = ReplicatedStorage:WaitForChild("Match") :: Configuration
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Juice"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+	gui.DisplayOrder = 4 -- under the HUD (5), which holds the touch buttons
+	local uiScale = Instance.new("UIScale")
+	uiScale.Parent = gui
+	callout = buildCallout(gui)
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local function rescale()
+		local v = gui.AbsoluteSize
+		if v.X < 1 or v.Y < 1 then
+			v = Workspace.CurrentCamera.ViewportSize
+		end
+		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), Config.Hud.ScaleMin, Config.Hud.ScaleMax)
+	end
+	rescale()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+
+	-- after CameraRig (Camera + 1)
+	RunService:BindToRenderStep("DuckJuice", Enum.RenderPriority.Camera.Value + 2, onRender)
+	RunService.Heartbeat:Connect(checkBumps)
+
+	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number)
+		if type(speed) ~= "number" or typeof(pos) ~= "Vector3" or replaying() then
+			return
+		end
+		local screamer = speed >= J.ScreamerSpeed
+		if speed >= J.ImpactBurst.MinSpeed then
+			impactBurst(pos, screamer)
+		end
+		local me = DuckControl.Root
+		if me and (me.Position - pos).Magnitude <= SH.HitNear and speed >= SH.HitMinSpeed then
+			local k = math.clamp((speed - SH.HitMinSpeed) / (SH.HitFullSpeed - SH.HitMinSpeed), 0.2, 1)
+			Juice.shake(SH.HitAmount * k, SH.HitDuration)
+			if speed >= J.Punch.MinSpeed then
+				Juice.punch(J.Punch.Fov * k)
+			end
+		end
+	end)
+
+	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function(_team: string, _scorer: string, _assist: string, _speed: number, pos: Vector3)
+		if typeof(pos) ~= "Vector3" then
+			return
+		end
+		local d = (Workspace.CurrentCamera.CFrame.Position - pos).Magnitude
+		local k = math.clamp(1 - d / (SH.GoalNear * 2), 0.3, 1)
+		Juice.shake(SH.GoalAmount * k, SH.GoalDuration)
+	end)
+
+	Net.get(Net.Feel.Trick).OnClientEvent:Connect(function(duck: Model, names: { string }, points: number, comboCount: number)
+		if duck ~= DuckControl.Duck or type(names) ~= "table" or type(points) ~= "number" then
+			return
+		end
+		local sub = "+" .. points
+		if type(comboCount) == "number" and comboCount > 1 then
+			sub ..= string.format("   x%d COMBO", comboCount)
+		end
+		showCallout(table.concat(names, " + ") .. "!", J.TrickColor, sub, if comboCount > 1 then J.ComboColor else Color3.new(1, 1, 1))
+		Audio.play("Trick")
+	end)
+
+	Net.get(Net.Feel.NearMiss).OnClientEvent:Connect(function()
+		local texts = J.NearMiss.Texts
+		showCallout(texts[math.random(1, #texts)], J.NearMissColor, "", Color3.new(1, 1, 1))
+		Crowd.cheer(1.2)
+		Audio.play("CrowdGasp")
+	end)
+
+	match:GetAttributeChangedSignal("State"):Connect(function()
+		if match:GetAttribute("State") == "Replay" then
+			calloutToken += 1
+			callout.Root.Visible = false
+		end
+	end)
+end
+
+return Juice

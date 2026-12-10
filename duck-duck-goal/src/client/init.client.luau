@@ -21,6 +21,8 @@ require(Controllers.Replay).start()
 require(Controllers.Audio).start()
 require(Controllers.Celebrations).start()
 require(Controllers.ShopUi).start()
+require(Controllers.Juice).start()
+require(Controllers.Social).start()
 -- last: the home screen hides the HUD and touch buttons it finds while we have no duck
 require(Controllers.Home).start()
 require(Controllers.TutorialUi).start()

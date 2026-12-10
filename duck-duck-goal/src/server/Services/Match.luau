@@ -23,13 +23,18 @@ local TEAMS = { "Blue", "Red" }
 
 local Match = {}
 
+export type Touch = { Duck: Ducks.Duck, Team: string, Name: string, Time: number }
+-- set by Feel (tricks and badges): kind is "save", "shot" or "touch"
+Match.OnTouched = nil :: ((duck: Ducks.Duck, before: Vector3, after: Vector3, kind: string) -> ())?
+-- scorer/assist are nil for an own goal / no assist; touches is the recent touch history (oldest first)
+Match.OnGoalScored = nil :: ((scoringTeam: string, scorer: Ducks.Duck?, assist: Ducks.Duck?, speed: number, touches: { Touch }) -> ())?
+
 local state: Configuration
 local goalRemote: RemoteEvent
 local feedRemote: RemoteEvent
 local endRemote: RemoteEvent
 local jumbotron: TextLabel?
 
-type Touch = { Duck: Ducks.Duck, Team: string, Name: string, Time: number }
 local touches: { Touch } = {}
 local lastShot: { [Ducks.Duck]: number } = {}
 local pendingGoal: number? = nil -- goal sign scored into, set by the ball
@@ -261,6 +266,10 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 		addStat(duck, "Saves", 1)
 		addStat(duck, "Points", P.Save)
 		feed(duck, "SAVE", "", P.Save)
+		local cb = Match.OnTouched
+		if cb then
+			cb(duck, before, after, "save")
+		end
 		return
 	end
 	-- shot: now heading into their goal, and it wasn't before
@@ -274,6 +283,15 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 		addStat(duck, "Shots", 1)
 		addStat(duck, "Points", P.Shot)
 		feed(duck, "SHOT", string.format("%d km/h [predicted]", math.floor(after.Magnitude + 0.5)), P.Shot)
+		local cb = Match.OnTouched
+		if cb then
+			cb(duck, before, after, "shot")
+		end
+		return
+	end
+	local cb = Match.OnTouched
+	if cb then
+		cb(duck, before, after, "touch")
 	end
 end
 
@@ -316,6 +334,16 @@ local function awardGoal(goalSign: number)
 	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos)
 	-- the scorer's dunk explosion (shop cosmetic), drawn by every client during the celebration
 	Shop.celebrate(if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil, goalSign, scoring)
+	local cb = Match.OnGoalScored
+	if cb then
+		cb(
+			scoring,
+			if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil,
+			if assist and assist.Duck.Model.Parent then assist.Duck else nil,
+			speed,
+			touches
+		)
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
