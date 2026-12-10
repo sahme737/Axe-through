@@ -14,7 +14,7 @@ local AssetService = game:GetService("AssetService")
 local MeshKit = {}
 
 -- Real MeshParts (made at runtime with AssetService:CreateMeshPartAsync, which can also carry a
--- PBR SurfaceAppearance from Config.Meshes.Pbr) are cached here once MeshKit.preload has made them;
+-- PBR SurfaceAppearance from Shared.Looks, named by Config.Meshes.Pbr) are cached here once MeshKit.preload has made them;
 -- piece() clones a template without yielding, else falls back to the SpecialMesh part.
 local templates: { [string]: MeshPart } = {}
 local looks: { [string]: SurfaceAppearance } = {}
@@ -36,13 +36,9 @@ function MeshKit.has(...: string): boolean
 	return true
 end
 
-local function content(v: string?): Content?
-	local n = if v then string.match(v, "%d+") else nil
-	return if n then Content.fromUri("rbxassetid://" .. n) else nil
-end
-
--- Makes the MeshPart template (and its SurfaceAppearance, if Config.Meshes.Pbr has maps for it) for
--- each named piece that has an id. Yields; pieces load in parallel. Safe to call more than once.
+-- Makes the MeshPart template for each named piece that has an id (it wears the SurfaceAppearance
+-- from Shared.Looks that Config.Meshes.Pbr names, if any). Yields; pieces load in parallel. Safe to
+-- call more than once.
 function MeshKit.preload(names: { string }, timeout: number?)
 	local pending = 0
 	for _, name in names do
@@ -64,23 +60,13 @@ function MeshKit.preload(names: { string }, timeout: number?)
 					warn("MeshKit: CreateMeshPartAsync failed for " .. name .. ": " .. tostring(mp))
 					return
 				end
-				local maps = Config.Meshes.Pbr[name]
-				if maps and content(maps.Color) then
-					local okLook, look = pcall(function()
-						local sa = AssetService:CreateSurfaceAppearanceAsync({
-							ColorMap = content(maps.Color),
-							NormalMap = content(maps.Normal),
-							RoughnessMap = content(maps.Roughness),
-							MetalnessMap = content(maps.Metalness),
-						})
-						sa.AlphaMode = if maps.Overlay then Enum.AlphaMode.Overlay else Enum.AlphaMode.Opaque
-						return sa
-					end)
-					if okLook and look then
-						looks[name] = look
-					else
-						warn("MeshKit: no SurfaceAppearance for " .. name .. ": " .. tostring(look))
-					end
+				local lookName = Config.Meshes.Pbr[name]
+				local folder = Shared:FindFirstChild("Looks")
+				local look = if lookName and folder then folder:FindFirstChild(lookName) else nil
+				if look and look:IsA("SurfaceAppearance") then
+					looks[name] = look
+				elseif lookName then
+					warn("MeshKit: no look " .. lookName .. " in Shared.Looks for " .. name)
 				end
 				templates[name] = mp
 			end)

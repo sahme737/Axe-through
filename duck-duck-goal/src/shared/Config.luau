@@ -1279,37 +1279,39 @@ Config.Meshes = {
 		FloodlightHead = "82250524542999",
 		FloodlightLamps = "131033069765219",
 		CrowdDuck = "72799835132580",
-		-- v3 glossy rubber duck and vinyl ball (tools/meshgen v3, UV-mapped). Empty until the Studio
-		-- import on the game's account; the v2 pieces above stay in use until every v3 id is filled.
-		Duck3Body = "",
-		Duck3Wings = "",
-		Duck3BeakUpper = "",
-		Duck3BeakLower = "",
-		Duck3Mouth = "",
-		Duck3EyeWhites = "",
-		Duck3Iris = "",
-		Duck3Pupils = "",
-		Duck3EyeShine = "",
-		Hat3Mohawk = "",
-		Hat3GogglesStrap = "",
-		Hat3GogglesLenses = "",
-		Ball3PanelA = "",
-		Ball3PanelB = "",
-		Ball3PanelC = "",
-		Ball3PanelWhite = "",
-		Ball3Cap = "",
-		GoalWaveRing = "", -- unit ring for the inward-flowing goal water (Crowd)
+		-- v3 glossy rubber duck and vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808.
+		-- The v2 pieces above stay as the fallback if a v3 piece can't load.
+		Duck3Body = "105490417780506",
+		Duck3Wings = "115389501699671",
+		Duck3BeakUpper = "124332864546167",
+		Duck3BeakLower = "114964649502349",
+		Duck3Mouth = "112624750229747",
+		Duck3EyeWhites = "133589147773838",
+		Duck3Iris = "140164870522045",
+		Duck3Pupils = "104804594505008",
+		Duck3EyeShine = "77872883121604",
+		Hat3Mohawk = "80712399677357",
+		Hat3GogglesStrap = "83953310314327",
+		Hat3GogglesLenses = "126199031163407",
+		Ball3PanelA = "140638030503111",
+		Ball3PanelB = "101050761504593",
+		Ball3PanelC = "78121848502401",
+		Ball3PanelWhite = "102587622321265",
+		Ball3Cap = "101378265733019",
+		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
 	} :: { [string]: string },
-	-- PBR maps (assets/textures/pbr) worn as a SurfaceAppearance by v3 pieces. Overlay = the colour
-	-- map's alpha lets the part colour (team / shop colour) show through, so tinting still works.
+	-- Which PBR look (a SurfaceAppearance in src/shared/Looks, holding the assets/textures/pbr map ids)
+	-- each v3 MeshPart wears. Looks are built by Rojo, because a script can't set a SurfaceAppearance's
+	-- maps and AssetService:CreateSurfaceAppearanceAsync only takes EditableImages. AlphaMode Overlay
+	-- lets the part colour (team / shop colour) show through the colour map's alpha.
 	Pbr = {
-		Duck3Body = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Ball3PanelA = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Ball3PanelB = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Ball3PanelC = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Ball3PanelWhite = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Ball3Cap = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-	} :: { [string]: { Color: string?, Normal: string?, Roughness: string?, Metalness: string?, Overlay: boolean? } },
+		Duck3Body = "Duck3Body",
+		Ball3PanelA = "Ball3",
+		Ball3PanelB = "Ball3",
+		Ball3PanelC = "Ball3",
+		Ball3PanelWhite = "Ball3",
+		Ball3Cap = "Ball3",
+	} :: { [string]: string },
 }
 
 -- v3 glossy rubber duck (DuckModel meshDuck3): colours of the plain-material pieces, and where the
@@ -1331,7 +1333,7 @@ Config.Duck3 = {
 ----------------------------------------------------------------------------------------------------
 Config.Textures = {
 	Bubble = "110948753872078", -- assets/textures/bubble.png
-	GoalFoam = "", -- assets/textures/pbr/GoalFoam_Color.png (foam streaks flowing into the funnel)
+	GoalFoam = "70388592864611", -- assets/textures/pbr/GoalFoam_Color.png (foam streaks flowing into the funnel)
 	ChevronOverlay = "98037025343938", -- assets/textures/chevron_overlay.png
 	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png (old flat crowd, fallback only)
 	CrowdRowA = "92328749742775", -- assets/textures/crowd_row_a.png (lower tier)
