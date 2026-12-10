@@ -25,6 +25,17 @@ local Leaderboard = require(Services.Leaderboard)
 local Events = require(Services.Events)
 local Trailer = require(Services.Trailer)
 
+-- v3 duck and ball MeshParts (PBR) are made once here, before any duck or ball is built
+do
+	local Shared = ReplicatedStorage:WaitForChild("Shared")
+	local MeshKit = require(Shared:WaitForChild("MeshKit"))
+	local pieces = table.clone(require(Shared:WaitForChild("DuckModel")).Meshes)
+	for _, name in require(Shared:WaitForChild("BallModel")).Meshes do
+		table.insert(pieces, name)
+	end
+	MeshKit.preload(pieces, 5)
+end
+
 local arena = ArenaBuilder.build()
 Ducks.init(arena)
 Ball.create(arena)

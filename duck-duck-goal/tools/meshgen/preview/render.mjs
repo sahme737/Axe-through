@@ -1,4 +1,5 @@
 // Render preview PNGs of the Duck Duck Goal mesh set with three.js in headless Chromium.
+// v3 scenes (glossy duck, vinyl ball, goal waves) are named v3_* / v2_*; see scene.html.
 //   THREE_DIR=/path/to/node_modules/three node render.mjs <out_dir> [scene ...]
 // Needs the `playwright` package (global install is fine) and a three.js checkout.
 import http from 'node:http';
@@ -18,12 +19,14 @@ const outDir = process.argv[2] || path.join(here, 'out');
 const scenes = process.argv.slice(3).length ? process.argv.slice(3) : ['hero', 'duck_front', 'duck_side', 'duck_back', 'duck_top', 'hats', 'ball', 'goal', 'goal_side', 'stadium'];
 fs.mkdirSync(outDir, { recursive: true });
 
-const types = { '.js': 'text/javascript', '.html': 'text/html', '.obj': 'text/plain', '.json': 'application/json' };
+const types = { '.js': 'text/javascript', '.html': 'text/html', '.obj': 'text/plain', '.json': 'application/json', '.png': 'image/png' };
+const texDir = path.resolve(here, '..', '..', '..', 'assets', 'textures');
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   let file;
   if (url.startsWith('/three/')) file = path.join(threeDir, url.slice(7));
   else if (url.startsWith('/meshes/')) file = path.join(meshDir, url.slice(8));
+  else if (url.startsWith('/textures/')) file = path.join(texDir, url.slice(10));
   else file = path.join(here, url.slice(1) || 'scene.html');
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end(); return; }

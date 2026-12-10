@@ -7,7 +7,7 @@
 --   Conceded  a surprised O beak for ConcededTime (never sad)
 --   Results   Expressions.setPose(model, "Happy" | "Grin" | "Neutral") for podium ducks
 -- Squash and stretch on jumps, landings and hard hits. Every scale and pupil move is a SpecialMesh
--- Scale/Offset change (no welds, no physics). Low quality: blinks and boost brows only. Far ducks
+-- Scale/Offset change (no physics); a v3 MeshPart body squashes through Size and Position instead. Low quality: blinks and boost brows only. Far ducks
 -- and the home menu do no work. Stars come from a small pool of BillboardGuis made once.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,9 +26,13 @@ local STAR_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 local Expressions = {}
 
 type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, Rel: CFrame, Eye: boolean, Pupil: boolean, Part: BasePart }
+-- v3 body: a real MeshPart (PBR), squashed through Size and moved through Position, which on a
+-- WeldConstraint part moves only that part and updates the weld
+type BodyEntry = { Part: MeshPart, Size: Vector3, Rel: CFrame }
 type Glyph = { Gui: SurfaceGui, Label: TextLabel }
 type Face = {
 	Meshes: { MeshEntry },
+	Bodies: { BodyEntry },
 	Pupils: { BasePart },
 	Brows: { BasePart },
 	Glyphs: { Glyph },
@@ -71,6 +75,7 @@ end
 local function collect(model: Model, root: BasePart): Face
 	local face: Face = {
 		Meshes = {},
+		Bodies = {},
 		Pupils = {},
 		Brows = {},
 		Glyphs = {},
@@ -94,6 +99,14 @@ local function collect(model: Model, root: BasePart): Face
 				Eye = isEye,
 				Pupil = isPupil,
 				Part = p,
+			})
+		elseif p:IsA("MeshPart") then
+			local restSize = p:GetAttribute("RestSize")
+			local restRel = p:GetAttribute("RestRel")
+			table.insert(face.Bodies, {
+				Part = p,
+				Size = if typeof(restSize) == "Vector3" then restSize else p.Size,
+				Rel = if typeof(restRel) == "CFrame" then restRel else root.CFrame:ToObjectSpace(p.CFrame),
 			})
 		end
 		if isPupil then
@@ -166,6 +179,24 @@ local function applyMeshes(d: Duck, squash: number, blink: number, pupilsOnly: b
 			offset += Vector3.new(math.clamp(l.X, -1, 1), math.clamp(l.Y, -1, 1), 0) * X.LookMax
 		end
 		e.Mesh.Offset = offset
+	end
+	if pupilsOnly then
+		return
+	end
+	local rootCf = d.Root.CFrame
+	for _, b in d.Face.Bodies do
+		if not b.Part.Parent then
+			continue
+		end
+		b.Part.Size = Vector3.new(b.Size.X * sx, b.Size.Y * squash, b.Size.Z * sx)
+		if b.Part.Anchored then
+			-- Social (emote / recoil) is moving the pieces; write again once it lets go
+			d.Applied[1] = -1
+			continue
+		end
+		local c = b.Rel.Position
+		local delta = Vector3.new(c.X * (sx - 1), (c.Y - pivot) * (squash - 1), c.Z * (sx - 1))
+		b.Part.Position = rootCf:PointToWorldSpace(c + delta)
 	end
 end
 

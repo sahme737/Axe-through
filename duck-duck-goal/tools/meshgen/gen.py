@@ -17,7 +17,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from models import all_models  # noqa: E402
+from models3 import all_models3  # noqa: E402
 from smooth import obj_lines  # noqa: E402
+from uvmesh import UVMesh, obj_lines_uv  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -35,6 +37,12 @@ PREVIEW = {
     "ChevronPanel": "#3c78ff", "ChevronArrows": "#ffffff",
     "FloodlightHead": "#e6e8ee", "FloodlightLamps": "#fffbe6",
     "CrowdDuck": "#ffd628",
+    "Duck3Body": "#ffd628", "Duck3Wings": "#ffd628", "Duck3BeakUpper": "#ff8c1e", "Duck3BeakLower": "#f07e18",
+    "Duck3Mouth": "#962f1c", "Duck3EyeWhites": "#fafaf8", "Duck3Iris": "#96b6cd", "Duck3Pupils": "#0c0c10",
+    "Duck3EyeShine": "#ffffff", "Hat3Mohawk": "#c496ee", "Hat3GogglesStrap": "#f696be",
+    "Hat3GogglesLenses": "#dcf0ff",
+    "Ball3PanelA": "#285ae6", "Ball3PanelB": "#f03232", "Ball3PanelC": "#ffce28", "Ball3PanelWhite": "#faf8f2",
+    "Ball3Cap": "#faf8f2", "GoalWaveRing": "#fff6e6",
 }
 
 
@@ -47,6 +55,8 @@ def write_luau(manifest) -> None:
         "-- its model origin (a MeshPart pivots at its bounds centre, so place it at origin * CFrame.new(Center)).",
         "-- Origins: Duck* and Hat* = duck collision sphere centre (faces -Z); Ball* = ball centre;",
         "-- Goal* = funnel mouth centre (Geo.goalFrame, -Z into the funnel); stadium props = their centre.",
+        "-- v3 pieces (Duck3*, Hat3*, Ball3*) carry UVs for the SurfaceAppearance maps in assets/textures/pbr;",
+        "-- GoalWaveRing is a unit ring (radius 1) centred on its own origin, facing -Z.",
         "export type Piece = { Size: Vector3, Center: Vector3, Tris: number }",
         "local MeshData: { [string]: Piece } = {",
     ]
@@ -63,20 +73,35 @@ def main() -> None:
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "assets", "meshes")
     os.makedirs(out, exist_ok=True)
     manifest = []
-    combined = ["# Duck Duck Goal mesh set: import once with Studio's 3D Importer (one group per piece)"]
-    voff = noff = 0
-    for group, pieces in all_models().items():
+    combined = {
+        "DuckDuckGoalMeshes.obj": ["# Duck Duck Goal mesh set: import once with Studio's 3D Importer (one group per piece)"],
+        "DuckDuckGoalMeshesV3.obj": ["# Duck Duck Goal v3 pieces (UV-mapped): import once with Studio's 3D Importer"],
+    }
+    offs = {k: [0, 0, 0] for k in combined}
+    groups = list(all_models().items()) + list(all_models3().items())
+    for group, pieces in groups:
         for name, mesh in pieces.items():
-            lines, nv, nn = obj_lines(mesh, name)
+            uv = isinstance(mesh, UVMesh)
+            key = "DuckDuckGoalMeshesV3.obj" if uv else "DuckDuckGoalMeshes.obj"
+            if uv:
+                lines, nv, nt, nn = obj_lines_uv(mesh, name)
+            else:
+                lines, nv, nn = obj_lines(mesh, name)
+                nt = 0
             with open(os.path.join(out, f"{name}.obj"), "w") as fh:
                 fh.write(f"# Duck Duck Goal mesh: {name}\n" + "\n".join(lines) + "\n")
-            clines, _, _ = obj_lines(mesh, name, voff, noff)
-            combined += clines
-            voff += nv
-            noff += nn
+            o = offs[key]
+            if uv:
+                clines = obj_lines_uv(mesh, name, o[0], o[1], o[2])[0]
+            else:
+                clines = obj_lines(mesh, name, o[0], o[2])[0]
+            combined[key] += clines
+            o[0] += nv
+            o[1] += nt
+            o[2] += nn
             lo, hi = mesh.bounds()
             manifest.append({
-                "group": group, "name": name, "file": f"{name}.obj", "tris": mesh.tri_count(),
+                "group": group, "name": name, "file": f"{name}.obj", "tris": mesh.tri_count(), "uv": uv,
                 "min": [round(float(c), 3) + 0.0 for c in lo], "max": [round(float(c), 3) + 0.0 for c in hi],
                 "size": [round(float(h - l), 3) + 0.0 for l, h in zip(lo, hi)],
                 "center": [round(float(h + l) / 2, 3) + 0.0 for l, h in zip(lo, hi)],
@@ -84,8 +109,9 @@ def main() -> None:
             })
     with open(os.path.join(out, "manifest.json"), "w") as fh:
         json.dump(manifest, fh, indent=1)
-    with open(os.path.join(out, "DuckDuckGoalMeshes.obj"), "w") as fh:
-        fh.write("\n".join(combined) + "\n")
+    for fname, lines in combined.items():
+        with open(os.path.join(out, fname), "w") as fh:
+            fh.write("\n".join(lines) + "\n")
     write_luau(manifest)
     total = sum(m["tris"] for m in manifest)
     for m in manifest:

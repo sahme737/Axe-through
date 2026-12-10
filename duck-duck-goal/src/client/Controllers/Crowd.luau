@@ -62,6 +62,9 @@ type GoalFx = {
 	Emitters: { { Emitter: ParticleEmitter, Kind: string, Index: number, Base: number } },
 	Light: PointLight?,
 	On: boolean,
+	Frame: CFrame, -- Geo.goalFrame: mouth centre, LookVector into the funnel
+	Rings: { BasePart }, -- the inward-flowing water rings (client only)
+	RingMeshes: { SpecialMesh? },
 }
 local goalFx: { GoalFx } = {}
 
@@ -240,7 +243,7 @@ local function buildCrowd()
 					if rng:NextNumber() > 0.1 then
 						local pos = p0 + dir * ((i + 0.5 + rng:NextNumber(-0.15, 0.15)) * len / count)
 						local colour = pickColour(rng)
-						local fan: Part
+						local fan: BasePart
 						if useDuckMesh then
 							local origin = CFrame.lookAt(pos + Vector3.new(0, 1, 0), pos + Vector3.new(0, 1, 0) - n)
 							fan = MeshKit.piece("CrowdDuck", origin, colour)
@@ -364,7 +367,32 @@ local function findAnimated(arena: Instance)
 			if not mouth or not mouth:IsA("BasePart") then
 				continue
 			end
-			local g: GoalFx = { Mouth = mouth, Swirls = {}, Emitters = {}, Light = nil, On = false }
+			local sign = if goal.Name == "RedGoal" then 1 else -1
+			local g: GoalFx = {
+				Mouth = mouth,
+				Swirls = {},
+				Emitters = {},
+				Light = nil,
+				On = false,
+				Frame = Geo.goalFrame(sign),
+				Rings = {},
+				RingMeshes = {},
+			}
+			-- water rings that slide down the funnel into the throat, like a wave pulling inward
+			local W = Config.Goal.Waves
+			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
+				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
+				for i = 1, W.Count do
+					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
+					ring.Name = "WaveRing"
+					ring.Anchored = true
+					ring.CastShadow = false
+					ring.Transparency = 1
+					ring.Parent = goal
+					table.insert(g.Rings, ring)
+					g.RingMeshes[i] = ring:FindFirstChildOfClass("SpecialMesh")
+				end
+			end
 			for _, d in mouth:GetDescendants() do
 				if d:IsA("PointLight") then
 					g.Light = d
@@ -396,7 +424,7 @@ local function findAnimated(arena: Instance)
 			table.insert(goalFx, g)
 		end
 		for _, d in goals:GetDescendants() do
-			if d:IsA("Texture") and d.Name == "Sparkle" then
+			if d:IsA("Texture") and (d.Name == "Sparkle" or d.Name == "Foam") then
 				table.insert(sparkleSheets, d)
 				table.insert(sparkleSpeeds, numAttr(d, "Scroll", 0))
 			end
@@ -683,10 +711,43 @@ function Crowd.start()
 				sw.Att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -sw.AimDepth) + tangent)
 			end
 		end
+		-- water rings flow inward: each slides from the lip to the throat, shrinking with the funnel,
+		-- fading in at the lip and out at the throat, with a slight wobble
+		local W = Config.Goal.Waves
+		for _, g in goalFx do
+			local n = #g.Rings
+			if n == 0 then
+				continue
+			end
+			if not g.On then
+				if g.Rings[1].Transparency < 1 then
+					for _, ring in g.Rings do
+						ring.Transparency = 1
+					end
+				end
+				continue
+			end
+			local f = g.Frame
+			local depth = Config.Goal.Depth * W.Reach
+			for i, ring in g.Rings do
+				local u = (now * W.Speed / depth + (i - 1) / n) % 1
+				local d = u * depth
+				local r = Geo.goalRadiusAt(d) - W.Inset
+				local wob = math.sin(now * 2.3 + i * 1.7) * W.Wobble
+				ring.CFrame = f * CFrame.new(0, 0, -d) * CFrame.Angles(wob, wob * 0.6, now * W.Spin + i)
+				local mesh = g.RingMeshes[i]
+				if mesh then
+					mesh.Scale = Vector3.new(r, r, 1)
+				else
+					ring.Size = Vector3.new(2 * r, 2 * r, ring.Size.Z)
+				end
+				ring.Transparency = W.MinTransparency + (1 - W.MinTransparency) * (1 - math.sin(math.pi * u) ^ 0.6)
+			end
+		end
 		-- the sparkle sheets on the inner skin flow inward
 		for i, t in sparkleSheets do
 			if t.Parent then
-				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % 30
+				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % t.StudsPerTileV
 			end
 		end
 	end)
