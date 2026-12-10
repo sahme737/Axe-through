@@ -724,6 +724,7 @@ end
 
 -- Keep each sign's button over its sign (they move with the camera's glide and lean).
 local modesSub: TextLabel? = nil -- the Modes title's lower line: the signs keep below it
+local mainCover: GuiObject? = nil -- Main's level strip: the duck's head keeps below it
 
 local function placeSignHits()
 	local g = screens.Modes and screens.Modes.Group
@@ -736,8 +737,12 @@ local function placeSignHits()
 	if onModes then
 		cover = modesSub
 	elseif current == "Main" and screens.Main then
-		local meta = screens.Main.Group:FindFirstChild("Meta", true)
-		cover = if meta and meta:IsA("GuiObject") then meta else nil
+		if not mainCover or not mainCover.Parent then
+			-- the level strip (not its whole transparent box), looked up once
+			local strip = screens.Main.Group:FindFirstChild("MetaStrip", true)
+			mainCover = if strip and strip:IsA("GuiObject") then strip else nil
+		end
+		cover = mainCover
 	end
 	local viewH = Workspace.CurrentCamera.ViewportSize.Y
 	if cover and viewH > 0 then

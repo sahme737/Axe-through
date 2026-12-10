@@ -859,7 +859,7 @@ local function shotFrame(now: number): CFrame
 			if topOk then
 				break
 			end
-			if bottomOk and look.Y - (O.Y + s.Look.Y) < MS.Signs.MaxTilt then
+			if bottomOk and look.Y - (O.Y + s.Look.Y) < MS.MaxTilt then
 				look += Vector3.new(0, 0.25, 0)
 			else
 				eye += (eye - look).Unit * 1

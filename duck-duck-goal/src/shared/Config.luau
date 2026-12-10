@@ -2084,9 +2084,9 @@ Config.Home = {
 			PropUp = 3.25, -- the 3D prop sits over the card's picture, this far above the board's centre
 			PropForward = 2.2,
 			TopRoom = 1, -- studs above the board kept clear of the screen's title (short screens tilt up, then pull back)
-			MaxTilt = 5, -- studs the Modes camera may raise its aim to fit the signs under the title
 		},
 		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
+		MaxTilt = 5, -- studs a shot may raise its aim to keep its subject under the top panel (FitTop / signs)
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster
 		FieldOfView = 50,
 		FocusRadius = 26, -- depth of field: sharp this far around the subject

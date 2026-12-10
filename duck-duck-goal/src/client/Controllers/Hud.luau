@@ -186,6 +186,11 @@ local function buildLogo()
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Size = UDim2.fromScale(1, 1)
 		img.Parent = logoHolder
+		-- keep the wide art at the top of its box (Fit alone centres it, leaving a gap above)
+		local ratio = Instance.new("UIAspectRatioConstraint")
+		ratio.AspectRatio = 1024 / 383
+		ratio.DominantAxis = Enum.DominantAxis.Width
+		ratio.Parent = img
 		return
 	end
 	-- the shared Duckball logo (beach-ball badge with stacked 3D lettering), fitted to the box

@@ -951,7 +951,6 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 		b.Holder.Position = UDim2.fromOffset(x, 84)
 		-- one line, shrinking to fit (it broke mid-word, "QUEST S", on phones)
 		b.Title.TextWrapped = false
-		UiKit.fit(b.Title, 20)
 		b.Root.Activated:Connect(function()
 			ProgressUi.open(open)
 		end)
