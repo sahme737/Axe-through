@@ -271,7 +271,7 @@ local function buildOverlay()
 	assistText.TextTruncate = Enum.TextTruncate.AtEnd
 	assistText.ZIndex = 2
 	local assistMax = Instance.new("UISizeConstraint")
-	assistMax.MaxSize = Vector2.new(170, 40)
+	assistMax.MaxSize = Vector2.new(150, 40)
 	assistMax.Parent = assistText
 	TextFx.apply(assistText, "Small", { top = WHITE, bottom = ST.LightText })
 
