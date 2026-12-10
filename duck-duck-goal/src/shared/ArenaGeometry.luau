@@ -362,10 +362,7 @@ function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
 	local mouth = cf.Position
 	local lp = cf:PointToObjectSpace(pos)
 	local depth = -lp.Z
-	if depth >= 0 then
-		if depth > G.Depth + 2 or Vector2.new(lp.X, lp.Y).Magnitude > Geo.goalRadiusAt(depth) + 1 then
-			return nil
-		end
+	if depth >= 0 and depth <= G.Depth + 2 and Vector2.new(lp.X, lp.Y).Magnitude <= Geo.goalRadiusAt(depth) + 1 then
 		local toThroat = Geo.goalThroat(sign) - pos
 		return if toThroat.Magnitude > 0.5 then toThroat.Unit * G.SuctionAccel else nil
 	end
@@ -374,11 +371,21 @@ function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
 	if dist > G.SuctionRadius then
 		return nil
 	end
-	local fromThroat = pos - Geo.goalThroat(sign)
-	if fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
-		return nil
-	end
 	local fade = 1 - dist / G.SuctionRadius
+	local fromThroat = pos - Geo.goalThroat(sign)
+	if depth >= 0 or fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
+		-- outside the cone: a ball tucked under the lip (well below the mouth, on the pool side)
+		-- is pushed out into the pool and up so the cone can take it; anything else is left alone
+		local flatOut = Vector3.new(-cf.LookVector.X, 0, -cf.LookVector.Z)
+		if flatOut.Magnitude < 0.01 or pos.Y >= mouth.Y - G.MouthRadius * 0.5 then
+			return nil
+		end
+		flatOut = flatOut.Unit
+		if (pos - mouth):Dot(flatOut) < -G.MouthRadius * 0.3 then
+			return nil
+		end
+		return flatOut * (G.SuctionAccel * fade) + Vector3.yAxis * (G.SuctionLift * fade)
+	end
 	local pull = toMouth.Unit * (G.SuctionAccel * fade)
 	if pos.Y < mouth.Y then
 		pull += Vector3.yAxis * (G.SuctionLift * fade)
