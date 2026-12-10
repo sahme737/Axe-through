@@ -728,6 +728,25 @@ function Crowd.start()
 	task.spawn(function()
 		local arena = Workspace:WaitForChild("Arena")
 		buildCrowd()
+		-- the arena replicates over several frames: wait until every part the server built
+		-- (its PartCount attribute) has arrived, so the goals, flags and swirls exist before we
+		-- dress them (without this the goal water and sparks could silently never be built)
+		local want = arena:GetAttribute("PartCount")
+		if typeof(want) == "number" then
+			local t0 = os.clock()
+			while os.clock() - t0 < 20 do
+				local have = 0
+				for _, d in arena:GetDescendants() do
+					if d:IsA("BasePart") then
+						have += 1
+					end
+				end
+				if have >= want then
+					break
+				end
+				task.wait(0.25)
+			end
+		end
 		findAnimated(arena)
 		-- the arena streams in over the first seconds: sweep once everything has loaded, and hide
 		-- any tagged detail that arrives after that as it comes
