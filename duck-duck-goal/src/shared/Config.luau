@@ -694,7 +694,7 @@ Config.Hud = {
 	-- ClientInfo (analytics only): a touch device whose shorter screen side is at least this many
 	-- pixels reports "Tablet", otherwise "Phone"
 	TabletMinShortSide = 600,
-	LogoImage = "", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
+	LogoImage = "rbxassetid://82491409763030", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
 	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
@@ -2082,7 +2082,8 @@ Config.Home = {
 			HoverForward = 0.8,
 			PropUp = 3.25, -- the 3D prop sits over the card's picture, this far above the board's centre
 			PropForward = 2.2,
-			TopRoom = 4, -- studs above the board kept clear of the screen's title (wide phones pull back)
+			TopRoom = 1, -- studs above the board kept clear of the screen's title (short screens tilt up, then pull back)
+			MaxTilt = 5, -- studs the Modes camera may raise its aim to fit the signs under the title
 		},
 		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster

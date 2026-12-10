@@ -88,7 +88,7 @@ function LoadingCard.build(message: string): ScreenGui
 	duck.Size = UDim2.fromScale(0.2, 0.2)
 
 	-- Syed's logo art once uploaded (keep in step with Config.Hud.LogoImage; this script runs before Shared loads)
-	local LOGO_IMAGE = ""
+	local LOGO_IMAGE = "rbxassetid://82491409763030"
 	if LOGO_IMAGE ~= "" then
 		duck.Visible = false
 		local art = Instance.new("ImageLabel")

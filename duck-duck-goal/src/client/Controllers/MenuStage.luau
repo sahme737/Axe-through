@@ -838,20 +838,31 @@ local function shotFrame(now: number): CFrame
 	end
 	local room = s.FitWidth and topInset > 0
 	if room then
-		-- keep the top of the signs below the screen's title: back off until it clears
+		-- keep the top of the signs below the screen's title: first tilt the view up a little (the
+		-- signs slide down the screen, same size), and only back off if the bottom would leave it
 		local top = O + Vector3.new(0, SG.Bottom + SG.Size.Y + SG.TopRoom, SG.Z)
+		local bottom = O + Vector3.new(0, MS.Water.Y, SG.Z)
 		local tanHalf = math.tan(math.rad(MS.FieldOfView / 2))
 		local allowed = math.max(0.1, 1 - 2 * topInset) * tanHalf -- (tan of the highest angle above centre)
-		local dir = (eye - look).Unit
-		for _ = 1, 30 do
+		local function fits(): (boolean, boolean)
 			local fwd = (look - eye).Unit
 			local up = fwd:Cross(Vector3.yAxis):Cross(fwd).Unit
-			local rel = top - eye
-			local ahead = rel:Dot(fwd)
-			if ahead <= 0 or rel:Dot(up) / ahead <= allowed then
+			local rt, rb = top - eye, bottom - eye
+			local at, ab = rt:Dot(fwd), rb:Dot(fwd)
+			local topOk = at <= 0 or rt:Dot(up) / at <= allowed
+			local bottomOk = ab > 0 and rb:Dot(up) / ab >= -0.92 * tanHalf
+			return topOk, bottomOk
+		end
+		for _ = 1, 40 do
+			local topOk, bottomOk = fits()
+			if topOk then
 				break
 			end
-			eye += dir * 1.5
+			if bottomOk and look.Y - (O.Y + s.Look.Y) < MS.Signs.MaxTilt then
+				look += Vector3.new(0, 0.25, 0)
+			else
+				eye += (eye - look).Unit * 1
+			end
 		end
 	end
 	eye += sway
