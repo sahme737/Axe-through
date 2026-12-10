@@ -235,7 +235,7 @@ local function burst(at: Vector3, color: Color3)
 	e.Drag = 3
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.4), NumberSequenceKeypoint.new(1, 0) })
 	e.Parent = p
-	e:Emit(if UserInputService.TouchEnabled then 40 else 80)
+	e:Emit(if Input.Touch then 40 else 80)
 	task.delay(2, function()
 		p:Destroy()
 	end)
@@ -464,7 +464,7 @@ local function confetti()
 	local holder = UiKit.frame(gui, UDim2.fromScale(1, 1), UDim2.new(), nil, nil, 1)
 	holder.ZIndex = 0
 	local colors = Config.Celebrations.Confetti.Colors
-	local count = if UserInputService.TouchEnabled then 50 else 90
+	local count = if Input.Touch then 50 else 90
 	for i = 1, count do
 		local c = UiKit.frame(holder, UDim2.fromOffset(math.random(10, 18), math.random(16, 26)), UDim2.new(math.random(), 0, -0.05, 0), Vector2.new(0.5, 0.5), colors[(i % #colors) + 1])
 		c.Rotation = math.random(0, 360)

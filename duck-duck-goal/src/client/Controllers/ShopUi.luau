@@ -509,7 +509,7 @@ local function onAction()
 		showToast(if type(milestone) == "string" then "Earn it: " .. milestone else "Earn it by playing! See DUCKS on the home screen.", false)
 	else
 		if num(player:GetAttribute("Bread")) < item.Price then
-			showToast(string.format("You need %s more Bread. Play matches or visit the BREAD tab.", fmt(item.Price - num(player:GetAttribute("Bread")))), false)
+			showToast(string.format("You need %s more %s. Play matches or visit the %s tab.", fmt(item.Price - num(player:GetAttribute("Bread"))), CURRENCY, (Config.Shop :: any).CurrencyShort or "COINS"), false)
 			return
 		end
 		buyRemote:FireServer(item.Id)

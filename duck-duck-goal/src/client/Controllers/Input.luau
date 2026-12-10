@@ -15,8 +15,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Input = {}
 
@@ -310,6 +313,45 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
+-- What kind of device this is, for analytics only (the server checks it against its own list):
+-- a ten-foot interface is a console, a touch screen with a short side of at least
+-- Config.Hud.TabletMinShortSide pixels is a tablet, a smaller one a phone, anything else a PC.
+local function deviceKind(): string
+	local tenFoot = false
+	pcall(function()
+		tenFoot = GuiService:IsTenFootInterface()
+	end)
+	if tenFoot then
+		return "Console"
+	end
+	if UserInputService.TouchEnabled then
+		local cam = Workspace.CurrentCamera
+		local size = if cam then cam.ViewportSize else Vector2.zero
+		return if math.min(size.X, size.Y) >= Config.Hud.TabletMinShortSide then "Tablet" else "Phone"
+	end
+	return "PC"
+end
+
+local infoSent = false
+-- Once per join (the server also ignores repeats).
+local function sendClientInfo()
+	if infoSent then
+		return
+	end
+	infoSent = true
+	-- give the camera a moment to report the real screen size
+	local cam = Workspace.CurrentCamera
+	local waited = 0
+	while (not cam or cam.ViewportSize.X <= 1) and waited < 5 do
+		task.wait(0.25)
+		waited += 0.25
+		cam = Workspace.CurrentCamera
+	end
+	pcall(function()
+		Net.get(Net.Meta.ClientInfo):FireServer(deviceKind())
+	end)
+end
+
 function Input.start()
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
 		if io.UserInputType == Enum.UserInputType.Keyboard then
@@ -403,6 +445,7 @@ function Input.start()
 	if UserInputService.TouchEnabled then
 		buildTouch()
 	end
+	task.spawn(sendClientInfo)
 end
 
 -- Gamepad right stick feeds the camera every frame.

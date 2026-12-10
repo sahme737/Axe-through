@@ -1555,7 +1555,8 @@ local function onNotice(kind: unknown, a: unknown, b: unknown)
 			show(a, b)
 		end
 	elseif kind == "Teleport" and type(a) == "string" then
-		showLoading(a, if type(b) == "string" then b else nil)
+		-- only Ranked sends a who-plays-whom line; other kinds send the difficulty key
+		showLoading(a, if a == "Ranked" and type(b) == "string" then b else nil)
 		refresh()
 	elseif kind == "TeleportFailed" then
 		hideLoading()

@@ -156,6 +156,9 @@ local function refreshNewbie(player: Player)
 	player:SetAttribute("NewPlayer", newbie)
 	local profile = PlayerData.get(player)
 	player:SetAttribute("FirstMatch", profile ~= nil and profile.Stats.Matches == 0)
+	if profile then
+		player:SetAttribute("MatchesPlayed", profile.Stats.Matches) -- Moods: Day for the first FirstSession.DayMatches
+	end
 	if newbie ~= was then
 		player:SetAttribute("Difficulty", if newbie then FS.EasyDifficulty else savedDifficulty(player))
 	end
