@@ -347,6 +347,13 @@ local function shotFrame(now: number): (Vector3, Vector3, number)
 		local sign = if ball.X >= 0 then 1 else -1
 		local gf = Geo.goalFrame(sign)
 		local mouth = gf.Position
+		local swallowed = math.abs(ball.X) > math.abs(mouth.X) - 4 or matchState() == "Goal"
+		if swallowed then
+			-- the ball is in (or going into) the funnel: watch the mouth from out over the pool
+			local out = unitOr(flat(-gf.LookVector), Vector3.new(-sign, 0, 0))
+			local p = mouth + out * (c.Behind + 14)
+			return Vector3.new(p.X, Geo.WaterY + c.Up + 4, p.Z), mouth, c.Fov
+		end
 		if seed < c.InsideChance then
 			return mouth + gf.LookVector * c.Inside, ball, c.Fov
 		end
