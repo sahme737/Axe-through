@@ -1,5 +1,5 @@
 --!strict
--- HUD: logo, score pill and clock, boost dial, shot feed, countdown, DUNCK banner, goal flash,
+-- HUD: logo, score pill and clock, boost dial, shot feed, countdown, goal banner (rotating funny lines), goal flash,
 -- scoreboard and results. Reads match state from ReplicatedStorage.Match attributes and stats from
 -- duck models. Layout is in 1280x720 pixels (graphics spec 12); a UIScale fits it to the screen.
 -- Colours and the trailer's text sizes live in Config.Hud. On touch the boost dial is the BOOST
@@ -184,8 +184,8 @@ local function buildLogo()
 		stroke(l, Color3.fromRGB(52, 26, 66), outline)
 		gradient(l, top, bottom)
 	end
-	word("Duck Duck", 36, 40, 6, 22, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
-	word("GOAL!", 72, 74, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+	word("Quack", 36, 40, 6, 22, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
+	word("LEAGUE!", 60, 64, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
 end
 
 -- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top
@@ -788,7 +788,19 @@ local function pushFeed(name: string, team: string, kind: string, detail: string
 	end)
 end
 
-type Banner = { Root: Frame, Scale: UIScale, Big: Display, Pill: Frame, PillGradient: UIGradient, PillText: TextLabel, Sub: TextLabel }
+type Banner = {
+	Root: Frame,
+	Scale: UIScale,
+	Big: Display,
+	Pill: Frame,
+	PillGradient: UIGradient,
+	PillText: TextLabel,
+	Sub: TextLabel,
+	Fill: UIGradient, -- team-coloured fill on the big text
+	Shine: TextLabel, -- white copy masked to a moving band
+	ShineGradient: UIGradient,
+	Droplets: { Frame },
+}
 
 local function buildBanner(): Banner
 	-- trailer: DUNCK! text block centred at y ~275, "BLUE SCORES" pill 193x37 at y 365-403
@@ -796,7 +808,37 @@ local function buildBanner(): Banner
 	root.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
-	local big = displayText(root, "DUNCK!", ts("Dunck"), 150, 0)
+	local big = displayText(root, "GOAL!", ts("Dunck"), 150, 0)
+	-- fancy fill: white into the team colour, thick navy outline
+	big.Front.TextColor3 = WHITE
+	local fill = gradient(big.Front, H.GoalTextTop, H.BluePill[2])
+	stroke(big.Front, H.GoalTextStroke, H.GoalTextStrokeThickness)
+	-- shine: a white copy whose transparency gradient lets only a slanted band through
+	local shine = label(root, "GOAL!", DISPLAY, ts("Dunck"), WHITE)
+	fitText(shine, ts("Dunck"))
+	shine.Size = big.Front.Size
+	shine.Position = big.Front.Position
+	shine.ZIndex = 3
+	local sg = Instance.new("UIGradient")
+	sg.Rotation = 20
+	sg.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.42, 1),
+		NumberSequenceKeypoint.new(0.5, 0.15),
+		NumberSequenceKeypoint.new(0.58, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sg.Offset = Vector2.new(-1, 0)
+	sg.Parent = shine
+	-- splash droplets behind the text
+	local drops: { Frame } = {}
+	local count = if UserInputService.TouchEnabled then math.floor(H.GoalDroplets / 2) else H.GoalDroplets
+	for i = 1, count do
+		local d = frame(root, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.3), Vector2.new(0.5, 0.5), WHITE, 1)
+		corner(d, UDim.new(1, 0))
+		d.ZIndex = 0
+		drops[i] = d
+	end
 	local pill = frame(root, UDim2.fromOffset(0, 37), UDim2.new(0.5, 0, 0, 165), Vector2.new(0.5, 0), WHITE)
 	pill.AutomaticSize = Enum.AutomaticSize.X
 	corner(pill, UDim.new(0, 18))
@@ -812,7 +854,67 @@ local function buildBanner(): Banner
 	sub.Size = UDim2.new(1, 0, 0, 24)
 	sub.Position = UDim2.fromOffset(0, 212)
 	stroke(sub, NAVY, 1.5, 0.3)
-	return { Root = root, Scale = scale, Big = big, Pill = pill, PillGradient = pg, PillText = pt, Sub = sub }
+	return {
+		Root = root,
+		Scale = scale,
+		Big = big,
+		Pill = pill,
+		PillGradient = pg,
+		PillText = pt,
+		Sub = sub,
+		Fill = fill,
+		Shine = shine,
+		ShineGradient = sg,
+		Droplets = drops,
+	}
+end
+
+-- shuffle bag of goal lines: every line once before any repeats, never the same line twice running
+local goalBag: { string } = {}
+local lastGoalLine = ""
+local function nextGoalLine(): string
+	if #goalBag == 0 then
+		for _, line in H.GoalLines do
+			table.insert(goalBag, line)
+		end
+		for i = #goalBag, 2, -1 do
+			local j = math.random(1, i)
+			goalBag[i], goalBag[j] = goalBag[j], goalBag[i]
+		end
+		if #goalBag > 1 and goalBag[#goalBag] == lastGoalLine then
+			goalBag[#goalBag], goalBag[1] = goalBag[1], goalBag[#goalBag]
+		end
+	end
+	local line = table.remove(goalBag) or "GOAL!"
+	lastGoalLine = line
+	return line
+end
+
+-- the fancy extras for a goal banner: team fill, wobble in, a shine sweep and a droplet burst
+local function dressGoalBanner(b: Banner, text: string, teamColor: Color3, light: Color3)
+	b.Fill.Color = ColorSequence.new(H.GoalTextTop, teamColor)
+	b.Shine.Text = text
+	b.Shine.Visible = true
+	b.ShineGradient.Offset = Vector2.new(-1, 0)
+	TweenService:Create(b.ShineGradient, TweenInfo.new(H.GoalShineTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false, 0.3), {
+		Offset = Vector2.new(1, 0),
+	}):Play()
+	b.Root.Rotation = -H.GoalWobble
+	TweenService:Create(b.Root, TweenInfo.new(0.55, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+	for i, d in b.Droplets do
+		local a = (i / #b.Droplets) * math.pi * 2 + math.random() * 0.4
+		local dist = 180 + math.random() * 160
+		local size = 8 + math.random() * 12
+		d.BackgroundColor3 = if i % 3 == 0 then WHITE else light
+		d.BackgroundTransparency = 0.1
+		d.Size = UDim2.fromOffset(size, size)
+		d.Position = UDim2.fromScale(0.5, 0.3)
+		TweenService:Create(d, TweenInfo.new(0.7 + math.random() * 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, math.cos(a) * dist, 0.3, math.sin(a) * dist * 0.5 + 40),
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(size * 0.4, size * 0.4),
+		}):Play()
+	end
 end
 
 local bannerToken = 0
@@ -820,6 +922,10 @@ local function showBanner(b: Banner, big: string, pillText: string?, pillColors:
 	bannerToken += 1
 	local token = bannerToken
 	setDisplay(b.Big, big)
+	-- plain banners (OVERTIME!) use the gold fill and no shine; dressGoalBanner overrides after
+	b.Fill.Color = ColorSequence.new(H.Dunck, H.Dunck)
+	b.Shine.Visible = false
+	b.Root.Rotation = 0
 	b.Pill.Visible = pillText ~= nil
 	if pillText then
 		b.PillText.Text = pillText
@@ -1255,16 +1361,13 @@ function Hud.start()
 		if assist ~= "" then
 			sub ..= "   (assist: " .. assist .. ")"
 		end
-		-- DUNCK holds until the white flash covers the kickoff cut
+		-- the goal line holds until the white flash (or the replay's wipe) covers the cut
 		local lead = math.max(0, Config.Match.GoalCelebration - H.FlashLead)
-		showBanner(
-			banner,
-			"DUNCK!",
-			(if info then info.Name else team) .. " SCORES",
-			if team == "Red" then H.RedPill else H.BluePill,
-			sub,
-			lead + 1
-		)
+		local pillColors = if team == "Red" then H.RedPill else H.BluePill
+		local overtime = match:GetAttribute("Overtime") == true
+		local line = if overtime then H.GoalLineOvertime else nextGoalLine()
+		showBanner(banner, line, (if info then info.Name else team) .. " SCORES", pillColors, sub, lead + 1)
+		dressGoalBanner(banner, line, pillColors[2], pillColors[1])
 		flashToken += 1
 		local token = flashToken
 		-- with the replay's chevron wipe on, the wipe covers the cut (ReplayOverlay): no white flash,
