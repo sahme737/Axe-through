@@ -635,7 +635,7 @@ function MenuStage.addSign(key: string, index: number, count: number, colors: { 
 		Press = false,
 		PressT = 0,
 		Nudge = -10,
-		Parked = false,
+		Parked = true,
 		Phase = index * 1.7,
 	})
 	return canvas
@@ -824,7 +824,7 @@ end
 -- Animation and camera
 ----------------------------------------------------------------------------------------------------
 
-local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, MaxTilt: number?, MaxPan: number? }
+local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number? }
 	return MS.Shots[shot] or MS.Shots.Main
 end
 
@@ -857,6 +857,7 @@ local function shotFrame(now: number): CFrame
 		local tanSide = tanHalf * (if view.Y > 0 then view.X / view.Y else 16 / 9)
 		local maxTilt = s.MaxTilt or MS.MaxTilt
 		local maxPan = s.MaxPan or 0
+		local half = s.FitHalfWidth or 3
 		local panned = 0
 		local function fits(): (boolean, boolean, number)
 			local fwd = (look - eye).Unit
@@ -868,9 +869,9 @@ local function shotFrame(now: number): CFrame
 			local x1 = 1
 			if not topOk then
 				-- only a panel actually above the point counts (Main's level panel only reaches over
-				-- the duck on some screens): 3 studs either side of it, as shares of the screen's width
-				local x0 = 0.5 + 0.5 * (rt:Dot(right) - 3) / at / tanSide
-				x1 = 0.5 + 0.5 * (rt:Dot(right) + 3) / at / tanSide
+				-- the duck on some screens): FitHalfWidth studs either side of it, as shares of the screen's width
+				local x0 = 0.5 + 0.5 * (rt:Dot(right) - half) / at / tanSide
+				x1 = 0.5 + 0.5 * (rt:Dot(right) + half) / at / tanSide
 				topOk = x1 < insetLeft or x0 > insetRight
 			end
 			local bottomOk = ab > 0 and rb:Dot(up) / ab >= -0.92 * tanHalf

@@ -268,12 +268,12 @@ local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number,
 			model,
 			root,
 			if side < 0 then "BrowL" else "BrowR",
-			Vector3.new(0.58, 0.14, 0.26),
+			Vector3.new(math.min(0.58, eyeX * 1.5), 0.14, 0.26),
 			CFrame.new(side * eyeX, eyeY + 0.4, frontZ + 0.16) * CFrame.Angles(0, 0, math.rad(side * 20)),
 			dark
 		)
 		hidden(brow)
-		local panel = block(model, root, if side < 0 then "GlyphL" else "GlyphR", Vector3.new(0.62, 0.62, 0.05), CFrame.new(side * eyeX, eyeY, frontZ - 0.04), dark)
+		local panel = block(model, root, if side < 0 then "GlyphL" else "GlyphR", Vector3.new(math.min(0.62, eyeX * 1.6), 0.62, 0.05), CFrame.new(side * eyeX, eyeY, frontZ - 0.04), dark)
 		hidden(panel)
 		local gui = Instance.new("SurfaceGui")
 		gui.Name = "Glyph"
