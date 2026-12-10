@@ -47,6 +47,7 @@ local tutorialInfo: Configuration? = nil
 local gui: ScreenGui
 local stage: Frame
 local homeRoot: Frame
+local backdrop: ScreenGui
 local overlayGui: ScreenGui
 local overlayStage: Frame
 local toastList: Frame
@@ -186,7 +187,8 @@ type Screen = {
 local screens: { [string]: Screen } = {}
 local current: string? = nil
 local screenToken = 0
-local onlineLabels: { TextLabel } = {}
+local onlineLabels: { TextLabel } = {} -- the Online card's line
+local pillLabels: { TextLabel } = {} -- the Main screen's live pill
 local stageForScreen: () -> () = function() end
 
 local SLIDE = 70
@@ -305,6 +307,10 @@ local function refreshOnlineCount()
 	for _, l in onlineLabels do
 		l.Text = text
 	end
+	local pill = if n == 0 then "Online match open, bots ready" elseif n == 1 then "1 playing online now" else string.format("%d playing online now", n)
+	for _, l in pillLabels do
+		l.Text = pill
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -329,7 +335,7 @@ end
 
 local function difficultyRow(parent: Instance, name: string, y: number): TextButton
 	local color = (HC.Chip :: any)[name] :: Color3
-	local holder = UiKit.frame(parent, UDim2.fromOffset(470, 100), UDim2.fromOffset(40, y), nil, nil, 1)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(470, 100), UDim2.fromOffset(0, y), nil, nil, 1)
 	local row = Instance.new("TextButton")
 	row.Name = name
 	row.AutoButtonColor = false
@@ -472,8 +478,17 @@ local function onlinePill(parent: Instance, pos: UDim2, anchor: Vector2): Frame
 	l.AutomaticSize = Enum.AutomaticSize.X
 	l.Size = UDim2.fromOffset(0, 40)
 	l.TextWrapped = false
-	table.insert(onlineLabels, l)
+	table.insert(pillLabels, l)
 	return pill
+end
+
+-- Shrink a group to fit short screens (phones): never below `floor`.
+local function fitHeight(scale: UIScale, need: number, floor: number)
+	local function fit()
+		scale.Scale = math.clamp(stage.Size.Y.Offset / need, floor, 1)
+	end
+	fit()
+	stage:GetPropertyChangedSignal("Size"):Connect(fit)
 end
 
 local function buildMain()
@@ -481,40 +496,29 @@ local function buildMain()
 	local g = s.Group
 
 	local logo = UiKit.logo(g, 1.05)
-	logo.Position = UDim2.fromOffset(34, 16)
+	logo.Position = UDim2.fromOffset(34, 12)
+	local logoScale = Instance.new("UIScale")
+	logoScale.Parent = logo
+	fitHeight(logoScale, 660, 0.78)
 	TweenService:Create(logo, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-		Position = UDim2.fromOffset(34, 8),
+		Position = UDim2.fromOffset(34, 4),
 	}):Play()
 
-	-- hello chip under the logo
-	local hello = UiKit.frame(g, UDim2.fromOffset(0, 56), UDim2.fromOffset(44, 222), nil, WHITE, 0.08)
-	hello.AutomaticSize = Enum.AutomaticSize.X
-	UiKit.corner(hello, UDim.new(0.5, 0))
-	UiKit.borderStroke(hello, NAVY, 2, 0.6)
-	local hp = Instance.new("UIPadding")
-	hp.PaddingLeft = UDim.new(0, 6)
-	hp.PaddingRight = UDim.new(0, 22)
-	hp.Parent = hello
-	local hl = Instance.new("UIListLayout")
-	hl.FillDirection = Enum.FillDirection.Horizontal
-	hl.VerticalAlignment = Enum.VerticalAlignment.Center
-	hl.Padding = UDim.new(0, 12)
-	hl.Parent = hello
-	avatar(hello, player.UserId, 44)
-	local hi = UiKit.label(hello, "Hi, " .. player.DisplayName .. "!", UiKit.HEAVY, 24, HC.CardText)
-	hi.AutomaticSize = Enum.AutomaticSize.X
-	hi.Size = UDim2.fromOffset(0, 44)
-	hi.TextWrapped = false
+	-- bottom-left stack: the one big action, two smaller ones above it, the live count on top.
+	-- (your name is on the plate over your duck)
+	local stack = UiKit.frame(g, UDim2.fromOffset(540, 300), UDim2.new(0, 44, 1, -36), Vector2.new(0, 1), nil, 1)
+	local stackScale = Instance.new("UIScale")
+	stackScale.Parent = stack
+	fitHeight(stackScale, 720, 0.74)
 
-	-- bottom-left: the one big action, two smaller ones above it
-	local play = UiKit.chunky(g, "PLAY", UDim2.fromOffset(460, 136), HC.Gold, 76, {
+	local play = UiKit.chunky(stack, "PLAY", UDim2.fromOffset(540, 136), HC.Gold, 80, {
 		Sub = "VS BOTS  ·  CO-OP  ·  ONLINE",
 		Shine = true,
 		Depth = 10,
 		Radius = UDim.new(0, 30),
 	})
 	play.Holder.AnchorPoint = Vector2.new(0, 1)
-	play.Holder.Position = UDim2.new(0, 44, 1, -40)
+	play.Holder.Position = UDim2.fromScale(0, 1)
 	play.Root.Activated:Connect(function()
 		Audio.play("UiClick")
 		goTo("Modes", 1)
@@ -525,27 +529,31 @@ local function buildMain()
 	TweenService:Create(pulse, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.025 }):Play()
 	s.Focus = play.Root
 
-	local how = UiKit.chunky(g, "HOW TO PLAY", UDim2.fromOffset(222, 74), HC.Online, 24, { Icon = "📖", Depth = 7 })
+	local how = UiKit.chunky(stack, "HOW TO PLAY", UDim2.fromOffset(262, 72), HC.Online, 24, { Icon = "📖", Depth = 7 })
 	how.Holder.AnchorPoint = Vector2.new(0, 1)
-	how.Holder.Position = UDim2.new(0, 44, 1, -196)
+	how.Holder.Position = UDim2.new(0, 0, 1, -156)
 	how.Root.Activated:Connect(function()
 		send("Tutorial", nil)
 	end)
-	local inv = UiKit.chunky(g, "INVITE", UDim2.fromOffset(222, 74), PINK, 24, { Icon = "💌", Depth = 7 })
+	local inv = UiKit.chunky(stack, "INVITE", UDim2.fromOffset(262, 72), PINK, 24, { Icon = "💌", Depth = 7 })
 	inv.Holder.AnchorPoint = Vector2.new(0, 1)
-	inv.Holder.Position = UDim2.new(0, 282, 1, -196)
+	inv.Holder.Position = UDim2.new(0, 278, 1, -156)
 	inv.Root.Activated:Connect(function()
 		Home.inviteFriends()
 	end)
-	onlinePill(g, UDim2.new(0, 48, 1, -288), Vector2.new(0, 1))
+	onlinePill(stack, UDim2.new(0, 4, 1, -244), Vector2.new(0, 1))
 
 	-- under your duck: dress it up in the shop
 	local dress = UiKit.chunky(g, "CUSTOMIZE", UDim2.fromOffset(250, 70), HC.Coop, 26, { Icon = "🎨", Depth = 7 })
 	dress.Holder.AnchorPoint = Vector2.new(0.5, 1)
+	local dressScale = Instance.new("UIScale")
+	dressScale.Parent = dress.Holder
+	fitHeight(dressScale, 720, 0.8)
 	-- under the duck, but never closer than 40 px to PLAY on narrow screens
 	local function placeDress(): UDim2
 		local w = stage.Size.X.Offset
-		return UDim2.new(0, math.max(w * 0.66, 44 + 460 + 40 + 125), 1, -40)
+		local playRight = 44 + 540 * stackScale.Scale
+		return UDim2.new(0, math.max(w * 0.66, playRight + 40 + 125), 1, -36)
 	end
 	dress.Holder.Position = placeDress()
 	dress.Root.Activated:Connect(function()
@@ -588,10 +596,14 @@ type CardInfo = {
 	Sub: string,
 	Badge: string,
 	Colors: { Color3 },
+	Soon: boolean?, -- not out yet: a COMING SOON ribbon and a lock instead of the arrow
 }
 
+local CARD_W = 290
+local CARD_GAP = 310 -- centre to centre
+
 local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () -> ()): (Frame, TextButton, TextLabel)
-	local holder = UiKit.frame(parent, UDim2.fromOffset(330, 430), UDim2.new(0.5, x, 0.5, 0), Vector2.new(0.5, 0.5), nil, 1)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(CARD_W, 430), UDim2.new(0.5, x, 0.5, 0), Vector2.new(0.5, 0.5), nil, 1)
 	holder.Name = info.Key
 	local depth = 10
 	local base = UiKit.frame(holder, UDim2.new(1, 0, 1, -depth), UDim2.fromOffset(0, depth), nil, UiKit.darken(info.Colors[2], 0.35))
@@ -620,7 +632,7 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	UiKit.gradient(art, info.Colors[1], info.Colors[2])
 	local square = UiKit.frame(face, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 206), nil, info.Colors[2])
 	square.ZIndex = 3
-	for _, c in { { 190, 0.82, 0.68 }, { 110, 0.12, 0.84 }, { 60, 0.2, 0.3 } } do
+	for _, c in { { 170, 0.82, 0.68 }, { 100, 0.12, 0.84 }, { 54, 0.2, 0.3 } } do
 		local circle = UiKit.frame(art, UDim2.fromOffset(c[1], c[1]), UDim2.fromScale(c[2], c[3]), Vector2.new(0.5, 0.5), WHITE, 0.84)
 		circle.ZIndex = 3
 		UiKit.corner(circle, UDim.new(0.5, 0))
@@ -661,10 +673,22 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	go.ZIndex = 3
 	UiKit.corner(go, UDim.new(0.5, 0))
 	UiKit.gradient(go, info.Colors[1], info.Colors[2])
-	local arrow = UiKit.label(go, "›", UiKit.HEAVY, 48, WHITE)
+	local arrow = UiKit.label(go, if info.Soon then "🔒" else "›", UiKit.HEAVY, if info.Soon then 28 else 48, WHITE)
 	arrow.TextWrapped = false
-	arrow.Position = UDim2.fromOffset(2, -3)
+	arrow.Position = if info.Soon then UDim2.new() else UDim2.fromOffset(2, -3)
 	arrow.ZIndex = 4
+	if info.Soon then
+		-- a diagonal ribbon across the art
+		local ribbon = UiKit.frame(art, UDim2.new(1.6, 0, 0, 40), UDim2.fromScale(0.5, 0.62), Vector2.new(0.5, 0.5), Color3.fromRGB(255, 214, 60))
+		ribbon.Rotation = -14
+		ribbon.ZIndex = 7
+		UiKit.gradient(ribbon, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 40))
+		UiKit.borderStroke(ribbon, WHITE, 3)
+		local rl = UiKit.label(ribbon, "COMING SOON", UiKit.LOGO, 26, WHITE)
+		rl.TextWrapped = false
+		rl.ZIndex = 8
+		UiKit.stroke(rl, Color3.fromRGB(140, 70, 10), 2.5)
+	end
 
 	local springy = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	local fast = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -708,17 +732,18 @@ local function buildModes()
 	local s = newScreen("Modes", "Modes", "Main")
 	header(s, "CHOOSE A MODE", "How do you want to play?")
 	-- the three cards sit in a row that shrinks to fit narrow screens
-	local row = UiKit.frame(s.Group, UDim2.fromOffset(1060, 450), UDim2.fromScale(0.5, 0.57), Vector2.new(0.5, 0.5), nil, 1)
+	local rowW = CARD_GAP * 3 + CARD_W + 20
+	local row = UiKit.frame(s.Group, UDim2.fromOffset(rowW, 450), UDim2.fromScale(0.5, 0.57), Vector2.new(0.5, 0.5), nil, 1)
 	local rowScale = Instance.new("UIScale")
 	rowScale.Parent = row
 	local function fitRow()
 		local w = stage.Size.X.Offset
 		local h = stage.Size.Y.Offset
-		rowScale.Scale = math.min(1, (w - 40) / 1060, (h - 150) / 470)
+		rowScale.Scale = math.min(1, (w - 40) / rowW, (h - 150) / 470)
 	end
 	fitRow()
 	stage:GetPropertyChangedSignal("Size"):Connect(fitRow)
-	local bots, botsFace = modeCard(row, -360, {
+	local bots, botsFace = modeCard(row, -1.5 * CARD_GAP, {
 		Key = "Bots",
 		Emoji = "🤖",
 		Title = "VS BOTS",
@@ -729,7 +754,7 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Bots", 1)
 	end)
-	local coop = modeCard(row, 0, {
+	local coop = modeCard(row, -0.5 * CARD_GAP, {
 		Key = "Coop",
 		Emoji = "👥",
 		Title = "CO-OP",
@@ -740,7 +765,7 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Coop", 1)
 	end)
-	local online, _, onlineSub = modeCard(row, 360, {
+	local online, _, onlineSub = modeCard(row, 0.5 * CARD_GAP, {
 		Key = "Online",
 		Emoji = "🌍",
 		Title = "ONLINE",
@@ -751,11 +776,30 @@ local function buildModes()
 		send("PlayOnline", nil)
 	end)
 	table.insert(onlineLabels, onlineSub)
+	local comp, compFace
+	comp, compFace = modeCard(row, 1.5 * CARD_GAP, {
+		Key = "Competitive",
+		Emoji = "🏆",
+		Title = "COMPETITIVE",
+		Sub = "Ranked 3v3. Climb the league!",
+		Badge = "RANKED",
+		Colors = HC.Competitive,
+		Soon = true,
+	}, function()
+		Audio.play("UiClick")
+		toast("Competitive is coming soon!")
+		-- a little "locked" wiggle
+		local info = TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
+		TweenService:Create(compFace, info, { Rotation = 3 }):Play()
+		task.delay(0.4, function()
+			compFace.Rotation = 0
+		end)
+	end)
 	s.Focus = botsFace
-	local cards = { bots, coop, online }
+	local cards = { bots, coop, online, comp }
 	s.Enter = function()
 		for i, c in cards do
-			local home = UDim2.new(0.5, (i - 2) * 360, 0.5, 0)
+			local home = UDim2.new(0.5, (i - 2.5) * CARD_GAP, 0.5, 0)
 			c.Position = home + UDim2.fromOffset(0, 160)
 			local sc = c:FindFirstChildOfClass("UIScale")
 			if sc then
@@ -778,24 +822,32 @@ local startBotsSub: TextLabel? = nil
 local function buildBots()
 	local s = newScreen("Bots", "Difficulty", "Modes")
 	header(s, "VS BOTS", "You and 2 bot teammates against 3 rival ducks.")
-	local pick = UiKit.label(s.Group, "PICK A DIFFICULTY", UiKit.HEAVY, 20, WHITE)
+	-- the left column shrinks to fit short screens
+	local col = UiKit.frame(s.Group, UDim2.fromOffset(520, 516), UDim2.fromOffset(40, 128), nil, nil, 1)
+	local colScale = Instance.new("UIScale")
+	colScale.Parent = col
+	local function fitCol()
+		colScale.Scale = math.clamp((stage.Size.Y.Offset - 128 - 28) / 516, 0.6, 1)
+	end
+	fitCol()
+	stage:GetPropertyChangedSignal("Size"):Connect(fitCol)
+	local pick = UiKit.label(col, "PICK A DIFFICULTY", UiKit.HEAVY, 20, WHITE)
 	pick.TextXAlignment = Enum.TextXAlignment.Left
 	pick.TextTransparency = 0.15
 	pick.Size = UDim2.fromOffset(400, 26)
-	pick.Position = UDim2.fromOffset(46, 132)
+	pick.Position = UDim2.fromOffset(6, 0)
 	UiKit.stroke(pick, NAVY, 2, 0.4)
 	local rows: { TextButton } = {}
 	for i, name in Config.Difficulty.Order do
-		table.insert(rows, difficultyRow(s.Group, name, 164 + (i - 1) * 112))
+		table.insert(rows, difficultyRow(col, name, 34 + (i - 1) * 112))
 	end
-	local start = UiKit.chunky(s.Group, "START", UDim2.fromOffset(470, 124), HC.Gold, 64, {
+	local start = UiKit.chunky(col, "START", UDim2.fromOffset(470, 124), HC.Gold, 64, {
 		Sub = "",
 		Shine = true,
 		Depth = 10,
 		Radius = UDim.new(0, 30),
 	})
-	start.Holder.AnchorPoint = Vector2.new(0, 1)
-	start.Holder.Position = UDim2.new(0, 40, 1, -36)
+	start.Holder.Position = UDim2.fromOffset(0, 34 + 3 * 112 + 12)
 	start.Root.Activated:Connect(function()
 		send("PlayBots", selected)
 	end)
@@ -819,8 +871,8 @@ local function buildBots()
 	s.Enter = function()
 		for i, r in rows do
 			local holder = r.Parent :: Frame
-			local home = UDim2.fromOffset(40, 164 + (i - 1) * 112)
-			holder.Position = home - UDim2.fromOffset(520, 0)
+			local home = UDim2.fromOffset(0, 34 + (i - 1) * 112)
+			holder.Position = home - UDim2.fromOffset(560, 0)
 			TweenService:Create(holder, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.06 * i), {
 				Position = home,
 			}):Play()
@@ -843,6 +895,13 @@ local function buildCoop()
 	local s = newScreen("Coop", "Squad", "Modes")
 	header(s, "CO-OP", "Team up with up to 2 friends against the bots.")
 	local panel = UiKit.frame(s.Group, UDim2.fromOffset(460, 540), UDim2.new(1, -40, 0, 136), Vector2.new(1, 0), HC.Glass, HC.GlassTransparency)
+	local panelScale = Instance.new("UIScale")
+	panelScale.Parent = panel
+	local function fitPanel()
+		panelScale.Scale = math.clamp((stage.Size.Y.Offset - 136 - 20) / 540, 0.6, 1)
+	end
+	fitPanel()
+	stage:GetPropertyChangedSignal("Size"):Connect(fitPanel)
 	UiKit.corner(panel, UDim.new(0, 28))
 	UiKit.borderStroke(panel, WHITE, 2, 0.55)
 
@@ -1073,25 +1132,31 @@ local function buildHome()
 	homeRoot = UiKit.frame(stage, UDim2.fromScale(1, 1), UDim2.new(), nil, NAVY, 1)
 	homeRoot.Name = "HomeRoot"
 	homeRoot.Visible = false
-	-- soft dark edges (left and bottom) so white text reads over the bright stage
-	local left = UiKit.frame(homeRoot, UDim2.fromScale(0.6, 1), UDim2.new(), nil, NAVY, 0)
-	left.ZIndex = 0
+	-- soft dark edges (left and bottom) so white text reads over the bright stage. They live in their
+	-- own full-screen gui (no safe-area insets), so they fade out to the real screen edges.
+	backdrop = Instance.new("ScreenGui")
+	backdrop.Name = "HomeBackdrop"
+	backdrop.ResetOnSpawn = false
+	backdrop.ScreenInsets = Enum.ScreenInsets.None
+	backdrop.DisplayOrder = 5
+	backdrop.Enabled = false
+	local left = UiKit.frame(backdrop, UDim2.fromScale(0.55, 1), UDim2.new(), nil, NAVY, 0)
 	local lg = Instance.new("UIGradient")
 	lg.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.6, 0.85),
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.5, 0.82),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	lg.Parent = left
-	local bottom = UiKit.frame(homeRoot, UDim2.new(1, 0, 0, 220), UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), NAVY, 0)
-	bottom.ZIndex = 0
+	local bottom = UiKit.frame(backdrop, UDim2.fromScale(1, 0.32), UDim2.fromScale(0, 1), Vector2.new(0, 1), NAVY, 0)
 	local bg = Instance.new("UIGradient")
 	bg.Rotation = -90
 	bg.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0, 0.55),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	bg.Parent = bottom
+	backdrop.Parent = playerGui
 	buildMain()
 	buildModes()
 	buildBots()
@@ -1338,6 +1403,7 @@ local function refresh()
 		and loading == nil
 	local wasShown = homeRoot.Visible
 	homeRoot.Visible = showHome
+	backdrop.Enabled = showHome
 	if showHome and not wasShown then
 		MenuStage.show()
 		goTo("Main", 1, true)

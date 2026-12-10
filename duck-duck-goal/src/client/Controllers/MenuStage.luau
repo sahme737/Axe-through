@@ -143,7 +143,7 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	local base = disc(model, d, h - 0.5, Vector3.new(0, (h - 0.5) / 2, 0), WHITE)
 	base.Name = "Base"
 	base.Reflectance = 0.1
-	model.PrimaryPart = base
+	-- (no PrimaryPart: its own 90 degree turn would become the pivot and lay the podium on its side)
 	disc(model, d + 0.5, 0.35, Vector3.new(0, h * 0.35, 0), rim, Enum.Material.Neon)
 	disc(model, d + 0.25, 0.25, Vector3.new(0, h - 0.62, 0), rim, Enum.Material.Neon)
 	local top = disc(model, d - 0.3, 0.5, Vector3.new(0, h - 0.25, 0), MS.PodiumTop)
@@ -166,23 +166,27 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	burst.Drag = 4
 	burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
 	burst.Parent = top
-	-- pivot upright at the bottom of the base (the PrimaryPart itself is turned to stand the cylinder up)
+	-- pivot upright at the bottom of the base
 	model.WorldPivot = CFrame.new()
 	model.Parent = parent
 	-- name plate over the duck
 	local tag = Instance.new("BillboardGui")
-	tag.Size = UDim2.fromOffset(240, 56)
-	tag.StudsOffsetWorldSpace = Vector3.new(0, h + MS.DuckScale * 3.4, 0)
+	tag.Size = UDim2.fromScale(MS.TagSize.X, MS.TagSize.Y) -- in studs, so it scales with the scene
+	tag.StudsOffsetWorldSpace = Vector3.new(0, h + MS.DuckScale * MS.TagHeight, 0)
 	tag.LightInfluence = 0
+	tag.AlwaysOnTop = true
 	tag.MaxDistance = 400
 	tag.Adornee = top
 	tag.Parent = model
-	local pill = UiKit.frame(tag, UDim2.fromScale(1, 0.8), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), Config.Home.Navy, 0.15)
+	local pill = UiKit.frame(tag, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), Config.Home.Navy, 0.2)
 	UiKit.corner(pill, UDim.new(0.5, 0))
 	UiKit.borderStroke(pill, rim, 3)
-	local text = UiKit.label(pill, "", UiKit.HEAVY, 26, WHITE)
+	local text = UiKit.label(pill, "", UiKit.LOGO, 40, WHITE)
 	text.TextWrapped = false
-	UiKit.fit(text, 26)
+	text.Size = UDim2.fromScale(0.9, 0.8)
+	text.Position = UDim2.fromScale(0.05, 0.1)
+	text.TextScaled = true
+	UiKit.stroke(text, Config.Home.Navy, 2)
 	local pod: Podium = {
 		Base = model,
 		Duck = nil,
@@ -205,9 +209,7 @@ end
 local function buildBackdrop(parent: Instance)
 	-- glossy pool floor with a lighter ring of "shallows" round the stage
 	local floor = disc(parent, MS.FloorDiameter, 1, O - Vector3.new(0, 0.5, 0), MS.Floor)
-	floor.Reflectance = 0.35
-	floor.Material = Enum.Material.Glass
-	floor.Transparency = 0
+	floor.Reflectance = 0.25
 	local shallow = disc(parent, 34, 1.02, O - Vector3.new(0, 0.49, 0), MS.Shallow)
 	shallow.Reflectance = 0.3
 	-- glowing lane lines radiating from the stage, like the pool floor stripes
@@ -264,9 +266,9 @@ local function buildBackdrop(parent: Instance)
 		model.Parent = parent
 		table.insert(balls, { Model = model, Base = base, Phase = i * 1.3 })
 	end
-	-- spotlights on the main podium
+	-- key lights in front of the podium (above the camera's view), so the duck's front is lit
 	for _, sx in { -1, 1 } do
-		local at = O + Vector3.new(sx * 16, 22, -10)
+		local at = O + Vector3.new(sx * 16, 22, 14)
 		local lamp = part(parent, Vector3.new(2, 2, 3), CFrame.lookAt(at, O + Vector3.new(0, 3, 0)), Color3.fromRGB(40, 44, 60), Enum.Material.Metal)
 		local face = part(parent, Vector3.new(1.6, 1.6, 0.2), lamp.CFrame * CFrame.new(0, 0, -1.55), Color3.fromRGB(255, 248, 220), Enum.Material.Neon)
 		local spot = Instance.new("SpotLight")
@@ -405,14 +407,14 @@ local function onRender(dt: number)
 	local now = os.clock()
 	for _, pod in podiums do
 		pod.Rise += (pod.WantRise - pod.Rise) * math.min(1, dt * 6)
-		local y = -pod.Height * (1 - pod.Rise) - 0.1
+		local y = -(pod.Height + 2) * (1 - pod.Rise) - 0.1
 		local base = O + Vector3.new(pod.X, y, 0)
 		pod.Base:PivotTo(CFrame.new(base) * CFrame.Angles(0, now * 0.25 + pod.Phase, 0))
 		local duck = pod.Duck
 		if duck then
 			-- idle: a gentle bob and a slow look round, facing the camera on average
 			local bob = math.sin(now * 2.2 + pod.Phase) * 0.18
-			local yaw = math.rad(180) + math.sin(now * 0.6 + pod.Phase) * math.rad(28)
+			local yaw = math.rad(180 + MS.DuckTurn) + math.sin(now * 0.6 + pod.Phase) * math.rad(18)
 			local scale = duck:GetScale()
 			local lift = Config.Duck.Radius * scale * 0.82
 			duck:PivotTo(CFrame.new(base + Vector3.new(0, pod.Height + lift + bob, 0)) * CFrame.Angles(0, yaw, 0))
