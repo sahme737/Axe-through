@@ -411,7 +411,6 @@ local function loop()
 			if result == "goal" then
 				local sign = pendingGoal
 				if sign then
-					Ball.swallow(sign) -- drawn smoothly down the funnel
 					-- votes are open from the goal: a client may finish its replay just as the server's
 					-- Replay phase starts
 					table.clear(replayDone)
@@ -476,7 +475,7 @@ function Match.start(arena: Folder)
 	Ball.OnGoal = function(sign: number)
 		if state:GetAttribute("State") == "Playing" and not pendingGoal then
 			pendingGoal = sign
-			Ball.hold()
+			Ball.swallow(sign) -- drawn smoothly down the funnel
 		end
 	end
 
