@@ -1310,13 +1310,13 @@ Config.Sounds = {
 	Boost = { Id = "9120591369", Volume = 0.4 }, -- looped while boosting
 	Jump = { Id = "117021636310112", Volume = 0.5 },
 	Quack = { Id = "99644023500630", Volume = 0.6 },
-	CrowdGasp = { Id = "116500378748825", Volume = 0.8 }, -- near miss ("OOOH!")
+	CrowdGasp = { Id = "112505990385783", Volume = 0.8 }, -- near miss ("OOOH!")
 	Trick = { Id = "1839997929", Volume = 0.6 }, -- our own trick callout
 	Bonk = { Id = "83468484649065", Volume = 0.5 }, -- hard duck-on-duck bump
 	Emote = { Id = "72264591133889", Volume = 0.5 }, -- emote / quick-chat pop
 	Goal = { Id = "77661182776010", Volume = 1 },
-	CrowdLoop = { Id = "91431473372285", Volume = 0.35 }, -- looped
-	CrowdCheer = { Id = "100341405277751", Ids = { "100341405277751", "104395379650232", "94090490676801" }, Volume = 0.9 },
+	CrowdLoop = { Id = "92992847410436", Volume = 0.35 }, -- looped
+	CrowdCheer = { Id = "122540217912958", Ids = { "122540217912958", "82729512768591", "95167383414860" }, Volume = 0.9 },
 	Countdown = { Id = "118321728499028", Volume = 0.7 },
 	Whistle = { Id = "9118115021", Volume = 0.8 },
 	Horn = { Id = "711198008", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)

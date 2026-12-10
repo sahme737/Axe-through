@@ -103,9 +103,9 @@ Syed previewed these on the Creator Store and sent the links (`create.roblox.com
 | `TutorialStep` / `TutorialFinish` | 18448089848 / 81614326929268 | Tutorial |
 | `UiClick` / `UiSwoosh` / `UiInvite` | 117649901456711 / 134487107455539 / 103324063373698 | Home screen |
 | `Music` | 106305358189075, 85489731488738 | Background, alternating |
-| `CrowdCheer` | 100341405277751, 104395379650232, 94090490676801 | Syed's own uploads: a goal, together with the `Goal` air horn (random variant) |
-| `CrowdGasp` | 116500378748825 | Syed's own upload: a near miss |
-| `CrowdLoop` (loop) | 91431473372285 | Syed's own upload: crowd ambience, always on quietly |
+| `CrowdCheer` | 122540217912958, 82729512768591, 95167383414860 | Syed's own uploads: a goal, together with the `Goal` air horn (random variant) |
+| `CrowdGasp` | 112505990385783 | Syed's own upload: a near miss |
+| `CrowdLoop` (loop) | 92992847410436 | Syed's own upload: crowd ambience, always on quietly |
 
 Still open: every wave 2 slot above.
 
