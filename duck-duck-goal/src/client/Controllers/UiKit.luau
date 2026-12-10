@@ -82,7 +82,7 @@ function UiKit.fit(l: TextLabel | TextButton, size: number)
 	c.Parent = l
 end
 
--- The logo in the trailer's colours (text placeholder until a logo image exists).
+-- The "Quack League" logo in the trailer's colours (text placeholder until a logo image exists).
 function UiKit.logo(parent: Instance, scale: number): Frame
 	local holder = UiKit.frame(parent, UDim2.fromOffset(330 * scale, 190 * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
@@ -105,8 +105,8 @@ function UiKit.logo(parent: Instance, scale: number): Frame
 		UiKit.stroke(l, Color3.fromRGB(52, 26, 66), outline * scale)
 		UiKit.gradient(l, top, bottom)
 	end
-	word("Duck Duck", 56, 62, 8, 34, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
-	word("GOAL!", 112, 116, 58, 8, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
+	word("Quack", 60, 66, 6, 34, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
+	word("LEAGUE", 96, 104, 64, 8, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
 	return holder
 end
 

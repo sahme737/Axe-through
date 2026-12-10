@@ -85,7 +85,7 @@ function LoadingCard.build(message: string): ScreenGui
 	duck.Position = UDim2.fromScale(0.5, 0.66)
 	duck.Size = UDim2.fromScale(0.2, 0.2)
 
-	local title = label(bg, "Duck Duck GOAL!", LOGO, 96, WHITE)
+	local title = label(bg, "Quack League!", LOGO, 96, WHITE)
 	title.Name = "Title"
 	title.AnchorPoint = Vector2.new(0.5, 0.5)
 	title.Position = UDim2.fromScale(0.5, 0.24)

@@ -1127,7 +1127,7 @@ local function buildWelcome()
 	TweenService:Create(duck, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 		Rotation = 10,
 	}):Play()
-	local t = UiKit.label(card, "Welcome to Duck Duck Goal!", UiKit.LOGO, 46, HC.CardText)
+	local t = UiKit.label(card, "Welcome to Quack League!", UiKit.LOGO, 46, HC.CardText)
 	t.Size = UDim2.new(1, -40, 0, 56)
 	t.Position = UDim2.fromOffset(20, 162)
 	t.ZIndex = 20
@@ -1393,7 +1393,7 @@ function Home.inviteFriends()
 			return
 		end
 		local options = Instance.new("ExperienceInviteOptions")
-		options.PromptMessage = "Come play Duck Duck Goal with me!"
+		options.PromptMessage = "Come play Quack League with me!"
 		local host = player:GetAttribute("SquadHost")
 		if host == 0 or host == player.UserId then
 			-- friends who join from this invite get offered our squad
