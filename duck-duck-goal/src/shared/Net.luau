@@ -13,6 +13,7 @@ Net.ToServer = {
 	Lobby = "Lobby", -- (action: string, arg: unknown) home screen, squads, tutorial (Session.luau)
 	ShopBuy = "ShopBuy", -- (itemId: string) buy a cosmetic with Bread
 	ShopEquip = "ShopEquip", -- (itemId: string) wear an owned cosmetic
+	Trailer = "Trailer", -- (action: string, arg: unknown) trailer capture tools; the server ignores it outside Studio
 }
 
 -- server -> client

@@ -23,6 +23,7 @@ local Progression = require(Services.Progression)
 local Ranked = require(Services.Ranked)
 local Leaderboard = require(Services.Leaderboard)
 local Events = require(Services.Events)
+local Trailer = require(Services.Trailer)
 
 local arena = ArenaBuilder.build()
 Ducks.init(arena)
@@ -46,3 +47,4 @@ if feelHooks.OnTrick == nil and Match.noteTricks then
 end
 Social.start()
 Session.start() -- picks this server's mode (home screen, bot game or tutorial) and starts the match
+Trailer.start() -- Studio only: trailer capture tools (docs/PLAN_TRAILER.md)
