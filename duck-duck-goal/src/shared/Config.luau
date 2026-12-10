@@ -117,18 +117,36 @@ Config.Goal = {
 	-- water rings flowing into the throat (client, Crowd; mesh GoalWaveRing), and the foam streak
 	-- texture (Config.Textures.GoalFoam) that scrolls inward over the inner skin
 	Waves = {
-		Count = 7,
-		Speed = 7, -- studs per second along the axis
+		Count = 10,
+		Speed = 9, -- studs per second along the axis
 		Reach = 0.92, -- fraction of Depth the rings travel before they vanish
 		Inset = 0.25, -- studs inside the inner skin
 		Spin = 0.6, -- radians per second (the ring's wavy edge turns)
 		Wobble = 0.03, -- radians of tilt wobble
-		MinTransparency = 0.35,
+		MinTransparency = 0.08,
 		ColorRed = Color3.fromRGB(255, 236, 200),
 		ColorBlue = Color3.fromRGB(220, 240, 255),
 	},
-	FoamScroll = 9, -- studs per second the foam streaks flow inward
-	FoamTransparency = 0.35,
+	FoamScroll = 14, -- studs per second the foam streaks flow inward
+	FoamTransparency = 0.15,
+	-- Syed (Dec 10): the suction must read strongly, like water rushing into a drain. Streams of
+	-- scrolling foam-water (Beams, client, Crowd) pour over the whole lip and spiral down to the
+	-- throat, and a sheet of water is pulled up off the pool surface into the lower lip.
+	Inflow = {
+		Inner = 18, -- streams around the lip down the inside of the funnel
+		Outer = 9, -- streams pulled up off the pool surface into the lower lip
+		Spiral = 0.55, -- radians each inner stream turns on its way down (a whirlpool twist)
+		Speed = 1.6, -- texture tiles per second (the water's flow speed)
+		TileLength = 7, -- studs per texture tile
+		InnerWidth = { 4.2, 1.4 }, -- at the lip, at the throat
+		OuterWidth = { 6, 3.4 }, -- on the pool, at the lip
+		OuterReach = { 7, 18 }, -- studs out from the lip where the outer streams start (nearest, farthest)
+		OuterSpread = 30, -- studs wide across the pool in front of the goal
+		Transparency = 0.12,
+		LightEmission = 0.35,
+		Color = Color3.fromRGB(235, 250, 255),
+		TierShare = { 0.35, 0.65, 1 }, -- share of the streams shown on Low, Medium, High (Quality.level)
+	},
 }
 
 -- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
