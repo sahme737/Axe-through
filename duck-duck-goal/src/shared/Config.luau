@@ -235,15 +235,19 @@ Config.Ball = {
 	Friction = 0.25,
 	Elasticity = 0.72,
 	FloatFraction = 0.22,
-	WaterDragH = 0.35,
+	WaterDragH = 0.28, -- was 0.35: a pushed ball keeps rolling a little longer
 	WaterDragV = 2.2,
 	AirDrag = 0.015,
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.55,
+	HitMultiplier = 0.7, -- was 0.55 (Syed: the ball felt slow to respond)
 	HitLift = 0.18,
 	HitMinSpeed = 3,
+	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
+	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
+	DribbleCarry = 1.2,
+	DribbleMinSpeed = 8, -- duck speed toward the ball needed to carry it
 	HitCooldown = 0.15,
 	TouchRange = 0.8, -- added to the two radii
 	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)

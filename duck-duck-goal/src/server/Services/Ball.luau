@@ -309,6 +309,19 @@ local function touches(root: Part)
 				-- the duck's velocity comes from its owner's client, so cap what it can add
 				local rel = math.min((duck.Root.AssemblyLinearVelocity - before):Dot(n), B.MaxHitSpeed)
 				local hit = rel > B.HitMinSpeed
+				local toward = math.min(duck.Root.AssemblyLinearVelocity:Dot(n), B.MaxHitSpeed)
+				if not hit and toward > B.DribbleMinSpeed then
+					-- dribble: roll the ball ahead of the duck rather than letting it stall against it
+					local nf = Vector3.new(n.X, 0, n.Z)
+					if nf.Magnitude > 1e-3 then
+						nf = nf.Unit
+						local ahead = before:Dot(nf)
+						local want = toward * B.DribbleCarry
+						if ahead < want then
+							root.AssemblyLinearVelocity = before + nf * (want - ahead)
+						end
+					end
+				end
 				if hit then
 					local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
 					if after.Magnitude > B.MaxSpeed then
