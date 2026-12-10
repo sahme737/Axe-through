@@ -2,7 +2,12 @@
 -- Shot juice and game feel on the client (numbers in Config.Juice):
 -- * camera shake on hard ball hits near our duck, hard bumps into other ducks, and goals
 -- * an "impact punch": the field of view snaps in a few degrees and eases back on big hits
--- * a sparkle burst where the ball was hit (bigger and pink for a SCREAMER), a "BONK!" on big bumps
+-- * a sparkle burst where the ball was hit (bigger and pink for a SCREAMER), a small "BONK!" on big
+--   bumps (ComicWords)
+-- * Quack Bonk visuals (Bonked remote, Config.BonkFx): a big BONK! word, a yellow sparkle burst,
+--   the Bonk and BonkSpin sounds, a shake when close, and a faint shimmer on the victim while its
+--   BonkImmune attribute is set (pooled emitters, Medium and High). Spiral eyes and stars are in
+--   Expressions.
 -- * callouts under the score pill for our own tricks (from the server's Trick event) and near misses
 -- The shake runs after CameraRig each frame and does nothing while the goal replay owns the camera.
 -- Everything here is visual: the server decides tricks, points and near misses (Services/Feel).
@@ -22,6 +27,7 @@ local Crowd = require(script.Parent:WaitForChild("Crowd"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Social = require(script.Parent:WaitForChild("Social"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local ComicWords = require(script.Parent:WaitForChild("ComicWords"))
 
 local J = Config.Juice
 local SH = J.Shake
@@ -261,37 +267,6 @@ end
 local lastHitFx: { [Model]: { Time: number, Rank: number } } = setmetatable({}, { __mode = "k" }) :: any
 local unknownHitter = Instance.new("Model") -- throttle key for hits with no known duck
 
--- a little cartoon word that pops up at a point and floats away (BONK!)
-local function popWord(pos: Vector3, text: string, color: Color3)
-	local p = holder("PopWord", pos)
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(140, 50)
-	bb.AlwaysOnTop = true
-	bb.LightInfluence = 0
-	bb.MaxDistance = 140
-	bb.Parent = p
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(1, 1)
-	l.Text = text
-	l.TextColor3 = color
-	l.TextScaled = true
-	l.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
-	l.Rotation = math.random(-12, 12)
-	l.Parent = bb
-	local st = Instance.new("UIStroke")
-	st.Color = J.CalloutStroke
-	st.Thickness = 3
-	st.Parent = l
-	p.Parent = fx()
-	TweenService:Create(bb, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 4, 0) }):Play()
-	TweenService:Create(l, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.35), { TextTransparency = 1 }):Play()
-	TweenService:Create(st, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.35), { Transparency = 1 }):Play()
-	task.delay(0.75, function()
-		p:Destroy()
-	end)
-end
-
 ----------------------------------------------------------------------------------------------------
 -- Bumps: our duck against other ducks (their velocities replicate to us)
 ----------------------------------------------------------------------------------------------------
@@ -331,7 +306,7 @@ local function checkBumps()
 						local k = math.clamp((closing - SH.BumpMinSpeed) / (SH.BumpFullSpeed - SH.BumpMinSpeed), 0.25, 1)
 						Juice.shake(SH.BumpAmount * k, SH.BumpDuration)
 						if closing >= SH.BumpBonkSpeed then
-							popWord(myPos + offset * 0.5 + Vector3.new(0, 2.5, 0), "BONK!", Color3.new(1, 1, 1))
+							ComicWords.pop("Bump", myPos + offset * 0.5 + Vector3.new(0, 2.5, 0))
 							Audio.play("Bonk")
 						end
 					end
@@ -339,6 +314,94 @@ local function checkBumps()
 			end
 		end
 	end
+end
+
+
+----------------------------------------------------------------------------------------------------
+-- Quack Bonk (the server validates; everyone sees it)
+----------------------------------------------------------------------------------------------------
+
+type Shimmer = { Att: Attachment, Emitter: ParticleEmitter, Busy: boolean }
+local shimmers: { Shimmer } = {}
+
+local function shimmerFor(victim: Model, root: BasePart)
+	if Quality.level() <= 1 then
+		return
+	end
+	local B = Config.BonkFx
+	if #shimmers == 0 then
+		for _ = 1, B.ShimmerPool do
+			local att = Instance.new("Attachment")
+			att.Name = "BonkShimmer"
+			local e = Instance.new("ParticleEmitter")
+			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			e.Color = ColorSequence.new(B.ShimmerColor)
+			e.LightEmission = 1
+			e.LightInfluence = 0
+			e.Rate = 0
+			e.Lifetime = NumberRange.new(0.5, 0.9)
+			e.Speed = NumberRange.new(0.5, 1.5)
+			e.SpreadAngle = Vector2.new(180, 180)
+			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.5), NumberSequenceKeypoint.new(1, 0) })
+			e.Transparency = NumberSequence.new(0.3)
+			e.Shape = Enum.ParticleEmitterShape.Sphere
+			e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+			e.Parent = att
+			table.insert(shimmers, { Att = att, Emitter = e, Busy = false })
+		end
+	end
+	local s: Shimmer? = nil
+	for _, x in shimmers do
+		if not x.Busy then
+			s = x
+			break
+		end
+	end
+	if not s then
+		return
+	end
+	local sh = s :: Shimmer
+	sh.Busy = true
+	sh.Att.Parent = root
+	sh.Emitter.Rate = B.ShimmerRate
+	task.spawn(function()
+		local bonk = (Config :: any).Bonk
+		local fallback = if type(bonk) == "table" and type(bonk.VictimImmune) == "number" then bonk.VictimImmune else B.ShimmerFallback
+		local untilT = os.clock() + fallback
+		task.wait(0.3)
+		while victim.Parent and root.Parent do
+			local flag = victim:GetAttribute("BonkImmune")
+			if flag == false or (flag == nil and os.clock() >= untilT) then
+				break
+			end
+			task.wait(0.25)
+		end
+		sh.Emitter.Rate = 0
+		sh.Att.Parent = nil
+		sh.Busy = false
+	end)
+end
+
+local function onBonked(victim: unknown, attacker: unknown)
+	if typeof(victim) ~= "Instance" or not victim:IsA("Model") or Quality.inMenu() then
+		return
+	end
+	local root = victim:FindFirstChild("Root")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	local B = Config.BonkFx
+	local pos = root.Position
+	ComicWords.pop("Bonk", pos + Vector3.new(0, 4.5, 0))
+	impactBurst(pos + Vector3.new(0, 1.5, 0), math.max(6, math.floor(24 * Quality.scale())), false)
+	Audio.playAt("Bonk", pos)
+	Audio.playAt("BonkSpin", pos)
+	local me = DuckControl.Duck
+	local myRoot = DuckControl.Root
+	if me and (me == victim or me == attacker or (myRoot and (myRoot.Position - pos).Magnitude <= B.ShakeNear)) then
+		Juice.shake(B.ShakeAmount, B.ShakeDuration)
+	end
+	shimmerFor(victim, root)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -517,6 +580,8 @@ function Juice.start()
 		showCallout(table.concat(names, " + ") .. "!", J.TrickColor, sub, if comboCount > 1 then J.ComboColor else Color3.new(1, 1, 1))
 		Audio.play("Trick")
 	end)
+
+	Net.get(Net.Meta.Bonked).OnClientEvent:Connect(onBonked)
 
 	Net.get(Net.Feel.NearMiss).OnClientEvent:Connect(function()
 		if Quality.inMenu() then

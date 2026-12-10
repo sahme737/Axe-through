@@ -482,6 +482,13 @@ Config.Replay = {
 		Rim = 0.1, -- white rim transparency
 		Corner = 16,
 	},
+	-- wave 2 (P3): every goal's recording is kept (trimmed) for Play of the Game (Replay.playClip)
+	KeepGoals = 8, -- clips kept per match (oldest dropped)
+	KeepSeconds = 6, -- recorded seconds kept per clip, ending AfterGoal past the goal
+	PotgBadge = "PLAY OF THE GAME", -- badge word while a kept clip plays
+	PotgMaxDefault = 8, -- seconds, when Config.Results.PotgMax is missing
+	-- AutoSkipReplay (server attribute): no replay, a small pill instead (top centre)
+	AutoSkipPill = { Text = "Next kickoff!", Hold = 3.2, Y = 0.2 },
 }
 
 Config.Points = {
@@ -1017,6 +1024,20 @@ Config.Effects = {
 		Hold = 1.5,
 		Out = 0.6,
 	},
+	-- wave 2 (P3): nameplate chips. Lv chip left of the name in the owner's EquipTag style
+	-- (Config.Progression.TagStyles), BOT chip on every bot in every mode, crown for the server
+	-- champ (player attribute Crown), ranked tier icon (RankTier) in Ranked matches
+	Chips = {
+		LevelFormat = "Lv %d",
+		BotText = "BOT",
+		BotTop = Color3.fromRGB(220, 228, 246),
+		BotBottom = Color3.fromRGB(170, 182, 210),
+		BotStroke = Color3.fromRGB(30, 36, 86),
+		ChipFill = Color3.fromRGB(26, 30, 60), -- chip background behind the gradient text
+		CrownIcon = "👑",
+		TierIcons = { Puddle = "💧", Pond = "🪷", Lake = "🧊", River = "🌊", Ocean = "🐳", Legend = "🏆" } :: { [string]: string },
+		AspectPerChip = 0.55, -- extra pill width (x height) per chip, plus AspectPerChar per letter
+	},
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1530,6 +1551,178 @@ Config.Celebrations = {
 		},
 	},
 	PropellerSpin = 720, -- degrees per second
+}
+
+----------------------------------------------------------------------------------------------------
+-- Wave 2 VFX (package P3): comic words, duck expressions, replay camera flashes, ball heat comet,
+-- arena moods, bonk visuals. Client only; every effect is pooled and reads Config.Quality tiers.
+----------------------------------------------------------------------------------------------------
+
+-- Pooled 3D pop words (Controllers/ComicWords, TextFx Title). They work with no sound.
+Config.ComicWords = {
+	Max = 3, -- on screen at once (oldest reused)...
+	MaxLow = 2, -- ...on Low
+	Life = 0.9, -- seconds: pop, wobble, fade
+	PopTime = 0.12,
+	FadeFrom = 0.65, -- fraction of Life where the fade starts
+	Rise = 3, -- studs it floats up
+	Wobble = 9, -- degrees
+	MaxDistance = 160, -- studs from the camera
+	Height = 0.085, -- billboard height as a fraction of the screen height
+	SmallScale = 0.65, -- QUACK!, WHOOSH!
+	BallSploosh = 50, -- ball landing at this speed (studs/s) or more: SPLOOSH!
+	StripCooldown = 2.5, -- seconds between WHOOSH! words
+	Navy = Color3.fromRGB(18, 30, 74),
+	Fills = { -- top, bottom
+		Yellow = { Color3.fromRGB(255, 250, 170), Color3.fromRGB(255, 196, 40) },
+		Pink = { Color3.fromRGB(255, 200, 235), Color3.fromRGB(255, 92, 170) },
+		Cyan = { Color3.fromRGB(200, 250, 255), Color3.fromRGB(40, 200, 255) },
+	} :: { [string]: { Color3 } },
+	Words = {
+		Sploosh = { Text = "SPLOOSH!", Fill = "Cyan", Small = false },
+		Bonk = { Text = "BONK!", Fill = "Yellow", Small = false },
+		Bump = { Text = "BONK!", Fill = "Yellow", Small = true }, -- an ordinary hard bump
+		Quack = { Text = "QUACK!", Fill = "Yellow", Small = true },
+		Whoosh = { Text = "WHOOSH!", Fill = "Cyan", Small = true },
+		Gulp = { Text = "GULP!", Fill = "Pink", Small = false },
+	} :: { [string]: { Text: string, Fill: string, Small: boolean } },
+}
+
+-- Duck faces (Controllers/Expressions; face parts made by DuckModel, flagged Face)
+Config.Expressions = {
+	BlinkEvery = { 2.5, 5 }, -- seconds between blinks
+	BlinkTime = 0.12,
+	BlinkScale = 0.12, -- eye height while closed
+	LookRange = 80, -- pupils follow the ball within this many studs
+	LookMax = 0.07, -- studs a pupil may move off centre
+	LookRate = 20, -- pupil updates per second
+	MaxDistance = 140, -- no face work on ducks further from the camera
+	ScoredTime = 2, -- ^^ eyes after own team scores
+	ConcededTime = 1.5, -- surprised O beak
+	BonkFallback = 0.9, -- seconds of spiral eyes when Config.Bonk.SpinTime is missing
+	SpiralSpin = 540, -- degrees per second
+	Glyphs = { Spiral = "@", Happy = "^" },
+	GlyphColor = Color3.fromRGB(20, 20, 30),
+	Stars = { Count = 3, Radius = 1.6, Height = 3.4, Spin = 2.4, Size = 0.9, Pool = 3, Color = Color3.fromRGB(255, 226, 80) },
+	-- squash and stretch (Y scale, seconds); Medium and High only
+	Jump = { Scale = 1.15, Time = 0.12, MinVy = 28 },
+	Land = { Scale = 0.85, Time = 0.12, MinVy = 30 },
+	Hit = { Scale = 0.9, Time = 0.12, MinPower = 45 },
+	SquashPivot = -1, -- studs below the root centre the squash is anchored at
+}
+
+-- Paparazzi camera flashes in the stands during goal replays (Crowd.flash*, run from Replay).
+-- Safety: tiny sprites only, never full screen, never lights.
+Config.CameraFlash = {
+	Enabled = true,
+	Rate = 6, -- flashes per second through the replay...
+	RateLow = 3,
+	Burst = 25, -- ...plus a burst at the touch and at the dunk
+	BurstLow = 10,
+	BurstTime = 0.5,
+	MaxVisible = 4,
+	Life = 0.22, -- seconds per flash (pop, then fade)
+	Glint = 0.12, -- the cross-shaped lens glint
+	ScreenSize = 0.11, -- sprite size as a fraction of the screen height (about 1% of the screen)
+	Tries = 6, -- random seats tried per flash to find one in view
+	Color = Color3.fromRGB(255, 255, 255),
+	GlintColor = Color3.fromRGB(220, 236, 255),
+	SoundGap = 0.3, -- CameraFlash sound at most once per this many seconds (bursts only)
+}
+
+-- Comet trail after a screamer (Water; ball attribute Heat 0..1 set by the server)
+Config.BallHeat = {
+	Width = 4,
+	Lifetime = 0.5,
+	Top = Color3.fromRGB(255, 150, 40), -- flame orange...
+	Bottom = Color3.fromRGB(255, 80, 170), -- ...to pink
+	Embers = 20, -- per second at full heat (Medium and High)
+	GlowBrightness = 2.5, -- rim glow light at full heat, tinted by the last touch's team (Medium and High)
+	GlowRange = 14,
+	MinHeat = 0.05,
+}
+
+-- Arena moods (Controllers/Moods; Match attribute Mood: Day / Sunset / Night). Day is the
+-- project's lighting (default.project.json). The client tweens to the preset.
+Config.Moods = {
+	TweenTime = 2.5,
+	NewPlayerDay = true, -- players flagged NewPlayer always see Day
+	Presets = {
+		Day = {
+			ClockTime = 14,
+			Brightness = 3,
+			Ambient = Color3.new(0.5, 0.5, 0.55),
+			OutdoorAmbient = Color3.new(0.6, 0.58, 0.56),
+			ColorShift_Top = Color3.new(1, 0.95, 0.86),
+			ExposureCompensation = -0.15,
+			AtmosphereDensity = 0.12,
+			AtmosphereColor = Color3.new(0.86, 0.84, 0.8),
+			AtmosphereDecay = Color3.new(0.84, 0.72, 0.6),
+			AtmosphereHaze = 0.4,
+			BloomIntensity = 0.4,
+			BloomThreshold = 1.8,
+			Accent = 0, -- 0..1: night accents (ribs, goal glow, floodlights)
+		},
+		Sunset = {
+			ClockTime = 17.8,
+			Brightness = 2.6,
+			Ambient = Color3.fromRGB(150, 118, 130),
+			OutdoorAmbient = Color3.fromRGB(176, 136, 128),
+			ColorShift_Top = Color3.fromRGB(255, 196, 140),
+			ExposureCompensation = 0,
+			AtmosphereDensity = 0.2,
+			AtmosphereColor = Color3.fromRGB(255, 196, 160),
+			AtmosphereDecay = Color3.fromRGB(255, 140, 110),
+			AtmosphereHaze = 1.2,
+			BloomIntensity = 0.6,
+			BloomThreshold = 1.5,
+			Accent = 0.35,
+		},
+		Night = {
+			ClockTime = 20.5,
+			Brightness = 1.4,
+			-- kept fairly bright so the pool reads on a phone
+			Ambient = Color3.fromRGB(110, 118, 160),
+			OutdoorAmbient = Color3.fromRGB(120, 130, 178),
+			ColorShift_Top = Color3.fromRGB(190, 210, 255),
+			ExposureCompensation = 0.35,
+			AtmosphereDensity = 0.18,
+			AtmosphereColor = Color3.fromRGB(90, 110, 170),
+			AtmosphereDecay = Color3.fromRGB(60, 70, 130),
+			AtmosphereHaze = 0.6,
+			BloomIntensity = 0.9,
+			BloomThreshold = 1.2,
+			Accent = 1,
+		},
+	} :: { [string]: { [string]: any } },
+	-- Night accents (scaled by the preset's Accent)
+	RibBoost = 1, -- rib strips lerp back from their dimmed colour to the full rib colour
+	GoalLightBoost = 1.6, -- goal glow light brightness x this at full accent
+	FloodLights = 4, -- SpotLights added at floodlight lamps at night (Medium and High only)
+	FloodBrightness = 3,
+	FloodRange = 60,
+	FloodAngle = 70,
+	FloodColor = Color3.fromRGB(235, 242, 255),
+	-- Golden Ball match (Match attribute Golden): the ball goes gold with sparkles, locally
+	Golden = {
+		Color = Color3.fromRGB(255, 205, 60),
+		Material = Enum.Material.Metal,
+		Reflectance = 0.25,
+		Sparkles = 10, -- per second (x Quality particles)
+	},
+}
+
+-- Bonk visuals (Juice; the rules are Config.Bonk, package P4)
+Config.BonkFx = {
+	ShakeNear = 40, -- studs: camera shake when the bonk is this close
+	ShakeAmount = 0.6,
+	ShakeDuration = 0.35,
+	ShimmerRate = 6, -- sparkles per second on an immune victim (Medium and High)
+	ShimmerFallback = 5, -- seconds, when Config.Bonk.VictimImmune is missing
+	ShimmerPool = 3,
+	ShimmerColor = Color3.fromRGB(200, 240, 255),
+	RingColor = Color3.fromRGB(255, 226, 80),
+	RingSize = 12,
 }
 
 ----------------------------------------------------------------------------------------------------

@@ -153,8 +153,15 @@ end
 -- the ball on screen. Tags stay AlwaysOnTop so names read through splashes and the goals, as in
 -- the trailer; the overlap fade is what keeps the ball visible (a 3D tag would still cover the
 -- ball whenever its duck is in front of it).
+-- Wave 2 chips (Config.Effects.Chips) sit between the dot and the name: "Lv 12" in the owner's
+-- equipped tag style (EquipTag -> Config.Progression.TagStyles), BOT on every bot in every mode;
+-- after the name a crown for the server champ (Crown) and the ranked tier icon in Ranked matches.
 type TagParts = {
 	Gui: BillboardGui,
+	BaseAspect: number,
+	ChipFrames: { Frame },
+	ChipTexts: { TextLabel },
+	Conns: { RBXScriptConnection },
 	Pill: Frame,
 	Stroke: UIStroke,
 	Dot: Frame,
@@ -183,6 +190,7 @@ local function teamOf(model: Model): string?
 	return if type(team) == "string" then team else nil
 end
 
+local buildChips: (TagParts, Model, Frame) -> ()
 local PILL_SHARE = 0.77 -- the pill's share of the billboard height; the pointer takes the rest
 
 local function makeTag(model: Model, root: BasePart): TagParts
@@ -252,7 +260,7 @@ local function makeTag(model: Model, root: BasePart): TagParts
 
 	local name = Instance.new("TextLabel")
 	name.Name = "Name"
-	name.LayoutOrder = 2
+	name.LayoutOrder = 3
 	name.BackgroundTransparency = 1
 	name.Size = UDim2.fromScale(0, 0.58)
 	name.Text = text
@@ -293,8 +301,12 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	pointer.Parent = bb
 
 	bb.Parent = player:WaitForChild("PlayerGui")
-	return {
+	local tag: TagParts = {
 		Gui = bb,
+		BaseAspect = aspect,
+		ChipFrames = {},
+		ChipTexts = {},
+		Conns = {},
 		Pill = pill,
 		Stroke = s,
 		Dot = dot,
@@ -306,6 +318,131 @@ local function makeTag(model: Model, root: BasePart): TagParts
 		Fade = 0,
 		Shown = 0,
 	}
+	buildChips(tag, model, pill)
+	return tag
+end
+
+
+local CH = E.Chips
+
+local function tagStyle(id: unknown): (Color3?, Color3?, Color3?)
+	local P = (Config :: any).Progression
+	local styles = if type(P) == "table" and type(P.TagStyles) == "table" then P.TagStyles else nil
+	if styles and type(id) == "string" then
+		local st = styles[id] or styles["Tag" .. id]
+		if type(st) == "table" and typeof(st.Top) == "Color3" and typeof(st.Bottom) == "Color3" then
+			return st.Top, st.Bottom, if typeof(st.Stroke) == "Color3" then st.Stroke else CH.BotStroke
+		end
+	end
+	return nil, nil, nil
+end
+
+-- one chip: a rounded dark cell with text (Lv / BOT) or a bare icon cell (crown, tier)
+local function chip(pill: Frame, order: number, icon: boolean): (Frame, TextLabel, UIGradient?)
+	local f = Instance.new("Frame")
+	f.Name = "Chip"
+	f.LayoutOrder = order
+	f.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	f.Size = UDim2.fromScale(0.9, 0.9)
+	f.BackgroundColor3 = CH.ChipFill
+	f.BackgroundTransparency = if icon then 1 else 0.15
+	f.BorderSizePixel = 0
+	f.ZIndex = 3
+	f.Visible = false
+	f.Parent = pill
+	round(f)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.5)
+	l.Size = UDim2.fromScale(0.86, 0.78)
+	l.TextScaled = true
+	l.FontFace = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.ZIndex = 4
+	l.Text = ""
+	l.Parent = f
+	local g: UIGradient? = nil
+	if not icon then
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = 90
+		grad.Parent = l
+		g = grad
+	end
+	return f, l, g
+end
+
+buildChips = function(tag: TagParts, model: Model, pill: Frame)
+	local T = E.Tag
+	local lvFrame, lvText, lvGrad = chip(pill, 2, false)
+	local crownFrame, crownText = chip(pill, 4, true)
+	local tierFrame, tierText = chip(pill, 5, true)
+	crownText.Text = CH.CrownIcon
+	tag.ChipFrames = { lvFrame, crownFrame, tierFrame }
+	tag.ChipTexts = { lvText, crownText, tierText }
+	local isBot = model:GetAttribute("IsBot") == true
+	local uid = model:GetAttribute("OwnerUserId")
+	local owner = if type(uid) == "number" and uid > 0 then Players:GetPlayerByUserId(uid) else nil
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	local function refresh()
+		local extra = 0
+		local letters = 0
+		-- level or BOT
+		local text = ""
+		if isBot then
+			text = CH.BotText
+			if lvGrad then
+				lvGrad.Color = ColorSequence.new(CH.BotTop, CH.BotBottom)
+			end
+		elseif owner then
+			local level = owner:GetAttribute("Level")
+			if type(level) == "number" and level >= 1 then
+				text = string.format(CH.LevelFormat, math.floor(level))
+				local top, bottom = tagStyle(owner:GetAttribute("EquipTag"))
+				if lvGrad then
+					lvGrad.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(220, 228, 246))
+				end
+			end
+		end
+		lvText.Text = text
+		lvFrame.Visible = text ~= ""
+		if text ~= "" then
+			local n = utf8.len(text) or #text
+			lvFrame.Size = UDim2.fromScale(0.42 + n * 0.36, 0.78)
+			extra += CH.AspectPerChip
+			letters += n
+		end
+		-- crown (server champ)
+		local crown = owner ~= nil and owner:GetAttribute("Crown") == true
+		crownFrame.Visible = crown
+		if crown then
+			extra += CH.AspectPerChip + 0.3
+		end
+		-- ranked tier icon (Ranked matches only)
+		local icon = ""
+		if owner and match and match:GetAttribute("Kind") == "Ranked" then
+			local tier = owner:GetAttribute("RankTier")
+			if type(tier) == "string" then
+				icon = CH.TierIcons[tier] or ""
+			end
+		end
+		tierText.Text = icon
+		tierFrame.Visible = icon ~= ""
+		if icon ~= "" then
+			extra += CH.AspectPerChip + 0.3
+		end
+		tag.Aspect = math.min(tag.BaseAspect + extra + letters * T.AspectPerChar * 0.8, T.AspectMax + 3)
+		tag.Px = -1 -- resize on the next frame
+	end
+	refresh()
+	if owner then
+		for _, attr in { "Level", "EquipTag", "Crown", "RankTier" } do
+			table.insert(tag.Conns, owner:GetAttributeChangedSignal(attr):Connect(refresh))
+		end
+	end
+	if match then
+		table.insert(tag.Conns, match:GetAttributeChangedSignal("Kind"):Connect(refresh))
+	end
 end
 
 -- a = 0 normal, 1 invisible: each part keeps its own resting transparency
@@ -319,6 +456,12 @@ local function setTagFade(tag: TagParts, a: number)
 	-- a UIStroke does not follow TextTransparency, so the outline fades with the name
 	tag.NameStroke.Transparency = 1 - (1 - Config.TextFx.Presets.Small.StrokeTransparency) * (1 - a)
 	tag.Pointer.BackgroundTransparency = a
+	for i, f in tag.ChipFrames do
+		if i == 1 then
+			f.BackgroundTransparency = 1 - 0.85 * (1 - a)
+		end
+		tag.ChipTexts[i].TextTransparency = a
+	end
 end
 
 local tagBall: BasePart? = nil
@@ -420,8 +563,12 @@ local function untrack(model: Model)
 	if t then
 		tracked[model] = nil
 		t.Ring:Destroy()
-		if t.Tag then
-			t.Tag.Gui:Destroy()
+		local tag = t.Tag
+		if tag then
+			for _, c in tag.Conns do
+				c:Disconnect()
+			end
+			tag.Gui:Destroy()
 		end
 		if t.Outline then
 			t.Outline:Destroy()
@@ -577,6 +724,21 @@ end
 ----------------------------------------------------------------------------------------------------
 
 function Effects.start()
+	-- wave 2 VFX controllers (P3) start here so the client entry point stays untouched
+	for _, name in { "ComicWords", "Expressions", "Moods" } do
+		local mod = script.Parent:FindFirstChild(name)
+		if mod and mod:IsA("ModuleScript") then
+			local ok, err = pcall(function()
+				local m = (require :: any)(mod)
+				if type(m) == "table" and type(m.start) == "function" then
+					m.start()
+				end
+			end)
+			if not ok then
+				warn("[Effects] " .. name .. ".start failed:", err)
+			end
+		end
+	end
 	fxFolder = Instance.new("Folder")
 	fxFolder.Name = "LocalFx"
 	fxFolder.Parent = Workspace
