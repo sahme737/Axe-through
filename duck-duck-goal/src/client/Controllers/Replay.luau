@@ -14,6 +14,11 @@
 -- (SPACE / ENTER / A / the pill) or reaching the end wipes out and tells the server this player is
 -- done; the server's Replay phase ends when every player is. Everything local (clones, hidden
 -- models, name tags, team rings, effects, the overlay, the camera) is put back on every exit path.
+-- Wave 2: paparazzi camera flashes pop in the stands through the replay, with bursts at the touch
+-- and the dunk (Crowd, Config.CameraFlash). Every goal's recording is also kept, trimmed to
+-- KeepSeconds (at most KeepGoals per match), so Results can play the Play of the Game through
+-- Replay.playClip(goalId, onDone). A player with the AutoSkipReplay attribute (conceded twice in a
+-- row) gets no replay, just a small "Next kickoff!" pill, and votes to skip at once.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +36,8 @@ local Input = require(script.Parent:WaitForChild("Input"))
 local Overlay = require(script.Parent:WaitForChild("ReplayOverlay"))
 local Water = require(script.Parent:WaitForChild("Water"))
 local WaterSurface = require(script.Parent:WaitForChild("WaterSurface"))
+local Crowd = require(script.Parent:WaitForChild("Crowd"))
+local DuckModel = require(Shared:WaitForChild("DuckModel"))
 
 local R = Config.Replay
 local S = R.Shots
@@ -137,6 +144,9 @@ local function prune()
 	deadCount = 0
 end
 
+-- set further down: keeps the frozen goal recording as a clip
+local onFrozen: () -> () = function() end
+
 local function onHeartbeat()
 	if frozen or playing then
 		return
@@ -151,6 +161,7 @@ local function onHeartbeat()
 	if stop and now >= stop then
 		sample(now)
 		frozen = true
+		onFrozen()
 		return
 	end
 	if now - sampleClock >= STEP then
@@ -165,6 +176,35 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local skipRemote: RemoteEvent
+
+-- what the playback reads: the live ring buffer (a goal replay) or a kept clip (Play of the Game)
+local pTimes: { number } = times
+local pRing = true
+local pTracks: { Track } = tracks
+local clipMode = false
+local clipDone: (() -> ())? = nil
+local clipCelebrate: { any }? = nil -- the kept clip's dunk explosion (Celebrate arguments)
+
+local function pslot(k: number): number
+	return if pRing then k % N + 1 else k + 1
+end
+
+-- kept clips (Config.Replay.KeepGoals), newest last
+type Clip = {
+	GoalId: number,
+	Times: { number },
+	Tracks: { { Model: Model, IsBall: boolean, Frames: { CFrame } } },
+	GoalTime: number,
+	GoalPos: Vector3,
+	GoalSign: number,
+	Info: Overlay.CardInfo,
+	Celebrate: { any }?,
+}
+local clips: { Clip } = {}
+local pendingClipId: number? = nil -- goal id waiting for its recording to freeze
+local pendingClipInfo: { Pos: Vector3, Sign: number, Time: number, Info: Overlay.CardInfo }? = nil
+local lastCelebrate: { any }? = nil
+local lastCelebrateAt = -math.huge
 local goalToken = 0
 local playToken = 0
 local goalPos = Vector3.zero
@@ -337,6 +377,7 @@ local function makeClone(t: Track, parent: Folder): (Model?, BasePart?)
 			d.LocalTransparencyModifier = 0
 		end
 	end
+	DuckModel.neutralFace(clone) -- no mid-blink, squash or bonk face from the live duck
 	clone.Name = model.Name .. "_Replay"
 	clone.Parent = parent
 	return clone, root
@@ -552,6 +593,11 @@ local function restore()
 		t.Clone = nil
 		t.CloneRoot = nil
 	end
+	for _, t in pTracks do
+		t.Clone = nil
+		t.CloneRoot = nil
+	end
+	Crowd.flashStop()
 	table.clear(moveTracks)
 	table.clear(moveParts)
 	table.clear(moveOffsets)
@@ -582,9 +628,21 @@ local function stop(vote: boolean)
 	playing = false
 	exiting = false
 	restore()
-	Hud.hideReplay(vote)
-	if vote then
-		skipRemote:FireServer()
+	if clipMode then
+		-- Play of the Game: no vote, back to the ring buffer, tell the caller
+		clipMode = false
+		clipCelebrate = nil
+		pTimes, pRing, pTracks = times, true, tracks
+		local done = clipDone
+		clipDone = nil
+		if done then
+			task.spawn(done)
+		end
+	else
+		Hud.hideReplay(vote)
+		if vote then
+			skipRemote:FireServer()
+		end
 	end
 	-- start recording the next play
 	frozen = false
@@ -622,9 +680,20 @@ local function celebrate()
 	if not mod or not mod:IsA("ModuleScript") then
 		return
 	end
+	local kept = if clipMode then clipCelebrate else nil
+	if clipMode and not kept then
+		return
+	end
 	local ok, err = pcall(function()
 		local C = (require :: any)(mod)
-		if type(C) == "table" and type(C.replayLast) == "function" then
+		if type(C) ~= "table" then
+			return
+		end
+		if kept then
+			if type(C.play) == "function" then
+				C.play(kept[1], kept[2], kept[3])
+			end
+		elseif type(C.replayLast) == "function" then
 			C.replayLast()
 		end
 	end)
@@ -639,19 +708,20 @@ local function dunk()
 	punch += CAM.DunkPunch
 	shake += math.rad(CAM.DunkShake)
 	Water.splash(Geo.clampInPool(ballPos, 2), D.SplashPower, true)
+	Crowd.flashBurst()
 	celebrate()
 end
 
 local function pose(recDt: number)
-	-- advance the cursor so times[cursor] <= recT < times[cursor + 1]
-	while cursor < lastK and times[slot(cursor + 1)] <= recT do
+	-- advance the cursor so pTimes[cursor] <= recT < pTimes[cursor + 1]
+	while cursor < lastK and pTimes[pslot(cursor + 1)] <= recT do
 		cursor += 1
 	end
 	local k0 = cursor
 	local k1 = math.min(cursor + 1, lastK)
-	local ta, tb = times[slot(k0)], times[slot(k1)]
+	local ta, tb = pTimes[pslot(k0)], pTimes[pslot(k1)]
 	local alpha = if tb > ta then math.clamp((recT - ta) / (tb - ta), 0, 1) else 0
-	local s0, s1 = slot(k0), slot(k1)
+	local s0, s1 = pslot(k0), pslot(k1)
 	for _, t in moveTracks do
 		local cf = t.Frames[s0]:Lerp(t.Frames[s1], alpha)
 		t.Pose = cf
@@ -720,6 +790,7 @@ local function render(dt: number)
 		if before < tHit then
 			punch += CAM.HitPunch
 			shake += math.rad(CAM.HitShake)
+			Crowd.flashBurst()
 		end
 	end
 	if not dunkDone and recT >= tGoal then
@@ -742,7 +813,7 @@ end
 -- first recorded sample at or after time t
 local function sampleAt(t: number): number
 	local k = firstK
-	while k < lastK and times[slot(k)] < t do
+	while k < lastK and pTimes[pslot(k)] < t do
 		k += 1
 	end
 	return k
@@ -753,8 +824,8 @@ local function ballVelAt(ball: Track, k: number): Vector3
 	if k < firstK or k >= lastK then
 		return Vector3.zero
 	end
-	local sa, sb = slot(k), slot(k + 1)
-	local dt = times[sb] - times[sa]
+	local sa, sb = pslot(k), pslot(k + 1)
+	local dt = pTimes[sb] - pTimes[sa]
 	if dt <= 1e-4 then
 		return Vector3.zero
 	end
@@ -764,15 +835,15 @@ end
 -- earliest recorded moment the ball is at the goal position (the replicated ball reaches it a touch
 -- before or after the Goal event); falls back to the event time
 local function findGoalTime(ball: Track?): number
-	local fallback = math.min(goalTime, times[slot(lastK)])
+	local fallback = math.min(goalTime, pTimes[pslot(lastK)])
 	if not ball then
 		return fallback
 	end
 	local near = Config.Ball.Radius * 0.8
 	for k = firstK, lastK do
-		local s = slot(k)
-		if times[s] >= goalTime - 1.5 and (ball.Frames[s].Position - goalPos).Magnitude < near then
-			return times[s]
+		local s = pslot(k)
+		if pTimes[s] >= goalTime - 1.5 and (ball.Frames[s].Position - goalPos).Magnitude < near then
+			return pTimes[s]
 		end
 	end
 	return fallback
@@ -788,16 +859,16 @@ local function findLastTouch(ball: Track, scorer: Track?): (number, Track?)
 	local fallbackT, fallbackTrack = -1, nil :: Track?
 	local closeT, closeD = -1, math.huge
 	for k = kGoal - 1, kMin, -1 do
-		local s = slot(k)
+		local s = pslot(k)
 		local bp = ball.Frames[s].Position
 		local scorerD = if scorer then (scorer.Frames[s].Position - bp).Magnitude else math.huge
 		if scorerD < closeD then
-			closeT, closeD = times[s], scorerD
+			closeT, closeD = pTimes[s], scorerD
 		end
 		if (ballVelAt(ball, k) - ballVelAt(ball, k - 1)).Magnitude >= LT.Jump then
 			if scorer then
 				if scorerD <= reach then
-					return times[s], scorer
+					return pTimes[s], scorer
 				end
 			else
 				local nearest: Track? = nil
@@ -811,7 +882,7 @@ local function findLastTouch(ball: Track, scorer: Track?): (number, Track?)
 					end
 				end
 				if nearest and nd <= reach and fallbackTrack == nil then
-					fallbackT, fallbackTrack = times[s], nearest
+					fallbackT, fallbackTrack = pTimes[s], nearest
 				end
 			end
 		end
@@ -867,48 +938,95 @@ local function planShots()
 	shotStarts[1] = t0
 end
 
-local function start()
-	if playing or not R.Enabled or Config.Match.ReplayTime <= 0 or not inMatch() then
+-- copy the last KeepSeconds of the frozen ring into a clip for this goal id
+local function storeClip()
+	local id = pendingClipId
+	local info = pendingClipInfo
+	pendingClipId, pendingClipInfo = nil, nil
+	if not id or not info or written < 2 then
 		return
 	end
-	local state = (ReplicatedStorage:FindFirstChild("Match") :: Instance?)
-	local st = state and state:GetAttribute("State")
-	if st ~= "Goal" and st ~= "Replay" then
+	local lastIdx = written - 1
+	local firstIdx = math.max(0, written - N)
+	local tEnd = times[slot(lastIdx)]
+	local tStart = tEnd - R.KeepSeconds
+	while firstIdx < lastIdx and times[slot(firstIdx)] < tStart do
+		firstIdx += 1
+	end
+	local count = lastIdx - firstIdx + 1
+	if count < 2 then
 		return
 	end
-	if written < 2 then
-		skipRemote:FireServer()
-		return
+	local clipTimes = table.create(count, 0)
+	for k = firstIdx, lastIdx do
+		clipTimes[k - firstIdx + 1] = times[slot(k)]
 	end
-	-- whatever was not caught by the freeze (a late event) is still in the buffer
-	frozen = true
-	firstK = math.max(0, written - N)
-	lastK = written - 1
-	local ball: Track? = nil
+	local clipTracks = {}
 	for _, t in tracks do
+		if not t.Dead then
+			local frames = table.create(count, CFrame.identity)
+			for k = firstIdx, lastIdx do
+				frames[k - firstIdx + 1] = t.Frames[slot(k)]
+			end
+			table.insert(clipTracks, { Model = t.Model, IsBall = t.IsBall, Frames = frames })
+		end
+	end
+	local cel = if os.clock() - lastCelebrateAt < 8 then lastCelebrate else nil
+	for i = #clips, 1, -1 do
+		if clips[i].GoalId == id then
+			table.remove(clips, i)
+		end
+	end
+	table.insert(clips, {
+		GoalId = id,
+		Times = clipTimes,
+		Tracks = clipTracks,
+		GoalTime = info.Time,
+		GoalPos = info.Pos,
+		GoalSign = info.Sign,
+		Info = info.Info,
+		Celebrate = cel,
+	})
+	while #clips > R.KeepGoals do
+		table.remove(clips, 1)
+	end
+end
+onFrozen = storeClip
+
+local function findClip(goalId: number): Clip?
+	for _, c in clips do
+		if c.GoalId == goalId then
+			return c
+		end
+	end
+	return nil
+end
+
+-- plays whatever source is set (pTimes / pTracks / firstK..lastK, goalTime, goalPos, goalSign,
+-- goalInfo); false when there is too little to show
+local function begin(): boolean
+	local ball: Track? = nil
+	for _, t in pTracks do
 		if t.IsBall and not t.Dead then
 			ball = t
 		end
 	end
 	tGoal = findGoalTime(ball)
-	local first, last = times[slot(firstK)], times[slot(lastK)]
+	local first, last = pTimes[pslot(firstK)], pTimes[pslot(lastK)]
 	t1 = math.min(tGoal + afterGoal(), last)
 	t0 = math.max(tGoal - R.Before, first)
 	if ball then
 		-- stop before a respawn jump (the ball put back at the centre)
 		for k = sampleAt(tGoal), lastK - 1 do
-			local a, b = ball.Frames[slot(k)].Position, ball.Frames[slot(k + 1)].Position
+			local a, b = ball.Frames[pslot(k)].Position, ball.Frames[pslot(k + 1)].Position
 			if (b - a).Magnitude > R.TeleportJump then
-				t1 = math.min(t1, times[slot(k)])
+				t1 = math.min(t1, pTimes[pslot(k)])
 				break
 			end
 		end
 	end
 	if t1 - t0 < R.MinSeconds or not ball then
-		frozen = false
-		freezeAt = nil
-		skipRemote:FireServer()
-		return
+		return false
 	end
 
 	-- clones, then hide the live models, their name tags and team rings
@@ -927,7 +1045,7 @@ local function start()
 	folder.Parent = Workspace
 	cloneFolder = folder
 	local scorer: Track? = nil
-	for _, t in tracks do
+	for _, t in pTracks do
 		if not t.Dead then
 			local clone, root = makeClone(t, folder)
 			if clone and root then
@@ -955,7 +1073,7 @@ local function start()
 		for _, child in gui:GetChildren() do
 			if child:IsA("BillboardGui") and child.Enabled then
 				local adornee = child.Adornee
-				for _, t in tracks do
+				for _, t in pTracks do
 					if adornee and adornee:IsDescendantOf(t.Model) then
 						child.Enabled = false
 						table.insert(hiddenTags, child)
@@ -977,6 +1095,11 @@ local function start()
 	tHit, hitTrack = findLastTouch(theBall, scorer)
 	useHitDip = tHit >= 0
 	local budget = Config.Match.ReplayTime - R.EndSlack - R.Hold
+	if clipMode then
+		local Res = (Config :: any).Results
+		local potg = if type(Res) == "table" and type(Res.PotgMax) == "number" then Res.PotgMax else R.PotgMaxDefault
+		budget = potg - R.Hold
+	end
 	local function trimTo(keep: number)
 		local excess = wallTime(t0, t1) - budget
 		if excess > 0 then
@@ -1005,10 +1128,10 @@ local function start()
 	end
 
 	-- start pose
-	while cursor < lastK and times[slot(cursor + 1)] <= recT do
+	while cursor < lastK and pTimes[pslot(cursor + 1)] <= recT do
 		cursor += 1
 	end
-	local s = slot(cursor)
+	local s = pslot(cursor)
 	for _, t in moveTracks do
 		t.LastY = t.Frames[s].Position.Y
 	end
@@ -1019,7 +1142,7 @@ local function start()
 	-- the goal camera sits on the side away from where the ball comes in, so it looks across at it
 	local mouth = Geo.goalTarget(goalSign)
 	local kGoal = sampleAt(cutGoal)
-	goalSide = if theBall.Frames[slot(kGoal)].Position.Z > mouth.Z then -1 else 1
+	goalSide = if theBall.Frames[pslot(kGoal)].Position.Z > mouth.Z then -1 else 1
 
 	-- colour grade and depth of field, made here and destroyed in restore()
 	local G = R.Grade
@@ -1042,14 +1165,111 @@ local function start()
 	end
 
 	CameraRig.suspend()
-	Hud.showReplay(Replay.skip)
+	if not clipMode then
+		Hud.showReplay(Replay.skip)
+	end
 	Overlay.show(goalInfo)
+	Crowd.flashStart()
 	pose(0)
 	updateCamera(0)
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 2, render)
+	return true
 end
 
-local function onGoal(team: string, scorer: string, assist: string, speed: number, pos: Vector3)
+local function showAutoSkip()
+	Overlay.showPill(R.AutoSkipPill.Text, R.AutoSkipPill.Hold)
+	skipRemote:FireServer()
+end
+
+-- the goal replay, at the cut (live ring buffer)
+local function start()
+	if playing or not R.Enabled or Config.Match.ReplayTime <= 0 or not inMatch() then
+		return
+	end
+	local state = (ReplicatedStorage:FindFirstChild("Match") :: Instance?)
+	local st = state and state:GetAttribute("State")
+	if st ~= "Goal" and st ~= "Replay" then
+		return
+	end
+	if written < 2 then
+		skipRemote:FireServer()
+		return
+	end
+	-- whatever was not caught by the freeze (a late event) is still in the buffer
+	frozen = true
+	if pendingClipId then
+		storeClip()
+	end
+	if Players.LocalPlayer:GetAttribute("AutoSkipReplay") == true then
+		showAutoSkip()
+		return
+	end
+	clipMode = false
+	clipDone = nil
+	clipCelebrate = nil
+	pTimes, pRing, pTracks = times, true, tracks
+	firstK = math.max(0, written - N)
+	lastK = written - 1
+	if not begin() then
+		frozen = false
+		freezeAt = nil
+		skipRemote:FireServer()
+	end
+end
+
+-- True when this client kept the recording of that goal.
+function Replay.hasClip(goalId: number): boolean
+	return findClip(goalId) ~= nil
+end
+
+-- Play of the Game: plays the kept clip of goal `goalId` with the replay cameras. Returns false
+-- (and never calls onDone) when there is no such clip or nothing can play; otherwise onDone is
+-- called exactly once when it ends (finished, skipped with Replay.skip, state change, menu).
+function Replay.playClip(goalId: number, onDone: () -> ()): boolean
+	if playing or not inMatch() or type(goalId) ~= "number" then
+		return false
+	end
+	local clip = findClip(goalId)
+	if not clip then
+		return false
+	end
+	local list: { Track } = {}
+	for _, ct in clip.Tracks do
+		local model = ct.Model
+		local root = model:FindFirstChild("Root")
+		if model:IsDescendantOf(Workspace) and root and root:IsA("BasePart") then
+			table.insert(list, {
+				Model = model,
+				Root = root,
+				IsBall = ct.IsBall,
+				Frames = ct.Frames,
+				Dead = false,
+				Clone = nil,
+				CloneRoot = nil,
+				LastY = 0,
+				Pose = CFrame.identity,
+			})
+		end
+	end
+	goalToken += 1 -- drop a pending goal cut
+	clipMode = true
+	clipDone = onDone
+	clipCelebrate = clip.Celebrate
+	pTimes, pRing, pTracks = clip.Times, false, list
+	firstK, lastK = 0, #clip.Times - 1
+	goalTime, goalPos, goalSign = clip.GoalTime, clip.GoalPos, clip.GoalSign
+	local info = clip.Info
+	goalInfo = { Team = info.Team, Scorer = info.Scorer, Assist = info.Assist, Speed = info.Speed, Badge = R.PotgBadge }
+	if not begin() then
+		clipMode = false
+		clipDone = nil
+		pTimes, pRing, pTracks = times, true, tracks
+		return false
+	end
+	return true
+end
+
+local function onGoal(team: string, scorer: string, assist: string, speed: number, pos: Vector3, goalId: unknown)
 	if Players.LocalPlayer:GetAttribute("InMatch") == false then
 		return -- in the home menu: its camera owns the screen
 	end
@@ -1066,6 +1286,18 @@ local function onGoal(team: string, scorer: string, assist: string, speed: numbe
 	goalSign = if goalPos.X < 0 then -1 else 1
 	goalTime = os.clock()
 	freezeAt = goalTime + afterGoal()
+	-- keep this goal's recording for Play of the Game once it freezes
+	pendingClipId = if type(goalId) == "number" then goalId else nil
+	pendingClipInfo = { Pos = goalPos, Sign = goalSign, Time = goalTime, Info = table.clone(goalInfo) }
+	if Players.LocalPlayer:GetAttribute("AutoSkipReplay") == true then
+		-- no wipe, no replay: the pill shows at the cut (start)
+		task.delay(Config.Match.GoalCelebration, function()
+			if token == goalToken then
+				start()
+			end
+		end)
+		return
+	end
 	local celebration = Config.Match.GoalCelebration
 	if W.Enabled and R.Enabled and Config.Match.ReplayTime > 0 then
 		-- the wipe covers the screen GoalCelebration after the event: the cut into the replay
@@ -1094,10 +1326,34 @@ function Replay.start()
 	RunService.Heartbeat:Connect(onHeartbeat)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(onGoal)
 
+	-- the scorer's dunk explosion, kept with the clip for Play of the Game
+	Net.get(Net.ToClient.Celebrate).OnClientEvent:Connect(function(id: unknown, mouth: unknown, outward: unknown)
+		if type(id) ~= "string" or typeof(mouth) ~= "Vector3" or typeof(outward) ~= "Vector3" then
+			return
+		end
+		lastCelebrate = { id, mouth, outward }
+		lastCelebrateAt = os.clock()
+		local newest = clips[#clips]
+		if newest and not newest.Celebrate and os.clock() - newest.GoalTime < 8 then
+			newest.Celebrate = lastCelebrate
+		end
+	end)
+
 	local match = ReplicatedStorage:WaitForChild("Match")
+	local lastState: unknown = match:GetAttribute("State")
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
+		local prevState = lastState
+		lastState = st
+		-- a new match: last match's clips go
+		if st == "Countdown" and (prevState == "Results" or prevState == "Waiting" or prevState == nil) then
+			table.clear(clips)
+		end
 		if st ~= "Goal" and st ~= "Replay" then
+			Overlay.hidePill()
+			if pendingClipId then
+				storeClip() -- moved on before the freeze: keep what was recorded
+			end
 			-- the server moved on (kickoff, results): cut out now (under a quick wipe) and record again
 			goalToken += 1
 			local was = playing

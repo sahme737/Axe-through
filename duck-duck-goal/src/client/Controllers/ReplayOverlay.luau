@@ -6,6 +6,8 @@
 --  * a small REPLAY badge with a pulsing red dot (top right; bottom right is for touch buttons)
 --  * a lower-third card: team tab, scorer, shot speed, assist
 --  * the dunk's white flash
+--  * a small "Next kickoff!" pill (top centre) when the replay is skipped for us (AutoSkipReplay)
+--  * the badge word changes for Play of the Game (CardInfo.Badge)
 -- Two screen guis: "ReplayOverlay" sits under the HUD (the HUD's logo and skip pill stay on top) and
 -- "ReplayWipe" over everything, the goal flash included. Colours follow the home menu's UiKit
 -- (copied into Config.Replay.Style). Nothing allocates per frame: the wipe and slides are tweens and
@@ -34,7 +36,7 @@ local LOGO = Font.fromEnum(Enum.Font.FredokaOne)
 local CARD_W, CARD_H = 430, 96
 local CARD_HIDDEN_X = -(CARD_W + 60)
 
-export type CardInfo = { Team: string, Scorer: string, Assist: string, Speed: number }
+export type CardInfo = { Team: string, Scorer: string, Assist: string, Speed: number, Badge: string? }
 
 local ReplayOverlay = {}
 
@@ -120,6 +122,11 @@ local topBar: Frame
 local bottomBar: Frame
 local badge: Frame
 local badgeScale: UIScale
+local badgeWord: TextLabel
+local pill: Frame
+local pillLabel: TextLabel
+local pillScale: UIScale
+local pillToken = 0
 local dotHalo: Frame
 local haloScale: UIScale
 local card: Frame
@@ -206,6 +213,7 @@ local function buildOverlay()
 	wordHolder.LayoutOrder = 2
 	wordHolder.AutomaticSize = Enum.AutomaticSize.X
 	local word = label(wordHolder, R.Badge.Text, HEAVY, ts(17), WHITE)
+	badgeWord = word
 	word.AutomaticSize = Enum.AutomaticSize.X
 	word.Size = UDim2.fromScale(0, 1)
 	word.ZIndex = 2
@@ -274,6 +282,24 @@ local function buildOverlay()
 	assistMax.MaxSize = Vector2.new(150, 40)
 	assistMax.Parent = assistText
 	TextFx.apply(assistText, "Small", { top = WHITE, bottom = ST.LightText })
+
+	-- AutoSkip pill: outside Root (shown with no replay), its own scale, top centre
+	pill = frame(overlayGui, UDim2.fromOffset(0, 44), UDim2.fromScale(0.5, R.AutoSkipPill.Y), Vector2.new(0.5, 0.5), ST.Navy, ST.Glass)
+	pill.Name = "AutoSkipPill"
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.Visible = false
+	corner(pill, UDim.new(0.5, 0))
+	stroke(pill, WHITE, 2, 0.45)
+	padding(pill, 20, 20)
+	pillScale = Instance.new("UIScale")
+	pillScale.Parent = pill
+	local pillHolder = frame(pill, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+	pillHolder.AutomaticSize = Enum.AutomaticSize.X
+	pillLabel = label(pillHolder, R.AutoSkipPill.Text, HEAVY, ts(22), WHITE)
+	pillLabel.AutomaticSize = Enum.AutomaticSize.X
+	pillLabel.Size = UDim2.fromScale(0, 1)
+	pillLabel.ZIndex = 2
+	TextFx.apply(pillLabel, "Label", { font = HEAVY })
 
 	overlayGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
@@ -501,8 +527,9 @@ function ReplayOverlay.show(info: CardInfo)
 	bottomBar.Position = UDim2.fromScale(0, 1 + LB.Height)
 	play(topBar, slide, { Position = UDim2.fromScale(0, 0) })
 	play(bottomBar, slide, { Position = UDim2.fromScale(0, 1) })
-	badge.Visible = R.ShowLabel
-	if R.ShowLabel then
+	badgeWord.Text = info.Badge or R.Badge.Text
+	badge.Visible = R.ShowLabel or info.Badge ~= nil
+	if badge.Visible then
 		badgeScale.Scale = 0.6
 		play(badgeScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.15), { Scale = 1 })
 		pulseT = 0
@@ -546,6 +573,31 @@ function ReplayOverlay.flash()
 	local D = R.Dunk
 	flash.BackgroundTransparency = D.FlashPeak
 	play(flash, TweenInfo.new(D.FlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+end
+
+-- A small pill (top centre) for `hold` seconds: the replay was skipped for us.
+function ReplayOverlay.showPill(text: string, hold: number)
+	pillToken += 1
+	local token = pillToken
+	pillLabel.Text = text
+	local v = overlayGui.AbsoluteSize
+	if v.X < 1 or v.Y < 1 then
+		v = Workspace.CurrentCamera.ViewportSize
+	end
+	local s = Input.uiScale(v, 0.65)
+	pill.Visible = true
+	pillScale.Scale = s * 0.6
+	TweenService:Create(pillScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = s }):Play()
+	task.delay(hold, function()
+		if token == pillToken then
+			pill.Visible = false
+		end
+	end)
+end
+
+function ReplayOverlay.hidePill()
+	pillToken += 1
+	pill.Visible = false
 end
 
 function ReplayOverlay.start()

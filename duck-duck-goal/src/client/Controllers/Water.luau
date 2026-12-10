@@ -9,6 +9,10 @@
 -- Counts, rates and the duck effects' lifetimes follow the graphics tier (Quality: Low runs about
 -- a third of the particles, no boost foam trail or tail mist, half lifetimes). Nothing runs while
 -- the home menu is up.
+-- Ball heat comet (Config.BallHeat): while the server's ball attribute Heat (0..1, set after a
+-- screamer) is up, a wide flame-orange-to-pink trail, embers and a rim glow tinted by the last
+-- toucher's team follow the ball (Low: the trail only). SPLOOSH! words (ComicWords) on a dive
+-- burst and a hard ball landing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -18,6 +22,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local ComicWords = require(script.Parent:WaitForChild("ComicWords"))
 
 local W = Config.Water
 local S = W.Splash
@@ -377,6 +382,10 @@ type Body = {
 	TrailHolder: Part?, -- ball only: unrotated, follows the ball's centre
 	Trail: Trail?,
 	TrailOn: boolean,
+	HeatTrail: Trail?, -- ball only: the comet after a screamer
+	Embers: ParticleEmitter?,
+	Glow: PointLight?,
+	HeatStep: number, -- heat bucket last written (-1 = off)
 	On: { [ParticleEmitter]: number }, -- last Rate written
 }
 local bodies: { [BasePart]: Body } = {}
@@ -483,6 +492,9 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	-- ball speed blur: a faint white trail when it's flying fast (2.7)
 	local trailHolder: Part? = nil
 	local trail: Trail? = nil
+	local heatTrail: Trail? = nil
+	local embers: ParticleEmitter? = nil
+	local glow: PointLight? = nil
 	if isBall then
 		local th = holderPart("BallTrail")
 		th.CFrame = CFrame.new(root.Position)
@@ -507,6 +519,46 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 		tr.Parent = th
 		trailHolder = th
 		trail = tr
+		-- heat comet: a wide trail, embers and a glow, all off until Heat is up
+		local H = Config.BallHeat
+		local h0 = Instance.new("Attachment")
+		h0.Position = Vector3.new(0, H.Width / 2, 0)
+		h0.Parent = th
+		local h1 = Instance.new("Attachment")
+		h1.Position = Vector3.new(0, -H.Width / 2, 0)
+		h1.Parent = th
+		local ht = Instance.new("Trail")
+		ht.Name = "HeatTrail"
+		ht.Attachment0 = h0
+		ht.Attachment1 = h1
+		ht.FaceCamera = true
+		ht.Lifetime = H.Lifetime
+		ht.WidthScale = seq(1, 0.2)
+		ht.Color = ColorSequence.new(H.Top, H.Bottom)
+		ht.LightEmission = 0.6
+		ht.LightInfluence = 0
+		ht.Enabled = false
+		ht.Parent = th
+		heatTrail = ht
+		local em = emitter(th, SPARK, ColorSequence.new(H.Top, H.Bottom))
+		em.Name = "Embers"
+		em.LightEmission = 1
+		em.LightInfluence = 0
+		em.Size = seq(0.6, 0)
+		em.Transparency = seq(0, 1)
+		em.Lifetime = NumberRange.new(0.4, 0.7)
+		em.Speed = NumberRange.new(8, 14) -- out past the ball's skin
+		em.SpreadAngle = Vector2.new(180, 180)
+		em.Acceleration = Vector3.new(0, 8, 0)
+		embers = em
+		local gl = Instance.new("PointLight")
+		gl.Name = "HeatGlow"
+		gl.Range = H.GlowRange
+		gl.Brightness = 0
+		gl.Shadows = false
+		gl.Enabled = false
+		gl.Parent = th
+		glow = gl
 	end
 
 	return {
@@ -530,6 +582,10 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 		TrailHolder = trailHolder,
 		Trail = trail,
 		TrailOn = false,
+		HeatTrail = heatTrail,
+		Embers = embers,
+		Glow = glow,
+		HeatStep = -1,
 		On = {},
 	}
 end
@@ -581,6 +637,48 @@ end
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
 
+-- the last ball toucher's team (BallHit names the duck): tints the heat glow
+local lastTouchTeam = ""
+
+local function heatOf(b: Body): number
+	local v = b.Model:GetAttribute("Heat")
+	if type(v) ~= "number" then
+		v = b.Root:GetAttribute("Heat")
+	end
+	return if type(v) == "number" then math.clamp(v, 0, 1) else 0
+end
+
+local function updateHeat(b: Body, heatTrail: Trail, tier: Config.QualityTier)
+	local H = Config.BallHeat
+	local heat = heatOf(b)
+	-- quantised so the trail's sequences are only rebuilt a few times per screamer
+	local step = if heat >= H.MinHeat then math.ceil(heat * 5) else -1
+	if step == b.HeatStep then
+		return
+	end
+	b.HeatStep = step
+	local on = step > 0
+	heatTrail.Enabled = on
+	if on then
+		local fade = 1 - step / 5
+		heatTrail.Transparency = seq(0.1 + fade * 0.6, 1)
+	end
+	local full = tier.Name ~= "Low"
+	local em = b.Embers
+	if em then
+		setRate(b, em, if on and full then H.Embers * step / 5 else 0)
+	end
+	local gl = b.Glow
+	if gl then
+		gl.Enabled = on and full
+		if on and full then
+			local team = Config.Teams[lastTouchTeam]
+			gl.Color = if team then team.Color:Lerp(H.Top, 0.35) else H.Top
+			gl.Brightness = H.GlowBrightness * step / 5
+		end
+	end
+end
+
 -- Home menu: every body effect off (once), nothing updated.
 local idle = false
 local function goIdle()
@@ -592,6 +690,15 @@ local function goIdle()
 		if trail then
 			trail.Enabled = false
 			b.TrailOn = false
+		end
+		local ht = b.HeatTrail
+		if ht then
+			ht.Enabled = false
+			b.HeatStep = -1
+		end
+		local gl = b.Glow
+		if gl then
+			gl.Enabled = false
 		end
 	end
 end
@@ -632,6 +739,7 @@ local function updateBodies()
 			if not b.IsBall and not entering and b.MaxDepth >= S.BurstMinDepth and vy > W.SplashSpeed then
 				-- shooting out of a deep dive: white column (trailer 2.8 s)
 				Water.burst(pos, math.clamp(b.MaxDepth / math.max(1, Geo.WaterY - Geo.FloorY), 0.5, 1))
+				ComicWords.pop("Sploosh", pos + Vector3.new(0, 5, 0))
 				b.LastSplash = now
 			else
 				-- the ball slamming in at a slant (near the wall) throws a big fan too (clip3)
@@ -639,6 +747,9 @@ local function updateBodies()
 				if hit > W.SplashSpeed then
 					local mass = if b.IsBall then 1.6 else 1
 					Water.splash(pos, (hit / 35) * mass * (if entering then 1 else 0.6), b.IsBall and entering)
+					if b.IsBall and entering and hit >= Config.ComicWords.BallSploosh and now - b.LastSplash > 0.8 then
+						ComicWords.pop("Sploosh", pos + Vector3.new(0, r + 4, 0))
+					end
 					b.LastSplash = now
 				end
 			end
@@ -713,6 +824,12 @@ local function updateBodies()
 			end
 		end
 
+		-- heat comet after a screamer
+		local heatTrail = b.HeatTrail
+		if heatTrail then
+			updateHeat(b, heatTrail, tier)
+		end
+
 		-- bubbles while under water: a trail behind a diving or swimming duck (clip3), a few at rest
 		local fast = hSpeed > 10 or math.abs(vel.Y) > 10
 		setRate(b, b.Bubbles, if inPool and depth > r * 0.8 then (if fast then W.BubbleRate else W.BubbleIdleRate) else 0)
@@ -755,7 +872,13 @@ function Water.start()
 		end)
 	end)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number)
+	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, _power: unknown, who: unknown)
+		if typeof(who) == "Instance" then
+			local team = who:GetAttribute("Team")
+			if type(team) == "string" then
+				lastTouchTeam = team
+			end
+		end
 		if speed > 35 then
 			Water.spray(pos, math.clamp(speed / 4, 8, 45))
 		end
