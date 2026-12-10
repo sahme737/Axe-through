@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local TextFx = require(Shared:WaitForChild("TextFx"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -262,6 +263,9 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	limit.MinTextSize = T.TextMin
 	limit.MaxTextSize = T.TextMax
 	limit.Parent = name
+	-- the HUD's type system (TextFx Small): soft fill and a thin navy outline; no shadow copy, the
+	-- pill's row layout would place it as another item
+	TextFx.apply(name, "Small", { thickness = T.TextStrokeThickness, shadow = false })
 
 	-- pointer: a team-coloured square turned 45 degrees, its top half hidden behind the pill
 	local pointer = Instance.new("Frame")

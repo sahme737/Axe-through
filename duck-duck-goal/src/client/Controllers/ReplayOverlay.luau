@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local TextFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TextFx"))
 
 local R = Config.Replay
 local ST = R.Style
@@ -131,6 +132,7 @@ local cardName: TextLabel
 local speedChip: Frame
 local speedText: TextLabel
 local assistText: TextLabel
+local assistBox: Frame -- assistText's clear holder in the card's info row
 
 local wipeGui: ScreenGui
 local holder: Frame -- the moving chevron band
@@ -199,10 +201,15 @@ local function buildOverlay()
 	haloScale.Parent = dotHalo
 	local dot = frame(dotBox, UDim2.fromOffset(12, 12), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), R.Badge.Dot, 0)
 	corner(dot, UDim.new(1, 0))
-	local word = label(badge, R.Badge.Text, HEAVY, ts(17), WHITE)
-	word.LayoutOrder = 2
+	-- in a clear holder so the TextFx shadow stays out of the badge's row layout
+	local wordHolder = frame(badge, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+	wordHolder.LayoutOrder = 2
+	wordHolder.AutomaticSize = Enum.AutomaticSize.X
+	local word = label(wordHolder, R.Badge.Text, HEAVY, ts(17), WHITE)
 	word.AutomaticSize = Enum.AutomaticSize.X
 	word.Size = UDim2.fromScale(0, 1)
+	word.ZIndex = 2
+	TextFx.apply(word, "Label", { font = HEAVY })
 
 	-- lower third: bottom left, above the bottom bar
 	card = frame(stage, UDim2.fromOffset(CARD_W, CARD_H), UDim2.new(0, CARD_HIDDEN_X, 1 - LB.Height, -18), Vector2.new(0, 1), nil, 1)
@@ -218,27 +225,30 @@ local function buildOverlay()
 	-- squares off the tab's right edge (vertical gradient, so the colours line up row for row)
 	cardTabFill = frame(body, UDim2.new(0, 22, 1, 0), UDim2.fromOffset(106 - 22, 0), nil, WHITE, 0)
 	cardTabFillGradient = gradient(cardTabFill, WHITE, WHITE)
+	-- tab: GOAL (y 16-38) over the team name (y 42-74)
 	local goalWord = label(cardTab, "GOAL", BOLD, ts(15), WHITE)
-	goalWord.TextTransparency = 0.1
 	goalWord.Size = UDim2.new(1, 0, 0, 22)
-	goalWord.Position = UDim2.fromOffset(0, 18)
-	goalWord.ZIndex = 2
+	goalWord.Position = UDim2.fromOffset(0, 16)
+	goalWord.ZIndex = 3
+	TextFx.apply(goalWord, "Small")
 	cardTeam = label(cardTab, "", HEAVY, 26, WHITE)
-	cardTeam.Size = UDim2.new(1, -10, 0, 32)
-	cardTeam.Position = UDim2.fromOffset(5, 40)
+	cardTeam.Size = UDim2.new(1, -12, 0, 32)
+	cardTeam.Position = UDim2.fromOffset(6, 42)
 	cardTeam.TextScaled = true
-	cardTeam.ZIndex = 2
+	cardTeam.ZIndex = 3
 	local teamSize = Instance.new("UITextSizeConstraint")
 	teamSize.MaxTextSize = 26
 	teamSize.MinTextSize = 15
 	teamSize.Parent = cardTeam
-	stroke(cardTeam, ST.Plum, 1.5, 0.5)
+	TextFx.apply(cardTeam, "Display", { stroke = ST.Plum })
+	-- scorer: FredokaOne like the menu's titles, cut with "..." before the card's edge
 	cardName = label(body, "", LOGO, ts(28), WHITE)
 	cardName.Size = UDim2.new(1, -140, 0, 36)
 	cardName.Position = UDim2.fromOffset(124, 12)
 	cardName.TextXAlignment = Enum.TextXAlignment.Left
 	cardName.TextTruncate = Enum.TextTruncate.AtEnd
-	stroke(cardName, ST.Navy, 2.5, 0)
+	cardName.ZIndex = 2
+	TextFx.apply(cardName, "Title", { stroke = ST.Navy, thickness = 2.5, shadowOffset = Vector2.new(0, 3) })
 	local info = frame(body, UDim2.new(1, -140, 0, 30), UDim2.fromOffset(124, 54), nil, nil, 1)
 	row(info, 10)
 	speedChip = frame(info, UDim2.fromOffset(0, 28), UDim2.new(), nil, WHITE, 0)
@@ -250,11 +260,20 @@ local function buildOverlay()
 	speedText = label(speedChip, "", HEAVY, ts(17), ST.Navy)
 	speedText.AutomaticSize = Enum.AutomaticSize.X
 	speedText.Size = UDim2.fromScale(0, 1)
-	assistText = label(info, "", MEDIUM, ts(17), ST.LightText)
-	assistText.LayoutOrder = 2
+	TextFx.apply(speedText, "Label", { font = HEAVY, top = ST.Navy, bottom = ST.Navy, thickness = 0, shadow = false })
+	-- assist: in a clear holder (shadow out of the row layout), cut with "..." at the card's edge
+	assistBox = frame(info, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+	assistBox.LayoutOrder = 2
+	assistBox.AutomaticSize = Enum.AutomaticSize.X
+	assistText = label(assistBox, "", MEDIUM, ts(17), WHITE)
 	assistText.AutomaticSize = Enum.AutomaticSize.X
 	assistText.Size = UDim2.fromScale(0, 1)
 	assistText.TextTruncate = Enum.TextTruncate.AtEnd
+	assistText.ZIndex = 2
+	local assistMax = Instance.new("UISizeConstraint")
+	assistMax.MaxSize = Vector2.new(170, 40)
+	assistMax.Parent = assistText
+	TextFx.apply(assistText, "Small", { top = WHITE, bottom = ST.LightText })
 
 	overlayGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
@@ -338,19 +357,23 @@ local function ensureBand()
 	local box = frame(holder, UDim2.fromOffset(sw * 0.6, sh * 0.2), UDim2.fromOffset(navyX0 + navyT / 2 + shift / 2, sh / 2), Vector2.new(0.5, 0.5), nil, 1)
 	box.Rotation = -5
 	box.ZIndex = 3
-	-- a title like the menu's: white FredokaOne in a navy outline, over a gold drop
-	for i = 1, 2 do
-		local drop = i == 1
-		local l = label(box, W.Word, LOGO, 100, if drop then ST.GoldBottom else WHITE)
-		l.Size = UDim2.fromScale(1, 1)
-		l.Position = if drop then UDim2.fromOffset(0, math.max(3, sh * 0.008)) else UDim2.new()
-		l.TextScaled = true
-		l.ZIndex = if drop then 3 else 4
-		local maxSize = Instance.new("UITextSizeConstraint")
-		maxSize.MaxTextSize = math.floor(math.clamp(sh * 0.14, 30, 100))
-		maxSize.Parent = l
-		stroke(l, ST.Navy, 6, 0)
-	end
+	-- a title like the menu's: TextFx Title (white into pale gold, navy outline) over a solid gold drop
+	local l = label(box, W.Word, LOGO, 100, WHITE)
+	l.Size = UDim2.fromScale(1, 1)
+	l.TextScaled = true
+	l.ZIndex = 4
+	local maxSize = Instance.new("UITextSizeConstraint")
+	maxSize.MaxTextSize = math.floor(math.clamp(sh * 0.14, 30, 100))
+	maxSize.Parent = l
+	local drop = math.max(3, sh * 0.008)
+	TextFx.apply(l, "Title", {
+		stroke = ST.Navy,
+		thickness = 6,
+		shadowColor = ST.GoldBottom,
+		shadowStroke = ST.Navy,
+		shadowTransparency = 0,
+		shadowOffset = Vector2.new(0, drop),
+	})
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -494,7 +517,7 @@ function ReplayOverlay.show(info: CardInfo)
 	cardName.Text = info.Scorer
 	speedChip.Visible = info.Speed > 0
 	speedText.Text = string.format("%d KM/H", math.floor(info.Speed + 0.5))
-	assistText.Visible = info.Assist ~= ""
+	assistBox.Visible = info.Assist ~= ""
 	assistText.Text = "Assist  " .. info.Assist
 	card.Position = UDim2.new(0, CARD_HIDDEN_X, 1 - LB.Height, -18)
 end

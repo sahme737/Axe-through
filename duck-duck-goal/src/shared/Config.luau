@@ -401,12 +401,12 @@ Config.Bots = {
 -- Look
 ----------------------------------------------------------------------------------------------------
 Config.Colors = {
-	Water = Color3.fromRGB(38, 196, 186),
-	WaterDeep = Color3.fromRGB(20, 128, 140),
-	PoolTile = Color3.fromRGB(22, 92, 104), -- darker teal so the deep water reads teal with a faint grid
-	PoolGrout = Color3.fromRGB(14, 66, 78),
+	Water = Color3.fromRGB(40, 170, 232),
+	WaterDeep = Color3.fromRGB(18, 104, 180),
+	PoolTile = Color3.fromRGB(24, 84, 150), -- deep pool blue so the water reads blue with a faint grid
+	PoolGrout = Color3.fromRGB(14, 56, 110),
 	PoolStripe = Color3.fromRGB(120, 214, 240), -- light-blue lane lines on the floor
-	PoolTileTint = Color3.fromRGB(92, 142, 152), -- multiplies the pale pool_tile.png down to deep teal
+	PoolTileTint = Color3.fromRGB(96, 140, 200), -- multiplies the pale pool_tile.png down to pool blue
 	-- stadium (sampled from the trailer, GRAPHICS_SPEC palette)
 	SandWall = Color3.fromRGB(205, 176, 134), -- the curved quarter pipe round the pool (#CDB086)
 	SandWallGrid = Color3.fromRGB(150, 122, 88), -- its faint panel lines
@@ -659,6 +659,90 @@ Config.Hud = {
 		Sub = 16,
 		Countdown = 140,
 	} :: { [string]: number },
+	-- TextFx fills (top, bottom) for the big in-match words (Config.TextFx presets do the rest)
+	CountdownFill = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 212, 255) }, -- 3-2-1
+	GoFill = { Color3.fromRGB(255, 252, 226), Color3.fromRGB(255, 186, 46) }, -- GO!
+	OvertimeFill = { Color3.fromRGB(255, 244, 200), Color3.fromRGB(253, 180, 50) }, -- OVERTIME! banner
+	BoardTitleFill = { Color3.fromRGB(255, 246, 210), Color3.fromRGB(253, 190, 64) }, -- SCOREBOARD / WINS!
+	FeedKindFill = { Color3.fromRGB(255, 236, 170), Color3.fromRGB(232, 196, 104) }, -- GOAL / SAVE in the feed
+	BoostWordFill = { Color3.fromRGB(236, 242, 255), Color3.fromRGB(184, 202, 245) },
+	BoostFullNumberBottom = Color3.fromRGB(255, 246, 214), -- full meter: white number fades to cream
+	BoostFullWordStroke = Color3.fromRGB(255, 240, 180), -- full meter: light rim round the navy BOOST
+	BadgeTop = Color3.fromRGB(240, 220, 140), -- feed "+100" badge: BadgeTop into Badge
+}
+
+-- One type system for every in-match word (src/shared/TextFx.luau; the menu reuses it). Each preset
+-- gives the label a font, a vertical gradient fill (UIGradient, top to bottom), a dark navy
+-- Contextual outline (UIStroke; Contextual so the gradient never tints it) and a soft drop shadow
+-- (a dark copy of the label offset down, kept in sync). The label's TextColor3 becomes a tint
+-- multiplied into the fill (white = the fill as set). A label whose parent has a UIListLayout /
+-- UIGridLayout gets no shadow (a sibling copy would join the layout): wrap it in a Frame for one.
+-- Shine (TextFx.shine) and Pop (TextFx.pop) are one-shot tweens; static text costs nothing per frame.
+Config.TextFx = {
+	Presets = {
+		-- big banners: goal lines, 3-2-1 GO!, OVERTIME!, results, the replay wipe word
+		Title = {
+			Font = Font.fromEnum(Enum.Font.FredokaOne),
+			Top = Color3.fromRGB(255, 255, 255),
+			Bottom = Color3.fromRGB(255, 214, 120),
+			Stroke = Color3.fromRGB(18, 30, 74),
+			StrokeThickness = 5,
+			StrokeTransparency = 0,
+			Shadow = true,
+			ShadowColor = Color3.fromRGB(8, 14, 44),
+			ShadowOffset = Vector2.new(0, 6), -- pixels (the HUD's UIScale scales it)
+			ShadowTransparency = 0.35,
+		},
+		-- score numbers, the clock, the boost number, team names on cards
+		Display = {
+			Font = Font.fromName("Montserrat", Enum.FontWeight.Bold),
+			Top = Color3.fromRGB(255, 255, 255),
+			Bottom = Color3.fromRGB(208, 222, 255),
+			Stroke = Color3.fromRGB(12, 16, 46),
+			StrokeThickness = 2,
+			StrokeTransparency = 0.05,
+			Shadow = true,
+			ShadowColor = Color3.fromRGB(6, 10, 32),
+			ShadowOffset = Vector2.new(0, 2),
+			ShadowTransparency = 0.45,
+		},
+		-- pills, feed names, scoreboard rows, team labels, chips
+		Label = {
+			Font = Font.fromName("BuilderSans", Enum.FontWeight.Bold),
+			Top = Color3.fromRGB(255, 255, 255),
+			Bottom = Color3.fromRGB(220, 228, 246),
+			Stroke = Color3.fromRGB(14, 18, 48),
+			StrokeThickness = 1.5,
+			StrokeTransparency = 0.15,
+			Shadow = true,
+			ShadowColor = Color3.fromRGB(6, 10, 32),
+			ShadowOffset = Vector2.new(0, 2),
+			ShadowTransparency = 0.55,
+		},
+		-- sub lines, hints, details, name tags
+		Small = {
+			Font = Font.fromName("BuilderSans", Enum.FontWeight.SemiBold),
+			Top = Color3.fromRGB(255, 255, 255),
+			Bottom = Color3.fromRGB(228, 233, 246),
+			Stroke = Color3.fromRGB(14, 18, 48),
+			StrokeThickness = 1.25,
+			StrokeTransparency = 0.3,
+			Shadow = true,
+			ShadowColor = Color3.fromRGB(6, 10, 32),
+			ShadowOffset = Vector2.new(0, 1),
+			ShadowTransparency = 0.6,
+		},
+	},
+	-- TextFx.shine: a bright slanted band sweeps once across the letters
+	ShineTime = 0.7,
+	ShineDelay = 0.15,
+	ShinePeak = 0.1, -- transparency at the band's centre (0 = solid white)
+	ShineWidth = 0.09, -- half-width of the band, as a fraction of the label
+	ShineRotation = 20, -- degrees of slant
+	-- TextFx.pop: a quick scale punch (UIScale)
+	PopScale = 1.18,
+	PopUpTime = 0.09,
+	PopDownTime = 0.22,
 }
 
 Config.Effects = {
@@ -687,6 +771,7 @@ Config.Effects = {
 		AspectMax = 8,
 		TextMin = 8,
 		TextMax = 20,
+		TextStrokeThickness = 1, -- the name's navy outline (TextFx Small)
 		Offset = 4.3, -- studs above the duck's centre (just over the head); the pointer tip sits here
 		-- never hide the ball: a tag whose screen rect touches the ball's screen circle fades out
 		BallPadding = 1.1, -- x the ball's on-screen radius
@@ -696,7 +781,7 @@ Config.Effects = {
 	-- underwater: terrain water draws its own teal fog, so this is only a light touch (spec 3)
 	-- trailer 2.3 s / clip3: clear light teal, tiles visible, the bright wavy surface above
 	Underwater = {
-		Tint = Color3.fromRGB(196, 240, 244), -- pushes the terrain's deep green fog toward light teal
+		Tint = Color3.fromRGB(200, 228, 255), -- pushes the terrain's deep fog toward light pool blue
 		Saturation = 0.08,
 		Contrast = 0.08,
 		Brightness = 0.1, -- lifts the dark terrain fog to the trailer's bright, sunlit water
@@ -743,7 +828,7 @@ Config.CollisionGroups = { Arena = "Arena", Bodies = "Bodies" }
 
 Config.Water = {
 	-- terrain water look (the pool is filled with real terrain water; see ArenaBuilder.fillWater)
-	Color = Color3.fromRGB(6, 80, 64), -- deep green-teal from the trailer (tuned in Studio)
+	Color = Color3.fromRGB(10, 92, 156), -- clear pool blue, tuned in Studio (Syed: the old green-teal looked off)
 	TerrainTransparency = 0.25, -- a little see-through so dived ducks and the floor tiles show (was 0)
 	TerrainReflectance = 0.5,
 	WaveSize = 0.12,
