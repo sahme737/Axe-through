@@ -143,13 +143,31 @@ end
 -- per-duck visuals
 ----------------------------------------------------------------------------------------------------
 
+-- Name tag (11.3): a small navy pill, team outline and dot, pointer underneath. Sized in pixels
+-- each frame (shrinks with distance, capped so near tags stay small) and faded while it overlaps
+-- the ball on screen. Tags stay AlwaysOnTop so names read through splashes and the goals, as in
+-- the trailer; the overlap fade is what keeps the ball visible (a 3D tag would still cover the
+-- ball whenever its duck is in front of it).
+type TagParts = {
+	Gui: BillboardGui,
+	Pill: Frame,
+	Stroke: UIStroke,
+	Dot: Frame,
+	Name: TextLabel,
+	Pointer: Frame,
+	Aspect: number, -- pill width / pill height
+	Px: number, -- pill height last set, in pixels
+	Fade: number, -- 0 = normal, 1 = overlapping the ball
+	Shown: number, -- fade last written to the properties
+}
+
 type Tracked = {
 	Model: Model,
 	Root: BasePart,
 	Ring: Part,
 	RingGui: SurfaceGui?,
 	RingOn: boolean,
-	Tag: BillboardGui?,
+	Tag: TagParts?,
 }
 local tracked: { [Model]: Tracked } = {}
 
@@ -158,20 +176,23 @@ local function teamOf(model: Model): string?
 	return if type(team) == "string" then team else nil
 end
 
--- Name tag (11.3): navy pill, team outline and dot, pointer underneath; scales with distance.
-local function makeTag(model: Model, root: BasePart): BillboardGui
+local PILL_SHARE = 0.77 -- the pill's share of the billboard height; the pointer takes the rest
+
+local function makeTag(model: Model, root: BasePart): TagParts
 	local T = E.Tag
 	local team = teamOf(model)
 	local dots = T.DotColors :: { [string]: Color3 }
 	local dotColor = if team and dots[team] then dots[team] else Color3.new(1, 1, 1)
 	local dn = model:GetAttribute("DisplayName")
 	local text = if type(dn) == "string" then dn else model.Name
-	local width = math.clamp(#text * T.StudsPerChar + 1.6, T.MinStuds, T.MaxStuds)
+	local letters = utf8.len(text) or #text
+	local aspect = math.min(T.AspectBase + letters * T.AspectPerChar, T.AspectMax)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Tag"
 	bb.Adornee = root
-	bb.Size = UDim2.new(width, 40, T.HeightStuds * 1.3, 13) -- the pointer takes the bottom part
+	bb.Size = UDim2.fromOffset(math.round(T.MinPx * aspect), math.round(T.MinPx / PILL_SHARE))
+	bb.SizeOffset = Vector2.new(0, 0.5) -- bottom edge (the pointer tip) on the anchor point
 	bb.StudsOffset = Vector3.new(0, T.Offset, 0)
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = E.TagMaxDistance
@@ -179,7 +200,7 @@ local function makeTag(model: Model, root: BasePart): BillboardGui
 
 	local pill = Instance.new("Frame")
 	pill.Name = "Pill"
-	pill.Size = UDim2.fromScale(1, 0.77)
+	pill.Size = UDim2.fromScale(1, PILL_SHARE)
 	pill.BackgroundColor3 = T.Background
 	pill.BackgroundTransparency = T.BackgroundTransparency
 	pill.BorderSizePixel = 0
@@ -193,32 +214,40 @@ local function makeTag(model: Model, root: BasePart): BillboardGui
 	s.Transparency = T.StrokeTransparency
 	s.Parent = pill
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0.05, 0) -- fractions of the pill's width
-	pad.PaddingRight = UDim.new(0.07, 0)
+	pad.PaddingLeft = UDim.new(0, 0)
+	pad.PaddingRight = UDim.new(0.07, 0) -- fraction of the pill's width
 	pad.Parent = pill
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0.025, 0)
+	layout.Padding = UDim.new(0, 0)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = pill
 
+	-- dot in a square cell as tall as the pill, so it sits in the round end like the trailer's
+	local cell = Instance.new("Frame")
+	cell.Name = "DotCell"
+	cell.LayoutOrder = 1
+	cell.Size = UDim2.fromScale(1, 1)
+	cell.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	cell.BackgroundTransparency = 1
+	cell.Parent = pill
 	local dot = Instance.new("Frame")
 	dot.Name = "Dot"
-	dot.LayoutOrder = 1
-	dot.Size = UDim2.fromScale(0.55, 0.55)
-	dot.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Position = UDim2.fromScale(0.55, 0.5)
+	dot.Size = UDim2.fromScale(0.5, 0.5)
 	dot.BackgroundColor3 = dotColor
 	dot.BorderSizePixel = 0
 	dot.ZIndex = 3
-	dot.Parent = pill
+	dot.Parent = cell
 	round(dot)
 
 	local name = Instance.new("TextLabel")
 	name.Name = "Name"
 	name.LayoutOrder = 2
 	name.BackgroundTransparency = 1
-	name.Size = UDim2.fromScale(0, 0.72)
+	name.Size = UDim2.fromScale(0, 0.58)
 	name.Text = text
 	name.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.SemiBold)
 	name.TextScaled = true
@@ -238,7 +267,7 @@ local function makeTag(model: Model, root: BasePart): BillboardGui
 	local pointer = Instance.new("Frame")
 	pointer.Name = "Pointer"
 	pointer.AnchorPoint = Vector2.new(0.5, 0.5)
-	pointer.Position = UDim2.fromScale(0.5, 0.77)
+	pointer.Position = UDim2.fromScale(0.5, PILL_SHARE)
 	pointer.Size = UDim2.fromScale(0.3, 0.3)
 	pointer.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	pointer.Rotation = 45
@@ -248,7 +277,110 @@ local function makeTag(model: Model, root: BasePart): BillboardGui
 	pointer.Parent = bb
 
 	bb.Parent = player:WaitForChild("PlayerGui")
-	return bb
+	return {
+		Gui = bb,
+		Pill = pill,
+		Stroke = s,
+		Dot = dot,
+		Name = name,
+		Pointer = pointer,
+		Aspect = aspect,
+		Px = T.MinPx,
+		Fade = 0,
+		Shown = 0,
+	}
+end
+
+-- a = 0 normal, 1 invisible: each part keeps its own resting transparency
+local function setTagFade(tag: TagParts, a: number)
+	local T = E.Tag
+	tag.Shown = a
+	tag.Pill.BackgroundTransparency = 1 - (1 - T.BackgroundTransparency) * (1 - a)
+	tag.Stroke.Transparency = 1 - (1 - T.StrokeTransparency) * (1 - a)
+	tag.Dot.BackgroundTransparency = a
+	tag.Name.TextTransparency = a
+	tag.Pointer.BackgroundTransparency = a
+end
+
+local tagBall: BasePart? = nil
+local tagClock = os.clock()
+
+-- Per frame: size each tag from its distance and fade the ones over the ball. Writes properties
+-- only when they change; no tables or closures are made here.
+local function updateTags(cam: Camera)
+	local T = E.Tag
+	local now = os.clock()
+	local dt = math.min(now - tagClock, 0.1)
+	tagClock = now
+
+	local ball = tagBall
+	if not ball or not ball.Parent then
+		ball = nil
+		local arena = Workspace:FindFirstChild("Arena")
+		local model = arena and arena:FindFirstChild("Ball")
+		local root = model and model:FindFirstChild("Root")
+		if root and root:IsA("BasePart") then
+			ball = root
+		end
+		tagBall = ball
+	end
+
+	local view = cam.ViewportSize
+	local focal = view.Y / (2 * math.tan(math.rad(cam.FieldOfView) / 2))
+	local screen = math.max(view.Y / 720, T.MinScreenScale)
+	local minPx, maxPx = T.MinPx * screen, T.MaxPx * screen
+	local camCF = cam.CFrame
+	local camPos = camCF.Position
+	local look = camCF.LookVector
+	local lift = camCF.UpVector * T.Offset -- StudsOffset is in camera space
+
+	local bx, by, br = 0, 0, -1
+	if ball then
+		local bp, onScreen = cam:WorldToViewportPoint(ball.Position)
+		if onScreen or bp.Z > 0 then
+			bx, by = bp.X, bp.Y
+			br = Config.Ball.Radius * focal / math.max(bp.Z, 0.1) * T.BallPadding
+		end
+	end
+
+	for _, t in tracked do
+		local tag = t.Tag
+		if not tag then
+			continue
+		end
+		local anchor = t.Root.Position + lift
+		local depth = (anchor - camPos):Dot(look)
+		if depth <= 0.5 then
+			continue
+		end
+		local px = math.clamp(T.HeightStuds * focal / depth, minPx, maxPx)
+		local rounded = math.round(px)
+		if rounded ~= tag.Px then
+			tag.Px = rounded
+			tag.Gui.Size = UDim2.fromOffset(math.round(rounded * tag.Aspect), math.round(rounded / PILL_SHARE))
+		end
+
+		local target = 0
+		if br > 0 then
+			local p = cam:WorldToViewportPoint(anchor)
+			local halfW = rounded * tag.Aspect / 2
+			local cx = math.clamp(bx, p.X - halfW, p.X + halfW)
+			local cy = math.clamp(by, p.Y - rounded / PILL_SHARE, p.Y)
+			local dx, dy = cx - bx, cy - by
+			if dx * dx + dy * dy < br * br then
+				target = 1
+			end
+		end
+		local fade = tag.Fade + (target - tag.Fade) * math.min(1, dt * T.FadeSpeed)
+		if math.abs(target - fade) < 0.01 then
+			fade = target
+		end
+		tag.Fade = fade
+		local a = fade * T.OverlapFade
+		if math.abs(a - tag.Shown) > 0.015 or (fade == target and a ~= tag.Shown) then
+			setTagFade(tag, a)
+		end
+	end
 end
 
 local function track(model: Model)
@@ -279,7 +411,7 @@ local function track(model: Model)
 		if t then
 			t.Ring:Destroy()
 			if t.Tag then
-				t.Tag:Destroy()
+				t.Tag.Gui:Destroy()
 			end
 			tracked[model] = nil
 		end
@@ -287,15 +419,42 @@ local function track(model: Model)
 end
 
 ----------------------------------------------------------------------------------------------------
--- underwater look: terrain water already draws teal fog, so only a light tint and a touch of blur
+-- underwater look: terrain water draws the teal fog; a tint lifts it to the trailer's light teal,
+-- with a touch of blur and drifting specks round the camera
 ----------------------------------------------------------------------------------------------------
 
 local underwaterCC: ColorCorrectionEffect
 local underwaterBlur: BlurEffect?
 local wasUnder = false
+-- drifting specks and bubbles around the camera while under water (follows the camera)
+local motePart: Part
+local motes: ParticleEmitter
 
 local function buildUnderwater()
 	local U = E.Underwater
+	local M = U.Motes
+	motePart = anchorPart("UnderwaterMotes", M.Box)
+	motes = Instance.new("ParticleEmitter")
+	motes.Texture = Config.texture("Bubble", "rbxasset://textures/particles/sparkles_main.dds")
+	motes.Shape = Enum.ParticleEmitterShape.Box
+	motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	motes.EmissionDirection = Enum.NormalId.Top
+	motes.Size = NumberSequence.new(M.Size.Min, M.Size.Max)
+	motes.Lifetime = M.Lifetime
+	motes.Speed = NumberRange.new(M.Rise * 0.6, M.Rise * 1.4)
+	motes.SpreadAngle = Vector2.new(25, 25)
+	motes.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, M.Transparency),
+		NumberSequenceKeypoint.new(0.8, M.Transparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	motes.LightEmission = 0.2
+	motes.LightInfluence = 0.6
+	motes.Rate = M.Rate * (if game:GetService("UserInputService").TouchEnabled then Config.Water.ParticleScaleTouch else 1)
+	motes.Enabled = false
+	motes.Parent = motePart
+
 	underwaterCC = Instance.new("ColorCorrectionEffect")
 	underwaterCC.Name = "Underwater"
 	underwaterCC.TintColor = U.Tint
@@ -417,6 +576,16 @@ function Effects.start()
 			if blur then
 				blur.Enabled = under
 			end
+			motes.Enabled = under
+			if not under then
+				motes:Clear()
+			end
+		end
+		if under then
+			-- keep the specks round the view, but never above the surface
+			local p = camPos + cam.CFrame.LookVector * E.Underwater.Motes.Ahead
+			local top = Geo.WaterY - E.Underwater.Motes.Box.Y / 2 - 0.5
+			motePart.CFrame = CFrame.new(p.X, math.min(p.Y, top), p.Z)
 		end
 
 		-- ducks
@@ -432,6 +601,7 @@ function Effects.start()
 				ringGui.Enabled = on
 			end
 		end
+		updateTags(cam)
 
 		-- ball landing circle
 		local show = false

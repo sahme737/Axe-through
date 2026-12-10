@@ -5,34 +5,40 @@
 local Config = {}
 
 ----------------------------------------------------------------------------------------------------
--- Arena. The pool is a rounded rectangle with a vertical edge; a flat deck runs round it, then a
--- glass quarter pipe curves up into the dome. Goals stand on the deck at the two ends of the X axis.
--- See ArenaGeometry for the cross-section.
+-- Arena. A rounded-rectangle pool, deep, its tiled walls curving into the floor like a bowl. Right
+-- at the pool edge (grey coping + chrome rail) a solid sand-coloured quarter pipe rises from the
+-- water to vertical and ends at the stand front wall (chevron strip on top); a glass dome with a
+-- cable net and glowing ribs arches over everything from there. No flat deck: ducks swim out
+-- and ride up the wall. Goals hang on the slope at the two ends of the X axis. See ArenaGeometry.
 ----------------------------------------------------------------------------------------------------
 Config.Arena = {
 	Origin = Vector3.new(0, 0, 0), -- centre of the water surface
 	HalfLength = 128, -- X, pool edge to pool edge / 2 (goal to goal)
 	HalfWidth = 84, -- Z
 	CornerRadius = 46,
-	FloorDepth = 12, -- pool floor is this far below the water surface
-	LipHeight = 1, -- pool edge (and the deck) above the water
+	FloorDepth = 24, -- pool floor is this far below the water surface
+	BowlRadius = 10, -- underwater, the tiled wall curves into the floor with this radius
+	BowlSteps = 3, -- pieces along that curve
+	LipHeight = 0.8, -- pool edge (coping, foot of the curved wall) above the water
 	EdgeRampWidth = 5, -- invisible climb-out ramp under the lip: reaches this far into the pool...
 	EdgeRampDepth = 2.5, -- ...and starts this far below the water
-	CopingWidth = 3, -- grey strip round the lip
+	SkirtDrop = 5, -- invisible skirt from the ramp's pool edge slopes down to the wall this much lower
+	CopingWidth = 2.5, -- grey band at the foot of the curved wall (part of the same curve)
 	RailRadius = 0.7, -- chrome rail on the coping (visual only, ducks pass through)
-	RailOffset = 0.8, -- rail centre, outward from the pool edge
-	RailHeight = 1.6, -- rail centre above the water
-	DeckWidth = 22, -- flat deck from the pool edge to the foot of the glass
-	GlassRadius = 30, -- glass quarter pipe from the deck up to vertical
-	GlassWallHeight = 14, -- vertical glass above the quarter pipe
+	RailOffset = 0.6, -- rail centre, outward from the pool edge
+	RailHeight = 1.7, -- rail centre above the water
+	WallRadius = 24, -- solid sand quarter pipe from the pool edge up to vertical
+	WallHeight = 4, -- vertical sand wall above the quarter pipe; its top is the stand front wall top
+	WallSteps = 8, -- pieces along the quarter pipe
+	GlassWallHeight = 14, -- vertical glass above the sand wall before the dome curves in
 	DomeInset = 70, -- how far the dome curves inward between the vertical glass and the ceiling
 	CeilingHeight = 130, -- top of the dome (flat invisible lid) above the water
-	CornerSegments = 12, -- pieces per rounded corner for the pool, deck and glass rings
-	RampSteps = 9, -- pieces along the glass quarter pipe
+	CornerSegments = 10, -- pieces per rounded corner for the pool, wall and glass rings
 	DomeSteps = 6, -- pieces along the dome curve
 	TileSize = 8, -- pool floor grid
-	FrontWallGap = 2, -- vertical glass -> stand front wall
-	FrontWallHeight = 8, -- above the deck; the lower chevron strip runs along its top
+	FloorStripes = 5, -- light-blue lane lines along X on the pool floor
+	FloorStripeWidth = 1.4,
+	FloorStripeInset = 16, -- stripes stop this far from the end walls
 	FrontWallThickness = 1.5,
 	StandRows = 12, -- per tier (two tiers)
 	StandRowDepth = 3.2,
@@ -42,35 +48,76 @@ Config.Arena = {
 	WalkwayRise = 4, -- riser at the back of the walkway; the upper chevron strip runs along it
 	SectionLength = 25, -- seating section length between stair aisles
 	AisleWidth = 3,
-	BotMargin = 6, -- bots keep their targets this far in from the foot of the glass
+	BotMargin = 6, -- bots keep their targets this far in from the pool edge
+	-- Boost strips: glowing blue chevron strips running up the curved wall at the four corners
+	-- (trailer 0.3 s, 1 s, 6-7 s; clip 2 at 23-26 s shows them flanking each goal). A duck on one is
+	-- pushed up the wall (DuckPhysics reads Speed and Accel; Geo.boostStripAt gives the direction).
+	BoostStrips = {
+		Spots = { -- outline piece (2/4/6/8 are the corners) and fraction along it
+			{ Piece = 2, F = 0.5 },
+			{ Piece = 4, F = 0.5 },
+			{ Piece = 6, F = 0.5 },
+			{ Piece = 8, F = 0.5 },
+		},
+		Width = 10, -- studs across
+		Reach = 3, -- a duck this far into the water in front of a strip is caught too
+		Speed = 60, -- studs/s target along the strip (up the wall)
+		Accel = 120, -- studs/s^2 push while below Speed
+		Chevrons = 9, -- V marks on the sand wall part of a strip...
+		GlassChevrons = 5, -- ...and more up the glass above it (visual only)
+		PointDown = true, -- the trailer's marks are "V" (pointing down); false flips them to "^"
+	},
 }
 
 Config.Goal = {
 	MouthRadius = 14,
 	ThroatRadius = 6.5,
 	Depth = 16, -- funnel length along its axis
-	Tilt = 35, -- degrees the mouth leans back from vertical (mouth faces inward and up)
-	MouthHeight = 15.5, -- mouth centre above the water (the lower lip is about 4 above the water)
-	EdgeOffset = 10, -- mouth centre distance out from the pool edge (the goal stands on the deck)
+	Tilt = 30, -- degrees the mouth faces above horizontal (inward and up)
+	MouthHeight = 18, -- mouth centre above the water; the lower lip is about 6 above the water
+	EdgeOffset = 1, -- mouth centre distance out from the pool edge: the lower lip hangs over the
+	-- water and the throat rests on the curved wall
 	ScoreDepth = 6.5, -- ball centre this deep inside the funnel counts as a goal
 	ScoreRadius = 8,
 	Segments = 30,
-	SparkRate = 120, -- per goal, split over two swirling emitters
+	-- suction: the throat sucks water in, and a ball near the mouth with it
+	SuctionRadius = 20, -- from the mouth centre
+	SuctionAccel = 220, -- studs/s^2 at the mouth centre, fading to 0 at SuctionRadius (a ball popped
+	-- about 5 studs up against the goal's front gets pulled in; one floating there stays put)
+	SuctionCone = 50, -- degrees off the funnel axis, measured from the throat (the lip is at ~41)
+	SparkRate = 110, -- per stream (SparkStreams of them per goal swirl into the throat)
+	SparkStreams = 3,
+	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
+	GlitterRate = 35, -- per ring
+	WaterRate = 40, -- per suction water stream (3 in front of the mouth, spiralling in)
 	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
+	SparkleScroll = 6, -- studs per second the sparkle texture on the inner skin flows inward
+	SparkleSegments = 12, -- inner skin pieces carrying the sparkle texture
 	InnerTransparency = 0.1, -- glowing inner skin, so the rings read
 	ShellReflectance = 0.12,
 	CageHoops = 4, -- open wire cage behind the funnel
-	CageDepth = 4, -- deeper pokes the cage tip through the deck
+	CageDepth = 4,
 	CageStruts = 6,
 	CageTube = 0.25,
-	BaseRadius = 9, -- disc on the deck under the funnel
+	BaseRadius = 9, -- orange ring on the curved wall under the funnel
+	BlockerDepth = 8, -- invisible walls under the funnel reach this far below the water
 	BotDunkRange = 45, -- bot attackers jump under a lined-up ball this close to the goal
 }
 
 -- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
 Config.Stadium = {
-	GlassTransparency = 0.9, -- faint sheen on the quarter pipe so the ramp reads; the rest is clear
+	GlassTransparency = 0.94, -- faint sheen on the vertical glass above the sand wall; the dome is clear
 	GlassReflectance = 0.1,
+	WallReflectance = 0.04, -- the solid sand quarter pipe
+	WallGridStudsPerTile = 12, -- faint panel grid on the sand wall (net_grid.png, tinted)
+	WallGridTransparency = 0.7,
+	RibStripWidth = 1.3, -- glowing rib strips lying on the sand wall and running down into the pool
+	RibStripHaloWidth = 3, -- wider faint glow under each strip on the wall
+	RibStripHaloTransparency = 0.7,
+	RibFloorReach = 14, -- underwater, rib strips carry on this far across the pool floor
+	BoostBackingTransparency = 0.35, -- dark blue strip under the chevrons
+	BoostChevronBar = 0.9, -- width of each glowing chevron arm
+	BoostChevronAngle = 38, -- degrees each arm rises from horizontal
 	NetStudsPerTile = 16, -- net_grid.png cell
 	NetTransparency = 0.15,
 	NetFallbackRings = 5, -- cable rings when the NetGrid texture isn't uploaded yet
@@ -145,9 +192,18 @@ Config.Duck = {
 	DodgeSpeed = 34, -- second jump in the air: a burst toward the stick direction
 	DodgeLift = 12,
 	DodgeWindow = 1.5, -- seconds after leaving the water when the dodge is allowed
-	DiveAccel = 270, -- pushes down while Dive is held in water
-	MaxDiveDepth = 10.5, -- can't push below this depth (floor is 12)
-	UnderwaterSpeed = 30,
+	-- deep dive (trailer 2-3 s, 8-9 s): hold Dive to plunge nose-down almost to the floor, let go to
+	-- shoot back up and burst out of the water
+	DiveAccel = 430, -- pushes down while Dive is held in water (buoyancy pushes back ~150 net)
+	DiveFloorMargin = 2.5, -- deepest dive: the duck's centre stops this far above the pool floor
+	DiveBrakeDecel = 260, -- studs/s^2 the plunge slows at near the bottom, so it stops without hitting the floor
+	DiveDragV = 1.2, -- vertical water drag while plunging or surging (WaterDragV otherwise)
+	DivePitch = 0.75, -- radians the nose tips down (or up) at full vertical speed under water
+	SurfaceAccel = 170, -- extra upward push after letting go of a deep dive
+	BurstSpeed = 56, -- vertical speed leaving the water after a full-depth dive (~15 studs up)
+	BurstMinDepth = 5, -- dive at least this deep to burst out (shallower just bobs up)
+	BurstMinFraction = 0.6, -- burst speed at BurstMinDepth, as a share of BurstSpeed
+	UnderwaterSpeed = 32,
 	MaxSpeed = 120, -- hard cap
 	GroundProbe = 2.3, -- ray length below the centre that counts as standing on something
 }
@@ -238,14 +294,18 @@ Config.Bots = {
 Config.Colors = {
 	Water = Color3.fromRGB(38, 196, 186),
 	WaterDeep = Color3.fromRGB(20, 128, 140),
-	PoolTile = Color3.fromRGB(44, 120, 122),
-	PoolGrout = Color3.fromRGB(30, 92, 96),
+	PoolTile = Color3.fromRGB(22, 92, 104), -- darker teal so the deep water reads teal with a faint grid
+	PoolGrout = Color3.fromRGB(14, 66, 78),
+	PoolStripe = Color3.fromRGB(120, 214, 240), -- light-blue lane lines on the floor
+	PoolTileTint = Color3.fromRGB(92, 142, 152), -- multiplies the pale pool_tile.png down to deep teal
 	-- stadium (sampled from the trailer, GRAPHICS_SPEC palette)
-	Deck = Color3.fromRGB(196, 172, 136), -- sandy concrete, a little less orange than #C9A57A under the warm sun
-	DeckTrim = Color3.fromRGB(176, 142, 102), -- groove at the foot of the glass
+	SandWall = Color3.fromRGB(205, 176, 134), -- the curved quarter pipe round the pool (#CDB086)
+	SandWallGrid = Color3.fromRGB(150, 122, 88), -- its faint panel lines
+	BoostBacking = Color3.fromRGB(26, 52, 110), -- boost strip base, dark blue
+	BoostChevron = Color3.fromRGB(110, 220, 255), -- glowing cyan chevron marks
 	Coping = Color3.fromRGB(110, 106, 102), -- #6E6A66
 	Rail = Color3.fromRGB(217, 210, 202), -- #D9D2CA chrome
-	Glass = Color3.fromRGB(221, 246, 248), -- #DDF6F8, a faint sheen on the quarter pipe
+	Glass = Color3.fromRGB(221, 246, 248), -- #DDF6F8, a faint sheen on the vertical glass
 	Net = Color3.fromRGB(74, 68, 70), -- #4A4446 dome cables
 	Rib = Color3.fromRGB(191, 244, 248), -- #BFF4F8 white-hot rib core
 	RibHalo = Color3.fromRGB(57, 212, 220), -- #39D4DC cyan halo
@@ -280,7 +340,7 @@ Config.Colors = {
 	GoalInnerRed = Color3.fromRGB(254, 76, 13),
 	GoalInnerBlue = Color3.fromRGB(43, 107, 255), -- #2B6BFF
 	GoalRimBlue = Color3.fromRGB(62, 140, 255), -- #3E8CFF
-	GoalBase = Color3.fromRGB(90, 80, 80), -- #5A5050
+	GoalBase = Color3.fromRGB(245, 110, 50), -- orange base ring on the curved wall (clip 3)
 	GoalCage = Color3.fromRGB(200, 196, 192), -- #C8C4C0
 	Crowd = { -- weights in Config.Stadium.CrowdMix
 		Color3.fromRGB(246, 214, 52), -- #F6D634
@@ -321,13 +381,31 @@ Config.Camera = {
 	Smooth = 18, -- higher = snappier
 	MouseSensitivity = 0.0045,
 	BoostFovKick = 6,
+	-- deep dive (trailer 2.3 s): the camera follows the duck under the surface, closer and behind it,
+	-- looking a little down so the surface fills the top of the screen and the tiles the bottom
+	UnderwaterStart = 2.5, -- duck depth (studs below the surface) where the underwater framing starts
+	UnderwaterFull = 6, -- ...and is complete
+	UnderwaterDistance = 16,
+	UnderwaterHeight = 4, -- above the duck
+	UnderwaterLookAhead = 14, -- look point ahead of the duck...
+	UnderwaterLookHeight = -1.5, -- ...and this far above it (negative = below)
+	UnderwaterBlendSpeed = 5, -- per second
+	WaterlineBand = 1, -- the camera never rests closer than this to the surface (no half-under flicker)
 }
 
 -- HUD look (graphics spec 12). Sizes are pixels at 1280x720 (the HUD's UIScale handles other
--- screens). TextSizes are the trailer's; no text is drawn smaller than MinTextSize (project rule
--- until the phone pass; set it to 0 to see the trailer's exact sizes).
+-- screens). TextSizes are the trailer's; no text is drawn smaller than MinTextSize (set it to 0 to
+-- see the trailer's exact sizes). On touch screens the floor is TouchMinTextSize, so the smallest
+-- text is still 10 px at the UIScale floor of 0.5 (phone rule).
 Config.Hud = {
 	MinTextSize = 15,
+	TouchMinTextSize = 20,
+	ScaleMin = 0.5, -- HUD UIScale range (1280x720 = 1)
+	ScaleMax = 1.4,
+	ChipText = "LOCAL MATCH", -- the trailer says "LOCAL MATCH"
+	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
+	LogoSize = Vector2.new(213, 127), -- trailer logo box
+	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
 	Navy = Color3.fromRGB(46, 51, 82), -- #2E3352
 	NavyTransparency = 0.12,
@@ -339,6 +417,22 @@ Config.Hud = {
 	BoostDisc = { Color3.fromRGB(42, 72, 168), Color3.fromRGB(20, 54, 129) }, -- centre, edge
 	BoostCharge = Color3.fromRGB(246, 155, 68), -- #F69B44
 	BoostActive = Color3.fromRGB(58, 168, 255), -- #3AA8FF
+	-- full meter (clip 2): the disc turns gold, white number with a navy outline, navy BOOST word
+	BoostFullDisc = { Color3.fromRGB(255, 226, 92), Color3.fromRGB(250, 170, 20) }, -- centre, edge
+	BoostFullRing = Color3.fromRGB(255, 214, 70),
+	BoostFullWord = Color3.fromRGB(40, 44, 90),
+	CountdownStroke = Color3.fromRGB(30, 36, 86), -- clip 2: white bubbly numerals, thick navy outline
+	-- touch: the boost dial is the BOOST button (bottom-right, where the trailer's dial is) and a
+	-- matching JUMP disc sits to its left. Centres are pixels from the bottom-right corner.
+	Touch = {
+		BoostCenter = Vector2.new(104, 100),
+		BoostScale = 1.35, -- dial size on touch (x the trailer's 102 px)
+		BoostHit = 1.3, -- hit area, x the drawn dial
+		JumpCenter = Vector2.new(268, 84),
+		JumpSize = 104,
+		JumpHit = 1.2,
+		PressedScale = 0.92,
+	},
 	Dunck = Color3.fromRGB(253, 201, 82), -- #FDC952
 	DunckShadow = Color3.fromRGB(90, 58, 85), -- #5A3A55
 	BluePill = { Color3.fromRGB(134, 179, 245), Color3.fromRGB(69, 135, 236) },
@@ -352,8 +446,8 @@ Config.Hud = {
 		ScoreNumber = 22,
 		TeamLabel = 12,
 		Tag = 11,
-		BoostNumber = 27,
-		BoostWord = 10,
+		BoostNumber = 30,
+		BoostWord = 11,
 		Feed = 12,
 		FeedSmall = 11,
 		Hint = 13,
@@ -380,21 +474,41 @@ Config.Effects = {
 		DotColors = { Blue = Color3.fromRGB(79, 139, 255), Red = Color3.fromRGB(255, 90, 110) },
 		StrokeThickness = 1.5,
 		StrokeTransparency = 0.2,
-		StudsPerChar = 0.34, -- billboard width grows with the name, in studs at distance
-		MinStuds = 3,
-		MaxStuds = 8,
-		HeightStuds = 0.8, -- plus 10 px, so near tags are big and far tags keep a minimum size
-		TextMin = 12,
-		TextMax = 28,
-		Offset = 5.2, -- studs above the duck's centre
+		-- size: the pill is HeightStuds tall in the world, clamped to MinPx..MaxPx (pixels at 720 px
+		-- screen height; on smaller screens never below MinScreenScale of that), so near tags stay small
+		HeightStuds = 0.9,
+		MinPx = 14,
+		MaxPx = 21,
+		MinScreenScale = 0.8, -- phones: keep names readable
+		AspectBase = 1.2, -- pill width = height x (AspectBase + AspectPerChar x letters)
+		AspectPerChar = 0.27,
+		AspectMax = 8,
+		TextMin = 8,
+		TextMax = 20,
+		Offset = 4.3, -- studs above the duck's centre (just over the head); the pointer tip sits here
+		-- never hide the ball: a tag whose screen rect touches the ball's screen circle fades out
+		BallPadding = 1.1, -- x the ball's on-screen radius
+		OverlapFade = 0.88, -- 1 = invisible while overlapping
+		FadeSpeed = 14, -- per second
 	},
 	-- underwater: terrain water draws its own teal fog, so this is only a light touch (spec 3)
+	-- trailer 2.3 s / clip3: clear light teal, tiles visible, the bright wavy surface above
 	Underwater = {
-		Tint = Color3.fromRGB(216, 242, 240),
-		Saturation = -0.05,
-		Contrast = 0.05,
-		Brightness = 0,
-		Blur = 2, -- 0 = no blur
+		Tint = Color3.fromRGB(196, 240, 244), -- pushes the terrain's deep green fog toward light teal
+		Saturation = 0.08,
+		Contrast = 0.08,
+		Brightness = 0.1, -- lifts the dark terrain fog to the trailer's bright, sunlit water
+		Blur = 1, -- 0 = no blur (mild softness only, spec 3)
+		-- drifting specks and small bubbles around the camera, so the water reads as water
+		Motes = {
+			Rate = 22, -- per second (x Config.Water.ParticleScaleTouch on touch devices)
+			Box = Vector3.new(36, 18, 36), -- emitter volume centred ahead of the camera
+			Ahead = 12, -- studs in front of the camera
+			Size = NumberRange.new(0.12, 0.3),
+			Lifetime = NumberRange.new(2.5, 4),
+			Rise = 2.5, -- studs per second upward drift
+			Transparency = 0.45,
+		},
 	},
 	-- fake blob shadows on the water under ducks and the ball (spec 1.6)
 	Shadow = {
@@ -428,7 +542,7 @@ Config.CollisionGroups = { Arena = "Arena", Bodies = "Bodies" }
 Config.Water = {
 	-- terrain water look (the pool is filled with real terrain water; see ArenaBuilder.fillWater)
 	Color = Color3.fromRGB(6, 80, 64), -- deep green-teal from the trailer (tuned in Studio)
-	TerrainTransparency = 0,
+	TerrainTransparency = 0.25, -- a little see-through so dived ducks and the floor tiles show (was 0)
 	TerrainReflectance = 0.5,
 	WaveSize = 0.12,
 	WaveSpeed = 12,
@@ -439,24 +553,54 @@ Config.Water = {
 	SprayColorB = Color3.fromRGB(207, 232, 232), -- #CFE8E8
 	FoamColor = Color3.fromRGB(242, 244, 238), -- #F2F4EE, warm off-white
 	StreakSquash = 1.6, -- stretches droplet streaks along their velocity
+	-- Splashes are tall like the trailer (11 s duck landing: a sheet several duck-heights high;
+	-- 15 s / 26 s / clip3: the ball throws a column and spray fans higher than itself).
 	Splash = { -- crown splash (2.1); sizes scale by power^0.5
-		SheetSize = { 6, 13 },
-		BallSheetSize = { 9, 16 },
-		SheetLifetime = NumberRange.new(0.75, 0.9),
-		Drops = 18, -- + DropsPerPower * power
-		DropsPerPower = 30,
-		DropSize = { 0.6, 0.25 },
-		DropSpeed = NumberRange.new(25, 55),
-		Mist = 2, -- + MistPerPower * power
-		MistPerPower = 2,
-		RingSize = { 3, 10 },
-		BallRingSize = { 6, 18 },
-		BallColumn = 25, -- tall narrow streaks when the ball drops in (2.2)
+		SheetSize = { 9, 19 }, -- was 6-13
+		BallSheetSize = { 14, 27 }, -- was 9-16
+		SheetLifetime = NumberRange.new(0.85, 1.05),
+		Drops = 24, -- + DropsPerPower * power
+		DropsPerPower = 36,
+		DropSize = { 0.85, 0.35 },
+		DropSpeed = NumberRange.new(35, 68), -- was 25-55; ~8-20 studs up
+		DropSpread = 32, -- degrees from vertical (narrower = taller crown)
+		Mist = 3, -- + MistPerPower * power
+		MistPerPower = 3,
+		MistSize = { 4, 12 },
+		RingSize = { 4, 15 },
+		BallRingSize = { 9, 26 },
+		BallColumn = 40, -- tall narrow streaks when the ball drops in (2.2)
+		ColumnSpeed = NumberRange.new(55, 85), -- ~20-30 studs up, higher than the ball
+		BallSlant = 0.35, -- share of the ball's horizontal speed that adds to its splash (wall slams)
+		-- dive entry (duck plunging from the surface): a narrow sheet, a ring and a burst of bubbles
+		DiveSpeed = 14, -- downward speed through DiveDepth that counts as a dive entry
+		DiveDepth = 1.6, -- studs below the surface
+		DiveSheetScale = 0.7, -- x SheetSize
+		DiveDrops = 18,
+		DiveBubbles = 24,
+		-- burst out of a deep dive (trailer 2.8 s, clip2 0:29): a white column round the duck
+		BurstMinDepth = 5, -- deepest point of the dive, studs below the surface
+		BurstColumn = 34,
+		BurstColumnSpeed = NumberRange.new(50, 80),
+		BurstPower = 2.2, -- crown splash power on top of the column
 	},
-	Wake = { MinSpeed = 6, RatePerSpeed = 0.6, MaxRate = 30, RippleEvery = 0.25, IdleRippleEvery = 1.1 },
+	Wake = {
+		MinSpeed = 6,
+		RatePerSpeed = 0.6,
+		MaxRate = 30,
+		RippleEvery = 0.25,
+		IdleRippleEvery = 1.1,
+		BoostRate = 26, -- long white foam trail behind a boosting duck (clip3)
+		BoostLifetime = NumberRange.new(2.4, 3.2),
+	},
 	Bow = { MinSpeed = 28, RatePerSpeed = 2, MaxRate = 60 },
 	Tail = { StreakRate = 140, MistRate = 40 }, -- boost rooster tail (2.4)
 	BallTrail = { MinSpeed = 60, Lifetime = 0.15, Transparency = 0.6, LightEmission = 0.3 }, -- 2.7
+	-- the ball's blob shadow is bigger and darker than Config.Effects.Shadow (clip3: a long dark
+	-- ellipse on the water under the flying ball)
+	BallShadow = { SizeScale = 1.25, Stretch = 2.0, TransparencyFar = 0.62 },
+	BubbleRate = 40, -- per second behind a body moving under water (was 30)
+	BubbleIdleRate = 8,
 	-- foam islands on the surface (1.4); skipped until Config.Textures.FoamPatches has an id
 	Foam = {
 		Lift = 0.12, -- above Geo.WaterY (raise to 0.2 if the waves hide it)

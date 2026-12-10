@@ -2,7 +2,8 @@
 -- Water effects, all local (the surface itself is terrain water, filled by ArenaBuilder): every
 -- water effect on ducks and the ball (graphics spec 2): crown splashes made of flipbook water
 -- sheets, droplet streaks and a little mist, foam rings, wakes, bow spray, boost rooster tails,
--- the ball's speed trail and bubbles under water.
+-- the ball's speed trail and bubbles under water, plus a dive entry splash and a white burst
+-- column when a duck shoots out of a deep dive.
 -- Water particles are lit by the sun (LightInfluence 1) and never glow (LightEmission 0).
 -- Physics still uses the flat surface at Geo.WaterY; the waves are visual and small.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -119,6 +120,8 @@ type Kit = {
 	Column: ParticleEmitter, -- tall narrow streaks (ball dropping in)
 	Spray: ParticleEmitter, -- streaks in every direction (hits in the air)
 	Mist: ParticleEmitter, -- a little light mist
+	BubbleAtt: Attachment,
+	BubbleBurst: ParticleEmitter, -- a puff of bubbles under the surface (dive entry)
 	Ring: ParticleEmitter, -- foam ring left on the surface
 	Ripple: ParticleEmitter, -- small foam ring (touches, bobbing)
 	Foam: ParticleEmitter, -- churned foam patch
@@ -171,17 +174,17 @@ local function makeKit(): Kit
 	drops.Transparency = fade(0.2)
 	drops.Lifetime = NumberRange.new(0.6, 1.1)
 	drops.Speed = S.DropSpeed
-	drops.SpreadAngle = Vector2.new(40, 40)
+	drops.SpreadAngle = Vector2.new(S.DropSpread, S.DropSpread)
 	drops.Acceleration = Vector3.new(0, -100, 0)
 	drops.Drag = 0.5
 
 	local column = streaks(att)
 	column.Name = "Column"
 	column.Size = seq(S.DropSize[1] * 1.6, S.DropSize[2] * 1.6)
-	column.Transparency = fade(0.2)
-	column.Lifetime = NumberRange.new(0.6, 1)
-	column.Speed = NumberRange.new(30, 50)
-	column.SpreadAngle = Vector2.new(12, 12)
+	column.Transparency = fade(0.15)
+	column.Lifetime = NumberRange.new(0.9, 1.4)
+	column.Speed = S.ColumnSpeed
+	column.SpreadAngle = Vector2.new(10, 10)
 	column.Acceleration = Vector3.new(0, -100, 0)
 	column.Drag = 0.5
 
@@ -190,13 +193,13 @@ local function makeKit(): Kit
 	spray.Size = seq(S.DropSize[1], S.DropSize[2])
 	spray.Transparency = fade(0.2)
 	spray.Lifetime = NumberRange.new(0.4, 0.8)
-	spray.Speed = NumberRange.new(15, 40)
+	spray.Speed = NumberRange.new(20, 55)
 	spray.SpreadAngle = Vector2.new(180, 180)
 	spray.Acceleration = Vector3.new(0, -90, 0)
 	spray.Drag = 1
 
 	local mist = emitter(att, MIST, SPRAY_COLOR)
-	mist.Size = seq(3, 8)
+	mist.Size = seq(S.MistSize[1], S.MistSize[2])
 	mist.Transparency = seq(0.55, 1)
 	mist.Lifetime = NumberRange.new(0.8, 1.2)
 	mist.Speed = NumberRange.new(3, 8)
@@ -204,6 +207,22 @@ local function makeKit(): Kit
 	mist.Drag = 2
 	mist.Rotation = NumberRange.new(0, 360)
 	mist.RotSpeed = NumberRange.new(-30, 30)
+
+	-- bubbles puffed out under the surface when a duck dives in
+	local bubbleAtt = Instance.new("Attachment")
+	bubbleAtt.Name = "Bubbles"
+	bubbleAtt.Position = Vector3.new(0, -2.5, 0)
+	bubbleAtt.Parent = holder
+	local bubbleBurst = emitter(bubbleAtt, BUBBLE, ColorSequence.new(Color3.new(1, 1, 1)))
+	bubbleBurst.Name = "BubbleBurst"
+	bubbleBurst.LightInfluence = 0.6
+	bubbleBurst.Size = seq(0.35, 0.7)
+	bubbleBurst.Transparency = seq(0.1, 0.6)
+	bubbleBurst.Lifetime = NumberRange.new(0.8, 1.6)
+	bubbleBurst.Speed = NumberRange.new(4, 12)
+	bubbleBurst.SpreadAngle = Vector2.new(180, 180)
+	bubbleBurst.Acceleration = Vector3.new(0, 14, 0)
+	bubbleBurst.Drag = 2
 
 	local ring = foamRing(att)
 	ring.Size = seq(S.RingSize[1], S.RingSize[2])
@@ -234,6 +253,8 @@ local function makeKit(): Kit
 		Column = column,
 		Spray = spray,
 		Mist = mist,
+		BubbleAtt = bubbleAtt,
+		BubbleBurst = bubbleBurst,
 		Ring = ring,
 		Ripple = ripple,
 		Foam = foam,
@@ -272,8 +293,38 @@ function Water.splash(pos: Vector3, power: number, big: boolean?)
 	k.Ring:Emit(1)
 	k.Foam:Emit(n(1 + 2 * p))
 	if big then
+		k.Column.Speed = S.ColumnSpeed
 		k.Column:Emit(n(S.BallColumn))
 	end
+end
+
+-- A duck plunging in from the surface: a narrower sheet, a ring, a few drops and a puff of bubbles
+-- under the water. power ~ 0.4 .. 2.
+function Water.diveSplash(pos: Vector3, power: number)
+	local k = kit()
+	local p = math.clamp(power, 0.3, 2)
+	k.Holder.CFrame = CFrame.new(surfaceAt(pos))
+	local sheetSize = scaledSize(S.SheetSize, p * S.DiveSheetScale * S.DiveSheetScale, "d")
+	k.Sheet.Size = sheetSize
+	k.SheetAtt.Position = Vector3.new(0, sheetSize.Keypoints[1].Value * 0.3, 0)
+	k.Sheet:Emit(1)
+	k.Drops:Emit(n(S.DiveDrops * p))
+	k.Ring.Size = scaledSize(S.RingSize, p, "r")
+	k.Ring:Emit(1)
+	k.Foam:Emit(n(1 + p))
+	k.BubbleBurst:Emit(n(S.DiveBubbles * p))
+end
+
+-- A duck shooting out of a deep dive: a tall white column round it on top of a big crown splash.
+-- power ~ 0.6 (shallow) .. 1 (from the floor).
+function Water.burst(pos: Vector3, power: number)
+	local p = math.clamp(power, 0.3, 1.2)
+	Water.splash(pos, S.BurstPower * p)
+	local k = kit()
+	k.Holder.CFrame = CFrame.new(surfaceAt(pos))
+	k.Column.Speed = S.BurstColumnSpeed
+	k.Column:Emit(n(S.BurstColumn * p))
+	k.Mist:Emit(n(3 * p))
 end
 
 -- A small foam ring on the surface (bobbing, small touches).
@@ -302,9 +353,12 @@ type Body = {
 	Radius: number,
 	LastY: number,
 	NextRipple: number,
+	MaxDepth: number, -- deepest point since the body last broke the surface (burst-out splash)
+	LastSplash: number, -- os.clock() of the last surface splash (no double splash on a dive)
 	Holder: Part, -- unrotated, follows the body on the surface (the ball spins)
 	BubbleAtt: Attachment,
 	Wake: ParticleEmitter,
+	BoostFoam: ParticleEmitter?, -- ducks only: long white foam trail while boosting
 	Ring: ParticleEmitter,
 	Bow: ParticleEmitter,
 	Tail: ParticleEmitter?,
@@ -339,6 +393,25 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	wake.SpreadAngle = Vector2.zero
 	wake.Rotation = NumberRange.new(0, 360)
 	wake.LockedToPart = false
+
+	-- boost foam trail (ducks only): a long, dense white streak of churned foam (clip3)
+	local boostFoam: ParticleEmitter? = nil
+	if not isBall then
+		local bf = emitter(wakeAtt, FOAM_CHUNK, FOAM_COLOR)
+		bf.Name = "BoostFoam"
+		bf.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+		bf.Size = seq(r * 1.1, r * 2.8)
+		bf.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.5, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		bf.Lifetime = W.Wake.BoostLifetime
+		bf.Speed = NumberRange.new(0.01, 0.02)
+		bf.SpreadAngle = Vector2.zero
+		bf.Rotation = NumberRange.new(0, 360)
+		boostFoam = bf
+	end
 
 	-- thin spreading rings either side of the wake (and while bobbing)
 	local ring = foamRing(wakeAtt)
@@ -433,9 +506,12 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 		Radius = r,
 		LastY = root.Position.Y,
 		NextRipple = 0,
+		MaxDepth = 0,
+		LastSplash = 0,
 		Holder = holder,
 		BubbleAtt = bubbleAtt,
 		Wake = wake,
+		BoostFoam = boostFoam,
 		Ring = ring,
 		Bow = bow,
 		Tail = tail,
@@ -506,11 +582,39 @@ local function updateBodies()
 		local refY = Geo.WaterY + (if b.IsBall then r * 0.45 else r * 0.2)
 		if inPool and (b.LastY - refY) * (pos.Y - refY) < 0 then
 			local vy = math.abs(vel.Y)
-			if vy > W.SplashSpeed then
-				local mass = if b.IsBall then 1.6 else 1
-				local entering = pos.Y < b.LastY
-				Water.splash(pos, (vy / 35) * mass * (if entering then 1 else 0.6), b.IsBall and entering)
+			local entering = pos.Y < b.LastY
+			if not b.IsBall and not entering and b.MaxDepth >= S.BurstMinDepth and vy > W.SplashSpeed then
+				-- shooting out of a deep dive: white column (trailer 2.8 s)
+				Water.burst(pos, math.clamp(b.MaxDepth / math.max(1, Geo.WaterY - Geo.FloorY), 0.5, 1))
+				b.LastSplash = now
+			else
+				-- the ball slamming in at a slant (near the wall) throws a big fan too (clip3)
+				local hit = if b.IsBall and entering then vy + hSpeed * S.BallSlant else vy
+				if hit > W.SplashSpeed then
+					local mass = if b.IsBall then 1.6 else 1
+					Water.splash(pos, (hit / 35) * mass * (if entering then 1 else 0.6), b.IsBall and entering)
+					b.LastSplash = now
+				end
 			end
+		end
+		-- a duck plunging under from the surface (a dive, not a fall from the air: that splashed above)
+		local diveY = Geo.WaterY - S.DiveDepth
+		if
+			inPool
+			and not b.IsBall
+			and b.LastY > diveY
+			and pos.Y <= diveY
+			and vel.Y < -S.DiveSpeed
+			and now - b.LastSplash > 0.4
+		then
+			Water.diveSplash(pos, -vel.Y / 40)
+			b.LastSplash = now
+		end
+		if inPool and depth > 0 then
+			b.MaxDepth = math.max(b.MaxDepth, depth)
+		elseif not inPool or pos.Y > refY + 0.5 or math.abs(vel.Y) < 8 then
+			-- out of the water, or bobbing calmly at the surface: the dive is over
+			b.MaxDepth = 0
 		end
 		b.LastY = pos.Y
 
@@ -521,6 +625,11 @@ local function updateBodies()
 		b.BubbleAtt.Position = Vector3.new(0, pos.Y - surf.Y, 0)
 		local moving = touching and hSpeed > wk.MinSpeed
 		setRate(b, b.Wake, if moving then math.min(wk.MaxRate, hSpeed * wk.RatePerSpeed) else 0)
+		local boostFoam = b.BoostFoam
+		if boostFoam then
+			local on = moving and b.Model:GetAttribute("Boosting") == true
+			setRate(b, boostFoam, if on then wk.BoostRate else 0)
+		end
 		setRate(b, b.Bow, if touching and hSpeed > bw.MinSpeed then math.min(bw.MaxRate, (hSpeed - bw.MinSpeed) * bw.RatePerSpeed) else 0)
 		if touching and now >= b.NextRipple then
 			b.NextRipple = now + (if moving then wk.RippleEvery else wk.IdleRippleEvery)
@@ -550,8 +659,9 @@ local function updateBodies()
 			end
 		end
 
-		-- bubbles while under water
-		setRate(b, b.Bubbles, if inPool and depth > r * 0.8 then (if hSpeed > 10 then 30 else 8) else 0)
+		-- bubbles while under water: a trail behind a diving or swimming duck (clip3), a few at rest
+		local fast = hSpeed > 10 or math.abs(vel.Y) > 10
+		setRate(b, b.Bubbles, if inPool and depth > r * 0.8 then (if fast then W.BubbleRate else W.BubbleIdleRate) else 0)
 	end
 	if #moveParts > 0 then
 		Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)

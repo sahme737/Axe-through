@@ -2,32 +2,40 @@
 -- Shape of the stadium, shared by the server (collision, rules, bots) and clients (camera, effects).
 --
 -- Cross-section from the middle of the pool outward (heights relative to the world):
---   pool floor (FloorY) -> vertical pool wall up to the lip (DeckY, 1 stud above the water) ->
---   flat sandy deck (DeckWidth studs) -> a glass quarter pipe (GlassRadius) that turns vertical,
---   rises GlassWallHeight more and then curves inward as the dome up to the ceiling.
--- Behind the glass: a low stand front wall, two tiers of seats with a walkway, the roof edge.
+--   pool floor (FloorY, FloorDepth below the water) -> the tiled wall curves up out of the floor
+--   (BowlRadius) and runs vertical up to the lip (LipY, just above the water) -> right there a solid
+--   sand quarter pipe (WallRadius, grey coping band at its foot, chrome rail over the waterline)
+--   rises to vertical, goes straight up WallHeight more to WallTopY, which is the top of the stand
+--   front wall (chevron strip) -> the glass carries on vertically (GlassWallHeight) and then curves
+--   inward as the dome up to the ceiling. There is no flat deck.
+-- Behind the wall: two tiers of seats with a walkway, the roof edge.
 -- An invisible climb-out ramp sits under the lip (EdgeRampWidth x EdgeRampDepth) so a swimming
--- duck can drive straight out onto the deck.
+-- duck drives straight onto the wall; an invisible skirt under it slopes down to the pool wall so
+-- nothing gets wedged underneath.
 --
 -- Every ring is the same rounded rectangle (the pool outline) grown outward by an offset:
--- point = edge.Point + edge.Normal * offset.
+-- point = edge.Point + edge.Normal * offset. Negative offsets are inside the pool.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local A = Config.Arena
 local G = Config.Goal
+local BS = A.BoostStrips
 
 local Geo = {}
 
 Geo.WaterY = A.Origin.Y
 Geo.FloorY = A.Origin.Y - A.FloorDepth
-Geo.DeckY = A.Origin.Y + A.LipHeight
-Geo.GlassOffset = A.DeckWidth -- pool edge -> foot of the glass quarter pipe
-Geo.GlassWallOffset = A.DeckWidth + A.GlassRadius -- pool edge -> vertical glass
-Geo.GlassTopY = Geo.DeckY + A.GlassRadius + A.GlassWallHeight -- the dome starts curving in here
+Geo.LipY = A.Origin.Y + A.LipHeight -- pool edge: coping and the foot of the curved wall
+Geo.DeckY = Geo.LipY -- old name, kept for callers
+Geo.WallOffset = A.WallRadius -- pool edge -> vertical face of the sand wall (and the glass above)
+Geo.GlassWallOffset = Geo.WallOffset
+Geo.WallTopY = Geo.LipY + A.WallRadius + A.WallHeight -- top of the sand wall = stand front wall top
+Geo.GlassTopY = Geo.WallTopY + A.GlassWallHeight -- the dome starts curving in here
 Geo.CeilingY = A.Origin.Y + A.CeilingHeight
-Geo.StandOffset = Geo.GlassWallOffset + A.FrontWallGap -- front face of the stand front wall
-Geo.FrontWallTopY = Geo.DeckY + A.FrontWallHeight
+Geo.StandOffset = Geo.WallOffset -- front face of the stand front wall (the sand wall's vertical part)
+Geo.FrontWallTopY = Geo.WallTopY
+Geo.BowlTopY = Geo.FloorY + A.BowlRadius -- underwater, the wall starts curving into the floor here
 
 export type Edge = { Point: Vector3, Normal: Vector3 } -- point on the pool outline (water height), outward normal
 
@@ -107,19 +115,32 @@ function Geo.at(e: Edge, offset: number, y: number): Vector3
 end
 
 ----------------------------------------------------------------------------------------------------
--- Glass shell profile. u runs 0..3: 0-1 the quarter pipe (deck to vertical), 1-2 the vertical glass,
--- 2-3 the dome curving inward to the ceiling. Returns (offset from the pool edge, world height).
+-- Wall profile. u runs 0..4: 0-1 the sand quarter pipe (pool edge to vertical), 1-2 the vertical
+-- sand wall, 2-3 the vertical glass, 3-4 the dome curving inward to the ceiling. Returns (offset from
+-- the pool edge, world height).
 ----------------------------------------------------------------------------------------------------
+local WALL_CY = Geo.LipY + A.WallRadius -- centre height of the quarter pipe's circle (at offset 0)
+
 function Geo.shell(u: number): (number, number)
-	local R = A.GlassRadius
+	local R = A.WallRadius
 	if u <= 1 then
 		local th = math.max(u, 0) * math.pi / 2
-		return A.DeckWidth + R * math.sin(th), Geo.DeckY + R * (1 - math.cos(th))
+		return R * math.sin(th), Geo.LipY + R * (1 - math.cos(th))
 	elseif u <= 2 then
-		return Geo.GlassWallOffset, Geo.DeckY + R + (u - 1) * A.GlassWallHeight
+		return R, WALL_CY + (u - 1) * A.WallHeight
+	elseif u <= 3 then
+		return R, Geo.WallTopY + (u - 2) * A.GlassWallHeight
 	end
-	local phi = math.min(u - 2, 1) * math.pi / 2
-	return Geo.GlassWallOffset - A.DomeInset * (1 - math.cos(phi)), Geo.GlassTopY + (Geo.CeilingY - Geo.GlassTopY) * math.sin(phi)
+	local phi = math.min(u - 3, 1) * math.pi / 2
+	return R - A.DomeInset * (1 - math.cos(phi)), Geo.GlassTopY + (Geo.CeilingY - Geo.GlassTopY) * math.sin(phi)
+end
+
+-- Underwater bowl profile, v 0..1 from the bottom of the vertical pool wall (offset 0, BowlTopY) to
+-- the floor (offset -BowlRadius, FloorY).
+function Geo.bowl(v: number): (number, number)
+	local rb = A.BowlRadius
+	local th = math.clamp(v, 0, 1) * math.pi / 2
+	return -rb * (1 - math.cos(th)), Geo.BowlTopY - rb * math.sin(th)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -137,30 +158,40 @@ function Geo.signedDistance(pos: Vector3): number
 	return math.sqrt(ox * ox + oz * oz) + math.min(math.max(qx, qz), 0) - rc
 end
 
--- Signed distance on XZ to the foot of the glass (negative on the water or the flat deck).
+-- Signed distance on XZ to the edge of the open playing area. With no deck that is the pool edge:
+-- beyond it is the curved wall, which is ridden but not a place to stand.
 function Geo.playDistance(pos: Vector3): number
-	return Geo.signedDistance(pos) - A.DeckWidth
+	return Geo.signedDistance(pos)
 end
 
--- Height of the solid surface under a point: pool floor, the climb-out ramp under the lip, the
--- deck, or the glass quarter pipe. Beyond the vertical glass it returns the ceiling.
+-- Height of the curved sand wall's surface at an offset outward from the pool edge (0..WallRadius).
+local function wallY(d: number): number
+	local R = A.WallRadius
+	local x = math.clamp(d, 0, R)
+	return WALL_CY - math.sqrt(R * R - x * x)
+end
+
+-- Height of the solid surface under a point: the pool floor (curving up into the walls), the
+-- climb-out ramp under the lip, or the curved sand wall. Beyond the vertical wall it returns the
+-- ceiling.
 function Geo.groundY(pos: Vector3): number
 	local d = Geo.signedDistance(pos)
 	if d < 0 then
 		local inset = -d
+		local y = Geo.FloorY
+		local rb = A.BowlRadius
+		if inset < rb then
+			local k = rb - inset
+			y = Geo.BowlTopY - math.sqrt(rb * rb - k * k)
+		end
 		if inset < A.EdgeRampWidth then
 			local bottom = Geo.WaterY - A.EdgeRampDepth
-			return math.max(Geo.FloorY, Geo.DeckY - (inset / A.EdgeRampWidth) * (Geo.DeckY - bottom))
+			y = math.max(y, Geo.LipY - (inset / A.EdgeRampWidth) * (Geo.LipY - bottom))
 		end
-		return Geo.FloorY
+		return y
 	end
-	local x = d - A.DeckWidth
-	if x <= 0 then
-		return Geo.DeckY
-	end
-	local R = A.GlassRadius
-	if x < R then
-		return Geo.DeckY + R - math.sqrt(R * R - x * x)
+	if d < A.WallRadius then
+		return wallY(d)
 	end
 	return Geo.CeilingY
 end
@@ -183,8 +214,8 @@ local function pullInside(pos: Vector3, margin: number, field: (Vector3) -> numb
 	return o:Lerp(pos, lo)
 end
 
--- Keep a point on the playable flat area (water + deck), `margin` in from the foot of the glass.
--- Used by bots for targets.
+-- Keep a point on the open playing area (the water), `margin` in from the pool edge. Used by bots
+-- for targets and by effects for markers.
 function Geo.clampInside(pos: Vector3, margin: number): Vector3
 	return pullInside(pos, margin, Geo.playDistance)
 end
@@ -194,10 +225,10 @@ function Geo.clampInPool(pos: Vector3, margin: number): Vector3
 	return pullInside(pos, margin, Geo.signedDistance)
 end
 
--- Outside the glass, under the deck, below the pool floor or over the ceiling.
+-- Behind the wall or glass, inside the curved wall, below the pool floor or over the ceiling.
 function Geo.isOutOfBounds(pos: Vector3, margin: number): boolean
 	local d = Geo.signedDistance(pos)
-	if d > Geo.GlassWallOffset + margin then
+	if d > Geo.WallOffset + margin then
 		return true
 	end
 	if pos.Y > Geo.CeilingY + margin then
@@ -206,26 +237,38 @@ function Geo.isOutOfBounds(pos: Vector3, margin: number): boolean
 	if d < 0 then
 		return pos.Y < Geo.FloorY - margin
 	end
-	return pos.Y < Geo.DeckY - margin
+	if d < A.WallRadius then
+		return pos.Y < wallY(d) - margin
+	end
+	return pos.Y < Geo.WallTopY - margin -- behind the vertical sand wall
 end
 
--- Sunk into the deck or slipped behind the glass (outside the basin, below the surface).
+-- Sunk into the curved wall or slipped behind it (outside the basin, below the surface).
 function Geo.isBuried(pos: Vector3, depth: number): boolean
 	return Geo.signedDistance(pos) > 0.5 and pos.Y < Geo.groundY(pos) - depth
 end
 
 ----------------------------------------------------------------------------------------------------
--- Goals. Sign -1 is the Blue goal (negative X end), +1 is the Red goal. They stand on the deck at
--- the two ends, mouth leaning back over the water.
+-- Goals. Sign -1 is the Blue goal (negative X end), +1 is the Red goal. Each funnel hangs on the
+-- curved wall at its end: the lower lip leans out over the water, the mouth faces inward and up
+-- (Tilt), the throat rests on the slope. Invisible walls close the space under it.
 ----------------------------------------------------------------------------------------------------
 
--- CFrame at the centre of the funnel mouth. LookVector points into the funnel.
-function Geo.goalFrame(sign: number): CFrame
+local goalFrames: { [number]: CFrame } = {}
+for _, sign in { -1, 1 } do
 	local tilt = math.rad(G.Tilt)
 	local centre = A.Origin + Vector3.new(sign * (A.HalfLength + G.EdgeOffset), G.MouthHeight, 0)
 	-- the mouth faces inward (-sign on X) and up; the funnel goes the other way
 	local facing = Vector3.new(-sign * math.cos(tilt), math.sin(tilt), 0)
-	return CFrame.lookAt(centre, centre - facing)
+	goalFrames[sign] = CFrame.lookAt(centre, centre - facing)
+end
+
+-- How far into the pool (from the pool edge) the lowest point of the funnel's lip reaches.
+Geo.GoalLipInset = G.MouthRadius * math.sin(math.rad(G.Tilt)) - G.EdgeOffset
+
+-- CFrame at the centre of the funnel mouth. LookVector points into the funnel.
+function Geo.goalFrame(sign: number): CFrame
+	return goalFrames[if sign < 0 then -1 else 1]
 end
 
 -- Radius of the funnel at a depth along its axis.
@@ -259,9 +302,55 @@ function Geo.insideFunnel(pos: Vector3, margin: number): boolean
 	return false
 end
 
+-- True when pos (XZ only) is over the closed-off space under either funnel, grown by margin. Bots
+-- keep their targets out of it.
+function Geo.underGoal(pos: Vector3, margin: number): boolean
+	local p = pos - A.Origin
+	if math.abs(p.Z) > G.MouthRadius + margin then
+		return false
+	end
+	return math.abs(p.X) - A.HalfLength > -Geo.GoalLipInset - margin
+end
+
 -- Centre of the funnel mouth: where shots aim and keepers guard.
 function Geo.goalTarget(sign: number): Vector3
 	return Geo.goalFrame(sign).Position
+end
+
+-- Centre of the throat (the far end of the funnel), where suction pulls.
+function Geo.goalThroat(sign: number): Vector3
+	local cf = Geo.goalFrame(sign)
+	return cf.Position + cf.LookVector * G.Depth
+end
+
+local SUCTION_COS = math.cos(math.rad(G.SuctionCone))
+
+-- Suction of a goal on a ball centred at pos: an acceleration (studs/s^2) toward the mouth, then
+-- the throat, or nil when the ball is out of reach. In front of the mouth it only reaches a cone
+-- round the funnel axis (measured from the throat, a little wider than the lip) and fades to 0 at
+-- SuctionRadius from the mouth centre; inside the funnel it pulls at full strength.
+function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
+	local cf = Geo.goalFrame(sign)
+	local mouth = cf.Position
+	local lp = cf:PointToObjectSpace(pos)
+	local depth = -lp.Z
+	if depth >= 0 then
+		if depth > G.Depth + 2 or Vector2.new(lp.X, lp.Y).Magnitude > Geo.goalRadiusAt(depth) + 1 then
+			return nil
+		end
+		local toThroat = Geo.goalThroat(sign) - pos
+		return if toThroat.Magnitude > 0.5 then toThroat.Unit * G.SuctionAccel else nil
+	end
+	local toMouth = mouth - pos
+	local dist = toMouth.Magnitude
+	if dist > G.SuctionRadius then
+		return nil
+	end
+	local fromThroat = pos - Geo.goalThroat(sign)
+	if fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
+		return nil
+	end
+	return toMouth.Unit * (G.SuctionAccel * (1 - dist / G.SuctionRadius))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -309,6 +398,66 @@ function Geo.sections(): { Section }
 		end
 	end
 	return list
+end
+
+----------------------------------------------------------------------------------------------------
+-- Boost strips: glowing chevron strips running up the curved wall (Config.Arena.BoostStrips).
+----------------------------------------------------------------------------------------------------
+export type Strip = { Point: Vector3, Normal: Vector3, Tangent: Vector3 }
+
+local strips: { Strip } = {}
+for _, spot in BS.Spots do
+	local e = Geo.edge(spot.Piece, spot.F)
+	table.insert(strips, { Point = e.Point, Normal = e.Normal, Tangent = Vector3.new(-e.Normal.Z, 0, e.Normal.X) })
+end
+
+-- Where the strips are: the point on the pool outline at the foot of each, its outward normal and
+-- the tangent along the outline.
+function Geo.boostStrips(): { Strip }
+	return strips
+end
+
+local UP = Vector3.yAxis
+local STRIP_HALF = BS.Width / 2 + 0.5
+local STRIP_LOW = Geo.WaterY - 3
+local STRIP_HIGH = Geo.WallTopY + 1
+
+-- The push direction (unit, along the surface, pointing up the strip) when pos (a duck's centre) is
+-- on a strip or just in front of one in the water, else nil. Runs every physics step per duck, so
+-- it rejects on height first and then does a few dot products per strip.
+function Geo.boostStripAt(pos: Vector3): Vector3?
+	local y = pos.Y
+	if y < STRIP_LOW or y > STRIP_HIGH then
+		return nil
+	end
+	local R = A.WallRadius
+	for _, s in strips do
+		local rx, rz = pos.X - s.Point.X, pos.Z - s.Point.Z
+		local a = rx * s.Normal.X + rz * s.Normal.Z -- outward from the pool edge
+		if a >= -BS.Reach and a <= R then
+			local lat = rx * s.Tangent.X + rz * s.Tangent.Z
+			if math.abs(lat) <= STRIP_HALF then
+				if a <= 0 then
+					if y < Geo.LipY + 4 then
+						return s.Normal
+					end
+				elseif y >= WALL_CY then
+					-- vertical part of the wall
+					if a > R - 4 then
+						return UP
+					end
+				else
+					local dy = WALL_CY - y -- the quarter pipe is a circle centred at (0, WALL_CY)
+					local dist = math.sqrt(a * a + dy * dy)
+					if dist > R - 4 and dist > 1e-3 then
+						-- tangent up the circle at this angle
+						return (s.Normal * (dy / dist) + UP * (a / dist)).Unit
+					end
+				end
+			end
+		end
+	end
+	return nil
 end
 
 return Geo

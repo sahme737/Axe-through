@@ -4,8 +4,10 @@
 --     right mouse drag to look around (free cam), Tab scoreboard.
 -- Gamepad: left stick move, A jump, RT or B boost, LT or X dive, Y ball cam, right stick look,
 --     Select scoreboard.
--- Touch: thumbstick on the left half, just two buttons (BOOST, JUMP) bottom-right. Swipe down and
---     hold anywhere else on the right half to dive; let go to pop out. Ball cam stays on.
+-- Touch: thumbstick on the left half, just two buttons bottom-right: the HUD's boost dial is the
+--     BOOST button (hold) and a JUMP disc sits beside it. The HUD draws them and hands them to
+--     bindBoostButton / bindJumpButton; this module owns what they do. Swipe down and hold anywhere
+--     else on the right half to dive; let go to pop out. Ball cam stays on.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
@@ -32,6 +34,9 @@ local touchDive = false
 local looking = false
 -- clears every touch (set by buildTouch); used when the app loses focus or a touch is cancelled
 local resetTouch: () -> () = function() end
+-- touch buttons' releases (set by bindBoostButton / bindJumpButton)
+local releaseBoost: () -> () = function() end
+local releaseJump: () -> () = function() end
 
 local listeners: { () -> () } = {}
 
@@ -91,47 +96,24 @@ end
 -- Touch controls
 ----------------------------------------------------------------------------------------------------
 
-local function makeButton(parent: Instance, name: string, text: string, size: number, pos: UDim2, color: Color3): TextButton
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.AnchorPoint = Vector2.new(0.5, 0.5)
-	b.Size = UDim2.fromOffset(size, size)
-	b.Position = pos
-	b.BackgroundColor3 = color
-	b.BackgroundTransparency = 0.15
-	b.AutoButtonColor = false
-	b.Font = Enum.Font.GothamBlack
-	b.Text = text
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.TextSize = math.floor(size * 0.24)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = b
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Thickness = 3
-	stroke.Transparency = 0.3
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = b
-	b.Parent = parent
-	return b
-end
-
 -- Held while the finger that pressed it stays down, even if it slides off the button.
--- Returns a function that releases it.
-local function holdButton(b: TextButton, set: (boolean) -> ()): () -> ()
+-- `pressed` gets the visual state; `set` the input state. Returns a function that releases it.
+local function holdButton(b: GuiButton, set: (boolean) -> (), pressed: (boolean) -> ()): () -> ()
 	local holding: InputObject? = nil
 	local function release()
+		if holding == nil then
+			return
+		end
 		holding = nil
 		set(false)
-		b.BackgroundTransparency = 0.15
+		pressed(false)
 		refresh()
 	end
 	b.InputBegan:Connect(function(io: InputObject)
-		if io.UserInputType == Enum.UserInputType.Touch then
+		if io.UserInputType == Enum.UserInputType.Touch and holding == nil then
 			holding = io
 			set(true)
-			b.BackgroundTransparency = 0
+			pressed(true)
 			refresh()
 		end
 	end)
@@ -143,6 +125,24 @@ local function holdButton(b: TextButton, set: (boolean) -> ()): () -> ()
 	return release
 end
 
+-- The HUD's boost dial: holding it boosts.
+function Input.bindBoostButton(b: GuiButton, pressed: (boolean) -> ())
+	releaseBoost()
+	releaseBoost = holdButton(b, function(on: boolean)
+		touchBoost = on
+	end, pressed)
+end
+
+-- The HUD's JUMP disc: each press queues a jump (a second press in the air dodges).
+function Input.bindJumpButton(b: GuiButton, pressed: (boolean) -> ())
+	releaseJump()
+	releaseJump = holdButton(b, function(on: boolean)
+		if on then
+			Input.JumpQueued = true
+		end
+	end, pressed)
+end
+
 local function buildTouch()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "TouchControls"
@@ -150,18 +150,7 @@ local function buildTouch()
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 5
 
-	-- buttons, laid out around the bottom-right corner
-	local boost = makeButton(gui, "Boost", "BOOST", 124, UDim2.new(1, -92, 1, -100), Color3.fromRGB(255, 120, 30))
-	local jump = makeButton(gui, "Jump", "JUMP", 100, UDim2.new(1, -230, 1, -72), Color3.fromRGB(60, 150, 255))
-	local releaseBoost = holdButton(boost, function(on)
-		touchBoost = on
-	end)
-	jump.InputBegan:Connect(function(io: InputObject)
-		if io.UserInputType == Enum.UserInputType.Touch then
-			Input.JumpQueued = true
-		end
-	end)
-
+	-- the BOOST and JUMP buttons are part of the HUD (Hud.luau), bottom-right
 	-- floating thumbstick on the left half
 	local base = Instance.new("Frame")
 	base.Name = "Stick"
@@ -212,6 +201,7 @@ local function buildTouch()
 		endStick()
 		endLook()
 		releaseBoost()
+		releaseJump()
 	end
 
 	UserInputService.TouchStarted:Connect(function(io: InputObject, processed: boolean)

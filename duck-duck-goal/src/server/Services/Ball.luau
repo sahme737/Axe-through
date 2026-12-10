@@ -1,6 +1,6 @@
 --!strict
--- The beach ball: server-owned physics (buoyancy, drag, speed cap), punchy hits, touch history,
--- goal detection and resets.
+-- The beach ball: server-owned physics (buoyancy, drag, goal suction, speed cap), punchy hits,
+-- touch history, goal detection and resets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -127,7 +127,7 @@ function Ball.headingInto(sign: number, pos: Vector3, vel: Vector3, seconds: num
 		if (p - target).Magnitude < Config.Goal.MouthRadius then
 			return true
 		end
-		if Geo.playDistance(p) > 0 then
+		if Geo.signedDistance(p) > Geo.WallOffset then
 			return false
 		end
 		t += dt
@@ -152,6 +152,14 @@ local function physics(root: Part)
 		end
 	end
 	f -= vel * (mass * B.AirDrag)
+	-- the goals suck water in at the throat, and a ball near a mouth with it (Geo.goalSuction:
+	-- only in a cone in front of the mouth, fading out by Config.Goal.SuctionRadius)
+	for _, sign in { -1, 1 } do
+		local pull = Geo.goalSuction(sign, pos)
+		if pull then
+			f += pull * mass
+		end
+	end
 	force.Force = f
 	if vel.Magnitude > B.MaxSpeed then
 		root.AssemblyLinearVelocity = vel.Unit * B.MaxSpeed

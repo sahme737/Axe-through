@@ -4,7 +4,8 @@
 --    texture on top (seen from above) and bottom (seen from under water), drifting slowly.
 --    Skipped until Config.Textures.FoamPatches has an id (no built-in texture looks right).
 --  * fake blob shadows under each duck and the ball, because terrain water doesn't show
---    part shadows: a soft dark ellipse that fades with height, pushed away from the sun.
+--    part shadows: a soft dark ellipse that fades with height, pushed away from the sun. The ball's
+--    is longer and darker (Config.Water.BallShadow, clip3).
 -- Both read ArenaGeometry at runtime, so they follow changes to the pool shape.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 
 local F = Config.Water.Foam
 local SH = Config.Effects.Shadow
+local BSH = Config.Water.BallShadow
 
 local WaterSurface = {}
 
@@ -175,6 +177,7 @@ local RINGS = 4 -- nested circles give the soft edge
 type Shadow = {
 	Root: BasePart,
 	Radius: number,
+	Far: number, -- shadow transparency FadeHeight studs up
 	Part: Part,
 	Gui: SurfaceGui,
 	Circles: { Frame },
@@ -183,9 +186,10 @@ type Shadow = {
 }
 local shadows: { [BasePart]: Shadow } = {}
 
-local function newShadow(root: BasePart, r: number): Shadow
-	local d = 2 * r * SH.SizeScale
-	local part = flatPart("BlobShadow", Vector3.new(d * SH.Stretch, 0.05, d), CFrame.new(root.Position))
+local function newShadow(root: BasePart, r: number, isBall: boolean): Shadow
+	local d = 2 * r * (if isBall then BSH.SizeScale else SH.SizeScale)
+	local stretch = if isBall then BSH.Stretch else SH.Stretch
+	local part = flatPart("BlobShadow", Vector3.new(d * stretch, 0.05, d), CFrame.new(root.Position))
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
@@ -210,7 +214,16 @@ local function newShadow(root: BasePart, r: number): Shadow
 		corner.Parent = c
 		table.insert(circles, c)
 	end
-	return { Root = root, Radius = r, Part = part, Gui = gui, Circles = circles, Alpha = -1, Shown = false }
+	return {
+		Root = root,
+		Radius = r,
+		Far = if isBall then BSH.TransparencyFar else SH.TransparencyFar,
+		Part = part,
+		Gui = gui,
+		Circles = circles,
+		Alpha = -1,
+		Shown = false,
+	}
 end
 
 local function dropShadow(root: BasePart)
@@ -226,7 +239,7 @@ local function addShadow(model: Model, isBall: boolean)
 	if not root or not root:IsA("BasePart") or shadows[root] or not model.Parent then
 		return
 	end
-	shadows[root] = newShadow(root, if isBall then Config.Ball.Radius else Config.Duck.Radius)
+	shadows[root] = newShadow(root, if isBall then Config.Ball.Radius else Config.Duck.Radius, isBall)
 	model.Destroying:Connect(function()
 		dropShadow(root)
 	end)
@@ -259,7 +272,7 @@ local function updateShadows()
 		end
 		-- overall darkness by height, split over the nested circles
 		local f = math.clamp(height / SH.FadeHeight, 0, 1)
-		local total = 1 - (SH.TransparencyNear + (SH.TransparencyFar - SH.TransparencyNear) * f)
+		local total = 1 - (SH.TransparencyNear + (s.Far - SH.TransparencyNear) * f)
 		local per = 1 - (1 - total) ^ (1 / RINGS)
 		local alpha = math.floor((1 - per) * 50 + 0.5) / 50
 		if alpha ~= s.Alpha then

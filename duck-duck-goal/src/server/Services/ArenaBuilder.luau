@@ -1,11 +1,14 @@
 --!strict
--- Builds the stadium (see ArenaGeometry for the cross-section): a tiled pool basin with a vertical
--- edge, grey coping and a chrome rail; the sandy deck; the glass quarter pipe and dome (near
--- invisible, with a cable net and glowing ribs); the funnel goals standing on the deck; the stand
--- front wall, two tiers of seats with chevron strips, the roof edge and flags; floodlight and
--- chevron light towers; and the hazy mountains and low-poly city outside. All anchored parts, built
--- once at server start. The crowd is added by each client (Crowd controller) so it can cheer without
--- network traffic; the client also waves the flags and swirls the goal sparks.
+-- Builds the stadium (see ArenaGeometry for the cross-section): a deep tiled pool whose walls curve
+-- into the floor, with light-blue lane stripes; right at the pool edge a solid sand quarter pipe
+-- (grey coping, chrome rail over the waterline) rising to the stand front wall with its chevron
+-- strip; the glass and dome above it (near invisible, cable net, glowing ribs that run down the
+-- sand wall into the pool); four glowing chevron boost strips up the wall at the corners; the
+-- funnel goals hanging on the wall at the ends, full of swirling sparks; two tiers of seats, the
+-- roof edge and flags; floodlight and chevron light towers; and the hazy mountains and low-poly
+-- city outside. All anchored parts, built once at server start. The crowd is added by each client
+-- (Crowd controller) so it can cheer without network traffic; the client also waves the flags and
+-- swirls the goal sparks.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsService = game:GetService("PhysicsService")
@@ -126,8 +129,39 @@ local function segNormal(e0: Geo.Edge, e1: Geo.Edge): Vector3
 	return (e0.Normal + e1.Normal).Unit
 end
 
+-- A thin bar from a to b lying flat on a surface with the given normal (width across, thin along
+-- the normal). Safe for any direction, including straight up.
+local function flatBar(parent: Instance, name: string, a: Vector3, b: Vector3, width: number, thin: number, normal: Vector3, color: Color3, material: Enum.Material?): Part?
+	local span = b - a
+	if span.Magnitude < 0.05 then
+		return nil
+	end
+	local up = span.Unit
+	local right = up:Cross(normal)
+	if right.Magnitude < 1e-3 then
+		return nil
+	end
+	right = right.Unit
+	local cf = CFrame.fromMatrix((a + b) / 2, right, up)
+	return part(parent, name, Vector3.new(width, span.Magnitude, thin), cf, color, material)
+end
+
+-- Outline position (0..1 of the way round, by pool-outline arc length) of an outline piece/fraction.
+local function outlineT(piece: number, f: number): number
+	local total, before = 0, 0
+	for p = 1, 8 do
+		local len = Geo.pieceLength(p, 0)
+		if p < piece then
+			before += len
+		end
+		total += len
+	end
+	return (before + f * Geo.pieceLength(piece, 0)) / total
+end
+
 ----------------------------------------------------------------------------------------------------
--- Pool basin, coping, rail, deck
+-- Pool basin: tiled floor with lane stripes, walls curving into the floor, invisible climb-out
+-- ramp and skirt, chrome rail
 ----------------------------------------------------------------------------------------------------
 
 local function buildPool(folder: Folder)
@@ -142,9 +176,9 @@ local function buildPool(folder: Folder)
 	floor.CustomPhysicalProperties = WALL_PHYS
 	local tileId = Config.texture("PoolTile", "")
 	if tileId ~= "" then
-		texture(floor, "Tiles", tileId, Enum.NormalId.Top, A.TileSize * 2, A.TileSize * 2, WHITE, 0)
+		texture(floor, "Tiles", tileId, Enum.NormalId.Top, A.TileSize * 2, A.TileSize * 2, C.PoolTileTint, 0)
 	else
-		-- grout lines make the floor read as tiles (the deck slab hides the bits outside the corners)
+		-- grout lines make the floor read as tiles (the bowl hides the bits outside the corners)
 		local grout = folderIn(folder, "Grout")
 		local hx, hz = A.HalfLength, A.HalfWidth
 		local x = -math.floor(hx / A.TileSize) * A.TileSize
@@ -158,32 +192,67 @@ local function buildPool(folder: Folder)
 			z += A.TileSize
 		end
 	end
-	decor(part(folder, "Centre", Vector3.new(1.2, 0.06, A.HalfWidth * 2 - 8), CFrame.new(o + Vector3.new(0, -A.FloorDepth + 0.03, 0)), C.WaterDeep))
+	-- light-blue lane stripes along X with T ends, and the centre line across
+	local stripes = folderIn(folder, "Stripes")
+	local floorY = Geo.FloorY + 0.04
+	local spacing = 2 * (A.HalfWidth - 24) / (A.FloorStripes + 1)
+	local len = 2 * (A.HalfLength - A.FloorStripeInset)
+	for k = 1, A.FloorStripes do
+		local z = o.Z - (A.HalfWidth - 24) + k * spacing
+		local s = part(stripes, "Lane", Vector3.new(len, 0.06, A.FloorStripeWidth), CFrame.new(o.X, floorY, z), C.PoolStripe)
+		decor(s)
+		s.CastShadow = false
+		for _, side in { -1, 1 } do
+			local t = part(stripes, "LaneEnd", Vector3.new(A.FloorStripeWidth, 0.06, 6), CFrame.new(o.X + side * len / 2, floorY, z), C.PoolStripe)
+			decor(t)
+			t.CastShadow = false
+		end
+	end
+	local centre = part(stripes, "Centre", Vector3.new(A.FloorStripeWidth, 0.06, A.HalfWidth * 2 - 30), CFrame.new(o.X, floorY, o.Z), C.PoolStripe)
+	decor(centre)
+	centre.CastShadow = false
 
 	local walls = folderIn(folder, "Walls")
 	local edge = folderIn(folder, "EdgeRamp")
-	local deck = folderIn(folder, "Deck")
 	local rail = folderIn(folder, "Rail")
 	local ring = Geo.ring(A.CornerSegments)
 	local W = Geo.WaterY
-	local deckY = Geo.DeckY
+	local lipY = Geo.LipY
 	local rampBottom = W - A.EdgeRampDepth
 	for i, e0 in ring do
 		local e1 = ring[i % #ring + 1]
 		local out = segNormal(e0, e1)
-		-- vertical tiled pool wall, floor to lip
-		local wall = quad(walls, "PoolWall", Geo.at(e0, 0, Geo.FloorY - 1), Geo.at(e1, 0, Geo.FloorY - 1), Geo.at(e0, 0, deckY - 0.6), Geo.at(e1, 0, deckY - 0.6), 2, out, C.PoolTile)
+		-- vertical tiled pool wall, from where the bowl curve ends up to just under the coping
+		local wall = quad(walls, "PoolWall", Geo.at(e0, 0, Geo.BowlTopY - 0.3), Geo.at(e1, 0, Geo.BowlTopY - 0.3), Geo.at(e0, 0, lipY - 0.6), Geo.at(e1, 0, lipY - 0.6), 2, out, C.PoolTile)
 		if wall then
 			wall.CustomPhysicalProperties = WALL_PHYS
+			if tileId ~= "" then
+				texture(wall, "Tiles", tileId, Enum.NormalId.Front, A.TileSize * 2, A.TileSize * 2, C.PoolTileTint, 0)
+			end
 		end
-		-- invisible climb-out ramp under the lip: a swimming duck drives straight up onto the deck
+		-- underwater the wall curves smoothly into the floor (a bowl, nothing to wedge in)
+		for j = 1, A.BowlSteps do
+			local v0, v1 = (j - 1) / A.BowlSteps, j / A.BowlSteps
+			local o0, y0 = Geo.bowl(v0)
+			local o1, y1 = Geo.bowl(v1)
+			local th = (v0 + v1) / 2 * math.pi / 2
+			local away = (out * math.cos(th) - UP * math.sin(th)).Unit
+			local b = quad(walls, "PoolBowl", Geo.at(e0, o0, y0), Geo.at(e1, o0, y0), Geo.at(e0, o1, y1), Geo.at(e1, o1, y1), 2, away, C.PoolTile)
+			if b then
+				b.CustomPhysicalProperties = WALL_PHYS
+				if tileId ~= "" then
+					texture(b, "Tiles", tileId, Enum.NormalId.Front, A.TileSize * 2, A.TileSize * 2, C.PoolTileTint, 0)
+				end
+			end
+		end
+		-- invisible climb-out ramp under the lip: a swimming duck drives straight onto the wall
 		local ramp = quad(
 			edge,
 			"ClimbOut",
 			Geo.at(e0, -A.EdgeRampWidth, rampBottom),
 			Geo.at(e1, -A.EdgeRampWidth, rampBottom),
-			Geo.at(e0, 0, deckY - 0.1),
-			Geo.at(e1, 0, deckY - 0.1),
+			Geo.at(e0, 0, lipY - 0.1),
+			Geo.at(e1, 0, lipY - 0.1),
 			1,
 			(out * 0.6 - UP).Unit,
 			C.PoolTile
@@ -193,42 +262,28 @@ local function buildPool(folder: Folder)
 			ramp.CastShadow = false
 			ramp.CustomPhysicalProperties = PhysicalProperties.new(1, 0.1, 0, 1, 1)
 		end
-		-- invisible skirt from the ramp's pool-side edge to the floor, so nothing gets wedged under the ramp
+		-- invisible skirt from the ramp's pool-side edge sloping down to the wall, so nothing gets
+		-- wedged under the ramp (a buoyant duck under it just slides inward and up off its edge)
 		local skirt = quad(
 			edge,
 			"ClimbOutSkirt",
-			Geo.at(e0, -A.EdgeRampWidth, Geo.FloorY - 1),
-			Geo.at(e1, -A.EdgeRampWidth, Geo.FloorY - 1),
 			Geo.at(e0, -A.EdgeRampWidth, rampBottom),
 			Geo.at(e1, -A.EdgeRampWidth, rampBottom),
+			Geo.at(e0, 0, rampBottom - A.SkirtDrop),
+			Geo.at(e1, 0, rampBottom - A.SkirtDrop),
 			1,
-			out,
+			(out + UP).Unit,
 			C.PoolTile
 		)
 		if skirt then
 			skirt.Transparency = 1
 			skirt.CastShadow = false
 		end
-		-- grey coping strip round the lip (its inner face is the band just above the water)
-		local coping = quad(walls, "Coping", Geo.at(e0, -0.05, deckY + 0.02), Geo.at(e1, -0.05, deckY + 0.02), Geo.at(e0, A.CopingWidth, deckY + 0.02), Geo.at(e1, A.CopingWidth, deckY + 0.02), 1.4, -UP, C.Coping)
-		if coping then
-			coping.CustomPhysicalProperties = WALL_PHYS
-		end
-		-- chrome rail (visual only: ducks and the ball pass through so they can climb out)
+		-- chrome rail over the waterline (visual only: ducks and the ball pass through to climb out)
 		local r = tube(rail, "Rail", Geo.at(e0, A.RailOffset, W + A.RailHeight), Geo.at(e1, A.RailOffset, W + A.RailHeight), A.RailRadius * 2, C.Rail, Enum.Material.Metal)
 		r.Size += Vector3.new(0.3, 0, 0)
 		r.Reflectance = 0.25
 		decor(r)
-		-- sandy deck from the coping to the stand front wall (runs on under the glass)
-		local slab = quad(deck, "Deck", Geo.at(e0, A.CopingWidth, deckY), Geo.at(e1, A.CopingWidth, deckY), Geo.at(e0, Geo.StandOffset, deckY), Geo.at(e1, Geo.StandOffset, deckY), 2, -UP, C.Deck)
-		if slab then
-			slab.CustomPhysicalProperties = WALL_PHYS
-		end
-		-- darker groove where the glass starts, so the foot of the ramp reads
-		local trim = quad(deck, "GlassFoot", Geo.at(e0, Geo.GlassOffset - 0.6, deckY + 0.03), Geo.at(e1, Geo.GlassOffset - 0.6, deckY + 0.03), Geo.at(e0, Geo.GlassOffset + 0.4, deckY + 0.03), Geo.at(e1, Geo.GlassOffset + 0.4, deckY + 0.03), 0.1, -UP, C.DeckTrim)
-		if trim then
-			decor(trim)
-		end
 	end
 end
 
@@ -285,23 +340,40 @@ local function setupCollisionGroups()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Glass quarter pipe + dome (collision), with the cable net
+-- The solid sand quarter pipe (grey coping band at its foot), the vertical glass and the dome
+-- (collision), with the panel grid and cable net
 ----------------------------------------------------------------------------------------------------
 
--- u values along the shell profile (see Geo.shell)
+local COPING_U = math.asin(math.min(A.CopingWidth / A.WallRadius, 1)) / (math.pi / 2)
+
+-- u values along the wall profile (see Geo.shell): coping, quarter pipe, sand wall, glass, dome
 local function shellSteps(): { number }
-	local us = {}
-	for j = 0, A.RampSteps do
-		table.insert(us, j / A.RampSteps)
+	local us = { 0, COPING_U }
+	for j = 1, A.WallSteps do
+		table.insert(us, COPING_U + (1 - COPING_U) * j / A.WallSteps)
 	end
 	table.insert(us, 2)
+	table.insert(us, 3)
 	for j = 1, A.DomeSteps do
-		table.insert(us, 2 + j / A.DomeSteps)
+		table.insert(us, 3 + j / A.DomeSteps)
 	end
 	return us
 end
 
-local function buildGlass(folder: Folder)
+-- Direction away from the play area at a point of the profile.
+local function profileAway(out: Vector3, u: number): Vector3
+	if u <= 1 then
+		local th = u * math.pi / 2
+		return (out * math.sin(th) - UP * math.cos(th)).Unit
+	elseif u <= 3 then
+		return out
+	end
+	local phi = (u - 3) * math.pi / 2
+	return (out * math.cos(phi) + UP * math.sin(phi)).Unit
+end
+
+local function buildWall(folder: Folder)
+	local wallFolder = folderIn(folder, "Wall")
 	local glass = folderIn(folder, "Glass")
 	local bounds = folderIn(folder, "Bounds")
 	local netId = Config.texture("NetGrid", "")
@@ -314,26 +386,29 @@ local function buildGlass(folder: Folder)
 			local u0, u1 = us[j], us[j + 1]
 			local o0, y0 = Geo.shell(u0)
 			local o1, y1 = Geo.shell(u1)
-			local um = (u0 + u1) / 2
-			-- direction away from the play area at this point of the profile
-			local away: Vector3
-			if um <= 1 then
-				local th = um * math.pi / 2
-				away = out * math.sin(th) - UP * math.cos(th)
-			elseif um <= 2 then
-				away = out
-			else
-				local phi = (um - 2) * math.pi / 2
-				away = out * math.cos(phi) + UP * math.sin(phi)
+			if j == 1 then
+				o0 = -0.3 -- the coping rounds over the top of the pool wall
 			end
-			local p = quad(glass, if um <= 1 then "Ramp" else "Dome", Geo.at(e0, o0, y0), Geo.at(e1, o0, y0), Geo.at(e0, o1, y1), Geo.at(e1, o1, y1), 2, away.Unit, C.Glass)
+			local um = (u0 + u1) / 2
+			local sand = um <= 2
+			local name = if j == 1 then "Coping" elseif sand then "SandWall" elseif um <= 3 then "Glass" else "Dome"
+			local colour = if j == 1 then C.Coping elseif sand then C.SandWall else C.Glass
+			local p = quad(if sand then wallFolder else glass, name, Geo.at(e0, o0, y0), Geo.at(e1, o0, y0), Geo.at(e0, o1, y1), Geo.at(e1, o1, y1), if j == 1 then 1 else 2, profileAway(out, um), colour)
 			if p then
 				p.CustomPhysicalProperties = WALL_PHYS
-				p.CastShadow = false
-				p.Reflectance = if um <= 1 then S.GlassReflectance else 0
-				p.Transparency = if um <= 1 then S.GlassTransparency else 1
-				if netId ~= "" then
-					texture(p, "Net", netId, Enum.NormalId.Front, S.NetStudsPerTile, S.NetStudsPerTile, C.Net, S.NetTransparency)
+				if sand then
+					p.Reflectance = S.WallReflectance
+					if j > 1 and netId ~= "" then
+						-- faint panel grid on the sand (the trailer's wall reads as big tiles)
+						texture(p, "Panels", netId, Enum.NormalId.Front, S.WallGridStudsPerTile, S.WallGridStudsPerTile, C.SandWallGrid, S.WallGridTransparency)
+					end
+				else
+					p.CastShadow = false
+					p.Reflectance = if um <= 3 then S.GlassReflectance else 0
+					p.Transparency = if um <= 3 then S.GlassTransparency else 1
+					if netId ~= "" then
+						texture(p, "Net", netId, Enum.NormalId.Front, S.NetStudsPerTile, S.NetStudsPerTile, C.Net, S.NetTransparency)
+					end
 				end
 			end
 		end
@@ -342,7 +417,7 @@ local function buildGlass(folder: Folder)
 	if netId == "" then
 		local cables = folderIn(folder, "NetCables")
 		for k = 1, S.NetFallbackRings do
-			local u = 0.35 + (k - 1) * (2.6 / math.max(1, S.NetFallbackRings - 1))
+			local u = 2.2 + (k - 1) * (1.6 / math.max(1, S.NetFallbackRings - 1))
 			local off, y = Geo.shell(u)
 			for i, e0 in ring do
 				local e1 = ring[i % #ring + 1]
@@ -360,20 +435,38 @@ local function buildGlass(folder: Folder)
 	lid.CustomPhysicalProperties = WALL_PHYS
 end
 
--- Glowing ribs: a white-hot core and a wide translucent halo, from the foot of the glass to the apex.
+-- Glowing ribs. Over the glass and dome: a white-hot tube with a wide translucent halo up to the
+-- apex. On the sand wall: a flat glowing strip lying on the surface, which carries on down the
+-- pool wall, round the bowl and a little way across the floor. A rib that would run into a boost
+-- strip moves to the strip's edge, so each strip is flanked by a rib like in the trailer.
 local function buildRibs(folder: Folder)
 	local dome = folderIn(folder, "Dome")
+	local strips = folderIn(folder, "RibStrips")
 	local total = 0
 	for piece = 1, 8 do
 		total += Geo.pieceLength(piece, 0)
 	end
 	local goalT = Geo.pieceLength(1, 0) / 2 / total -- middle of the +X end
+	local stripTs = {}
+	for _, spot in A.BoostStrips.Spots do
+		table.insert(stripTs, outlineT(spot.Piece, spot.F))
+	end
+	local keepOut = (A.BoostStrips.Width / 2 + 1.5) / total
 	local apex = A.Origin + Vector3.new(0, A.CeilingHeight + S.RibApexRise, 0)
-	local us = { 0, 0.25, 0.5, 0.75, 1, 2, 2.2, 2.4, 2.6, 2.8, 3 }
+	local domeUs = { 2, 3, 3.2, 3.4, 3.6, 3.8, 4 }
+	local sandUs = { 0, 0.25, 0.5, 0.75, 1, 2 }
 	for k = 0, S.Ribs - 1 do
-		local e = Geo.outline(goalT + (k + 0.5) / S.Ribs)
+		local t = (goalT + (k + 0.5) / S.Ribs) % 1
+		for _, st in stripTs do
+			local diff = (t - st + 0.5) % 1 - 0.5
+			if math.abs(diff) < keepOut then
+				t = st + (if diff >= 0 then keepOut else -keepOut)
+			end
+		end
+		local e = Geo.outline(t)
+		-- glass and dome: tube core + halo
 		local pts = {}
-		for _, u in us do
+		for _, u in domeUs do
 			local off, y = Geo.shell(u)
 			table.insert(pts, Geo.at(e, off - 0.4, y))
 		end
@@ -392,12 +485,150 @@ local function buildRibs(folder: Folder)
 			halo.CastShadow = false
 			decor(halo)
 		end
+		-- sand wall: flat strips on the surface
+		local function strip(a: Vector3, b: Vector3, normal: Vector3)
+			local p = flatBar(strips, "RibStrip", a, b, S.RibStripWidth, 0.15, normal, C.Rib, Enum.Material.Neon)
+			if p then
+				p.Size += Vector3.new(0, 0.3, 0)
+				p.CastShadow = false
+				decor(p)
+			end
+		end
+		for s = 1, #sandUs - 1 do
+			local u0, u1 = sandUs[s], sandUs[s + 1]
+			local o0, y0 = Geo.shell(u0)
+			local o1, y1 = Geo.shell(u1)
+			local away = profileAway(e.Normal, (u0 + u1) / 2)
+			strip(Geo.at(e, o0, y0) - away * 0.1, Geo.at(e, o1, y1) - away * 0.1, away)
+		end
+		-- down the pool wall (under the coping), round the bowl and onto the floor
+		local inW = -0.1
+		local wallTop = Geo.at(e, inW, Geo.LipY - 1)
+		local bowlTop = Geo.at(e, inW, Geo.BowlTopY)
+		strip(wallTop, bowlTop, e.Normal)
+		local prev = bowlTop
+		for _, v in { 0.5, 1 } do
+			local bo, by = Geo.bowl(v)
+			local th = v * math.pi / 2
+			local p = Geo.at(e, bo, by) - (e.Normal * math.cos(th) - UP * math.sin(th)) * 0.1
+			strip(prev, p, (e.Normal * math.cos(th * 0.75) - UP * math.sin(th * 0.75)).Unit)
+			prev = p
+		end
+		strip(prev, Geo.at(e, -A.BowlRadius - S.RibFloorReach, Geo.FloorY + 0.1), -UP)
+	end
+end
+
+-- Boost strips: a dark blue band up the sand wall and on up the glass, covered in glowing chevrons
+-- ("V V V", as in the trailer). Visual only; the push is Geo.boostStripAt + DuckPhysics.
+local DOME_ARC = 0.25 * math.pi * (A.DomeInset + (Geo.CeilingY - Geo.GlassTopY)) -- rough quarter ellipse
+
+-- (offset, height, outward normal) of the wall profile at arc length s from the pool edge.
+local function profileAtArc(s: number, out: Vector3): (number, number, Vector3)
+	local R = A.WallRadius
+	local q = R * math.pi / 2
+	local u: number
+	if s <= q then
+		u = s / q
+	elseif s <= q + A.WallHeight then
+		u = 1 + (s - q) / A.WallHeight
+	elseif s <= q + A.WallHeight + A.GlassWallHeight then
+		u = 2 + (s - q - A.WallHeight) / A.GlassWallHeight
+	else
+		u = 3 + math.min((s - q - A.WallHeight - A.GlassWallHeight) / DOME_ARC, 1)
+	end
+	local o, y = Geo.shell(u)
+	return o, y, profileAway(out, u)
+end
+
+local function buildBoostStrips(folder: Folder)
+	local BS = A.BoostStrips
+	local f = folderIn(folder, "BoostStrips")
+	local hw = BS.Width / 2
+	local sandArc = A.WallRadius * math.pi / 2 + A.WallHeight
+	local spacing = sandArc / BS.Chevrons
+	local arm = hw * 0.82
+	local rise = arm * math.tan(math.rad(S.BoostChevronAngle))
+	local dir = if BS.PointDown then 1 else -1 -- arms rise from the tip ("V") or fall ("^")
+	for _, s in Geo.boostStrips() do
+		local e: Geo.Edge = { Point = s.Point, Normal = s.Normal }
+		local T = s.Tangent
+		-- backing band
+		for _, span in { { 0, 0.5 }, { 0.5, 1 }, { 1, 2 }, { 2, 3 }, { 3, 3.15 } } do
+			local o0, y0 = Geo.shell(span[1])
+			local o1, y1 = Geo.shell(span[2])
+			local away = profileAway(e.Normal, (span[1] + span[2]) / 2)
+			local p0 = Geo.at(e, o0, y0) - away * 0.12
+			local p1 = Geo.at(e, o1, y1) - away * 0.12
+			local b = quad(f, "BoostBacking", p0 - T * hw, p0 + T * hw, p1 - T * hw, p1 + T * hw, 0.1, away, C.BoostBacking)
+			if b then
+				b.Transparency = if span[1] >= 2 then 0.6 else S.BoostBackingTransparency
+				b.CastShadow = false
+				decor(b)
+			end
+		end
+		-- chevrons, evenly up the sand wall and on up the glass
+		for k = 0, BS.Chevrons + BS.GlassChevrons - 1 do
+			local arcTip = (k + 0.5) * spacing - dir * rise / 2
+			local arcEnd = arcTip + dir * rise
+			local ot, yt, nt = profileAtArc(math.max(arcTip, 0.3), e.Normal)
+			local oe, ye, ne = profileAtArc(math.max(arcEnd, 0.3), e.Normal)
+			local tip = Geo.at(e, ot, yt) - nt * 0.25
+			for _, side in { -1, 1 } do
+				local tipEnd = Geo.at(e, oe, ye) - ne * 0.25 + T * (side * arm)
+				local n = ((nt + ne) / 2).Unit
+				local bar = flatBar(f, "BoostChevron", tip, tipEnd, S.BoostChevronBar, 0.2, n, C.BoostChevron, Enum.Material.Neon)
+				if bar then
+					bar.Size += Vector3.new(0, S.BoostChevronBar * 0.6, 0)
+					bar.CastShadow = false
+					decor(bar)
+				end
+			end
+		end
 	end
 end
 
 ----------------------------------------------------------------------------------------------------
 -- Goals
 ----------------------------------------------------------------------------------------------------
+
+local SPARKLES = "rbxasset://textures/particles/sparkles_main.dds"
+
+-- A spark emitter on an attachment the client orbits round the funnel axis (Crowd controller):
+-- Radius/Depth place it (depth 0 = the mouth plane, negative = in front), Phase/Spin set the orbit,
+-- AimDepth/Lean set where it aims (deeper in, leaning along the orbit so particles spiral).
+local function swirl(parent: BasePart, radius: number, depth: number, phase: number, spin: number, aimDepth: number, lean: number): Attachment
+	local att = Instance.new("Attachment")
+	att.Name = "SparkSwirl"
+	local pos = Vector3.new(radius * math.cos(phase), radius * math.sin(phase), -depth)
+	att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -aimDepth))
+	att:SetAttribute("Radius", radius)
+	att:SetAttribute("Depth", depth)
+	att:SetAttribute("Phase", phase)
+	att:SetAttribute("Spin", spin)
+	att:SetAttribute("AimDepth", aimDepth)
+	att:SetAttribute("Lean", lean)
+	att.Parent = parent
+	return att
+end
+
+local function emitter(att: Attachment, tex: string, c0: Color3, c1: Color3, size0: number, size1: number, rate: number, life: NumberRange, speed: NumberRange, spread: number, emission: number): ParticleEmitter
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = tex
+	pe.Color = ColorSequence.new(c0, c1)
+	pe.LightEmission = emission
+	pe.LightInfluence = 0
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size0), NumberSequenceKeypoint.new(1, size1) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.75, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	pe.Rate = rate
+	pe.Lifetime = life
+	pe.Speed = speed
+	pe.SpreadAngle = Vector2.new(spread, spread)
+	pe.RotSpeed = NumberRange.new(-180, 180)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.EmissionDirection = Enum.NormalId.Front
+	pe.Parent = att
+	return pe
+end
 
 local function buildGoal(folder: Folder, sign: number)
 	local isRed = sign > 0
@@ -422,7 +653,7 @@ local function buildGoal(folder: Folder, sign: number)
 		local p1 = ((k + 1) / n) * math.pi * 2
 		local mid = (p0 + p1) / 2
 		local radialOut = right * math.cos(mid) + up * math.sin(mid)
-		-- collision shell (thickness outward)
+		-- collision shell (thickness outward); ducks can ride over it and the rim
 		local shell = quad(goal, "Shell", ring(p0, 0, 0), ring(p1, 0, 0), ring(p0, depth, 0), ring(p1, depth, 0), 1, radialOut, outerColor)
 		if shell then
 			shell.CustomPhysicalProperties = WALL_PHYS
@@ -485,6 +716,35 @@ local function buildGoal(folder: Folder, sign: number)
 		piece("GoalBack", innerColor, Enum.Material.Neon)
 	end
 
+	-- invisible walls closing the space under the funnel (the lower lip hangs over the water), so no
+	-- duck or ball gets wedged between the funnel and the curved wall: vertical strips hanging from
+	-- the lower lip down into the water, and a wall down each side under the funnel's widest line
+	local blockers = folderIn(goal, "Blockers")
+	local bottomY = Geo.WaterY - G.BlockerDepth
+	local function hang(p0: Vector3, p1: Vector3, outward: Vector3)
+		local q = quad(blockers, "Blocker", Vector3.new(p0.X, bottomY, p0.Z), Vector3.new(p1.X, bottomY, p1.Z), p0, p1, 1, outward, outerColor)
+		if q then
+			q.Transparency = 1
+			q.CastShadow = false
+			q.CustomPhysicalProperties = WALL_PHYS
+		end
+	end
+	local inward = Vector3.new(sign, 0, 0) -- toward the space under the funnel
+	local lipSegs = 8
+	for k = 0, lipSegs - 1 do
+		local a0 = math.pi + (k / lipSegs) * math.pi
+		local a1 = math.pi + ((k + 1) / lipSegs) * math.pi
+		hang(ring(a0, 0, 1.2), ring(a1, 0, 1.2), inward)
+	end
+	local sideSegs = 4
+	for _, side in { 0, math.pi } do
+		local outward = -right * math.cos(side) -- the far side is toward the funnel
+		for k = 0, sideSegs - 1 do
+			local d0, d1 = depth * k / sideSegs, depth * (k + 1) / sideSegs
+			hang(ring(side, d0, 1), ring(side, d1, 1), outward)
+		end
+	end
+
 	-- open wire cage behind the throat: hoops narrowing to a point, joined by struts
 	local cage = folderIn(goal, "Cage")
 	local hoopSegs = 12
@@ -509,61 +769,81 @@ local function buildGoal(folder: Folder, sign: number)
 		decor(t)
 	end
 
-	-- glow and sparks swirling into the funnel: two emitters on attachments the client spins round
-	-- the axis (Crowd controller). LookVector of the emitter part points into the funnel.
-	local emitterPart = part(goal, "Emitter", Vector3.one, CFrame.lookAt(mouth + look * 1.5, mouth + look * 3), innerColor)
+	-- orange base ring draped over the curved wall under the funnel, with struts up to the shell
+	local under = mouth + look * (depth * 0.7)
+	local baseSegs = 14
+	local function baseAt(a: number): Vector3
+		local p = Vector3.new(under.X + sign * math.sin(a) * G.BaseRadius, 0, under.Z + math.cos(a) * G.BaseRadius)
+		return Vector3.new(p.X, Geo.groundY(p) + 0.45, p.Z)
+	end
+	for k = 0, baseSegs - 1 do
+		local t = tube(goal, "BaseRing", baseAt(k / baseSegs * math.pi * 2), baseAt((k + 1) / baseSegs * math.pi * 2), 1.1, C.GoalBase)
+		t.Size += Vector3.new(0.5, 0, 0)
+		decor(t)
+	end
+	for _, phi in { -math.pi / 2 - 0.7, -math.pi / 2 + 0.7, -math.pi / 2 } do
+		for _, d in { depth * 0.3, depth * 0.8 } do
+			local top = ring(phi, d, 0.8)
+			local foot = Vector3.new(top.X, Geo.groundY(top) + 0.2, top.Z)
+			if top.Y - foot.Y > 1 then
+				decor(tube(goal, "Strut", foot, top, 0.45, C.GoalCage, Enum.Material.Metal))
+			end
+		end
+	end
+
+	-- sparkles: a scrolling glitter texture on the inner skin (the client scrolls it inward) ...
+	local hot = if isRed then Color3.fromRGB(255, 214, 110) else Color3.fromRGB(200, 236, 255)
+	local deep = if isRed then Color3.fromRGB(255, 96, 24) else innerColor
+	local white = Color3.fromRGB(255, 250, 235)
+	local ss = G.SparkleSegments
+	for k = 0, ss - 1 do
+		local p0 = (k / ss) * math.pi * 2
+		local p1 = ((k + 1) / ss) * math.pi * 2
+		local mid = (p0 + p1) / 2
+		local radialOut = right * math.cos(mid) + up * math.sin(mid)
+		local sheet = quad(goal, "SparkleSheet", ring(p0, 0.5, -0.35), ring(p1, 0.5, -0.35), ring(p0, depth, -0.35), ring(p1, depth, -0.35), 0.05, radialOut, innerColor)
+		if sheet then
+			sheet.Transparency = 1
+			sheet.CastShadow = false
+			decor(sheet)
+			local t = texture(sheet, "Sparkle", SPARKLES, Enum.NormalId.Front, 3, 3, hot, 0.1)
+			t:SetAttribute("Scroll", G.SparkleScroll)
+		end
+	end
+	-- ... and emitters the client orbits round the axis, so sparks spiral down into the throat
+	local emitterPart = part(goal, "Emitter", Vector3.one, CFrame.lookAt(mouth, mouth + look), innerColor)
 	emitterPart.Transparency = 1
 	decor(emitterPart)
 	local light = Instance.new("PointLight")
 	light.Color = innerColor
-	light.Range = 32
-	light.Brightness = 2.5
+	light.Range = 34
+	light.Brightness = 3
 	light.Shadows = false
 	light.Parent = emitterPart
-	local hot = if isRed then Color3.fromRGB(255, 210, 90) else Color3.fromRGB(190, 230, 255)
-	local deep = if isRed then Color3.fromRGB(255, 90, 26) else innerColor
-	for k = 0, 1 do
-		local att = Instance.new("Attachment")
-		att.Name = "SparkSwirl"
-		local r = G.MouthRadius * 0.7
-		local a = k * math.pi
-		local pos = Vector3.new(r * math.cos(a), r * math.sin(a), 0)
-		att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -depth * 0.8))
-		att:SetAttribute("Radius", r)
-		att:SetAttribute("Phase", a)
-		att.Parent = emitterPart
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		sparks.Color = ColorSequence.new(hot, deep)
-		sparks.LightEmission = 1
-		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.05) })
-		sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.8, 0.4), NumberSequenceKeypoint.new(1, 1) })
-		sparks.Rate = G.SparkRate / 2
-		sparks.Lifetime = NumberRange.new(1.2, 2)
-		sparks.Speed = NumberRange.new(5, 9)
-		sparks.SpreadAngle = Vector2.new(25, 25)
-		sparks.RotSpeed = NumberRange.new(-90, 90)
-		sparks.EmissionDirection = Enum.NormalId.Front
-		sparks.Parent = att
+	-- streams: bright sparks from just inside the rim, spiralling to the throat
+	for k = 0, G.SparkStreams - 1 do
+		local phase = k / G.SparkStreams * math.pi * 2
+		local att = swirl(emitterPart, G.MouthRadius * 0.82, 0.8, phase, 1, depth * 0.95, 0.6)
+		emitter(att, SPARKLES, hot, deep, 0.32, 0.06, G.SparkRate, NumberRange.new(1, 1.6), NumberRange.new(8, 12), 14, 1)
 	end
-
-	-- base disc on the deck under the funnel, and struts up to the shell
-	local under = mouth + look * (depth * 0.55)
-	local baseCentre = Vector3.new(under.X, Geo.DeckY + 0.5, under.Z)
-	local base = part(goal, "Base", Vector3.new(1, G.BaseRadius * 2, G.BaseRadius * 2), CFrame.new(baseCentre) * CFrame.Angles(0, 0, math.rad(90)), C.GoalBase)
-	base.Shape = Enum.PartType.Cylinder
-	base.CustomPhysicalProperties = WALL_PHYS
-	for _, d in { depth * 0.25, depth * 0.85 } do
-		for _, side in { -1, 1 } do
-			local phi = -math.pi / 2 + side * math.rad(40)
-			local top = ring(phi, d, 0.6)
-			if top.Y > Geo.DeckY + 1.5 then
-				local toward = Vector3.new(baseCentre.X - top.X, 0, baseCentre.Z - top.Z)
-				local foot = Vector3.new(top.X, Geo.DeckY + 1, top.Z) + toward * 0.35
-				local strut = tube(goal, "Strut", foot, top, 0.5, C.GoalCage, Enum.Material.Metal)
-				decor(strut)
-			end
-		end
+	-- glitter: rings of emitters hugging the inner surface at different depths, orbiting at
+	-- different speeds, leaving short-lived twinkles that read as glittering rings
+	for k = 0, G.GlitterRings - 1 do
+		local d = 1.5 + k * (depth - 3) / math.max(1, G.GlitterRings - 1)
+		local r = Geo.goalRadiusAt(d) - 0.7
+		local spin = (0.7 + 0.25 * k) * (if k % 2 == 0 then 1 else 1.3)
+		local att = swirl(emitterPart, r, d, k * 2.4, spin, d + 3, 1.4)
+		local pe = emitter(att, SPARKLES, white, hot, 0.22, 0, G.GlitterRate, NumberRange.new(0.5, 0.9), NumberRange.new(1, 3), 60, 1)
+		pe.Drag = 2
+	end
+	-- suction: water streaks pulled in from in front of the mouth and over the rim
+	local droplet = Config.texture("DropletStreak", SPARKLES)
+	for k = 0, 2 do
+		local phase = k / 3 * math.pi * 2 + 0.5
+		local att = swirl(emitterPart, G.MouthRadius * 1.15, -4, phase, 0.8, depth * 0.7, 0.5)
+		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), 0.55, 0.15, G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
+		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	end
 end
 
@@ -613,7 +893,6 @@ local function buildStands(folder: Folder)
 	local stands = folderIn(folder, "Stands")
 	local chevrons = folderIn(folder, "Chevrons")
 	local ring = Geo.ring(A.StandCornerSegments)
-	local deckY = Geo.DeckY
 	local wallTop = Geo.FrontWallTopY
 	local walkOffset, walkY = Geo.walkway()
 	local topOffset, topY = Geo.standTop()
@@ -629,8 +908,7 @@ local function buildStands(folder: Folder)
 		return p
 	end
 	for i = 1, #ring do
-		-- low front wall behind the glass (the lower chevron strip runs along its top)
-		ringQuad("FrontWall", Geo.StandOffset, deckY - 0.5, Geo.StandOffset, wallTop, A.FrontWallThickness, nil, C.FrontWall, i)
+		-- (the front wall is the vertical top of the sand wall, built with it)
 		-- seat rows, two tiers
 		for r = 0, 2 * A.StandRows - 1 do
 			local off, y = Geo.standRow(r)
@@ -877,7 +1155,8 @@ function ArenaBuilder.build(): Folder
 	folderIn(arena, "Ducks")
 
 	buildPool(pool)
-	buildGlass(pool)
+	buildWall(pool)
+	buildBoostStrips(stadium)
 	buildGoal(goals, -1)
 	buildGoal(goals, 1)
 	buildStands(stadium)

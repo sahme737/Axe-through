@@ -2,7 +2,8 @@
 -- Duck movement, shared by the local player's duck (simulated on its owner's client) and bots
 -- (simulated on the server). Each frame it sets one world-space VectorForce and the target of an
 -- AlignOrientation. The engine applies gravity; everything else (buoyancy, drag, swimming, boost,
--- dive) is in this force. Jumps and dodges change the velocity directly.
+-- dive, boost strips) is in this force. Jumps, dodges and the deep-dive burst change the velocity
+-- directly.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,6 +12,12 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 
 local D = Config.Duck
 local UP = Vector3.yAxis
+
+-- Boost strips on the curved walls (Config.Arena.BoostStrips, owned by the arena). Read nil-safe so
+-- this module works before the strips exist.
+local stripCfg = (Config.Arena :: any).BoostStrips
+local STRIP_SPEED: number = if type(stripCfg) == "table" and type(stripCfg.Speed) == "number" then stripCfg.Speed else 0
+local STRIP_ACCEL: number = if type(stripCfg) == "table" and type(stripCfg.Accel) == "number" then stripCfg.Accel else 0
 
 local DuckPhysics = {}
 
@@ -33,6 +40,13 @@ export type State = {
 	Underwater: boolean,
 	Jumped: boolean,
 	Dodged: boolean,
+	-- deep dive
+	Diving: boolean, -- Dive held in the water this step
+	DiveDepth: number, -- deepest point (studs below the surface) since the duck last surfaced
+	Surging: boolean, -- let go of a deep dive: shooting up toward the surface
+	BurstDone: boolean, -- this surge has already burst out
+	Burst: boolean, -- true for one step when the duck bursts out of the water
+	OnStrip: boolean, -- riding a boost strip
 }
 
 export type Rig = {
@@ -53,6 +67,12 @@ function DuckPhysics.newState(facing: Vector3): State
 		Underwater = false,
 		Jumped = false,
 		Dodged = false,
+		Diving = false,
+		DiveDepth = 0,
+		Surging = false,
+		BurstDone = false,
+		Burst = false,
+		OnStrip = false,
 	}
 end
 
@@ -103,6 +123,12 @@ local function turnToward(from: Vector3, to: Vector3, maxAngle: number): Vector3
 	return if out.Magnitude > 1e-4 then out.Unit else to
 end
 
+-- Deepest the duck's centre may dive at this spot: just above the pool floor (or the climb-out
+-- ramp under the lip), so a held dive reaches the tiles like the trailer.
+local function maxDiveDepth(pos: Vector3): number
+	return math.max(0, Geo.WaterY - Geo.groundY(pos) - D.DiveFloorMargin)
+end
+
 -- One physics step. boostAvailable says whether the meter has anything left.
 function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: boolean, dt: number)
 	local root = rig.Root
@@ -125,8 +151,30 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	local grounded = groundHit ~= nil and not (s > 0.6)
 	local groundNormal = if groundHit then groundHit.Normal else UP
 
+	-- boost strip under us (a speed pad up the curved wall)
+	local stripDir: Vector3? = if STRIP_ACCEL > 0 then Geo.boostStripAt(pos) else nil
+
 	local force = Vector3.zero
 	local vH = flat(vel)
+
+	local diving = input.Dive and inWater
+	local underwater = depth > r * 0.6
+
+	-- deep dive bookkeeping: remember how deep we got; letting go of a deep dive starts a surge
+	if underwater then
+		state.DiveDepth = math.max(state.DiveDepth, depth)
+	elseif not state.Surging then
+		state.DiveDepth = 0
+	end
+	if state.Diving and not input.Dive and inWater and state.DiveDepth >= D.BurstMinDepth then
+		state.Surging = true
+		state.BurstDone = false
+	end
+	if state.Surging and (not inWater or diving) then
+		state.Surging = false
+	end
+	local surging = state.Surging
+	state.Burst = false
 
 	-- buoyancy (equilibrium at FloatFraction) and drag
 	local buoyAccel = 0
@@ -135,7 +183,9 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		force += UP * mass * buoyAccel
 		local k = math.min(1, s * 2.5)
 		force -= vH * (mass * D.WaterDragH * k)
-		force -= UP * (mass * D.WaterDragV * k * vel.Y)
+		-- light drag on the plunge and the rise; normal drag stops the plunge quickly on release
+		local dragV = if diving or (surging and vel.Y > 0) then D.DiveDragV else D.WaterDragV
+		force -= UP * (mass * dragV * k * vel.Y)
 	end
 	force -= vel * (mass * D.AirDrag)
 
@@ -148,8 +198,6 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		state.Facing = turnToward(state.Facing, move.Unit, D.TurnRate * dt)
 	end
 	local airborne = not inWater and not grounded
-	local diving = input.Dive and inWater
-	local underwater = depth > r * 0.6
 
 	local boosting = input.Boost and boostAvailable
 	if boosting and (airborne or underwater) then
@@ -161,7 +209,7 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 
 	if inWater or grounded then
 		local target = if inWater then D.SwimSpeed else D.GroundSpeed
-		if diving and underwater then
+		if (diving or surging) and underwater then
 			target = D.UnderwaterSpeed
 		end
 		local desired = move * target
@@ -170,6 +218,14 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			-- don't brake against the boost; only steer sideways
 			local side = accel - state.Facing * accel:Dot(state.Facing)
 			accel = side
+		end
+		if stripDir then
+			-- don't brake against the strip either
+			local sd = flat(stripDir)
+			if sd.Magnitude > 1e-3 then
+				sd = sd.Unit
+				accel -= sd * accel:Dot(sd)
+			end
 		end
 		if accel.Magnitude > D.SwimMaxAccel then
 			accel = accel.Unit * D.SwimMaxAccel
@@ -199,10 +255,49 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		end
 	end
 
-	-- dive: push down until MaxDiveDepth, then hold (cancel buoyancy and gravity)
+	-- boost strip: a speed pad that shoots the duck up the wall toward Config.Arena.BoostStrips.Speed
+	if stripDir then
+		if vel:Dot(stripDir) < STRIP_SPEED then
+			force += stripDir * (STRIP_ACCEL * mass)
+		end
+		if stripDir.Y > 0 then
+			-- cancel the pull of gravity along the strip so the push wins all the way up
+			force += stripDir * (mass * g * stripDir.Y)
+		end
+	end
+
+	-- dive: plunge hard, then brake into a hold just above the floor
 	if diving then
-		local scale = math.clamp((D.MaxDiveDepth - depth) / 1.5, 0, 1)
-		force -= UP * mass * (D.DiveAccel * scale + (1 - scale) * math.max(0, buoyAccel - g))
+		-- sink speed that can still stop at the deepest point braking at DiveBrakeDecel; far from the
+		-- floor it is huge, so the clamp gives the full DiveAccel plunge
+		local remaining = maxDiveDepth(pos) - depth
+		local wantVy
+		if remaining >= 0 then
+			wantVy = -math.min(math.sqrt(2 * D.DiveBrakeDecel * remaining), remaining * 8)
+		else
+			wantVy = -remaining * 4 -- a touch too deep (shallower floor ahead): drift back up
+		end
+		local hold = math.max(0, buoyAccel - g) -- net upward pull of buoyancy over gravity, cancelled
+		local a = (wantVy - vel.Y) * 12 - hold
+		force += UP * mass * math.clamp(a, -D.DiveAccel, D.DiveAccel)
+	end
+
+	-- surge: let go of a deep dive and the duck rockets up, bursting out with a jump
+	if surging then
+		if vel.Y < D.BurstSpeed then
+			force += UP * mass * D.SurfaceAccel
+		end
+		if not state.BurstDone and depth < r * 0.3 and vel.Y > 0 then
+			state.BurstDone = true
+			state.Burst = true
+			local span = math.max(1e-3, maxDiveDepth(pos) - D.BurstMinDepth)
+			local f = math.clamp((state.DiveDepth - D.BurstMinDepth) / span, 0, 1)
+			local speed = D.BurstSpeed * (D.BurstMinFraction + (1 - D.BurstMinFraction) * f)
+			root.AssemblyLinearVelocity = Vector3.new(vel.X, math.clamp(vel.Y, speed, D.BurstSpeed), vel.Z)
+			vel = root.AssemblyLinearVelocity
+			state.AirTime = 0
+			state.DodgeUsed = false
+		end
 	end
 
 	-- jump and air dodge
@@ -238,10 +333,16 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		root.AssemblyLinearVelocity = vel.Unit * D.MaxSpeed
 	end
 
-	-- orientation: face the heading, tip the nose with vertical speed while airborne
+	-- orientation: face the heading; tip the nose with vertical speed in the air and under water
+	-- (nose-down on a plunge, nose-up on the surge)
 	local pitch = 0
 	if airborne then
 		pitch = math.clamp(vel.Y / 90, -0.5, 0.5)
+	elseif underwater or diving or surging then
+		pitch = math.clamp(vel.Y / 55, -D.DivePitch, D.DivePitch)
+		if diving and depth < r * 2 then
+			pitch = math.min(pitch, -D.DivePitch * 0.6) -- tip in as the dive starts
+		end
 	elseif boosting then
 		pitch = 0.12
 	end
@@ -252,6 +353,8 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	state.Grounded = grounded
 	state.Boosting = boosting
 	state.Underwater = underwater
+	state.Diving = diving
+	state.OnStrip = stripDir ~= nil
 end
 
 -- Clear forces (used when a duck is frozen for kickoff).

@@ -102,15 +102,11 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 		target = ballPos - dirToGoal * 42 + perp * side * 22
 		boost = flat(target - me).Magnitude > 60
 	end
-	-- targets may be on the deck: the invisible ramp under the lip lets a bot drive straight out
+	-- targets stay on the water (the curved wall is for riding, not standing)
 	target = Geo.clampInside(target, Config.Arena.BotMargin)
-	-- never steer into the wedge under a funnel or onto its base (the dunk jump handles scoring)
-	for _, sign in { -1, 1 } do
-		local base = Geo.goalTarget(sign)
-		if Geo.insideFunnel(target, 4) or flat(target - base).Magnitude < Config.Goal.BaseRadius + 4 then
-			target = Geo.clampInPool(target, 2)
-			break
-		end
+	-- never steer at the closed-off space under a funnel (the dunk jump and suction do the scoring)
+	if Geo.underGoal(target, 3) or Geo.insideFunnel(target, 4) then
+		target = Geo.clampInPool(target, Geo.GoalLipInset + 3)
 	end
 
 	local toTarget = flat(target - me)
@@ -128,8 +124,9 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local horiz = flat(toBall).Magnitude
 	local input = duck.Input
 	input.JumpPressed = false
-	-- the goals stand on the deck, so a floating ball has to be lifted in: near the goal, the
-	-- attacker jumps up under the ball from behind to scoop it over the lip (a dunk)
+	-- the funnels hang on the wall with the lower lip above the water, so a floating ball has to be
+	-- lifted in: near the goal, the attacker jumps up under the ball from behind to pop it up to the
+	-- lip, where the goal's suction takes it (a dunk)
 	local goal = Geo.goalTarget(-team.Sign)
 	local lined = unitOr(flat(toBall), Vector3.xAxis):Dot(unitOr(flat(goal - ballPos), Vector3.xAxis)) > 0.6
 	local dunk = role == 1

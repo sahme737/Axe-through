@@ -3,7 +3,8 @@
 -- * the crowd: one strip per seating section per row, showing crowd_row.png (Config.Textures.
 --   CrowdRow). Until that texture is uploaded, tier 1 gets individual duck fans and tier 2 plain
 --   crowd-coloured bands. Everyone jumps when someone scores.
--- * the roof flags wave, and the goal sparks swirl round the funnel axis.
+-- * the roof flags wave; the goal spark, glitter and suction-water emitters orbit the funnel axis
+--   (spiralling into the throat) and the sparkle texture on the funnel's inner skin flows inward.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -29,7 +30,15 @@ local flags: { BasePart } = {}
 local flagHinges: { CFrame } = {}
 local flagPhases: { number } = {}
 local flagMoved: { CFrame } = {}
-local swirls: { Attachment } = {}
+type Swirl = { Att: Attachment, Radius: number, Depth: number, Phase: number, Spin: number, AimDepth: number, Lean: number }
+local swirls: { Swirl } = {}
+local sparkleSheets: { Texture } = {}
+local sparkleSpeeds: { number } = {}
+
+local function numAttr(inst: Instance, name: string, default: number): number
+	local v = inst:GetAttribute(name)
+	return if typeof(v) == "number" then v else default
+end
 
 local function pickColour(rng: Random): Color3
 	local colours = Config.Colors.Crowd
@@ -160,7 +169,18 @@ local function findAnimated(arena: Instance)
 	if goals then
 		for _, d in goals:GetDescendants() do
 			if d:IsA("Attachment") and d.Name == "SparkSwirl" then
-				table.insert(swirls, d)
+				table.insert(swirls, {
+					Att = d,
+					Radius = numAttr(d, "Radius", 8),
+					Depth = numAttr(d, "Depth", 0),
+					Phase = numAttr(d, "Phase", 0),
+					Spin = numAttr(d, "Spin", 1),
+					AimDepth = numAttr(d, "AimDepth", Config.Goal.Depth * 0.8),
+					Lean = numAttr(d, "Lean", 0.6),
+				})
+			elseif d:IsA("Texture") and d.Name == "Sparkle" then
+				table.insert(sparkleSheets, d)
+				table.insert(sparkleSpeeds, numAttr(d, "Scroll", 0))
 			end
 		end
 	end
@@ -182,9 +202,8 @@ function Crowd.start()
 	local settled = true
 	local moved: { CFrame } = {}
 	local spin = math.rad(Config.Goal.SparkSpin)
-	local depth = Config.Goal.Depth
 	local flagHalf = S.FlagSize.X / 2
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(function(dt: number)
 		local now = os.clock()
 		if now < cheerUntil then
 			settled = false
@@ -205,17 +224,18 @@ function Crowd.start()
 			end
 			Workspace:BulkMoveTo(flags, flagMoved, Enum.BulkMoveMode.FireCFrameChanged)
 		end
-		-- goal sparks: the emitters orbit the funnel axis, aiming deeper in, so sparks swirl inward
-		for _, att in swirls do
-			local r = att:GetAttribute("Radius")
-			local phase = att:GetAttribute("Phase")
-			if typeof(r) == "number" and typeof(phase) == "number" then
-				local a = phase + now * spin
-				local pos = Vector3.new(r * math.cos(a), r * math.sin(a), 0)
-				-- lean the aim along the orbit so the sparks spiral rather than fly straight in
-				local tangent = Vector3.new(-math.sin(a), math.cos(a), 0) * (r * 0.6)
-				att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -depth * 0.8) + tangent)
-			end
+		-- goal sparks: the emitters orbit the funnel axis, aiming deeper in and leaning along the
+		-- orbit, so sparks, glitter and sucked-in water spiral down toward the throat
+		for _, sw in swirls do
+			local a = sw.Phase + now * spin * sw.Spin
+			local c, sn = math.cos(a), math.sin(a)
+			local pos = Vector3.new(sw.Radius * c, sw.Radius * sn, -sw.Depth)
+			local tangent = Vector3.new(-sn, c, 0) * (sw.Radius * sw.Lean)
+			sw.Att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -sw.AimDepth) + tangent)
+		end
+		-- the sparkle sheets on the inner skin flow inward
+		for i, t in sparkleSheets do
+			t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % 30
 		end
 	end)
 end

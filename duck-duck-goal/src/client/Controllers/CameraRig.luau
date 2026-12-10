@@ -1,6 +1,7 @@
 --!strict
 -- Third-person camera. Ball cam (default) sits behind the duck on the line from the ball and keeps
 -- the ball in view (framing per graphics spec 13: Config.Camera); free cam orbits with the mouse (right drag), right stick or a touch drag.
+-- On a deep dive the camera follows the duck under the surface (Config.Camera.Underwater*).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -22,6 +23,7 @@ local camPos: Vector3? = nil
 local lookPos: Vector3? = nil
 local fov = CC.FieldOfView
 local poolSet = false
+local under = 0 -- 0 = normal framing, 1 = underwater framing
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.IgnoreWater = true
@@ -84,8 +86,27 @@ local function update(dt: number)
 		yaw = math.atan2(-dir.X, -dir.Z)
 	else
 		local rot = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0)
-		desiredCam = target - rot.LookVector * CC.Distance + UP * (CC.Height * 0.4)
+		local dist = CC.Distance + (CC.UnderwaterDistance - CC.Distance) * under
+		desiredCam = target - rot.LookVector * dist + UP * (CC.Height * 0.4)
 		desiredLook = target
+	end
+
+	-- deep dive: blend to a closer chase view under the surface, looking along the dive instead of
+	-- up at the ball (trailer 2.3 s)
+	local depth = Geo.WaterY - duckPos.Y
+	local inPool = Geo.signedDistance(duckPos) < 0
+	local wantUnder = if inPool
+		then math.clamp((depth - CC.UnderwaterStart) / (CC.UnderwaterFull - CC.UnderwaterStart), 0, 1)
+		else 0
+	under += (wantUnder - under) * math.min(1, dt * CC.UnderwaterBlendSpeed)
+	if under > 0.01 and (Input.BallCam and ball and (ball - duckPos).Magnitude > 4) then
+		local back = flat(duckPos - desiredCam)
+		back = if back.Magnitude > 1e-3 then back.Unit else flat(cam.CFrame.LookVector)
+		back = if back.Magnitude > 1e-3 then back.Unit else -Vector3.zAxis
+		local uwCam = duckPos - back * CC.UnderwaterDistance + UP * CC.UnderwaterHeight
+		local uwLook = duckPos + back * CC.UnderwaterLookAhead + UP * CC.UnderwaterLookHeight
+		desiredCam = desiredCam:Lerp(uwCam, under)
+		desiredLook = desiredLook:Lerp(uwLook, under)
 	end
 
 	-- keep the camera inside the stadium and off the floor
@@ -107,6 +128,13 @@ local function update(dt: number)
 	local minY = Geo.groundY(desiredCam) + 1.5
 	if Geo.signedDistance(desiredCam) < Geo.GlassWallOffset and desiredCam.Y < minY then
 		desiredCam = Vector3.new(desiredCam.X, minY, desiredCam.Z)
+	end
+	-- never rest right at the waterline (the view would flicker between above and below): stay on
+	-- the duck's side of the surface
+	local band = CC.WaterlineBand
+	if Geo.signedDistance(desiredCam) < 0 and math.abs(desiredCam.Y - Geo.WaterY) < band then
+		local side = if under > 0.5 then -band else band
+		desiredCam = Vector3.new(desiredCam.X, math.max(Geo.WaterY + side, minY), desiredCam.Z)
 	end
 
 	local alpha = 1 - math.exp(-CC.Smooth * dt)

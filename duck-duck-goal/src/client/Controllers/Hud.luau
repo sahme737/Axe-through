@@ -2,7 +2,9 @@
 -- HUD: logo, score pill and clock, boost dial, shot feed, countdown, DUNCK banner, goal flash,
 -- scoreboard and results. Reads match state from ReplicatedStorage.Match attributes and stats from
 -- duck models. Layout is in 1280x720 pixels (graphics spec 12); a UIScale fits it to the screen.
--- Colours and the trailer's text sizes live in Config.Hud.
+-- Colours and the trailer's text sizes live in Config.Hud. On touch the boost dial is the BOOST
+-- button and a matching JUMP disc sits beside it (Input owns what they do).
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -30,9 +32,12 @@ local Hud = {}
 local gui: ScreenGui
 local match: Configuration
 
+local MIN_TEXT = if Input.Touch then H.TouchMinTextSize else H.MinTextSize
+local T = H.Touch
+
 -- text size: the trailer's size, but never under the project's minimum
 local function ts(name: string): number
-	return math.max(H.TextSizes[name] or 15, H.MinTextSize)
+	return math.max(H.TextSizes[name] or 15, MIN_TEXT)
 end
 
 local function corner(parent: Instance, radius: UDim?)
@@ -129,25 +134,62 @@ end
 -- Pieces
 ----------------------------------------------------------------------------------------------------
 
+local logoHolder: Frame
+
 local function buildLogo()
-	-- placeholder until Syed's logo PNG arrives; sits below the Roblox menu buttons
-	local holder = frame(gui, UDim2.fromOffset(230, 96), UDim2.fromOffset(18, 60), nil, nil, 1)
-	local top = label(holder, "Duck Duck", LOGO, 30, Color3.fromRGB(255, 196, 60))
-	top.Size = UDim2.new(1, 0, 0, 32)
-	top.TextXAlignment = Enum.TextXAlignment.Left
-	top.Position = UDim2.fromOffset(18, 0)
-	top.Rotation = -4
-	stroke(top, Color3.fromRGB(70, 30, 60), 3)
-	local goal = label(holder, "GOAL!", LOGO, 64, WHITE)
-	goal.Size = UDim2.new(1, 0, 0, 62)
-	goal.Position = UDim2.fromOffset(0, 28)
-	goal.TextXAlignment = Enum.TextXAlignment.Left
-	goal.Rotation = -4
-	stroke(goal, Color3.fromRGB(40, 30, 70), 4)
-	local grad = Instance.new("UIGradient")
-	grad.Color = ColorSequence.new(Color3.fromRGB(150, 255, 120), Color3.fromRGB(40, 210, 190))
-	grad.Rotation = 90
-	grad.Parent = goal
+	-- trailer: 213x127 at (27, 27), but Roblox's menu buttons sit there, so it goes just right of
+	-- them (placeLogo); smaller on touch screens
+	local size = H.LogoSize
+	logoHolder = frame(gui, UDim2.fromOffset(size.X, size.Y), UDim2.fromOffset(18, 60), nil, nil, 1)
+	logoHolder.Name = "Logo"
+	if Input.Touch then
+		local s = Instance.new("UIScale")
+		s.Scale = H.LogoTouchScale
+		s.Parent = logoHolder
+	end
+	if H.LogoImage ~= "" then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Image = H.LogoImage
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = UDim2.fromScale(1, 1)
+		img.Parent = logoHolder
+		return
+	end
+	-- text placeholder in the trailer's colours: cream-orange "Duck Duck" over a green-teal "GOAL!",
+	-- both in a thick dark plum outline, GOAL! with a mint glow
+	local function word(text: string, size: number, h: number, y: number, x: number, top: Color3, bottom: Color3, outline: number)
+		-- a mint copy with a fatter stroke behind, peeking out round the dark outline
+		local mint = Color3.fromRGB(120, 240, 200)
+		local glow = label(logoHolder, text, LOGO, size, mint)
+		glow.Size = UDim2.new(1, 0, 0, h)
+		glow.Position = UDim2.fromOffset(x, y)
+		glow.TextXAlignment = Enum.TextXAlignment.Left
+		glow.Rotation = -5
+		stroke(glow, mint, outline + 4, 0.35)
+		local l = label(logoHolder, text, LOGO, size, WHITE)
+		l.Size = UDim2.new(1, 0, 0, h)
+		l.Position = UDim2.fromOffset(x, y)
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.Rotation = -5
+		l.ZIndex = 2
+		stroke(l, Color3.fromRGB(52, 26, 66), outline)
+		gradient(l, top, bottom)
+	end
+	word("Duck Duck", 36, 40, 6, 22, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
+	word("GOAL!", 72, 74, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+end
+
+-- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top
+local function placeLogo(scale: number)
+	local inset = GuiService.TopbarInset
+	local x, y = 27, 27
+	if inset.Width > 0 then
+		-- TopbarInset is in screen pixels; the HUD is scaled, so convert
+		x = (inset.Min.X - gui.AbsolutePosition.X + 6) / scale
+		y = math.max(inset.Min.Y + 4, 4) / scale
+	end
+	logoHolder.Position = UDim2.fromOffset(math.max(x, 8), y)
 end
 
 type ScorePill = { Blue: TextLabel, Red: TextLabel, Clock: TextLabel, Tag: TextLabel }
@@ -161,6 +203,7 @@ local function buildScorePill(): ScorePill
 		local b = frame(pill, UDim2.fromOffset(35, 35), UDim2.new(x, if x == 0 then 9 else -9, 0.5, 0), Vector2.new(x, 0.5), WHITE)
 		corner(b, UDim.new(0, 8))
 		gradient(b, colors[1], colors[2])
+		stroke(b, WHITE, 1, 0.65) -- the trailer's boxes have a light rim
 		local l = label(b, "0", BOLD, ts("ScoreNumber"), WHITE)
 		l.Size = UDim2.fromScale(1, 1)
 		return l
@@ -189,7 +232,7 @@ local function buildScorePill(): ScorePill
 	local minSize = Instance.new("UISizeConstraint")
 	minSize.MinSize = Vector2.new(91, 0)
 	minSize.Parent = chip
-	local tag = label(chip, "3V3 MATCH", BOLD, textSize, WHITE)
+	local tag = label(chip, H.ChipText, BOLD, textSize, WHITE)
 	tag.AutomaticSize = Enum.AutomaticSize.X
 	tag.Size = UDim2.fromScale(0, 1)
 	return { Blue = blue, Red = red, Clock = clock, Tag = tag }
@@ -260,39 +303,134 @@ local function setArc(arc: Arc, frac: number)
 	arc.Left.Rotation = 180 + math.clamp(deg - 180, 0, 180) -- 6 o'clock to 12, through 9
 end
 
-type Dial = { Root: Frame, Track: GuiObject, Arc: Arc, Number: TextLabel, Word: TextLabel }
+type Dial = {
+	Root: Frame,
+	Track: GuiObject,
+	Arc: Arc,
+	Disc: Frame,
+	Layers: { Frame },
+	Number: TextLabel,
+	NumberStroke: UIStroke,
+	Word: TextLabel,
+	Full: boolean,
+}
+
+-- navy disc with a soft lighter centre (radial gradient faked with concentric layers)
+local function discShape(parent: GuiObject, size: number, colors: { Color3 }): (Frame, { Frame })
+	local disc = frame(parent, UDim2.fromOffset(size, size), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), colors[2])
+	corner(disc)
+	local layers: { Frame } = {}
+	for _, s in { 0.86, 0.68, 0.48 } do
+		local layer = frame(disc, UDim2.fromScale(s, s), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), colors[1], 0.62)
+		corner(layer)
+		table.insert(layers, layer)
+	end
+	return disc, layers
+end
+
+-- touch press feedback: shrink a little and light up (a white veil over the disc)
+local function pressFeedback(target: GuiObject, disc: GuiObject, base: number): (boolean) -> ()
+	local scale = Instance.new("UIScale")
+	scale.Scale = base
+	scale.Parent = target
+	local veil = frame(disc, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE, 1)
+	veil.ZIndex = 3
+	corner(veil)
+	local info = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	return function(on: boolean)
+		TweenService:Create(scale, info, { Scale = if on then base * T.PressedScale else base }):Play()
+		TweenService:Create(veil, info, { BackgroundTransparency = if on then 0.78 else 1 }):Play()
+	end
+end
+
+-- an invisible round-ish hit area, centred on its parent
+local function hitButton(parent: GuiObject, name: string, share: number): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.fromScale(0.5, 0.5)
+	b.Size = UDim2.fromScale(share, share)
+	b.BackgroundTransparency = 1
+	b.AutoButtonColor = false
+	b.Text = ""
+	b.ZIndex = 5
+	b.Parent = parent
+	return b
+end
 
 local function buildDial(): Dial
 	-- trailer: 102 across, centre (1191, 636); disc 84; ring 8 thick
 	local size = 102
 	local root = frame(gui, UDim2.fromOffset(size, size), UDim2.new(1, -89, 1, -84), Vector2.new(0.5, 0.5), nil, 1)
+	root.Name = "BoostDial"
+	local wordSize = ts("BoostWord")
 	if Input.Touch then
-		-- keep the bottom-right clear for the touch buttons: dial goes top-right
-		root.AnchorPoint = Vector2.new(1, 0)
-		root.Position = UDim2.new(1, -20, 0, 20)
+		-- the dial is the BOOST button: same corner as the trailer, bigger for a thumb
+		root.Position = UDim2.new(1, -T.BoostCenter.X, 1, -T.BoostCenter.Y)
+		-- the word is scaled up with the dial, so it needs less base size to stay readable
+		wordSize = math.max(H.TextSizes.BoostWord, math.ceil(MIN_TEXT / T.BoostScale))
 	end
 	local track = frame(root, UDim2.fromScale(1, 1), UDim2.new(), nil, nil, 1)
 	ringShape(track, WHITE, 0.85)
 	local arc = buildArc(root, H.BoostCharge)
 
-	-- disc: radial gradient faked with soft concentric layers, lighter in the middle
-	local disc = frame(root, UDim2.fromOffset(84, 84), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), H.BoostDisc[2])
-	corner(disc)
-	for _, s in { 0.86, 0.68, 0.48 } do
-		local layer = frame(disc, UDim2.fromScale(s, s), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), H.BoostDisc[1], 0.62)
-		corner(layer)
-	end
-	local n = label(disc, "0", BOLD, ts("BoostNumber"), WHITE)
+	local disc, layers = discShape(root, 84, H.BoostDisc)
+	local numberSize = ts("BoostNumber")
+	local n = label(disc, "0", BOLD, numberSize, WHITE)
 	n.AnchorPoint = Vector2.new(0.5, 0.5)
-	n.Size = UDim2.new(1, 0, 0, ts("BoostNumber") + 4)
-	n.Position = UDim2.fromScale(0.5, 0.44)
+	n.Size = UDim2.new(1, 0, 0, numberSize + 4)
+	n.Position = UDim2.fromScale(0.5, 0.43)
 	n.ZIndex = 2
-	local word = label(disc, "BOOST", BOLD, ts("BoostWord"), Color3.fromRGB(225, 232, 255))
+	local ns = stroke(n, H.BoostFullWord, 2.5)
+	ns.Enabled = false
+	local word = label(disc, "BOOST", BOLD, wordSize, Color3.fromRGB(225, 232, 255))
 	word.AnchorPoint = Vector2.new(0.5, 0.5)
-	word.Size = UDim2.new(1, 0, 0, ts("BoostWord") + 2)
-	word.Position = UDim2.fromScale(0.5, 0.7)
+	word.Size = UDim2.new(1, 0, 0, wordSize + 2)
+	word.Position = UDim2.fromScale(0.5, 0.71)
 	word.ZIndex = 2
-	return { Root = root, Track = track, Arc = arc, Number = n, Word = word }
+
+	if Input.Touch then
+		local pressed = pressFeedback(root, disc, T.BoostScale)
+		Input.bindBoostButton(hitButton(root, "BoostButton", T.BoostHit), pressed)
+	end
+	return {
+		Root = root,
+		Track = track,
+		Arc = arc,
+		Disc = disc,
+		Layers = layers,
+		Number = n,
+		NumberStroke = ns,
+		Word = word,
+		Full = false,
+	}
+end
+
+-- full meter: gold disc, outlined number, navy word (clip 2)
+local function setDialFull(dial: Dial, full: boolean)
+	dial.Full = full
+	local colors = if full then H.BoostFullDisc else H.BoostDisc
+	dial.Disc.BackgroundColor3 = colors[2]
+	for _, layer in dial.Layers do
+		layer.BackgroundColor3 = colors[1]
+	end
+	dial.NumberStroke.Enabled = full
+	dial.Word.TextColor3 = if full then H.BoostFullWord else Color3.fromRGB(225, 232, 255)
+end
+
+local function buildJump(): Frame
+	-- touch only: a navy disc with a white ring, like the dial, to the dial's left
+	local size = T.JumpSize
+	local root = frame(gui, UDim2.fromOffset(size, size), UDim2.new(1, -T.JumpCenter.X, 1, -T.JumpCenter.Y), Vector2.new(0.5, 0.5), nil, 1)
+	root.Name = "JumpButton"
+	local disc, _ = discShape(root, size, H.BoostDisc)
+	stroke(disc, WHITE, 3, 0.15)
+	local word = label(disc, "JUMP", BOLD, math.max(ts("BoostWord"), MIN_TEXT), WHITE)
+	word.Size = UDim2.fromScale(1, 1)
+	word.ZIndex = 2
+	local pressed = pressFeedback(root, disc, 1)
+	Input.bindJumpButton(hitButton(root, "Hit", T.JumpHit), pressed)
+	return root
 end
 
 local feedList: Frame
@@ -309,9 +447,10 @@ local function buildFeed()
 
 	local keyW = math.max(35, ts("HintKey") * 2.4 + 4)
 	local textW = math.ceil(ts("Hint") * 4.9)
-	local hint = frame(gui, UDim2.fromOffset(4 + keyW + 9 + textW + 10, 28), UDim2.new(0, 65, 1, -38), Vector2.new(0, 1), NAVY, H.NavyTransparency)
-	corner(hint, UDim.new(0, 10))
-	local key = frame(hint, UDim2.fromOffset(keyW, 21), UDim2.new(0, 4, 0.5, 0), Vector2.new(0, 0.5), NAVY, 1)
+	local hintH = math.max(28, ts("Hint") + 12)
+	local hint = frame(gui, UDim2.fromOffset(4 + keyW + 9 + textW + 14, hintH), UDim2.new(0, 65, 1, -38), Vector2.new(0, 1), NAVY, H.NavyTransparency)
+	corner(hint) -- the trailer's hint is a full pill
+	local key = frame(hint, UDim2.fromOffset(keyW, hintH - 7), UDim2.new(0, 4, 0.5, 0), Vector2.new(0, 0.5), NAVY, 1)
 	corner(key, UDim.new(0, 5))
 	stroke(key, WHITE, 1, 0.3)
 	local k = label(key, if Input.Touch then "TAP" else "TAB", BOLD, ts("HintKey"), WHITE)
@@ -416,7 +555,7 @@ type Banner = { Root: Frame, Scale: UIScale, Big: Display, Pill: Frame, PillGrad
 
 local function buildBanner(): Banner
 	-- trailer: DUNCK! text block centred at y ~275, "BLUE SCORES" pill 193x37 at y 365-403
-	local root = frame(gui, UDim2.fromOffset(760, 260), UDim2.new(0.5, 0, 0, 330), Vector2.new(0.5, 0.5), nil, 1)
+	local root = frame(gui, UDim2.fromOffset(760, 260), UDim2.fromScale(0.5, 0.46), Vector2.new(0.5, 0.5), nil, 1)
 	root.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
@@ -580,26 +719,42 @@ function Hud.start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Hud"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
+	-- full screen up to the device's notch / rounded corners (the top bar is ours too; the logo
+	-- steps around Roblox's buttons)
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 5 -- the touch buttons are in here, above other screen guis
 	local uiScale = Instance.new("UIScale")
 	uiScale.Parent = gui
-	local function rescale()
-		local v = Workspace.CurrentCamera.ViewportSize
-		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.65, 1.4)
-	end
-	rescale()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
 	buildLogo()
 	local pill = buildScorePill()
 	local dial = buildDial()
+	local jump = if Input.Touch then buildJump() else nil
 	buildFeed()
 	local banner = buildBanner()
 	local board = buildBoard()
-	local countdownRoot = frame(gui, UDim2.fromOffset(400, 170), UDim2.fromScale(0.5, 0.4), Vector2.new(0.5, 0.5), nil, 1)
-	local countdown = displayText(countdownRoot, "", ts("Countdown"), 160, 0)
+	-- kickoff 3-2-1 / GO! (clip 2): white bubbly numerals in a thick navy outline
+	local countdown = label(gui, "", LOGO, ts("Countdown"), WHITE)
+	countdown.AnchorPoint = Vector2.new(0.5, 0.5)
+	countdown.Size = UDim2.fromOffset(420, 170)
+	countdown.Position = UDim2.fromScale(0.5, 0.4)
+	fitText(countdown, ts("Countdown"))
+	stroke(countdown, H.CountdownStroke, 7)
 	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local function rescale()
+		local v = gui.AbsoluteSize
+		if v.X < 1 or v.Y < 1 then
+			v = Workspace.CurrentCamera.ViewportSize
+		end
+		local scale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
+		uiScale.Scale = scale
+		placeLogo(scale)
+	end
+	rescale()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(rescale)
 
 	-- full-screen white flash at the goal cut (spec 2.8); its own unscaled gui above everything
 	local flashGui = Instance.new("ScreenGui")
@@ -618,7 +773,7 @@ function Hud.start()
 		local secs = num(match:GetAttribute("Clock"))
 		local ot = match:GetAttribute("Overtime") == true
 		pill.Clock.Text = string.format("%s%d:%02d", if ot then "+" else "", secs // 60, secs % 60)
-		pill.Tag.Text = if ot then "OVERTIME" else "3V3 MATCH"
+		pill.Tag.Text = if ot then "OVERTIME" else H.ChipText
 	end
 	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime" } do
 		match:GetAttributeChangedSignal(attr):Connect(refreshScore)
@@ -631,25 +786,28 @@ function Hud.start()
 	refreshScore()
 
 	-- countdown and GO!
+	local function setCountdown(text: string)
+		countdown.Text = text
+	end
 	local lastState = match:GetAttribute("State")
 	local function refreshCountdown()
 		local n = num(match:GetAttribute("Countdown"))
 		if n > 0 then
-			setDisplay(countdown, tostring(n))
+			setCountdown(tostring(n))
 		end
 	end
 	match:GetAttributeChangedSignal("Countdown"):Connect(refreshCountdown)
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local s = match:GetAttribute("State")
 		if s == "Playing" and lastState == "Countdown" then
-			setDisplay(countdown, "GO!")
+			setCountdown("GO!")
 			task.delay(0.8, function()
-				if countdown.Front.Text == "GO!" then
-					setDisplay(countdown, "")
+				if countdown.Text == "GO!" then
+					setCountdown("")
 				end
 			end)
 		elseif s ~= "Countdown" then
-			setDisplay(countdown, "")
+			setCountdown("")
 		end
 		lastState = s
 	end)
@@ -710,9 +868,13 @@ function Hud.start()
 	local boardTimer = 0
 	local shown = 0
 	local lastNumber = -1
+	local lastPaint: Color3? = nil
 	RunService.RenderStepped:Connect(function(dt: number)
 		local duck = DuckControl.Duck
 		dial.Root.Visible = duck ~= nil
+		if jump then
+			jump.Visible = duck ~= nil
+		end
 		if duck then
 			local boost = math.clamp(num(duck:GetAttribute("Boost")), 0, 100)
 			shown += (boost - shown) * math.min(1, dt * 14)
@@ -723,10 +885,17 @@ function Hud.start()
 			if rounded ~= lastNumber then
 				lastNumber = rounded
 				dial.Number.Text = tostring(rounded)
-				dial.Word.Text = if rounded >= 100 then "FULL" else "BOOST"
+				if (rounded >= 100) ~= dial.Full then
+					setDialFull(dial, rounded >= 100)
+				end
 			end
 			setArc(dial.Arc, shown / 100)
-			dial.Arc.Paint(if DuckControl.State.Boosting then H.BoostActive else H.BoostCharge)
+			local boosting = DuckControl.State.Boosting
+			local paint = if boosting then H.BoostActive elseif dial.Full then H.BoostFullRing else H.BoostCharge
+			if paint ~= lastPaint then
+				lastPaint = paint
+				dial.Arc.Paint(paint)
+			end
 			-- at 0 only the disc shows
 			dial.Track.Visible = shown > 0.5
 		end
