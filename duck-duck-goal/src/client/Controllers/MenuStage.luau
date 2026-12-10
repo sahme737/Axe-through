@@ -72,12 +72,14 @@ type Sign = {
 	Press: boolean,
 	PressT: number,
 	Nudge: number, -- os.clock() of the last "locked" wiggle
+	Parked: boolean, -- moved far under the water while down
 	Phase: number,
 }
 
 local signs: { Sign } = {}
 local signFolder: Folder? = nil
 local topInset = 0 -- share of the screen's height taken by the title at the top (Modes)
+local insetLeft, insetRight = 0, 1 -- that panel's left and right edges, as shares of the screen's width
 local signsUp = false
 local afterRender: (() -> ())? = nil
 local pointer = Vector2.zero -- smoothed mouse position, -1..1 from the screen's centre
@@ -429,9 +431,11 @@ local function buildBackdrop(parent: Instance)
 		spot.Color = Color3.fromRGB(255, 244, 220)
 		spot.Face = Enum.NormalId.Front
 		spot.Parent = face
-		-- a soft visible beam
-		local len = (at - (O + Vector3.new(0, 1, 0))).Magnitude
-		local beam = part(parent, Vector3.new(len, 7, 7), CFrame.lookAt((at + O) / 2, at) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 250, 230), Enum.Material.Neon)
+		-- a soft visible beam, stopping well above the duck: a full-length glowing beam passed in front
+		-- of it and, under bloom, washed it out to a pale pastel
+		local stop = at:Lerp(O + Vector3.new(0, 1, 0), 0.45)
+		local len = (at - stop).Magnitude
+		local beam = part(parent, Vector3.new(len, 5, 5), CFrame.lookAt((at + stop) / 2, at) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 250, 230), Enum.Material.Neon)
 		beam.Shape = Enum.PartType.Cylinder
 		beam.Transparency = 0.93
 	end
@@ -606,11 +610,11 @@ function MenuStage.addSign(key: string, index: number, count: number, colors: { 
 	local canvas = UiKit.frame(sg, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE, 1)
 	canvas.Name = "Canvas"
 	local home = signHome(index, count)
-	m:PivotTo(home * CFrame.new(0, -(size.Y + SG.Bottom + 3), 0))
+	m:PivotTo(home * CFrame.new(0, -60, 0)) -- (parked out of sight until it rises)
 	m.Parent = parent
 	local prop = buildProp(propKind)
 	if prop then
-		prop:PivotTo(home * CFrame.new(0, -(size.Y + SG.Bottom + 3) + SG.PropUp, -SG.PropForward)) -- (down with its sign)
+		prop:PivotTo(home * CFrame.new(0, -60, 0)) -- (parked with its sign)
 		prop.Parent = parent
 	end
 	table.insert(signs, {
@@ -631,6 +635,7 @@ function MenuStage.addSign(key: string, index: number, count: number, colors: { 
 		Press = false,
 		PressT = 0,
 		Nudge = -10,
+		Parked = false,
 		Phase = index * 1.7,
 	})
 	return canvas
@@ -732,9 +737,12 @@ function MenuStage.signRect(key: string): (Vector2?, Vector2?)
 	return Vector2.new(minX, minY), Vector2.new(maxX - minX, maxY - minY)
 end
 
--- How much of the screen's height (0..1) the screen title covers at the top.
-function MenuStage.setTopInset(share: number)
+-- How much of the screen's height (0..1) the screen title covers at the top, and (optional) the
+-- left and right edges of that panel as shares of the screen's width (default: full width).
+function MenuStage.setTopInset(share: number, left: number?, right: number?)
 	topInset = math.clamp(share, 0, 0.45)
+	insetLeft = left or 0
+	insetRight = right or 1
 end
 
 -- Called at the end of every stage frame, after the camera moved (Home places the sign buttons).
@@ -816,7 +824,7 @@ end
 -- Animation and camera
 ----------------------------------------------------------------------------------------------------
 
-local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3? }
+local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, MaxTilt: number?, MaxPan: number? }
 	return MS.Shots[shot] or MS.Shots.Main
 end
 
@@ -845,21 +853,42 @@ local function shotFrame(now: number): CFrame
 		local bottom = Vector3.new(top.X, O.Y + MS.Water.Y, top.Z)
 		local tanHalf = math.tan(math.rad(MS.FieldOfView / 2))
 		local allowed = math.max(0.1, 1 - 2 * topInset) * tanHalf -- (tan of the highest angle above centre)
-		local function fits(): (boolean, boolean)
+		local view = Workspace.CurrentCamera.ViewportSize
+		local tanSide = tanHalf * (if view.Y > 0 then view.X / view.Y else 16 / 9)
+		local maxTilt = s.MaxTilt or MS.MaxTilt
+		local maxPan = s.MaxPan or 0
+		local panned = 0
+		local function fits(): (boolean, boolean, number)
 			local fwd = (look - eye).Unit
-			local up = fwd:Cross(Vector3.yAxis):Cross(fwd).Unit
+			local right = fwd:Cross(Vector3.yAxis).Unit
+			local up = right:Cross(fwd)
 			local rt, rb = top - eye, bottom - eye
 			local at, ab = rt:Dot(fwd), rb:Dot(fwd)
 			local topOk = at <= 0 or rt:Dot(up) / at <= allowed
+			local x1 = 1
+			if not topOk then
+				-- only a panel actually above the point counts (Main's level panel only reaches over
+				-- the duck on some screens): 3 studs either side of it, as shares of the screen's width
+				local x0 = 0.5 + 0.5 * (rt:Dot(right) - 3) / at / tanSide
+				x1 = 0.5 + 0.5 * (rt:Dot(right) + 3) / at / tanSide
+				topOk = x1 < insetLeft or x0 > insetRight
+			end
 			local bottomOk = ab > 0 and rb:Dot(up) / ab >= -0.92 * tanHalf
-			return topOk, bottomOk
+			return topOk, bottomOk, x1
 		end
-		for _ = 1, 40 do
-			local topOk, bottomOk = fits()
+		for _ = 1, 60 do
+			local topOk, bottomOk, x1 = fits()
 			if topOk then
 				break
 			end
-			if bottomOk and look.Y - (O.Y + s.Look.Y) < MS.MaxTilt then
+			if panned < maxPan and x1 < 0.95 then
+				-- first slide the camera sideways, so the point moves right, out from under the panel
+				-- (same size, same height)
+				local side = (look - eye):Cross(Vector3.yAxis).Unit * 0.25
+				eye -= side
+				look -= side
+				panned += 0.25
+			elseif bottomOk and look.Y - (O.Y + s.Look.Y) < maxTilt then
 				look += Vector3.new(0, 0.25, 0)
 			else
 				eye += (eye - look).Unit * 1
@@ -899,8 +928,17 @@ local function renderSigns(now: number, frameDt: number)
 		local pressGoal = if sg.Press then 1 else 0
 		sg.PressT += (pressGoal - sg.PressT) * math.min(1, dt * 20)
 		if sg.Rise < 0.01 and want == 0 then
-			continue -- (under the floor: leave it be)
+			-- under the water: park it well out of sight (the water is see-through), once
+			if not sg.Parked then
+				sg.Parked = true
+				sg.Model:PivotTo(sg.Home * CFrame.new(0, -60, 0))
+				if sg.Prop then
+					sg.Prop:PivotTo(sg.Home * CFrame.new(0, -60, 0))
+				end
+			end
+			continue
 		end
+		sg.Parked = false
 		local bob = math.sin(now * 1.3 + sg.Phase) * 0.12 * sg.Rise
 		local wiggle = 0
 		local since = now - sg.Nudge

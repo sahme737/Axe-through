@@ -2043,13 +2043,15 @@ Config.Home = {
 		} :: { { X: number, Y: number, Z: number, W: number } },
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
-			-- duck right of centre; FitTop = the duck's head, kept below the level/quests panel on short screens
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 11.5, 0) },
+			-- duck right of centre; FitTop = the duck's head, kept below the level/quests panel when that panel
+			-- reaches over it: first slide sideways up to MaxPan studs (the duck moves right), then pull
+			-- back; MaxTilt 0 = never aim up (that slid the duck down into the buttons)
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 11.5, 0), MaxTilt = 0, MaxPan = 7 },
 			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
 			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3? } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, MaxTilt: number?, MaxPan: number? } },
 		-- the pool round the stage: a see-through water surface over the tiled floor
 		Water = {
 			Diameter = 122,

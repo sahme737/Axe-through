@@ -951,6 +951,10 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 		b.Holder.Position = UDim2.fromOffset(x, 84)
 		-- one line, shrinking to fit (it broke mid-word, "QUEST S", on phones)
 		b.Title.TextWrapped = false
+		-- (and wider than chunky's default: at the smallest text size "QUESTS" / "STREAK" still need
+		-- ~65 px, and a scaled text that can't fit splits the word)
+		b.Title.Size = UDim2.new(1, -8, 0.58, 0)
+		b.Title.Position = UDim2.fromOffset(4, 0)
 		b.Root.Activated:Connect(function()
 			ProgressUi.open(open)
 		end)

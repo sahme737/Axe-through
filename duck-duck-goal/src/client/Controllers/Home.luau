@@ -744,10 +744,16 @@ local function placeSignHits()
 		end
 		cover = mainCover
 	end
-	local viewH = Workspace.CurrentCamera.ViewportSize.Y
-	if cover and viewH > 0 then
+	local view = Workspace.CurrentCamera.ViewportSize
+	if cover and view.Y > 0 and view.X > 0 then
 		local bottom = cover.AbsolutePosition.Y + cover.AbsoluteSize.Y + GuiService:GetGuiInset().Y + 8
-		MenuStage.setTopInset(bottom / viewH)
+		if onModes then
+			MenuStage.setTopInset(bottom / view.Y)
+		else
+			-- Main's panel only covers the duck when it reaches over it (phones): pass its sides too
+			local x = cover.AbsolutePosition.X
+			MenuStage.setTopInset(bottom / view.Y, x / view.X, (x + cover.AbsoluteSize.X) / view.X)
+		end
 	else
 		MenuStage.setTopInset(0)
 	end
