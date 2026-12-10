@@ -45,7 +45,7 @@ Net.Feel = {
 Net.Meta = {
 	-- client -> server
 	Bonk = "Bonk", -- (victim: Model) attacker's client claims a bonk; server validates (Ducks/Bots, Config.Bonk)
-	BallTouch = "BallTouch", -- (clientBallPos: Vector3, duckVel: Vector3) owner's client claims its own touch (Config.Ball.ClientHit)
+	BallTouch = "BallTouch", -- (clientBallPos: Vector3, duckVel: Vector3, clientDuckPos: Vector3) owner's client claims its own touch (Config.Ball.ClientHit)
 	ClientInfo = "ClientInfo", -- (device: string) once per join: "Phone" | "Tablet" | "PC" | "Console" (analytics only)
 	Progress = "Progress", -- (action: string, arg: unknown) "Reroll" (slot: number) | "Board"; 2 per second
 	-- server -> client

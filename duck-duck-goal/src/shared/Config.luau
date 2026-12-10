@@ -352,9 +352,11 @@ Config.Ball.ClientHit = {
 	MaxLagDistance = 14, -- server duck surface to server ball surface
 	MaxClaimSpeed = 110, -- claimed duck speed
 	SpeedTolerance = 30, -- claimed speed vs the speed the server sees
-	MaxBallOffset = 14, -- claimed ball position vs the server ball
+	MaxBallOffset = 14, -- claimed ball position vs the server ball (MaxLagDistance also caps claimed vs server duck)
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
+	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
+	MinDirectionDot = 0.3, -- claimed contact direction vs the server's duck-to-ball direction
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
 }
 
@@ -467,8 +469,9 @@ Config.Replay = {
 	-- also leaves at the dunk)
 	-- colour grade while the replay plays (a ColorCorrectionEffect in Lighting), more in slow motion
 	Grade = { Saturation = 0.16, SlowSaturation = 0.12, Contrast = 0.1, Brightness = 0.02, Tint = Color3.fromRGB(255, 250, 242), FadeTime = 0.35 },
-	-- soft depth of field on the ball (off on touch and at saved graphics quality under MinQuality)
-	Dof = { Enabled = true, FarIntensity = 0.18, InFocusRadius = 28, MinQuality = 6 },
+	-- soft depth of field on the ball (off on touch and below quality tier MinTier: Quality.level(),
+	-- 1 Low, 2 Medium, 3 High)
+	Dof = { Enabled = true, FarIntensity = 0.18, InFocusRadius = 28, MinTier = 3 },
 	-- the home menu's look (UiKit / Config.Home on the menu branch), copied here, not required:
 	-- keycap buttons (glossy face over a darker base, lift on hover, sink on press, a ring on click),
 	-- FredokaOne titles in white with a navy outline, see-through navy glass panels, gold primary.
@@ -686,8 +689,11 @@ Config.Hud = {
 	DiveRing = Color3.fromRGB(110, 220, 255),
 	BallCamOnIcon = "🎯", -- touch ball-cam toggle: ball cam on (camera follows the ball)
 	BallCamOffIcon = "👀", -- ...off (drag on the right half to look around)
-	ReplayTapGrace = 0.5,
-	BoostSmoothing = 9, -- boost dial: per-second catch-up toward the server's Boost (sent in steps of 5) -- touch: seconds into a replay before a tap anywhere skips it
+	ReplayTapGrace = 0.5, -- touch: seconds into a replay before a tap anywhere skips it
+	BoostSmoothing = 9, -- boost dial: per-second catch-up toward the server's Boost (sent in steps of 5)
+	-- ClientInfo (analytics only): a touch device whose shorter screen side is at least this many
+	-- pixels reports "Tablet", otherwise "Phone"
+	TabletMinShortSide = 600,
 	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
 	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
@@ -1055,13 +1061,13 @@ Config.Effects = {
 Config.Quality = {
 	SavedLowMax = 3, -- saved graphics level 1..3 = Low
 	SavedMediumMax = 6, -- 4..6 = Medium, 7..10 = High
-	TouchMax = 2, -- touch-only devices never go above Medium
+	TouchMax = 2, -- touch devices (Input.Touch) never go above Medium; Low comes only from the saved level or the probe
 	ProbeDelay = 4, -- seconds after the arena appears before the probe starts (loading hitches)
 	ProbeSeconds = 3, -- frames averaged over this long
 	MediumFrameTime = 1 / 48, -- average frame slower than this: at most Medium
 	LowFrameTime = 1 / 32, -- slower than this: Low
 	Tiers = {
-		{ -- Low (most phones)
+		{ -- Low (slow devices: saved graphics 1-3 or a slow frame probe, phones included)
 			Name = "Low",
 			Particles = 0.3, -- water, underwater motes, menu sparkles: counts and rates x this
 			Lifetime = 0.5, -- duck water effect lifetimes x this
@@ -1083,7 +1089,7 @@ Config.Quality = {
 			FlashLights = false, -- PointLight flashes in dunk explosions
 			MenuDof = false,
 		},
-		{ -- Medium (tablets, older PCs)
+		{ -- Medium (the most a touch device gets, TouchMax: phones and tablets; older PCs)
 			Name = "Medium",
 			Particles = 0.6,
 			Lifetime = 0.8,
@@ -1742,13 +1748,19 @@ Config.BallHeat = {
 	GlowBrightness = 2.5, -- rim glow light at full heat, tinted by the last touch's team (Medium and High)
 	GlowRange = 14,
 	MinHeat = 0.05,
+	-- server side (Ball.luau): Heat = 1 after a hit leaving at Speed (nil: Config.Juice.ScreamerSpeed),
+	-- then cools to 0 over DecayTime seconds, CoolRate times faster while the ball is under CoolSpeed
+	Speed = nil :: number?,
+	DecayTime = 3,
+	CoolSpeed = 50,
+	CoolRate = 4,
 }
 
 -- Arena moods (Controllers/Moods; Match attribute Mood: Day / Sunset / Night). Day is the
 -- project's lighting (default.project.json). The client tweens to the preset.
 Config.Moods = {
 	TweenTime = 2.5,
-	NewPlayerDay = true, -- players flagged NewPlayer always see Day
+	NewPlayerDay = true, -- a player's first Config.FirstSession.DayMatches matches always see Day
 	Presets = {
 		Day = {
 			ClockTime = 14,
@@ -1953,6 +1965,7 @@ Config.Session = {
 		-- wave 2 (P5)
 		RankedLocked = "Ranked unlocks at Level %d. Keep playing!",
 		RankedLeader = "The squad leader starts the game",
+		RankedSquadLocked = "%s needs Level %d for Ranked", -- (name, level) a squad member below the unlock
 		RankedLoading = "You + %s vs 3 BOTS", -- %s = "2 BOTS", "1 friend + 1 BOT", "2 friends"
 		Busy = "Just a moment...",
 	},
@@ -2065,6 +2078,7 @@ Config.Home = {
 	-- ProgressUi (level bar, quests, streak, collection, weekly board, level-up / tier-up cards)
 	Progress = {
 		StripPos = Vector2.new(410, 20), -- the meta strip on the Main screen, right of the logo (x is a cap)
+		StripButtonHeight = 96, -- QUESTS / STREAK / DUCKS / BOARD height in layout px (~52 pt on a phone)
 		CounterRoom = 240, -- layout px kept free at the right for the shop counter
 		Bar = { Color3.fromRGB(120, 240, 140), Color3.fromRGB(40, 196, 120) },
 		BarBack = Color3.fromRGB(14, 26, 60),
@@ -2139,7 +2153,9 @@ Config.Results = {
 	-- a spectator (no team) sees the team name
 	TeamWins = "%s WINS!",
 	PotgTitle = "PLAY OF THE GAME",
+	-- SAVE CLIP: hidden unless PolicyService allows it (ads allowed = 13+, content sharing not off)
 	SaveClip = { Enabled = true, Text = "SAVE CLIP", Saving = "RECORDING...", Done = "SAVED!" },
+	PotgPillHeight = 96, -- SAVE CLIP / SKIP height in board px (~52 pt on a phone)
 	Fill = { Color3.fromRGB(255, 246, 210), Color3.fromRGB(253, 190, 64) },
 	LoseFill = { Color3.fromRGB(235, 248, 255), Color3.fromRGB(150, 205, 255) },
 	Backdrop = Color3.fromRGB(10, 22, 56),
@@ -2208,6 +2224,7 @@ Config.Tutorial = {
 	FinishTime = 3, -- the "LET'S PLAY!" card, then this server switches to a Bots Easy match (or press the button)
 	FirstMatchDifficulty = "Easy", -- the match that follows the tutorial on the same server
 	SaveFlag = "TutorialDone",
+	FinishedFlag = "TutorialFinished", -- set only when the tutorial goal scores (not on a skip): Pond Pal
 	Colors = {
 		Hoop = Color3.fromRGB(255, 214, 64),
 		HoopDone = Color3.fromRGB(120, 255, 150),
@@ -2277,7 +2294,7 @@ Config.FirstSession = {
 	-- NewPlayer attribute: Vs bots preselects Easy, and an Online match's bots play at Easy
 	EasyMatches = 3,
 	EasyDifficulty = "Easy",
-	DayMatches = 3, -- the first matches use the Day mood (Moods reads the NewPlayer attribute)
+	DayMatches = 3, -- the first matches use the Day mood (Moods: Player attribute MatchesPlayed when set, else NewPlayer or Level <= 1)
 	-- in-match tips during the first match only, top-centre under the score pill. At = seconds of
 	-- match clock played; skipped if the player already did it (dived / jumped / bonked)
 	TipTime = 5,
@@ -2694,7 +2711,7 @@ Config.Bonk = {
 	PairCooldown = 10, -- same attacker on the same victim
 	AntiChainCount = 2, -- this many bonks on one victim within AntiChainWindow...
 	AntiChainWindow = 30,
-	AntiChainImmune = 15, -- ...gives this long immune
+	AntiChainImmune = 15, -- ...gives at least this long immune (and until the first of them is AntiChainWindow old)
 	KickoffGrace = 3, -- after GO
 	ClaimRange = 4.5, -- added to the two radii
 	MaxLag = 10, -- added on top, on server positions

@@ -32,6 +32,7 @@ type Dribble = { Start: number, Last: number, Credited: boolean }
 local dribble: { [Ducks.Duck]: Dribble } = {}
 -- kid add: goals conceded in a row per team (Config.Replay.AutoSkip.ConcededInARow)
 local concededRow: { [string]: number } = {}
+local autoSkipRound = "" -- Match.matchId() the conceded counts belong to
 -- burst and strip-ride counting for Match stats (server view of the duck)
 local BURST = J.BurstStat
 local burstReady: { [Ducks.Duck]: boolean } = {}
@@ -477,7 +478,15 @@ function Feel.start()
 			-- Match sets Winner right after the state: read it once that has happened
 			task.defer(onResults)
 			clearAutoSkip()
-		elseif s == "Countdown" then
+		elseif s == "Countdown" or s == "Playing" then
+			-- a new round (fresh round for a newcomer, or a restart) starts with no auto-skip
+			local id = Match.matchId()
+			if id ~= autoSkipRound then
+				autoSkipRound = id
+				clearAutoSkip()
+			end
+		end
+		if s == "Countdown" then
 			-- a fresh kickoff breaks every combo
 			table.clear(combo)
 			table.clear(lastTouch)

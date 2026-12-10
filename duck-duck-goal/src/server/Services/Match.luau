@@ -101,6 +101,8 @@ local loopThread: thread? = nil
 local running = false
 -- the first person joined a match that had been running without people: start the round again
 local freshRound = false
+local freshGiven: { [number]: boolean } = {} -- userIds already given a fresh round on this server
+local leftAt: { [Player]: number } = {} -- os.clock() a player last left the match (PlayAgain cooldown)
 -- wave 2 round bookkeeping
 type GoalRecord = { Id: number, Team: string, Scorer: Ducks.Duck?, ScorerName: string, Speed: number, Potg: number }
 local goalLog: { GoalRecord } = {}
@@ -273,16 +275,17 @@ local function liveState(): boolean
 	return current == "Playing" or current == "Goal"
 end
 
--- A duck took another's place (a person replacing a bot, or a bot replacing someone who left):
--- its recent ball touches carry over, so goal and assist credit survive the swap.
-local function handOver(old: Ducks.Duck, new: Ducks.Duck)
+-- A bot took the place of someone who left: their recent ball touches carry over, so goal and
+-- assist credit survive the swap. `shot` is the old duck's lastShot, read before Ducks.remove
+-- (whose OnRemoved clears it). (A person replacing a bot does NOT inherit the bot's touches.)
+local function handOver(old: Ducks.Duck, new: Ducks.Duck, shot: number?)
 	for _, t in touches do
 		if t.Duck == old then
 			t.Duck = new
 			t.Name = new.Name
 		end
 	end
-	lastShot[new] = lastShot[old]
+	lastShot[new] = shot
 	lastShot[old] = nil
 end
 
@@ -368,21 +371,21 @@ function Match.join(player: Player): (boolean, string?)
 		else "Red"
 	local team = first
 	local wasEmpty = not anyHuman()
-	local slot, replaced = takeBotSlot(team)
+	local slot = takeBotSlot(team)
 	if not slot then
 		-- team full of people: try the other team
 		team = if first == "Blue" then "Red" else "Blue"
-		slot, replaced = takeBotSlot(team)
+		slot = takeBotSlot(team)
 	end
 	if not slot then
 		return false, "full"
 	end
 	local duck = Match.spawnPlayerDuck(player, team, slot)
-	if replaced then
-		handOver(replaced, duck)
-	end
-	if running and wasEmpty and roundStarted() then
-		-- bots had the pool to themselves: the first person gets a fresh round (the loop restarts it)
+	-- (the replaced bot's touches stay its own: a removed duck gets no goal credit)
+	if running and wasEmpty and roundStarted() and not freshGiven[player.UserId] then
+		-- bots had the pool to themselves: the first person gets a fresh round (the loop restarts
+		-- it), once per player per server (leaving and rejoining doesn't wipe a losing score)
+		freshGiven[player.UserId] = true
 		freshRound = true
 	end
 	if running and liveState() then
@@ -409,10 +412,11 @@ function Match.leave(player: Player)
 	for _, d in table.clone(Ducks.List) do
 		if d.Player == player or (d.Player == nil and not d.IsBot) then
 			local team, slot = d.Team, d.Slot
+			local shot = lastShot[d]
 			Ducks.remove(d)
 			if running and not slotOwner(team, slot) then
 				local bot = spawnBot(team, slot)
-				handOver(d, bot)
+				handOver(d, bot, shot)
 				if liveState() then
 					Ducks.unfreeze(bot)
 				end
@@ -421,6 +425,7 @@ function Match.leave(player: Player)
 	end
 	if player.Parent then
 		player:SetAttribute("InMatch", false)
+		leftAt[player] = os.clock()
 	end
 end
 
@@ -428,6 +433,7 @@ local function onPlayerRemoving(player: Player)
 	Match.leave(player)
 	lastSkip[player] = nil
 	firstTouchDone[player] = nil
+	leftAt[player] = nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1100,7 +1106,9 @@ end
 -- A player without a duck (watching from home) is put into the match instead.
 function Match.votePlayAgain(player: Player)
 	if not Ducks.forPlayer(player) then
-		if running then
+		-- (the same rejoin cooldown as the home screen's Play: no leave/rejoin score wipes)
+		local since = os.clock() - (leftAt[player] or -math.huge)
+		if running and since >= Config.Session.RejoinCooldown then
 			Match.join(player)
 		end
 		return

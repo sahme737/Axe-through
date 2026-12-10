@@ -46,6 +46,7 @@ function Hud.showReplay(_onSkip: () -> ()) end
 function Hud.hideReplay(_waiting: boolean) end
 function Hud.showSkip(_noun: string, _onSkip: () -> ()) end -- the pill for "replay" or "celebration"
 function Hud.setSkipVoted(_voted: boolean) end -- this player voted; the pill shows the count
+function Hud.setClip(_on: boolean) end
 
 local gui: ScreenGui
 local match: Configuration
@@ -920,7 +921,7 @@ local function buildBanner(): Banner
 	local bigFx = TextFx.apply(big, "Title", { thickness = H.GoalTextStrokeThickness, stroke = H.GoalTextStroke })
 	-- splash droplets behind the text
 	local drops: { Frame } = {}
-	local count = if UserInputService.TouchEnabled then math.floor(H.GoalDroplets / 2) else H.GoalDroplets
+	local count = if Input.Touch then math.floor(H.GoalDroplets / 2) else H.GoalDroplets
 	for i = 1, count do
 		local d = frame(root, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.3), Vector2.new(0.5, 0.5), WHITE, 1)
 		corner(d, UDim.new(1, 0))
@@ -1477,8 +1478,16 @@ function Hud.start()
 
 	-- your team's side of the pill gets a "YOU" tag (while you have a duck)
 	local myTeam: string? = nil
+	-- my goals / assists so far (to tell my goal from a same-named duck's), reset per duck
+	local statDuck: Model? = nil
+	local myGoals, myAssists = 0, 0
 	local function refreshYou()
 		local duck = DuckControl.Duck
+		if duck ~= statDuck then
+			statDuck = duck
+			myGoals = if duck then num(duck:GetAttribute("Goals")) else 0
+			myAssists = if duck then num(duck:GetAttribute("Assists")) else 0
+		end
 		local t = duck and duck:GetAttribute("Team")
 		myTeam = if t == "Blue" or t == "Red" then t else nil
 		pill.YouBlue.Visible = myTeam == "Blue"
@@ -1747,21 +1756,40 @@ function Hud.start()
 		local info = Config.Teams[team]
 		-- the shot feed already names the scorer and assist, so the sub line is only for your own
 		-- moment (or an own goal, which the feed doesn't list)
+		-- "you" is the duck whose OwnerUserId is ours, not whoever shares our display name; when
+		-- another duck has the same name, our own Goals / Assists count going up decides
+		refreshYou()
 		local duck = DuckControl.Duck
-		local myName: string? = nil
-		if duck then
-			local dn = duck:GetAttribute("DisplayName")
-			myName = if type(dn) == "string" then dn else duck.Name
+		local goals = if duck then num(duck:GetAttribute("Goals")) else 0
+		local assists = if duck then num(duck:GetAttribute("Assists")) else 0
+		local scoredUp, assistedUp = goals > myGoals, assists > myAssists
+		myGoals, myAssists = goals, assists
+		local function isMe(name: string, countedUp: boolean): boolean
+			if name == "" or not duck then
+				return false
+			end
+			local mine, others = false, 0
+			local folder = duck.Parent
+			for _, d in (if folder then folder:GetChildren() else { duck }) :: { Instance } do
+				local dn = d:GetAttribute("DisplayName")
+				if (if type(dn) == "string" then dn else d.Name) == name then
+					if d:GetAttribute("OwnerUserId") == player.UserId then
+						mine = true
+					else
+						others += 1
+					end
+				end
+			end
+			return mine and (others == 0 or countedUp)
 		end
 		local sub = ""
-		if myName and scorer == myName then
+		if isMe(scorer, scoredUp) then
 			sub = string.format(H.YourGoalSub, speed)
-		elseif myName and assist ~= "" and assist == myName then
+		elseif isMe(assist, assistedUp) then
 			sub = H.YourAssistSub
 		elseif scorer == "Own goal" then
 			sub = "OWN GOAL!"
 		end
-		refreshYou()
 		local pillText = (if info then info.Name else team) .. " SCORES"
 		if myTeam then
 			pillText = if myTeam == team then H.YourTeamScored else H.TheyScored
@@ -1816,6 +1844,7 @@ function Hud.start()
 
 	-- goal replay: everything but the logo makes way for the REPLAY chip and the skip pill
 	local replayOn = false
+	local clipOn = false -- Play of the Game on the results screen: the whole match HUD steps aside
 	local skipCallback: (() -> ())? = nil
 	local waitToken = 0
 	local function setClutter(visible: boolean)
@@ -1845,7 +1874,7 @@ function Hud.start()
 			replayUi.Wait.Visible = false
 		end
 		-- the Results screen covers the match: the feed and its hint step aside
-		if not replayOn then
+		if not replayOn and not clipOn then
 			feedList.Visible = st ~= "Results"
 			feedHint.Visible = st ~= "Results"
 		end
@@ -1878,6 +1907,20 @@ function Hud.start()
 	function Hud.showReplay(onSkip: () -> ())
 		Hud.showSkip("replay", onSkip)
 	end
+	-- Play of the Game (Replay clip mode): no REPLAY skip pill (the results screen has its own SKIP),
+	-- no score pill, feed, boost dial or touch buttons
+	function Hud.setClip(on: boolean)
+		clipOn = on
+		if on then
+			hideBanner(banner)
+			setClutter(false)
+		elseif not replayOn then
+			setClutter(true)
+			local st = match:GetAttribute("State")
+			feedList.Visible = st ~= "Results"
+			feedHint.Visible = st ~= "Results"
+		end
+	end
 	-- waiting: this player is done but the others are still watching (shown after a short delay, so
 	-- a solo player who skips never sees it flash up)
 	function Hud.hideReplay(waiting: boolean)
@@ -1905,12 +1948,12 @@ function Hud.start()
 	local lastDuck: Model? = nil
 	RunService.RenderStepped:Connect(function(dt: number)
 		local duck = DuckControl.Duck
-		dial.Root.Visible = duck ~= nil and not replayOn
+		dial.Root.Visible = duck ~= nil and not replayOn and not clipOn
 		if duck ~= lastDuck then
 			lastDuck = duck
 			refreshYou()
 		end
-		local buttons = duck ~= nil and not replayOn
+		local buttons = duck ~= nil and not replayOn and not clipOn
 		if jump and dive and camToggle then
 			jump.Visible = buttons
 			dive.Visible = buttons

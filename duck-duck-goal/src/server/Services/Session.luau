@@ -29,7 +29,8 @@ local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local S = Config.Session
 local FS = Config.FirstSession
 local FLAG = Config.Tutorial.SaveFlag
-local HAT_FLAG = "StarterHatGiven" -- PlayerData flag, set by Progression.grantStarterHat (P1)
+-- set only when the tutorial goal really scores (a skip sets FLAG alone): Pond Pal reads it
+local FINISHED_FLAG = Config.Tutorial.FinishedFlag
 
 local Session = {}
 
@@ -106,17 +107,32 @@ local function track(fnName: string, ...: any)
 	end
 end
 
-local function grantStarterHat(player: Player)
-	if not player.Parent or PlayerData.getFlag(player, HAT_FLAG) == true then
-		return
-	end
+-- The tutorial goal scored: Progression grants the starter hat and Pond Pal and saves once.
+-- Returns true when it took care of the save.
+local function tutorialRewards(player: Player): boolean
 	local P = getProgression()
-	if P and P.grantStarterHat then
-		local ok, err = pcall(P.grantStarterHat, player)
-		if not ok then
-			warn("[Session] grantStarterHat failed:", err)
+	if P and P.tutorialFinished then
+		local ok, err = pcall(P.tutorialFinished, player)
+		if ok then
+			return true
+		end
+		warn("[Session] tutorialFinished failed:", err)
+	end
+	return false
+end
+
+-- The player's level from their saved XP (the Level attribute may not be published yet).
+local function levelOf(player: Player): number
+	local P = getProgression()
+	local profile = PlayerData.get(player)
+	if P and P.levelOf and profile then
+		local ok, level = pcall(P.levelOf, profile.Xp)
+		if ok and type(level) == "number" then
+			return level
 		end
 	end
+	local level = player:GetAttribute("Level")
+	return if type(level) == "number" then level else 1
 end
 
 local function isNewbie(player: Player): boolean
@@ -140,6 +156,9 @@ local function refreshNewbie(player: Player)
 	player:SetAttribute("NewPlayer", newbie)
 	local profile = PlayerData.get(player)
 	player:SetAttribute("FirstMatch", profile ~= nil and profile.Stats.Matches == 0)
+	if profile then
+		player:SetAttribute("MatchesPlayed", profile.Stats.Matches) -- Moods: Day for the first FirstSession.DayMatches
+	end
 	if newbie ~= was then
 		player:SetAttribute("Difficulty", if newbie then FS.EasyDifficulty else savedDifficulty(player))
 	end
@@ -174,12 +193,11 @@ local function easeOnlineBots()
 	end
 end
 
--- Results are up: the first finished match gives a skipped tutorial its starter hat, and the stats
--- (counted by Shop as the results start) may have ended "Easy until ready".
+-- Results are up: the stats (counted by Shop as the results start) may have ended "Easy until
+-- ready". (A skipped tutorial's starter hat comes with Progression.matchEnd, in the match-end save.)
 local function onResults()
 	for _, p in Players:GetPlayers() do
 		if p:GetAttribute("InMatch") == true then
-			grantStarterHat(p)
 			refreshNewbie(p)
 		end
 	end
@@ -367,8 +385,18 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 	-- save and hand back their session locks first, so the next server loads them straight away
 	PlayerData.releaseForTeleport(players)
 	for attempt = 1, S.TeleportRetries do
+		-- someone who left meanwhile would fail the whole group's teleport
+		local here = {}
+		for _, p in players do
+			if p.Parent then
+				table.insert(here, p)
+			end
+		end
+		if #here == 0 then
+			return false
+		end
 		local ok, err = pcall(function()
-			TeleportService:TeleportAsync(game.PlaceId, players, options)
+			TeleportService:TeleportAsync(game.PlaceId, here, options)
 		end)
 		if ok then
 			return true
@@ -555,9 +583,8 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 			end
 		end
 	elseif action == "PlayRanked" then
-		local level = player:GetAttribute("Level")
 		local unlock = rankedUnlockLevel()
-		if (if type(level) == "number" then level else 1) < unlock then
+		if levelOf(player) < unlock then
 			toast(player, string.format(S.Text.RankedLocked, unlock))
 			return
 		end
@@ -567,6 +594,14 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 			return
 		end
 		local group = members(player)
+		-- every squad member needs Ranked unlocked too
+		for _, m in group do
+			if m ~= player and levelOf(m) < unlock then
+				toast(player, string.format(S.Text.RankedSquadLocked, m.DisplayName, unlock))
+				toast(m, string.format(S.Text.RankedLocked, unlock))
+				return
+			end
+		end
 		if startPrivate(group, "Ranked", nil) then
 			for _, m in group do
 				if m.Parent then
@@ -579,16 +614,18 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 		if kind == "Tutorial" or kind == "Waiting" then
 			return
 		end
-		local vote = (Match :: any).votePlayAgain
-		if vote then
-			vote(player)
-		end
 		if player:GetAttribute("InMatch") ~= true then
+			-- watching from home: the rejoin cooldown applies before anything (no leave/rejoin wipes)
 			if os.clock() - (lastLeave[player] or -math.huge) < S.RejoinCooldown then
 				toast(player, S.Text.Busy)
 				return
 			end
 			Match.join(player)
+			return
+		end
+		local vote = (Match :: any).votePlayAgain
+		if vote then
+			vote(player)
 		end
 	elseif action == "Tutorial" then
 		leaveSquad(player)
@@ -711,6 +748,10 @@ local function onPlayerAdded(player: Player)
 	local kind = info:GetAttribute("Kind")
 	if not reserved and kind ~= "Online" then
 		return -- Studio, switched in place: the home screen lets them join or wait
+	elseif kind == "Ranked" and levelOf(player) < rankedUnlockLevel() then
+		-- teleport data comes through the client: check the unlock again here
+		toast(player, string.format(S.Text.RankedLocked, rankedUnlockLevel()))
+		goHome(player)
 	elseif kind == "Bots" or kind == "Ranked" then
 		local ok = Match.join(player)
 		if not ok then
@@ -767,9 +808,12 @@ function Session.start()
 	-- the tutorial counts as done the moment its goal scores
 	Tutorial.OnFinished = function(player: Player)
 		PlayerData.setFlag(player, FLAG, true)
+		PlayerData.setFlag(player, FINISHED_FLAG, true)
+		-- hat + Pond Pal + one save (before TutorialDone, so Progression's watcher finds nothing new)
+		if not tutorialRewards(player) then
+			task.spawn(PlayerData.saveNow, player)
+		end
 		player:SetAttribute("TutorialDone", true)
-		grantStarterHat(player)
-		task.spawn(PlayerData.saveNow, player)
 	end
 	Tutorial.OnPlay = startFirstMatch
 	Tutorial.OnProgress = function(player: Player, step: string)

@@ -7,9 +7,14 @@
 -- Publishes Player attributes Level, XpInto, XpNeed, StreakCount (EquipTag comes from PlayerData).
 --
 -- API (callers guard with `if Progression.fn then`):
---   Progression.grantStarterHat(player) -> boolean   idempotent (Flags.StarterHatGiven): grants and
---       equips Config.FirstSession.StarterHat, saves, then sends ProgressUpdate Unlocks
---       { Kind = "Item", Id, Source = "StarterHat" } (the NEW HAT card). True when newly given.
+--   Progression.grantStarterHat(player) -> boolean   idempotent (Flags.StarterHatGiven): grants
+--       Config.FirstSession.StarterHat (equipped only when newly given and no hat is worn), saves,
+--       then sends ProgressUpdate Unlocks { Kind = "Item", Id, Source = "StarterHat" } (the NEW HAT
+--       card). True when newly given.
+--   Progression.tutorialFinished(player)   the tutorial goal scored (Session sets Flags.TutorialFinished
+--       first): starter hat + collection (Pond Pal) in ONE save, then one toast.
+--   A skipped tutorial's starter hat comes with the player's first counted match (matchEnd, when
+--   Stats.Matches is 1 after Shop counted it), inside the match-end save.
 --   Progression.addStat(player, stat, n)   adds to the player's duck match stat (duck attribute), e.g.
 --       "Strips", "Bursts", "HeadDribbles"; counts for quests/awards at match end
 --   Progression.rankedUnlocked(player) -> boolean
@@ -118,6 +123,31 @@ local function grantItem(player: Player, id: string, source: string, unlocks: { 
 	return false
 end
 
+-- The starter hat into `unlocks` (no save, no toast). Once per player (Flags.StarterHatGiven); worn
+-- only when newly given and the player still wears the default hat. True when newly given.
+local function giveStarterHat(player: Player, profile: PlayerData.Profile, unlocks: { Unlock }): boolean
+	if PlayerData.getFlag(player, "StarterHatGiven") == true then
+		return false
+	end
+	local fs = (Config :: any).FirstSession
+	local id = if type(fs) == "table" and type(fs.StarterHat) == "string" then fs.StarterHat else PR.StarterHat
+	local item = Catalog.get(id)
+	if not item then
+		return false
+	end
+	PlayerData.setFlag(player, "StarterHatGiven", true)
+	local fresh = grantItem(player, id, "StarterHat", unlocks)
+	local worn = profile.Equip[item.Kind]
+	if fresh and (worn == nil or worn == Config.Shop.Defaults[item.Kind]) then
+		profile.Equip[item.Kind] = id
+	end
+	PlayerData.changed(player)
+	if Shop.refresh then
+		Shop.refresh(player)
+	end
+	return fresh
+end
+
 local function collectionProgress(player: Player, profile: PlayerData.Profile, entry: typeof(PR.Collection[1])): number
 	local check = entry.Check
 	if check == "Level" then
@@ -126,9 +156,8 @@ local function collectionProgress(player: Player, profile: PlayerData.Profile, e
 		local v = (profile.Stats :: any)[entry.Stat or ""]
 		return if type(v) == "number" then v else 0
 	elseif check == "Tutorial" then
-		return if player:GetAttribute("TutorialDone") == true or PlayerData.getFlag(player, Config.Tutorial.SaveFlag) == true
-			then 1
-			else 0
+		-- really finished (the goal scored), not skipped
+		return if PlayerData.getFlag(player, Config.Tutorial.FinishedFlag) == true then 1 else 0
 	elseif check == "Streak" then
 		return if profile.Streak.Cycles >= 1 then entry.Target else profile.Streak.Count
 	elseif check == "RankBest" then
@@ -434,6 +463,10 @@ function Progression.matchEnd(player: Player, duck: Ducks.Duck, ctx: MatchContex
 	progressQuests(player, profile, duck, ctx.Won, result)
 	countStreak(player, profile, result)
 	checkCollection(player, result.Unlocks)
+	-- a skipped tutorial: the starter hat with the first counted match (Shop has counted it)
+	if st.Matches == 1 and PlayerData.getFlag(player, Config.Tutorial.FinishedFlag) ~= true then
+		giveStarterHat(player, profile, result.Unlocks)
+	end
 	-- weekly board and server crown
 	local week = Leaderboard.week()
 	if profile.Weekly.Week ~= week then
@@ -497,25 +530,29 @@ end
 
 function Progression.grantStarterHat(player: Player): boolean
 	local profile = PlayerData.get(player)
-	if not profile or PlayerData.getFlag(player, "StarterHatGiven") == true then
+	if not profile then
 		return false
 	end
-	local fs = (Config :: any).FirstSession
-	local id = if type(fs) == "table" and type(fs.StarterHat) == "string" then fs.StarterHat else PR.StarterHat
-	local item = Catalog.get(id)
-	if not item then
-		return false
-	end
-	PlayerData.setFlag(player, "StarterHatGiven", true)
 	local unlocks: { Unlock } = {}
-	local fresh = grantItem(player, id, "StarterHat", unlocks)
-	profile.Equip[item.Kind] = id
-	PlayerData.changed(player)
-	if Shop.refresh then
-		Shop.refresh(player)
-	end
+	local fresh = giveStarterHat(player, profile, unlocks)
 	grantAndToast(player, unlocks)
 	return fresh
+end
+
+function Progression.tutorialFinished(player: Player)
+	local profile = PlayerData.get(player)
+	if not profile then
+		return
+	end
+	local unlocks: { Unlock } = {}
+	giveStarterHat(player, profile, unlocks)
+	checkCollection(player, unlocks)
+	task.spawn(function()
+		PlayerData.saveNow(player) -- the one save for the tutorial's flags and grants
+		if #unlocks > 0 and player.Parent then
+			Progression.sendUpdate(player, { Unlocks = unlocks })
+		end
+	end)
 end
 
 function Progression.addStat(player: Player, statName: string, n: number)

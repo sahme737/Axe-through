@@ -276,10 +276,12 @@ local function runChips()
 			local t = table.remove(chips, 1)
 			if t then
 				chipText.Text = t
-				-- in Results the top-left belongs to the XP panel: use the empty bottom-left instead
+				-- in Results the top-left belongs to the XP panel and the bottom to PLAY AGAIN / HOME:
+				-- the chip goes top-centre, over the title band
 				local m = matchInfo
 				local results = m ~= nil and m:GetAttribute("State") == "Results" and player:GetAttribute("InMatch") == true
-				chip.Position = if results then UDim2.new(0, 16, 1, -96) else UDim2.fromOffset(16, 150)
+				chip.AnchorPoint = if results then Vector2.new(0.5, 0) else Vector2.zero
+				chip.Position = if results then UDim2.new(0.5, 0, 0, 6) else UDim2.fromOffset(16, 150)
 				chip.Visible = true
 				local sc = chip:FindFirstChildOfClass("UIScale")
 				if sc then
@@ -902,7 +904,8 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	local W = 444
 	-- right of the logo (which shrinks with the screen height, like Home's fitHeight), left of the
 	-- shop counter; shrinks a little on narrow screens, never below 0.8 so the buttons stay >= 44 pt
-	local meta = UiKit.frame(parent, UDim2.fromOffset(W, 240), UDim2.fromOffset(pos.X, pos.Y), nil, nil, 1)
+	local BH = math.max(P.StripButtonHeight, TAP + 12) -- strip buttons: >= 44 pt even at the 0.8 shrink
+	local meta = UiKit.frame(parent, UDim2.fromOffset(W, 166 + BH), UDim2.fromOffset(pos.X, pos.Y), nil, nil, 1)
 	meta.Name = "Meta"
 	local metaScale = Instance.new("UIScale")
 	metaScale.Parent = meta
@@ -917,7 +920,7 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	end
 	place()
 	homeStage:GetPropertyChangedSignal("Size"):Connect(place)
-	local strip = UiKit.frame(meta, UDim2.fromOffset(W, 168), UDim2.new(), nil, HC.Glass, HC.GlassTransparency)
+	local strip = UiKit.frame(meta, UDim2.fromOffset(W, 94 + BH), UDim2.new(), nil, HC.Glass, HC.GlassTransparency)
 	strip.Name = "MetaStrip"
 	UiKit.corner(strip, UDim.new(0, 22))
 	UiKit.borderStroke(strip, WHITE, 2, 0.6)
@@ -944,7 +947,7 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	local fill = bar(strip, UDim2.new(1, -102, 0, 22), UDim2.fromOffset(88, 44), P.Bar)
 
 	local function button(label: string, colors: { Color3 }, x: number, open: string): UiKit.Chunky
-		local b = UiKit.chunky(strip, label, UDim2.fromOffset(100, TAP + 12), colors, 20, { Sub = " ", Depth = 6 })
+		local b = UiKit.chunky(strip, label, UDim2.fromOffset(100, BH), colors, 20, { Sub = " ", Depth = 6 })
 		b.Holder.Position = UDim2.fromOffset(x, 84)
 		b.Root.Activated:Connect(function()
 			ProgressUi.open(open)
@@ -957,7 +960,7 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	local bb = button("BOARD", P.Board, 334, "Board")
 
 	-- chips under the strip: Golden Ball countdown, server champ
-	local chipRow = UiKit.frame(meta, UDim2.fromOffset(W, 40), UDim2.fromOffset(0, 178), nil, nil, 1)
+	local chipRow = UiKit.frame(meta, UDim2.fromOffset(W, 40), UDim2.fromOffset(0, 104 + BH), nil, nil, 1)
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.Padding = UDim.new(0, 10)
