@@ -199,6 +199,7 @@ local screenToken = 0
 local onlineLabels: { TextLabel } = {} -- the Online card's line
 local pillLabels: { TextLabel } = {} -- the Main screen's live pill
 local stageForScreen: () -> () = function() end
+local backdropLeft: Frame? = nil
 
 local SLIDE = 70
 local PINK = { Color3.fromRGB(255, 130, 200), Color3.fromRGB(232, 72, 158) }
@@ -601,12 +602,14 @@ local function buildMain()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Modes screen: three big cards
+-- Modes screen: four signs standing in the 3D pool. Each card is drawn on its sign (MenuStage), a
+-- 3D prop pops out of the card's picture, and an invisible button sits over each sign on screen so
+-- mouse, touch and gamepad selection all work like ordinary buttons.
 ----------------------------------------------------------------------------------------------------
 
 type CardInfo = {
 	Key: string,
-	Emoji: string,
+	Prop: string, -- MenuStage prop: Bots, Coop, Online, Ranked
 	Title: string,
 	Sub: string,
 	Badge: string,
@@ -614,52 +617,23 @@ type CardInfo = {
 	Soon: boolean?, -- not out yet: a COMING SOON ribbon and a lock instead of the arrow
 }
 
-local CARD_W = 290
-local CARD_GAP = 310 -- centre to centre
+local CARD_COUNT = 4
+local signHits: { { Key: string, Hit: TextButton } } = {}
 
-local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () -> ()): (Frame, TextButton, TextLabel)
-	local holder = UiKit.frame(parent, UDim2.fromOffset(CARD_W, 430), UDim2.new(0.5, x, 0.5, 0), Vector2.new(0.5, 0.5), nil, 1)
-	holder.Name = info.Key
-	local depth = 10
-	local base = UiKit.frame(holder, UDim2.new(1, 0, 1, -depth), UDim2.fromOffset(0, depth), nil, UiKit.darken(info.Colors[2], 0.35))
-	UiKit.corner(base, UDim.new(0, 30))
-	local shadow = UiKit.frame(holder, UDim2.new(1, 10, 1, -depth + 8), UDim2.fromOffset(-5, depth + 6), nil, Color3.new(), 0.7)
-	shadow.ZIndex = 0
-	UiKit.corner(shadow, UDim.new(0, 30))
-	local face = Instance.new("TextButton")
+-- Lay out one card on its sign and make its on-screen button. Returns the button and the sub line.
+local function modeCard(parent: Instance, index: number, info: CardInfo, onPick: () -> ()): (TextButton, TextLabel)
+	local canvas = MenuStage.addSign(info.Key, index, CARD_COUNT, info.Colors, info.Prop)
+	local face = UiKit.frame(canvas, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE)
 	face.Name = "Face"
-	face.AutoButtonColor = false
-	face.Text = ""
-	face.Size = UDim2.new(1, 0, 1, -depth)
-	face.BackgroundColor3 = WHITE
-	face.BorderSizePixel = 0
-	face.ZIndex = 2
-	face.Parent = holder
-	UiKit.corner(face, UDim.new(0, 30))
-	local rim = UiKit.borderStroke(face, WHITE, 4)
-	local scale = Instance.new("UIScale")
-	scale.Parent = holder
-
+	-- the picture: a gradient with soft circles (the 3D prop floats in front of it)
 	local art = UiKit.frame(face, UDim2.new(1, 0, 0, 236), UDim2.new(), nil, WHITE)
 	art.ClipsDescendants = true
-	art.ZIndex = 3
-	UiKit.corner(art, UDim.new(0, 30))
 	UiKit.gradient(art, info.Colors[1], info.Colors[2])
-	local square = UiKit.frame(face, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 206), nil, info.Colors[2])
-	square.ZIndex = 3
-	for _, c in { { 170, 0.82, 0.68 }, { 100, 0.12, 0.84 }, { 54, 0.2, 0.3 } } do
-		local circle = UiKit.frame(art, UDim2.fromOffset(c[1], c[1]), UDim2.fromScale(c[2], c[3]), Vector2.new(0.5, 0.5), WHITE, 0.84)
-		circle.ZIndex = 3
+	for _, c in { { 190, 0.82, 0.7 }, { 110, 0.12, 0.86 }, { 60, 0.18, 0.3 }, { 240, 0.5, 0.55 } } do
+		local circle = UiKit.frame(art, UDim2.fromOffset(c[1], c[1]), UDim2.fromScale(c[2], c[3]), Vector2.new(0.5, 0.5), WHITE, if c[1] > 200 then 0.9 else 0.84)
 		UiKit.corner(circle, UDim.new(0.5, 0))
 	end
-	local emoji = UiKit.label(art, info.Emoji, UiKit.BOLD, 120, WHITE)
-	emoji.TextWrapped = false
-	emoji.ZIndex = 4
-	emoji.Position = UDim2.fromOffset(0, 6)
-	TweenService:Create(emoji, TweenInfo.new(1.4 + x / 2000, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-		Rotation = 7,
-	}):Play()
-	local badge = UiKit.frame(art, UDim2.fromOffset(0, 34), UDim2.fromOffset(16, 16), nil, WHITE, 0.05)
+	local badge = UiKit.frame(art, UDim2.fromOffset(0, 34), UDim2.fromOffset(14, 14), nil, WHITE, 0.05)
 	badge.AutomaticSize = Enum.AutomaticSize.X
 	badge.ZIndex = 5
 	UiKit.corner(badge, UDim.new(0.5, 0))
@@ -667,16 +641,20 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	bp.PaddingLeft = UDim.new(0, 14)
 	bp.PaddingRight = UDim.new(0, 14)
 	bp.Parent = badge
-	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 18, UiKit.darken(info.Colors[2], 0.3)) -- (in a sized pill: no shadow)
+	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 22, UiKit.darken(info.Colors[2], 0.3)) -- (in a sized pill: no shadow)
 	bl.AutomaticSize = Enum.AutomaticSize.X
 	bl.Size = UDim2.fromScale(0, 1)
 	bl.TextWrapped = false
 	bl.ZIndex = 6
+	badge.Size = UDim2.fromOffset(0, 38)
+	-- a coloured band between the picture and the text
+	local band = UiKit.frame(face, UDim2.new(1, 0, 0, 8), UDim2.fromOffset(0, 236), nil, info.Colors[2])
+	band.ZIndex = 2
 
 	local title = UiKit.label(face, info.Title, UiKit.LOGO, 42, HC.CardText)
 	title.TextWrapped = false
 	title.Size = UDim2.new(1, -36, 0, 50)
-	title.Position = UDim2.fromOffset(18, 246)
+	title.Position = UDim2.fromOffset(18, 250)
 	title.ZIndex = 3
 	UiKit.fit(title, 42)
 	UiKit.fx(title, "Display", {
@@ -687,88 +665,98 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 		shadowTransparency = 0.75,
 		shadowOffset = Vector2.new(0, 3),
 	})
-	local sub = UiKit.label(face, info.Sub, UiKit.BOLD, 20, HC.SubText)
+	-- (big text: on a tablet the whole sign shows at about 0.7 of its layout size)
+	local sub = UiKit.label(face, info.Sub, UiKit.BOLD, 24, HC.SubText)
 	sub.TextYAlignment = Enum.TextYAlignment.Top
-	sub.Size = UDim2.new(1, -40, 0, 56)
-	sub.Position = UDim2.fromOffset(20, 300)
+	sub.Size = UDim2.new(1, -32, 0, 112)
+	sub.Position = UDim2.fromOffset(16, 300)
 	sub.ZIndex = 3
-	local go = UiKit.frame(face, UDim2.fromOffset(58, 58), UDim2.new(0.5, 0, 1, -14), Vector2.new(0.5, 1), WHITE)
-	go.ZIndex = 3
-	UiKit.corner(go, UDim.new(0.5, 0))
-	UiKit.gradient(go, info.Colors[1], info.Colors[2])
-	local arrow = UiKit.label(go, if info.Soon then "🔒" else "›", UiKit.HEAVY, if info.Soon then 28 else 48, WHITE)
-	arrow.TextWrapped = false
-	arrow.Position = if info.Soon then UDim2.new() else UDim2.fromOffset(2, -3)
-	arrow.ZIndex = 4
 	if info.Soon then
-		-- a diagonal ribbon across the art
-		local ribbon = UiKit.frame(art, UDim2.new(1.6, 0, 0, 40), UDim2.fromScale(0.5, 0.62), Vector2.new(0.5, 0.5), Color3.fromRGB(255, 214, 60))
-		ribbon.Rotation = -14
+		local ribbon = UiKit.frame(art, UDim2.new(1.6, 0, 0, 40), UDim2.fromScale(0.5, 0.86), Vector2.new(0.5, 0.5), Color3.fromRGB(255, 214, 60))
+		ribbon.Rotation = -10
 		ribbon.ZIndex = 7
 		UiKit.gradient(ribbon, Color3.fromRGB(255, 232, 110), Color3.fromRGB(255, 170, 40))
-		UiKit.borderStroke(ribbon, WHITE, 3)
 		local rl = UiKit.label(ribbon, "COMING SOON", UiKit.LOGO, 26, WHITE)
 		rl.TextWrapped = false
 		rl.ZIndex = 8
 		UiKit.fx(rl, "Title", { stroke = Color3.fromRGB(140, 70, 10), thickness = 2.5, shadowOffset = Vector2.new(0, 2) })
 	end
 
-	local springy = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-	local fast = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	local hovering = false
-	local function rest()
-		TweenService:Create(face, springy, { Position = UDim2.fromOffset(0, if hovering then -10 else 0) }):Play()
-		TweenService:Create(scale, springy, { Scale = if hovering then 1.05 else 1 }):Play()
-		TweenService:Create(rim, fast, { Thickness = if hovering then 6 else 4 }):Play()
-		rim.Color = if hovering then info.Colors[1]:Lerp(WHITE, 0.4) else WHITE
-	end
-	local function hover(on: boolean)
-		hovering = on
-		rest()
-	end
-	face.MouseEnter:Connect(function()
-		hover(true)
+	-- the on-screen button over the sign (placed every frame by placeSignHits)
+	local hit = Instance.new("TextButton")
+	hit.Name = info.Key .. "Sign"
+	hit.AutoButtonColor = false
+	hit.Text = ""
+	hit.BackgroundTransparency = 1
+	hit.Size = UDim2.fromOffset(10, 10)
+	hit.Visible = false
+	hit.ZIndex = 3
+	hit.Parent = parent
+	local key = info.Key
+	hit.MouseEnter:Connect(function()
+		MenuStage.hoverSign(key, true)
 	end)
-	face.MouseLeave:Connect(function()
-		hover(false)
+	hit.MouseLeave:Connect(function()
+		MenuStage.hoverSign(key, false)
 	end)
-	face.SelectionGained:Connect(function()
-		hover(true)
+	hit.SelectionGained:Connect(function()
+		MenuStage.hoverSign(key, true)
 	end)
-	face.SelectionLost:Connect(function()
-		hover(false)
+	hit.SelectionLost:Connect(function()
+		MenuStage.hoverSign(key, false)
 	end)
-	face.MouseButton1Down:Connect(function()
-		TweenService:Create(face, fast, { Position = UDim2.fromOffset(0, depth - 2) }):Play()
-		TweenService:Create(scale, fast, { Scale = 0.98 }):Play()
+	hit.MouseButton1Down:Connect(function()
+		MenuStage.pressSign(key, true)
 	end)
-	face.MouseButton1Up:Connect(rest)
-	face.Activated:Connect(function()
-		UiKit.ripple(face, info.Colors[1])
-		rest()
+	hit.MouseButton1Up:Connect(function()
+		MenuStage.pressSign(key, false)
+	end)
+	hit.Activated:Connect(function()
+		MenuStage.pressSign(key, false)
 		onPick()
 	end)
-	return holder, face, sub
+	table.insert(signHits, { Key = key, Hit = hit })
+	return hit, sub
+end
+
+-- Keep each sign's button over its sign (they move with the camera's glide and lean).
+local function placeSignHits()
+	local g = screens.Modes and screens.Modes.Group
+	if not g then
+		return
+	end
+	local onModes = current == "Modes"
+	local layout = stage.Size.X.Offset
+	local factor = if layout > 0 then stage.AbsoluteSize.X / layout else 1
+	for _, h in signHits do
+		local at: Vector2?, size: Vector2? = nil, nil
+		if onModes then
+			at, size = MenuStage.signRect(h.Key)
+		end
+		if at and size and factor > 0 then
+			local local0 = (at - g.AbsolutePosition) / factor
+			local pos = UDim2.fromOffset(math.floor(local0.X + 0.5), math.floor(local0.Y + 0.5))
+			local sz = UDim2.fromOffset(math.floor(size.X / factor + 0.5), math.floor(size.Y / factor + 0.5))
+			if h.Hit.Position ~= pos then
+				h.Hit.Position = pos
+			end
+			if h.Hit.Size ~= sz then
+				h.Hit.Size = sz
+			end
+			h.Hit.Visible = true
+		else
+			h.Hit.Visible = false
+		end
+	end
 end
 
 local function buildModes()
 	local s = newScreen("Modes", "Modes", "Main")
 	header(s, "CHOOSE A MODE", "How do you want to play?")
-	-- the three cards sit in a row that shrinks to fit narrow screens
-	local rowW = CARD_GAP * 3 + CARD_W + 20
-	local row = UiKit.frame(s.Group, UDim2.fromOffset(rowW, 450), UDim2.fromScale(0.5, 0.57), Vector2.new(0.5, 0.5), nil, 1)
-	local rowScale = Instance.new("UIScale")
-	rowScale.Parent = row
-	local function fitRow()
-		local w = stage.Size.X.Offset
-		local h = stage.Size.Y.Offset
-		rowScale.Scale = math.min(1, (w - 40) / rowW, (h - 150) / 470)
-	end
-	fitRow()
-	stage:GetPropertyChangedSignal("Size"):Connect(fitRow)
-	local bots, botsFace = modeCard(row, -1.5 * CARD_GAP, {
+	local g = s.Group
+	local bots = modeCard(g, 1, {
 		Key = "Bots",
-		Emoji = "🤖",
+		Prop = "Bots",
 		Title = "VS BOTS",
 		Sub = "You and 2 bot teammates. Easy, Medium or Hard.",
 		Badge = "SOLO",
@@ -777,9 +765,9 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Bots", 1)
 	end)
-	local coop = modeCard(row, -0.5 * CARD_GAP, {
+	modeCard(g, 2, {
 		Key = "Coop",
-		Emoji = "👥",
+		Prop = "Coop",
 		Title = "CO-OP",
 		Sub = "Team up with friends against the bots.",
 		Badge = "UP TO 3 FRIENDS",
@@ -788,9 +776,9 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Coop", 1)
 	end)
-	local online, _, onlineSub = modeCard(row, 0.5 * CARD_GAP, {
+	local _, onlineSub = modeCard(g, 3, {
 		Key = "Online",
-		Emoji = "🌍",
+		Prop = "Online",
 		Title = "ONLINE",
 		Sub = "Real players. Bots fill the empty spots.",
 		Badge = "LIVE 3V3",
@@ -812,12 +800,11 @@ local function buildModes()
 		local lv = player:GetAttribute("Level")
 		return type(lv) == "number" and lv >= rankedUnlock()
 	end
-	local comp: Frame
-	local compFace: TextButton
+	local compHit: TextButton
 	local compSub: TextLabel
-	comp, compFace, compSub = modeCard(row, 1.5 * CARD_GAP, {
+	compHit, compSub = modeCard(g, 4, {
 		Key = "Ranked",
-		Emoji = "🏆",
+		Prop = "Ranked",
 		Title = "RANKED",
 		Sub = "Climb from Puddle to Legend!",
 		Badge = "RANKED",
@@ -830,12 +817,7 @@ local function buildModes()
 		end
 		Audio.play("UiClick")
 		toast(string.format("Ranked unlocks at Level %d. Keep playing!", rankedUnlock()))
-		-- a little "locked" wiggle
-		local info = TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
-		-- (the holder, not the face: the face's position is the press/hover spring)
-		local homePos = UDim2.new(0.5, 1.5 * CARD_GAP, 0.5, 0)
-		comp.Position = homePos
-		TweenService:Create(comp, info, { Position = homePos + UDim2.fromOffset(6, 0) }):Play()
+		MenuStage.nudgeSign("Ranked") -- a little "locked" wiggle
 	end)
 	local function refreshRanked()
 		if rankedOpen() then
@@ -850,27 +832,13 @@ local function buildModes()
 			compSub.Text = string.format("🔒 Unlocks at Level %d", rankedUnlock())
 		end
 	end
-	compFace.Name = "RankedFace"
+	compHit.Name = "RankedFace"
 	for _, a in { "Level", "RankTier", "RankPoints" } do
 		player:GetAttributeChangedSignal(a):Connect(refreshRanked)
 	end
 	refreshRanked()
-	s.Focus = botsFace
-	local cards = { bots, coop, online, comp }
-	s.Enter = function()
-		for i, c in cards do
-			local home = UDim2.new(0.5, (i - 2.5) * CARD_GAP, 0.5, 0)
-			c.Position = home + UDim2.fromOffset(0, 160)
-			local sc = c:FindFirstChildOfClass("UIScale")
-			if sc then
-				sc.Scale = 0.85
-				TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.07 * i), { Scale = 1 }):Play()
-			end
-			TweenService:Create(c, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.07 * i), {
-				Position = home,
-			}):Play()
-		end
-	end
+	s.Focus = bots
+	MenuStage.onAfterRender(placeSignHits)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1165,7 +1133,15 @@ stageForScreen = function()
 		return out
 	end
 	local screen = current
-	if screen == "Bots" then
+	MenuStage.setSignsUp(screen == "Modes")
+	local left = backdropLeft
+	if left then
+		-- (the Modes signs fill the whole width: no dark left edge over them)
+		TweenService:Create(left, TweenInfo.new(0.4), { BackgroundTransparency = if screen == "Modes" then 1 else 0 }):Play()
+	end
+	if screen == "Modes" then
+		MenuStage.clearPodiums()
+	elseif screen == "Bots" then
 		MenuStage.setLineup(rivals(), "")
 	elseif screen == "Coop" then
 		if #squadLooks == 0 then
@@ -1198,6 +1174,7 @@ local function buildHome()
 	backdrop.DisplayOrder = 5
 	backdrop.Enabled = false
 	local left = UiKit.frame(backdrop, UDim2.fromScale(0.55, 1), UDim2.new(), nil, NAVY, 0)
+	backdropLeft = left
 	local lg = Instance.new("UIGradient")
 	lg.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.5),
@@ -1672,6 +1649,11 @@ function Home.start()
 			refresh()
 		end
 	end)
+	UserInputService.InputEnded:Connect(function(io: InputObject)
+		if io.UserInputType == Enum.UserInputType.Touch or io.UserInputType == Enum.UserInputType.MouseButton1 then
+			MenuStage.releaseSigns()
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
 		local sel = GuiService.SelectedObject
 		local onHome = sel ~= nil and sel:IsDescendantOf(homeRoot)
@@ -1680,6 +1662,14 @@ function Home.start()
 		end
 		if table.find(HC.BackKeys, io.KeyCode) and homeRoot.Visible and not welcomeCard.Visible then
 			goBack()
+			return
+		end
+		-- tap or click your duck on the home screen: it hops, spins and quacks
+		local tap = io.UserInputType == Enum.UserInputType.MouseButton1 or io.UserInputType == Enum.UserInputType.Touch
+		if tap and not processed and current == "Main" and homeRoot.Visible and not welcomeCard.Visible then
+			if MenuStage.poke(Vector2.new(io.Position.X, io.Position.Y)) then
+				Audio.play("Quack")
+			end
 			return
 		end
 		if (io.KeyCode == HC.MenuKey or io.KeyCode == Enum.KeyCode.ButtonStart) and menuButton.Visible then

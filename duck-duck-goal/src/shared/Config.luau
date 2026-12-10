@@ -2040,10 +2040,46 @@ Config.Home = {
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
 			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
-			Modes = { Eye = Vector3.new(0, 22, 54), Look = Vector3.new(0, 4, 0) }, -- wide and high, behind the cards
+			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
+			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3 } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number? } },
+		-- the pool round the stage: a see-through water surface over the tiled floor
+		Water = {
+			Diameter = 122,
+			Y = 0.6, -- surface height above the floor
+			Color = Color3.fromRGB(40, 176, 236),
+			Transparency = 0.42,
+			Edge = Color3.fromRGB(255, 255, 255), -- the pool's rim
+		},
+		-- tiered duck crowd behind the stage (the back arc only; the camera never looks behind)
+		Stands = {
+			Radius = 63, -- front of the lowest row
+			Rows = 6, -- (fewer on low graphics)
+			RowDepth = 3.4,
+			RowRise = 2.8,
+			ArcFrom = 192, -- degrees round the stage (270 = straight behind the podium)
+			ArcTo = 348,
+			Segment = 9.2, -- studs per row piece
+			StudsPerTileU = 36.8, -- the 1024x128 crowd textures: 8 x the row height
+			Riser = Color3.fromRGB(24, 44, 110),
+			Rail = Color3.fromRGB(255, 214, 60),
+		},
+		-- the Modes screen's four signs standing in the water (the cards are drawn on them)
+		Signs = {
+			Size = Vector3.new(9, 13, 0.6), -- board, in studs (keep Canvas the same shape)
+			Canvas = Vector2.new(290, 420), -- card layout pixels on the board
+			Spacing = 10.6, -- centre to centre
+			Z = 6, -- in front of the podiums
+			Bottom = 1.2, -- board's lower edge above the floor
+			ArcBack = 0.2, -- outer signs sit this much further back per stud from the centre
+			HoverLift = 0.7,
+			HoverForward = 1.4,
+			PropUp = 2.85, -- the 3D prop sits over the card's picture, this far above the board's centre
+			PropForward = 2.2,
+		},
+		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster
 		FieldOfView = 50,
 		FocusRadius = 26, -- depth of field: sharp this far around the subject
