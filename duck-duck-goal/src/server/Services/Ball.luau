@@ -46,6 +46,7 @@ local claimAt: { [Ducks.Duck]: number } = {} -- last accepted client claim (serv
 local claimCount: { [Player]: number } = {}
 -- suction grace: goal sign -> its suction is off until then (Config.Goal.SuctionGrace)
 local suctionOffUntil: { [number]: number } = { [-1] = 0, [1] = 0 }
+local suctionGrace = true -- off only for Studio trailer capture (Ball.setSuctionGrace)
 local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
 local function setCollide(on: boolean)
 	local root = Ball.Root
@@ -378,7 +379,7 @@ local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vec
 	end
 	-- suction grace: a defender touching the ball near its own goal mouth (a clearance)
 	local ownSign = Config.Teams[duck.Team].Sign
-	if (bpos - Geo.goalFrame(ownSign).Position).Magnitude <= Config.Goal.SuctionGraceRadius then
+	if suctionGrace and (bpos - Geo.goalFrame(ownSign).Position).Magnitude <= Config.Goal.SuctionGraceRadius then
 		suctionOffUntil[ownSign] = now + Config.Goal.SuctionGrace
 	end
 	if hit or carried or not wasNear then
@@ -561,6 +562,11 @@ function Ball.start()
 		end
 	end)
 	RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+-- Studio trailer capture (Services/Trailer): false = a clearance doesn't switch the goal's pull off
+function Ball.setSuctionGrace(on: boolean)
+	suctionGrace = on
 end
 
 return Ball
