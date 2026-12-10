@@ -65,8 +65,97 @@ type GoalFx = {
 	Frame: CFrame, -- Geo.goalFrame: mouth centre, LookVector into the funnel
 	Rings: { BasePart }, -- the inward-flowing water rings (client only)
 	RingMeshes: { SpecialMesh? },
+	Beams: { Beam }, -- the inflow water streams (client only)
 }
 local goalFx: { GoalFx } = {}
+
+-- Inflow water: Beams of scrolling foam-water that pour over the lip and spiral down to the throat,
+-- plus a sheet pulled up off the pool surface into the lower lip (Config.Goal.Inflow).
+local function buildInflow(goal: Instance, g: GoalFx, sign: number)
+	local I = Config.Goal.Inflow
+	local tex = Config.texture("GoalFoam", "")
+	if tex == "" then
+		return
+	end
+	local G = Config.Goal
+	local f = g.Frame
+	local anchor = Instance.new("Part")
+	anchor.Name = "InflowAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one * 0.2
+	anchor.CFrame = f
+	anchor.Parent = goal
+	local transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, I.Transparency),
+		NumberSequenceKeypoint.new(0.8, I.Transparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local function stream(p0: Vector3, p1: Vector3, w0: number, w1: number)
+		local a0 = Instance.new("Attachment")
+		a0.Position = p0
+		a0.Parent = anchor
+		local a1 = Instance.new("Attachment")
+		a1.Position = p1
+		a1.Parent = anchor
+		local b = Instance.new("Beam")
+		b.Name = "Inflow"
+		b.Attachment0 = a0
+		b.Attachment1 = a1
+		b.Texture = tex
+		b.TextureMode = Enum.TextureMode.Wrap
+		b.TextureLength = I.TileLength
+		b.TextureSpeed = I.Speed
+		b.Width0 = w0
+		b.Width1 = w1
+		b.FaceCamera = true
+		b.Segments = 1
+		b.Color = ColorSequence.new(I.Color)
+		b.Transparency = transparency
+		b.LightEmission = I.LightEmission
+		b.LightInfluence = 0.6
+		b.Enabled = false
+		b.Parent = anchor
+		table.insert(g.Beams, b)
+	end
+	-- down the inside: a cone's straight lines from the lip to the throat, twisted a little
+	local nIn = math.max(1, I.Inner)
+	local rIn = G.MouthRadius - 0.6
+	local rOut = G.ThroatRadius * 0.75
+	for i = 1, nIn do
+		local a = (i - 1) / nIn * math.pi * 2
+		local b = a + I.Spiral
+		stream(
+			Vector3.new(math.cos(a) * rIn, math.sin(a) * rIn, 0.6),
+			Vector3.new(math.cos(b) * rOut, math.sin(b) * rOut, -G.Depth * 0.95),
+			I.InnerWidth[1],
+			I.InnerWidth[2]
+		)
+	end
+	-- up off the pool: start on the water in front of the goal, end just inside the lower lip
+	local waterY = f.Position.Y - G.MouthHeight + 0.35
+	local inward = Vector3.new(-sign, 0, 0)
+	local nOut = math.max(1, I.Outer)
+	local rng = Random.new(sign > 0 and 7 or 11)
+	local lipWorld = f:PointToWorldSpace(Vector3.new(0, -G.MouthRadius, 0))
+	for i = 1, nOut do
+		local t = if nOut == 1 then 0.5 else (i - 1) / (nOut - 1)
+		local side = (t - 0.5) * I.OuterSpread
+		local reach = I.OuterReach[1] + (I.OuterReach[2] - I.OuterReach[1]) * rng:NextNumber()
+		-- RightVector is local +X, so the start and the end angle agree on both goals
+		local onLip = lipWorld + f.RightVector * side
+		local startWorld = Vector3.new(onLip.X, waterY, onLip.Z) + inward * reach
+		local ang = math.rad(270) + (t - 0.5) * math.rad(100)
+		-- end just above and in front of the lip, so the sheet rises over it; the inner streams
+		-- carry the water on down
+		local endLocal = Vector3.new(math.cos(ang) * (G.MouthRadius - 1.5), math.sin(ang) * (G.MouthRadius - 1.5), 0.5)
+		stream(f:PointToObjectSpace(startWorld), endLocal, I.OuterWidth[1], I.OuterWidth[2])
+	end
+end
 
 -- server detail hidden at the current tier: instance -> its parent
 local hidden: { [Instance]: Instance } = {}
@@ -321,6 +410,16 @@ local function applyGoalTier(g: GoalFx)
 	if light then
 		light.Enabled = g.On and tier.GoalLight
 	end
+	-- inflow streams: a share of them by tier, evenly spread, none while the goal is off
+	local share = Config.Goal.Inflow.TierShare[Quality.level()] or 1
+	local total = #g.Beams
+	local wanted = math.max(1, math.floor(total * share + 0.5))
+	for i, b in g.Beams do
+		local on = g.On and keep(i - 1, wanted, total)
+		if b.Enabled ~= on then
+			b.Enabled = on
+		end
+	end
 end
 
 -- Goals near the camera or in front of it run their emitters; none run in the home menu.
@@ -377,7 +476,9 @@ local function findAnimated(arena: Instance)
 				Frame = Geo.goalFrame(sign),
 				Rings = {},
 				RingMeshes = {},
+				Beams = {},
 			}
+			buildInflow(goal, g, sign)
 			-- water rings that slide down the funnel into the throat, like a wave pulling inward
 			local W = Config.Goal.Waves
 			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
