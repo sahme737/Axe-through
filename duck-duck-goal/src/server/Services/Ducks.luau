@@ -128,6 +128,11 @@ local function setLookAttributes(model: Model, look: Look)
 	model:SetAttribute("Dunk", look.Dunk)
 end
 
+-- The name other players see in the feed and goal captions: bots are always labelled.
+function Ducks.label(duck: Duck): string
+	return if duck.IsBot then duck.Name .. " (bot)" else duck.Name
+end
+
 function Ducks.spawn(team: string, name: string, slot: number, player: Player?, look: Look): Duck
 	local model = Instance.new("Model")
 	model.Name = name

@@ -1868,7 +1868,7 @@ Config.Session = {
 		RankedLocked = "Ranked unlocks at Level %d. Keep playing!",
 		RankedLeader = "The squad leader starts the game",
 		RankedSquadLocked = "%s needs Level %d for Ranked", -- (name, level) a squad member below the unlock
-		RankedLoading = "You + %s vs 3 BOTS", -- %s = "2 BOTS", "1 friend + 1 BOT", "2 friends"
+		RankedLoading = "You + %s vs %d BOTS", -- %s = "2 BOTS", "1 friend + 1 BOT", "2 friends"; %d = team size
 		Busy = "Just a moment...",
 	},
 	-- wave 2 (P5): Ranked (light) starts from here; the tier and points live in Config.Ranked (P1)
@@ -2445,7 +2445,7 @@ Config.Progression = {
 		{ Id = "Diamond", Check = "Level", Target = 50, Text = "Reach level 50" },
 	} :: { { Id: string, Check: string, Stat: string?, Target: number, Text: string } },
 	RequestsPerSecond = 2, -- Progress remote (reroll, board, clip)
-	ClipEventsPerVisit = 5, -- ClipSaved analytics events counted per server visit
+	ClipEventsPerVisit = 5, -- ClipStarted analytics events counted per server visit
 }
 
 -- Daily quests (00:00 UTC reset; one free same-tier reroll a day). Stat = the per-duck match stat
@@ -2588,10 +2588,12 @@ Config.Analytics = {
 		"SecondMatchStart",
 		"FirstShopBuy",
 	},
-	-- Match funnel steps (funnel "Match", session id = the match id); PlayAgain and Home share the last step
+	-- Match funnel steps (funnel "Match", session id = the match id). PlayAgain and Home both log the
+	-- last step as "PostMatch" (a stable step name) plus a custom event naming the choice.
 	MatchFunnel = { Kickoff = 1, FirstTouch = 2, Minute2 = 3, FullTime = 4, PlayAgain = 5, Home = 5 } :: { [string]: number },
+	PostMatchStep = "PostMatch",
 	Minute2At = 120, -- seconds of play for the Minute2 step
-	Currency = "Bread", -- analytics currency name (the saved field)
+	Currency = "SplashCoins", -- analytics currency name (players see "Splash Coins"; the saved field is still Bread)
 	Buckets = { { Max = 3, Name = "M1-3" }, { Max = 10, Name = "M4-10" }, { Max = math.huge, Name = "M11+" } },
 }
 

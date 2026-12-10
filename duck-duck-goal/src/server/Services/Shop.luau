@@ -505,6 +505,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?, gold
 				PlayerData.setFlag(player, "FirstChestDone", true)
 			end
 
+			local before = profile.Bread
 			profile.Bread = math.min(S.MaxBread, profile.Bread + total)
 			profile.Stats.Matches += 1
 			profile.Stats.Goals += goals
@@ -512,9 +513,13 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?, gold
 				profile.Stats.Wins += 1
 			end
 			PlayerData.changed(player)
-			Analytics.economy(player, "MatchReward", matchBread)
-			Analytics.economy(player, "GoldenBall", goldenBread)
-			Analytics.economy(player, "Chest", chestBread)
+			-- each event carries the amount really added (after the MaxBread cap) and the running balance
+			local running = before
+			for _, part in { { "MatchReward", matchBread }, { "GoldenBall", goldenBread }, { "Chest", chestBread } } do
+				local added = math.min(part[2] :: number, math.max(0, S.MaxBread - running))
+				running += added
+				Analytics.economy(player, part[1] :: string, added, nil, running)
+			end
 			out[player] = { Total = total, Lines = lines, Chest = chest, Vip = vip }
 		end
 	end

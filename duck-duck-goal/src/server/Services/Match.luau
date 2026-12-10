@@ -148,7 +148,7 @@ local function addStat(duck: Ducks.Duck, stat: string, amount: number)
 end
 
 local function feed(duck: Ducks.Duck, kind: string, detail: string, points: number)
-	feedRemote:FireAllClients(duck.Name, duck.Team, kind, detail, points)
+	feedRemote:FireAllClients(Ducks.label(duck), duck.Team, kind, detail, points)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -603,7 +603,7 @@ local function awardGoal(goalSign: number)
 	local buzzer = state:GetAttribute("Buzzer") == true
 	local overtime = state:GetAttribute("Overtime") == true
 	if scorer and scorer.Duck.Model.Parent then
-		scorerName = scorer.Name
+		scorerName = Ducks.label(scorer.Duck)
 		addStat(scorer.Duck, "Goals", 1)
 		addStat(scorer.Duck, "Points", P.Goal)
 		feed(scorer.Duck, "GOAL", string.format("%d km/h", math.floor(speed + 0.5)), P.Goal)
@@ -617,7 +617,7 @@ local function awardGoal(goalSign: number)
 		end
 	end
 	if assist and assist.Duck.Model.Parent then
-		assistName = assist.Name
+		assistName = Ducks.label(assist.Duck)
 		addStat(assist.Duck, "Assists", 1)
 		addStat(assist.Duck, "Points", P.Assist)
 		feed(assist.Duck, "ASSIST", "", P.Assist)

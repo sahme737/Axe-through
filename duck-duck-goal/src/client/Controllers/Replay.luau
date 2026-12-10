@@ -1060,7 +1060,17 @@ local function begin(): boolean
 						table.insert(moveFrames, d.CFrame)
 					end
 				end
-				if not t.IsBall and goalInfo.Scorer ~= "" and t.Model:GetAttribute("DisplayName") == goalInfo.Scorer then
+				local dn = t.Model:GetAttribute("DisplayName")
+				-- the server labels bot scorers "Name (bot)"
+				if
+					not t.IsBall
+					and goalInfo.Scorer ~= ""
+					and type(dn) == "string"
+					and (
+						dn == goalInfo.Scorer
+						or (t.Model:GetAttribute("IsBot") == true and dn .. " (bot)" == goalInfo.Scorer)
+					)
+				then
 					scorer = t
 				end
 			end

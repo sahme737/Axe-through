@@ -223,7 +223,7 @@ local function rankedLine(humans: number): string
 	if bots > 0 then
 		table.insert(parts, string.format("%d %s", bots, if bots == 1 then "BOT" else "BOTS"))
 	end
-	return string.format(S.Text.RankedLoading, table.concat(parts, " + "))
+	return string.format(S.Text.RankedLoading, table.concat(parts, " + "), teamSize)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -631,6 +631,9 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 		leaveSquad(player)
 		startPrivate({ player }, "Tutorial", nil)
 	elseif action == "SkipTutorial" then
+		if PlayerData.getFlag(player, FLAG) ~= true then
+			track("event", "TutorialSkipped", player, 1)
+		end
 		PlayerData.setFlag(player, FLAG, true)
 		player:SetAttribute("TutorialDone", true)
 		-- skipped from inside the lesson: straight into the first match on this server
