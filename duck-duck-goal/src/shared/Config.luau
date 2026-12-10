@@ -100,7 +100,8 @@ Config.Goal = {
 	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
 	GlitterRate = 35, -- per ring
 	-- (how many of these run, and how fast, depends on the graphics tier: Config.Quality)
-	WaterRate = 150, -- per suction water stream (3 in front of the mouth, spiralling in); was 40, Syed wants a torrent
+	WaterRate = 400, -- per suction water stream (3 in front of the mouth, spiralling in); was 40, Syed wants a jetstream (400 is the engine cap)
+	WaterSize = { 1.7, 0.6 }, -- suction droplet streak size, start and end (was 0.55, 0.15)
 	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
 	SparkleScroll = 6, -- studs per second the sparkle texture on the inner skin flows inward
 	SparkleSegments = 12, -- inner skin pieces carrying the sparkle texture
@@ -134,22 +135,22 @@ Config.Goal = {
 	-- throat, and a sheet of water is pulled up off the pool surface into the lower lip.
 	Inflow = {
 		-- Syed (Dec 10, 5 PM): "need a lot more water ... like a jetstream", so the streams overlap into
-		-- solid sheets: each stream is a translucent water body plus foam scrolling on top of it
-		Inner = 32, -- streams around the lip down the inside of the funnel
-		Outer = 16, -- streams pulled up off the pool surface into the lower lip
+		-- solid sheets (then "maybe 5x more": counts x2, widths x1.6, near-opaque body): each stream is a translucent water body plus foam scrolling on top of it
+		Inner = 64, -- streams around the lip down the inside of the funnel
+		Outer = 32, -- streams pulled up off the pool surface into the lower lip
 		Spiral = 0.6, -- radians each inner stream turns on its way down (a whirlpool twist)
 		Speed = 2.4, -- texture tiles per second (the water's flow speed)
 		TileLength = 8, -- studs per texture tile
-		InnerWidth = { 7.5, 3 }, -- at the lip, at the throat
-		OuterWidth = { 12, 7.5 }, -- on the pool, at the lip
+		InnerWidth = { 12, 5 }, -- at the lip, at the throat
+		OuterWidth = { 20, 12 }, -- on the pool, at the lip
 		OuterReach = { 6, 20 }, -- studs out from the lip where the outer streams start (nearest, farthest)
-		OuterSpread = 34, -- studs wide across the pool in front of the goal
+		OuterSpread = 42, -- studs wide across the pool in front of the goal
 		Transparency = 0, -- foam layer (the foam texture's own alpha does the rest)
 		LightEmission = 0.3,
 		Color = Color3.fromRGB(240, 252, 255),
-		BodyTransparency = 0.3, -- solid water layer under the foam
+		BodyTransparency = 0.08, -- solid water layer under the foam
 		BodyColor = Color3.fromRGB(120, 205, 240),
-		TierShare = { 0.18, 0.6, 1 }, -- share of the streams shown on Low, Medium, High (Quality.level); Low kept light for phones
+		TierShare = { 0.1, 0.35, 1 }, -- share of the streams shown on Low, Medium, High (Quality.level); Low kept light for phones
 	},
 }
 
