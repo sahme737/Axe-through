@@ -259,14 +259,10 @@ local function physics(root: Part)
 			f += pull * mass
 		end
 	end
-	-- boost strips push the ball up the wall too, like the ducks (Config.Arena.BoostStrips)
+	-- boost strips race the ball down the wall into the pool, like the ducks (Config.Arena.BoostStrips)
 	local now = os.clock()
 	local strip = if now >= stripOffUntil then Geo.boostStripAt(pos, r) else nil
-	if strip and strip.Y == 0 and vel:Dot(strip) < BS.BallEntrySpeed then
-		-- in the water in front of a strip: only a ball heading at the wall is launched
-		strip = nil
-	end
-	if wasOnStrip and not strip and vel.Y > 0 then
+	if wasOnStrip and not strip then
 		stripOffUntil = now + BS.BallCooldown
 	end
 	wasOnStrip = strip ~= nil

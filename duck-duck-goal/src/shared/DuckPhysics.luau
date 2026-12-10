@@ -25,6 +25,7 @@ export type Input = {
 	Boost: boolean,
 	JumpPressed: boolean, -- true for one step when jump goes down
 	Dive: boolean,
+	Leap: number?, -- 0..1 share of Config.Duck.JumpForward on a water jump (nil = 1); bots aim with it
 }
 
 export type State = {
@@ -119,6 +120,17 @@ local function turnToward(from: Vector3, to: Vector3, maxAngle: number): Vector3
 	local step = CFrame.fromAxisAngle(UP, sign * maxAngle)
 	local out = flat(step:VectorToWorldSpace(from))
 	return if out.Magnitude > 1e-4 then out.Unit else to
+end
+
+-- adds `amount` along flat `dir` to flat velocity `h`, never leaving it faster than `cap`
+-- (or its own speed, if that was already faster)
+local function pushFlat(h: Vector3, dir: Vector3, amount: number, cap: number): Vector3
+	local out = h + dir * amount
+	local limit = math.max(cap, h.Magnitude)
+	if out.Magnitude > limit then
+		out = out.Unit * limit
+	end
+	return out
 end
 
 -- Deepest the duck's centre may dive at this spot: just above the pool floor (or the climb-out
@@ -254,7 +266,7 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		end
 	end
 
-	-- boost strip: a speed pad that shoots the duck up the wall toward Config.Arena.BoostStrips.Speed
+	-- boost strip: a speed pad that races the duck down the wall into the pool toward Config.Arena.BoostStrips.Speed
 	if stripDir then
 		if vel:Dot(stripDir) < STRIP_SPEED then
 			force += stripDir * (STRIP_ACCEL * mass)
@@ -291,8 +303,13 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			state.Burst = true
 			local span = math.max(1e-3, maxDiveDepth(pos) - D.BurstMinDepth)
 			local f = math.clamp((state.DiveDepth - D.BurstMinDepth) / span, 0, 1)
-			local speed = D.BurstSpeed * (D.BurstMinFraction + (1 - D.BurstMinFraction) * f)
-			root.AssemblyLinearVelocity = Vector3.new(vel.X, math.clamp(vel.Y, speed, D.BurstSpeed), vel.Z)
+			local share = D.BurstMinFraction + (1 - D.BurstMinFraction) * f
+			local speed = D.BurstSpeed * share
+			-- the deeper the dive, the higher and further the leap: up, plus forward along the stick
+			-- (or the facing), so it arcs out of the water instead of popping straight up
+			local dir = if move.Magnitude > 0.1 then move.Unit else state.Facing
+			local h = pushFlat(flat(vel), dir, D.BurstForward * share, D.BurstMaxFlat)
+			root.AssemblyLinearVelocity = Vector3.new(h.X, math.max(vel.Y, speed), h.Z)
 			vel = root.AssemblyLinearVelocity
 			state.AirTime = 0
 			state.DodgeUsed = false
@@ -304,8 +321,15 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	state.Dodged = false
 	if input.JumpPressed then
 		if (inWater and s < 0.85 and not diving) or grounded then
-			local n = if grounded and not inWater then groundNormal else UP
+			local fromGround = grounded and not inWater
+			local n = if fromGround then groundNormal else UP
 			local v = vel - n * math.min(0, vel:Dot(n))
+			if not fromGround then
+				-- leap forward out of the water too: along the stick, or the way the duck faces
+				local dir = if move.Magnitude > 0.1 then move.Unit else state.Facing
+				local h = pushFlat(flat(v), dir, D.JumpForward * (input.Leap or 1), D.JumpMaxFlat)
+				v = Vector3.new(h.X, v.Y, h.Z)
+			end
 			root.AssemblyLinearVelocity = v + n * D.JumpSpeed
 			vel = root.AssemblyLinearVelocity
 			state.Jumped = true
