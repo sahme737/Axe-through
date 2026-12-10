@@ -93,7 +93,8 @@ function Audio.start()
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
 		if st == "Playing" or st == "Results" then
-			Audio.play("Whistle")
+			-- stadium horn on GO and at full time; the whistle stands in until a horn is approved
+			Audio.play(if Config.Sounds.Horn.Id ~= "" then "Horn" else "Whistle")
 		end
 	end)
 end

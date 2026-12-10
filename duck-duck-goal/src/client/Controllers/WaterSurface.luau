@@ -247,6 +247,16 @@ end
 
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
+-- live root -> display part whose position the shadow follows instead (the goal replay's clones)
+local standIns: { [BasePart]: BasePart } = {}
+
+function WaterSurface.setStandIn(root: BasePart, standIn: BasePart?)
+	standIns[root] = standIn
+end
+
+function WaterSurface.clearStandIns()
+	table.clear(standIns)
+end
 
 local function updateShadows()
 	table.clear(moveParts)
@@ -259,7 +269,8 @@ local function updateShadows()
 			dropShadow(root)
 			continue
 		end
-		local pos = root.Position
+		local stand = standIns[root]
+		local pos = if stand and stand.Parent then stand.Position else root.Position
 		local height = math.max(0, pos.Y - s.Radius - Geo.WaterY)
 		local overWater = Geo.signedDistance(pos) < 0 and Geo.groundY(pos) < Geo.WaterY
 		local show = overWater and pos.Y > Geo.WaterY - s.Radius and height < SH.HideHeight

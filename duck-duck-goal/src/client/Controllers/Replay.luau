@@ -21,6 +21,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local Water = require(script.Parent:WaitForChild("Water"))
+local WaterSurface = require(script.Parent:WaitForChild("WaterSurface"))
 
 local R = Config.Replay
 local S = R.Shots
@@ -227,13 +228,12 @@ end
 -- with its offset from the root (no reliance on welds)
 local function makeClone(t: Track, parent: Folder): (Model?, BasePart?)
 	local model = t.Model
+	local was = model.Archivable
+	model.Archivable = true
 	local ok, copy = pcall(function()
-		local was = model.Archivable
-		model.Archivable = true
-		local c = model:Clone()
-		model.Archivable = was
-		return c
+		return model:Clone()
 	end)
+	model.Archivable = was
 	if not ok or not copy then
 		return nil, nil
 	end
@@ -374,6 +374,7 @@ local function restore()
 		tag.Enabled = true
 	end
 	table.clear(hiddenTags)
+	WaterSurface.clearStandIns()
 	local fx = fxFolder
 	if fx and fx.Parent == nil then
 		fx.Parent = Workspace
@@ -499,7 +500,7 @@ local function findGoalTime(ball: Track?): number
 end
 
 local function start()
-	if playing or not R.Enabled then
+	if playing or not R.Enabled or Config.Match.ReplayTime <= 0 then
 		return
 	end
 	local state = (ReplicatedStorage:FindFirstChild("Match") :: Instance?)
@@ -559,6 +560,7 @@ local function start()
 			local clone, root = makeClone(t, folder)
 			if clone and root then
 				t.Clone, t.CloneRoot = clone, root
+				WaterSurface.setStandIn(t.Root, root) -- blob shadow follows the replayed body
 				table.insert(moveTracks, t)
 				local base = root.CFrame:Inverse()
 				for _, d in clone:GetDescendants() do
@@ -683,9 +685,36 @@ function Replay.start()
 			if m:IsA("Model") then
 				if playing then
 					hideModel(m) -- joined mid-replay: keep it out of the shot until the replay ends
+					task.spawn(function()
+						-- park its blob shadow on a part of the clone folder that never moves
+						local r = m:WaitForChild("Root", 5)
+						local folder = cloneFolder
+						if playing and folder and r and r:IsA("BasePart") then
+							local park = Instance.new("Part")
+							park.Anchored, park.CanCollide, park.CanQuery, park.CanTouch = true, false, false, false
+							park.Transparency = 1
+							park.CFrame = CFrame.new(0, -1000, 0)
+							park.Parent = folder
+							WaterSurface.setStandIn(r, park)
+						end
+					end)
 				end
 				task.spawn(addTrack, m, false)
 			end
+		end)
+		-- a name tag made mid-replay (a bot filling a leaver's spot) stays hidden until the replay ends
+		local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+		playerGui.ChildAdded:Connect(function(child)
+			if not playing or not child:IsA("BillboardGui") then
+				return
+			end
+			task.defer(function()
+				local adornee = child.Adornee
+				if playing and child.Enabled and adornee and adornee:IsDescendantOf(ducks) then
+					child.Enabled = false
+					table.insert(hiddenTags, child)
+				end
+			end)
 		end)
 		local ball = arena:FindFirstChild("Ball")
 		if ball and ball:IsA("Model") then
