@@ -271,10 +271,6 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		if vel:Dot(stripDir) < STRIP_SPEED then
 			force += stripDir * (STRIP_ACCEL * mass)
 		end
-		if stripDir.Y > 0 then
-			-- cancel the pull of gravity along the strip so the push wins all the way up
-			force += stripDir * (mass * g * stripDir.Y)
-		end
 	end
 
 	-- dive: plunge hard, then brake into a hold just above the floor

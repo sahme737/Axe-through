@@ -623,6 +623,18 @@ function Match.start(arena: Folder)
 	end
 
 	Ball.OnTouch = onTouch
+	Ball.OnCarry = function(duck: Ducks.Duck)
+		-- dribbling: the carrier becomes the last toucher again (goal and assist credit, no points)
+		-- if someone else brushed the ball meanwhile; already last, nothing changes
+		local last = touches[#touches]
+		if last and last.Duck == duck then
+			return
+		end
+		table.insert(touches, { Duck = duck, Team = duck.Team, Name = duck.Name, Time = os.clock() })
+		if #touches > 12 then
+			table.remove(touches, 1)
+		end
+	end
 	Ball.OnGoal = function(sign: number)
 		if state:GetAttribute("State") ~= "Playing" or pendingGoal then
 			return
