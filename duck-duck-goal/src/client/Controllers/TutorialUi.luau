@@ -18,6 +18,7 @@ local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local T = Config.Tutorial
 local HC = Config.Home
@@ -440,6 +441,10 @@ local function buildGui()
 	skipButton.Size = UDim2.fromOffset(180, 44)
 	skipButton.AnchorPoint = Vector2.new(1, 0)
 	skipButton.Position = UDim2.new(1, -24, 0, 140) -- under the shop's button and toasts
+	if Input.Touch then
+		-- thumb-sized (the stage uses the touch UIScale floor)
+		skipButton.Size = UDim2.fromOffset(math.max(200, Config.Hud.TapMin), Config.Hud.TapMin)
+	end
 	skipButton.Parent = stage
 	UiKit.corner(skipButton, UDim.new(0.5, 0))
 	UiKit.borderStroke(skipButton, NAVY, 2, 0.4)
@@ -487,7 +492,9 @@ end
 
 local function refreshStep()
 	local active = mine()
-	gui.Enabled = active
+	-- a goal replay in the tutorial gets the whole screen (REPLAY badge, tap to skip)
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	gui.Enabled = active and not (match ~= nil and match:GetAttribute("State") == "Replay")
 	if active ~= wasActive then
 		wasActive = active
 		setScorePillHidden(active)
@@ -655,6 +662,14 @@ function TutorialUi.start()
 			schedule()
 		end)
 	end
+	task.spawn(function()
+		local match = ReplicatedStorage:WaitForChild("Match", 30)
+		if match then
+			match:GetAttributeChangedSignal("State"):Connect(function()
+				gui.Enabled = mine() and match:GetAttribute("State") ~= "Replay"
+			end)
+		end
+	end)
 	info:GetAttributeChangedSignal("Hint"):Connect(refreshHint)
 	info:GetAttributeChangedSignal("Help"):Connect(refreshHint)
 	info:GetAttributeChangedSignal("Pulse"):Connect(onPulse)

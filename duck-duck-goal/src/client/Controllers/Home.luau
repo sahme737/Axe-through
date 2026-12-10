@@ -25,6 +25,7 @@ local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local MenuStage = require(script.Parent:WaitForChild("MenuStage"))
 local ShopUi = require(script.Parent:WaitForChild("ShopUi"))
+local Input = require(script.Parent:WaitForChild("Input"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
 local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard"))
 
@@ -44,6 +45,7 @@ Home._toggleMenu = nil :: ((boolean) -> ())?
 
 local lobby: RemoteEvent
 local session: Configuration
+local matchInfo: Configuration? = nil
 local tutorialInfo: Configuration? = nil
 local gui: ScreenGui
 local stage: Frame
@@ -1338,8 +1340,16 @@ local function buildMenu()
 	menuButton.Parent = overlayStage
 	UiKit.corner(menuButton, UDim.new(0.5, 0))
 	UiKit.borderStroke(menuButton, NAVY, 2, 0.5)
+	local cardTop = 254
+	if Input.Touch then
+		-- a thumb-sized button in the upper left, clear of the thumbstick's start area
+		local tap = Config.Hud.TapMin
+		menuButton.Size = UDim2.fromOffset(math.max(150, tap), tap)
+		menuButton.Position = UDim2.fromOffset(24, Config.Social.TouchTop - tap - 14)
+		cardTop = Config.Social.TouchTop - 4
+	end
 
-	menuCard = UiKit.frame(overlayStage, UDim2.fromOffset(300, 236), UDim2.fromOffset(24, 254), nil, WHITE)
+	menuCard = UiKit.frame(overlayStage, UDim2.fromOffset(300, 236), UDim2.fromOffset(24, cardTop), nil, WHITE)
 	menuCard.Visible = false
 	UiKit.corner(menuCard, UDim.new(0, 20))
 	UiKit.borderStroke(menuCard, NAVY, 2, 0.4)
@@ -1437,7 +1447,9 @@ local function refresh()
 	setGuiEnabled("Hud", inMatch)
 	setGuiEnabled("TouchControls", inMatch)
 	local tutorial = tutorialMine()
-	menuButton.Visible = inMatch and not tutorial
+	-- the goal moment and replay keep the screen clear (the REPLAY badge, the skip pill)
+	local st = matchInfo and matchInfo:GetAttribute("State")
+	menuButton.Visible = inMatch and not tutorial and st ~= "Replay" and st ~= "Goal"
 	if not menuButton.Visible then
 		menuCard.Visible = false
 	end
@@ -1517,6 +1529,19 @@ end
 function Home.start()
 	lobby = Net.get(Net.ToServer.Lobby)
 	session = ReplicatedStorage:WaitForChild("Session") :: Configuration
+	task.spawn(function()
+		local m = ReplicatedStorage:WaitForChild("Match", 30)
+		if m and m:IsA("Configuration") then
+			matchInfo = m
+			m:GetAttributeChangedSignal("State"):Connect(function()
+				local st = m:GetAttribute("State")
+				-- only Goal / Replay edges change the MENU button
+				if st == "Goal" or st == "Replay" or menuButton.Visible == false then
+					refresh()
+				end
+			end)
+		end
+	end)
 	local saved = player:GetAttribute("Difficulty")
 	if type(saved) == "string" and (Config.Difficulty :: any)[saved] then
 		selected = saved

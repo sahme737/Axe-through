@@ -523,7 +523,44 @@ Config.Hud = {
 	TouchMinTextSize = 20,
 	ScaleMin = 0.5, -- HUD UIScale range (1280x720 = 1)
 	ScaleMax = 1.4,
-	ChipText = "LOCAL MATCH", -- the trailer says "LOCAL MATCH"
+	ChipText = "LOCAL MATCH", -- fallback chip text when the match mode is unknown (the trailer's words)
+	-- the chip under the score names the mode (Match Kind / Difficulty attributes); OVERTIME overrides
+	ModeChips = {
+		Bots = "VS BOTS · %s", -- %s = EASY / MEDIUM / HARD
+		Coop = "CO-OP · %s", -- Bots mode with more than one person on Blue
+		Online = "ONLINE %dV%d", -- %d = team size
+		Tutorial = "TUTORIAL",
+	},
+	-- Phone pass. Every 1280x720 menu-style gui (social panel, in-match menu, tutorial, replay
+	-- overlay, shop) uses one UIScale floor on touch screens (Input.uiScale). The match HUD keeps
+	-- ScaleMin so the BOOST/JUMP layout is unchanged, and gives its small buttons invisible hit areas
+	-- at least TapPoints screen points across instead.
+	TouchScaleMin = 0.7,
+	TapPoints = 44, -- smallest touch target, in screen points (Apple / Roblox guideline)
+	TapMin = 64, -- smallest touch target in 1280x720 layout px at TouchScaleMin (64 x 0.7 = 44.8 pt)
+	-- the thumbstick starts anywhere left of this share of the screen width (Input); buttons on the
+	-- left keep to the upper half so they never sit where the stick starts
+	StickZone = 0.45,
+	-- "YOU" marker over your duck at each kickoff
+	YouMarker = {
+		Text = "YOU",
+		Seconds = 5,
+		Offset = 9, -- studs above the duck's centre (over the name tag)
+		TextSize = 30,
+		Color = Color3.fromRGB(255, 226, 74),
+		Stroke = Color3.fromRGB(18, 34, 78),
+	},
+	YourTeamTag = "YOU", -- small tag on your team's side of the score pill
+	YourTeamScored = "YOUR TEAM SCORED!",
+	TheyScored = "THEY SCORED!",
+	YourGoalSub = "YOUR GOAL!  ·  %d KM/H", -- the banner's sub line only when you scored or assisted
+	YourAssistSub = "YOUR ASSIST!",
+	DiveDisc = { Color3.fromRGB(40, 120, 190), Color3.fromRGB(18, 70, 140) }, -- touch DIVE disc: centre, edge
+	DiveRing = Color3.fromRGB(110, 220, 255),
+	BallCamOnIcon = "🎯", -- touch ball-cam toggle: ball cam on (camera follows the ball)
+	BallCamOffIcon = "👀", -- ...off (drag on the right half to look around)
+	ReplayTapGrace = 0.5,
+	BoostSmoothing = 9, -- boost dial: per-second catch-up toward the server's Boost (sent in steps of 5) -- touch: seconds into a replay before a tap anywhere skips it
 	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
 	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
@@ -621,6 +658,16 @@ Config.Hud = {
 		JumpCenter = Vector2.new(268, 84),
 		JumpSize = 104,
 		JumpHit = 1.2,
+		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works too); above the
+		-- gap between BOOST and JUMP, clear of both
+		DiveCenter = Vector2.new(196, 246),
+		DiveSize = 92,
+		DiveHit = 1.15,
+		-- ball-cam toggle: a small camera icon above BOOST (off = drag on the right half to look)
+		CamCenter = Vector2.new(62, 262),
+		CamSize = 64,
+		-- top of the whole right-hand button cluster, in HUD px from the bottom (other guis stay above it)
+		ClusterTop = 300,
 		PressedScale = 0.92,
 	},
 	Dunck = Color3.fromRGB(253, 201, 82), -- #FDC952
@@ -668,7 +715,13 @@ Config.Hud = {
 		Dunck = 140,
 		ScoresPill = 20,
 		Sub = 16,
+		SubMin = 15, -- the goal banner's sub line never shrinks below this (touch: TouchMinTextSize)
 		Countdown = 140,
+		BoardTitle = 38,
+		BoardSub = 16,
+		BoardName = 16,
+		BoardCell = 17,
+		YouTag = 11,
 	} :: { [string]: number },
 	-- TextFx fills (top, bottom) for the big in-match words (Config.TextFx presets do the rest)
 	CountdownFill = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 212, 255) }, -- 3-2-1
@@ -1433,7 +1486,7 @@ Config.Tutorial = {
 			Title = "DIVE",
 			Keyboard = "Hold Q or CTRL to dive down to the bubble ring. Let go to burst out!",
 			Gamepad = "Hold LT to dive down to the bubble ring. Let go to burst out!",
-			Touch = "Swipe down to dive to the bubble ring. Let go to burst out!",
+			Touch = "Hold the DIVE button (or swipe down) to dive to the bubble ring. Let go to burst out!",
 			Hint = "Swim over the ring, then hold dive.",
 		},
 		{
@@ -1580,6 +1633,10 @@ Config.Social = {
 	ButtonSize = 58,
 	EdgeX = 14,
 	CenterY = 0.5, -- of the screen height
+	-- touch: the buttons sit side by side in the upper left, under the MENU button (out of the
+	-- thumbstick's lower-left start area), at least Config.Hud.TapMin across
+	TouchTop = 190, -- layout px from the top
+	EmoteCell = 50,
 	PanelAutoClose = 6,
 	TextSize = 20,
 	BubbleTextSize = 22,

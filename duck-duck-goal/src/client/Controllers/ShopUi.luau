@@ -19,6 +19,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Celebrations = require(script.Parent:WaitForChild("Celebrations"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local S = Config.Shop
 local H = Config.Hud
@@ -44,9 +45,8 @@ local TABS = {
 	{ Key = "Vip", Label = "VIP" },
 }
 
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
--- touch screens: a higher UIScale floor keeps 15 px text readable on phones
-local SCALE_MIN = if TOUCH then math.max(H.ScaleMin, S.UiScaleMinTouch) else H.ScaleMin
+local TOUCH = Input.Touch -- the one shared touch check
+-- touch screens: Input.uiScale raises the UIScale floor (Config.Hud.TouchScaleMin) so text stays readable
 
 local ShopUi = {}
 
@@ -820,7 +820,7 @@ function ShopUi.start()
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		local scale = math.clamp(math.min(v.X / 1280, v.Y / 720), SCALE_MIN, H.ScaleMax)
+		local scale = Input.uiScale(v, H.ScaleMin)
 		uiScale.Scale = scale
 		-- keep the panel on screen (with room for the touch buttons below it) on short screens
 		local virtualH = v.Y / scale
@@ -830,8 +830,8 @@ function ShopUi.start()
 			-- the JUMP disc (its left edge is 320 HUD px from the right) in real pixels
 			local hudScale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
 			width = math.clamp(math.floor((v.X - 320 * hudScale - 12) / scale - 16), 560, 800)
-			-- reward card: below the toast, its bottom above the BOOST dial (175 HUD px up)
-			local bottom = (v.Y - 175 * hudScale) / scale
+			-- reward card: below the toast, its bottom above the touch button cluster (DIVE, cam, BOOST)
+			local bottom = (v.Y - H.Touch.ClusterTop * hudScale) / scale
 			rewardCard.Position = UDim2.fromOffset(660, math.clamp(bottom - 300 - 8, 60, 110))
 		end
 		layoutPanel(width, math.clamp(virtualH - 60, 330, 470))
@@ -852,6 +852,17 @@ function ShopUi.start()
 		player:GetAttributeChangedSignal(attr):Connect(onData)
 	end
 	refreshCounter()
+	-- the goal moment and replay belong to the REPLAY badge (top right): the counter steps aside
+	task.spawn(function()
+		local match = ReplicatedStorage:WaitForChild("Match")
+		local function refreshCounterVisible()
+			local st = match:GetAttribute("State")
+			counter.Visible = not ((st == "Replay" or st == "Goal") and player:GetAttribute("InMatch") == true)
+		end
+		match:GetAttributeChangedSignal("State"):Connect(refreshCounterVisible)
+		player:GetAttributeChangedSignal("InMatch"):Connect(refreshCounterVisible)
+		refreshCounterVisible()
+	end)
 	local function warnData()
 		local w = player:GetAttribute("DataWarning")
 		if type(w) == "string" and w ~= "" then

@@ -2,6 +2,8 @@
 -- Quack, emotes and quick-chat (numbers and lists in Config.Social).
 -- * Two small, see-through round buttons at the left screen edge, middle height: QUACK and a chat
 --   bubble that folds out a panel of emotes and fixed phrases. Nothing near the touch controls.
+--   On touch they sit side by side in the upper left (under MENU, out of the thumbstick's start
+--   area), every button at least Config.Hud.TapMin across, and the gui uses the touch UIScale floor.
 -- * PC: E quacks, G opens the panel, then 1-5 emotes and 6-0 phrases. Gamepad: d-pad up quacks,
 --   d-pad left opens the panel (the first button gets gamepad selection).
 -- * The server checks every request (Services/Social) and tells everyone; we animate that duck and
@@ -409,12 +411,14 @@ function Social.say(index: number)
 	setPanel(false)
 end
 
-local function roundButton(parent: Instance, icon: string, key: string?, y: number): TextButton
-	local size = S.ButtonSize
+local BUTTON = if Input.Touch then math.max(S.ButtonSize, H.TapMin) else S.ButtonSize
+
+local function roundButton(parent: Instance, icon: string, key: string?, at: Vector2): TextButton
+	local size = BUTTON
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = false
 	b.Size = UDim2.fromOffset(size, size)
-	b.Position = UDim2.fromOffset(0, y)
+	b.Position = UDim2.fromOffset(at.X, at.Y)
 	b.BackgroundColor3 = H.Navy
 	b.BackgroundTransparency = 0.45
 	b.Text = icon
@@ -451,25 +455,35 @@ local function buildUi()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Social"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 4 -- under the HUD (5), which holds the touch buttons
+	-- over the HUD (5) so the open panel isn't covered by the shot feed; the panel stays on the left,
+	-- nowhere near the HUD's touch buttons (bottom-right)
+	gui.DisplayOrder = 6
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Enabled = false
 	local uiScale = Instance.new("UIScale")
 	uiScale.Parent = gui
 
-	local size = S.ButtonSize
+	local size = BUTTON
 	local gap = 10
+	local touch = Input.Touch
 	column = Instance.new("Frame")
 	column.Name = "Buttons"
 	column.BackgroundTransparency = 1
-	column.AnchorPoint = Vector2.new(0, 0.5)
-	column.Position = UDim2.new(0, S.EdgeX, S.CenterY, 0)
-	column.Size = UDim2.fromOffset(size, size * 2 + gap)
+	if touch then
+		-- side by side under the MENU button, upper half of the screen
+		column.AnchorPoint = Vector2.zero
+		column.Position = UDim2.fromOffset(S.EdgeX, S.TouchTop)
+		column.Size = UDim2.fromOffset(size * 2 + gap, size)
+	else
+		column.AnchorPoint = Vector2.new(0, 0.5)
+		column.Position = UDim2.new(0, S.EdgeX, S.CenterY, 0)
+		column.Size = UDim2.fromOffset(size, size * 2 + gap)
+	end
 	column.Parent = gui
-	quackButton = roundButton(column, "🦆", "E", 0)
+	quackButton = roundButton(column, "🦆", "E", Vector2.zero)
 	quackButton.Name = "Quack"
-	chatButton = roundButton(column, "💬", "G", size + gap)
+	chatButton = roundButton(column, "💬", "G", if touch then Vector2.new(size + gap, 0) else Vector2.new(0, size + gap))
 	chatButton.Name = "Chat"
 	quackButton.Activated:Connect(Social.quack)
 	chatButton.Activated:Connect(function()
@@ -478,15 +492,25 @@ local function buildUi()
 
 	-- the panel: emotes in a row, phrases below
 	local ts = textSize()
-	local cell = 50
+	local cell = if touch then math.max(S.EmoteCell, H.TapMin) else S.EmoteCell
 	local pad = 10
-	local phraseH = math.max(34, ts + 14)
+	local phraseH = math.max(34, ts + 14, if touch then H.TapMin else 0)
+	-- touch: phrases in two columns so the taller rows still fit a phone's height
+	local cols = if touch then 2 else 1
+	local rows = math.ceil(#S.Phrases / cols)
 	local width = pad * 2 + #S.Emotes * cell + (#S.Emotes - 1) * 6
-	local height = pad * 2 + cell + 8 + #S.Phrases * (phraseH + 6) - 6
+	local colW = (width - pad * 2 - (cols - 1) * 6) / cols
+	local height = pad * 2 + cell + 8 + rows * (phraseH + 6) - 6
 	panel = Instance.new("Frame")
 	panel.Name = "Panel"
-	panel.AnchorPoint = Vector2.new(0, 0.5)
-	panel.Position = UDim2.new(0, S.EdgeX + size + 12, S.CenterY, 0)
+	if touch then
+		-- to the right of the buttons, top-aligned with them
+		panel.AnchorPoint = Vector2.zero
+		panel.Position = UDim2.fromOffset(S.EdgeX + size * 2 + gap + 12, S.TouchTop)
+	else
+		panel.AnchorPoint = Vector2.new(0, 0.5)
+		panel.Position = UDim2.new(0, S.EdgeX + size + 12, S.CenterY, 0)
+	end
 	panel.Size = UDim2.fromOffset(width, height)
 	panel.BackgroundColor3 = H.Navy
 	panel.BackgroundTransparency = 0.15
@@ -503,7 +527,7 @@ local function buildUi()
 		b.Position = UDim2.fromOffset(pad + (i - 1) * (cell + 6), pad)
 		b.BackgroundColor3 = Color3.fromRGB(70, 78, 120)
 		b.Text = e.Icon
-		b.TextSize = 26
+		b.TextSize = math.floor(cell * 0.52)
 		b.Selectable = true
 		b.Parent = panel
 		round(b, UDim.new(0, 12))
@@ -532,8 +556,10 @@ local function buildUi()
 		local b = Instance.new("TextButton")
 		b.Name = "Phrase" .. i
 		b.AutoButtonColor = true
-		b.Size = UDim2.new(1, -pad * 2, 0, phraseH)
-		b.Position = UDim2.fromOffset(pad, pad + cell + 8 + (i - 1) * (phraseH + 6))
+		local col = (i - 1) % cols
+		local r = (i - 1) // cols
+		b.Size = UDim2.fromOffset(colW, phraseH)
+		b.Position = UDim2.fromOffset(pad + col * (colW + 6), pad + cell + 8 + r * (phraseH + 6))
 		b.BackgroundColor3 = WHITE
 		b.Text = if Input.Touch then phrase else string.format("%s   <font transparency=\"0.5\">%d</font>", phrase, (#S.Emotes + i) % 10)
 		b.RichText = true
@@ -554,7 +580,7 @@ local function buildUi()
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
+		uiScale.Scale = Input.uiScale(v, H.ScaleMin)
 	end
 	rescale()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
