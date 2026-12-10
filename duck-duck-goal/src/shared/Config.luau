@@ -1189,6 +1189,8 @@ Config.Water = {
 		DiveBubbles = 24,
 		-- burst out of a deep dive (trailer 2.8 s, clip2 0:29): a white column round the duck
 		BurstMinDepth = 5, -- deepest point of the dive, studs below the surface
+		SoundGap = 0.08, -- seconds between splash sounds (Splash / BigSplash), whoever splashed
+		BigSoundPower = 1.5, -- a splash this strong (or the ball landing) plays BigSplash, weaker ones Splash
 		BurstColumn = 34,
 		BurstColumnSpeed = NumberRange.new(50, 80),
 		BurstPower = 2.2, -- crown splash power on top of the column
@@ -1296,35 +1298,39 @@ function Config.texture(name: string, fallback: string): string
 	return if n then "rbxassetid://" .. n else fallback
 end
 
+-- A slot: Id is the one sound (or the first variant); Ids, when set, lists variants played at random.
+-- Ids are Syed's picks (docs/SOUNDS.md); an empty Id stays silent.
+export type SoundEntry = { Id: string, Volume: number, Ids: { string }? }
+
 Config.Sounds = {
-	Splash = { Id = "", Volume = 0.6 },
-	BigSplash = { Id = "", Volume = 0.8 },
-	BallHit = { Id = "", Volume = 0.7 },
-	BallHitHard = { Id = "", Volume = 0.9 },
-	Boost = { Id = "", Volume = 0.4 }, -- looped while boosting
-	Jump = { Id = "", Volume = 0.5 },
-	Quack = { Id = "", Volume = 0.6 },
+	Splash = { Id = "9117946641", Ids = { "9117946641", "9117947974" }, Volume = 0.6 },
+	BigSplash = { Id = "9117940443", Ids = { "9117940443", "9117942767" }, Volume = 0.8 },
+	BallHit = { Id = "9119319842", Volume = 0.7 },
+	BallHitHard = { Id = "4458219865", Volume = 0.9 },
+	Boost = { Id = "9120591369", Volume = 0.4 }, -- looped while boosting
+	Jump = { Id = "117021636310112", Volume = 0.5 },
+	Quack = { Id = "99644023500630", Volume = 0.6 },
 	CrowdGasp = { Id = "", Volume = 0.8 }, -- near miss ("OOOH!")
-	Trick = { Id = "", Volume = 0.6 }, -- our own trick callout
-	Bonk = { Id = "", Volume = 0.5 }, -- hard duck-on-duck bump
-	Emote = { Id = "", Volume = 0.5 }, -- emote / quick-chat pop
-	Goal = { Id = "", Volume = 1 },
+	Trick = { Id = "1839997929", Volume = 0.6 }, -- our own trick callout
+	Bonk = { Id = "83468484649065", Volume = 0.5 }, -- hard duck-on-duck bump
+	Emote = { Id = "72264591133889", Volume = 0.5 }, -- emote / quick-chat pop
+	Goal = { Id = "77661182776010", Volume = 1 },
 	CrowdLoop = { Id = "", Volume = 0.35 }, -- looped
 	CrowdCheer = { Id = "", Volume = 0.9 },
-	Countdown = { Id = "", Volume = 0.7 },
-	Whistle = { Id = "", Volume = 0.8 },
-	Horn = { Id = "", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
-	Underwater = { Id = "", Volume = 0.5 }, -- looped while the camera is under water
-	DunkConfetti = { Id = "", Volume = 0.9 }, -- cannon pops
-	DunkBubbles = { Id = "", Volume = 0.9 }, -- big bubble pop
-	DunkFireworks = { Id = "", Volume = 0.9 }, -- rocket bursts
-	ChestOpen = { Id = "", Volume = 0.8 },
-	TutorialStep = { Id = "", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
-	TutorialFinish = { Id = "", Volume = 0.9 }, -- tutorial: finished
-	UiClick = { Id = "", Volume = 0.5 }, -- home screen buttons
-	UiSwoosh = { Id = "", Volume = 0.4 }, -- a home menu screen slides in
-	UiInvite = { Id = "", Volume = 0.7 }, -- a squad invite arrives
-	Purchase = { Id = "", Volume = 0.7 },
+	Countdown = { Id = "118321728499028", Volume = 0.7 },
+	Whistle = { Id = "9118115021", Volume = 0.8 },
+	Horn = { Id = "711198008", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
+	Underwater = { Id = "9126147241", Volume = 0.5 }, -- looped while the camera is under water
+	DunkConfetti = { Id = "119895178119003", Volume = 0.9 }, -- cannon pops
+	DunkBubbles = { Id = "109359226723492", Volume = 0.9 }, -- big bubble pop
+	DunkFireworks = { Id = "108875729772405", Volume = 0.9 }, -- rocket bursts
+	ChestOpen = { Id = "101084698363197", Volume = 0.8 },
+	TutorialStep = { Id = "18448089848", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
+	TutorialFinish = { Id = "81614326929268", Volume = 0.9 }, -- tutorial: finished
+	UiClick = { Id = "117649901456711", Volume = 0.5 }, -- home screen buttons
+	UiSwoosh = { Id = "134487107455539", Volume = 0.4 }, -- a home menu screen slides in
+	UiInvite = { Id = "103324063373698", Volume = 0.7 }, -- a squad invite arrives
+	Purchase = { Id = "90531793028786", Volume = 0.7 },
 	-- wave 2 (docs/SPEC_WAVE2.md); all silent until Syed approves an id
 	Squeak = { Id = "", Volume = 0.6 }, -- rubber-duck squeak on every ball hit and bump (signature sound)
 	DiveIn = { Id = "", Volume = 0.6 }, -- a duck dives under
@@ -1349,13 +1355,14 @@ Config.Sounds = {
 	GoldenStart = { Id = "", Volume = 0.9 }, -- a Golden Ball event starts
 	Crown = { Id = "", Volume = 0.7 }, -- you take the server crown
 	RankUp = { Id = "", Volume = 0.9 }, -- you go up a ranked tier
-	-- goal celebration cutscenes (Config.Cutscene); silent until Syed approves an id
-	CelebShout = { Id = "", Volume = 1 }, -- the long "QUACKUUU!" shout as the Quackuuu! duck lands
-	CelebQuack = { Id = "", Volume = 0.9 }, -- a loud honking QUACK (each beat of Quack Attack, layered per duck)
-	CelebGeyser = { Id = "", Volume = 0.9 }, -- a geyser roaring up (Geyser Launch)
-	CelebWhoosh = { Id = "", Volume = 0.7 }, -- a fast spin/launch whoosh (the leap, the geyser launch)
-}
-Config.Music = { Id = "", Volume = 0.3 }
+	-- goal celebration cutscenes (Config.Cutscene)
+	CelebShout = { Id = "99493921142707", Volume = 1 }, -- the long "QUACKUUU!" shout as the Quackuuu! duck lands
+	CelebQuack = { Id = "6239232266", Volume = 0.9 }, -- a loud honking QUACK (each beat of Quack Attack, layered per duck)
+	CelebGeyser = { Id = "9120558177", Volume = 0.9 }, -- a geyser roaring up (Geyser Launch)
+	CelebWhoosh = { Id = "9125648149", Volume = 0.7 }, -- a fast spin/launch whoosh (the leap, the geyser launch)
+} :: { [string]: SoundEntry }
+-- background music: the tracks take turns, one per match
+Config.Music = { Id = "106305358189075", Ids = { "106305358189075", "85489731488738" }, Volume = 0.3 } :: SoundEntry
 
 -- Shop and cosmetics (docs/PLAN_SHOP.md). Everything here is looks only: nothing changes speed,
 -- boost, jump, dive, ball power or the duck's collision sphere. Prices are in Bread (earned in

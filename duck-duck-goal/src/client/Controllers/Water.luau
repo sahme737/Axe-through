@@ -23,9 +23,13 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local ComicWords = require(script.Parent:WaitForChild("ComicWords"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local W = Config.Water
 local S = W.Splash
+local SPLASH_SOUND_GAP = S.SoundGap
+local BIG_SPLASH_POWER = S.BigSoundPower
+local lastSplashSound = 0
 
 local Water = {}
 
@@ -746,7 +750,13 @@ local function updateBodies()
 				local hit = if b.IsBall and entering then vy + hSpeed * S.BallSlant else vy
 				if hit > W.SplashSpeed then
 					local mass = if b.IsBall then 1.6 else 1
-					Water.splash(pos, (hit / 35) * mass * (if entering then 1 else 0.6), b.IsBall and entering)
+					local power = (hit / 35) * mass * (if entering then 1 else 0.6)
+					Water.splash(pos, power, b.IsBall and entering)
+					if now - lastSplashSound > SPLASH_SOUND_GAP then
+						lastSplashSound = now
+						local big = (b.IsBall and entering) or power >= BIG_SPLASH_POWER
+						Audio.playAt(if big then "BigSplash" else "Splash", pos)
+					end
 					if b.IsBall and entering and hit >= Config.ComicWords.BallSploosh and now - b.LastSplash > 0.8 then
 						ComicWords.pop("Sploosh", pos + Vector3.new(0, r + 4, 0))
 					end

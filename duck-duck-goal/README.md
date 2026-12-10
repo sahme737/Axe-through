@@ -6,7 +6,7 @@ Quack League (renamed by Syed on 2026-12-09; it started as a Roblox rebuild of h
 - The current milestone's plan: `docs/PLAN_M1.md`
 - What's next: `BACKLOG.md`
 - Tutorial, home screen and match modes: `docs/TUTORIAL_HOME_PLAN.md`
-- Sounds: `docs/SOUNDS.md` (every id is empty until Syed approves it)
+- Sounds: `docs/SOUNDS.md` (only ids Syed has previewed and approved go in; `Audio` plays a random variant when a slot lists `Ids`, and the music tracks take turns per match)
 
 ## Run it
 ```

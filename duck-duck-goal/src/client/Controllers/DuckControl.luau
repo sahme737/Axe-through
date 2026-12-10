@@ -15,6 +15,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local DuckPhysics = require(Shared:WaitForChild("DuckPhysics"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local player = Players.LocalPlayer
 
@@ -253,6 +254,7 @@ local function step(dt: number)
 	end
 	if not r or not model or r.Root.Anchored then
 		Input.consumeJump()
+		Audio.setLoop("Boost", false)
 		wasAnchored = true
 		return
 	end
@@ -294,6 +296,9 @@ local function step(dt: number)
 		ballNear = false
 	else
 		DuckPhysics.step(r, DuckControl.State, input, available, dt)
+		if DuckControl.State.Jumped then
+			Audio.play("Jump")
+		end
 		if spinning then
 			local t = 1 - (spinUntil - now) / K.SpinTime
 			r.Align.CFrame = CFrame.Angles(0, t * K.SpinTurns * 2 * math.pi, 0) * r.Align.CFrame
@@ -305,6 +310,7 @@ local function step(dt: number)
 	end
 
 	local wantBoost = input.Boost and not frozen
+	Audio.setLoop("Boost", wantBoost and available)
 	if wantBoost ~= sentBoost then
 		sentBoost = wantBoost
 		boostRemote:FireServer(wantBoost)

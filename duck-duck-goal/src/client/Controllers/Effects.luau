@@ -19,6 +19,7 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -790,6 +791,7 @@ function Effects.start()
 		if under ~= wasUnder then
 			wasUnder = under
 			underwaterCC.Enabled = under
+			Audio.setLoop("Underwater", under)
 			local blur = underwaterBlur
 			if blur then
 				blur.Enabled = under
