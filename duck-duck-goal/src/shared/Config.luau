@@ -277,6 +277,35 @@ Config.Meshes = {
 	} :: { [string]: string },
 }
 
+----------------------------------------------------------------------------------------------------
+-- Generated textures (tools/texgen -> assets/textures), uploaded once in Studio. Use
+-- Config.texture(name, fallback): it returns "rbxassetid://<id>" once the id is filled in, else the
+-- built-in fallback so nothing breaks before the upload.
+----------------------------------------------------------------------------------------------------
+Config.Textures = {
+	Bubble = "", -- assets/textures/bubble.png
+	ChevronOverlay = "", -- assets/textures/chevron_overlay.png
+	CrowdRow = "", -- assets/textures/crowd_row.png
+	DropletStreak = "", -- assets/textures/droplet_streak.png
+	FoamChunk = "", -- assets/textures/foam_chunk.png
+	FoamPatches = "", -- assets/textures/foam_patches.png
+	FoamRing = "", -- assets/textures/foam_ring.png
+	LandingDashes = "", -- assets/textures/landing_dashes.png
+	NetGrid = "", -- assets/textures/net_grid.png
+	PoolTile = "", -- assets/textures/pool_tile.png
+	RibReflection = "", -- assets/textures/rib_reflection.png
+	RingGlow = "", -- assets/textures/ring_glow.png
+	SplashSheet4x4 = "", -- assets/textures/splash_sheet_4x4.png
+	SprayMist = "", -- assets/textures/spray_mist.png
+	UiRing = "", -- assets/textures/ui_ring.png
+} :: { [string]: string }
+
+function Config.texture(name: string, fallback: string): string
+	local id = Config.Textures[name]
+	local n = if id then string.match(id, "%d+") else nil
+	return if n then "rbxassetid://" .. n else fallback
+end
+
 Config.Sounds = {
 	Splash = { Id = "", Volume = 0.6 },
 	BigSplash = { Id = "", Volume = 0.8 },
