@@ -82,6 +82,7 @@ Config.Goal = {
 	SwallowTime = 1.0, -- on a goal the ball is drawn down the funnel into the throat over this long
 	SwallowExtra = 3, -- studs past the throat it ends up (out of sight inside the funnel)
 	SwallowSpin = 9, -- radians it spins while being swallowed
+	SwallowMaxEntry = 40, -- studs/s: cap on the incoming speed along the funnel axis it keeps
 	Segments = 30,
 	-- suction: the throat sucks water in, and a ball near the mouth with it
 	SuctionRadius = 32, -- from the mouth centre
@@ -284,7 +285,7 @@ Config.Replay = {
 	HitSlowAfter = 0.3,
 	HitSlowRamp = 0.2,
 	Hold = 0.75, -- real seconds frozen on the last frame (the wipe out starts inside it)
-	EndSlack = 0.4, -- real seconds the replay leaves free before Config.Match.ReplayTime (lag)
+	EndSlack = 0.7, -- real seconds the replay leaves free before Config.Match.ReplayTime (lag)
 	SplashSpeed = 22, -- a replayed body crossing the surface faster than this (studs/s) splashes
 	TeleportJump = 40, -- a recorded ball jumping this far in one sample (respawn) ends the replay there
 	ShowLabel = true, -- the small REPLAY badge (top right)
@@ -336,14 +337,14 @@ Config.Replay = {
 	-- the home menu's look (UiKit / Config.Home on the menu branch), copied here, not required:
 	-- keycap buttons (glossy face over a darker base, lift on hover, sink on press, a ring on click),
 	-- FredokaOne titles in white with a navy outline, see-through navy glass panels, gold primary.
-	-- Gold / Glass / KeyBase are placeholders until the menu branch's Config.Home values land.
+	-- values match the menu branch's Config.Home (keycap bases = face colour 35% toward black).
 	Style = {
 		Navy = Color3.fromRGB(18, 34, 78), -- Config.Home.Navy
 		Glass = 0.25, -- panel transparency (Config.Home.Glass)
-		GoldTop = Color3.fromRGB(255, 214, 82), -- primary (Config.Home.Gold): face gradient...
-		GoldBottom = Color3.fromRGB(246, 160, 28),
-		GoldBase = Color3.fromRGB(176, 100, 12), -- ...and the darker keycap base under it
-		KeyBase = Color3.fromRGB(8, 16, 42), -- base under a navy keycap
+		GoldTop = Color3.fromRGB(255, 222, 74), -- primary (Config.Home.Gold): face gradient...
+		GoldBottom = Color3.fromRGB(255, 160, 30),
+		GoldBase = Color3.fromRGB(166, 104, 20), -- ...and the darker keycap base under it
+		KeyBase = Color3.fromRGB(30, 46, 90), -- base under a navy keycap
 		KeyDepth = 4, -- pixels the keycap face sits above its base
 		LightText = Color3.fromRGB(214, 226, 255),
 		NavyTop = Color3.fromRGB(46, 70, 138),

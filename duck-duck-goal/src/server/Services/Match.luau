@@ -483,7 +483,7 @@ end
 -- The whole goal sequence: hold the ball, DUNCK banner and celebration, then the goal replay (the
 -- Replay phase, with its skip votes). Yields until it's over. The tutorial calls it too.
 function Match.scoreGoal(sign: number)
-	Ball.swallow(sign) -- drawn smoothly down the funnel
+	-- (the ball is already being swallowed: Ball.OnGoal started it)
 	-- votes are open from the goal: a client may finish its replay just as the server's
 	-- Replay phase starts
 	table.clear(replayDone)
@@ -627,16 +627,15 @@ function Match.start(arena: Folder)
 		if state:GetAttribute("State") ~= "Playing" or pendingGoal then
 			return
 		end
+		Ball.swallow(sign) -- drawn smoothly down the funnel (a later reset or moveTo ends it)
 		if mode.Kind == "Tutorial" then
 			local cb = Match.OnTutorialGoal
 			if cb then
-				Ball.hold()
 				cb(sign)
 			end
 			return
 		end
 		pendingGoal = sign
-		Ball.hold()
 	end
 
 	Players.PlayerRemoving:Connect(onPlayerRemoving)

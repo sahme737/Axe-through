@@ -230,8 +230,7 @@ end
 
 -- seconds of play recorded after the goal: enough to see the ball swallowed down the throat
 local function afterGoal(): number
-	local swallow = (Config.Goal :: any).SwallowTime
-	return math.max(R.After, (if type(swallow) == "number" then swallow else 1.2) + R.AfterSwallow)
+	return math.max(R.After, Config.Goal.SwallowTime + R.AfterSwallow)
 end
 
 -- one slow-motion dip: 1, easing to `slow` over [s0, s1], back to 1
