@@ -183,6 +183,7 @@ end
 
 -- the ball flashes white for a moment (one Highlight, reused)
 local flash: Highlight? = nil
+local flashToken = 0
 local function ballFlash(strength: number)
 	local arena = Workspace:FindFirstChild("Arena")
 	local ball = arena and arena:FindFirstChild("Ball")
@@ -204,8 +205,19 @@ local function ballFlash(strength: number)
 	if not h then
 		return
 	end
-	h.FillTransparency = 1 - strength
-	TweenService:Create(h, TweenInfo.new(J.HitFlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FillTransparency = 1 }):Play()
+	local hl: Highlight = h
+	flashToken += 1
+	local token = flashToken
+	hl.Enabled = true
+	hl.FillTransparency = 1 - strength
+	local tween = TweenService:Create(hl, TweenInfo.new(J.HitFlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FillTransparency = 1 })
+	tween.Completed:Connect(function()
+		-- off between flashes (no highlight pass, nothing for the replay to copy)
+		if token == flashToken and hl.Parent then
+			hl.Enabled = false
+		end
+	end)
+	tween:Play()
 end
 
 -- the duck nearest the hit point (the one that hit it)
@@ -229,14 +241,21 @@ local function hitter(pos: Vector3): Model?
 	return best
 end
 
-local function hitTier(speed: number): { Speed: number, Ring: number, Sparks: number, Flash: number, Recoil: number }?
-	for _, tier in J.Hit do
-		if speed >= tier.Speed then
-			return tier
+type HitTier = { Power: number, Ring: number, Sparks: number, Flash: number, Recoil: number }
+local function hitTier(power: number, speed: number): (HitTier?, number)
+	if speed >= J.ScreamerSpeed then
+		return J.HitScreamer, 0
+	end
+	for i, tier in J.Hit do
+		if power >= tier.Power then
+			return tier, i
 		end
 	end
-	return nil
+	return nil, math.huge
 end
+
+-- last ring/flash/recoil per hitting duck: { time, rank } (rank 0 = screamer, 1 = hard, ...)
+local lastHitFx: { [Model]: { Time: number, Rank: number } } = setmetatable({}, { __mode = "k" }) :: any
 
 -- a little cartoon word that pops up at a point and floats away (BONK!)
 local function popWord(pos: Vector3, text: string, color: Color3)
@@ -425,27 +444,39 @@ function Juice.start()
 	RunService:BindToRenderStep("DuckJuice", Enum.RenderPriority.Camera.Value + 2, onRender)
 	RunService.Heartbeat:Connect(checkBumps)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number)
+	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?)
 		if type(speed) ~= "number" or typeof(pos) ~= "Vector3" or replaying() then
 			return
 		end
 		local screamer = speed >= J.ScreamerSpeed
-		local tier = hitTier(speed)
+		local tier, rank = hitTier(if type(power) == "number" then power else speed, speed)
 		if tier then
-			local color = if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 1)
 			impactBurst(pos, tier.Sparks, screamer)
-			impactRing(pos, tier.Ring, color)
-			ballFlash(tier.Flash)
 			local duck = hitter(pos)
-			if duck then
-				Social.recoil(duck, tier.Recoil, J.HitRecoilTime)
+			-- dribbling touches come every few frames: one ring/flash/recoil per duck per HitRepeat,
+			-- unless this hit is a bigger tier than the last
+			local now = os.clock()
+			local last = duck and lastHitFx[duck]
+			if not last or now - last.Time >= J.HitRepeat or rank < last.Rank then
+				if duck then
+					lastHitFx[duck] = { Time = now, Rank = rank }
+					Social.recoil(duck, tier.Recoil, J.HitRecoilTime)
+				end
+				-- nudge the ring toward the camera so the ball doesn't hide a hit on its far side
+				local cam = Workspace.CurrentCamera.CFrame.Position
+				local toCam = cam - pos
+				local ringPos = if toCam.Magnitude > 1e-3 then pos + toCam.Unit * 2 else pos
+				impactRing(ringPos, tier.Ring, if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 1))
+				ballFlash(tier.Flash)
 			end
 		end
+		-- shake and punch go by hit power too, so a fast dribble doesn't rattle the camera
+		local hard = if type(power) == "number" then math.max(power * SH.HitPowerScale, if screamer then speed else 0) else speed
 		local me = DuckControl.Root
-		if me and (me.Position - pos).Magnitude <= SH.HitNear and speed >= SH.HitMinSpeed then
-			local k = math.clamp((speed - SH.HitMinSpeed) / (SH.HitFullSpeed - SH.HitMinSpeed), 0.2, 1)
+		if me and (me.Position - pos).Magnitude <= SH.HitNear and hard >= SH.HitMinSpeed then
+			local k = math.clamp((hard - SH.HitMinSpeed) / (SH.HitFullSpeed - SH.HitMinSpeed), 0.2, 1)
 			Juice.shake(SH.HitAmount * k, SH.HitDuration)
-			if speed >= J.Punch.MinSpeed then
+			if hard >= J.Punch.MinSpeed then
 				Juice.punch(J.Punch.Fov * k)
 			end
 		end

@@ -1011,6 +1011,7 @@ Config.Juice = {
 		HitMinSpeed = 45, -- slower taps don't shake
 		HitFullSpeed = 130, -- full HitAmount at this speed
 		HitAmount = 0.28,
+		HitPowerScale = 1.4, -- hit power (closing speed) x this is compared with the speeds above
 		HitDuration = 0.22,
 		-- duck-on-duck bumps involving our duck
 		BumpMinSpeed = 28, -- closing speed (studs/s) for a bump to count
@@ -1026,20 +1027,23 @@ Config.Juice = {
 	},
 	-- impact punch: the field of view snaps in a few degrees and eases back (reads like a tiny freeze)
 	Punch = { MinSpeed = 70, Fov = 3.5, Time = 0.14 },
-	-- every duck-to-ball hit gets feedback sized by the ball's speed after the hit (studs/s ~ km/h):
-	-- the first tier whose Speed it reaches, top down. Ring = white shock ring (studs across at its
-	-- widest), Sparks = sparkle count, Flash = how white the ball flashes (0..1), Recoil = the
-	-- hitting duck's head-back tilt (radians). Shake/punch only for our own duck (Shake above).
+	-- every duck-to-ball hit gets feedback sized by how HARD the duck hit it (its closing speed, so
+	-- nudging an already-fast ball while dribbling stays small): the first tier whose Power it
+	-- reaches, top down. A ball leaving at ScreamerSpeed always gets the Screamer tier (pink).
+	-- Ring = white shock ring (studs across at its widest), Sparks = sparkle count, Flash = how white
+	-- the ball flashes (0..1), Recoil = the hitting duck's head-back tilt (radians).
+	-- Shake/punch only for our own duck (Shake above).
 	Hit = {
-		{ Speed = 100, Ring = 16, Sparks = 30, Flash = 0.55, Recoil = 0.32 }, -- screamer (pink)
-		{ Speed = 70, Ring = 13, Sparks = 18, Flash = 0.4, Recoil = 0.26 }, -- hard
-		{ Speed = 35, Ring = 10, Sparks = 10, Flash = 0.25, Recoil = 0.18 }, -- solid
-		{ Speed = 18, Ring = 6, Sparks = 4, Flash = 0.1, Recoil = 0.08 }, -- tap (dribbles below this show nothing extra)
+		{ Power = 80, Ring = 13, Sparks = 18, Flash = 0.4, Recoil = 0.26 }, -- hard
+		{ Power = 50, Ring = 10, Sparks = 10, Flash = 0.25, Recoil = 0.18 }, -- solid
+		{ Power = 25, Ring = 6, Sparks = 4, Flash = 0.1, Recoil = 0.08 }, -- tap (softer touches show nothing extra)
 	},
+	HitScreamer = { Power = 0, Ring = 16, Sparks = 30, Flash = 0.55, Recoil = 0.32 },
+	HitRepeat = 0.35, -- the same duck's ring/flash/recoil wait this long unless the new hit is a bigger tier
 	HitRingTime = 0.28,
 	HitFlashTime = 0.16,
-	HitRecoilTime = 0.28,
-	HitDuckRange = 12, -- the hitting duck is the nearest one within this of the hit point
+	HitRecoilTime = 0.3,
+	HitDuckRange = 5, -- the hitting duck is the nearest one within this of the hit point
 	ScreamerSpeed = 100, -- km/h (studs/s) for a SCREAMER
 	-- ball trail colour by speed (Water's ball trail): first entry whose Speed the ball reaches, top down
 	TrailColors = {
