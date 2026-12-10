@@ -3396,6 +3396,7 @@ Config.Trailer = {
 	CelebrationKey = Enum.KeyCode.C, -- celebration forced on the next goal
 	HoldKey = Enum.KeyCode.P, -- hold the current shot (no auto cuts)
 	ShotTime = NumberRange.new(3.2, 5.2), -- auto director: seconds per shot
+	BotSkill = "Hard", -- every bot plays at this Config.Difficulty tier while anyone watches (nil: leave)
 	KeepClock = 40, -- the server puts the clock back to full when it drops below this (no full time)
 	Celebrations = { "Quackuuu", "QuackAttack", "Geyser" }, -- "Cycle" walks these, one per goal
 	LabelTime = 1.6, -- the corner label shows this long after a key press (off-camera otherwise)
