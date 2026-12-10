@@ -86,6 +86,26 @@ local function getProgression(): any
 	return if progression then progression else nil
 end
 
+-- Analytics is P1's module too: every call guarded and wrapped in a pcall.
+local analytics: any = nil
+local function track(fnName: string, ...: any)
+	if analytics == nil then
+		analytics = false
+		local m = script.Parent:FindFirstChild("Analytics")
+		if m and m:IsA("ModuleScript") then
+			local ok, mod = pcall(require, m)
+			analytics = if ok then mod else false
+		end
+	end
+	local fn = analytics and analytics[fnName]
+	if fn then
+		local ok, err = pcall(fn, ...)
+		if not ok then
+			warn("[Session] Analytics." .. fnName .. " failed:", err)
+		end
+	end
+end
+
 local function grantStarterHat(player: Player)
 	if not player.Parent or PlayerData.getFlag(player, HAT_FLAG) == true then
 		return
@@ -409,6 +429,7 @@ end
 
 -- Back to the home screen: leave the match here, or travel to a public server.
 local function goHome(player: Player)
+	track("matchStep", player, "Home")
 	local kind = info:GetAttribute("Kind")
 	if kind == "Online" then
 		Match.leave(player)
@@ -751,6 +772,9 @@ function Session.start()
 		task.spawn(PlayerData.saveNow, player)
 	end
 	Tutorial.OnPlay = startFirstMatch
+	Tutorial.OnProgress = function(player: Player, step: string)
+		track("onboarding", player, step)
+	end
 	Tutorial.init()
 	-- a profile that loads after we stopped waiting (a slow session-lock takeover) still counts
 	PlayerData.Loaded.Event:Connect(function(player: Player)

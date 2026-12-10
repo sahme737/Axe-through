@@ -25,6 +25,15 @@ local Tutorial = {}
 -- set by Session: OnFinished when the tutorial goal scores, OnPlay after the "LET'S PLAY!" card
 Tutorial.OnFinished = nil :: ((player: Player) -> ())?
 Tutorial.OnPlay = nil :: ((player: Player) -> ())?
+-- onboarding funnel steps: "TutorialStart", "SwimBoostDone", "BumpDone", "TutorialGoal"
+Tutorial.OnProgress = nil :: ((player: Player, step: string) -> ())?
+
+local function progress(player: Player, step: string)
+	local cb = Tutorial.OnProgress
+	if cb then
+		cb(player, step)
+	end
+end
 
 local info: Configuration? = nil
 local active: Player? = nil
@@ -202,6 +211,7 @@ local function run(player: Player)
 	Ball.moveTo(PARK)
 	local duck = Match.spawnPlayerDuck(player, T.Team, 1)
 	setStep("Welcome", 0, "", nil, nil)
+	progress(player, "TutorialStart")
 	task.wait(T.WelcomeTime)
 	Ducks.unfreeze(duck)
 
@@ -217,6 +227,7 @@ local function run(player: Player)
 			local sign = scoreStep()
 			setStep("Goal", i, "Goal", nil, nil)
 			pulse()
+			progress(player, "TutorialGoal")
 			-- done the moment the goal scores (a player who leaves during the replay keeps it)
 			local finished = Tutorial.OnFinished
 			if finished then
@@ -226,6 +237,11 @@ local function run(player: Player)
 			break
 		else
 			hoopStep(duck, step)
+		end
+		if step.Id == "Boost" then
+			progress(player, "SwimBoostDone")
+		elseif step.Kind == "Ball" then
+			progress(player, "BumpDone")
 		end
 		pulse()
 		task.wait(T.StepPause)
