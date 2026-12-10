@@ -242,7 +242,7 @@ local function cut(name: string, now: number)
 end
 
 -- auto director: what to show next (and whether to break into the current shot)
-local function choose(now: number): string
+local function choose(): string
 	local st = matchState()
 	if st == "Countdown" or st == "Waiting" then
 		return if rng:NextNumber() < 0.5 then "Dome" else "Crane"
@@ -356,16 +356,16 @@ local function render(dt: number)
 	local now = os.clock()
 	if not stepped then
 		stepped = true
-		cut(forced or choose(now), now)
+		cut(forced or choose(), now)
 	end
 	if forced then
 		if shot ~= forced then
 			cut(forced, now)
 		end
 	elseif not hold then
-		local nextShot = if now >= shotEnd then choose(now) else nil
+		local nextShot = if now >= shotEnd then choose() else nil
 		-- don't miss a goal: break into a shot for the goal cam once it has run a moment
-		if not nextShot and shot ~= "Goal" and now - shotStart > 1.2 and choose(now) == "Goal" then
+		if not nextShot and shot ~= "Goal" and now - shotStart > 1.2 and choose() == "Goal" then
 			nextShot = "Goal"
 		end
 		if nextShot then
