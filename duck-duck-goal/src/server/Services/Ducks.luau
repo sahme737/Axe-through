@@ -42,6 +42,7 @@ Ducks.List = {} :: { Duck }
 local folder: Folder
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
 
 function Ducks.init(arena: Folder)
 	folder = arena:WaitForChild("Ducks") :: Folder
@@ -99,6 +100,7 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 	root.BottomSurface = Enum.SurfaceType.Smooth
 	root.CFrame = Ducks.kickoffFrame(team, slot)
 	root.Anchored = true
+	root.CollisionGroup = Config.CollisionGroups.Bodies
 	root.Parent = model
 	model.PrimaryPart = root
 

@@ -24,6 +24,7 @@ local fov = CC.FieldOfView
 local poolSet = false
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.IgnoreWater = true
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)

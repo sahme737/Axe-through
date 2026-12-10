@@ -225,15 +225,16 @@ Config.Effects = {
 ----------------------------------------------------------------------------------------------------
 -- Audio. Ids stay empty until Syed has previewed and approved each sound (see docs/SOUNDS.md).
 ----------------------------------------------------------------------------------------------------
+-- Physics never touches terrain: ducks and the ball are in Bodies, which skips the Default group.
+Config.CollisionGroups = { Arena = "Arena", Bodies = "Bodies" }
+
 Config.Water = {
-	TileSize = 12, -- animated wave tiles (studs)
-	TileSizeTouch = 18, -- bigger tiles = fewer parts on tablets/phones
-	Transparency = 0.3,
-	Reflectance = 0.15,
-	Amplitude = 0.35, -- wave height
-	Frequency = 0.08,
-	Speed = 1.6,
-	Tilt = 0.6, -- how much tiles lean with the wave slope
+	-- terrain water look (the pool is filled with real terrain water; see ArenaBuilder.fillWater)
+	Color = Color3.fromRGB(22, 122, 116), -- deep teal from the trailer
+	TerrainTransparency = 0.55,
+	TerrainReflectance = 0.6,
+	WaveSize = 0.12,
+	WaveSpeed = 12,
 	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash
 	ParticleScaleTouch = 0.5, -- particle counts and rates on tablets/phones
 }

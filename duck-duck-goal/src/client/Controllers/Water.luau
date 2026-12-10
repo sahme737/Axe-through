@@ -1,6 +1,6 @@
 --!strict
--- The water's look, all local: an animated wave surface (a grid of glassy tiles that rise, fall and
--- tilt), plus every water effect on ducks and the ball: crown splashes, droplets, ripple rings,
+-- Water effects, all local (the surface itself is terrain water, filled by ArenaBuilder): every
+-- water effect on ducks and the ball: crown splashes, droplets, ripple rings,
 -- wakes, bow spray, boost rooster tails and bubbles under water.
 -- Physics still uses the flat surface at Geo.WaterY; the waves are visual and small.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +14,6 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 
 local W = Config.Water
-local A = Config.Arena
 
 local Water = {}
 
@@ -23,9 +22,6 @@ local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local RING = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
 
 local fx: Folder
-local tiles: { BasePart } = {}
-local tileHome: { Vector3 } = {}
-local tileFrames: { CFrame } = {}
 -- fewer particles on tablets and phones
 local PS = if UserInputService.TouchEnabled then W.ParticleScaleTouch else 1
 
@@ -193,80 +189,6 @@ function Water.spray(pos: Vector3, amount: number)
 	k.Holder.CFrame = CFrame.new(pos)
 	k.Drops:Emit(n(amount))
 	k.Mist:Emit(n(amount / 8))
-end
-
-----------------------------------------------------------------------------------------------------
--- wave surface
-----------------------------------------------------------------------------------------------------
-
-local function buildSurface()
-	local size = if UserInputService.TouchEnabled then W.TileSizeTouch else W.TileSize
-	local o = A.Origin
-	local hx, hz = A.HalfLength, A.HalfWidth
-	local nx, nz = math.ceil(hx * 2 / size), math.ceil(hz * 2 / size)
-	-- the water meets the quarter pipe this far inside the outline
-	local q = A.RampRadius
-	local inset = q * (1 - math.sin(math.acos(1 - A.FloorDepth / q)))
-	local surface = Instance.new("Folder")
-	surface.Name = "WaveSurface"
-	for ix = 0, nx - 1 do
-		for iz = 0, nz - 1 do
-			local x = -hx + (ix + 0.5) * size
-			local z = -hz + (iz + 0.5) * size
-			local centre = o + Vector3.new(x, 0, z)
-			-- keep tiles that touch the pool (the walls hide the edges)
-			if Geo.signedDistance(centre) < -inset + size * 0.71 then
-				local t = Instance.new("Part")
-				t.Name = "Wave"
-				t.Anchored = true
-				t.CanCollide = false
-				t.CanQuery = false
-				t.CanTouch = false
-				t.CastShadow = false
-				t.Material = Enum.Material.SmoothPlastic
-				t.Color = Config.Colors.Water
-				t.Transparency = W.Transparency
-				t.Reflectance = W.Reflectance
-				t.Size = Vector3.new(size * 1.02, 0.5, size * 1.02)
-				local home = Vector3.new(centre.X, Geo.WaterY - 0.25, centre.Z)
-				t.CFrame = CFrame.new(home)
-				t.Parent = surface
-				table.insert(tiles, t)
-				table.insert(tileHome, home)
-				table.insert(tileFrames, t.CFrame)
-			end
-		end
-	end
-	surface.Parent = fx
-	-- hide the flat slab the server built (local change only)
-	local arena = Workspace:WaitForChild("Arena")
-	local slab = arena:FindFirstChild("Water", true)
-	if slab and slab:IsA("BasePart") then
-		slab.Transparency = 1
-	end
-end
-
-local function waveHeight(x: number, z: number, t: number): number
-	return W.Amplitude * math.sin(x * W.Frequency + t * W.Speed)
-		+ W.Amplitude * 0.7 * math.sin(z * W.Frequency * 1.3 - t * W.Speed * 0.8)
-		+ W.Amplitude * 0.35 * math.sin((x + z) * W.Frequency * 2.1 + t * W.Speed * 1.7)
-end
-
-local frameSkip = 0
-local function animateSurface()
-	frameSkip += 1
-	if UserInputService.TouchEnabled and frameSkip % 2 == 1 then
-		return
-	end
-	local t = os.clock()
-	local e = 2
-	for i, home in tileHome do
-		local h = waveHeight(home.X, home.Z, t)
-		local dx = (waveHeight(home.X + e, home.Z, t) - h) / e
-		local dz = (waveHeight(home.X, home.Z + e, t) - h) / e
-		tileFrames[i] = CFrame.new(home.X, home.Y + h, home.Z) * CFrame.Angles(-dz * W.Tilt, 0, dx * W.Tilt)
-	end
-	Workspace:BulkMoveTo(tiles, tileFrames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -509,7 +431,6 @@ function Water.start()
 	end
 	task.spawn(function()
 		local arena = Workspace:WaitForChild("Arena")
-		buildSurface()
 		local ducks = arena:WaitForChild("Ducks")
 		for _, m in ducks:GetChildren() do
 			if m:IsA("Model") then
@@ -545,7 +466,6 @@ function Water.start()
 	end)
 
 	RunService.Heartbeat:Connect(function()
-		animateSurface()
 		updateBodies()
 	end)
 end

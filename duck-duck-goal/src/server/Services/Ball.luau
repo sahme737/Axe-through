@@ -37,6 +37,7 @@ end
 
 function Ball.create(parent: Instance)
 	local model, root = BallModel.build(1)
+	root.CollisionGroup = Config.CollisionGroups.Bodies
 	root.Anchored = true
 	local att = Instance.new("Attachment")
 	att.Parent = root

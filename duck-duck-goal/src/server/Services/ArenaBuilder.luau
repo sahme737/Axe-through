@@ -3,6 +3,7 @@
 -- floodlights, jumbotron and the desert outside. All anchored parts, built once at server start.
 -- The crowd is added by each client (Crowd controller) so it can cheer without network traffic.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PhysicsService = game:GetService("PhysicsService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -120,19 +121,57 @@ local function buildPool(folder: Folder)
 	local mid = part(grout, "Centre", Vector3.new(1.2, 0.06, hz * 2), CFrame.new(o + Vector3.new(0, -A.FloorDepth + 0.03, 0)), C.WaterDeep)
 	decor(mid)
 
-	-- water surface: a thin slab so it is visible from above and below
-	local water = part(
-		folder,
-		"Water",
-		Vector3.new(A.HalfLength * 2 - 4, 0.3, A.HalfWidth * 2 - 4),
-		CFrame.new(o + Vector3.new(0, -0.15, 0)),
-		C.Water,
-		Enum.Material.Glass
-	)
-	water.Transparency = 0.32
-	water.Reflectance = 0.12
-	water.CastShadow = false
-	decor(water)
+end
+
+-- The water you see is Roblox terrain water (real reflections, waves, refraction and the
+-- underwater look) filling the pool outline up to Geo.WaterY. Ducks and the ball are in the
+-- "Bodies" collision group, which doesn't collide with terrain, so terrain water puts no forces on
+-- them: our own buoyancy in DuckPhysics / Ball still decides everything.
+local function fillWater()
+	local W = Config.Water
+	local terrain = Workspace.Terrain
+	terrain.WaterColor = W.Color
+	terrain.WaterTransparency = W.TerrainTransparency
+	terrain.WaterReflectance = W.TerrainReflectance
+	terrain.WaterWaveSize = W.WaveSize
+	terrain.WaterWaveSpeed = W.WaveSpeed
+	local res = 4
+	local o = A.Origin
+	local lo = Vector3.new(o.X - A.HalfLength - res, Geo.WaterY - A.FloorDepth - res, o.Z - A.HalfWidth - res)
+	local hi = Vector3.new(o.X + A.HalfLength + res, Geo.WaterY, o.Z + A.HalfWidth + res)
+	local region = Region3.new(lo, hi):ExpandToGrid(res)
+	local size = region.Size / res
+	local nx, ny, nz = math.round(size.X), math.round(size.Y), math.round(size.Z)
+	local min = region.CFrame.Position - region.Size / 2
+	local materials, occupancy = {}, {}
+	for x = 1, nx do
+		materials[x], occupancy[x] = {}, {}
+		for y = 1, ny do
+			materials[x][y], occupancy[x][y] = {}, {}
+			local cy = min.Y + (y - 0.5) * res
+			for z = 1, nz do
+				local c = Vector3.new(min.X + (x - 0.5) * res, Geo.WaterY - 0.5, min.Z + (z - 0.5) * res)
+				-- top of the column sits exactly at the water height
+				local topGap = (cy + res / 2) - Geo.WaterY
+				local wet = Geo.signedDistance(c) < 0 and topGap < res
+				materials[x][y][z] = if wet then Enum.Material.Water else Enum.Material.Air
+				occupancy[x][y][z] = if wet then math.clamp(1 - topGap / res, 0, 1) else 0
+			end
+		end
+	end
+	terrain:WriteVoxels(region, res, materials, occupancy)
+end
+
+local function setupCollisionGroups()
+	local G2 = Config.CollisionGroups
+	for _, name in { G2.Arena, G2.Bodies } do
+		if not PhysicsService:IsCollisionGroupRegistered(name) then
+			PhysicsService:RegisterCollisionGroup(name)
+		end
+	end
+	PhysicsService:CollisionGroupSetCollidable(G2.Bodies, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(G2.Bodies, G2.Arena, true)
+	PhysicsService:CollisionGroupSetCollidable(G2.Bodies, G2.Bodies, true)
 end
 
 local function buildWalls(folder: Folder)
@@ -596,6 +635,13 @@ function ArenaBuilder.build(): Folder
 	buildLightsAndScreen(stadium)
 	buildDesert(scenery)
 	sky()
+	setupCollisionGroups()
+	for _, d in arena:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = Config.CollisionGroups.Arena
+		end
+	end
+	fillWater()
 	arena.Parent = Workspace
 	return arena
 end

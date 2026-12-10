@@ -42,6 +42,7 @@ local function attach(model: Model)
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
 	local exclude: { Instance } = {}
 	local arena = Workspace:FindFirstChild("Arena")
 	if arena then
