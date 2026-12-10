@@ -116,13 +116,28 @@ function LoadingCard.build(message: string): ScreenGui
 	tg.Parent = title
 	title.Visible = LOGO_IMAGE == ""
 
-	local msg = label(bg, message, BOLD, 34, NAVY)
+	-- the loading line, in the game's title style (Config.TextFx.Title: chunky font, white-to-gold,
+	-- navy outline, soft drop shadow), copied here because this runs before Shared loads
+	local msgPos = if LOGO_IMAGE ~= "" then UDim2.fromScale(0.5, 0.53) else UDim2.fromScale(0.5, 0.38)
+	local shadow = label(bg, message, LOGO, 44, Color3.fromRGB(8, 14, 44))
+	shadow.Name = "MessageShadow"
+	shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	shadow.Position = msgPos + UDim2.fromOffset(0, 5)
+	shadow.Size = UDim2.fromScale(0.7, 0.075)
+	shadow.TextTransparency = 0.35
+	outline(shadow, Color3.fromRGB(8, 14, 44), 4)
+	local msg = label(bg, message, LOGO, 44, WHITE)
 	msg.Name = "Message"
 	msg.AnchorPoint = Vector2.new(0.5, 0.5)
-	msg.Position = if LOGO_IMAGE ~= "" then UDim2.fromScale(0.5, 0.53) else UDim2.fromScale(0.5, 0.38)
-	msg.Size = UDim2.fromScale(0.7, 0.06)
+	msg.Position = msgPos
+	msg.Size = UDim2.fromScale(0.7, 0.075)
+	outline(msg, NAVY, 4)
+	local mg = Instance.new("UIGradient")
+	mg.Color = ColorSequence.new(WHITE, Color3.fromRGB(255, 214, 120))
+	mg.Rotation = 90
+	mg.Parent = msg
 
-	local tip = label(bg, TIPS[math.random(1, #TIPS)], BOLD, 26, WHITE)
+	local tip = label(bg, TIPS[math.random(1, #TIPS)], LOGO, 26, WHITE)
 	tip.Name = "Tip"
 	tip.AnchorPoint = Vector2.new(0.5, 0.5)
 	tip.Position = UDim2.fromScale(0.5, 0.84)
@@ -149,6 +164,7 @@ function LoadingCard.animate(gui: ScreenGui)
 		bob:Play()
 	end
 	local msg = bg:FindFirstChild("Message")
+	local shadow = bg:FindFirstChild("MessageShadow")
 	if msg and msg:IsA("TextLabel") then
 		local base = string.gsub(msg.Text, "%.+$", "")
 		task.spawn(function()
@@ -156,6 +172,9 @@ function LoadingCard.animate(gui: ScreenGui)
 			while gui.Parent do
 				n = (n % 3) + 1
 				msg.Text = base .. string.rep(".", n)
+				if shadow and shadow:IsA("TextLabel") then
+					shadow.Text = msg.Text
+				end
 				task.wait(0.4)
 			end
 		end)
