@@ -168,6 +168,14 @@ local function spring(s: number, amount: number, decay: number, freq: number): n
 	return amount * math.exp(-s * decay) * math.cos(s * freq)
 end
 
+-- like spring, but starting from rest (a sine phase): for settles that aren't an impact
+local function wobble(s: number, amount: number, decay: number, freq: number): number
+	if s < 0 then
+		return 0
+	end
+	return amount * math.exp(-s * decay) * math.sin(s * freq)
+end
+
 local function easeOut(x: number): number
 	local t = math.clamp(x, 0, 1)
 	return 1 - (1 - t) * (1 - t)
@@ -448,6 +456,7 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 			g.Enabled = false
 			local l = g:FindFirstChildOfClass("TextLabel")
 			if l then
+				l.Rotation = 0 -- a copy of a spinning @ keeps its tilt
 				table.insert(glyphs, l)
 			end
 		end
@@ -656,13 +665,15 @@ local function cheer(a: Actor, i: number, t: number, from: number): CFrame
 	local roll = 0.06 * math.sin(t * 4.3 + phase)
 	if t > from then
 		local period = 0.58 + (i % 3) * 0.09
-		local k = (t - from + i * 0.21) % period
-		local hy, sy, fl = hopCycle(k, period, 1.9 + (i % 2) * 0.5)
-		y += hy
-		a.Squash = sy
-		a.Flap = fl
+		local h = t - from - i * 0.21 -- each mate starts a beat later, from the ground
+		if h > 0 then
+			local hy, sy, fl = hopCycle(h % period, period, 1.9 + (i % 2) * 0.5)
+			y += hy
+			a.Squash = sy
+			a.Flap = fl
+			roll += 0.12 * math.sin(h * TAU / period + phase) * smooth01(h / 0.3)
+		end
 		a.Glyph = "Happy"
-		roll += 0.12 * math.sin((t - from) * TAU / period + phase)
 	end
 	return facing(Vector3.new(base.X, y, base.Z), Vector3.new(0, y, -14)) * CFrame.Angles(0, 0, roll)
 end
@@ -695,11 +706,12 @@ local function poseQuackuuu(a: Actor, t: number): CFrame
 		local y = (FLOAT - sink) * (1 - u) + FLOAT * u + 4 * num(m.LeapHeight, 10) * u * (1 - u)
 		local yaw = num(m.Spins, 1) * TAU * smoother01((u - 0.08) / 0.8)
 		local bank = 0.3 * math.sin(math.pi * u)
+		local dipOut = -0.2 * (1 - smooth01(u / 0.1)) -- the crouch's nose dip eases out
 		local lean = math.rad(num(m.ChestOut, 28)) * smooth01((u - 0.55) / 0.45)
 		-- stretched off the water, round at the top, stretched again falling
 		a.Squash = 1 + 0.32 * math.exp(-u * 9) + 0.12 * smooth01((u - 0.8) / 0.2)
 		a.Flap = flapAt(t, 7) * hump(u, 0, 1)
-		return at(0, y, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(lean, 0, bank)
+		return at(0, y, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(lean + dipOut, 0, bank)
 	end
 	-- the landing: a hard squash that springs back with overshoot, then the shout pose
 	local s = t - land
@@ -777,10 +789,13 @@ local function poseQuackAttack(a: Actor, t: number): CFrame
 		if t > mega + 0.9 then
 			-- the win: hopping, happy
 			local period = 0.6 + (a.Index % 3) * 0.08
-			local hy, hs, hf = hopCycle((t - mega - 0.9 + a.Index * 0.17) % period, period, 1.5)
-			y += hy
-			sy = hs
-			flap = math.max(flap, hf)
+			local h = t - mega - 0.9 - a.Index * 0.17
+			if h > 0 then
+				local hy, hs, hf = hopCycle(h % period, period, 1.5)
+				y += hy
+				sy = hs
+				flap = math.max(flap, hf)
+			end
 			a.Glyph = "Happy"
 		end
 		a.Squash = sy
@@ -851,10 +866,13 @@ local function geyserMate(a: Actor, t: number): CFrame
 		a.Flap = hump(s, 0, 0.9)
 		if s > 0.9 then
 			local period = 0.6 + (a.Index % 3) * 0.08
-			local hy, hs, hf = hopCycle((s - 0.9 + a.Index * 0.2) % period, period, 1.4)
-			y += hy
-			a.Squash = hs
-			a.Flap = hf
+			local h = s - 0.9 - a.Index * 0.2
+			if h > 0 then
+				local hy, hs, hf = hopCycle(h % period, period, 1.4)
+				y += hy
+				a.Squash = hs
+				a.Flap = hf
+			end
 			a.Glyph = "Happy"
 		end
 	end
@@ -925,10 +943,10 @@ local function poseGeyser(a: Actor, t: number): CFrame
 	end
 	local r = s - hold
 	local up = smoother01(r / 0.35)
-	local pitch = FLOP * (1 - up) + spring(r - 0.35, -0.22, 5, 10) -- upright with a wobble past it
+	local pitch = FLOP * (1 - up) + wobble(r - 0.35, 0.22, 5, 10) -- upright with a wobble past it
 	local rise = -0.35 * (1 - up)
 	local bounce = if r > 0.35 then -0.25 * math.exp(-(r - 0.35) * 6) * math.sin((r - 0.35) * 14) else 0
-	a.Squash = if r > 0.3 then 1 - spring(r - 0.3, 0.2, 7, 16) else 1
+	a.Squash = 1 - wobble(r - 0.3, 0.2, 7, 16)
 	a.Flap = 0.5 * math.exp(-r * 3)
 	a.Glyph = "Spiral"
 	return at(0, FLOAT + rise + bounce, 0)
@@ -1478,10 +1496,13 @@ function updateStars()
 		local ang = realT * 5 + (i - 1) * TAU / #starParts
 		local off = CFrame.Angles(0.35, 0, 0.2) * Vector3.new(math.cos(ang) * 1.5, 0, math.sin(ang) * 1.5)
 		st.CFrame = CFrame.new(head + off)
-		st.Transparency = if on then 0 else 1
-		local e = st:FindFirstChildOfClass("ParticleEmitter")
-		if e then
-			e.Enabled = on
+		local want = if on then 0 else 1
+		if st.Transparency ~= want then
+			st.Transparency = want
+			local e = st:FindFirstChildOfClass("ParticleEmitter")
+			if e then
+				e.Enabled = on
+			end
 		end
 	end
 end
