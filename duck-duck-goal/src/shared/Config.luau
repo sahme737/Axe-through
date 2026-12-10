@@ -115,6 +115,11 @@ Config.Goal = {
 	BaseRadius = 9, -- orange ring on the curved wall under the funnel
 }
 
+-- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
+-- turns that goal's suction off for SuctionGrace seconds, so a clearance isn't sucked back in (Ball.luau)
+Config.Goal.SuctionGrace = 0.6
+Config.Goal.SuctionGraceRadius = 70
+
 -- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
 Config.Stadium = {
 	GlassTransparency = 0.94, -- faint sheen on the vertical glass above the sand wall; the dome is clear
@@ -281,6 +286,38 @@ Config.Duck.AntiCheat = {
 	CalmTime = 0.25, -- seconds the server holds a calmed duck's physics before handing it back
 }
 
+-- wave 2 (P4) exemption windows for the new moves (seconds), on top of the ones above
+Config.Duck.AntiCheat.ClientHitGrace = 1.2 -- after the server accepts a client-detected ball touch (BallTouch)
+Config.Duck.AntiCheat.BonkGrace = 2 -- victim and attacker, after a bonk (on top of Config.Bonk.SpinTime)
+Config.Duck.AntiCheat.WallSlack = 2 -- a duck this close (plus Radius + Wall.Probe) to the wall counts as riding it
+
+-- Air-boost aim assist (client, DuckControl): airborne and boosting, with the predicted ball (Lead s
+-- ahead) within Range studs and Cone degrees of the camera aim, the aim is blended toward the ball by
+-- Strength, never pitching up more than MaxPitch degrees
+Config.Duck.AirAssist = {
+	Enabled = true,
+	Lead = 0.25,
+	Range = 60,
+	Cone = 35,
+	Strength = 0.6,
+	MaxPitch = 55,
+}
+
+-- Wall riding (DuckPhysics): the ground probe runs along the last surface normal. At MinSpeed or more
+-- StickAccel holds the duck on surfaces up to MaxAngle degrees from flat (StickFrom degrees and up get
+-- the stick force); below MinSpeed for DetachTime it lets go. A jump on the wall pushes JumpNormal x
+-- JumpSpeed along the normal plus a full JumpSpeed up.
+Config.Duck.Wall = {
+	Enabled = true,
+	Probe = 3.2,
+	MinSpeed = 26,
+	StickAccel = 80,
+	MaxAngle = 95,
+	StickFrom = 25,
+	DetachTime = 0.25,
+	JumpNormal = 0.7,
+}
+
 Config.Ball = {
 	Radius = 5.5,
 	Density = 0.06,
@@ -304,6 +341,21 @@ Config.Ball = {
 	TouchRange = 0.8, -- added to the two radii
 	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)
 	StuckTime = 8, -- seconds nearly still before the ball is dropped at the centre again
+}
+
+-- wave 2 (P4): client-detected hits. The owner's client spots its own duck touching the ball and sends
+-- BallTouch(clientBallPos, duckVel); the server checks it (Ball.luau) and applies the normal kick.
+-- Server detection stays on for bots, and for players as a fallback: after an accepted claim the
+-- server's own detection skips that duck for DedupeWindow seconds (so one touch never kicks twice).
+Config.Ball.ClientHit = {
+	Enabled = true,
+	MaxLagDistance = 14, -- server duck surface to server ball surface
+	MaxClaimSpeed = 110, -- claimed duck speed
+	SpeedTolerance = 30, -- claimed speed vs the speed the server sees
+	MaxBallOffset = 14, -- claimed ball position vs the server ball
+	MaxPerSecond = 12,
+	DedupeWindow = 0.35,
+	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1484,20 +1536,28 @@ export type BotSkill = {
 	JumpReach: number, -- horizontal reach for jumping at a high ball
 	DunkRange: number, -- attackers try a dunk jump with the ball this close to the goal
 	Lead: number, -- how far ahead of a moving ball they aim (1 = normal)
-	DodgeChance: number, -- 0..1 chance to take the mid-air dash into the ball for a header
+	DodgeChance: number, -- 0..1 chance (rolled once per jump) to take the mid-air dash into the ball for a header
+	ReactionDelay: number, -- seconds old the ball position/velocity the bot reacts to is
+	Dives: boolean, -- deep-dive and burst up at high balls
+	Strips: boolean, -- climb to a corner boost strip and ride it down when the play is far away
+	AirBoost: boolean, -- boost at the ball while airborne
 }
 Config.Difficulty = {
 	Order = { "Easy", "Medium", "Hard" },
 	Easy = {
 		ThinkRate = 0.28,
 		Mistake = 0.4,
-		SpeedScale = 0.68,
+		SpeedScale = 0.85, -- was 0.68 (wave 2)
 		BoostDistance = 70,
 		BoostMin = 45,
 		JumpReach = 6,
 		DunkRange = 30,
 		Lead = 0.4,
 		DodgeChance = 0.15,
+		ReactionDelay = 0.45,
+		Dives = false,
+		Strips = false,
+		AirBoost = false,
 	} :: BotSkill,
 	Medium = {
 		ThinkRate = 0.1,
@@ -1508,7 +1568,11 @@ Config.Difficulty = {
 		JumpReach = 10,
 		DunkRange = 60, -- (was Config.Goal.BotDunkRange, raised in the "easier scoring" pass)
 		Lead = 1,
-		DodgeChance = 1,
+		DodgeChance = 0.5, -- was 1 (wave 2)
+		ReactionDelay = 0.25,
+		Dives = false,
+		Strips = false,
+		AirBoost = false,
 	} :: BotSkill,
 	Hard = {
 		ThinkRate = 0.05,
@@ -1520,12 +1584,34 @@ Config.Difficulty = {
 		DunkRange = 72,
 		Lead = 1.25,
 		DodgeChance = 1,
+		ReactionDelay = 0.08,
+		Dives = true,
+		Strips = true,
+		AirBoost = true,
 	} :: BotSkill,
 	Blurb = {
 		Easy = "Slow, friendly ducks",
 		Medium = "A fair game",
 		Hard = "Fast ducks that love to dunk",
 	},
+}
+
+-- wave 2 (P4) kid add: when a team leads by Lead or more and the trailing team has a human, the
+-- leading team's bots quietly ease off (no UI)
+Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12 }
+-- how the Dives / Strips / AirBoost bots do it (Bots.luau)
+Config.Difficulty.Moves = {
+	DiveBallHeight = NumberRange.new(12, 34), -- ball this far above the bot...
+	DiveReach = 22, -- ...within this flat distance: hold Dive, then let go to burst up at it
+	DiveHold = 0.75,
+	DiveCooldown = 4,
+	StripFar = 90, -- the bot's target is at least this far away...
+	StripNear = 40, -- ...and a strip foot is this close...
+	StripAlign = 0.55, -- ...and riding it heads this well toward the target (dot)
+	StripClimb = 0.55, -- aim this share of Config.Arena.WallRadius up the wall from the strip foot
+	StripGiveUp = 3, -- seconds before giving up on reaching the strip
+	StripCooldown = 8,
+	AirBoostRange = 40, -- airborne with the ball this close and above: boost at it
 }
 
 Config.Session = {
@@ -1817,7 +1903,13 @@ Config.Juice = {
 		Screamer = { Text = "SCREAMER", Points = 15 }, -- ball leaves at ScreamerSpeed or more
 		Teamwork = { Text = "TEAMWORK", Points = 20 }, -- goal after TeamworkDucks teammates touched it in TeamworkWindow s
 		SuperSave = { Text = "SUPER SAVE", Points = 25 }, -- an aerial save
+		HeadDribble = { Text = "HEAD DRIBBLE", Points = 20 }, -- wave 2: carried / balanced the ball for HeadDribble.Time s
+		BuzzerBeater = { Text = "BUZZER BEATER", Points = 30 }, -- wave 2: scored while the Match attribute Buzzer is on
 	},
+	-- head dribble (Feel): carry touches, or the ball resting on the duck's head (ball bottom within
+	-- RestHeight of the duck's top, flat offset RestFlat or less), by the same duck with gaps of Gap s or
+	-- less, lasting Time s. The longest run feeds the duck's DribbleBest stat.
+	HeadDribble = { Time = 2.5, Gap = 0.5, RestHeight = 1.5, RestFlat = 2.5 },
 	AirHeight = 4,
 	DiveDepth = 4, -- below the water surface
 	DiveWindow = 1.2,
@@ -2110,6 +2202,33 @@ Config.Analytics = {
 	Minute2At = 120, -- seconds of play for the Minute2 step
 	Currency = "Bread", -- analytics currency name (the saved field)
 	Buckets = { { Max = 3, Name = "M1-3" }, { Max = 10, Name = "M4-10" }, { Max = math.huge, Name = "M11+" } },
+}
+
+-- Quack Bonk (wave 2, P4: Services/Bonk.luau validates, DuckControl spins the victim; P3 draws it).
+-- Boost into an opponent at closing speed MinSpeed or more: a cartoon spin-out. No points, no feed.
+Config.Bonk = {
+	Enabled = true,
+	RequireBoost = true,
+	MinSpeed = 55, -- closing speed (studs/s), checked by the attacker's client (and for bots on the server)
+	ServerMinSpeedShare = 0.6, -- the server wants the attacker moving at least this share of MinSpeed
+	SpinTime = 0.9,
+	SpinTurns = 2,
+	ControlDuring = 0.25, -- share of steering the victim keeps; no boost while spinning
+	Knock = 22,
+	KnockUp = 14,
+	BoostRefund = 15,
+	AttackerCooldown = 3,
+	VictimImmune = 5, -- after any bonk (model attribute BonkImmune, a faint shimmer)
+	PairCooldown = 10, -- same attacker on the same victim
+	AntiChainCount = 2, -- this many bonks on one victim within AntiChainWindow...
+	AntiChainWindow = 30,
+	AntiChainImmune = 15, -- ...gives this long immune
+	KickoffGrace = 3, -- after GO
+	ClaimRange = 4.5, -- added to the two radii
+	MaxLag = 10, -- added on top, on server positions
+	MaxClaimsPerSecond = 4,
+	BotChance = 0.3, -- Hard bots only, rolled once per contact when already on course
+	BotRollCooldown = 1.5,
 }
 
 return Config
