@@ -1,0 +1,211 @@
+--!strict
+-- The beach ball: server-owned physics (buoyancy, drag, speed cap), punchy hits, touch history,
+-- goal detection and resets.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local Net = require(Shared:WaitForChild("Net"))
+local BallModel = require(Shared:WaitForChild("BallModel"))
+local Ducks = require(script.Parent:WaitForChild("Ducks"))
+
+local B = Config.Ball
+local UP = Vector3.yAxis
+
+local Ball = {}
+
+Ball.Model = nil :: Model?
+Ball.Root = nil :: Part?
+Ball.Live = false -- false while frozen for kickoff or a goal
+
+-- set by Match
+Ball.OnTouch = nil :: ((duck: Ducks.Duck, ballVelBefore: Vector3, ballVelAfter: Vector3) -> ())?
+Ball.OnGoal = nil :: ((goalSign: number) -> ())?
+
+local force: VectorForce
+local lastHit: { [Ducks.Duck]: number } = {}
+local hitRemote: RemoteEvent
+
+local function spawnPosition(): Vector3
+	return Config.Arena.Origin + Vector3.new(0, B.SpawnHeight, 0)
+end
+
+function Ball.create(parent: Instance)
+	local model, root = BallModel.build(1)
+	root.CFrame = CFrame.new(spawnPosition())
+	root.Anchored = true
+	local att = Instance.new("Attachment")
+	att.Parent = root
+	force = Instance.new("VectorForce")
+	force.Attachment0 = att
+	force.RelativeTo = Enum.ActuatorRelativeTo.World
+	force.ApplyAtCenterOfMass = true
+	force.Force = Vector3.zero
+	force.Parent = root
+	model.Parent = parent
+	Ball.Model = model
+	Ball.Root = root
+	Ducks.excludeFromRays(model)
+end
+
+-- Freeze the ball over the centre spot, ready for kickoff.
+function Ball.reset(panelSet: number?)
+	local root = Ball.Root
+	local model = Ball.Model
+	if not root or not model then
+		return
+	end
+	Ball.Live = false
+	root.Anchored = true
+	model:PivotTo(CFrame.new(spawnPosition()))
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	force.Force = Vector3.zero
+	if panelSet then
+		local colors = Config.Colors.BallPanels[panelSet]
+		if colors then
+			for i, color in colors do
+				local stripe = model:FindFirstChild("Stripe" .. i)
+				if stripe and stripe:IsA("BasePart") then
+					stripe.Color = color
+				end
+			end
+		end
+	end
+	table.clear(lastHit)
+end
+
+function Ball.release()
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	root.Anchored = false
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	Ball.Live = true
+end
+
+-- Hold the ball where it is (goal celebration).
+function Ball.hold()
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	Ball.Live = false
+	root.Anchored = true
+	force.Force = Vector3.zero
+end
+
+-- Simple ballistic look-ahead (gravity and air drag, no water): does this flight reach the goal?
+function Ball.headingInto(sign: number, pos: Vector3, vel: Vector3, seconds: number): boolean
+	local g = Config.Gravity
+	local target = Geo.goalTarget(sign)
+	local dt = 1 / 30
+	local p, v = pos, vel
+	local t = 0
+	while t < seconds do
+		v -= UP * g * dt
+		v *= (1 - B.AirDrag * dt)
+		p += v * dt
+		if p.Y < Geo.WaterY + B.Radius * 0.4 and v.Y < 0 then
+			-- skims along the water: keep it on the surface
+			p = Vector3.new(p.X, Geo.WaterY + B.Radius * 0.4, p.Z)
+			v = Vector3.new(v.X * 0.96, 0, v.Z * 0.96)
+		end
+		if (p - target).Magnitude < Config.Goal.MouthRadius then
+			return true
+		end
+		if Geo.signedDistance(p) > 0 then
+			return false
+		end
+		t += dt
+	end
+	return false
+end
+
+local function physics(root: Part)
+	local pos = root.Position
+	local vel = root.AssemblyLinearVelocity
+	local mass = root.AssemblyMass
+	local g = workspace.Gravity
+	local r = B.Radius
+	local f = Vector3.zero
+	if Geo.signedDistance(pos) < 0 then
+		local s = math.clamp((Geo.WaterY - (pos.Y - r)) / (2 * r), 0, 1)
+		if s > 0 then
+			f += UP * mass * math.min(g * s / B.FloatFraction, g * 3)
+			local k = math.min(1, s * 2.5)
+			f -= Vector3.new(vel.X, 0, vel.Z) * (mass * B.WaterDragH * k)
+			f -= UP * (mass * B.WaterDragV * k * vel.Y)
+		end
+	end
+	f -= vel * (mass * B.AirDrag)
+	force.Force = f
+	if vel.Magnitude > B.MaxSpeed then
+		root.AssemblyLinearVelocity = vel.Unit * B.MaxSpeed
+	end
+end
+
+local function touches(root: Part)
+	local now = os.clock()
+	local bpos = root.Position
+	local reach = B.Radius + Config.Duck.Radius + B.TouchRange
+	for _, duck in Ducks.List do
+		if not duck.Frozen then
+			local dpos = duck.Root.Position
+			local offset = bpos - dpos
+			if offset.Magnitude < reach and now - (lastHit[duck] or 0) > B.HitCooldown then
+				lastHit[duck] = now
+				local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
+				local before = root.AssemblyLinearVelocity
+				local rel = (duck.Root.AssemblyLinearVelocity - before):Dot(n)
+				if rel > B.HitMinSpeed then
+					local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
+					if after.Magnitude > B.MaxSpeed then
+						after = after.Unit * B.MaxSpeed
+					end
+					root.AssemblyLinearVelocity = after
+					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude)
+				end
+				local cb = Ball.OnTouch
+				if cb then
+					cb(duck, before, root.AssemblyLinearVelocity)
+				end
+			end
+		end
+	end
+end
+
+local function onHeartbeat()
+	local root = Ball.Root
+	if not root or not Ball.Live or root.Anchored then
+		return
+	end
+	physics(root)
+	touches(root)
+	local pos = root.Position
+	for _, sign in { -1, 1 } do
+		if Geo.isInGoal(sign, pos) then
+			local cb = Ball.OnGoal
+			if cb then
+				cb(sign)
+			end
+			return
+		end
+	end
+	if Geo.isOutOfBounds(pos, Config.Match.OutOfBoundsMargin) then
+		Ball.reset()
+		Ball.release()
+	end
+end
+
+function Ball.start()
+	hitRemote = Net.get(Net.ToClient.BallHit)
+	RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+return Ball
