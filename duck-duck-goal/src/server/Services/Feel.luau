@@ -117,7 +117,7 @@ local function credit(duck: Ducks.Duck, tricks: { string })
 	local tp = duck.Model:GetAttribute("TrickPts")
 	duck.Model:SetAttribute("TrickPts", (if type(tp) == "number" then tp else 0) + points)
 	feedRemote:FireAllClients(
-		duck.Name,
+		Ducks.label(duck),
 		duck.Team,
 		table.concat(names, " + "),
 		if c.Count > 1 then string.format("x%d combo", c.Count) else "",

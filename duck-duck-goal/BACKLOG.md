@@ -12,6 +12,14 @@ See `docs/TUTORIAL_HOME_PLAN.md`. First-join welcome card and guided tutorial (s
 ## Goal celebrations (in review)
 See `docs/PLAN_CELEBRATIONS.md`. After a goal: short banner, then the scorer's celebration cutscene for everyone (Quackuuu!, Quack Attack, Geyser Launch), then the replay. Skipping either is a majority vote with more than one person. Picked in the shop's CELEBRATE tab (free, TRY IT preview); bots pick at random. Waiting on: Syed's Studio look (poses, camera shots, timing), sound picks for `CelebShout`, `CelebQuack`, `CelebGeyser`, `CelebWhoosh`. Ideas next: premium celebrations in the shop (looks only), per-celebration crowd reactions.
 
+## Expert review fixes (in review, Dec 10)
+See `docs/PLAN_REVIEW_FIXES.md` and `docs/SPEC_WAVE2.md`. Wave 1 fixed what the 10-expert review found broken (match waits for a human, teleport save lock, anti-cheat, VIP re-check, AFK guard, tap targets, DIVE button, scoreboard, graphics quality tiers). Wave 2 added XP levels, match awards and the results podium, daily quests and streak, duck collection, ranked tiers vs labelled bots, server leaderboard, events, Play of the Game with camera flashes and SAVE CLIP, faces and comic words, better ball touch and aim assist, wall riding, Bonk, and a 4-step first session. Currency renamed to Splash Coins (save field stays `Bread`). Tester PASS; growth review fixes done. Waiting on: Syed's Studio playtest, sound picks for 23 new slots, and at the end creating badges and setting max players. Before publishing, re-submit the maturity questionnaire (Bonk is cartoon contact; clips save to the player's own gallery only).
+
+## Phase 2 (Syed, Dec 10)
+- Friends bonus and invite rewards (review items 9 and 10).
+- Private servers and party modes.
+- The money and store page section of the review (section 6).
+
 ## Next
 - **Feel pass after the first playtest**: swim speed, boost strength, ball weight and bounce, jump height, camera distance (all in `Config.luau`).
 - **Sounds**: candidates for every slot in `docs/SOUNDS.md`, which Syed previews and approves.
@@ -21,11 +29,10 @@ See `docs/PLAN_CELEBRATIONS.md`. After a goal: short banner, then the scorer's c
 - **Goal explosion** and a kickoff camera sweep.
 
 - **Feel update (in review)**: shot juice, tricks and combos, near misses, quack/emotes/quick-chat, badges. Needs: badge ids from Creator Hub (icons in `assets/badges/`), sound picks for `CrowdGasp`, `Trick`, `Bonk`, `Emote`, `Quack`, and a Studio playtest of how strong the shake and callouts feel.
-- **Retention ideas not built yet** (pitched 2026-12-10): XP levels, match awards for every player, daily quests and a streak calendar, Golden Ball kickoffs, server board with a crown, fun mode rotation, earned duck collection, play-with-friends bonus.
+- **Retention ideas**: XP levels, awards, quests, streak, Golden Ball, server board and duck collection are built (review fixes above); play-with-friends bonus moved to phase 2.
 
 ## Later
 - Shop wave 2: season pass ("Pond Pass"), celebrations and quack sounds, more hats, colours, trails and dunks, rewarded ads, a subscription once retention is proven (see the monetization plan doc).
-- XP and levels (saving is done: `PlayerData`).
 - Cross-server matchmaking (a queue that fills a reserved server with real people), private matches; 1v1 and 2v2 modes.
 - Phone tuning (button layout, UI scale, performance on low-end devices).
 - Store page, icon and thumbnails.

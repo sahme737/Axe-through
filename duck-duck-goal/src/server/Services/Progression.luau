@@ -232,7 +232,7 @@ local function addXp(player: Player, profile: PlayerData.Profile, amount: number
 			end
 		end
 		table.insert(result.LevelUps, { Level = level, Rewards = given })
-		Analytics.progression(player, "Level", level)
+		Analytics.progression(player, "Level", level, "L" .. level)
 	end
 end
 
@@ -583,7 +583,7 @@ local function onProgress(player: Player, action: unknown, arg: unknown)
 		local c = (clips[player] or 0) + 1
 		clips[player] = c
 		if c <= PR.ClipEventsPerVisit then
-			Analytics.event("ClipSaved", player, 1)
+			Analytics.event("ClipStarted", player, 1)
 		end
 	end
 end

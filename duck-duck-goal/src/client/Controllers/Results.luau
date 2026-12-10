@@ -771,10 +771,10 @@ local function hasMethod(obj: any, name: string): boolean
 	return ok and type(v) == "function"
 end
 
--- SAVE CLIP shows only where sharing captures is allowed: PolicyService must answer, ads must be
--- allowed (Roblox turns them off for under-13 accounts, so this doubles as the 13+ check: there is no
--- client age API) and IsContentSharingAllowed, when the policy has it, must not be false. Anything
--- unknown (the call fails, a field is missing) keeps it hidden.
+-- SAVE CLIP shows only where PolicyService says sharing captures is allowed
+-- (IsContentSharingAllowed, the documented field for screen captures). Anything unknown (the call
+-- fails, the field is missing) keeps it hidden. Clips go to the player's own gallery only: never add
+-- PromptShareCapture or UploadCaptureAsync without re-answering the maturity questionnaire.
 local clipPolicyOk = false
 
 local function checkClipPolicy()
@@ -785,8 +785,7 @@ local function checkClipPolicy()
 		clipPolicyOk = false
 		return
 	end
-	local sharing = info.IsContentSharingAllowed
-	clipPolicyOk = info.AreAdsAllowed == true and sharing ~= false
+	clipPolicyOk = info.IsContentSharingAllowed == true
 end
 
 local function clipSupported(): boolean
@@ -794,7 +793,7 @@ local function clipSupported(): boolean
 		return false
 	end
 	local cs = captureService()
-	return cs ~= nil and (hasMethod(cs, "StartVideoCaptureAsync") or hasMethod(cs, "TakeCapture"))
+	return cs ~= nil and (hasMethod(cs, "StartVideoCaptureAsync") or hasMethod(cs, "TakeScreenshotCaptureAsync"))
 end
 
 local function savedOne()
@@ -825,15 +824,35 @@ local function promptSave(cs: any, capture: any)
 	end)
 end
 
--- a still of the screen as a fallback (TakeCapture hands back a ScreenshotCapture)
+-- capture callbacks are (result, capture): offer the save only when the capture succeeded
+local function captureDone(cs: any, result: any, capture: any)
+	if typeof(capture) ~= "Instance" then
+		return
+	end
+	local okEnum, success = pcall(function(): any
+		return (Enum :: any).VideoCaptureResult.Success
+	end)
+	-- a ScreenshotCapture result has its own enum: accept any Success value by name
+	local isSuccess = (okEnum and result == success)
+		or (typeof(result) == "EnumItem" and (result :: EnumItem).Name == "Success")
+	if isSuccess then
+		promptSave(cs, capture)
+	end
+end
+
+-- a still of the screen as a fallback (TakeScreenshotCaptureAsync hands back a ScreenshotCapture)
 local function screenshot(): boolean
 	local cs = captureService()
-	if not cs or not hasMethod(cs, "TakeCapture") then
+	if not cs or not hasMethod(cs, "TakeScreenshotCaptureAsync") then
 		return false
 	end
 	return (pcall(function()
-		cs:TakeCapture(function(capture: any)
-			promptSave(cs, capture)
+		cs:TakeScreenshotCaptureAsync(function(result: any, capture: any)
+			captureDone(cs, result, capture)
+			if typeof(capture) ~= "Instance" or not (typeof(result) == "EnumItem" and (result :: EnumItem).Name == "Success") then
+				-- no still either: put the pill back so it doesn't sit on "RECORDING..."
+				saveClip.Title.Text = R.SaveClip.Text
+			end
 		end, {})
 	end))
 end
@@ -880,8 +899,8 @@ local function onSaveClip()
 		local ok, result = false, nil
 		if canVideo then
 			ok, result = pcall(function(): any
-				return cs:StartVideoCaptureAsync(function(capture: any)
-					promptSave(cs, capture)
+				return cs:StartVideoCaptureAsync(function(captureResult: any, capture: any)
+					captureDone(cs, captureResult, capture)
 				end, {})
 			end)
 		end
@@ -913,7 +932,7 @@ local function onSaveClip()
 			end)
 			return
 		end
-		-- analytics only (ClipSaved); the Progress remote is rate-limited on the server
+		-- analytics only (ClipStarted); the Progress remote is rate-limited on the server
 		pcall(function()
 			Net.get(Net.Meta.Progress):FireServer("Clip", nil)
 		end)
@@ -1039,7 +1058,9 @@ local function begin()
 			if ok and played == true then
 				-- never longer than the cut plus a little slack
 				task.delay((R :: any).PotgMax + 2, function()
-					if not recording then
+					-- a SAVE CLIP replay may be running: its own onDone opens the podium
+					local busy = type(Replay.isPlaying) == "function" and Replay.isPlaying()
+					if not recording and not busy then
 						enterPodium(t)
 					end
 				end)

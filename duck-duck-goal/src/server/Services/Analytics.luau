@@ -6,14 +6,17 @@
 --
 -- API (callers guard optional use with `if Analytics.fn then`):
 --   Analytics.onboarding(player, step)            step number 1-10 or its name in Config.Analytics.Onboarding;
---                                                 each step is logged at most once per server visit
+--                                                 each step is logged at most once per server visit, and only
+--                                                 for players whose profile was brand new (saved flag OnbNew),
+--                                                 so veterans never fill in steps they did long ago
 --   Analytics.matchStep(player, stepName)         Match funnel: Kickoff, FirstTouch, Minute2, FullTime,
 --                                                 PlayAgain, Home (once per player per match id)
---   Analytics.economy(player, source, amount, sku?)   Bread in (MatchReward, Chest, Quest, Streak,
+--   Analytics.economy(player, source, amount, sku?, balanceAfter?)   Bread in (MatchReward, Chest, Quest, Streak,
 --                                                 LevelUp, GoldenBall, IAP)
 --   Analytics.spend(player, amount, kind, itemId) Bread out (ShopBuy)
 --   Analytics.progression(player, path, level, name?)  "Level" level-ups, "Ranked" tier-ups
---   Analytics.event(name, player, value?)         custom: MatchEnd, Bonk, ClipSaved, QuestReroll
+--   Analytics.event(name, player, value?)         custom: MatchEnd, Bonk, ClipStarted, QuestReroll,
+--                                                 TutorialSkipped, PostMatchPlayAgain, PostMatchHome
 --   Analytics.setMode(kind, difficulty)           Match calls this on configure and each round
 --   Analytics.setMatchId(id)                      Match calls this at each round start
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -84,6 +87,9 @@ function Analytics.onboarding(player: Player, step: number | string)
 	if not n or n < 1 or n > #A.Onboarding or n ~= math.floor(n) or not player.Parent then
 		return
 	end
+	if PlayerData.getFlag(player, "OnbNew") ~= true then
+		return
+	end
 	local done = onboarded[player]
 	if not done then
 		done = {}
@@ -112,15 +118,21 @@ function Analytics.matchStep(player: Player, stepName: string)
 	if rec.Steps[stepName] then
 		return
 	end
-	-- PlayAgain and Home share the last step: only the first counts
-	if (stepName == "PlayAgain" and rec.Steps.Home) or (stepName == "Home" and rec.Steps.PlayAgain) then
+	-- PlayAgain and Home share the last step ("PostMatch"): only the first counts, and a custom event
+	-- records which one it was
+	local postMatch = stepName == "PlayAgain" or stepName == "Home"
+	if postMatch and (rec.Steps.Home or rec.Steps.PlayAgain) then
 		return
 	end
 	rec.Steps[stepName] = true
 	local id = rec.Id
+	local logged = if postMatch then A.PostMatchStep else stepName
 	try("matchStep", function()
-		api:LogFunnelStepEvent(player, "Match", id, step, stepName, fields(player))
+		api:LogFunnelStepEvent(player, "Match", id, step, logged, fields(player))
 	end)
+	if postMatch then
+		Analytics.event("PostMatch" .. stepName, player, 1)
+	end
 end
 
 local function balance(player: Player): number
@@ -138,7 +150,7 @@ local SOURCE_TYPES: { [string]: string } = {
 	IAP = "IAP",
 }
 
-function Analytics.economy(player: Player, source: string, amount: number, sku: string?)
+function Analytics.economy(player: Player, source: string, amount: number, sku: string?, balanceAfter: number?)
 	if amount <= 0 or not player.Parent then
 		return
 	end
@@ -149,7 +161,7 @@ function Analytics.economy(player: Player, source: string, amount: number, sku: 
 			Enum.AnalyticsEconomyFlowType.Source,
 			A.Currency,
 			math.floor(amount),
-			balance(player),
+			math.floor(balanceAfter or balance(player)),
 			transaction,
 			sku or source,
 			fields(player)
@@ -206,10 +218,31 @@ end
 
 function Analytics.start()
 	Net.get(Net.Meta.ClientInfo).OnServerEvent:Connect(onClientInfo)
-	local function onAdded(player: Player)
+	-- the onboarding funnel only follows brand-new profiles: marked once, on the first load of a
+	-- profile with no matches played (the flags are saved, so they survive the tutorial teleport)
+	local function onLoaded(player: Player)
+		if not player.Parent then
+			return
+		end
+		-- a temporary profile (the load failed) is skipped: it would make a veteran look new
+		if PlayerData.getFlag(player, "OnbSeen") ~= true and PlayerData.isSaveable(player) then
+			local profile = PlayerData.get(player)
+			if profile then
+				PlayerData.setFlag(player, "OnbSeen", true)
+				if profile.Stats.Matches == 0 and PlayerData.getFlag(player, Config.Tutorial.SaveFlag) ~= true then
+					PlayerData.setFlag(player, "OnbNew", true)
+				end
+			end
+		end
 		Analytics.onboarding(player, 1)
 		if player:GetAttribute("Ready") == true then
 			Analytics.onboarding(player, 2)
+		end
+	end
+	PlayerData.Loaded.Event:Connect(onLoaded)
+	local function onAdded(player: Player)
+		if PlayerData.isLoaded(player) then
+			onLoaded(player)
 		end
 		player:GetAttributeChangedSignal("Ready"):Connect(function()
 			if player:GetAttribute("Ready") == true then
