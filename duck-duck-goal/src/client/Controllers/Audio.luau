@@ -84,6 +84,7 @@ function Audio.start()
 		-- hard sound by how hard it was hit (power), so nudging a fast ball while dribbling stays soft
 		local hard = if type(power) == "number" then power >= 50 or speed >= 100 else speed > 70
 		Audio.playAt(if hard then "BallHitHard" else "BallHit", pos)
+		Audio.playAt("Squeak", pos) -- the rubber-duck squeak on every hit (silent until an id is picked)
 	end)
 	local match = ReplicatedStorage:WaitForChild("Match")
 	match:GetAttributeChangedSignal("Countdown"):Connect(function()
@@ -92,8 +93,23 @@ function Audio.start()
 			Audio.play("Countdown")
 		end
 	end)
+	-- last-10-seconds tick while the clock runs in normal time
+	local lastTick = -1
+	match:GetAttributeChangedSignal("Clock"):Connect(function()
+		local c = match:GetAttribute("Clock")
+		if type(c) == "number" and match:GetAttribute("State") == "Playing" and not match:GetAttribute("Overtime") then
+			local whole = math.ceil(c)
+			if whole >= 1 and whole <= 10 and whole ~= lastTick then
+				lastTick = whole
+				Audio.play("Tick")
+			end
+		end
+	end)
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
+		if st == "Results" then
+			Audio.play("Buzzer")
+		end
 		if st == "Playing" or st == "Results" then
 			-- stadium horn on GO and at full time; the whistle stands in until a horn is approved
 			Audio.play(if Config.Sounds.Horn.Id ~= "" then "Horn" else "Whistle")

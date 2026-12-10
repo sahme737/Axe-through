@@ -42,3 +42,30 @@ Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes liv
 
 ## Next step
 The Creator Store can't be reached from Claude's cloud session. The options are for Syed to pick in Studio's Toolbox, or for Claude to search the store in the Claude app's browser on his PC (only with his OK) and put together a preview place with 2 or 3 candidates per slot. Either way, Syed listens and approves before any id goes into `Config.luau`.
+
+## Wave 2 slots (Dec 10, all empty until picked)
+| Slot | When it plays | Should sound like | Search terms |
+|---|---|---|---|
+| `Squeak` | Rubber-duck squeak on every ball hit and bump (signature sound) | A short, high rubber-duck squeak | `rubber duck squeak`, `squeaky toy` |
+| `DiveIn` | A duck dives under | A quick gloop/plunge into water | `water plunge`, `dive splash`, `gloop` |
+| `BurstOut` | A duck bursts out of the water after a dive | A whooshy splash bursting upward | `water burst`, `splash up`, `geyser` |
+| `StripWhoosh` | A duck or the ball rides a boost strip | A fast rising whoosh | `speed whoosh`, `boost pad`, `whoosh rise` |
+| `SuctionHum` | Looped near a goal, rising as the ball gets close (warns defenders) | A low vacuum hum that can pitch up | `vacuum loop`, `suction hum`, `machine hum loop` |
+| `Tick` | Each of the last 10 seconds of the match | A crisp clock tick | `clock tick`, `timer tick` |
+| `Buzzer` | Full-time buzzer at 0:00 | A classic arena buzzer | `buzzer`, `game over buzzer`, `basketball buzzer` |
+| `CameraFlash` | Paparazzi camera flashes during goal replays | A short camera shutter click with flash pop | `camera shutter`, `camera flash` |
+| `NewItem` | A new hat/item is given (starter hat, chest item) | A sparkly unlock sting | `item unlock`, `reward sparkle` |
+| `AwardPop` | Each award badge pops on the results screen | A bright pop or ding | `badge pop`, `award ding` |
+| `ResultsWin` | Results screen, your team won | A short victory jingle | `victory jingle`, `win fanfare short` |
+| `ResultsLose` | Results screen, your team lost (friendly, not sad) | A cheeky 'aww, next time' jingle | `game over cute`, `try again jingle` |
+| `CountdownTick` | Next-kickoff countdown on the results screen | A soft tick | `soft tick`, `ui tick` |
+| `BonkSpin` | A duck spins out after a Quack Bonk | A cartoon squeak plus twirl | `cartoon spin`, `dizzy`, `slide whistle` |
+| `BuzzerBeater` | A goal scored after 0:00 (buzzer-beater) | A big crowd roar stinger | `crowd roar`, `stadium roar` |
+| `Sploosh` | The SPLOOSH comic word on a big splash | A juicy cartoon splash | `cartoon splash`, `sploosh` |
+| `LevelUp` | You reach a new level | A rising level-up fanfare | `level up`, `power up` |
+| `QuestDone` | A daily quest is completed | A satisfying check/ding | `quest complete`, `task done chime` |
+| `StreakDay` | Daily streak reward claimed | A warm coin-sparkle sting | `daily reward`, `coin sparkle` |
+| `Unlock` | A collection duck or name-tag style unlocks | A magical unlock shimmer | `unlock`, `magic shimmer` |
+| `GoldenStart` | A Golden Ball event starts | A shiny announcement fanfare | `announcement fanfare`, `golden chime` |
+| `Crown` | You take the server crown | A regal little trumpet | `crown`, `royal fanfare short` |
+| `RankUp` | You go up a ranked tier | A triumphant rank-up sting | `rank up`, `promotion fanfare` |

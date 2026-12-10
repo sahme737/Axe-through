@@ -1219,6 +1219,30 @@ Config.Sounds = {
 	UiSwoosh = { Id = "", Volume = 0.4 }, -- a home menu screen slides in
 	UiInvite = { Id = "", Volume = 0.7 }, -- a squad invite arrives
 	Purchase = { Id = "", Volume = 0.7 },
+	-- wave 2 (docs/SPEC_WAVE2.md); all silent until Syed approves an id
+	Squeak = { Id = "", Volume = 0.6 }, -- rubber-duck squeak on every ball hit and bump (signature sound)
+	DiveIn = { Id = "", Volume = 0.6 }, -- a duck dives under
+	BurstOut = { Id = "", Volume = 0.7 }, -- a duck bursts out of the water after a dive
+	StripWhoosh = { Id = "", Volume = 0.6 }, -- a duck or the ball rides a boost strip
+	SuctionHum = { Id = "", Volume = 0.5 }, -- looped near a goal, rising as the ball gets close (warns defenders)
+	Tick = { Id = "", Volume = 0.6 }, -- each of the last 10 seconds of the match
+	Buzzer = { Id = "", Volume = 0.9 }, -- full-time buzzer at 0:00
+	CameraFlash = { Id = "", Volume = 0.4 }, -- paparazzi camera flashes during goal replays
+	NewItem = { Id = "", Volume = 0.8 }, -- a new hat/item is given (starter hat, chest item)
+	AwardPop = { Id = "", Volume = 0.7 }, -- each award badge pops on the results screen
+	ResultsWin = { Id = "", Volume = 0.9 }, -- results screen, your team won
+	ResultsLose = { Id = "", Volume = 0.7 }, -- results screen, your team lost (friendly, not sad)
+	CountdownTick = { Id = "", Volume = 0.6 }, -- next-kickoff countdown on the results screen
+	BonkSpin = { Id = "", Volume = 0.6 }, -- a duck spins out after a Quack Bonk
+	BuzzerBeater = { Id = "", Volume = 0.9 }, -- a goal scored after 0:00 (buzzer-beater)
+	Sploosh = { Id = "", Volume = 0.6 }, -- the SPLOOSH comic word on a big splash
+	LevelUp = { Id = "", Volume = 0.8 }, -- you reach a new level
+	QuestDone = { Id = "", Volume = 0.7 }, -- a daily quest is completed
+	StreakDay = { Id = "", Volume = 0.7 }, -- daily streak reward claimed
+	Unlock = { Id = "", Volume = 0.8 }, -- a collection duck or name-tag style unlocks
+	GoldenStart = { Id = "", Volume = 0.9 }, -- a Golden Ball event starts
+	Crown = { Id = "", Volume = 0.7 }, -- you take the server crown
+	RankUp = { Id = "", Volume = 0.9 }, -- you go up a ranked tier
 }
 Config.Music = { Id = "", Volume = 0.3 }
 
