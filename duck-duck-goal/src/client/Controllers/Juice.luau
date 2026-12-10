@@ -82,7 +82,8 @@ local function onRender()
 		cam.CFrame = cam.CFrame * CFrame.new(ox, oy, 0) * CFrame.Angles(0, 0, roll)
 	end
 	local pt = (now - punchStart) / J.Punch.Time
-	if pt >= 0 and pt < 1 then
+	-- only while CameraRig rewrites the FOV every frame (it does when we have a duck)
+	if pt >= 0 and pt < 1 and DuckControl.Root then
 		-- snaps in at once, eases back out
 		cam.FieldOfView = cam.FieldOfView - punchAmount * (1 - pt) * (1 - pt)
 	end

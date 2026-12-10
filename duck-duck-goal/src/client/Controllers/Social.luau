@@ -504,7 +504,7 @@ local function buildUi()
 			k.TextColor3 = WHITE
 			k.TextTransparency = 0.2
 			k.FontFace = FONT
-			k.TextSize = 14
+			k.TextSize = 15
 			k.Parent = b
 		end
 		local id = e.Id

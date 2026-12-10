@@ -60,7 +60,13 @@ local function addPoints(duck: Ducks.Duck, amount: number)
 	duck.Model:SetAttribute("Points", (if type(v) == "number" then v else 0) + amount)
 end
 
-local function airborne(pos: Vector3): boolean
+-- flying: the duck's height is reported by its owner's client, so a duck with recent speed strikes
+-- (Ducks' sanity check) gets no aerial credit
+local function airborne(duck: Ducks.Duck): boolean
+	if duck.Player and duck.SpeedStrikes > 0 then
+		return false
+	end
+	local pos = duck.Root.Position
 	local floor = math.max(Geo.WaterY, Geo.groundY(pos))
 	return pos.Y - Config.Duck.Radius - floor >= J.AirHeight
 end
@@ -106,7 +112,7 @@ local function onTouched(duck: Ducks.Duck, _before: Vector3, after: Vector3, kin
 	local pos = duck.Root.Position
 	local tricks: { string } = {}
 	local speed = after.Magnitude
-	local inAir = airborne(pos)
+	local inAir = airborne(duck)
 	if kind == "save" then
 		if inAir then
 			table.insert(tricks, "SuperSave")
@@ -212,7 +218,8 @@ local function watchNearMiss()
 				n.Inside = true
 				n.Fast = false
 			end
-			if speed >= J.NearMiss.MinSpeed then
+			-- only a ball heading at the mouth counts (not a clearance out of the goal area)
+			if speed >= J.NearMiss.MinSpeed and root.AssemblyLinearVelocity:Dot(Geo.goalTarget(sign) - pos) > 0 then
 				n.Fast = true
 			end
 		elseif n.Inside and d >= J.NearMiss.Leave then
@@ -291,7 +298,8 @@ function Feel.start()
 	matchState:GetAttributeChangedSignal("State"):Connect(function()
 		local s = stateName()
 		if s == "Results" then
-			onResults()
+			-- Match sets Winner right after the state: read it once that has happened
+			task.defer(onResults)
 		elseif s == "Countdown" then
 			-- a fresh kickoff breaks every combo
 			table.clear(combo)

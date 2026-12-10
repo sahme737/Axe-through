@@ -880,7 +880,7 @@ Config.Juice = {
 	-- Leave without going in
 	NearMiss = { Radius = 22, Leave = 32, MinSpeed = 25, Cooldown = 5, Texts = { "OOOH!", "SO CLOSE!", "ALMOST!" } },
 	-- callouts: big text for our own tricks and near misses, under the score pill
-	Callout = { Y = 0.27, TextSize = 46, SubSize = 24, Time = 1.6 },
+	Callout = { Y = 0.22, TextSize = 46, SubSize = 24, Time = 1.6 },
 	TrickColor = Color3.fromRGB(255, 214, 70),
 	ComboColor = Color3.fromRGB(255, 120, 170),
 	NearMissColor = Color3.new(1, 1, 1),
