@@ -916,7 +916,7 @@ local function buildGoal(folder: Folder, sign: number)
 		local phase = k / 3 * math.pi * 2 + 0.5
 		local att = swirl(emitterPart, G.MouthRadius * 1.15, -4, phase, 0.8, depth * 0.7, 0.5)
 		att:SetAttribute("Suction", k)
-		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), 0.55, 0.15, G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
+		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), G.WaterSize[1], G.WaterSize[2], G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
 		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	end
