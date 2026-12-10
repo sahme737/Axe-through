@@ -39,3 +39,4 @@ require(Controllers.Social).start()
 -- last: the home screen hides the HUD and touch buttons it finds while we have no duck
 require(Controllers.Home).start()
 require(Controllers.TutorialUi).start()
+require(Controllers.Trailer).start() -- Studio only: trailer capture cameras (docs/PLAN_TRAILER.md)

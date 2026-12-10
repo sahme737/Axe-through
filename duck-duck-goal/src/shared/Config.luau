@@ -3387,4 +3387,32 @@ Config.Bonk = {
 	BotRollCooldown = 1.5,
 }
 
+-- Trailer capture tools (docs/PLAN_TRAILER.md). Studio only: both the server service and the client
+-- director check RunService:IsStudio() and do nothing in a live server.
+Config.Trailer = {
+	Enabled = true,
+	ToggleKey = Enum.KeyCode.T, -- with Shift: trailer mode on/off (spectator, menu hidden)
+	HudKey = Enum.KeyCode.H, -- HUD mode: Auto / On / Off
+	CelebrationKey = Enum.KeyCode.C, -- celebration forced on the next goal
+	HoldKey = Enum.KeyCode.P, -- hold the current shot (no auto cuts)
+	ShotTime = NumberRange.new(3.2, 5.2), -- auto director: seconds per shot
+	KeepClock = 40, -- the server puts the clock back to full when it drops below this (no full time)
+	Celebrations = { "Quackuuu", "QuackAttack", "Geyser" }, -- "Cycle" walks these, one per goal
+	LabelTime = 1.6, -- the corner label shows this long after a key press (off-camera otherwise)
+	-- ScreenGuis the HUD toggle hides while the ball is in play (goal banner, replay overlay and
+	-- celebration guis are left to their own controllers)
+	HideGuis = { "Hud", "TouchControls", "Juice", "Social", "DunkPill", "Progress", "FirstTips" },
+	Shots = {
+		Chase = { Fov = 72, Back = 16, Up = 5.5, Lag = 5 },
+		Skim = { Fov = 55, Side = 26, Up = 1.4, Lag = 3 },
+		Tele = { Fov = 24, Height = 46, Lag = 6 },
+		Crane = { Fov = 50, RadiusX = 200, RadiusZ = 150, Height = NumberRange.new(60, 115), Spin = 0.09 },
+		Under = { Fov = 76, Depth = 7, Back = 18, Lag = 4 },
+		Goal = { Fov = 66, Inside = 7, Lag = 6 },
+		Crowd = { Fov = 48, Inset = 10, Up = 3, Pan = 0.06 },
+		Dome = { Fov = 60, Time = 6, From = Vector3.new(0, 260, -320), To = Vector3.new(0, 26, -60) },
+		Hero = { Fov = 38, Radius = 11, Up = 3, Spin = 0.35 },
+	},
+}
+
 return Config
