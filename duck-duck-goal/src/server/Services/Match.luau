@@ -411,7 +411,7 @@ local function loop()
 			if result == "goal" then
 				local sign = pendingGoal
 				if sign then
-					Ball.hold()
+					Ball.swallow(sign) -- drawn smoothly down the funnel
 					-- votes are open from the goal: a client may finish its replay just as the server's
 					-- Replay phase starts
 					table.clear(replayDone)

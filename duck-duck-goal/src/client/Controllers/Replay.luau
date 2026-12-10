@@ -1,13 +1,20 @@
 --!strict
--- Goal replay (trailer 28-40 s). A recorder samples every duck and the ball into a fixed ring
--- buffer (Config.Replay.SampleRate, BufferSeconds). On a goal it keeps recording for `After`
--- seconds, then holds the buffer. At the white flash (Config.Match.GoalCelebration after the Goal
--- event, the same moment Hud's flash peaks) it plays the last moments back on local clones, with
--- the live models hidden, from three camera shots: a low wide tracking shot, a close chase behind
--- the ball and a shot from beside the goal looking out at the incoming ball, slowing to `SlowMo` as
--- the ball enters the funnel. Skipping (SPACE / ENTER / A / the pill) or reaching the end tells the
--- server this player is done; the server's Replay phase ends when every player is. Everything
--- local (clones, hidden models, name tags, team rings, the camera) is put back on every exit path.
+-- Goal replay (trailer 23-37 s). A recorder samples every duck and the ball into a fixed ring
+-- buffer (Config.Replay.SampleRate, BufferSeconds). On a goal it keeps recording until the ball has
+-- been swallowed down the funnel (Config.Goal.SwallowTime + AfterSwallow), then holds the buffer.
+-- GoalCelebration after the Goal event a chevron wipe (ReplayOverlay) covers the screen and the
+-- replay starts under it: local clones play the last moments back with the live models hidden, from
+-- up to five shots picked from the recording: a high crane over the build-up, a chase behind the
+-- scorer at their last touch (found in the recording), a tracking shot of the flight from the outer
+-- side, a goal-side shot looking across the pool with the funnel in frame, and a shot down the
+-- funnel as the ball is swallowed. Slow motion ramps in on the shot and on the dunk; the camera has
+-- easing, a field-of-view punch and handheld shake. The dunk flashes white, splashes and replays the
+-- scorer's dunk explosion (Celebrations, when present). Letterbox bars, a REPLAY badge and a
+-- lower-third card dress it, with a light colour grade (and depth of field off touch). Skipping
+-- (SPACE / ENTER / A / the pill) or reaching the end wipes out and tells the server this player is
+-- done; the server's Replay phase ends when every player is. Everything local (clones, hidden
+-- models, name tags, team rings, effects, the overlay, the camera) is put back on every exit path.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,17 +27,27 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local Input = require(script.Parent:WaitForChild("Input"))
+local Overlay = require(script.Parent:WaitForChild("ReplayOverlay"))
 local Water = require(script.Parent:WaitForChild("Water"))
 local WaterSurface = require(script.Parent:WaitForChild("WaterSurface"))
 
 local R = Config.Replay
 local S = R.Shots
+local CAM = R.Camera
+local W = R.Wipe
 local UP = Vector3.yAxis
 local N = math.max(2, math.ceil(R.SampleRate * R.BufferSeconds)) -- ring size (frames)
 local STEP = 1 / R.SampleRate
 local RENDER_NAME = "DuckReplay"
 
 local Replay = {}
+
+-- false only once the home menu marks the player out of a match ("InMatch" == false); nil on builds
+-- without the menu counts as in a match
+local function inMatch(): boolean
+	return Players.LocalPlayer:GetAttribute("InMatch") ~= false
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Recorder: one shared ring of sample times and, per tracked model, a ring of root CFrames.
@@ -141,25 +158,52 @@ end
 
 local skipRemote: RemoteEvent
 local goalToken = 0
+local playToken = 0
 local goalPos = Vector3.zero
 local goalSign = 1
 local goalTime = 0 -- recorder clock when the Goal event arrived
+local goalInfo: Overlay.CardInfo = { Team = "", Scorer = "", Assist = "", Speed = 0 }
 
 local t0, t1 = 0, 0 -- recorded window
 local tGoal = 0 -- the ball enters the funnel (recorded clock)
+local tHit = -1 -- the scorer's last touch (recorded clock), -1 when not found
+local hitTrack: Track? = nil
+local useHitDip = false
 local recT = 0
+local realT = 0 -- real seconds since the replay started
 local cursor = 0 -- sample index with times <= recT
 local firstK, lastK = 0, 0
 local holdLeft = 0
 local holding = false
+local exiting = false
+local exitAt = 0
+local dunkDone = false
+local hitDone = false
+local cardState = 0 -- 0 waiting, 1 shown, 2 gone
 
--- shots (recorded clock): [t0, cutClose) wide, [cutClose, cutGoal) close chase, [cutGoal, end] goal
-local cutClose, cutGoal = 0, 0
-local shot = 0
+-- shots: kinds and their recorded start times (filled at start, in order)
+local CRANE, CHASE, TRACK, GOAL, FUNNEL = 1, 2, 3, 4, 5
+local shotKinds: { number } = {}
+local shotStarts: { number } = {}
+local shotI = 0
+local shot = 0 -- kind on screen
+local shotStart = 0
+local cutGoal = 0
+
+-- camera
 local camPos = Vector3.zero
 local lookPos = Vector3.zero
 local fov = 60
+local roll = 0
+local punch = 0 -- field of view kick (degrees)
+local shake = 0 -- extra shake (radians)
+local shakeT = 0
+local phases = { 0, 0, 0, 0 }
 local goalSide = 1
+local craneAngle = 0
+local trackSign = 1
+local chaseDir = Vector3.xAxis
+local chaseSign = 1
 local ballPos = Vector3.zero
 local lastBallPos = Vector3.zero
 local ballVel = Vector3.zero -- smoothed, recorded studs per second
@@ -171,30 +215,45 @@ local moveOffsets: { CFrame } = {} -- ...its offset from its clone's root...
 local moveOwners: { Track } = {} -- ...and whose it is
 local moveFrames: { CFrame } = {}
 
--- things hidden or moved for the replay, put back by restore()
+-- things hidden, moved or made for the replay, put back by restore()
 local hiddenParts: { [BasePart]: number } = {}
 local hiddenTags: { BillboardGui } = {}
 local fxFolder: Instance? = nil
 local cloneFolder: Folder? = nil
+local grade: ColorCorrectionEffect? = nil
+local dof: DepthOfFieldEffect? = nil
 
 local function smooth01(x: number): number
 	local c = math.clamp(x, 0, 1)
 	return c * c * (3 - 2 * c)
 end
 
--- playback speed at a recorded time: 1, easing to SlowMo round the goal
-local function speedAt(t: number): number
-	local s0 = tGoal - R.SlowMoSeconds
-	local s1 = tGoal + R.SlowMoAfter
-	local ramp = math.max(R.SlowMoRamp, 1e-3)
-	if t <= s0 - ramp or t >= s1 + ramp then
+-- seconds of play recorded after the goal: enough to see the ball swallowed down the throat
+local function afterGoal(): number
+	local swallow = (Config.Goal :: any).SwallowTime
+	return math.max(R.After, (if type(swallow) == "number" then swallow else 1.2) + R.AfterSwallow)
+end
+
+-- one slow-motion dip: 1, easing to `slow` over [s0, s1], back to 1
+local function dip(t: number, s0: number, s1: number, slow: number, ramp: number): number
+	local r = math.max(ramp, 1e-3)
+	if t <= s0 - r or t >= s1 + r then
 		return 1
 	elseif t < s0 then
-		return 1 + (R.SlowMo - 1) * smooth01((t - (s0 - ramp)) / ramp)
+		return 1 + (slow - 1) * smooth01((t - (s0 - r)) / r)
 	elseif t <= s1 then
-		return R.SlowMo
+		return slow
 	end
-	return R.SlowMo + (1 - R.SlowMo) * smooth01((t - s1) / ramp)
+	return slow + (1 - slow) * smooth01((t - s1) / r)
+end
+
+-- playback speed at a recorded time: slow on the shot and on the dunk
+local function speedAt(t: number): number
+	local s = dip(t, tGoal - R.SlowMoSeconds, tGoal + R.SlowMoAfter, R.SlowMo, R.SlowMoRamp)
+	if useHitDip then
+		s = math.min(s, dip(t, tHit - R.HitSlowBefore, tHit + R.HitSlowAfter, R.HitSlowMo, R.HitSlowRamp))
+	end
+	return s
 end
 
 -- real seconds to play recorded [a, b]
@@ -288,76 +347,173 @@ local function unitOr(v: Vector3, fallback: Vector3): Vector3
 	return if v.Magnitude > 1e-3 then v.Unit else fallback
 end
 
+local MAX_Y = Geo.WaterY + 60
+local TAN_PITCH = math.tan(math.rad(S.MaxPitch))
+
 -- keep a camera point inside the stadium, above the water in the pool and off the sand wall
 local function keepInside(p: Vector3): Vector3
-	local q = Geo.clampInside(p, 2)
+	local q = Geo.clampInside(p, 3)
 	local minY = if Geo.signedDistance(q) < 0 then Geo.WaterY + 1.5 else Geo.groundY(q) + 1.5
-	return Vector3.new(q.X, math.max(q.Y, minY), q.Z)
+	return Vector3.new(q.X, math.clamp(q.Y, minY, math.max(minY, MAX_Y)), q.Z)
 end
 
-local function shotAt(t: number): number
-	if t >= cutGoal then
-		return 3
-	elseif t >= cutClose then
-		return 2
+-- never look up or down more than MaxPitch
+local function limitPitch(from: Vector3, to: Vector3): Vector3
+	local d = to - from
+	local h = math.sqrt(d.X * d.X + d.Z * d.Z)
+	local maxDy = math.max(h, 1) * TAN_PITCH
+	if math.abs(d.Y) > maxDy then
+		return Vector3.new(to.X, from.Y + math.sign(d.Y) * maxDy, to.Z)
 	end
-	return 1
+	return to
 end
+
+local shownI = 0
 
 local function updateCamera(dt: number)
 	local cam = Workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Scriptable
-	local want = shotAt(recT)
-	local cut = want ~= shot
-	shot = want
+	while shotI < #shotStarts and recT >= shotStarts[shotI + 1] do
+		shotI += 1
+	end
+	local cut = shotI ~= shownI
 	local toGoal = unitOr(flat(goalPos - ballPos), Vector3.new(goalSign, 0, 0))
 	local travel = unitOr(flat(ballVel), toGoal)
+	local centreDir = flat(Config.Arena.Origin - ballPos)
+	if cut then
+		shownI = shotI
+		shot = shotKinds[shotI] or GOAL
+		shotStart = shotStarts[shotI] or recT
+		local side = Vector3.new(-travel.Z, 0, travel.X)
+		if shot == CRANE then
+			-- start behind the play (away from the goal), swung StartAngle round
+			local back = -toGoal
+			local a = math.rad(S.Crane.StartAngle)
+			craneAngle = math.atan2(back.X * math.sin(a) + back.Z * math.cos(a), back.X * math.cos(a) - back.Z * math.sin(a))
+		elseif shot == TRACK then
+			-- from the outer side, so it looks across the pool rather than at the wall
+			-- (the inner side when the ball runs along the wall and there is no room outside)
+			trackSign = if side:Dot(centreDir) > 0 then -1 else 1
+			if Geo.signedDistance(ballPos + side * trackSign * S.Track.Side) > -3 then
+				trackSign = -trackSign
+			end
+		elseif shot == CHASE then
+			chaseSign = if side:Dot(centreDir) > 0 then 1 else -1
+		end
+	end
 	local desiredCam: Vector3
 	local desiredLook: Vector3
 	local smooth: number
 	local wantFov: number
-	if shot == 1 then
-		-- low wide tracking shot, beside the ball on the pool-centre side
-		local W = S.Wide
-		local side = Vector3.new(-toGoal.Z, 0, toGoal.X)
-		if side:Dot(flat(Config.Arena.Origin - ballPos)) < 0 then
-			side = -side
-		end
-		local p = ballPos + side * W.Side - toGoal * W.Back
-		desiredCam = keepInside(Vector3.new(p.X, Geo.WaterY + W.Height, p.Z))
-		desiredLook = ballPos + toGoal * W.Lead
-		smooth, wantFov = W.Smooth, W.Fov
-	elseif shot == 2 then
-		-- close chase behind the ball
-		local C = S.Close
-		local side = Vector3.new(-travel.Z, 0, travel.X)
-		desiredCam = keepInside(ballPos - travel * C.Back + UP * C.Up + side * C.Side)
-		desiredLook = ballPos + travel * 4
+	local wantRoll = 0
+	local chaser = hitTrack
+	if shot == CRANE then
+		-- high crane, slowly orbiting the ball
+		local C = S.Crane
+		local ang = craneAngle + math.rad(C.Orbit) * (recT - shotStart)
+		desiredCam = keepInside(Vector3.new(ballPos.X + math.cos(ang) * C.Radius, Geo.WaterY + C.Height, ballPos.Z + math.sin(ang) * C.Radius))
+		desiredLook = ballPos + travel * C.Lead
 		smooth, wantFov = C.Smooth, C.Fov
-	else
-		-- beside the goal, low over the water, looking out at the ball with the funnel in frame
+	elseif shot == CHASE and chaser then
+		-- behind the scorer, looking past it at the ball; holds its heading once the ball is hit
+		local Ch = S.Chase
+		local duck = chaser.Pose.Position
+		if recT < tHit then
+			chaseDir = unitOr(flat(ballPos - duck), chaseDir)
+		end
+		local side = Vector3.new(-chaseDir.Z, 0, chaseDir.X) * chaseSign
+		local base = Vector3.new(duck.X, math.max(duck.Y, Geo.WaterY), duck.Z)
+		desiredCam = keepInside(base - chaseDir * Ch.Back + UP * Ch.Up + side * Ch.Side)
+		desiredLook = duck:Lerp(ballPos, Ch.BallBias)
+		smooth, wantFov = Ch.Smooth, Ch.Fov
+	elseif shot == TRACK or shot == CHASE then
+		-- tracking beside the flying ball from the outer side, looking across the pool
+		local T = S.Track
+		local side = Vector3.new(-travel.Z, 0, travel.X) * trackSign
+		local p = ballPos - travel * T.Back + side * T.Side
+		desiredCam = keepInside(Vector3.new(p.X, Geo.WaterY + T.Height, p.Z))
+		desiredLook = ballPos + travel * T.Lead
+		smooth, wantFov = T.Smooth, T.Fov
+	elseif shot == GOAL then
+		-- beside the goal, raised, looking across the pool at the incoming ball, funnel in frame
 		local G = S.Goal
 		local mouth = Geo.goalTarget(goalSign)
 		local inward = Vector3.new(-goalSign, 0, 0)
-		local span = math.max(t1 - cutGoal, 1e-3)
-		local push = smooth01((recT - cutGoal) / span) * G.PushIn
-		local p = mouth + inward * (G.Out + 2 * G.PushIn - push) + Vector3.new(0, 0, goalSide * (G.Side - push))
+		local span = math.max(tGoal - shotStart, 1e-3)
+		local push = smooth01((recT - shotStart) / span) * G.PushIn
+		local p = mouth + inward * G.Out + Vector3.new(0, 0, goalSide * (G.Side - push))
 		desiredCam = keepInside(Vector3.new(p.X, Geo.WaterY + G.Height, p.Z))
 		desiredLook = ballPos:Lerp(mouth, G.FunnelBias)
-		smooth, wantFov = G.Smooth, G.Fov
+		smooth, wantFov, wantRoll = G.Smooth, G.Fov, math.rad(G.Roll) * goalSide
+	else
+		-- in front of and above the mouth, along its axis, looking down the throat
+		local F = S.Funnel
+		local cf = Geo.goalFrame(goalSign)
+		local throat = cf.Position + cf.LookVector * (Config.Goal.Depth * 0.6)
+		desiredCam = keepInside(cf.Position - cf.LookVector * F.Dist + Vector3.new(0, 0, goalSide * F.Side))
+		desiredLook = throat:Lerp(ballPos, F.BallBias)
+		smooth, wantFov = F.Smooth, F.Fov
+	end
+	-- never inside or right against the ball: rise over it
+	local minD = Config.Ball.Radius + 4
+	if (desiredCam - ballPos).Magnitude < minD then
+		desiredCam = Vector3.new(desiredCam.X, math.min(ballPos.Y + minD, MAX_Y), desiredCam.Z)
 	end
 	if cut then
-		camPos, lookPos, fov = desiredCam, desiredLook, wantFov
+		camPos, lookPos, fov, roll = desiredCam, desiredLook, wantFov, wantRoll
 	else
 		local a = 1 - math.exp(-smooth * dt)
 		camPos = camPos:Lerp(desiredCam, a)
 		lookPos = lookPos:Lerp(desiredLook, math.min(1, a * 1.6))
 		fov += (wantFov - fov) * math.min(1, dt * 4)
+		roll += (wantRoll - roll) * math.min(1, dt * 3)
 	end
-	if (lookPos - camPos).Magnitude > 1e-2 then
-		cam.CFrame = CFrame.lookAt(camPos, lookPos)
+	-- handheld sway, impact shake and the field-of-view punch (real time)
+	punch *= math.exp(-CAM.PunchDecay * dt)
+	shake *= math.exp(-CAM.ShakeDecay * dt)
+	shakeT += dt * CAM.ShakeSpeed
+	local amp = math.rad(CAM.ShakeAngle)
+	local pitch = amp * (0.6 * math.sin(shakeT * 1.9 + phases[1]) + 0.4 * math.sin(shakeT * 3.3 + phases[2]))
+		+ shake * math.sin(shakeT * 31 + phases[3])
+	local yaw = amp * (0.6 * math.sin(shakeT * 1.4 + phases[2]) + 0.4 * math.sin(shakeT * 2.7 + phases[4]))
+		+ shake * math.sin(shakeT * 27 + phases[1])
+	local look = limitPitch(camPos, lookPos)
+	if (look - camPos).Magnitude > 1e-2 then
+		cam.CFrame = CFrame.lookAt(camPos, look) * CFrame.Angles(pitch, yaw, roll)
 	end
-	cam.FieldOfView = fov
+	cam.FieldOfView = math.clamp(fov + punch, 20, 100)
+end
+
+local function updateEffects()
+	local g = grade
+	if g then
+		local a = math.clamp(realT / math.max(R.Grade.FadeTime, 1e-3), 0, 1)
+		local deepest = math.min(R.SlowMo, if useHitDip then R.HitSlowMo else 1)
+		local slow = math.clamp((1 - speedAt(recT)) / math.max(1 - deepest, 1e-3), 0, 1)
+		g.Saturation = a * (R.Grade.Saturation + slow * R.Grade.SlowSaturation)
+		g.Contrast = a * R.Grade.Contrast
+		g.Brightness = a * R.Grade.Brightness
+	end
+	local d = dof
+	if d then
+		d.FocusDistance = math.clamp((ballPos - camPos).Magnitude, 0, 200)
+	end
+end
+
+local function dofAllowed(): boolean
+	if not R.Dof.Enabled or Input.Touch then
+		return false
+	end
+	local ok, level = pcall(function(): any
+		return (UserSettings():GetService("UserGameSettings") :: any).SavedQualityLevel
+	end)
+	if not ok or typeof(level) ~= "EnumItem" then
+		return false
+	end
+	if level == Enum.SavedQualitySetting.Automatic then
+		return true
+	end
+	return level.Value >= R.Dof.MinQuality
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -394,6 +550,20 @@ local function restore()
 	table.clear(moveOffsets)
 	table.clear(moveOwners)
 	table.clear(moveFrames)
+	table.clear(shotKinds)
+	table.clear(shotStarts)
+	hitTrack = nil
+	local g = grade
+	if g then
+		g:Destroy()
+	end
+	grade = nil
+	local d = dof
+	if d then
+		d:Destroy()
+	end
+	dof = nil
+	Overlay.hide()
 	CameraRig.resume()
 end
 
@@ -403,6 +573,7 @@ local function stop(vote: boolean)
 		return
 	end
 	playing = false
+	exiting = false
 	restore()
 	Hud.hideReplay(vote)
 	if vote then
@@ -415,8 +586,53 @@ local function stop(vote: boolean)
 	prune()
 end
 
+-- leave the replay (skip or the end of it): wipe out, cut back to the kickoff under the wipe
+local function requestExit()
+	if not playing or exiting then
+		return
+	end
+	exiting = true
+	exitAt = os.clock()
+	if not W.Enabled then
+		stop(true)
+		return
+	end
+	local token = playToken
+	Overlay.wipe(function()
+		if playing and token == playToken then
+			stop(true)
+		end
+	end)
+end
+
 function Replay.skip()
-	stop(true)
+	requestExit()
+end
+
+-- the scorer's dunk explosion, from the Celebrations controller when this build has it
+local function celebrate()
+	local mod = script.Parent:FindFirstChild("Celebrations")
+	if not mod or not mod:IsA("ModuleScript") then
+		return
+	end
+	local ok, err = pcall(function()
+		local C = (require :: any)(mod)
+		if type(C) == "table" and type(C.replayLast) == "function" then
+			C.replayLast()
+		end
+	end)
+	if not ok then
+		warn("[Replay] Celebrations.replayLast failed:", err)
+	end
+end
+
+local function dunk()
+	local D = R.Dunk
+	Overlay.flash()
+	punch += CAM.DunkPunch
+	shake += math.rad(CAM.DunkShake)
+	Water.splash(Geo.clampInPool(ballPos, 2), D.SplashPower, true)
+	celebrate()
 end
 
 local function pose(recDt: number)
@@ -464,12 +680,20 @@ local function render(dt: number)
 	if not playing then
 		return
 	end
+	if not inMatch() then
+		-- back to the menu mid-replay: never fight its camera (it renders at Camera+10)
+		stop(true)
+		return
+	end
+	realT += dt
 	local before = recT
 	if holding then
 		holdLeft -= dt
-		if holdLeft <= 0 then
-			stop(true)
-			return
+		if not exiting and holdLeft <= (if W.Enabled then W.In else 0) then
+			requestExit()
+			if not playing then
+				return
+			end
 		end
 	else
 		recT = math.min(t1, recT + dt * speedAt(recT))
@@ -478,8 +702,56 @@ local function render(dt: number)
 			holdLeft = R.Hold
 		end
 	end
+	-- failsafe: the wipe never covered
+	if exiting and os.clock() - exitAt > W.In + W.Hold + 1 then
+		stop(true)
+		return
+	end
 	pose(recT - before)
+	if not hitDone and tHit >= 0 and recT >= tHit then
+		hitDone = true
+		if before < tHit then
+			punch += CAM.HitPunch
+			shake += math.rad(CAM.HitShake)
+		end
+	end
+	if not dunkDone and recT >= tGoal then
+		dunkDone = true
+		if before < tGoal then
+			dunk()
+		end
+	end
+	if cardState == 0 and realT >= R.Card.Delay and not dunkDone then
+		cardState = 1
+		Overlay.showCard()
+	elseif cardState == 1 and (dunkDone or realT >= R.Card.Delay + R.Card.Hold) then
+		cardState = 2
+		Overlay.hideCard()
+	end
 	updateCamera(dt)
+	updateEffects()
+end
+
+-- first recorded sample at or after time t
+local function sampleAt(t: number): number
+	local k = firstK
+	while k < lastK and times[slot(k)] < t do
+		k += 1
+	end
+	return k
+end
+
+-- recorded ball velocity from sample k to k + 1
+local function ballVelAt(ball: Track, k: number): Vector3
+	if k < firstK or k >= lastK then
+		return Vector3.zero
+	end
+	local sa, sb = slot(k), slot(k + 1)
+	local dt = times[sb] - times[sa]
+	if dt <= 1e-4 then
+		return Vector3.zero
+	end
+	return (ball.Frames[sb].Position - ball.Frames[sa].Position) / dt
 end
 
 -- earliest recorded moment the ball is at the goal position (the replicated ball reaches it a touch
@@ -499,8 +771,97 @@ local function findGoalTime(ball: Track?): number
 	return fallback
 end
 
+-- the scorer's last touch: the latest sample before the goal where the ball's velocity jumps with
+-- the scorer (any duck for an own goal) in reach; else the scorer's closest approach
+local function findLastTouch(ball: Track, scorer: Track?): (number, Track?)
+	local LT = R.LastTouch
+	local reach = Config.Ball.Radius + Config.Duck.Radius + Config.Ball.TouchRange + LT.Reach
+	local kGoal = sampleAt(tGoal)
+	local kMin = math.max(firstK + 1, sampleAt(math.max(t0, tGoal - LT.Window)))
+	local fallbackT, fallbackTrack = -1, nil :: Track?
+	local closeT, closeD = -1, math.huge
+	for k = kGoal - 1, kMin, -1 do
+		local s = slot(k)
+		local bp = ball.Frames[s].Position
+		local scorerD = if scorer then (scorer.Frames[s].Position - bp).Magnitude else math.huge
+		if scorerD < closeD then
+			closeT, closeD = times[s], scorerD
+		end
+		if (ballVelAt(ball, k) - ballVelAt(ball, k - 1)).Magnitude >= LT.Jump then
+			if scorer then
+				if scorerD <= reach then
+					return times[s], scorer
+				end
+			else
+				local nearest: Track? = nil
+				local nd = math.huge
+				for _, t in moveTracks do
+					if not t.IsBall then
+						local d = (t.Frames[s].Position - bp).Magnitude
+						if d < nd then
+							nearest, nd = t, d
+						end
+					end
+				end
+				if nearest and nd <= reach and fallbackTrack == nil then
+					fallbackT, fallbackTrack = times[s], nearest
+				end
+			end
+		end
+	end
+	if scorer and closeD <= reach * 1.3 then
+		return closeT, scorer
+	end
+	return fallbackT, fallbackTrack
+end
+
+local function addShot(kind: number, at: number)
+	table.insert(shotKinds, kind)
+	table.insert(shotStarts, at)
+end
+
+-- crane over the build-up, chase at the shot, tracking the flight, goal side, down the funnel
+local function planShots()
+	local MIN = S.MinShot
+	local funnelAt = math.max(t0, tGoal - S.Funnel.Lead)
+	cutGoal = math.max(t0, math.min(funnelAt - MIN, tGoal - R.SlowMoSeconds - S.Goal.Lead))
+	local chaser = hitTrack
+	if chaser and tHit >= t0 and tHit < funnelAt - MIN * 0.5 then
+		local chaseAt = math.max(t0, tHit - S.Chase.Lead)
+		if chaseAt - t0 >= math.max(S.CraneMin, MIN) then
+			addShot(CRANE, t0)
+		else
+			chaseAt = t0
+		end
+		addShot(CHASE, chaseAt)
+		local chaseEnd = math.max(chaseAt + MIN, tHit + S.Chase.After)
+		if cutGoal - chaseEnd >= S.Track.MinFlight then
+			addShot(TRACK, chaseEnd)
+		else
+			-- a short flight: the chase runs on and the goal-side shot (if it still fits) follows it
+			cutGoal = math.max(cutGoal, chaseEnd)
+		end
+	elseif cutGoal - t0 >= S.CraneMin + 2 * MIN then
+		addShot(CRANE, t0)
+		addShot(TRACK, t0 + (cutGoal - t0) * 0.5)
+	elseif cutGoal - t0 >= MIN then
+		addShot(CRANE, t0)
+	end
+	local n = #shotStarts
+	if n == 0 or (cutGoal - shotStarts[n] >= MIN and funnelAt - cutGoal >= MIN) then
+		addShot(GOAL, cutGoal)
+	end
+	n = #shotStarts
+	if funnelAt - shotStarts[n] >= 0.25 then
+		addShot(FUNNEL, funnelAt)
+	else
+		shotKinds[n] = FUNNEL
+	end
+	shotStarts[1] = t0
+end
+
 local function start()
-	if playing or not R.Enabled or Config.Match.ReplayTime <= 0 then
+	if playing or not R.Enabled or Config.Match.ReplayTime <= 0 or not inMatch() then
 		return
 	end
 	local state = (ReplicatedStorage:FindFirstChild("Match") :: Instance?)
@@ -524,37 +885,41 @@ local function start()
 	end
 	tGoal = findGoalTime(ball)
 	local first, last = times[slot(firstK)], times[slot(lastK)]
-	t1 = math.min(tGoal + R.After, last)
+	t1 = math.min(tGoal + afterGoal(), last)
 	t0 = math.max(tGoal - R.Before, first)
+	if ball then
+		-- stop before a respawn jump (the ball put back at the centre)
+		for k = sampleAt(tGoal), lastK - 1 do
+			local a, b = ball.Frames[slot(k)].Position, ball.Frames[slot(k + 1)].Position
+			if (b - a).Magnitude > R.TeleportJump then
+				t1 = math.min(t1, times[slot(k)])
+				break
+			end
+		end
+	end
 	if t1 - t0 < R.MinSeconds or not ball then
 		frozen = false
 		freezeAt = nil
 		skipRemote:FireServer()
 		return
 	end
-	-- fit the server's Replay phase: trim the start (played at full speed) if needed
-	local budget = Config.Match.ReplayTime - R.EndSlack - R.Hold
-	local excess = wallTime(t0, t1) - budget
-	if excess > 0 then
-		local latest = tGoal - R.SlowMoSeconds - R.SlowMoRamp - 0.5
-		t0 = math.min(t0 + excess, math.max(t0, latest))
-	end
-
-	-- shots
-	cutGoal = math.max(t0, tGoal - R.SlowMoSeconds - S.Goal.Lead)
-	local lead = cutGoal - t0
-	cutClose = if lead >= S.ThreeShotMin then t0 + lead * 0.5 else cutGoal
-	shot = 0
 
 	-- clones, then hide the live models, their name tags and team rings
 	playing = true
+	playToken += 1
 	holding = false
+	exiting = false
+	dunkDone = false
+	hitDone = false
+	cardState = 0
+	realT = 0
 	recT = t0
 	cursor = firstK
 	local folder = Instance.new("Folder")
 	folder.Name = "GoalReplay"
 	folder.Parent = Workspace
 	cloneFolder = folder
+	local scorer: Track? = nil
 	for _, t in tracks do
 		if not t.Dead then
 			local clone, root = makeClone(t, folder)
@@ -570,6 +935,9 @@ local function start()
 						table.insert(moveOwners, t)
 						table.insert(moveFrames, d.CFrame)
 					end
+				end
+				if not t.IsBall and goalInfo.Scorer ~= "" and t.Model:GetAttribute("DisplayName") == goalInfo.Scorer then
+					scorer = t
 				end
 			end
 			hideModel(t.Model)
@@ -596,7 +964,40 @@ local function start()
 		fx.Parent = nil
 	end
 
-	-- start pose and camera
+	-- the shot, the time budget (trim the full-speed start; drop the shot's slow motion if still
+	-- too long), then the shots
+	local theBall = ball :: Track
+	tHit, hitTrack = findLastTouch(theBall, scorer)
+	useHitDip = tHit >= 0
+	local budget = Config.Match.ReplayTime - R.EndSlack - R.Hold
+	local function trimTo(keep: number)
+		local excess = wallTime(t0, t1) - budget
+		if excess > 0 then
+			t0 = math.min(t0 + excess, math.max(t0, keep))
+		end
+	end
+	local keepDunk = tGoal - R.SlowMoSeconds - R.SlowMoRamp - S.Goal.Lead - 0.3
+	if useHitDip then
+		trimTo(tHit - S.Chase.Lead)
+		if wallTime(t0, t1) > budget then
+			useHitDip = false
+			trimTo(keepDunk)
+		end
+	else
+		trimTo(keepDunk)
+	end
+	recT = t0
+	planShots()
+	shotI = 1
+	shownI = 0
+	shot = 0
+	punch, shake, roll = 0, 0, 0
+	shakeT = 0
+	for i = 1, #phases do
+		phases[i] = math.random() * math.pi * 2
+	end
+
+	-- start pose
 	while cursor < lastK and times[slot(cursor + 1)] <= recT do
 		cursor += 1
 	end
@@ -604,42 +1005,85 @@ local function start()
 	for _, t in moveTracks do
 		t.LastY = t.Frames[s].Position.Y
 	end
-	ballPos = (ball :: Track).Frames[s].Position
+	ballPos = theBall.Frames[s].Position
 	lastBallPos = ballPos
 	ballVel = Vector3.zero
-	-- the goal camera sits on the side away from where the ball comes in, so it crosses the frame
+	chaseDir = unitOr(flat(goalPos - ballPos), Vector3.new(goalSign, 0, 0))
+	-- the goal camera sits on the side away from where the ball comes in, so it looks across at it
 	local mouth = Geo.goalTarget(goalSign)
-	local kGoal = cursor
-	while kGoal < lastK and times[slot(kGoal)] < cutGoal do
-		kGoal += 1
+	local kGoal = sampleAt(cutGoal)
+	goalSide = if theBall.Frames[slot(kGoal)].Position.Z > mouth.Z then -1 else 1
+
+	-- colour grade and depth of field, made here and destroyed in restore()
+	local G = R.Grade
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name = "ReplayGrade"
+	cc.TintColor = G.Tint
+	cc.Saturation = 0
+	cc.Contrast = 0
+	cc.Parent = Lighting
+	grade = cc
+	if dofAllowed() then
+		local d = Instance.new("DepthOfFieldEffect")
+		d.Name = "ReplayDof"
+		d.NearIntensity = 0
+		d.FarIntensity = R.Dof.FarIntensity
+		d.InFocusRadius = R.Dof.InFocusRadius
+		d.FocusDistance = 40
+		d.Parent = Lighting
+		dof = d
 	end
-	goalSide = if (ball :: Track).Frames[slot(kGoal)].Position.Z > mouth.Z then -1 else 1
 
 	CameraRig.suspend()
 	Hud.showReplay(Replay.skip)
+	Overlay.show(goalInfo)
 	pose(0)
 	updateCamera(0)
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 2, render)
 end
 
-local function onGoal(_team: string, _scorer: string, _assist: string, _speed: number, pos: Vector3)
+local function onGoal(team: string, scorer: string, assist: string, speed: number, pos: Vector3)
+	if Players.LocalPlayer:GetAttribute("InMatch") == false then
+		return -- in the home menu: its camera owns the screen
+	end
 	stop(false)
 	goalToken += 1
 	local token = goalToken
+	goalInfo = {
+		Team = tostring(team),
+		Scorer = tostring(scorer),
+		Assist = if type(assist) == "string" then assist else "",
+		Speed = if type(speed) == "number" then speed else 0,
+	}
 	goalPos = if typeof(pos) == "Vector3" then pos else Vector3.zero
 	goalSign = if goalPos.X < 0 then -1 else 1
 	goalTime = os.clock()
-	freezeAt = goalTime + R.After
-	-- the Hud's white flash peaks GoalCelebration after the event: that is the cut into the replay
-	task.delay(Config.Match.GoalCelebration, function()
-		if token == goalToken then
-			start()
-		end
-	end)
+	freezeAt = goalTime + afterGoal()
+	local celebration = Config.Match.GoalCelebration
+	if W.Enabled and R.Enabled and Config.Match.ReplayTime > 0 then
+		-- the wipe covers the screen GoalCelebration after the event: the cut into the replay
+		task.delay(math.max(0, celebration - W.In), function()
+			if token == goalToken then
+				Overlay.wipe(function()
+					if token == goalToken then
+						start()
+					end
+				end)
+			end
+		end)
+	else
+		-- the Hud's white flash peaks GoalCelebration after the event: that is the cut
+		task.delay(celebration, function()
+			if token == goalToken then
+				start()
+			end
+		end)
+	end
 end
 
 function Replay.start()
 	skipRemote = Net.get(Net.ToServer.SkipReplay)
+	Overlay.start()
 	RunService.Heartbeat:Connect(onHeartbeat)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(onGoal)
 
@@ -647,15 +1091,27 @@ function Replay.start()
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
 		if st ~= "Goal" and st ~= "Replay" then
-			-- the server moved on (kickoff, results): cut out now and record again
+			-- the server moved on (kickoff, results): cut out now (under a quick wipe) and record again
 			goalToken += 1
+			local was = playing
 			stop(false)
+			if was and W.Enabled then
+				Overlay.reveal()
+			end
 			if frozen or freezeAt then
 				frozen = false
 				freezeAt = nil
 				sampleClock = os.clock()
 				prune()
 			end
+		end
+	end)
+
+	-- leaving the match (home menu) ends the replay and drops a pending one
+	Players.LocalPlayer:GetAttributeChangedSignal("InMatch"):Connect(function()
+		if not inMatch() then
+			goalToken += 1
+			stop(true)
 		end
 	end)
 
