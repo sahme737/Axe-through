@@ -63,6 +63,7 @@ local hardHits: { [Player]: { Tokens: number, At: number } } = {} -- hard-hit to
 -- suction grace: goal sign -> its suction is off until then (server time; Config.Goal.SuctionGrace)
 local suctionOffUntil: { [number]: number } = { [-1] = 0, [1] = 0 }
 local sentScale = -1
+local suctionGrace = true -- off only for Studio trailer capture (Ball.setSuctionGrace)
 local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
 local function setCollide(on: boolean)
 	local root = Ball.Root
@@ -410,7 +411,7 @@ local function applyTouch(
 	-- suction off for good.
 	local ownSign = Config.Teams[duck.Team].Sign
 	local mouth = Geo.goalFrame(ownSign).Position
-	if hit and n:Dot(bpos - mouth) > 0 and (bpos - mouth).Magnitude <= Config.Goal.SuctionGraceRadius then
+	if suctionGrace and hit and n:Dot(bpos - mouth) > 0 and (bpos - mouth).Magnitude <= Config.Goal.SuctionGraceRadius then
 		setSuctionOff(ownSign, workspace:GetServerTimeNow() + Config.Goal.SuctionGrace)
 	end
 	if hit or carried or not wasNear then
@@ -782,6 +783,11 @@ function Ball.start()
 		end
 	end)
 	RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+-- Studio trailer capture (Services/Trailer): false = a clearance doesn't switch the goal's pull off
+function Ball.setSuctionGrace(on: boolean)
+	suctionGrace = on
 end
 
 return Ball

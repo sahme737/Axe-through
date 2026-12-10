@@ -16,6 +16,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Ducks = require(script.Parent.Ducks)
 local Match = require(script.Parent.Match)
+local Bots = require(script.Parent.Bots)
+local Ball = require(script.Parent.Ball)
 
 local T = Config.Trailer
 
@@ -80,6 +82,8 @@ local function setMode(player: Player, on: boolean)
 			Match.leave(player) -- gives the slot to a bot; sets InMatch false, set again below
 		end
 		watchers[player] = true
+		Bots.setKeepers(not T.NoKeepers)
+		Ball.setSuctionGrace(not T.NoSuctionGrace)
 		player:SetAttribute("Trailer", true)
 		player:SetAttribute("InMatch", true)
 	else
@@ -91,6 +95,8 @@ local function setMode(player: Player, on: boolean)
 		if not anyWatcher() then
 			restoreCelebrations()
 			restoreSkills()
+			Bots.setKeepers(true)
+			Ball.setSuctionGrace(true)
 		end
 	end
 end

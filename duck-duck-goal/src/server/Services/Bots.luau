@@ -200,6 +200,9 @@ local function attackTarget(
 	return behind, flat(behind - me).Magnitude > skill.BoostDistance
 end
 
+-- false: the third bot plays as a second support instead of keeping goal (Studio trailer capture)
+local keepers = true
+
 local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Part, now: number, ease: boolean)
 	local team = Config.Teams[duck.Team]
 	local attackSign = -team.Sign
@@ -216,7 +219,7 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 
 	if role == 1 then
 		target, boost = attackTarget(me, ballPos, ballVel, attackSign, skill)
-	elseif role == 3 then
+	elseif role == 3 and keepers then
 		local own = Geo.goalTarget(ownSign)
 		if flat(ballPos - own).Magnitude < BC.ClearRadius then
 			target, boost = attackTarget(me, ballPos, ballVel, attackSign, skill)
@@ -431,6 +434,11 @@ end
 
 function Bots.start()
 	RunService.Heartbeat:Connect(onHeartbeat)
+end
+
+-- Studio trailer capture (Services/Trailer): no keepers, so attacks finish on camera
+function Bots.setKeepers(on: boolean)
+	keepers = on
 end
 
 return Bots
