@@ -76,7 +76,22 @@ end
 local function skillOf(duck: Ducks.Duck): Config.BotSkill
 	local name = duck.Model:GetAttribute("Skill")
 	local preset = if type(name) == "string" then (Config.Difficulty :: any)[name] else nil
-	return if type(preset) == "table" and preset.ThinkRate then preset :: Config.BotSkill else Config.Difficulty.Medium
+	local skill: Config.BotSkill = if type(preset) == "table" and preset.ThinkRate
+		then preset :: Config.BotSkill
+		else Config.Difficulty.Medium
+	-- Ranked tiers override a couple of numbers on the model (Model attributes ReactionDelay, Mistake)
+	local delay = duck.Model:GetAttribute("ReactionDelay")
+	local mistake = duck.Model:GetAttribute("Mistake")
+	if type(delay) == "number" or type(mistake) == "number" then
+		skill = table.clone(skill)
+		if type(delay) == "number" then
+			skill.ReactionDelay = math.clamp(delay, 0, 0.5)
+		end
+		if type(mistake) == "number" then
+			skill.Mistake = math.clamp(mistake, 0, 1)
+		end
+	end
+	return skill
 end
 
 -- the ball `delay` seconds ago (falls back to now)

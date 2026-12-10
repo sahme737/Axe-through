@@ -1852,6 +1852,9 @@ Config.Juice = {
 	-- RestHeight of the duck's top, flat offset RestFlat or less), by the same duck with gaps of Gap s or
 	-- less, lasting Time s. The longest run feeds the duck's DribbleBest stat.
 	HeadDribble = { Time = 2.5, Gap = 0.5, RestHeight = 1.5, RestFlat = 2.5 },
+	-- Match stats from Feel: a burst is a duck leaving the water (bottom Height above it, rising at
+	-- MinRise or more) within Window s of being deep; a strip ride is getting onto a boost strip
+	BurstStat = { Height = 1, MinRise = 20, Window = 1.5 },
 	AirHeight = 4,
 	DiveDepth = 4, -- below the water surface
 	DiveWindow = 1.2,
