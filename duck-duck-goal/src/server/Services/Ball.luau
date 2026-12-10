@@ -139,6 +139,8 @@ function Ball.swallow(sign: number)
 	-- start tangent: the incoming speed along the funnel axis only, capped
 	local along = math.clamp(root.AssemblyLinearVelocity:Dot(axis), 0, G.SwallowMaxEntry)
 	local m0 = axis * (along * T)
+	local lp0 = cf:PointToObjectSpace(p0)
+	local radial0 = Vector2.new(lp0.X, lp0.Y).Magnitude
 	local function curve(t: number): Vector3
 		local t2, t3 = t * t, t * t * t
 		local p = p0 * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + p1 * (-2 * t3 + 3 * t2)
@@ -147,6 +149,9 @@ function Ball.swallow(sign: number)
 		local depth = -lp.Z
 		if depth > 0 then
 			local maxR = math.max(0, Geo.goalRadiusAt(math.min(depth, G.Depth)) - B.Radius)
+			-- ease the clamp in, so a ball scored off-axis isn't jerked inward on the first frame
+			local ease = math.clamp(t / 0.2, 0, 1)
+			maxR = math.max(maxR, radial0 * (1 - ease * ease * (3 - 2 * ease)))
 			local radial = Vector2.new(lp.X, lp.Y)
 			if radial.Magnitude > maxR then
 				radial = if radial.Magnitude > 0 then radial.Unit * maxR else radial
@@ -199,6 +204,7 @@ function Ball.hold()
 		return
 	end
 	swallowing += 1 -- stops a swallow in progress
+	setCollide(true)
 	Ball.Live = false
 	root.Anchored = true
 	force.Force = Vector3.zero
