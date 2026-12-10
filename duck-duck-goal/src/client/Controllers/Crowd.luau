@@ -382,7 +382,7 @@ local function findAnimated(arena: Instance)
 			local W = Config.Goal.Waves
 			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
 				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
-				for i = 1, W.Count do
+				for _ = 1, W.Count do
 					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
 					ring.Name = "WaveRing"
 					ring.Anchored = true
