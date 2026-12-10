@@ -1,6 +1,7 @@
 --!strict
 -- Lookups over Config.Shop.Items, shared by the server (prices, ownership) and the client (shop UI,
 -- previews). Owned items travel as a comma-separated Player attribute ("Owned").
+-- Kinds: Hat, Color, Trail, Dunk (the duck's look) and Tag (name-tag style, wave 2).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
@@ -32,9 +33,15 @@ function Catalog.ofKind(kind: string): { Item }
 	return byKind[kind] or {}
 end
 
--- Free items (price 0, not VIP) are owned by everyone.
+-- Free items (price 0, not VIP, not earned) are owned by everyone.
 function Catalog.isFree(item: Item): boolean
-	return item.Price <= 0 and not item.Vip
+	return item.Price <= 0 and not item.Vip and not item.Earned
+end
+
+-- Earned items (wave 2: collection ducks, name-tag styles) come only from milestones: never sold,
+-- never in the chest, never worn by bots.
+function Catalog.isEarned(item: Item): boolean
+	return item.Earned == true
 end
 
 function Catalog.parseOwned(text: unknown): { [string]: boolean }

@@ -316,7 +316,8 @@ Config.Match = {
 	GoalCelebration = 4, -- goal banner up to the white flash (the flash is the cut into the replay)
 	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
-	ResultsTime = 10,
+	ResultsTime = 25, -- wave 2: banner, Play of the Game, podium and awards (ends early once every
+	-- human has voted PLAY AGAIN: Match.votePlayAgain)
 	MercyGoals = 0, -- 0 = off
 	KickoffSpots = { -- blue side (negative X); red mirrors it
 		Vector3.new(-70, 0, 0),
@@ -324,6 +325,15 @@ Config.Match = {
 		Vector3.new(-85, 0, 38),
 	},
 	OutOfBoundsMargin = 12,
+	-- buzzer-beater (wave 2): at 0:00 play goes on while the ball is in the air or flying at a goal
+	-- mouth; Match attribute Buzzer = true until it lands, a goal scores or MaxTime runs out
+	Buzzer = {
+		AirborneHeight = 2, -- ball bottom this far above the water (or sand) counts as in the air
+		NearGoal = 70, -- studs from a goal mouth...
+		TowardSpeed = 20, -- ...moving toward it at least this fast
+		LandGrace = 0.25, -- seconds back on the water before it ends
+		MaxTime = 6,
+	},
 }
 
 -- Goal replay (trailer 23-37 s): each client records every duck and the ball and, at the goal,
@@ -1237,6 +1247,7 @@ export type ShopItem = {
 	Reflectance: number?,
 	Sparkle: boolean?, -- Color items: twinkling stars on the body (Galaxy)
 	Vip: boolean?, -- only VIP pass owners can equip it
+	Earned: boolean?, -- wave 2: earned only (levels, streak, milestones); never sold, never in the chest
 	Chest: boolean?, -- can drop from the free post-match chest
 	Blurb: string?,
 }
@@ -1247,7 +1258,7 @@ Config.Shop = {
 	-- locks are refreshed on every autosave, so this must stay well over AutosaveSeconds
 	RestyleCooldown = 1, -- seconds between rebuilds of one duck's hat/colour (the latest pick wins)
 	UiScaleMinTouch = 0.7, -- shop screens' UIScale floor on touch, so 15 px text stays >= 10.5 px
-	StartingBread = 100,
+	StartingBread = 250, -- new profiles only (wave 2)
 	MaxBread = 10_000_000,
 	RequestsPerSecond = 6, -- buy/equip requests a player may send per second
 	-- a temporary profile (the save failed to load) can't buy: nothing it gets would be kept
@@ -1270,12 +1281,13 @@ Config.Shop = {
 		ActiveDistance = 150,
 		WinDistance = 400,
 		-- bot games pay less on easier difficulties (Match passes the scale to Shop.rewardMatch)
-		BotDifficultyScale = { Easy = 0.4, Medium = 0.7, Hard = 1 } :: { [string]: number },
+		BotDifficultyScale = { Easy = 0.7, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
 		ItemChance = 0.25, -- else Bread
 		BreadMin = 20,
 		BreadMax = 60,
+		GuaranteedFirst = true, -- a player's first chest is always an item (Flags.FirstChestDone)
 	},
 	Vip = {
 		PassId = 0, -- game pass id (Syed creates it: 299 R$)
@@ -1290,7 +1302,8 @@ Config.Shop = {
 		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Bread Basket" },
 		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Bakery" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
-	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk" } :: { [string]: string },
+	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
+	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain" } :: { [string]: string },
 	Kinds = { "Hat", "Color", "Trail", "Dunk" },
 	Items = {
 		-- hats
@@ -1364,6 +1377,27 @@ Config.Shop = {
 		{ Id = "Confetti", Kind = "Dunk", Name = "Confetti Cannon", Price = 1000, Icon = "🎉", Blurb = "Two cannons blast confetti across the pool" },
 		{ Id = "BubbleBurst", Kind = "Dunk", Name = "Bubble Burst", Price = 1500, Icon = "🫧", Blurb = "A giant bubble swells and pops into hundreds" },
 		{ Id = "Fireworks", Kind = "Dunk", Name = "Fireworks", Price = 2500, Icon = "🎆", Blurb = "Rockets burst into colour under the dome" },
+		-- earned duck collection (wave 2): granted by milestones (Config.Progression.Collection)
+		{ Id = "PondPal", Kind = "Color", Name = "Pond Pal", Price = 0, Earned = true, Icon = "🦆", Color = Color3.fromRGB(40, 190, 180) },
+		{ Id = "BathBomb", Kind = "Color", Name = "Bath Bomb", Price = 0, Earned = true, Icon = "🛁", Color = Color3.fromRGB(255, 120, 200), Sparkle = true },
+		{ Id = "SunsetDuck", Kind = "Color", Name = "Sunset", Price = 0, Earned = true, Icon = "🌅", Color = Color3.fromRGB(255, 130, 110) },
+		{ Id = "SplashHero", Kind = "Color", Name = "Splash Hero", Price = 0, Earned = true, Icon = "💦", Color = Color3.fromRGB(40, 220, 255) },
+		{ Id = "Lifeguard", Kind = "Color", Name = "Lifeguard", Price = 0, Earned = true, Icon = "🛟", Color = Color3.fromRGB(235, 50, 50) },
+		{ Id = "Trickster", Kind = "Color", Name = "Trickster", Price = 0, Earned = true, Icon = "🌀", Color = Color3.fromRGB(150, 255, 60), Material = Enum.Material.Neon },
+		{ Id = "GoldenHour", Kind = "Color", Name = "Golden Hour", Price = 0, Earned = true, Icon = "🌟", Color = Color3.fromRGB(240, 170, 60), Material = Enum.Material.Metal, Reflectance = 0.15 },
+		{ Id = "Champion", Kind = "Color", Name = "Champion", Price = 0, Earned = true, Icon = "🏅", Color = Color3.fromRGB(245, 240, 230), Reflectance = 0.3 },
+		{ Id = "LakeLegend", Kind = "Color", Name = "Lake Legend", Price = 0, Earned = true, Icon = "🧊", Color = Color3.fromRGB(170, 220, 255), Material = Enum.Material.Ice },
+		{ Id = "NightOwl", Kind = "Color", Name = "Night Owl", Price = 0, Earned = true, Icon = "🦉", Color = Color3.fromRGB(140, 70, 230), Material = Enum.Material.Neon },
+		{ Id = "Diamond", Kind = "Color", Name = "Diamond", Price = 0, Earned = true, Icon = "💎", Color = Color3.fromRGB(200, 240, 255), Material = Enum.Material.Glass, Reflectance = 0.5 },
+		-- name-tag styles (wave 2): TagPlain is free for everyone; the rest are earned. Gradient and
+		-- stroke colours are in Config.Progression.TagStyles (keyed by these ids)
+		{ Id = "TagPlain", Kind = "Tag", Name = "Plain", Price = 0, Icon = "🏷️" },
+		{ Id = "TagSplash", Kind = "Tag", Name = "Splash", Price = 0, Earned = true, Icon = "💧" },
+		{ Id = "TagStreaky", Kind = "Tag", Name = "Streaky", Price = 0, Earned = true, Icon = "🔥" },
+		{ Id = "TagSunset", Kind = "Tag", Name = "Sunset", Price = 0, Earned = true, Icon = "🌇" },
+		{ Id = "TagBubblegum", Kind = "Tag", Name = "Bubblegum", Price = 0, Earned = true, Icon = "🍬" },
+		{ Id = "TagRainbow", Kind = "Tag", Name = "Rainbow", Price = 0, Earned = true, Icon = "🌈" },
+		{ Id = "TagGalaxy", Kind = "Tag", Name = "Galaxy", Price = 0, Earned = true, Icon = "🌌" },
 	} :: { ShopItem },
 	-- Bots wear random shop items so players see what's for sale: chance a bot has a trail or a dunk
 	BotTrailChance = 0.4,
@@ -1828,6 +1862,230 @@ Config.Badges = {
 	FirstWin = 0, -- win a match
 	HotStreak = 0, -- win HotStreakWins matches in a row (in one server visit)
 	HotStreakWins = 3,
+}
+
+----------------------------------------------------------------------------------------------------
+-- Wave 2 server meta (package P1; docs/SPEC_WAVE2.md sections 2, 3, 5, 7-11)
+----------------------------------------------------------------------------------------------------
+-- XP, levels, name-tag styles and the earned duck collection (Services/Progression.luau)
+Config.Progression = {
+	-- XP from one finished match (needs Shop.Rewards.MinSeconds and the AFK guard)
+	MatchXp = {
+		Played = 40,
+		Win = 25,
+		Goal = 15, -- doubled in a Golden Ball match
+		Assist = 10,
+		Save = 10,
+		Shot = 3,
+		TrickPoints = 0.25, -- x trick points
+		Award = 10, -- each award card (at most Awards.MaxPerPlayer)
+		Cap = 180,
+	},
+	-- Need(L) = min(Base + Step x (L - 1), MaxNeed) XP from level L to L + 1
+	Base = 100,
+	Step = 40,
+	MaxNeed = 1200,
+	MaxLevel = 100,
+	StarterHat = "PropellerCap", -- fallback when Config.FirstSession.StarterHat is missing
+	SaveWait = 4, -- seconds results wait for the match-end saves before showing rewards
+	-- level rewards; any level not listed pays DefaultBread + DefaultPerTen x floor(L / 10)
+	-- Kind "Bread" (Amount) | "Item" (Id; OwnedBread is paid instead if it's already owned) | "Unlock" (Id)
+	Levels = {
+		[2] = { { Kind = "Bread", Amount = 50 } },
+		[3] = { { Kind = "Item", Id = "TagSplash" }, { Kind = "Unlock", Id = "Ranked" } },
+		[4] = { { Kind = "Bread", Amount = 75 } },
+		[5] = { { Kind = "Item", Id = "BathBomb" } },
+		[6] = { { Kind = "Bread", Amount = 100 } },
+		[7] = { { Kind = "Bread", Amount = 100 } },
+		[8] = { { Kind = "Item", Id = "TagSunset" } },
+		[9] = { { Kind = "Bread", Amount = 100 } },
+		[10] = { { Kind = "Item", Id = "CowboyHat", OwnedBread = 400 } },
+		[12] = { { Kind = "Bread", Amount = 150 } },
+		[14] = { { Kind = "Bread", Amount = 150 } },
+		[15] = { { Kind = "Item", Id = "TagBubblegum" } },
+		[20] = { { Kind = "Item", Id = "NightOwl" } },
+		[25] = { { Kind = "Item", Id = "TagRainbow" } },
+		[30] = { { Kind = "Item", Id = "VikingHelmet", OwnedBread = 600 } },
+		[40] = { { Kind = "Item", Id = "TagGalaxy" } },
+		[50] = { { Kind = "Item", Id = "Diamond" } },
+	} :: { [number]: { { Kind: string, Id: string?, Amount: number?, OwnedBread: number? } } },
+	DefaultBread = 50,
+	DefaultPerTen = 10,
+	-- name-tag styles (Catalog Kind "Tag"): gradient fill (top to bottom) and text stroke
+	TagStyles = {
+		TagPlain = { Top = Color3.fromRGB(255, 255, 255), Bottom = Color3.fromRGB(255, 255, 255), Stroke = Color3.fromRGB(30, 36, 86) },
+		TagSplash = { Top = Color3.fromRGB(150, 235, 255), Bottom = Color3.fromRGB(40, 160, 255), Stroke = Color3.fromRGB(10, 50, 120) },
+		TagStreaky = { Top = Color3.fromRGB(255, 220, 90), Bottom = Color3.fromRGB(255, 110, 40), Stroke = Color3.fromRGB(110, 40, 10) },
+		TagSunset = { Top = Color3.fromRGB(255, 190, 110), Bottom = Color3.fromRGB(255, 90, 150), Stroke = Color3.fromRGB(100, 30, 70) },
+		TagBubblegum = { Top = Color3.fromRGB(255, 200, 235), Bottom = Color3.fromRGB(255, 110, 200), Stroke = Color3.fromRGB(120, 30, 100) },
+		TagRainbow = { Top = Color3.fromRGB(255, 120, 120), Bottom = Color3.fromRGB(110, 200, 255), Stroke = Color3.fromRGB(40, 40, 110) },
+		TagGalaxy = { Top = Color3.fromRGB(180, 140, 255), Bottom = Color3.fromRGB(60, 30, 140), Stroke = Color3.fromRGB(20, 10, 60) },
+	} :: { [string]: { Top: Color3, Bottom: Color3, Stroke: Color3 } },
+	-- earned ducks: granted once when the milestone is checked (match end, level-up, tutorial done).
+	-- Check: "Level" (Target) | "Stat" (Stats[Stat] >= Target) | "Tutorial" | "Streak" (a full 7-day
+	-- cycle) | "RankBest" (best Ranked tier index >= Target)
+	Collection = {
+		{ Id = "PondPal", Check = "Tutorial", Target = 1, Text = "Finish the tutorial" },
+		{ Id = "BathBomb", Check = "Level", Target = 5, Text = "Reach level 5" },
+		{ Id = "SunsetDuck", Check = "Streak", Target = 7, Text = "Complete a 7-day streak" },
+		{ Id = "SplashHero", Check = "Stat", Stat = "Goals", Target = 25, Text = "Score 25 goals" },
+		{ Id = "Lifeguard", Check = "Stat", Stat = "Saves", Target = 30, Text = "Make 30 saves" },
+		{ Id = "Trickster", Check = "Stat", Stat = "Tricks", Target = 50, Text = "Land 50 tricks" },
+		{ Id = "GoldenHour", Check = "Stat", Stat = "GoldenGoals", Target = 1, Text = "Score a Golden Ball goal" },
+		{ Id = "Champion", Check = "Stat", Stat = "Wins", Target = 25, Text = "Win 25 matches" },
+		{ Id = "LakeLegend", Check = "RankBest", Target = 3, Text = "Reach Lake tier in Ranked" },
+		{ Id = "NightOwl", Check = "Level", Target = 20, Text = "Reach level 20" },
+		{ Id = "Diamond", Check = "Level", Target = 50, Text = "Reach level 50" },
+	} :: { { Id: string, Check: string, Stat: string?, Target: number, Text: string } },
+	RequestsPerSecond = 2, -- Progress remote (reroll, board, clip)
+	ClipEventsPerVisit = 5, -- ClipSaved analytics events counted per server visit
+}
+
+-- Daily quests (00:00 UTC reset; one free same-tier reroll a day). Stat = the per-duck match stat
+-- (duck model attribute) that counts toward it; "Play" and "Win" are special.
+Config.Quests = {
+	PerTier = { "Easy", "Medium", "Hard" }, -- one of each a day
+	Rewards = {
+		Easy = { Xp = 40, Bread = 30 },
+		Medium = { Xp = 60, Bread = 50 },
+		Hard = { Xp = 90, Bread = 80 },
+	} :: { [string]: { Xp: number, Bread: number } },
+	AllDoneXp = 50,
+	Pool = {
+		{ Id = "Play", Text = "Play 3 matches", Target = 3, Tier = "Easy", Stat = "Play" },
+		{ Id = "Touch", Text = "Touch the ball 25 times", Target = 25, Tier = "Easy", Stat = "Touches" },
+		{ Id = "Shots", Text = "Take 3 shots on goal", Target = 3, Tier = "Easy", Stat = "Shots" },
+		{ Id = "Bursts", Text = "Burst out of a deep dive 4 times", Target = 4, Tier = "Easy", Stat = "Bursts" },
+		{ Id = "Strips", Text = "Ride a boost strip 3 times", Target = 3, Tier = "Easy", Stat = "Strips" },
+		{ Id = "Goals", Text = "Score 2 goals", Target = 2, Tier = "Medium", Stat = "Goals" },
+		{ Id = "Assist", Text = "Get an assist", Target = 1, Tier = "Medium", Stat = "Assists" },
+		{ Id = "Saves", Text = "Make 2 saves", Target = 2, Tier = "Medium", Stat = "Saves" },
+		{ Id = "Tricks", Text = "Land 2 tricks", Target = 2, Tier = "Medium", Stat = "Tricks" },
+		{ Id = "Aerial", Text = "3 aerial touches", Target = 3, Tier = "Medium", Stat = "Aerials" },
+		{ Id = "Screamer", Text = "Hit a 100 km/h screamer", Target = 1, Tier = "Hard", Stat = "Screamers" },
+		{ Id = "Win", Text = "Win a match (any mode)", Target = 1, Tier = "Hard", Stat = "Win" },
+		{ Id = "Dribble", Text = "Land a HEAD DRIBBLE", Target = 1, Tier = "Hard", Stat = "HeadDribbles" },
+	} :: { { Id: string, Text: string, Target: number, Tier: string, Stat: string } },
+}
+
+-- Forgiving 7-day streak: a day counts on the first finished match of a new UTC day; a missed day
+-- pauses it (never resets). After day 7 it wraps to day 1 and Cycles goes up. Later = later cycles.
+Config.Streak = {
+	Days = {
+		{ Kind = "Bread", Amount = 50 },
+		{ Kind = "Xp", Amount = 75 },
+		{ Kind = "Bread", Amount = 100 },
+		{ Kind = "Item", Id = "TagStreaky", Later = { Kind = "Xp", Amount = 100 } },
+		{ Kind = "Bread", Amount = 150 },
+		{ Kind = "Xp", Amount = 150 },
+		{ Kind = "Item", Id = "SunsetDuck", Later = { Kind = "Bread", Amount = 300 } },
+	} :: { { Kind: string, Amount: number?, Id: string?, Later: { Kind: string, Amount: number }? } },
+}
+
+-- Post-match awards (Services/Awards.luau). Each goes to its best qualifier (ties share); every
+-- human with none gets a fallback. Text: {n} = the stat. Stat = per-duck match attribute.
+Config.Awards = {
+	MaxPerPlayer = 2, -- cards (and award XP) per player, in list order
+	List = {
+		{ Id = "Mvp", Text = "MVP", Stat = "Points", Min = 1 },
+		{ Id = "Sharpshooter", Text = "{n} goals!", Stat = "Goals", Min = 2 },
+		{ Id = "Playmaker", Text = "Playmaker", Stat = "Assists", Min = 1 },
+		{ Id = "Wall", Text = "The Wall", Stat = "Saves", Min = 2 },
+		{ Id = "TopSpeed", Text = "Top Speed {n} km/h", Stat = "TopHit", Min = 60 },
+		{ Id = "SplashStar", Text = "Splash Star", Stat = "Bursts", Min = 3 },
+		{ Id = "SkyDuck", Text = "Sky Duck", Stat = "Aerials", Min = 2 },
+		{ Id = "Magnet", Text = "Ball Magnet", Stat = "Touches", Min = 12 },
+		{ Id = "Trickster", Text = "Trickster", Stat = "TrickPts", Min = 40 },
+		{ Id = "Dribbler", Text = "Dribble King {n} s", Stat = "DribbleBest", Min = 2, Decimals = 1 },
+		{ Id = "Clutch", Text = "Clutch!", Stat = "LateGoal", Min = 1 },
+		{ Id = "NeverGiveUp", Text = "Never Gave Up", Stat = "LateAct", Min = 1, LosersOnly = true },
+	} :: { { Id: string, Text: string, Stat: string, Min: number, Decimals: number?, LosersOnly: boolean? } },
+	TeamPlayer = { Id = "TeamPlayer", Text = "{n} touches", Stat = "Touches", Min = 1 },
+	GoodSport = { Id = "GoodSport", Text = "Good Sport" },
+	ClutchWindow = 30, -- an equaliser in the last 30 s is clutch
+	LateWindow = 60, -- Never Gave Up: scored or saved in the last 60 s
+	-- personal highlight: the first that matches ({n} = the number). (Not under Config.Results,
+	-- which P2 owns for the screen's layout and timing.)
+	Highlights = {
+		HatTrick = "Hat trick!",
+		Winner = "You scored the winner!",
+		Screamer = "Your {n} km/h screamer!",
+		Saves = "{n} saves kept it close!",
+		FirstGoal = "Your first goal!",
+		CloseOne = "Close one! Rematch?",
+		Touches = "{n} touches. Next one's yours!",
+		Fallback = "Good game! Next one's yours!",
+	},
+	-- Play of the Game score per goal: ball speed + these
+	Potg = { PerTrick = 20, Buzzer = 30, OvertimeWinner = 25, Aerial = 15, TrickWindow = 3 },
+}
+
+-- Ranked, light (Services/Ranked.luau): you (or your squad) + bots vs bots set by your tier
+Config.Ranked = {
+	UnlockLevel = 3,
+	Tiers = {
+		{ Id = "Puddle", Points = 0, Opponents = "Easy", Teammates = "Medium" },
+		{ Id = "Pond", Points = 100, Opponents = "Medium", Teammates = "Medium" },
+		{ Id = "Lake", Points = 250, Opponents = "Medium", Teammates = "Medium", ReactionDelay = 0.15 },
+		{ Id = "River", Points = 450, Opponents = "Hard", Teammates = "Hard" },
+		{ Id = "Ocean", Points = 700, Opponents = "Hard", Teammates = "Hard" },
+		{ Id = "Legend", Points = 1000, Opponents = "Hard", Teammates = "Hard", Mistake = 0.02 },
+	} :: { { Id: string, Points: number, Opponents: string, Teammates: string, ReactionDelay: number?, Mistake: number? } },
+	Win = 20,
+	PerMargin = 1, -- per goal of winning margin...
+	MaxMargin = 3, -- ...up to this many
+	Mvp = 5,
+	Loss = -8, -- also for leaving early (taken at kickoff, given back when the match is finished)
+	Placements = 5, -- the first ranked matches never lose points
+	PayScale = "Hard", -- Bread scale (Shop.Rewards.BotDifficultyScale key)
+}
+
+-- Golden Ball windows (Services/Events.luau, all from os.time() in UTC so every server agrees)
+Config.GoldenBall = {
+	EveryHours = 3, -- a window starts every 3 hours on the hour (00, 03, 06 ... UTC)...
+	WindowMinutes = 15, -- ...and lasts this long
+	-- Golden Hour: weekend days (os.date "!*t" wday: 1 = Sunday, 7 = Saturday) from StartHour to EndHour UTC
+	GoldenHour = { Days = { 1, 7 }, StartHour = 17, EndHour = 19 },
+	GoalBread = 10, -- Bread per golden goal, outside Shop.Rewards.Cap...
+	MaxGoals = 3, -- ...for at most this many goals a match
+	XpGoalMultiplier = 2,
+	-- arena mood picked at each match start (Match attribute Mood); a golden match forces GoldenMood
+	MoodWeights = { Day = 0.5, Sunset = 0.3, Night = 0.2 } :: { [string]: number },
+	GoldenMood = "Sunset",
+	PublishEvery = 30, -- seconds between updates of the Match attributes GoldenLive/GoldenNext/GoldenEnd
+}
+
+-- Server crown and the weekly board (Services/Leaderboard.luau)
+Config.Leaderboard = {
+	StorePrefix = "QL_WeeklyXp_", -- OrderedDataStore per week
+	WeekOffset = 345600, -- week = floor((os.time() - WeekOffset) / 604800): resets Monday 00:00 UTC
+	WriteEvery = 60, -- a player's weekly XP is written at most once per this many seconds
+	ReadEvery = 300, -- the top board is read (and cached) this often
+	Top = 50,
+	CrownMinHumans = 2,
+}
+
+-- Analytics (Services/Analytics.luau)
+Config.Analytics = {
+	Enabled = true,
+	Devices = { "Phone", "Tablet", "PC", "Console" },
+	Onboarding = {
+		"Joined",
+		"Ready",
+		"TutorialStart",
+		"SwimBoostDone",
+		"BumpDone",
+		"TutorialGoal",
+		"FirstKickoff",
+		"FirstMatchEnd",
+		"SecondMatchStart",
+		"FirstShopBuy",
+	},
+	-- Match funnel steps (funnel "Match", session id = the match id); PlayAgain and Home share the last step
+	MatchFunnel = { Kickoff = 1, FirstTouch = 2, Minute2 = 3, FullTime = 4, PlayAgain = 5, Home = 5 } :: { [string]: number },
+	Minute2At = 120, -- seconds of play for the Minute2 step
+	Currency = "Bread", -- analytics currency name (the saved field)
+	Buckets = { { Max = 3, Name = "M1-3" }, { Max = 10, Name = "M4-10" }, { Max = math.huge, Name = "M11+" } },
 }
 
 return Config
