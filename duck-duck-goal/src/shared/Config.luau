@@ -899,11 +899,11 @@ Config.Social = {
 	BubbleOffset = 7.4, -- studs above the duck's centre (over its name tag)
 	BubbleMaxDistance = 220,
 	Emotes = {
-		{ Id = "Spin", Icon = "\u{1F300}", Name = "Spin", Time = 0.8 },
-		{ Id = "Flip", Icon = "\u{1F938}", Name = "Flip", Time = 0.9 },
-		{ Id = "Dance", Icon = "\u{1F483}", Name = "Dance", Time = 1.6 },
-		{ Id = "Hearts", Icon = "\u{1F496}", Name = "Love", Time = 1.4 },
-		{ Id = "Party", Icon = "\u{1F389}", Name = "Party", Time = 1.2 },
+		{ Id = "Spin", Icon = "🌀", Name = "Spin", Time = 0.8 },
+		{ Id = "Flip", Icon = "🤸", Name = "Flip", Time = 0.9 },
+		{ Id = "Dance", Icon = "💃", Name = "Dance", Time = 1.6 },
+		{ Id = "Hearts", Icon = "💖", Name = "Love", Time = 1.4 },
+		{ Id = "Party", Icon = "🎉", Name = "Party", Time = 1.2 },
 	},
 	Phrases = { "Nice shot!", "Pass!", "Thanks!", "So close!", "GG!" },
 	QuackTime = 0.45,

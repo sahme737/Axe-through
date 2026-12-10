@@ -301,7 +301,7 @@ local function onEmotePlayed(model: Model, id: string)
 	elseif id == "Party" then
 		floaters(model, e.Icon, 4)
 	elseif id == "Dance" then
-		floaters(model, "\u{1F3B5}", 4)
+		floaters(model, "🎵", 4)
 	end
 	if root and root:IsA("BasePart") then
 		Audio.playAt("Emote", root.Position)
@@ -451,9 +451,9 @@ local function buildUi()
 	column.Position = UDim2.new(0, S.EdgeX, S.CenterY, 0)
 	column.Size = UDim2.fromOffset(size, size * 2 + gap)
 	column.Parent = gui
-	quackButton = roundButton(column, "\u{1F986}", "E", 0)
+	quackButton = roundButton(column, "🦆", "E", 0)
 	quackButton.Name = "Quack"
-	chatButton = roundButton(column, "\u{1F4AC}", "G", size + gap)
+	chatButton = roundButton(column, "💬", "G", size + gap)
 	chatButton.Name = "Chat"
 	quackButton.Activated:Connect(Social.quack)
 	chatButton.Activated:Connect(function()
