@@ -6,6 +6,7 @@
 -- * callouts under the score pill for our own tricks (from the server's Trick event) and near misses
 -- The shake runs after CameraRig each frame and does nothing while the goal replay owns the camera.
 -- Everything here is visual: the server decides tricks, points and near misses (Services/Feel).
+-- On the home screen (InMatch false) nothing runs and the callout gui is hidden, like Replay.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,6 +21,7 @@ local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 local Crowd = require(script.Parent:WaitForChild("Crowd"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Social = require(script.Parent:WaitForChild("Social"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local J = Config.Juice
 local SH = J.Shake
@@ -34,8 +36,9 @@ local punchAmount = 0
 local seed = math.random() * 100
 local match: Configuration
 
+-- also true on the home screen (the menu suspends CameraRig too), so nothing below runs there
 local function replaying(): boolean
-	return match:GetAttribute("State") == "Replay" or CameraRig.isSuspended()
+	return match:GetAttribute("State") == "Replay" or CameraRig.isSuspended() or Quality.inMenu()
 end
 
 function Juice.shake(amount: number, duration: number)
@@ -495,7 +498,7 @@ function Juice.start()
 	end)
 
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function(_team: string, _scorer: string, _assist: string, _speed: number, pos: Vector3)
-		if typeof(pos) ~= "Vector3" then
+		if typeof(pos) ~= "Vector3" or Quality.inMenu() then
 			return
 		end
 		local d = (Workspace.CurrentCamera.CFrame.Position - pos).Magnitude
@@ -504,7 +507,7 @@ function Juice.start()
 	end)
 
 	Net.get(Net.Feel.Trick).OnClientEvent:Connect(function(duck: Model, names: { string }, points: number, comboCount: number)
-		if duck ~= DuckControl.Duck or type(names) ~= "table" or type(points) ~= "number" then
+		if duck ~= DuckControl.Duck or type(names) ~= "table" or type(points) ~= "number" or Quality.inMenu() then
 			return
 		end
 		local sub = "+" .. points
@@ -516,11 +519,28 @@ function Juice.start()
 	end)
 
 	Net.get(Net.Feel.NearMiss).OnClientEvent:Connect(function()
+		if Quality.inMenu() then
+			return
+		end
 		local texts = J.NearMiss.Texts
 		showCallout(texts[math.random(1, #texts)], J.NearMissColor, "", Color3.new(1, 1, 1))
 		Crowd.cheer(1.2)
 		Audio.play("CrowdGasp")
 	end)
+
+	-- the home screen hides the callouts (and drops a pending one)
+	local function onInMatch()
+		local home = player:GetAttribute("InMatch") == false
+		gui.Enabled = not home
+		if home then
+			calloutToken += 1
+			callout.Root.Visible = false
+			pendingCallout = nil
+			table.clear(shakes)
+		end
+	end
+	onInMatch()
+	player:GetAttributeChangedSignal("InMatch"):Connect(onInMatch)
 
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")

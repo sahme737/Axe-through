@@ -1,6 +1,9 @@
 --!strict
 -- Visual effects, all local: team rings under ducks, name tags, the ball's landing circle,
--- the underwater look and the goal flash on the chevron banners (graphics spec 3, 5.3, 11).
+-- the underwater look and the goal flash on the chevron banners (graphics spec 3, 5.3, 11), plus
+-- outlines (Highlight, no fill) so ducks and the ball read against the busy stadium on a phone:
+-- team colour on each duck, white on the ball (Config.Effects.Outline). The outlines live in
+-- LocalFx, so the goal replay (which takes LocalFx out of the world) doesn't copy them.
 -- Water splashes live in Water.luau; foam and blob shadows in WaterSurface.luau.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -15,6 +18,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -166,6 +170,7 @@ type TagParts = {
 type Tracked = {
 	Model: Model,
 	Root: BasePart,
+	Outline: Highlight?,
 	Ring: Part,
 	RingGui: SurfaceGui?,
 	RingOn: boolean,
@@ -397,6 +402,33 @@ local function updateTags(cam: Camera)
 	end
 end
 
+-- An outline (no fill) round `adornee`, seen only where nothing is in front of it.
+local function outline(adornee: Instance, color: Color3, transparency: number): Highlight
+	local h = Instance.new("Highlight")
+	h.Name = "Outline"
+	h.Adornee = adornee
+	h.FillTransparency = 1
+	h.OutlineColor = color
+	h.OutlineTransparency = transparency
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = fxFolder
+	return h
+end
+
+local function untrack(model: Model)
+	local t = tracked[model]
+	if t then
+		tracked[model] = nil
+		t.Ring:Destroy()
+		if t.Tag then
+			t.Tag.Gui:Destroy()
+		end
+		if t.Outline then
+			t.Outline:Destroy()
+		end
+	end
+end
+
 local function track(model: Model)
 	if tracked[model] then
 		return
@@ -412,23 +444,19 @@ local function track(model: Model)
 	local mine = model:GetAttribute("OwnerUserId") == player.UserId
 	local tag = if mine then nil else makeTag(model, root)
 
+	local O = E.Outline
+	local outlines = O.DuckColors :: { [string]: Color3 }
 	tracked[model] = {
 		Model = model,
 		Root = root,
+		Outline = if O.Ducks then outline(model, if team and outlines[team] then outlines[team] else Color3.new(1, 1, 1), O.DuckTransparency) else nil,
 		Ring = ring,
 		RingGui = ring:FindFirstChildOfClass("SurfaceGui"),
 		RingOn = true,
 		Tag = tag,
 	}
 	model.Destroying:Connect(function()
-		local t = tracked[model]
-		if t then
-			t.Ring:Destroy()
-			if t.Tag then
-				t.Tag.Gui:Destroy()
-			end
-			tracked[model] = nil
-		end
+		untrack(model)
 	end)
 end
 
@@ -465,7 +493,10 @@ local function buildUnderwater()
 	})
 	motes.LightEmission = 0.2
 	motes.LightInfluence = 0.6
-	motes.Rate = M.Rate * (if game:GetService("UserInputService").TouchEnabled then Config.Water.ParticleScaleTouch else 1)
+	motes.Rate = M.Rate * Quality.scale()
+	Quality.changed(function(tier)
+		motes.Rate = M.Rate * tier.Particles
+	end)
 	motes.Enabled = false
 	motes.Parent = motePart
 
@@ -578,8 +609,16 @@ function Effects.start()
 		end)
 	end)
 
+	local ballOutline: Highlight? = nil
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
+		-- ducks that left the world without Destroying firing on this client (a removed model only
+		-- gets Parent = nil here): drop their ring, tag and outline so nothing builds up per match
+		for model in tracked do
+			if not model:IsDescendantOf(Workspace) then
+				untrack(model)
+			end
+		end
 		-- underwater
 		local camPos = cam.CFrame.Position
 		local under = camPos.Y < Geo.WaterY - 0.2 and Geo.signedDistance(camPos) < 0
@@ -602,6 +641,10 @@ function Effects.start()
 			motePart.CFrame = CFrame.new(p.X, math.min(p.Y, top), p.Z)
 		end
 
+		if Quality.inMenu() then
+			return -- the home menu's camera is far away: rings, tags and the landing circle can wait
+		end
+
 		-- ducks
 		for _, t in tracked do
 			local pos = t.Root.Position
@@ -622,6 +665,17 @@ function Effects.start()
 		local arena = Workspace:FindFirstChild("Arena")
 		local ball = arena and arena:FindFirstChild("Ball")
 		local root = ball and ball:FindFirstChild("Root")
+		-- the ball's white outline follows the current ball model
+		local O = E.Outline
+		if O.Ball and ball and ball:IsA("Model") then
+			local h = ballOutline
+			if not h or h.Adornee ~= ball or not h.Parent then
+				if h then
+					h:Destroy()
+				end
+				ballOutline = outline(ball, O.BallColor, O.BallTransparency)
+			end
+		end
 		if root and root:IsA("BasePart") then
 			local pos = root.Position
 			local vel = root.AssemblyLinearVelocity

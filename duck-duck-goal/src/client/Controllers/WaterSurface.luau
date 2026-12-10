@@ -2,11 +2,14 @@
 -- What lies on the terrain-water surface, all local (graphics spec 1.4 and 1.6):
 --  * foam islands: a few thin invisible parts just above the water carrying the FoamPatches
 --    texture on top (seen from above) and bottom (seen from under water), drifting slowly.
---    Skipped until Config.Textures.FoamPatches has an id (no built-in texture looks right).
+--    Skipped until Config.Textures.FoamPatches has an id (no built-in texture looks right). Kept
+--    light over the open water (big tile, mostly transparent); a denser patch lies in front of
+--    each goal, where the suction churns the water (wakes add their own foam particles).
 --  * fake blob shadows under each duck and the ball, because terrain water doesn't show
 --    part shadows: a soft dark ellipse that fades with height, pushed away from the sun. The ball's
 --    is longer and darker (Config.Water.BallShadow, clip3).
--- Both read ArenaGeometry at runtime, so they follow changes to the pool shape.
+-- Both read ArenaGeometry at runtime, so they follow changes to the pool shape. Both idle while the
+-- home menu is up (Quality.inMenu).
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local F = Config.Water.Foam
 local SH = Config.Effects.Shadow
@@ -151,6 +155,18 @@ local function buildFoam()
 		addTexture(part, Enum.NormalId.Bottom, F.Tile, F.BottomTransparency, -h, z0, 1)
 		if F.SparseTransparency < 1 then
 			addTexture(part, Enum.NormalId.Top, F.SparseTile, F.SparseTransparency, -h, z0, -1)
+		end
+	end
+	-- denser churned foam in front of each goal mouth
+	local P = F.GoalPatch
+	if P.Transparency < 1 then
+		for _, sign in { -1, 1 } do
+			local cx = sign * (Config.Arena.HalfLength - P.Inset - P.Size.X / 2)
+			local hx, hz = P.Size.X / 2, P.Size.Y / 2
+			if wetAt(cx - hx, -hz) and wetAt(cx + hx, hz) and wetAt(cx - hx, hz) and wetAt(cx + hx, -hz) then
+				local patch = flatPart("GoalFoam", Vector3.new(P.Size.X, 0.2, P.Size.Y), CFrame.new(o.X + cx, y + 0.02, o.Z))
+				addTexture(patch, Enum.NormalId.Top, P.Tile, P.Transparency, cx - hx, -hz, -1)
+			end
 		end
 	end
 end
@@ -334,6 +350,9 @@ function WaterSurface.start()
 	end)
 
 	RunService.Heartbeat:Connect(function(dt: number)
+		if Quality.inMenu() then
+			return -- the menu camera is far away; foam and shadows pick up where they left off
+		end
 		driftFoam(dt)
 		updateShadows()
 	end)
