@@ -19,6 +19,18 @@ Net.ToClient = {
 	MatchEnd = "MatchEnd", -- (winner: string, mvp: string)
 }
 
+-- game feel and social (Services/Feel, Services/Social)
+Net.Feel = {
+	-- client -> server
+	Emote = "Emote", -- (id: string) "Quack" or a Config.Social.Emotes id; validated and rate-limited
+	QuickChat = "QuickChat", -- (index: number) into Config.Social.Phrases; validated and rate-limited
+	-- server -> client
+	Trick = "Trick", -- (duck: Model, names: { string }, points: number, combo: number)
+	NearMiss = "NearMiss", -- (goalSign: number, position: Vector3)
+	EmotePlayed = "EmotePlayed", -- (duck: Model, id: string)
+	ChatShown = "ChatShown", -- (duck: Model, index: number)
+}
+
 local FOLDER = "Remotes"
 
 function Net.setup(): Folder
@@ -31,6 +43,11 @@ function Net.setup(): Folder
 		r.Parent = folder
 	end
 	for _, name in Net.ToClient do
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+	for _, name in Net.Feel do
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
 		r.Parent = folder
