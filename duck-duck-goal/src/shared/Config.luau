@@ -2013,6 +2013,7 @@ Config.Home = {
 		MainDiameter = 12,
 		SideDiameter = 10,
 		SideSpacing = 14,
+		SideTagGap = 5, -- studs: side podiums' name plates are SideSpacing minus this wide, so neighbours never touch
 		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
 		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
