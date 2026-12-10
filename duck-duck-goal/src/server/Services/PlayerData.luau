@@ -130,17 +130,27 @@ local function write(player: Player, session: Session, release: boolean): boolea
 		return false
 	end
 	local key = keyFor(player.UserId)
-	local snapshot = table.clone(session.Profile)
-	snapshot.Lock = if release then nil else { JobId = jobId, Time = os.time() }
 	local stolen = false
 	for attempt = 1, 4 do
+		-- a deep copy taken per attempt, so a retry writes the newest consistent state
+		local p = session.Profile
+		local snapshot: Profile = {
+			Version = p.Version,
+			Bread = p.Bread,
+			Owned = table.clone(p.Owned),
+			Equip = table.clone(p.Equip),
+			Stats = table.clone(p.Stats),
+			Purchases = table.clone(p.Purchases),
+			Flags = table.clone(p.Flags),
+			Lock = if release then nil else { JobId = jobId, Time = os.time() },
+		}
 		local ok, err = pcall(function()
 			ds:UpdateAsync(key, function(old: unknown)
 				-- another server took the session over (ours went stale): don't write over it
 				if type(old) == "table" then
 					local lock = (old :: any).Lock
 					if type(lock) == "table" and lock.JobId ~= jobId and type(lock.Time) == "number" then
-						if os.time() - lock.Time < S.LockMinutes * 60 then
+						if os.time() - lock.Time < S.LockStaleSeconds then
 							stolen = true
 							return nil
 						end
@@ -175,7 +185,8 @@ local function save(player: Player, release: boolean): boolean
 	session.Saving = true
 	local wasDirty = session.Dirty
 	session.Dirty = false
-	local ok = write(player, session, release)
+	-- once the player has left, every save releases the lock (a queued autosave must not re-take it)
+	local ok = write(player, session, release or session.Removed)
 	if not ok and wasDirty then
 		session.Dirty = true
 	end
@@ -189,13 +200,18 @@ local function load(player: Player)
 	local ds = store
 	if ds then
 		local key = keyFor(player.UserId)
-		for attempt = 1, 6 do
+		local started = os.clock()
+		local attempt = 0
+		-- a live lock means another server still has them (often still saving as they hop servers);
+		-- wait for it to be released, or to go stale (LockStaleSeconds without a refresh = crashed)
+		while os.clock() - started < S.LockStaleSeconds + 30 do
+			attempt += 1
 			local locked = false
 			local ok, result = pcall(function()
 				return ds:UpdateAsync(key, function(old: unknown)
 					local p = migrate(old)
 					local lock = p.Lock
-					if lock and lock.JobId ~= jobId and os.time() - lock.Time < S.LockMinutes * 60 then
+					if lock and lock.JobId ~= jobId and os.time() - lock.Time < S.LockStaleSeconds then
 						locked = true
 						return nil -- leave it alone; try again shortly
 					end
@@ -204,6 +220,19 @@ local function load(player: Player)
 				end)
 			end)
 			if not player.Parent then
+				if ok and not locked then
+					-- they left while loading: give the lock back so their next server isn't kept waiting
+					pcall(function()
+						ds:UpdateAsync(key, function(old: unknown)
+							local p = migrate(old)
+							if p.Lock and p.Lock.JobId == jobId then
+								p.Lock = nil
+								return p
+							end
+							return nil
+						end)
+					end)
+				end
 				return
 			end
 			if ok and not locked then
@@ -214,22 +243,10 @@ local function load(player: Player)
 			if not ok then
 				warn("[PlayerData] load failed for", player.Name, result)
 			end
-			-- after the last tries a lock is taken over (its server most likely crashed mid-save)
-			if locked and attempt >= 5 then
-				local okForce, forced = pcall(function()
-					return ds:UpdateAsync(key, function(old: unknown)
-						local p = migrate(old)
-						p.Lock = { JobId = jobId, Time = os.time() }
-						return p
-					end)
-				end)
-				if okForce then
-					profile = migrate(forced)
-					saveable = true
-					break
-				end
+			if not ok and attempt >= 6 then
+				break -- DataStore is failing: play on a temporary profile
 			end
-			task.wait(if locked then 5 else attempt * 2)
+			task.wait(if locked then 6 else attempt * 2)
 		end
 	end
 	if not player.Parent then
@@ -333,7 +350,8 @@ function PlayerData.start()
 		while true do
 			task.wait(S.AutosaveSeconds)
 			for player, session in sessions do
-				if session.Dirty and not session.Removed then
+				-- every profile is written, dirty or not, which also refreshes its session lock
+				if not session.Removed and not session.Saving and session.Saveable then
 					task.spawn(save, player, false)
 				end
 			end

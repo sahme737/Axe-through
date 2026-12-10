@@ -44,6 +44,10 @@ local TABS = {
 	{ Key = "Vip", Label = "VIP" },
 }
 
+local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+-- touch screens: a higher UIScale floor keeps 15 px text readable on phones
+local SCALE_MIN = if TOUCH then math.max(H.ScaleMin, S.UiScaleMinTouch) else H.ScaleMin
+
 local ShopUi = {}
 
 local gui: ScreenGui
@@ -127,6 +131,13 @@ local function owned(): { [string]: boolean }
 	return Catalog.parseOwned(player:GetAttribute("Owned"))
 end
 
+-- Robux purchases wait until the player's saved data has loaded and can be saved, so a bundle is
+-- never charged into a profile that can't keep it.
+local function robuxReady(): boolean
+	local w = player:GetAttribute("DataWarning")
+	return player:GetAttribute("DataReady") == true and not (type(w) == "string" and w ~= "")
+end
+
 local function isVip(): boolean
 	return player:GetAttribute("Vip") == true
 end
@@ -174,7 +185,7 @@ local shownBread = -1
 
 local function refreshCounter()
 	local bread = num(player:GetAttribute("Bread"))
-	counterText.Text = "🍞 " .. fmt(bread)
+	counterText.Text = if player:GetAttribute("DataReady") == true then "🍞 " .. fmt(bread) else "🍞 ..."
 	if shownBread >= 0 and bread > shownBread then
 		pop(counter)
 	end
@@ -232,7 +243,7 @@ local function refreshPreview()
 	root.CFrame = CFrame.new()
 	root.Parent = model
 	model.PrimaryPart = root
-	local finish = nil
+	local finish: DuckModel.Finish? = nil
 	if colorItem and (colorItem.Material or colorItem.Reflectance) then
 		finish = { Material = colorItem.Material, Reflectance = colorItem.Reflectance }
 	end
@@ -350,13 +361,16 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	local name = label(card, bundle.Name, MEDIUM, 16, WHITE)
 	name.Size = UDim2.new(1, 0, 0, 20)
 	name.Position = UDim2.fromOffset(0, 80)
-	local ready = bundle.ProductId > 0
+	local exists = bundle.ProductId > 0
+	local ready = exists and robuxReady()
 	local tag = frame(card, UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34), if ready then GREEN else GREY)
 	corner(tag, 8)
-	label(tag, if ready then "R$ " .. tostring(bundle.Robux) else "Coming soon", HEAVY, 16, WHITE)
+	label(tag, if ready then "R$ " .. tostring(bundle.Robux) elseif exists then "Loading..." else "Coming soon", HEAVY, 16, WHITE)
 	card.Activated:Connect(function()
-		if ready then
+		if ready and robuxReady() then
 			MarketplaceService:PromptProductPurchase(player, bundle.ProductId)
+		elseif exists then
+			showToast("Your saved items aren't loaded yet. Try again in a moment.", false)
 		else
 			showToast("Bread bundles are coming soon!", false)
 		end
@@ -392,6 +406,10 @@ local function vipCard()
 	b.TextColor3 = if isVip() or passId <= 0 then WHITE else NAVY
 	b.Activated:Connect(function()
 		if not isVip() and passId > 0 then
+			if not robuxReady() then
+				showToast("Your saved items aren't loaded yet. Try again in a moment.", false)
+				return
+			end
 			MarketplaceService:PromptGamePassPurchase(player, passId)
 		end
 	end)
@@ -491,6 +509,11 @@ end
 local function buildPanel()
 	panel = frame(gui, UDim2.fromOffset(800, 470), UDim2.fromScale(0.5, 0.48), NAVY, 0.04)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	if TOUCH then
+		-- left of the BOOST and JUMP buttons
+		panel.AnchorPoint = Vector2.new(0, 0.5)
+		panel.Position = UDim2.new(0, 16, 0.5, 0)
+	end
 	panel.Visible = false
 	panel.ZIndex = 20
 	panel.Active = true
@@ -549,7 +572,7 @@ local function buildPanel()
 	pad.Parent = grid
 
 	-- preview: a turning duck
-	local left = frame(panel, UDim2.fromOffset(250, 390), UDim2.fromOffset(20, 66), Color3.fromRGB(34, 40, 70))
+	local left = frame(panel, UDim2.new(0, 250, 1, -80), UDim2.fromOffset(20, 66), Color3.fromRGB(34, 40, 70))
 	corner(left, 16)
 	viewport = Instance.new("ViewportFrame")
 	viewport.Size = UDim2.new(1, 0, 0, 210)
@@ -605,6 +628,11 @@ local rewardToken = 0
 local function buildRewardCard()
 	rewardCard = frame(gui, UDim2.fromOffset(300, 300), UDim2.new(1, -16, 0.5, -10), NAVY, 0.06)
 	rewardCard.AnchorPoint = Vector2.new(1, 0.5)
+	if TOUCH then
+		-- right of the touch scoreboard and above the BOOST and JUMP buttons
+		rewardCard.AnchorPoint = Vector2.new(0, 0)
+		rewardCard.Position = UDim2.fromOffset(660, 110)
+	end
 	rewardCard.Visible = false
 	rewardCard.ZIndex = 12
 	corner(rewardCard, 18)
@@ -738,7 +766,11 @@ function ShopUi.start()
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
+		local scale = math.clamp(math.min(v.X / 1280, v.Y / 720), SCALE_MIN, H.ScaleMax)
+		uiScale.Scale = scale
+		-- keep the panel on screen (with room for the touch buttons below it) on short screens
+		local virtualH = v.Y / scale
+		panel.Size = UDim2.fromOffset(800, math.clamp(virtualH - 60, 330, 470))
 	end
 	rescale()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
@@ -752,7 +784,7 @@ function ShopUi.start()
 			refreshGrid()
 		end
 	end
-	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk" } do
+	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "DataReady", "DataWarning" } do
 		player:GetAttributeChangedSignal(attr):Connect(onData)
 	end
 	refreshCounter()
