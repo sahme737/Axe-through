@@ -67,6 +67,8 @@ Config.Arena = {
 		-- caught that much further out
 		BallSpeed = 95,
 		BallAccel = 220,
+		BallEntrySpeed = 8, -- a ball in the water must be moving at the wall this fast to be launched
+		BallCooldown = 1.5, -- seconds the ball ignores strips after leaving one going up
 		Chevrons = 9, -- V marks on the sand wall part of a strip...
 		GlassChevrons = 5, -- ...and more up the glass above it (visual only)
 		PointDown = true, -- the trailer's marks are "V" (pointing down); false flips them to "^"

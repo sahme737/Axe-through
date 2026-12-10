@@ -31,6 +31,10 @@ local lastHit: { [Ducks.Duck]: number } = {}
 local inRange: { [Ducks.Duck]: boolean } = {}
 local lastPos: Vector3? = nil
 local stillSince = 0
+-- boost strips: after the ball leaves a strip going up it ignores strips for a moment, so a ball
+-- that falls back can't be relaunched forever
+local stripOffUntil = 0
+local wasOnStrip = false
 local hitRemote: RemoteEvent
 local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
 local function setCollide(on: boolean)
@@ -73,6 +77,8 @@ function Ball.reset(panelSet: number?)
 	end
 	Ball.Live = false
 	swallowing += 1 -- ends a swallow still running
+	stripOffUntil = 0
+	wasOnStrip = false
 	setCollide(true)
 	root.Anchored = true
 	model:PivotTo(CFrame.new(spawnPosition()))
@@ -264,7 +270,16 @@ local function physics(root: Part)
 		end
 	end
 	-- boost strips push the ball up the wall too, like the ducks (Config.Arena.BoostStrips)
-	local strip = Geo.boostStripAt(pos, r)
+	local now = os.clock()
+	local strip = if now >= stripOffUntil then Geo.boostStripAt(pos, r) else nil
+	if strip and strip.Y == 0 and vel:Dot(strip) < BS.BallEntrySpeed then
+		-- in the water in front of a strip: only a ball heading at the wall is launched
+		strip = nil
+	end
+	if wasOnStrip and not strip and vel.Y > 0 then
+		stripOffUntil = now + BS.BallCooldown
+	end
+	wasOnStrip = strip ~= nil
 	if strip then
 		if vel:Dot(strip) < BS.BallSpeed then
 			f += strip * (BS.BallAccel * mass)
