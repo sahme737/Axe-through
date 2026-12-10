@@ -1043,7 +1043,7 @@ Config.Juice = {
 	HitRingTime = 0.28,
 	HitFlashTime = 0.16,
 	HitRecoilTime = 0.3,
-	HitDuckRange = 5, -- the hitting duck is the nearest one within this of the hit point
+	HitDuckRange = 12, -- fallback when the server names no hitter: the nearest duck within this
 	ScreamerSpeed = 100, -- km/h (studs/s) for a SCREAMER
 	-- ball trail colour by speed (Water's ball trail): first entry whose Speed the ball reaches, top down
 	TrailColors = {

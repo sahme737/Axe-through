@@ -256,6 +256,7 @@ end
 
 -- last ring/flash/recoil per hitting duck: { time, rank } (rank 0 = screamer, 1 = hard, ...)
 local lastHitFx: { [Model]: { Time: number, Rank: number } } = setmetatable({}, { __mode = "k" }) :: any
+local unknownHitter = Instance.new("Model") -- throttle key for hits with no known duck
 
 -- a little cartoon word that pops up at a point and floats away (BONK!)
 local function popWord(pos: Vector3, text: string, color: Color3)
@@ -444,7 +445,7 @@ function Juice.start()
 	RunService:BindToRenderStep("DuckJuice", Enum.RenderPriority.Camera.Value + 2, onRender)
 	RunService.Heartbeat:Connect(checkBumps)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?)
+	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?, who: Instance?)
 		if type(speed) ~= "number" or typeof(pos) ~= "Vector3" or replaying() then
 			return
 		end
@@ -452,14 +453,16 @@ function Juice.start()
 		local tier, rank = hitTier(if type(power) == "number" then power else speed, speed)
 		if tier then
 			impactBurst(pos, tier.Sparks, screamer)
-			local duck = hitter(pos)
+			-- the server names the hitter (our view of moving ducks lags or leads the server's)
+			local duck: Model? = if typeof(who) == "Instance" and who:IsA("Model") then who else hitter(pos)
 			-- dribbling touches come every few frames: one ring/flash/recoil per duck per HitRepeat,
 			-- unless this hit is a bigger tier than the last
 			local now = os.clock()
-			local last = duck and lastHitFx[duck]
+			local key = duck or unknownHitter -- never unthrottled, even with no hitter
+			local last = lastHitFx[key]
 			if not last or now - last.Time >= J.HitRepeat or rank < last.Rank then
+				lastHitFx[key] = { Time = now, Rank = rank }
 				if duck then
-					lastHitFx[duck] = { Time = now, Rank = rank }
 					Social.recoil(duck, tier.Recoil, J.HitRecoilTime)
 				end
 				-- nudge the ring toward the camera so the ball doesn't hide a hit on its far side
