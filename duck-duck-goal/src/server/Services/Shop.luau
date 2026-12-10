@@ -374,14 +374,31 @@ local function statOf(duck: Ducks.Duck, name: string): number
 	return if type(v) == "number" then v else 0
 end
 
--- Pays every player who finished the match and opens their free chest.
-function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?)
+-- How long a player has been in this match: from Match's MatchJoinedAt (os.time, set when they get
+-- a duck) when present, else from when they joined the server. Nil when they aren't in the match.
+local function secondsInMatch(player: Player): number?
+	local inMatch = player:GetAttribute("InMatch")
+	if inMatch == false then
+		return nil
+	end
+	local at = player:GetAttribute("MatchJoinedAt")
+	if type(at) == "number" then
+		return os.time() - at
+	end
+	local joined = joinedAt[player]
+	return if joined then os.clock() - joined else nil
+end
+
+-- Pays every player who finished the match and opens their free chest. `scale` (default 1) scales
+-- the Bread, e.g. Config.Shop.Rewards.BotDifficultyScale for an easy bot game.
+function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 	local R = S.Rewards
-	local now = os.clock()
+	local mult = math.clamp(scale or 1, 0, 1)
 	for _, duck in Ducks.List do
 		local player = duck.Player
 		local profile = if player then PlayerData.get(player) else nil
-		if player and profile and now - (joinedAt[player] or now) >= R.MinSeconds then
+		local played = if player then secondsInMatch(player) else nil
+		if player and profile and played and played >= R.MinSeconds then
 			local lines: { { any } } = {}
 			local total = 0
 			local function add(label: string, amount: number)
@@ -398,7 +415,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?)
 			add("Saves", statOf(duck, "Saves") * R.Save)
 			add("Shots", statOf(duck, "Shots") * R.Shot)
 			add("MVP", if duck == mvp then R.Mvp else 0)
-			total = math.min(total, R.Cap)
+			total = math.floor(math.min(total, R.Cap) * mult + 0.5)
 			local vip = isVip(player)
 			if vip then
 				local bonus = math.floor(total * (S.Vip.BreadMultiplier - 1) + 0.5)

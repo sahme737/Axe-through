@@ -857,7 +857,9 @@ Config.Shop = {
 		Shot = 2,
 		Mvp = 15,
 		Cap = 150, -- most Bread from one match (before the VIP bonus)
-		MinSeconds = 60, -- a player must have been in the server this long to earn
+		MinSeconds = 60, -- a player must have been in the match this long to earn
+		-- bot games pay less on easier difficulties (Match passes the scale to Shop.rewardMatch)
+		BotDifficultyScale = { Easy = 0.4, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
 		ItemChance = 0.25, -- else Bread
