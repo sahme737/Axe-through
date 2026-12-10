@@ -7,6 +7,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -184,26 +185,59 @@ end
 -- the replay and results. Guis we disabled are re-enabled when shown again.
 ----------------------------------------------------------------------------------------------------
 
-local function applyHud()
-	local mode = HUD_MODES[hudMode]
-	local st = matchState()
-	local hide = isOn() and (mode == "Off" or (mode == "Auto" and (st == "Playing" or st == "Countdown" or st == "Waiting")))
-	local pg = player:FindFirstChildOfClass("PlayerGui")
-	if hide and pg then
-		for _, name in T.HideGuis do
-			local g = pg:FindFirstChild(name)
-			if g and g:IsA("ScreenGui") and g.Enabled then
+local coreHidden = false
+
+local function setCore(hidden: boolean)
+	if coreHidden == hidden then
+		return
+	end
+	coreHidden = hidden
+	pcall(function()
+		StarterGui:SetCore("TopbarEnabled", not hidden)
+	end)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, not hidden)
+	end)
+end
+
+local function hideList(pg: PlayerGui, names: { string }, wanted: { [ScreenGui]: boolean })
+	for _, name in names do
+		local g = pg:FindFirstChild(name)
+		if g and g:IsA("ScreenGui") then
+			wanted[g] = true
+			if g.Enabled then
 				hiddenGuis[g] = true
 				g.Enabled = false
 			end
 		end
-	elseif next(hiddenGuis) then
-		for g in hiddenGuis do
+	end
+end
+
+local function applyHud()
+	local mode = HUD_MODES[hudMode]
+	local st = matchState()
+	local on = isOn()
+	local hidePlay = on and (mode == "Off" or (mode == "Auto" and (st == "Playing" or st == "Countdown" or st == "Waiting")))
+	local hideAlways = on and mode ~= "On"
+	setCore(hideAlways)
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	local wanted: { [ScreenGui]: boolean } = {}
+	if pg then
+		if hidePlay then
+			hideList(pg, T.HideGuis, wanted)
+		end
+		if hideAlways then
+			hideList(pg, T.AlwaysHideGuis, wanted)
+		end
+	end
+	-- give back what we hid and no longer want hidden
+	for g in hiddenGuis do
+		if not wanted[g] then
+			hiddenGuis[g] = nil
 			if g.Parent then
 				g.Enabled = true
 			end
 		end
-		table.clear(hiddenGuis)
 	end
 end
 
@@ -236,7 +270,7 @@ local function cut(name: string, now: number)
 	if name == "Tele" then
 		-- high in the stands across the pool from the ball
 		local side = if ball.Z > 0 then -1 else 1
-		fixedPos = Vector3.new(math.clamp(ball.X * 0.5, -A.HalfLength * 0.5, A.HalfLength * 0.5), S.Tele.Height, side * (A.HalfWidth + Geo.WallOffset + 14))
+		fixedPos = Vector3.new(math.clamp(ball.X * 0.5, -A.HalfLength * 0.5, A.HalfLength * 0.5), S.Tele.Height, side * (A.HalfWidth + S.Tele.Out))
 	end
 	camPos, lookPos = nil, nil -- hard cut: snap
 end
@@ -312,12 +346,18 @@ local function shotFrame(now: number): (Vector3, Vector3, number)
 		local c = S.Goal
 		local sign = if ball.X >= 0 then 1 else -1
 		local gf = Geo.goalFrame(sign)
-		return gf.Position + gf.LookVector * c.Inside, ball, c.Fov
+		local mouth = gf.Position
+		if seed < c.InsideChance then
+			return mouth + gf.LookVector * c.Inside, ball, c.Fov
+		end
+		local away = unitOr(flat(ball - mouth), Vector3.new(-sign, 0, 0))
+		local p = ball + away * c.Behind
+		return Vector3.new(p.X, math.max(ball.Y, Geo.WaterY) + c.Up, p.Z), mouth:Lerp(ball, 0.35), c.Fov
 	elseif shot == "Crowd" then
 		local c = S.Crowd
 		local e = Geo.outline(seed + t * c.Pan * 0.1)
 		local ahead = Geo.outline(seed + t * c.Pan * 0.1 + 0.03)
-		return Geo.at(e, -c.Inset, Geo.WaterY + c.Up), Geo.at(ahead, Geo.WallOffset + 30, Geo.WallTopY + 18), c.Fov
+		return Geo.at(e, -c.Inset, Geo.WaterY + c.Up), Geo.at(ahead, Geo.WallOffset + 40, Geo.WallTopY + 30), c.Fov
 	elseif shot == "Dome" then
 		local c = S.Dome
 		local k = math.clamp(t / c.Time, 0, 1)
