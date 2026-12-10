@@ -694,9 +694,9 @@ Config.Hud = {
 	-- ClientInfo (analytics only): a touch device whose shorter screen side is at least this many
 	-- pixels reports "Tablet", otherwise "Phone"
 	TabletMinShortSide = 600,
-	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
+	LogoImage = "rbxassetid://82491409763030", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
-	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
+	LogoTouchScale = 0.85, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
 	Navy = Color3.fromRGB(46, 51, 82), -- #2E3352
 	NavyTransparency = 0.12,
@@ -1240,12 +1240,12 @@ Config.Meshes = {
 		DuckBody = "106050592590179",
 		DuckWings = "71601388632677",
 		DuckBeak = "125188108183319",
-		DuckEyeWhites = "105858579735721",
-		DuckPupils = "126775921581045",
-		DuckEyeShine = "84326520375345",
+		DuckEyeWhites = "87008212453594",
+		DuckPupils = "92949501093309",
+		DuckEyeShine = "118542328368131",
 		HatMohawk = "134584884147456",
-		HatGogglesStrap = "110871820575604",
-		HatGogglesLenses = "78269797768324",
+		HatGogglesStrap = "88204876330112",
+		HatGogglesLenses = "94714500542487",
 		HatPirate = "92911044288095",
 		HatPirateSkull = "104794022817622",
 		BallPanelA = "103612179617643",
@@ -2019,9 +2019,15 @@ Config.Home = {
 		MainDiameter = 12,
 		SideDiameter = 10,
 		SideSpacing = 14,
+		SideTagGap = 5, -- studs: side podiums' name plates are SideSpacing minus this wide, so neighbours never touch
+		LineupTagWidth = 8, -- studs: every name plate on the 3-duck lineups (seen at an angle, wider ones met)
 		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
-		TagSize = Vector2.new(9, 1.7), -- name plate over a podium duck, in studs
+		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
+		-- lights on the stage (kept soft: strong ones bleach the ducks under the game's bloom)
+		PodiumGlow = 0.25,
+		KeyLight = 1.0,
+		SignGlow = 1.1, -- a hovered sign's light
 		TagHeight = 4.6, -- name plate height above the podium top, times DuckScale
 		PodiumTop = Color3.fromRGB(255, 255, 255),
 		RimMain = Color3.fromRGB(255, 214, 60),
@@ -2037,19 +2043,60 @@ Config.Home = {
 		SkyBottom = Color3.fromRGB(150, 236, 255),
 		-- floating beach balls: offset from Origin, W = scale of the real ball
 		Balls = {
-			{ X = -34, Y = 14, Z = -30, W = 0.8 },
+			{ X = -58, Y = 14, Z = -20, W = 0.8 }, -- (out wide, off the Main and Co-op frames: at -34, 14, -30 it sat on the left duck's head on Co-op)
 			{ X = 30, Y = 20, Z = -40, W = 1 },
 			{ X = -60, Y = 26, Z = -10, W = 0.9 },
 			{ X = 56, Y = 9, Z = -14, W = 0.6 },
-			{ X = 4, Y = 30, Z = -60, W = 1.2 },
+			{ X = -30, Y = 32, Z = -60, W = 1.2 }, -- (left of the duck: centred, it bobbed onto the duck's head on PC)
 		} :: { { X: number, Y: number, Z: number, W: number } },
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
-			Modes = { Eye = Vector3.new(0, 22, 54), Look = Vector3.new(0, 4, 0) }, -- wide and high, behind the cards
+			-- duck right of centre; FitTop = the top of the name plate over the duck (FitHalfWidth = half its width), kept below the level/quests panel when that panel
+			-- reaches over it: first slide sideways up to MaxPan studs (the duck moves right), then pull
+			-- back at most MaxBack studs (more made the duck vanish on phones); MaxTilt 0 = never aim up
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 6.5, MaxTilt = 0, MaxPan = 11, MaxBack = 5 },
+			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
+			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3 } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number?, MaxBack: number? } },
+		-- the pool round the stage: a see-through water surface over the tiled floor
+		Water = {
+			Diameter = 122,
+			Y = 0.6, -- surface height above the floor
+			Color = Color3.fromRGB(40, 176, 236),
+			Transparency = 0.42,
+			Edge = Color3.fromRGB(255, 255, 255), -- the pool's rim
+		},
+		-- tiered duck crowd behind the stage (the back arc only; the camera never looks behind)
+		Stands = {
+			Radius = 63, -- front of the lowest row
+			Rows = 6, -- (fewer on low graphics)
+			RowDepth = 3.4,
+			RowRise = 2.8,
+			ArcFrom = 192, -- degrees round the stage (270 = straight behind the podium)
+			ArcTo = 348,
+			Segment = 9.2, -- studs per row piece
+			StudsPerTileU = 36.8, -- the 1024x128 crowd textures: 8 x the row height
+			Riser = Color3.fromRGB(24, 44, 110),
+			Rail = Color3.fromRGB(255, 214, 60),
+		},
+		-- the Modes screen's four signs standing in the water (the cards are drawn on them)
+		Signs = {
+			Size = Vector3.new(9, 13, 0.6), -- board, in studs (keep Canvas the same shape)
+			Canvas = Vector2.new(290, 420), -- card layout pixels on the board
+			Spacing = 11, -- centre to centre
+			Z = 6, -- in front of the podiums
+			Bottom = 1.2, -- board's lower edge above the floor
+			ArcBack = 0.2, -- outer signs sit this much further back per stud from the centre
+			HoverLift = 0.6,
+			HoverForward = 0.8,
+			PropUp = 3.25, -- the 3D prop sits over the card's picture, this far above the board's centre
+			PropForward = 2.2,
+			TopRoom = 1, -- studs above the board kept clear of the screen's title (short screens tilt up, then pull back)
+		},
+		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
+		MaxTilt = 5, -- studs a shot may raise its aim to keep its subject under the top panel (FitTop / signs)
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster
 		FieldOfView = 50,
 		FocusRadius = 26, -- depth of field: sharp this far around the subject
@@ -2091,6 +2138,7 @@ Config.Home = {
 	-- ProgressUi (level bar, quests, streak, collection, weekly board, level-up / tier-up cards)
 	Progress = {
 		StripPos = Vector2.new(410, 20), -- the meta strip on the Main screen, right of the logo (x is a cap)
+		ChipRowMinHeight = 590, -- layout px: shorter screens (narrow phones) leave out the Golden Ball / champ chips
 		StripButtonHeight = 96, -- QUESTS / STREAK / DUCKS / BOARD height in layout px (~52 pt on a phone)
 		CounterRoom = 240, -- layout px kept free at the right for the shop counter
 		Bar = { Color3.fromRGB(120, 240, 140), Color3.fromRGB(40, 196, 120) },

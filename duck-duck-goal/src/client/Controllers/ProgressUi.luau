@@ -909,6 +909,8 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	meta.Name = "Meta"
 	local metaScale = Instance.new("UIScale")
 	metaScale.Parent = meta
+	local chipRowRef: Frame? = nil
+	local chipRowShown = true
 	local function place()
 		local sw = homeStage.Size.X.Offset
 		local sh = homeStage.Size.Y.Offset
@@ -917,6 +919,13 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 		local room = sw - x - P.CounterRoom
 		metaScale.Scale = math.clamp(room / W, 0.8, 1)
 		meta.Position = UDim2.fromOffset(x, pos.Y)
+		-- on short screens (narrow phones) the chip row reaches down into the PLAY / INVITE stack:
+		-- leave it out there (the strip's own buttons stay)
+		chipRowShown = sh >= P.ChipRowMinHeight
+		local row = chipRowRef
+		if row then
+			row.Visible = chipRowShown
+		end
 	end
 	place()
 	homeStage:GetPropertyChangedSignal("Size"):Connect(place)
@@ -949,6 +958,12 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	local function button(label: string, colors: { Color3 }, x: number, open: string): UiKit.Chunky
 		local b = UiKit.chunky(strip, label, UDim2.fromOffset(100, BH), colors, 20, { Sub = " ", Depth = 6 })
 		b.Holder.Position = UDim2.fromOffset(x, 84)
+		-- one line, shrinking to fit (it broke mid-word, "QUEST S", on phones)
+		b.Title.TextWrapped = false
+		-- (and wider than chunky's default: at the smallest text size "QUESTS" / "STREAK" still need
+		-- ~65 px, and a scaled text that can't fit splits the word)
+		b.Title.Size = UDim2.new(1, -8, 0.58, 0)
+		b.Title.Position = UDim2.fromOffset(4, 0)
 		b.Root.Activated:Connect(function()
 			ProgressUi.open(open)
 		end)
@@ -965,6 +980,8 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.Padding = UDim.new(0, 10)
 	layout.Parent = chipRow
+	chipRowRef = chipRow
+	chipRow.Visible = chipRowShown
 	local function pill(colors: { Color3 }, textColor: Color3): (Frame, TextLabel)
 		local f = UiKit.frame(chipRow, UDim2.fromOffset(0, 38), UDim2.new(), nil, WHITE)
 		f.AutomaticSize = Enum.AutomaticSize.X
