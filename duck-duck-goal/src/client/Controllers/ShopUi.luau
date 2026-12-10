@@ -212,6 +212,9 @@ local previewModel: Model? = nil
 local previewKey = ""
 local previewCam: Camera
 local spinAngle = 0
+local tabsFrame: Frame
+local tabGrid: UIGridLayout
+local leftColumn: Frame
 
 -- The duck in the preview wears what's equipped, with the selected hat or colour swapped in.
 local function refreshPreview()
@@ -536,11 +539,12 @@ local function buildPanel()
 
 	-- tabs
 	local tabs = frame(panel, UDim2.new(1, -310, 0, 40), UDim2.fromOffset(290, 66), nil, 1)
-	local tabLayout = Instance.new("UIListLayout")
-	tabLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabLayout.Padding = UDim.new(0, 6)
-	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	tabLayout.Parent = tabs
+	tabsFrame = tabs
+	tabGrid = Instance.new("UIGridLayout")
+	tabGrid.CellSize = UDim2.new(1 / 6, -5, 0, 40)
+	tabGrid.CellPadding = UDim2.fromOffset(6, 6)
+	tabGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	tabGrid.Parent = tabs
 	for i, t in TABS do
 		local b = button(tabs, t.Label, UDim2.fromOffset(77, 40), UDim2.new(), Color3.fromRGB(64, 72, 116))
 		b.LayoutOrder = i
@@ -573,6 +577,7 @@ local function buildPanel()
 
 	-- preview: a turning duck
 	local left = frame(panel, UDim2.new(0, 250, 1, -80), UDim2.fromOffset(20, 66), Color3.fromRGB(34, 40, 70))
+	leftColumn = left
 	corner(left, 16)
 	viewport = Instance.new("ViewportFrame")
 	viewport.Size = UDim2.new(1, 0, 0, 210)
@@ -612,6 +617,31 @@ local function buildPanel()
 	tryButton.Activated:Connect(tryDunk)
 	actionButton = button(left, "", UDim2.new(1, -24, 0, 48), UDim2.new(0, 12, 1, -58), GREEN)
 	actionButton.Activated:Connect(onAction)
+end
+
+-- Lays the panel out for its size: a narrower preview column and two rows of tabs on small
+-- screens, and a shorter preview duck (info line hidden) when the panel is short.
+local function layoutPanel(width: number, height: number)
+	panel.Size = UDim2.fromOffset(width, height)
+	local leftW = if width < 760 then 200 else 250
+	local gridX = 20 + leftW + 20
+	local tabsW = width - gridX - 20
+	local cols = if tabsW >= 470 then 6 else 3
+	local rows = 6 // cols
+	local tabsH = rows * 40 + (rows - 1) * 6
+	tabGrid.CellSize = UDim2.new(1 / cols, -5, 0, 40)
+	tabsFrame.Position = UDim2.fromOffset(gridX, 66)
+	tabsFrame.Size = UDim2.new(1, -(gridX + 20), 0, tabsH)
+	grid.Position = UDim2.fromOffset(gridX, 66 + tabsH + 8)
+	grid.Size = UDim2.new(1, -(gridX + 20), 1, -(66 + tabsH + 8 + 12))
+	leftColumn.Size = UDim2.new(0, leftW, 1, -80)
+	local colH = height - 80
+	local vp = math.clamp(colH - 180, 110, 210)
+	viewport.Size = UDim2.new(1, 0, 0, vp)
+	previewName.Position = UDim2.fromOffset(8, vp + 6)
+	previewInfo.Position = UDim2.fromOffset(8, vp + 36)
+	-- the info line needs room above the TRY IT button (bottom - 100)
+	previewInfo.Visible = colH - 100 >= vp + 36 + 44
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -770,7 +800,17 @@ function ShopUi.start()
 		uiScale.Scale = scale
 		-- keep the panel on screen (with room for the touch buttons below it) on short screens
 		local virtualH = v.Y / scale
-		panel.Size = UDim2.fromOffset(800, math.clamp(virtualH - 60, 330, 470))
+		local width = 800
+		if TOUCH then
+			-- the touch buttons live in the HUD's gui, which scales by its own UIScale: stay left of
+			-- the JUMP disc (its left edge is 320 HUD px from the right) in real pixels
+			local hudScale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
+			width = math.clamp(math.floor((v.X - 320 * hudScale - 12) / scale - 16), 560, 800)
+			-- reward card: below the toast, its bottom above the BOOST dial (175 HUD px up)
+			local bottom = (v.Y - 175 * hudScale) / scale
+			rewardCard.Position = UDim2.fromOffset(660, math.clamp(bottom - 300 - 8, 60, 110))
+		end
+		layoutPanel(width, math.clamp(virtualH - 60, 330, 470))
 	end
 	rescale()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)

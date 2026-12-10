@@ -201,11 +201,10 @@ local function load(player: Player)
 	if ds then
 		local key = keyFor(player.UserId)
 		local started = os.clock()
-		local attempt = 0
+		local failures = 0
 		-- a live lock means another server still has them (often still saving as they hop servers);
 		-- wait for it to be released, or to go stale (LockStaleSeconds without a refresh = crashed)
 		while os.clock() - started < S.LockStaleSeconds + 30 do
-			attempt += 1
 			local locked = false
 			local ok, result = pcall(function()
 				return ds:UpdateAsync(key, function(old: unknown)
@@ -241,12 +240,13 @@ local function load(player: Player)
 				break
 			end
 			if not ok then
+				failures += 1
 				warn("[PlayerData] load failed for", player.Name, result)
 			end
-			if not ok and attempt >= 6 then
+			if failures >= 6 then
 				break -- DataStore is failing: play on a temporary profile
 			end
-			task.wait(if locked then 6 else attempt * 2)
+			task.wait(if locked then 6 else failures * 2)
 		end
 	end
 	if not player.Parent then
