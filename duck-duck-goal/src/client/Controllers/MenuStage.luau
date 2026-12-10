@@ -60,6 +60,7 @@ type Sign = {
 	Back: Part,
 	BackColor: Color3,
 	Glow: PointLight,
+	GlowSet: number, -- the brightness last written (a float property never reads back exactly)
 	Prop: Model?,
 	PropKind: string,
 	Home: CFrame, -- the board's centre when up
@@ -618,6 +619,7 @@ function MenuStage.addSign(key: string, index: number, count: number, colors: { 
 		Back = back,
 		BackColor = backColor,
 		Glow = glow,
+		GlowSet = 0,
 		Prop = prop,
 		PropKind = propKind,
 		Home = home,
@@ -899,7 +901,8 @@ local function renderSigns(now: number, frameDt: number)
 			* CFrame.Angles(math.rad(-4 * h), math.sin(now * 0.45 + sg.Phase) * math.rad(2.5) + wiggle, math.sin(now * 0.7 + sg.Phase) * math.rad(0.8))
 		sg.Model:PivotTo(cf)
 		local bright = math.floor(10 * SG.SignGlow * h + 0.5) / 10
-		if sg.Glow.Brightness ~= bright then
+		if sg.GlowSet ~= bright then
+			sg.GlowSet = bright
 			sg.Glow.Brightness = bright
 		end
 		local lit = sg.HoverT > 0.5

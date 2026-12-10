@@ -1,12 +1,12 @@
 --!strict
 -- Small UI helpers shared by the home screen and the tutorial: rounded cards, strokes, gradients,
 -- bubbly buttons with a press bounce, and a 1280x720 UIScale like the HUD's.
-local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Logo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Logo"))
 local TextFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TextFx"))
 local Input = require(script.Parent:WaitForChild("Input"))
 
@@ -95,48 +95,11 @@ function UiKit.fit(l: TextLabel | TextButton, size: number)
 	c.Parent = l
 end
 
--- The "Duckball" logo: one word on one line, "DUCK" in cream-orange and "BALL!" in green-teal,
--- thick dark plum outline with a mint glow (text placeholder until a logo image exists).
+-- The Duckball logo (src/shared/Logo.luau): a beach-ball badge with stacked 3D "DUCK" / "BALL".
 function UiKit.logo(parent: Instance, scale: number): Frame
-	local holder = UiKit.frame(parent, UDim2.fromOffset(330 * scale, 190 * scale), UDim2.new(), nil, nil, 1)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(Logo.Width * scale, Logo.Height * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
-	local row = UiKit.frame(holder, UDim2.new(1, 0, 0, 96 * scale), UDim2.fromOffset(0, 40 * scale), nil, nil, 1)
-	row.Name = "Row"
-	row.Rotation = -5
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
-	local function word(text: string, order: number, size: number, top: Color3, bottom: Color3, outline: number)
-		local mint = Color3.fromRGB(120, 240, 200)
-		local box = UiKit.frame(row, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
-		box.AutomaticSize = Enum.AutomaticSize.X
-		box.LayoutOrder = order
-		local glow = UiKit.label(box, text, UiKit.LOGO, size * scale, mint)
-		glow.TextWrapped = false
-		glow.AutomaticSize = Enum.AutomaticSize.X
-		glow.Size = UDim2.fromScale(0, 1)
-		UiKit.stroke(glow, mint, (outline + 4) * scale, 0.35)
-		local l = UiKit.label(box, text, UiKit.LOGO, size * scale, UiKit.WHITE)
-		l.TextWrapped = false
-		l.AutomaticSize = Enum.AutomaticSize.X
-		l.Size = UDim2.fromScale(0, 1)
-		l.ZIndex = 2
-		UiKit.stroke(l, Color3.fromRGB(52, 26, 66), outline * scale)
-		UiKit.gradient(l, top, bottom)
-	end
-	-- one line: shrink the letters until both words (and their outlines) fit inside the holder, so the
-	-- logo never runs into what sits to its right (the level strip on the home screen)
-	local size = 58
-	local outline = 7
-	local room = holder.Size.X.Offset - 2 * (outline + 4) * scale - 12 * scale -- (the tilt needs a little slack)
-	local wide = TextService:GetTextSize("DUCKBALL!", size * scale, Enum.Font.FredokaOne, Vector2.new(10000, 1000)).X
-	if wide > room and wide > 0 then
-		size = math.floor(size * room / wide)
-	end
-	word("DUCK", 1, size, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), outline)
-	word("BALL!", 2, size, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), outline)
+	Logo.build(holder, scale, true)
 	return holder
 end
 

@@ -25,6 +25,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
+local Logo = require(Shared:WaitForChild("Logo"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 
@@ -187,35 +188,8 @@ local function buildLogo()
 		img.Parent = logoHolder
 		return
 	end
-	-- text placeholder: one word on one line, cream-orange "DUCK" + green-teal "BALL!", thick dark
-	-- plum outline with a mint glow behind
-	local row = frame(logoHolder, UDim2.new(1, 0, 0, 56), UDim2.fromOffset(4, 22), nil, nil, 1)
-	row.Name = "Row"
-	row.Rotation = -5
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
-	local function word(text: string, order: number, size: number, top: Color3, bottom: Color3, outline: number)
-		-- a mint copy with a fatter stroke behind, peeking out round the dark outline
-		local mint = Color3.fromRGB(120, 240, 200)
-		local box = frame(row, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
-		box.AutomaticSize = Enum.AutomaticSize.X
-		box.LayoutOrder = order
-		local glow = label(box, text, LOGO, size, mint)
-		glow.AutomaticSize = Enum.AutomaticSize.X
-		glow.Size = UDim2.fromScale(0, 1)
-		stroke(glow, mint, outline + 4, 0.35)
-		local l = label(box, text, LOGO, size, WHITE)
-		l.AutomaticSize = Enum.AutomaticSize.X
-		l.Size = UDim2.fromScale(0, 1)
-		l.ZIndex = 2
-		stroke(l, Color3.fromRGB(52, 26, 66), outline)
-		gradient(l, top, bottom)
-	end
-	word("DUCK", 1, 40, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
-	word("BALL!", 2, 40, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+	-- the shared Duckball logo (beach-ball badge with stacked 3D lettering), fitted to the box
+	Logo.build(logoHolder, math.min(size.X / Logo.Width, size.Y / Logo.Height), false)
 end
 
 -- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top
