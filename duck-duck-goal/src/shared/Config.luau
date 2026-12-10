@@ -246,7 +246,7 @@ Config.Match = {
 	TeamSize = 3,
 	Length = 180, -- seconds
 	CountdownTime = 3,
-	GoalCelebration = 4, -- DUNCK banner up to the white flash (the flash is the cut into the replay)
+	GoalCelebration = 4, -- goal banner up to the white flash (the flash is the cut into the replay)
 	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 10,
@@ -610,6 +610,29 @@ Config.Hud = {
 	},
 	Dunck = Color3.fromRGB(253, 201, 82), -- #FDC952
 	DunckShadow = Color3.fromRGB(90, 58, 85), -- #5A3A55
+	-- goal banner lines (Syed: something funny, never the same one twice in a row). A shuffle bag
+	-- shows every line before any repeats.
+	GoalLines = {
+		"QUACKTASTIC!",
+		"WHAT A QUACKER!",
+		"SPLASH CITY!",
+		"FOWL PLAY!",
+		"BILL-IANT!",
+		"EGG-CELLENT!",
+		"SLURRRP!",
+		"DOWN THE DRAIN!",
+		"BEAK-AUTIFUL!",
+		"PADDLE POWER!",
+		"WADDLE WE HAVE HERE?!",
+		"QUACK ATTACK!",
+	},
+	GoalLineOvertime = "GOLDEN EGG!", -- the golden-goal winner in overtime
+	GoalTextTop = Color3.fromRGB(255, 255, 255), -- banner text fill: white fading into the team colour
+	GoalTextStroke = Color3.fromRGB(18, 34, 78), -- thick navy outline (the menu's Navy)
+	GoalTextStrokeThickness = 5,
+	GoalWobble = 9, -- degrees the banner swings in from
+	GoalShineTime = 0.7, -- shine sweep across the letters
+	GoalDroplets = 14, -- splash droplets bursting out behind the text (fewer on touch)
 	BluePill = { Color3.fromRGB(134, 179, 245), Color3.fromRGB(69, 135, 236) },
 	RedPill = { Color3.fromRGB(255, 154, 166), Color3.fromRGB(240, 86, 106) },
 	OrangePill = { Color3.fromRGB(255, 190, 110), Color3.fromRGB(245, 120, 40) },
