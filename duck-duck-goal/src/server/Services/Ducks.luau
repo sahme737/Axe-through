@@ -86,7 +86,17 @@ local function setOwner(duck: Duck)
 	end
 end
 
-function Ducks.spawn(team: string, name: string, slot: number, player: Player?, colorIndex: number, hat: string): Duck
+-- What a duck wears (Shop builds it from the player's equipped items). Looks only.
+export type Look = { Color: Color3, ColorId: string, Finish: DuckModel.Finish?, Hat: string, Trail: string, Dunk: string }
+
+local function setLookAttributes(model: Model, look: Look)
+	model:SetAttribute("Hat", look.Hat)
+	model:SetAttribute("ColorId", look.ColorId)
+	model:SetAttribute("Trail", look.Trail)
+	model:SetAttribute("Dunk", look.Dunk)
+end
+
+function Ducks.spawn(team: string, name: string, slot: number, player: Player?, look: Look): Duck
 	local model = Instance.new("Model")
 	model.Name = name
 
@@ -104,8 +114,8 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 	root.Parent = model
 	model.PrimaryPart = root
 
-	local colors = Config.Colors.DuckBody
-	DuckModel.build(model, root, colors[((colorIndex - 1) % #colors) + 1], hat)
+	DuckModel.build(model, root, look.Color, look.Hat, look.Finish)
+	setLookAttributes(model, look)
 	local force, align = DuckPhysics.rig(root)
 
 	model:SetAttribute("DisplayName", name)
@@ -145,6 +155,16 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 	align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 	table.insert(Ducks.List, duck)
 	return duck
+end
+
+-- Rebuild a duck's looks (new hat or colour) without touching its physics.
+function Ducks.restyle(duck: Duck, look: Look)
+	if not duck.Model.Parent then
+		return
+	end
+	DuckModel.clear(duck.Model, duck.Root)
+	DuckModel.build(duck.Model, duck.Root, look.Color, look.Hat, look.Finish)
+	setLookAttributes(duck.Model, look)
 end
 
 function Ducks.remove(duck: Duck)

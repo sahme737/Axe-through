@@ -812,7 +812,192 @@ Config.Sounds = {
 	Whistle = { Id = "", Volume = 0.8 },
 	Horn = { Id = "", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
 	Underwater = { Id = "", Volume = 0.5 }, -- looped while the camera is under water
+	DunkConfetti = { Id = "", Volume = 0.9 }, -- cannon pops
+	DunkBubbles = { Id = "", Volume = 0.9 }, -- big bubble pop
+	DunkFireworks = { Id = "", Volume = 0.9 }, -- rocket bursts
+	ChestOpen = { Id = "", Volume = 0.8 },
+	Purchase = { Id = "", Volume = 0.7 },
 }
 Config.Music = { Id = "", Volume = 0.3 }
+
+-- Shop and cosmetics (docs/PLAN_SHOP.md). Everything here is looks only: nothing changes speed,
+-- boost, jump, dive, ball power or the duck's collision sphere. Prices are in Bread (earned in
+-- matches, or bought in bundles). Product and pass ids stay 0 until Syed creates them on his
+-- account; the shop shows "Coming soon" for anything at 0.
+export type ShopItem = {
+	Id: string,
+	Kind: string, -- "Hat" | "Color" | "Trail" | "Dunk"
+	Name: string,
+	Price: number, -- Bread; 0 = free for everyone
+	Icon: string, -- emoji shown on the shop card
+	Color: Color3?, -- Color items: body colour; others: card tint
+	Material: Enum.Material?, -- Color items: body material (Chrome, Lava Glow)
+	Reflectance: number?,
+	Sparkle: boolean?, -- Color items: twinkling stars on the body (Galaxy)
+	Vip: boolean?, -- only VIP pass owners can equip it
+	Chest: boolean?, -- can drop from the free post-match chest
+	Blurb: string?,
+}
+Config.Shop = {
+	DataStore = "DuckDuckGoalPlayers_v1",
+	AutosaveSeconds = 120,
+	LockStaleSeconds = 300, -- a session lock not refreshed for this long is stale (its server crashed);
+	-- locks are refreshed on every autosave, so this must stay well over AutosaveSeconds
+	RestyleCooldown = 1, -- seconds between rebuilds of one duck's hat/colour (the latest pick wins)
+	UiScaleMinTouch = 0.7, -- shop screens' UIScale floor on touch, so 15 px text stays >= 10.5 px
+	StartingBread = 100,
+	MaxBread = 10_000_000,
+	RequestsPerSecond = 6, -- buy/equip requests a player may send per second
+	Rewards = {
+		Played = 25,
+		Win = 25,
+		Goal = 10,
+		Assist = 5,
+		Save = 5,
+		Shot = 2,
+		Mvp = 15,
+		Cap = 150, -- most Bread from one match (before the VIP bonus)
+		MinSeconds = 60, -- a player must have been in the match this long to earn
+		-- bot games pay less on easier difficulties (Match passes the scale to Shop.rewardMatch)
+		BotDifficultyScale = { Easy = 0.4, Medium = 0.7, Hard = 1 } :: { [string]: number },
+	},
+	Chest = {
+		ItemChance = 0.25, -- else Bread
+		BreadMin = 20,
+		BreadMax = 60,
+	},
+	Vip = {
+		PassId = 0, -- game pass id (Syed creates it: 299 R$)
+		Price = 299, -- shown on the card only; Roblox charges what the pass is set to
+		BreadMultiplier = 1.5,
+		ColorId = "Gold", -- equipped automatically when the pass is bought
+		TagColor = Color3.fromRGB(255, 205, 60),
+	},
+	Bundles = {
+		{ ProductId = 0, Robux = 80, Bread = 500, Name = "Bread Slice" },
+		{ ProductId = 0, Robux = 200, Bread = 1400, Name = "Bread Loaf" },
+		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Bread Basket" },
+		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Bakery" },
+	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
+	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk" } :: { [string]: string },
+	Kinds = { "Hat", "Color", "Trail", "Dunk" },
+	Items = {
+		-- hats
+		{ Id = "None", Kind = "Hat", Name = "No Hat", Price = 0, Icon = "🦆" },
+		{ Id = "Goggles", Kind = "Hat", Name = "Goggles", Price = 0, Icon = "🥽" },
+		{ Id = "Mohawk", Kind = "Hat", Name = "Mohawk", Price = 300, Icon = "🤘", Chest = true },
+		{ Id = "PropellerCap", Kind = "Hat", Name = "Propeller Cap", Price = 450, Icon = "🧢", Chest = true },
+		{ Id = "CowboyHat", Kind = "Hat", Name = "Cowboy Hat", Price = 600, Icon = "🤠", Chest = true },
+		{ Id = "PirateHat", Kind = "Hat", Name = "Pirate Hat", Price = 750, Icon = "🏴‍☠️", Chest = true },
+		{ Id = "VikingHelmet", Kind = "Hat", Name = "Viking Helmet", Price = 1000, Icon = "⚔️", Chest = true },
+		{ Id = "Crown", Kind = "Hat", Name = "Crown", Price = 1500, Icon = "👑", Chest = true },
+		-- colours: the seven M1 colours are free
+		{ Id = "Classic", Kind = "Color", Name = "Classic", Price = 0, Icon = "🟡", Color = Color3.fromRGB(214, 236, 60) },
+		{ Id = "Sunny", Kind = "Color", Name = "Sunny", Price = 0, Icon = "🟡", Color = Color3.fromRGB(255, 214, 40) },
+		{ Id = "Cherry", Kind = "Color", Name = "Cherry", Price = 0, Icon = "🔴", Color = Color3.fromRGB(246, 70, 70) },
+		{ Id = "Grape", Kind = "Color", Name = "Grape", Price = 0, Icon = "🟣", Color = Color3.fromRGB(214, 92, 220) },
+		{ Id = "Tangerine", Kind = "Color", Name = "Tangerine", Price = 0, Icon = "🟠", Color = Color3.fromRGB(255, 150, 40) },
+		{ Id = "Lime", Kind = "Color", Name = "Lime", Price = 0, Icon = "🟢", Color = Color3.fromRGB(80, 220, 120) },
+		{ Id = "Sky", Kind = "Color", Name = "Sky", Price = 0, Icon = "🔵", Color = Color3.fromRGB(90, 190, 255) },
+		{ Id = "Bubblegum", Kind = "Color", Name = "Bubblegum", Price = 200, Icon = "🩷", Color = Color3.fromRGB(255, 140, 200), Chest = true },
+		{ Id = "Mint", Kind = "Color", Name = "Mint", Price = 200, Icon = "🩵", Color = Color3.fromRGB(150, 245, 210), Chest = true },
+		{ Id = "Midnight", Kind = "Color", Name = "Midnight", Price = 400, Icon = "🌙", Color = Color3.fromRGB(46, 52, 110), Reflectance = 0.15, Chest = true },
+		{
+			Id = "LavaGlow",
+			Kind = "Color",
+			Name = "Lava Glow",
+			Price = 800,
+			Icon = "🌋",
+			Color = Color3.fromRGB(255, 96, 30),
+			Material = Enum.Material.Neon,
+			Chest = true,
+		},
+		{
+			Id = "Chrome",
+			Kind = "Color",
+			Name = "Chrome",
+			Price = 1200,
+			Icon = "🪩",
+			Color = Color3.fromRGB(205, 212, 225),
+			Material = Enum.Material.Metal,
+			Reflectance = 0.55,
+		},
+		{
+			Id = "Galaxy",
+			Kind = "Color",
+			Name = "Galaxy",
+			Price = 1500,
+			Icon = "🌌",
+			Color = Color3.fromRGB(70, 30, 140),
+			Reflectance = 0.2,
+			Sparkle = true,
+		},
+		{
+			Id = "Gold",
+			Kind = "Color",
+			Name = "VIP Gold",
+			Price = 0,
+			Icon = "🏆",
+			Color = Color3.fromRGB(255, 196, 40),
+			Material = Enum.Material.Metal,
+			Reflectance = 0.35,
+			Vip = true,
+		},
+		-- boost trails (drawn on every client while the duck boosts)
+		{ Id = "NoTrail", Kind = "Trail", Name = "Standard", Price = 0, Icon = "💨" },
+		{ Id = "Rainbow", Kind = "Trail", Name = "Rainbow", Price = 600, Icon = "🌈", Chest = true, Blurb = "A rainbow streak behind your boost" },
+		{ Id = "Bubbles", Kind = "Trail", Name = "Bubbles", Price = 900, Icon = "🫧", Chest = true, Blurb = "A stream of shiny bubbles" },
+		{ Id = "Fire", Kind = "Trail", Name = "Fire", Price = 1500, Icon = "🔥", Blurb = "Flames and sparks off your tail" },
+		-- dunk explosions (everyone sees the scorer's)
+		{ Id = "NoDunk", Kind = "Dunk", Name = "Standard", Price = 0, Icon = "💦" },
+		{ Id = "Confetti", Kind = "Dunk", Name = "Confetti Cannon", Price = 1000, Icon = "🎉", Blurb = "Two cannons blast confetti across the pool" },
+		{ Id = "BubbleBurst", Kind = "Dunk", Name = "Bubble Burst", Price = 1500, Icon = "🫧", Blurb = "A giant bubble swells and pops into hundreds" },
+		{ Id = "Fireworks", Kind = "Dunk", Name = "Fireworks", Price = 2500, Icon = "🎆", Blurb = "Rockets burst into colour under the dome" },
+	} :: { ShopItem },
+	-- Bots wear random shop items so players see what's for sale: chance a bot has a trail or a dunk
+	BotTrailChance = 0.4,
+	BotDunkChance = 0.35,
+}
+
+-- Dunk explosions and boost trails (Celebrations controller, drawn on every client)
+Config.Celebrations = {
+	PillSeconds = 3.2, -- "NAME · FIREWORKS DUNK" pill
+	TouchScale = 0.6, -- particle counts on touch devices
+	Confetti = {
+		Colors = {
+			Color3.fromRGB(255, 70, 90),
+			Color3.fromRGB(255, 205, 50),
+			Color3.fromRGB(70, 200, 255),
+			Color3.fromRGB(120, 230, 90),
+			Color3.fromRGB(230, 110, 255),
+		},
+		Blasts = 3, -- bursts per cannon, 0.35 s apart
+		PerBlast = 90,
+		Speed = { 70, 120 },
+		Spread = 26, -- degrees
+	},
+	Bubbles = {
+		GrowTime = 0.9,
+		Size = 26, -- giant bubble diameter at full size
+		PopCount = 160,
+		Speed = { 20, 60 },
+	},
+	Fireworks = {
+		Rockets = 7,
+		Interval = 0.22,
+		Rise = { 45, 70 }, -- studs a rocket climbs
+		RiseTime = 0.75,
+		BurstCount = 120,
+		BurstSpeed = { 35, 55 },
+		Colors = {
+			Color3.fromRGB(255, 80, 80),
+			Color3.fromRGB(255, 210, 60),
+			Color3.fromRGB(80, 200, 255),
+			Color3.fromRGB(150, 255, 120),
+			Color3.fromRGB(255, 120, 230),
+		},
+	},
+	PropellerSpin = 720, -- degrees per second
+}
 
 return Config

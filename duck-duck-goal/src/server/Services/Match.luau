@@ -10,6 +10,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 local M = Config.Match
 local P = Config.Points
@@ -94,8 +95,7 @@ local function spawnBot(team: string, slot: number): Ducks.Duck
 			break
 		end
 	end
-	local hats = Config.Hats
-	local duck = Ducks.spawn(team, name, slot, nil, rng:NextInteger(1, #Config.Colors.DuckBody), hats[rng:NextInteger(1, #hats)])
+	local duck = Ducks.spawn(team, name, slot, nil, Shop.botLook())
 	return duck
 end
 
@@ -164,10 +164,8 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	player:SetAttribute("Team", team)
-	local colors = #Config.Colors.DuckBody
-	local hats = Config.Hats
-	local id = math.abs(player.UserId)
-	local duck = Ducks.spawn(team, player.DisplayName, slot, player, (id % colors) + 1, hats[(id // 7) % #hats + 1])
+	local duck = Ducks.spawn(team, player.DisplayName, slot, player, Shop.lookFor(player))
+	Shop.onDuckSpawned(duck)
 	local current = state:GetAttribute("State")
 	if current == "Playing" or current == "Goal" then
 		Ducks.unfreeze(duck)
@@ -268,6 +266,8 @@ local function awardGoal(goalSign: number)
 		feed(assist.Duck, "ASSIST", "", P.Assist)
 	end
 	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos)
+	-- the scorer's dunk explosion (shop cosmetic), drawn by every client during the celebration
+	Shop.celebrate(if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil, goalSign, scoring)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -399,6 +399,7 @@ local function results()
 		end
 	end
 	endRemote:FireAllClients(winner, if mvp then mvp.Name else "")
+	Shop.rewardMatch(winner, mvp)
 end
 
 local function loop()
