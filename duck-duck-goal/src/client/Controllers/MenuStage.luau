@@ -186,7 +186,7 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	text.Size = UDim2.fromScale(0.9, 0.8)
 	text.Position = UDim2.fromScale(0.05, 0.1)
 	text.TextScaled = true
-	UiKit.stroke(text, Config.Home.Navy, 2)
+	UiKit.fx(text, "Title", { thickness = 2, shadowOffset = Vector2.new(0, 2) })
 	local pod: Podium = {
 		Base = model,
 		Duck = nil,

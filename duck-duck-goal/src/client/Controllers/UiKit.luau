@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local TextFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TextFx"))
 
 local UiKit = {}
 
@@ -14,6 +15,16 @@ UiKit.BOLD = Font.fromName("BuilderSans", Enum.FontWeight.Bold)
 UiKit.HEAVY = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
 UiKit.MEDIUM = Font.fromName("BuilderSans", Enum.FontWeight.Medium)
 UiKit.LOGO = Font.fromEnum(Enum.Font.FredokaOne)
+
+-- The shared text style (TextFx presets Title / Display / Label / Small: gradient fill, outline,
+-- soft drop shadow). Keeps the label's own font unless the override says otherwise.
+function UiKit.fx(label: TextLabel, preset: string, overrides: TextFx.Overrides?)
+	local o: TextFx.Overrides = overrides or {}
+	if o.font == nil and o.keepFont == nil then
+		o.keepFont = true
+	end
+	TextFx.apply(label, preset, o)
+end
 
 function UiKit.corner(parent: Instance, radius: UDim?): UICorner
 	local c = Instance.new("UICorner")
@@ -310,7 +321,14 @@ function UiKit.chunky(parent: Instance, text: string, size: UDim2, colors: { Col
 		title.TextYAlignment = Enum.TextYAlignment.Bottom
 	end
 	UiKit.fit(title, textSize)
-	UiKit.stroke(title, outline, math.max(2, textSize / 14))
+	UiKit.fx(title, "Title", {
+		top = UiKit.WHITE,
+		bottom = (colors[1]):Lerp(UiKit.WHITE, 0.55),
+		stroke = outline,
+		thickness = math.max(2, textSize / 14),
+		shadowColor = darken(colors[2] or colors[1], 0.65),
+		shadowOffset = Vector2.new(0, math.max(2, textSize / 18)),
+	})
 	local sub: TextLabel? = nil
 	if o.Sub then
 		local sl = UiKit.label(face, o.Sub, UiKit.BOLD, math.max(Config.Hud.MinTextSize + 2, textSize * 0.42), UiKit.WHITE)
@@ -320,7 +338,7 @@ function UiKit.chunky(parent: Instance, text: string, size: UDim2, colors: { Col
 		sl.Position = UDim2.new(0, textLeft, 0.58, 0)
 		sl.TextXAlignment = title.TextXAlignment
 		sl.TextYAlignment = Enum.TextYAlignment.Top
-		UiKit.stroke(sl, outline, 1.5, 0.3)
+		UiKit.fx(sl, "Label", { stroke = outline, shadowColor = darken(colors[2] or colors[1], 0.65) })
 		sub = sl
 	end
 

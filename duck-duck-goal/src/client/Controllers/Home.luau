@@ -25,6 +25,7 @@ local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local MenuStage = require(script.Parent:WaitForChild("MenuStage"))
 local ShopUi = require(script.Parent:WaitForChild("ShopUi"))
+local TextFx = require(Shared:WaitForChild("TextFx"))
 local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard"))
 
 local HC = Config.Home
@@ -128,6 +129,7 @@ local function toast(text: string)
 	l.AutomaticSize = Enum.AutomaticSize.X
 	l.Size = UDim2.fromScale(0, 1)
 	l.TextWrapped = false
+	UiKit.fx(l, "Label")
 	local s = Instance.new("UIScale")
 	s.Parent = pill
 	UiKit.popIn(s)
@@ -280,12 +282,12 @@ local function header(s: Screen, title: string, sub: string)
 	t.TextWrapped = false
 	t.Size = UDim2.fromOffset(760, 64)
 	t.Position = UDim2.fromOffset(212, 22)
-	UiKit.stroke(t, NAVY, 4)
+	UiKit.fx(t, "Title", { thickness = 4 })
 	local st = UiKit.label(s.Group, sub, UiKit.BOLD, 22, WHITE)
 	st.TextXAlignment = Enum.TextXAlignment.Left
 	st.Size = UDim2.fromOffset(760, 30)
 	st.Position = UDim2.fromOffset(214, 86)
-	UiKit.stroke(st, NAVY, 2, 0.3)
+	UiKit.fx(st, "Label")
 end
 
 local function onlineCount(): number
@@ -358,17 +360,19 @@ local function difficultyRow(parent: Instance, name: string, y: number): TextBut
 	title.TextWrapped = false
 	title.Size = UDim2.fromOffset(200, 46)
 	title.Position = UDim2.fromOffset(104, 10)
-	local titleStroke = UiKit.stroke(title, NAVY, 3)
+	UiKit.fx(title, "Title", { thickness = 3, shadowOffset = Vector2.new(0, 3) })
+	local titleFx = TextFx.get(title)
 	local st = UiKit.label(row, stars(HC.Stars[name] or 1), UiKit.HEAVY, 28, Color3.fromRGB(255, 220, 70))
 	st.TextXAlignment = Enum.TextXAlignment.Left
 	st.TextWrapped = false
 	st.Size = UDim2.fromOffset(120, 40)
 	st.Position = UDim2.fromOffset(306, 12)
-	UiKit.stroke(st, NAVY, 2)
+	UiKit.fx(st, "Label", { top = Color3.fromRGB(255, 240, 140), bottom = Color3.fromRGB(255, 190, 40), thickness = 2 })
 	local blurb = UiKit.label(row, (Config.Difficulty.Blurb :: any)[name] or "", UiKit.BOLD, 20, WHITE)
 	blurb.TextXAlignment = Enum.TextXAlignment.Left
 	blurb.Size = UDim2.new(1, -130, 0, 30)
 	blurb.Position = UDim2.fromOffset(106, 58)
+	UiKit.fx(blurb, "Label")
 	local check = UiKit.frame(row, UDim2.fromOffset(40, 40), UDim2.new(1, -14, 0.5, 0), Vector2.new(1, 0.5), WHITE)
 	UiKit.corner(check, UDim.new(0.5, 0))
 	local tick = UiKit.label(check, "✓", UiKit.HEAVY, 28, color:Lerp(Color3.new(), 0.3))
@@ -381,7 +385,9 @@ local function difficultyRow(parent: Instance, name: string, y: number): TextBut
 		row.BackgroundTransparency = if on then 0 else HC.GlassTransparency
 		rim.Thickness = if on then 4 else 2
 		rim.Transparency = if on then 0 else 0.6
-		titleStroke.Color = if on then color:Lerp(Color3.new(), 0.5) else NAVY
+		if titleFx then
+			titleFx:setColors(WHITE, if on then WHITE:Lerp(color, 0.35) else Color3.fromRGB(255, 214, 120), if on then color:Lerp(Color3.new(), 0.5) else NAVY)
+		end
 		check.Visible = on
 		TweenService:Create(row, fast, { Position = UDim2.fromOffset(if on then 18 else 0, 0) }):Play()
 		TweenService:Create(scale, fast, { Scale = if on or hovering then 1.03 else 1 }):Play()
@@ -430,7 +436,7 @@ local function difficultyPills(parent: Instance, y: number): { TextButton }
 		local l = UiKit.label(pill, (HC.Icons[name] or "") .. " " .. string.upper(name), UiKit.HEAVY, 22, WHITE)
 		l.TextWrapped = false
 		UiKit.fit(l, 22)
-		UiKit.stroke(l, color:Lerp(Color3.new(), 0.5), 2)
+		UiKit.fx(l, "Label", { stroke = color:Lerp(Color3.new(), 0.5), thickness = 2 })
 		local scale = Instance.new("UIScale")
 		scale.Parent = pill
 		local function paint()
@@ -652,7 +658,7 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	bp.PaddingLeft = UDim.new(0, 14)
 	bp.PaddingRight = UDim.new(0, 14)
 	bp.Parent = badge
-	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 17, UiKit.darken(info.Colors[2], 0.3))
+	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 17, UiKit.darken(info.Colors[2], 0.3)) -- (in a sized pill: no shadow)
 	bl.AutomaticSize = Enum.AutomaticSize.X
 	bl.Size = UDim2.fromScale(0, 1)
 	bl.TextWrapped = false
@@ -664,6 +670,14 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	title.Position = UDim2.fromOffset(18, 246)
 	title.ZIndex = 3
 	UiKit.fit(title, 42)
+	UiKit.fx(title, "Display", {
+		top = info.Colors[2]:Lerp(HC.CardText, 0.55),
+		bottom = HC.CardText,
+		thickness = 0,
+		shadowColor = info.Colors[2],
+		shadowTransparency = 0.75,
+		shadowOffset = Vector2.new(0, 3),
+	})
 	local sub = UiKit.label(face, info.Sub, UiKit.BOLD, 20, HC.SubText)
 	sub.TextYAlignment = Enum.TextYAlignment.Top
 	sub.Size = UDim2.new(1, -40, 0, 56)
@@ -687,7 +701,7 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 		local rl = UiKit.label(ribbon, "COMING SOON", UiKit.LOGO, 26, WHITE)
 		rl.TextWrapped = false
 		rl.ZIndex = 8
-		UiKit.stroke(rl, Color3.fromRGB(140, 70, 10), 2.5)
+		UiKit.fx(rl, "Title", { stroke = Color3.fromRGB(140, 70, 10), thickness = 2.5, shadowOffset = Vector2.new(0, 2) })
 	end
 
 	local springy = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -836,7 +850,7 @@ local function buildBots()
 	pick.TextTransparency = 0.15
 	pick.Size = UDim2.fromOffset(400, 26)
 	pick.Position = UDim2.fromOffset(6, 0)
-	UiKit.stroke(pick, NAVY, 2, 0.4)
+	UiKit.fx(pick, "Small")
 	local rows: { TextButton } = {}
 	for i, name in Config.Difficulty.Order do
 		table.insert(rows, difficultyRow(col, name, 34 + (i - 1) * 112))
@@ -866,7 +880,7 @@ local function buildBots()
 	vs.AnchorPoint = Vector2.new(0.5, 0)
 	vs.Size = UDim2.fromOffset(420, 50)
 	vs.Position = UDim2.new(0.7, 0, 0, 132)
-	UiKit.stroke(vs, NAVY, 3)
+	UiKit.fx(vs, "Title", { thickness = 3 })
 	s.Focus = rows[table.find(Config.Difficulty.Order, selected) or 2]
 	s.Enter = function()
 		for i, r in rows do
@@ -909,17 +923,19 @@ local function buildCoop()
 	squadTitle.TextXAlignment = Enum.TextXAlignment.Left
 	squadTitle.Size = UDim2.new(1, -48, 0, 40)
 	squadTitle.Position = UDim2.fromOffset(24, 14)
-	UiKit.stroke(squadTitle, NAVY, 3)
+	UiKit.fx(squadTitle, "Title", { thickness = 3 })
 	local squadCount = UiKit.label(panel, "", UiKit.HEAVY, 22, WHITE)
 	squadCount.TextXAlignment = Enum.TextXAlignment.Right
 	squadCount.Size = UDim2.fromOffset(160, 40)
 	squadCount.Position = UDim2.new(1, -184, 0, 14)
+	UiKit.fx(squadCount, "Display")
 
 	local hereTitle = UiKit.label(panel, "PEOPLE HERE", UiKit.HEAVY, 18, WHITE)
 	hereTitle.TextXAlignment = Enum.TextXAlignment.Left
 	hereTitle.TextTransparency = 0.2
 	hereTitle.Size = UDim2.new(1, -48, 0, 22)
 	hereTitle.Position = UDim2.fromOffset(26, 60)
+	UiKit.fx(hereTitle, "Small")
 	local list = Instance.new("ScrollingFrame")
 	list.Size = UDim2.new(1, -48, 0, 150)
 	list.Position = UDim2.fromOffset(24, 86)
@@ -954,6 +970,7 @@ local function buildCoop()
 	diffTitle.TextTransparency = 0.2
 	diffTitle.Size = UDim2.new(1, -48, 0, 22)
 	diffTitle.Position = UDim2.fromOffset(26, 326)
+	UiKit.fx(diffTitle, "Small")
 	local pills = difficultyPills(panel, 352)
 
 	local start = UiKit.chunky(panel, "START CO-OP", UDim2.new(1, -48, 0, 100), HC.Coop, 44, { Sub = "", Shine = true, Depth = 9 })
@@ -973,6 +990,7 @@ local function buildCoop()
 	local waiting = UiKit.label(panel, "", UiKit.BOLD, 20, WHITE)
 	waiting.Size = UDim2.new(1, -48, 0, 40)
 	waiting.Position = UDim2.new(0, 24, 1, -128)
+	UiKit.fx(waiting, "Label")
 	local leave = UiKit.chunky(panel, "LEAVE SQUAD", UDim2.new(1, -48, 0, 70), SLATE, 26, { Depth = 6 })
 	leave.Holder.AnchorPoint = Vector2.new(0, 1)
 	leave.Holder.Position = UDim2.new(0, 24, 1, -24)
@@ -1197,6 +1215,7 @@ local function buildWelcome()
 	t.Position = UDim2.fromOffset(20, 162)
 	t.ZIndex = 20
 	UiKit.fit(t, 46)
+	UiKit.fx(t, "Display", { top = Color3.fromRGB(40, 110, 200), bottom = HC.CardText, thickness = 0, shadowTransparency = 0.8, shadowOffset = Vector2.new(0, 3) })
 	local s = UiKit.label(card, "Let's learn to play. It only takes a minute!", UiKit.BOLD, 26, HC.SubText)
 	s.Size = UDim2.new(1, -40, 0, 36)
 	s.Position = UDim2.fromOffset(20, 220)
