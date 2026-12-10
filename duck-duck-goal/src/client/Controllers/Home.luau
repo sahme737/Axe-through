@@ -886,6 +886,11 @@ local function refresh()
 		and not inMatch
 		and loading == nil
 	homeRoot.Visible = showHome
+	if not showHome or player:GetAttribute("TutorialDone") == true then
+		-- (a profile that loaded late can mark the tutorial done while the welcome card counts down)
+		welcomeToken += 1
+		welcomeCard.Visible = false
+	end
 	if not showHome then
 		closePanels()
 		welcomeToken += 1

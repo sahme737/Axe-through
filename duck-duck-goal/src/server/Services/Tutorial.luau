@@ -247,6 +247,10 @@ function Tutorial.init()
 	attrs()
 end
 
+function Tutorial.player(): Player?
+	return active
+end
+
 function Tutorial.isActive(): boolean
 	return active ~= nil
 end

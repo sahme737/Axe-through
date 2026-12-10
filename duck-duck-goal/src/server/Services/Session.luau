@@ -218,6 +218,17 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 		end
 	end
 	if isStudio and S.StudioInPlace then
+		-- a Studio server holds one game at a time: don't end someone else's bot game or lesson
+		if info:GetAttribute("Kind") ~= "Online" then
+			for _, p in Players:GetPlayers() do
+				if p:GetAttribute("InMatch") == true and not table.find(players, p) then
+					for _, q in players do
+						toast(q, "Studio runs one game at a time. Someone else is playing it.")
+					end
+					return false
+				end
+			end
+		end
 		switchInPlace(kind, difficulty, players)
 		return true
 	end
@@ -258,7 +269,8 @@ local function goHome(player: Player)
 				others = true
 			end
 		end
-		if others and kind ~= "Tutorial" then
+		local lesson = kind == "Tutorial" and Tutorial.player() == player
+		if others and not lesson then
 			Match.leave(player)
 			lastLeave[player] = os.clock()
 		else
@@ -469,7 +481,9 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("Ready", true)
 
 	local kind = info:GetAttribute("Kind")
-	if kind == "Bots" then
+	if not reserved and kind ~= "Online" then
+		return -- Studio, switched in place: the home screen lets them join or wait
+	elseif kind == "Bots" then
 		local ok = Match.join(player)
 		if not ok then
 			goHome(player)

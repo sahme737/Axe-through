@@ -1078,7 +1078,6 @@ Config.Session = {
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
 	WelcomeAutoStart = 6, -- seconds the first-join welcome card waits before starting the tutorial
-	SplashMaxTime = 15, -- the loading card always fades by this many seconds after joining
 }
 
 Config.Home = {

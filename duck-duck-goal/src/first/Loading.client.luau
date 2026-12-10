@@ -7,7 +7,7 @@ local TeleportService = game:GetService("TeleportService")
 
 local LoadingCard = require(script.Parent:WaitForChild("LoadingCard"))
 
-local MAX_TIME = 15 -- Config.Session.SplashMaxTime (Shared isn't loaded yet)
+local MAX_TIME = 28 -- a little over Config.Session.DataWait (Shared isn't loaded yet)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
