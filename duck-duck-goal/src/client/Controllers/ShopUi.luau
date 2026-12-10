@@ -14,6 +14,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local CURRENCY: string = (Config.Shop :: any).CurrencyName or "Splash Coins"
+local CURRENCY_ICON: string = (Config.Shop :: any).CurrencyIcon or "💧"
 local Catalog = require(Shared:WaitForChild("Catalog"))
 local Net = require(Shared:WaitForChild("Net"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
@@ -41,7 +43,7 @@ local TABS = {
 	{ Key = "Color", Label = "COLOURS" },
 	{ Key = "Trail", Label = "TRAILS" },
 	{ Key = "Dunk", Label = "DUNKS" },
-	{ Key = "Bread", Label = "BREAD" },
+	{ Key = "Bread", Label = (Config.Shop :: any).CurrencyShort or "COINS" },
 	{ Key = "Vip", Label = "VIP" },
 }
 
@@ -199,7 +201,7 @@ local shownBread = -1
 
 local function refreshCounter()
 	local bread = num(player:GetAttribute("Bread"))
-	counterText.Text = if player:GetAttribute("DataReady") == true then "🍞 " .. fmt(bread) else "🍞 ..."
+	counterText.Text = if player:GetAttribute("DataReady") == true then CURRENCY_ICON .. " " .. fmt(bread) else CURRENCY_ICON .. " ..."
 	if shownBread >= 0 and bread > shownBread then
 		pop(counter)
 	end
@@ -289,7 +291,7 @@ local function cardState(item: Catalog.Item): (string, Color3)
 	if Catalog.canUse(item, mine, isVip()) then
 		return "EQUIP", BLUE
 	end
-	return "🍞 " .. fmt(item.Price), Color3.fromRGB(240, 150, 50)
+	return CURRENCY_ICON .. " " .. fmt(item.Price), Color3.fromRGB(240, 150, 50)
 end
 
 local function refreshAction()
@@ -372,7 +374,7 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	card.Parent = grid
 	corner(card, 14)
 	stroke(card, GOLD, 1.5, 0.4)
-	local icon = label(card, string.rep("🍞", math.min(order, 4)), BOLD, 30, WHITE)
+	local icon = label(card, string.rep(CURRENCY_ICON, math.min(order, 4)), BOLD, 30, WHITE)
 	icon.Size = UDim2.new(1, 0, 0, 44)
 	icon.Position = UDim2.fromOffset(0, 8)
 	icon.TextScaled = true
@@ -393,7 +395,7 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 		elseif exists then
 			showToast("Your saved items aren't loaded yet. Try again in a moment.", false)
 		else
-			showToast("Bread bundles are coming soon!", false)
+			showToast("Coin bundles are coming soon!", false)
 		end
 	end)
 end
@@ -408,7 +410,7 @@ local function vipCard()
 	title.Position = UDim2.fromOffset(0, 12)
 	local perks = label(
 		card,
-		"🏆  The VIP Gold duck colour\n✨  A gold name tag over your duck\n🍞  1.5x Bread from every match",
+		"🏆  The VIP Gold duck colour\n✨  A gold name tag over your duck\n💧  1.5x Splash Coins from every match",
 		BOLD,
 		20,
 		WHITE
@@ -417,7 +419,7 @@ local function vipCard()
 	perks.Position = UDim2.fromOffset(20, 72)
 	perks.TextXAlignment = Enum.TextXAlignment.Left
 	perks.LineHeight = 1.3
-	local note = label(card, "Looks and Bread only: VIP never makes your duck faster or stronger.", MEDIUM, 16, H.FeedKind)
+	local note = label(card, "Looks and coins only: VIP never makes your duck faster or stronger.", MEDIUM, 16, H.FeedKind)
 	note.Size = UDim2.new(1, -40, 0, 40)
 	note.Position = UDim2.fromOffset(20, 196)
 	note.TextWrapped = true
@@ -484,7 +486,7 @@ end
 local function openShop(open: boolean)
 	panel.Visible = open
 	if open then
-		panelBread.Text = "🍞 " .. fmt(num(player:GetAttribute("Bread")))
+		panelBread.Text = CURRENCY_ICON .. " " .. fmt(num(player:GetAttribute("Bread")))
 		setTab(currentTab)
 		pop(panel)
 	end
@@ -740,7 +742,7 @@ local function showReward(data: unknown)
 		end
 	end
 	rewardLines.Text = table.concat(lines, "\n")
-	rewardTotal.Text = "+" .. fmt(num(d.Total)) .. " 🍞"
+	rewardTotal.Text = "+" .. fmt(num(d.Total)) .. " " .. CURRENCY_ICON
 	chestIcon.Text = "🎁"
 	chestText.Text = "FREE CHEST!\nOpening..."
 	rewardCard.Visible = true
@@ -766,8 +768,8 @@ local function showReward(data: unknown)
 				chestText.Text = "NEW " .. string.upper(item.Kind == "Color" and "colour" or item.Kind) .. "!\n" .. item.Name
 			end
 		elseif type(chest) == "table" then
-			chestIcon.Text = "🍞"
-			chestText.Text = "FREE CHEST\n+" .. fmt(num(chest.Bread)) .. " Bread"
+			chestIcon.Text = CURRENCY_ICON
+			chestText.Text = "FREE CHEST\n+" .. fmt(num(chest.Bread)) .. " " .. CURRENCY
 		end
 		Audio.play("ChestOpen")
 		pop(chestIcon)
@@ -812,7 +814,7 @@ function ShopUi.start()
 	counter.AnchorPoint = Vector2.new(1, 0)
 	counter.BackgroundTransparency = 0.12
 	stroke(counter, GOLD, 2)
-	counterText = label(counter, "🍞 0", HEAVY, 22, WHITE)
+	counterText = label(counter, CURRENCY_ICON .. " 0", HEAVY, 22, WHITE)
 	counterText.Size = UDim2.new(1, -86, 1, 0)
 	counterText.Position = UDim2.fromOffset(10, 0)
 	counterText.TextXAlignment = Enum.TextXAlignment.Left
@@ -867,7 +869,7 @@ function ShopUi.start()
 	local function onData()
 		refreshCounter()
 		if panel.Visible then
-			panelBread.Text = "🍞 " .. fmt(num(player:GetAttribute("Bread")))
+			panelBread.Text = CURRENCY_ICON .. " " .. fmt(num(player:GetAttribute("Bread")))
 			refreshAction()
 			refreshPreview()
 			refreshGrid()

@@ -1366,12 +1366,16 @@ Config.Shop = {
 	-- locks are refreshed on every autosave, so this must stay well over AutosaveSeconds
 	RestyleCooldown = 1, -- seconds between rebuilds of one duck's hat/colour (the latest pick wins)
 	UiScaleMinTouch = 0.7, -- shop screens' UIScale floor on touch, so 15 px text stays >= 10.5 px
+	-- currency display name and icon (Syed, Dec 10); the saved field and code names stay "Bread"
+	CurrencyName = "Splash Coins",
+	CurrencyShort = "COINS",
+	CurrencyIcon = "💧",
 	StartingBread = 250, -- new profiles only (wave 2)
 	MaxBread = 10_000_000,
 	RequestsPerSecond = 6, -- buy/equip requests a player may send per second
 	-- a temporary profile (the save failed to load) can't buy: nothing it gets would be kept
 	NoSaveBuyText = "Shopping is paused: your items can't be saved right now. Rejoin later!",
-	NoSaveReceiptText = "Your Bread will arrive once saving works again. Try rejoining!",
+	NoSaveReceiptText = "Your Splash Coins will arrive once saving works again. Try rejoining!",
 	Rewards = {
 		Played = 25,
 		Win = 25,
@@ -1405,10 +1409,10 @@ Config.Shop = {
 		TagColor = Color3.fromRGB(255, 205, 60),
 	},
 	Bundles = {
-		{ ProductId = 0, Robux = 80, Bread = 500, Name = "Bread Slice" },
-		{ ProductId = 0, Robux = 200, Bread = 1400, Name = "Bread Loaf" },
-		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Bread Basket" },
-		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Bakery" },
+		{ ProductId = 0, Robux = 80, Bread = 500, Name = "Coin Pouch" },
+		{ ProductId = 0, Robux = 200, Bread = 1400, Name = "Coin Bucket" },
+		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
+		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
 	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain" } :: { [string]: string },
