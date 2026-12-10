@@ -317,7 +317,7 @@ local function refreshOnlineCount()
 	for _, l in onlineLabels do
 		l.Text = text
 	end
-	local pill = if n == 0 then "Online match open, bots ready" elseif n == 1 then "1 playing online now" else string.format("%d playing online now", n)
+	local pill = "Online"
 	for _, l in pillLabels do
 		l.Text = pill
 	end

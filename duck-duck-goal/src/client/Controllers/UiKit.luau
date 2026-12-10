@@ -1,6 +1,7 @@
 --!strict
 -- Small UI helpers shared by the home screen and the tutorial: rounded cards, strokes, gradients,
 -- bubbly buttons with a press bounce, and a 1280x720 UIScale like the HUD's.
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -125,8 +126,17 @@ function UiKit.logo(parent: Instance, scale: number): Frame
 		UiKit.stroke(l, Color3.fromRGB(52, 26, 66), outline * scale)
 		UiKit.gradient(l, top, bottom)
 	end
-	word("DUCK", 1, 58, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 7)
-	word("BALL!", 2, 58, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
+	-- one line: shrink the letters until both words (and their outlines) fit inside the holder, so the
+	-- logo never runs into what sits to its right (the level strip on the home screen)
+	local size = 58
+	local outline = 7
+	local room = holder.Size.X.Offset - 2 * (outline + 4) * scale - 12 * scale -- (the tilt needs a little slack)
+	local wide = TextService:GetTextSize("DUCKBALL!", size * scale, Enum.Font.FredokaOne, Vector2.new(10000, 1000)).X
+	if wide > room and wide > 0 then
+		size = math.floor(size * room / wide)
+	end
+	word("DUCK", 1, size, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), outline)
+	word("BALL!", 2, size, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), outline)
 	return holder
 end
 
