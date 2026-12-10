@@ -14,6 +14,8 @@ local TIPS = {
 	"Tip: dive deep, then let go to burst out of the water.",
 	"Tip: the goals suck in a ball that gets close. Get it near!",
 	"Tip: the glowing chevron strips push you up the wall.",
+	"Tip: boost into a rival duck to BONK them!",
+	"Tip: PLAY AGAIN keeps you in the pool with the same ducks.",
 }
 
 local WHITE = Color3.new(1, 1, 1)

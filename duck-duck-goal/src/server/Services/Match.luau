@@ -7,6 +7,21 @@
 --   Online   real people balanced over both teams, bots (Session.OnlineDifficulty) fill the rest
 --   Bots     every person on Blue, Red bots at the picked difficulty (co-op is the same with a squad)
 --   Tutorial no loop and no bots; Tutorial.luau drives the lesson and reuses Match.scoreGoal
+--   Ranked   like Bots (every person on Blue), bot skills set by the highest human's tier (Ranked.luau)
+--
+-- Wave 2 (docs/SPEC_WAVE2.md): per-duck match stats (duck model attributes Points, Goals, Assists,
+-- Saves, Shots, Touches, TopHit, Aerials, Screamers, Tricks, TrickPts, HeadDribbles, Bursts, Strips,
+-- DribbleBest, LateGoal, LateAct), goal ids and Play of the Game, the buzzer-beater rule (Match
+-- attribute Buzzer), Golden Ball and mood per match (attributes Golden, Mood), awards, XP, quests,
+-- streak and ranked points at results (saved before the Reward/LevelUp/ProgressUpdate/Awards toasts).
+-- API for other packages (guard with `if Match.fn then`):
+--   Match.addDuckStat(duck, stat, n)   add to a duck's match stat (P4: Bursts, Strips)
+--   Match.maxDuckStat(duck, stat, v)   keep the best value (P4: DribbleBest)
+--   Match.noteTricks(duck, keys, points)  hooked to Feel.OnTrick by init.server (Tricks, HeadDribbles,
+--                                      Play of the Game); TrickPts itself is written by Feel
+--   Match.votePlayAgain(player)        Lobby "PlayAgain": results end once every human in the match voted;
+--                                      a player with no duck is put into the match instead
+--   Match.matchId() -> string          this round's id (analytics funnel session id)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -17,10 +32,39 @@ local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
 local CutsceneTime = require(Shared:WaitForChild("CutsceneTime"))
+local Geo = require(Shared:WaitForChild("ArenaGeometry"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local Analytics = require(script.Parent:WaitForChild("Analytics"))
+local Awards = require(script.Parent:WaitForChild("Awards"))
+local Progression = require(script.Parent:WaitForChild("Progression"))
+local Ranked = require(script.Parent:WaitForChild("Ranked"))
+local Events = require(script.Parent:WaitForChild("Events"))
+local HttpService = game:GetService("HttpService")
 
 local M = Config.Match
 local P = Config.Points
+local AW = Config.Awards
 local TEAMS = { "Blue", "Red" }
+-- per-duck match stats, cleared at each round start
+local MATCH_STATS = {
+	"Points",
+	"Goals",
+	"Assists",
+	"Saves",
+	"Shots",
+	"Touches",
+	"TopHit",
+	"Aerials",
+	"Screamers",
+	"Tricks",
+	"TrickPts",
+	"HeadDribbles",
+	"Bursts",
+	"Strips",
+	"DribbleBest",
+	"LateGoal",
+	"LateAct",
+}
 
 local Match = {}
 
@@ -35,6 +79,8 @@ local goalRemote: RemoteEvent
 local feedRemote: RemoteEvent
 local endRemote: RemoteEvent
 local cutsceneRemote: RemoteEvent
+local potgRemote: RemoteEvent
+local awardsRemote: RemoteEvent
 local jumbotron: TextLabel?
 
 local touches: { Touch } = {}
@@ -55,6 +101,18 @@ local loopThread: thread? = nil
 local running = false
 -- the first person joined a match that had been running without people: start the round again
 local freshRound = false
+-- wave 2 round bookkeeping
+type GoalRecord = { Id: number, Team: string, Scorer: Ducks.Duck?, ScorerName: string, Speed: number, Potg: number }
+local goalLog: { GoalRecord } = {}
+local nextGoalId = 0
+local roundId = ""
+local roundStartedFor: { [Player]: string } = {} -- player -> round id of their first kickoff
+local firstTouchDone: { [Player]: boolean } = {}
+local minute2Done = false
+local lastAerialTouch: { [Ducks.Duck]: number } = {}
+local trickLog: { [Ducks.Duck]: { { Time: number, Count: number } } } = {}
+local playAgainVotes: { [Player]: boolean } = {}
+local resultsOpen = false
 
 -- Tutorial.luau sets this; in Tutorial mode a goal calls it instead of ending a loop round
 Match.OnTutorialGoal = nil :: ((sign: number) -> ())?
@@ -108,6 +166,51 @@ local function usedNames(): { [string]: boolean }
 	return used
 end
 
+-- Bots and Ranked both put every person on Blue against bots
+local function vsBots(): boolean
+	return mode.Kind == "Bots" or mode.Kind == "Ranked"
+end
+
+local function matchHumans(): { Player }
+	local list = {}
+	for _, d in Ducks.List do
+		if d.Player then
+			table.insert(list, d.Player)
+		end
+	end
+	return list
+end
+
+-- Ranked: a bot's skill follows the highest human tier (opponent overrides from Config.Ranked)
+local function rankedSkill(duck: Ducks.Duck)
+	local tier = Ranked.skillsFor(matchHumans())
+	local m = duck.Model
+	if duck.Team == "Red" then
+		m:SetAttribute("Skill", tier.Opponents)
+		m:SetAttribute("ReactionDelay", tier.ReactionDelay)
+		m:SetAttribute("Mistake", tier.Mistake)
+	else
+		m:SetAttribute("Skill", tier.Teammates)
+		m:SetAttribute("ReactionDelay", nil)
+		m:SetAttribute("Mistake", nil)
+	end
+end
+
+local function applyRankedSkills()
+	if mode.Kind ~= "Ranked" then
+		return
+	end
+	local tier = Ranked.skillsFor(matchHumans())
+	mode.Difficulty = tier.Id
+	state:SetAttribute("Difficulty", tier.Id)
+	Analytics.setMode(mode.Kind, mode.Difficulty)
+	for _, d in Ducks.List do
+		if d.IsBot then
+			rankedSkill(d)
+		end
+	end
+end
+
 local function spawnBot(team: string, slot: number): Ducks.Duck
 	local used = usedNames()
 	local name = "Duck"
@@ -126,6 +229,9 @@ local function spawnBot(team: string, slot: number): Ducks.Duck
 		skill = if team == "Red" then mode.Difficulty else Config.Session.TeammateDifficulty
 	end
 	duck.Model:SetAttribute("Skill", skill)
+	if mode.Kind == "Ranked" then
+		rankedSkill(duck)
+	end
 	return duck
 end
 
@@ -216,6 +322,28 @@ local function roundStarted(): boolean
 		or state:GetAttribute("Overtime") == true
 end
 
+-- A person's first kickoff of this round (or joining a round already under way): match funnel,
+-- onboarding steps and the ranked up-front loss. Once per player per round.
+local function startedRound(player: Player)
+	if roundId == "" or roundStartedFor[player] == roundId or mode.Kind == "Tutorial" then
+		return
+	end
+	roundStartedFor[player] = roundId
+	firstTouchDone[player] = nil
+	Analytics.matchStep(player, "Kickoff")
+	local profile = PlayerData.get(player)
+	if profile then
+		if profile.Stats.Matches == 0 then
+			Analytics.onboarding(player, "FirstKickoff")
+		elseif profile.Stats.Matches == 1 then
+			Analytics.onboarding(player, "SecondMatchStart")
+		end
+	end
+	if mode.Kind == "Ranked" then
+		Ranked.matchStarted(player)
+	end
+end
+
 -- Gives a player a duck on `team` and `slot` (the slot must be free). Used by join and the tutorial.
 function Match.spawnPlayerDuck(player: Player, team: string, slot: number): Ducks.Duck
 	player:SetAttribute("Team", team)
@@ -234,7 +362,7 @@ function Match.join(player: Player): (boolean, string?)
 	if mode.Kind == "Tutorial" then
 		return false, "tutorial"
 	end
-	local first = if mode.Kind == "Bots"
+	local first = if vsBots()
 		then "Blue"
 		elseif humans("Blue") <= humans("Red") then "Blue"
 		else "Red"
@@ -260,6 +388,10 @@ function Match.join(player: Player): (boolean, string?)
 	if running and liveState() then
 		Ducks.unfreeze(duck)
 	end
+	applyRankedSkills()
+	if running and liveState() and not freshRound then
+		startedRound(player)
+	end
 	return true, nil
 end
 
@@ -269,6 +401,11 @@ function Match.leave(player: Player)
 	replayDone[player] = nil
 	replayWatchers[player] = nil
 	cutDone[player] = nil
+	playAgainVotes[player] = nil
+	if mode.Kind == "Ranked" then
+		Ranked.abandon(player) -- left before the end: the up-front loss stands
+	end
+	roundStartedFor[player] = nil
 	for _, d in table.clone(Ducks.List) do
 		if d.Player == player or (d.Player == nil and not d.IsBot) then
 			local team, slot = d.Team, d.Slot
@@ -290,6 +427,79 @@ end
 local function onPlayerRemoving(player: Player)
 	Match.leave(player)
 	lastSkip[player] = nil
+	firstTouchDone[player] = nil
+end
+
+----------------------------------------------------------------------------------------------------
+-- Per-duck match stats
+----------------------------------------------------------------------------------------------------
+
+function Match.addDuckStat(duck: Ducks.Duck, stat: string, n: number)
+	if type(n) == "number" and n == n then
+		addStat(duck, stat, n)
+	end
+end
+
+function Match.maxDuckStat(duck: Ducks.Duck, stat: string, value: number)
+	if type(value) ~= "number" or value ~= value then
+		return
+	end
+	local v = duck.Model:GetAttribute(stat)
+	if type(v) ~= "number" or value > v then
+		duck.Model:SetAttribute(stat, value)
+	end
+end
+
+-- Feel.OnTrick (wired in init.server): count tricks for quests/stats and Play of the Game
+function Match.noteTricks(duck: Ducks.Duck, keys: { string }, _points: number)
+	if type(keys) ~= "table" or not duck.Model.Parent then
+		return
+	end
+	local n = #keys
+	addStat(duck, "Tricks", n)
+	if table.find(keys, "HeadDribble") then
+		addStat(duck, "HeadDribbles", 1)
+	end
+	local log = trickLog[duck]
+	if not log then
+		log = {}
+		trickLog[duck] = log
+	end
+	table.insert(log, { Time = os.clock(), Count = n })
+	while #log > 8 do
+		table.remove(log, 1)
+	end
+end
+
+local function recentTricks(duck: Ducks.Duck): number
+	local n = 0
+	local now = os.clock()
+	for _, t in trickLog[duck] or {} do
+		if now - t.Time <= AW.Potg.TrickWindow then
+			n += t.Count
+		end
+	end
+	return n
+end
+
+-- same test as Feel's tricks: the duck's height comes from its owner's client, so a duck with
+-- recent speed strikes gets no aerial credit
+local function duckAirborne(duck: Ducks.Duck): boolean
+	if duck.Player and duck.SpeedStrikes > 0 then
+		return false
+	end
+	local pos = duck.Root.Position
+	local floor = math.max(Geo.WaterY, Geo.groundY(pos))
+	return pos.Y - Config.Duck.Radius - floor >= Config.Juice.AirHeight
+end
+
+-- the last LateWindow seconds of normal time, or any time in overtime
+local function lateInMatch(window: number): boolean
+	if state:GetAttribute("Overtime") == true then
+		return true
+	end
+	local clock = state:GetAttribute("Clock")
+	return type(clock) == "number" and clock <= window
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -307,6 +517,21 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 		table.remove(touches, 1)
 	end
 	addStat(duck, "Points", P.Touch)
+	addStat(duck, "Touches", 1)
+	local hitSpeed = after.Magnitude
+	Match.maxDuckStat(duck, "TopHit", math.floor(hitSpeed + 0.5))
+	if hitSpeed >= Config.Juice.ScreamerSpeed then
+		addStat(duck, "Screamers", 1)
+	end
+	if duckAirborne(duck) then
+		addStat(duck, "Aerials", 1)
+		lastAerialTouch[duck] = now
+	end
+	local p = duck.Player
+	if p and not firstTouchDone[p] and mode.Kind ~= "Tutorial" then
+		firstTouchDone[p] = true
+		Analytics.matchStep(p, "FirstTouch")
+	end
 	local team = Config.Teams[duck.Team]
 	local root = Ball.Root
 	if not root then
@@ -317,6 +542,9 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 	if Ball.headingInto(team.Sign, pos, before, P.ShotLookahead) and not Ball.headingInto(team.Sign, pos, after, P.ShotLookahead) then
 		addStat(duck, "Saves", 1)
 		addStat(duck, "Points", P.Save)
+		if lateInMatch(AW.LateWindow) then
+			duck.Model:SetAttribute("LateAct", 1)
+		end
 		feed(duck, "SAVE", "", P.Save)
 		local cb = Match.OnTouched
 		if cb then
@@ -372,11 +600,21 @@ local function awardGoal(goalSign: number): (string?, Model?)
 	end
 	local scorerName = "Own goal"
 	local assistName = ""
+	local buzzer = state:GetAttribute("Buzzer") == true
+	local overtime = state:GetAttribute("Overtime") == true
 	if scorer and scorer.Duck.Model.Parent then
 		scorerName = scorer.Name
 		addStat(scorer.Duck, "Goals", 1)
 		addStat(scorer.Duck, "Points", P.Goal)
 		feed(scorer.Duck, "GOAL", string.format("%d km/h", math.floor(speed + 0.5)), P.Goal)
+		-- clutch: a buzzer-beater, an overtime winner, or an equaliser in the last ClutchWindow s
+		local equaliser = score.Blue == score.Red and lateInMatch(AW.ClutchWindow)
+		if buzzer or overtime or equaliser then
+			addStat(scorer.Duck, "LateGoal", 1)
+		end
+		if lateInMatch(AW.LateWindow) then
+			scorer.Duck.Model:SetAttribute("LateAct", 1)
+		end
 	end
 	if assist and assist.Duck.Model.Parent then
 		assistName = assist.Name
@@ -402,7 +640,9 @@ local function awardGoal(goalSign: number): (string?, Model?)
 			cutsceneRemote:FireAllClients(id, scorerDuck.Model, mates, foes, goalSign, scoring, M.GoalBanner)
 		end
 	end
-	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos)
+	nextGoalId += 1
+	local goalId = nextGoalId
+	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos, goalId)
 	-- the scorer's dunk explosion (shop cosmetic), drawn by every client during the celebration
 	Shop.celebrate(if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil, goalSign, scoring)
 	local cb = Match.OnGoalScored
@@ -415,6 +655,29 @@ local function awardGoal(goalSign: number): (string?, Model?)
 			touches
 		)
 	end
+	-- Play of the Game score (after Feel has credited this goal's tricks)
+	local potg = speed
+	if scorerDuck then
+		local PG = AW.Potg
+		potg += PG.PerTrick * recentTricks(scorerDuck)
+		if buzzer then
+			potg += PG.Buzzer
+		end
+		if overtime then
+			potg += PG.OvertimeWinner
+		end
+		if os.clock() - (lastAerialTouch[scorerDuck] or -math.huge) <= PG.TrickWindow then
+			potg += PG.Aerial
+		end
+	end
+	table.insert(goalLog, {
+		Id = goalId,
+		Team = scoring,
+		Scorer = scorerDuck,
+		ScorerName = scorerName,
+		Speed = math.floor(speed + 0.5),
+		Potg = potg,
+	})
 	return celebration, if scorerDuck then scorerDuck.Model else nil
 end
 
@@ -436,6 +699,71 @@ local function kickoff()
 	Ducks.unfreezeAll()
 	Ball.release()
 	setState("Playing")
+end
+
+-- Buzzer-beater: is the ball in the air, or flying at a goal mouth? (Config.Match.Buzzer)
+local function ballStillLive(): boolean
+	local root = Ball.Root
+	if not root then
+		return false
+	end
+	local B = M.Buzzer
+	local pos = root.Position
+	local vel = root.AssemblyLinearVelocity
+	local floor = math.max(Geo.WaterY, Geo.groundY(pos))
+	if pos.Y - Config.Ball.Radius - floor > B.AirborneHeight then
+		return true
+	end
+	for _, sign in { -1, 1 } do
+		local toGoal = Geo.goalTarget(sign) - pos
+		local d = toGoal.Magnitude
+		if d <= B.NearGoal and d > 0 and vel:Dot(toGoal / d) >= B.TowardSpeed then
+			return true
+		end
+	end
+	return false
+end
+
+-- At 0:00 with the ball still live: play on until it lands (LandGrace), a goal, or MaxTime.
+-- Returns "goal", "restart" or "time". The Buzzer attribute stays set for a goal (Feel reads it in
+-- OnGoalScored; the loop clears it after the goal sequence).
+local function buzzerTime(): string
+	state:SetAttribute("Buzzer", true)
+	local start = os.clock()
+	local dead = 0
+	local last = start
+	while os.clock() - start < M.Buzzer.MaxTime do
+		task.wait(0.05)
+		if pendingGoal then
+			return "goal"
+		end
+		if freshRound then
+			state:SetAttribute("Buzzer", false)
+			return "restart"
+		end
+		local now = os.clock()
+		if ballStillLive() then
+			dead = 0
+		else
+			dead += now - last
+			if dead >= M.Buzzer.LandGrace then
+				break
+			end
+		end
+		last = now
+	end
+	state:SetAttribute("Buzzer", false)
+	return "time"
+end
+
+local function logMinute2()
+	if minute2Done then
+		return
+	end
+	minute2Done = true
+	for _, p in matchHumans() do
+		Analytics.matchStep(p, "Minute2")
+	end
 end
 
 -- Runs the clock until a goal or time-up. Returns "goal" or "time".
@@ -463,8 +791,14 @@ local function play(): string
 			else
 				c = math.max(0, c - 1)
 				state:SetAttribute("Clock", c)
+				if M.Length - c >= Config.Analytics.Minute2At then
+					logMinute2()
+				end
 				if c <= 0 then
 					updateJumbotron()
+					if ballStillLive() then
+						return buzzerTime()
+					end
 					return "time"
 				end
 			end
@@ -571,12 +905,25 @@ end
 
 local function resetStats()
 	for _, d in Ducks.List do
-		for _, stat in { "Points", "Goals", "Assists", "Saves", "Shots" } do
+		for _, stat in MATCH_STATS do
 			d.Model:SetAttribute(stat, 0)
 		end
 		Ducks.resetActivity(d)
 	end
 	table.clear(lastShot)
+	-- a new round: id, goal log, Golden Ball and mood
+	table.clear(goalLog)
+	table.clear(trickLog)
+	table.clear(lastAerialTouch)
+	table.clear(firstTouchDone)
+	minute2Done = false
+	roundId = HttpService:GenerateGUID(false)
+	Analytics.setMatchId(roundId)
+	local golden = Events.isGolden()
+	state:SetAttribute("Golden", golden)
+	state:SetAttribute("Mood", Events.pickMood(golden))
+	state:SetAttribute("Buzzer", false)
+	applyRankedSkills()
 	score.Blue, score.Red = 0, 0
 	state:SetAttribute("Overtime", false)
 	state:SetAttribute("Clock", M.Length)
@@ -584,27 +931,196 @@ local function resetStats()
 	publishScore()
 end
 
+-- The goal that won it: the winning team's goal that put them past the loser's final score.
+local function winningGoal(winner: string): GoalRecord?
+	if winner == "Draw" then
+		return nil
+	end
+	local loser = if winner == "Blue" then "Red" else "Blue"
+	local need = score[loser] + 1
+	local count = 0
+	for _, g in goalLog do
+		if g.Team == winner then
+			count += 1
+			if count == need then
+				return g
+			end
+		end
+	end
+	return nil
+end
+
+-- After the match-end saves (or SaveWait): the toasts. Rewards are already in the profiles.
+local function sendResults(payload: { [string]: any }, rewards: { [Player]: { [string]: any } }, progress: { [Player]: Progression.Result })
+	local pending = 0
+	for _, p in matchHumans() do
+		if rewards[p] or progress[p] or PlayerData.isSaveable(p) then
+			pending += 1
+			task.spawn(function()
+				PlayerData.saveNow(p)
+				pending -= 1
+			end)
+		end
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < Config.Progression.SaveWait do
+		task.wait(0.1)
+	end
+	for p, r in rewards do
+		Shop.sendReward(p, r)
+	end
+	for p, r in progress do
+		Progression.flush(p, r)
+	end
+	awardsRemote:FireAllClients(payload)
+end
+
 local function results()
 	Ducks.freezeAll()
 	Ball.hold()
+	table.clear(playAgainVotes)
+	resultsOpen = true
 	setState("Results")
 	local winner = if score.Blue > score.Red then "Blue" elseif score.Red > score.Blue then "Red" else "Draw"
 	state:SetAttribute("Winner", winner)
+	-- MVP: top score across both teams
 	local mvp: Ducks.Duck? = nil
 	local best = -1
 	for _, d in Ducks.List do
 		local pts = d.Model:GetAttribute("Points")
 		local v = if type(pts) == "number" then pts else 0
-		-- MVP comes from the winning team when there is one
-		if (winner == "Draw" or d.Team == winner) and v > best then
+		if v > best then
 			best = v
 			mvp = d
 		end
 	end
 	endRemote:FireAllClients(winner, if mvp then mvp.Name else "")
-	-- bot games pay less Bread on easier levels (the chest is the same)
-	local scale = if mode.Kind == "Bots" then Config.Shop.Rewards.BotDifficultyScale[mode.Difficulty] or 1 else 1
-	Shop.rewardMatch(winner, mvp, scale)
+
+	-- Play of the Game: the best goal (clients play their kept clip of it)
+	local potg: GoalRecord? = nil
+	for _, g in goalLog do
+		if not potg or g.Potg > potg.Potg then
+			potg = g
+		end
+	end
+	if potg then
+		potgRemote:FireAllClients(potg.Id, potg.ScorerName, potg.Speed)
+	end
+
+	-- awards and highlights (everyone gets at least one award)
+	local margin = math.abs(score.Blue - score.Red)
+	local winGoal = winningGoal(winner)
+	local winnerScorer = if winGoal then winGoal.Scorer else nil
+	if winnerScorer and winnerScorer.Model.Parent then
+		addStat(winnerScorer, "LateGoal", 1) -- "scored the winner" is clutch too
+	end
+	local careerGoals: { [Ducks.Duck]: number } = {}
+	for _, d in Ducks.List do
+		local profile = if d.Player then PlayerData.get(d.Player) else nil
+		if profile then
+			careerGoals[d] = profile.Stats.Goals
+		end
+	end
+	local cards = Awards.compute(Ducks.List, {
+		Winner = winner,
+		Margin = margin,
+		WinnerScorer = winnerScorer,
+		CareerGoals = careerGoals,
+	})
+
+	-- Bread and the chest (bot games pay less on easier levels; Ranked pays Hard scale)
+	local scales = Config.Shop.Rewards.BotDifficultyScale
+	local scale = if mode.Kind == "Bots"
+		then scales[mode.Difficulty] or 1
+		elseif mode.Kind == "Ranked" then scales[Config.Ranked.PayScale] or 1
+		else 1
+	local golden = state:GetAttribute("Golden") == true
+	local rewards = Shop.rewardMatch(winner, mvp, scale, golden)
+
+	-- XP, quests, streak, collection, ranked points
+	local progress: { [Player]: Progression.Result } = {}
+	local rows = {}
+	for _, d in Ducks.List do
+		local p = d.Player
+		local card = cards[d]
+		local row: { [string]: any } = {
+			Name = d.Name,
+			UserId = if p then p.UserId else nil,
+			Team = d.Team,
+			IsBot = d.IsBot,
+			Awards = card.Awards,
+			Text = card.Text,
+			Highlight = card.Highlight,
+			Xp = 0,
+		}
+		if p then
+			local earns, winBonus = Shop.eligible(d)
+			local won = d.Team == winner
+			if earns then
+				local r = Progression.matchEnd(p, d, { Won = won and winBonus, AwardCount = #card.Awards, Golden = golden })
+				progress[p] = r
+				row.Xp = r.Xp
+			end
+			if mode.Kind == "Ranked" then
+				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns)
+				row.RankDelta = delta
+				row.RankTier = p:GetAttribute("RankTier")
+				row.TierUp = tierUp
+			end
+			Analytics.matchStep(p, "FullTime")
+			local goals = d.Model:GetAttribute("Goals")
+			Analytics.event("MatchEnd", p, if type(goals) == "number" then goals else 0)
+			local profile = PlayerData.get(p)
+			if earns and profile and profile.Stats.Matches == 1 then
+				Analytics.onboarding(p, "FirstMatchEnd")
+			end
+		end
+		table.insert(rows, row)
+	end
+	local payload = {
+		Players = rows,
+		Winner = winner,
+		Mvp = if mvp then mvp.Name else "",
+		ScoreBlue = score.Blue,
+		ScoreRed = score.Red,
+		Golden = golden,
+		PotgGoalId = if potg then potg.Id else nil,
+	}
+	-- saved before any toast
+	task.spawn(sendResults, payload, rewards, progress)
+end
+
+-- Lobby "PlayAgain" (Session): one vote per human in the match; results end early once all voted.
+-- A player without a duck (watching from home) is put into the match instead.
+function Match.votePlayAgain(player: Player)
+	if not Ducks.forPlayer(player) then
+		if running then
+			Match.join(player)
+		end
+		return
+	end
+	if not resultsOpen then
+		return
+	end
+	playAgainVotes[player] = true
+	Analytics.matchStep(player, "PlayAgain")
+end
+
+local function everyoneVoted(): boolean
+	local humans = matchHumans()
+	if #humans == 0 then
+		return false
+	end
+	for _, p in humans do
+		if not playAgainVotes[p] then
+			return false
+		end
+	end
+	return true
+end
+
+function Match.matchId(): string
+	return roundId
 end
 
 -- The whole goal sequence: hold the ball, DUNCK banner, the scorer's celebration cutscene (when
@@ -649,7 +1165,7 @@ end
 
 local function loop()
 	while true do
-		if mode.Kind == "Bots" and not anyHuman() then
+		if vsBots() and not anyHuman() then
 			-- a bot game waits for its first person's duck (their profile may still be loading):
 			-- the clock doesn't run for an empty pool. Squad mates arriving later just join in.
 			setState("Waiting")
@@ -663,6 +1179,9 @@ local function loop()
 		while not over do
 			kickoff()
 			takeFresh() -- joined during the countdown: the clock starts full
+			for _, p in matchHumans() do
+				startedRound(p)
+			end
 			local result = play()
 			if result == "restart" then
 				takeFresh() -- back to a fresh kickoff with a clean score and clock
@@ -672,9 +1191,24 @@ local function loop()
 					Match.scoreGoal(sign)
 				end
 				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
+				-- (a buzzer-beater: Feel has read Buzzer in OnGoalScored; it ends here)
+				local buzzerGoal = state:GetAttribute("Buzzer") == true
+				state:SetAttribute("Buzzer", false)
+				local clock = state:GetAttribute("Clock")
+				local timeUp = state:GetAttribute("Overtime") ~= true and (buzzerGoal or (type(clock) == "number" and clock <= 0))
 				-- someone arrived during the goal: takeFresh resets, and the next kickoff starts a new round
-				if not takeFresh() and (state:GetAttribute("Overtime") == true or mercy) then
+				if takeFresh() then
+					over = false
+				elseif state:GetAttribute("Overtime") == true or mercy then
 					over = true
+				elseif timeUp then
+					-- the goal came at 0:00: a tie goes to golden-goal overtime, else it's over
+					if score.Blue == score.Red then
+						state:SetAttribute("Overtime", true)
+						state:SetAttribute("Clock", 0)
+					else
+						over = true
+					end
 				end
 			else
 				if score.Blue == score.Red then
@@ -687,9 +1221,11 @@ local function loop()
 		end
 		results()
 		local shown = os.clock()
-		while os.clock() - shown < M.ResultsTime and not freshRound do
+		while os.clock() - shown < M.ResultsTime and not freshRound and not everyoneVoted() do
 			task.wait(0.1)
 		end
+		resultsOpen = false
+		table.clear(playAgainVotes)
 	end
 end
 
@@ -716,9 +1252,12 @@ function Match.configure(kind: string, difficulty: string?)
 	if not table.find(Config.Difficulty.Order, d) then
 		d = Config.Session.DefaultDifficulty
 	end
-	mode.Difficulty = if kind == "Online" then Config.Session.OnlineDifficulty else d
+	mode.Difficulty = if kind == "Online" then Config.Session.OnlineDifficulty
+		elseif kind == "Ranked" then Config.Ranked.Tiers[1].Id -- set from the humans' tier each round
+		else d
 	state:SetAttribute("Kind", kind)
 	state:SetAttribute("Difficulty", mode.Difficulty)
+	Analytics.setMode(kind, mode.Difficulty)
 end
 
 -- Stops the match loop and clears every duck (people go back to having none). Used when the server
@@ -732,13 +1271,20 @@ function Match.stop()
 	end
 	pendingGoal = nil
 	replayOpen = false
+	resultsOpen = false
 	table.clear(replayDone)
 	table.clear(replayWatchers)
 	cutOpen = false
 	table.clear(cutDone)
 	state:SetAttribute("Cutscene", "")
 	table.clear(touches)
+	table.clear(playAgainVotes)
+	state:SetAttribute("Buzzer", false)
 	for _, d in table.clone(Ducks.List) do
+		local owner = d.Player
+		if owner and mode.Kind == "Ranked" then
+			Ranked.abandon(owner)
+		end
 		local p = d.Player
 		Ducks.remove(d)
 		if p and p.Parent then
@@ -777,12 +1323,17 @@ function Match.start(arena: Folder)
 	state:SetAttribute("Cutscene", "") -- the celebration cutscene playing (Config.Cutscene.Moves id)
 	state:SetAttribute("SkipVotes", 0) -- skip votes in the open celebration/replay phase...
 	state:SetAttribute("SkipNeeded", 0) -- ...and how many it takes (a majority)
+	state:SetAttribute("Buzzer", false)
+	state:SetAttribute("Golden", false)
+	state:SetAttribute("Mood", "Day")
 	state.Parent = ReplicatedStorage
 
 	goalRemote = Net.get(Net.ToClient.Goal)
 	feedRemote = Net.get(Net.ToClient.Feed)
 	endRemote = Net.get(Net.ToClient.MatchEnd)
 	cutsceneRemote = Net.get(Net.ToClient.Cutscene)
+	potgRemote = Net.get(Net.Meta.PlayOfGame)
+	awardsRemote = Net.get(Net.Meta.Awards)
 	Net.get(Net.ToServer.SkipReplay).OnServerEvent:Connect(onSkipReplay)
 	local screen = arena:FindFirstChild("Jumbotron", true)
 	if screen then
@@ -822,6 +1373,13 @@ function Match.start(arena: Folder)
 
 	table.insert(Ducks.OnRemoved, function(duck: Ducks.Duck)
 		lastShot[duck] = nil
+		trickLog[duck] = nil
+		lastAerialTouch[duck] = nil
+		for _, g in goalLog do
+			if g.Scorer == duck then
+				g.Scorer = nil
+			end
+		end
 	end)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	-- Session.start picks the mode and calls Match.begin

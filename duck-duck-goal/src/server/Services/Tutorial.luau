@@ -1,7 +1,9 @@
 --!strict
--- The guided first lesson (Config.Tutorial): swim, boost, dive and jump through hoops, bump the ball,
--- then score a real goal (DUNCK banner and replay through Match.scoreGoal). Solo, in the real arena,
--- no bots. The server checks every step from the duck's position and boost; TutorialUi draws the
+-- The guided first lesson (Config.Tutorial): swim and boost through hoops, bump the ball, then score
+-- a real goal (DUNCK banner and replay through Match.scoreGoal). Dive and jump are taught as tips in
+-- the first match (TutorialUi). The lesson counts as done the moment the tutorial goal scores
+-- (OnFinished); after the replay and the "LET'S PLAY!" card, OnPlay switches this same server to a
+-- Bots Easy match (Session). Solo, in the real arena, no bots. The server checks every step from the duck's position and boost; TutorialUi draws the
 -- hoops and cards from the attributes on ReplicatedStorage.Tutorial:
 --   Active, Step (step Id, "Welcome", "Goal" during the celebration, "Done"), Index, Count, Kind,
 --   Target (Vector3), Radius, Hint (bool), Help (0-2), Pulse (bumps when a step is done), Player
@@ -20,15 +22,25 @@ local PARK = ORIGIN + Vector3.new(0, -Config.Arena.FloorDepth - 60, 0) -- out of
 
 local Tutorial = {}
 
--- set by Session
+-- set by Session: OnFinished when the tutorial goal scores, OnPlay after the "LET'S PLAY!" card
 Tutorial.OnFinished = nil :: ((player: Player) -> ())?
-Tutorial.OnExit = nil :: ((player: Player) -> ())?
+Tutorial.OnPlay = nil :: ((player: Player) -> ())?
+-- onboarding funnel steps: "TutorialStart", "SwimBoostDone", "BumpDone", "TutorialGoal"
+Tutorial.OnProgress = nil :: ((player: Player, step: string) -> ())?
+
+local function progress(player: Player, step: string)
+	local cb = Tutorial.OnProgress
+	if cb then
+		cb(player, step)
+	end
+end
 
 local info: Configuration? = nil
 local active: Player? = nil
 local thread: thread? = nil
 local touched = false
 local goalSign: number? = nil
+local playNow = false -- the player pressed LET'S PLAY on the finish card
 
 local function attrs(): Configuration
 	local c = info
@@ -199,6 +211,7 @@ local function run(player: Player)
 	Ball.moveTo(PARK)
 	local duck = Match.spawnPlayerDuck(player, T.Team, 1)
 	setStep("Welcome", 0, "", nil, nil)
+	progress(player, "TutorialStart")
 	task.wait(T.WelcomeTime)
 	Ducks.unfreeze(duck)
 
@@ -214,31 +227,42 @@ local function run(player: Player)
 			local sign = scoreStep()
 			setStep("Goal", i, "Goal", nil, nil)
 			pulse()
+			progress(player, "TutorialGoal")
+			-- done the moment the goal scores (a player who leaves during the replay keeps it)
+			local finished = Tutorial.OnFinished
+			if finished then
+				finished(player)
+			end
 			Match.scoreGoal(sign) -- DUNCK, celebration and the replay
 			break
 		else
 			hoopStep(duck, step)
 		end
+		if step.Id == "Boost" then
+			progress(player, "SwimBoostDone")
+		elseif step.Kind == "Ball" then
+			progress(player, "BumpDone")
+		end
 		pulse()
 		task.wait(T.StepPause)
 	end
 
-	-- finished: float on the water, cheer, then home
+	-- finished: float on the water, cheer, then the first real match on this server
 	Ball.SuctionScale = 1
 	Match.setState("Tutorial")
+	playNow = false
 	setStep("Done", #T.Steps + 1, "", nil, nil)
 	if duck.Model.Parent then
 		Ducks.unfreeze(duck)
 	end
-	local finished = Tutorial.OnFinished
-	if finished then
-		finished(player)
+	local shown = os.clock()
+	while os.clock() - shown < T.FinishTime and not playNow do
+		task.wait(0.1)
 	end
-	task.wait(T.FinishTime)
 	c:SetAttribute("Step", "Leaving")
-	local exit = Tutorial.OnExit
-	if exit and player.Parent then
-		exit(player)
+	local play = Tutorial.OnPlay
+	if play and player.Parent then
+		play(player)
 	end
 end
 
@@ -253,6 +277,13 @@ end
 
 function Tutorial.isActive(): boolean
 	return active ~= nil
+end
+
+-- LET'S PLAY pressed on the finish card: skip the rest of its wait.
+function Tutorial.letsPlay(player: Player)
+	if active == player and attrs():GetAttribute("Step") == "Done" then
+		playNow = true
+	end
 end
 
 function Tutorial.start(player: Player)

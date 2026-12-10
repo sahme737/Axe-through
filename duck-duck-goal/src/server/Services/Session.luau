@@ -1,12 +1,18 @@
 --!strict
 -- What this server is for, and the home screen's requests.
 --   Public server   "Online": players land on the home screen; Play online joins this match.
---   Reserved server "Bots" (vs bots and co-op) or "Tutorial", picked by the teleport that made it.
+--   Reserved server "Bots" (vs bots and co-op), "Ranked" (light: you or your squad + bots vs bots)
+--   or "Tutorial", picked by the teleport that made it.
 -- Studio can't teleport, so there the server switches its own mode in place (Config.Session).
 -- Also runs co-op squads (invite people on this server, then teleport together) and saves
 -- TutorialDone through PlayerData flags.
+-- First session (Config.FirstSession): when the tutorial ends, the same server switches in place to
+-- a Bots Easy match (no trip home). The starter hat comes with the tutorial goal, or after the first
+-- finished match for a skipped tutorial. "Easy until ready": NewPlayer players get Easy preselected
+-- and keep an Online match's bots at Easy.
 -- Published: ReplicatedStorage.Session attributes Kind, Difficulty, Studio; Player attributes Ready,
--- TutorialDone, InMatch (Match), SquadHost (userId of your squad's leader, 0 = none).
+-- TutorialDone, InMatch (Match), SquadHost (userId of your squad's leader, 0 = none), NewPlayer,
+-- FirstMatch (no finished match yet: TutorialUi's first-match tips).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,9 +24,12 @@ local Net = require(Shared:WaitForChild("Net"))
 local Match = require(script.Parent:WaitForChild("Match"))
 local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local Ducks = require(script.Parent:WaitForChild("Ducks"))
 
 local S = Config.Session
+local FS = Config.FirstSession
 local FLAG = Config.Tutorial.SaveFlag
+local HAT_FLAG = "StarterHatGiven" -- PlayerData flag, set by Progression.grantStarterHat (P1)
 
 local Session = {}
 
@@ -53,6 +62,150 @@ end
 
 local function tutorialDone(player: Player): boolean
 	return player:GetAttribute("TutorialDone") == true
+end
+
+----------------------------------------------------------------------------------------------------
+-- First session: starter hat, "Easy until ready"
+----------------------------------------------------------------------------------------------------
+
+-- Progression is P1's module (wave 2); loaded on first use so this file works with or without it.
+local progression: any = nil
+local function getProgression(): any
+	if progression == nil then
+		progression = false
+		local m = script.Parent:FindFirstChild("Progression")
+		if m and m:IsA("ModuleScript") then
+			local ok, mod = pcall(require, m)
+			if ok then
+				progression = mod
+			else
+				warn("[Session] Progression failed to load:", mod)
+			end
+		end
+	end
+	return if progression then progression else nil
+end
+
+-- Analytics is P1's module too: every call guarded and wrapped in a pcall.
+local analytics: any = nil
+local function track(fnName: string, ...: any)
+	if analytics == nil then
+		analytics = false
+		local m = script.Parent:FindFirstChild("Analytics")
+		if m and m:IsA("ModuleScript") then
+			local ok, mod = pcall(require, m)
+			analytics = if ok then mod else false
+		end
+	end
+	local fn = analytics and analytics[fnName]
+	if fn then
+		local ok, err = pcall(fn, ...)
+		if not ok then
+			warn("[Session] Analytics." .. fnName .. " failed:", err)
+		end
+	end
+end
+
+local function grantStarterHat(player: Player)
+	if not player.Parent or PlayerData.getFlag(player, HAT_FLAG) == true then
+		return
+	end
+	local P = getProgression()
+	if P and P.grantStarterHat then
+		local ok, err = pcall(P.grantStarterHat, player)
+		if not ok then
+			warn("[Session] grantStarterHat failed:", err)
+		end
+	end
+end
+
+local function isNewbie(player: Player): boolean
+	local profile = PlayerData.get(player)
+	return profile ~= nil and profile.Stats.Matches < FS.EasyMatches and profile.Stats.Wins == 0
+end
+
+local function savedDifficulty(player: Player): string
+	local saved = PlayerData.getFlag(player, "Difficulty")
+	return if isDifficulty(saved) then saved :: string else S.DefaultDifficulty
+end
+
+-- NewPlayer and FirstMatch from the saved stats. While NewPlayer, Vs bots preselects Easy
+-- (the Difficulty attribute the home screen reads); afterwards it goes back to the saved choice.
+local function refreshNewbie(player: Player)
+	if not player.Parent then
+		return
+	end
+	local newbie = isNewbie(player)
+	local was = player:GetAttribute("NewPlayer")
+	player:SetAttribute("NewPlayer", newbie)
+	local profile = PlayerData.get(player)
+	player:SetAttribute("FirstMatch", profile ~= nil and profile.Stats.Matches == 0)
+	if newbie ~= was then
+		player:SetAttribute("Difficulty", if newbie then FS.EasyDifficulty else savedDifficulty(player))
+	end
+end
+
+-- An Online match plays its bots at Easy while a NewPlayer is in it (Bots reads Skill live).
+local function easeOnlineBots()
+	local newbie = false
+	if info:GetAttribute("Kind") == "Online" then
+		for _, p in Players:GetPlayers() do
+			if p:GetAttribute("InMatch") == true and p:GetAttribute("NewPlayer") == true then
+				newbie = true
+				break
+			end
+		end
+	end
+	for _, d in Ducks.List do
+		if d.IsBot then
+			local m = d.Model
+			local skill = m:GetAttribute("Skill")
+			if newbie and skill ~= FS.EasyDifficulty then
+				m:SetAttribute("NewbieEased", skill)
+				m:SetAttribute("Skill", FS.EasyDifficulty)
+			elseif not newbie then
+				local before = m:GetAttribute("NewbieEased")
+				if type(before) == "string" then
+					m:SetAttribute("Skill", before)
+					m:SetAttribute("NewbieEased", nil)
+				end
+			end
+		end
+	end
+end
+
+-- Results are up: the first finished match gives a skipped tutorial its starter hat, and the stats
+-- (counted by Shop as the results start) may have ended "Easy until ready".
+local function onResults()
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("InMatch") == true then
+			grantStarterHat(p)
+			refreshNewbie(p)
+		end
+	end
+end
+
+local function rankedUnlockLevel(): number
+	local R = (Config :: any).Ranked
+	if type(R) == "table" and type(R.UnlockLevel) == "number" then
+		return R.UnlockLevel
+	end
+	return S.RankedUnlockLevel
+end
+
+-- "You + 2 BOTS vs 3 BOTS" for the Ranked loading card (every bot is labelled).
+local function rankedLine(humans: number): string
+	local teamSize = Config.Match.TeamSize
+	local friends = math.clamp(humans - 1, 0, teamSize - 1)
+	local bots = teamSize - 1 - friends
+	local parts = {}
+	if friends > 0 then
+		table.insert(parts, string.format("%d %s", friends, if friends == 1 then "friend" else "friends"))
+	end
+	if bots > 0 then
+		table.insert(parts, string.format("%d %s", bots, if bots == 1 then "BOT" else "BOTS"))
+	end
+	return string.format(S.Text.RankedLoading, table.concat(parts, " + "))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -252,9 +405,11 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 		switchInPlace(kind, difficulty, players)
 		return true
 	end
+	-- the loading card's line: the difficulty, or for Ranked who plays whom
+	local detail = if kind == "Ranked" then rankedLine(#players) else difficulty
 	for _, p in players do
 		teleporting[p] = true
-		notice:FireClient(p, "Teleport", kind, difficulty)
+		notice:FireClient(p, "Teleport", kind, detail)
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = true
@@ -274,6 +429,7 @@ end
 
 -- Back to the home screen: leave the match here, or travel to a public server.
 local function goHome(player: Player)
+	track("matchStep", player, "Home")
 	local kind = info:GetAttribute("Kind")
 	if kind == "Online" then
 		Match.leave(player)
@@ -312,6 +468,15 @@ local function goHome(player: Player)
 	end
 end
 Session.goHome = goHome
+
+-- After the tutorial (finished or skipped inside it): this same server becomes a Bots Easy match,
+-- with a fresh 3-2-1. No trip home, so a new player's first kickoff costs one teleport in all.
+local function startFirstMatch(player: Player)
+	if not player.Parent then
+		return
+	end
+	switchInPlace("Bots", Config.Tutorial.FirstMatchDifficulty, { player })
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Requests from the home screen
@@ -389,12 +554,54 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 				end
 			end
 		end
+	elseif action == "PlayRanked" then
+		local level = player:GetAttribute("Level")
+		local unlock = rankedUnlockLevel()
+		if (if type(level) == "number" then level else 1) < unlock then
+			toast(player, string.format(S.Text.RankedLocked, unlock))
+			return
+		end
+		local leader = squadOf[player]
+		if leader and leader ~= player then
+			toast(player, S.Text.RankedLeader)
+			return
+		end
+		local group = members(player)
+		if startPrivate(group, "Ranked", nil) then
+			for _, m in group do
+				if m.Parent then
+					setSquad(m, nil)
+				end
+			end
+		end
+	elseif action == "PlayAgain" then
+		-- results screen: stay on this server for a fresh match (Match counts the votes, P1)
+		if kind == "Tutorial" or kind == "Waiting" then
+			return
+		end
+		local vote = (Match :: any).votePlayAgain
+		if vote then
+			vote(player)
+		end
+		if player:GetAttribute("InMatch") ~= true then
+			if os.clock() - (lastLeave[player] or -math.huge) < S.RejoinCooldown then
+				toast(player, S.Text.Busy)
+				return
+			end
+			Match.join(player)
+		end
 	elseif action == "Tutorial" then
 		leaveSquad(player)
 		startPrivate({ player }, "Tutorial", nil)
 	elseif action == "SkipTutorial" then
 		PlayerData.setFlag(player, FLAG, true)
 		player:SetAttribute("TutorialDone", true)
+		-- skipped from inside the lesson: straight into the first match on this server
+		if kind == "Tutorial" and Tutorial.player() == player then
+			startFirstMatch(player)
+		end
+	elseif action == "TutorialPlay" then
+		Tutorial.letsPlay(player)
 	elseif action == "Home" then
 		goHome(player)
 	elseif action == "SquadInvite" then
@@ -446,7 +653,7 @@ local function readJoinData(player: Player): JoinData
 	-- teleport data travels through the client, so only trust it for this player's own choices
 	local tp = (data :: any).TeleportData
 	if type(tp) == "table" then
-		if tp.Kind == "Bots" or tp.Kind == "Tutorial" or tp.Kind == "Online" then
+		if tp.Kind == "Bots" or tp.Kind == "Ranked" or tp.Kind == "Tutorial" or tp.Kind == "Online" then
 			out.Kind = tp.Kind
 		end
 		if isDifficulty(tp.Difficulty) then
@@ -478,9 +685,9 @@ local function onPlayerAdded(player: Player)
 
 	if not kindChosen then
 		kindChosen = true
-		local kind = if join.Kind == "Tutorial" then "Tutorial" else "Bots"
+		local kind = if join.Kind == "Tutorial" then "Tutorial" elseif join.Kind == "Ranked" then "Ranked" else "Bots"
 		setKind(kind, join.Difficulty)
-		if kind == "Bots" then
+		if kind ~= "Tutorial" then
 			Match.begin()
 		end
 	end
@@ -497,14 +704,14 @@ local function onPlayerAdded(player: Player)
 		done = false
 	end
 	player:SetAttribute("TutorialDone", done)
-	local saved = PlayerData.getFlag(player, "Difficulty")
-	player:SetAttribute("Difficulty", if isDifficulty(saved) then saved else S.DefaultDifficulty)
+	player:SetAttribute("Difficulty", savedDifficulty(player))
+	refreshNewbie(player) -- (a new player gets Easy preselected)
 	player:SetAttribute("Ready", true)
 
 	local kind = info:GetAttribute("Kind")
 	if not reserved and kind ~= "Online" then
 		return -- Studio, switched in place: the home screen lets them join or wait
-	elseif kind == "Bots" then
+	elseif kind == "Bots" or kind == "Ranked" then
 		local ok = Match.join(player)
 		if not ok then
 			goHome(player)
@@ -557,17 +764,38 @@ function Session.start()
 		info:SetAttribute("Kind", "Waiting")
 	end
 
+	-- the tutorial counts as done the moment its goal scores
 	Tutorial.OnFinished = function(player: Player)
 		PlayerData.setFlag(player, FLAG, true)
 		player:SetAttribute("TutorialDone", true)
+		grantStarterHat(player)
 		task.spawn(PlayerData.saveNow, player)
 	end
-	Tutorial.OnExit = goHome
+	Tutorial.OnPlay = startFirstMatch
+	Tutorial.OnProgress = function(player: Player, step: string)
+		track("onboarding", player, step)
+	end
 	Tutorial.init()
 	-- a profile that loads after we stopped waiting (a slow session-lock takeover) still counts
 	PlayerData.Loaded.Event:Connect(function(player: Player)
-		if player.Parent and PlayerData.getFlag(player, FLAG) == true then
+		if not player.Parent then
+			return
+		end
+		if PlayerData.getFlag(player, FLAG) == true then
 			player:SetAttribute("TutorialDone", true)
+		end
+		refreshNewbie(player)
+	end)
+	local matchState = ReplicatedStorage:WaitForChild("Match") :: Configuration
+	matchState:GetAttributeChangedSignal("State"):Connect(function()
+		if matchState:GetAttribute("State") == "Results" and info:GetAttribute("Kind") ~= "Tutorial" then
+			task.delay(0.5, onResults) -- after Shop has counted the match
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(S.NewbieCheck)
+			easeOnlineBots()
 		end
 	end)
 

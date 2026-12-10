@@ -15,11 +15,27 @@ local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
 local Match = require(script.Parent:WaitForChild("Match"))
 local Badges = require(script.Parent:WaitForChild("Badges"))
+local Bonk = require(script.Parent:WaitForChild("Bonk"))
 
 local J = Config.Juice
 local TR = J.Tricks
 
 local Feel = {}
+
+-- wave 2: quests and progression can listen for credited tricks (keys are Config.Juice.Tricks ids,
+-- e.g. "HeadDribble", "BuzzerBeater")
+Feel.OnTrick = nil :: ((duck: Ducks.Duck, keys: { string }, points: number) -> ())?
+
+local HD = J.HeadDribble
+-- head dribble runs: carry touches or the ball resting on the head, same duck, small gaps
+type Dribble = { Start: number, Last: number, Credited: boolean }
+local dribble: { [Ducks.Duck]: Dribble } = {}
+-- kid add: goals conceded in a row per team (Config.Replay.AutoSkip.ConcededInARow)
+local concededRow: { [string]: number } = {}
+-- burst and strip-ride counting for Match stats (server view of the duck)
+local BURST = J.BurstStat
+local burstReady: { [Ducks.Duck]: boolean } = {}
+local onStrip: { [Ducks.Duck]: boolean } = {}
 
 -- what we knew about a duck's last real touch, for crediting tricks if it goes in
 type TouchInfo = { Time: number, Tricks: { string }, Credited: boolean, Speed: number }
@@ -97,6 +113,8 @@ local function credit(duck: Ducks.Duck, tricks: { string })
 	end
 	local points = math.floor(base * mult + 0.5)
 	addPoints(duck, points)
+	local tp = duck.Model:GetAttribute("TrickPts")
+	duck.Model:SetAttribute("TrickPts", (if type(tp) == "number" then tp else 0) + points)
 	feedRemote:FireAllClients(
 		duck.Name,
 		duck.Team,
@@ -105,6 +123,112 @@ local function credit(duck: Ducks.Duck, tricks: { string })
 		points
 	)
 	trickRemote:FireAllClients(duck.Model, names, points, c.Count)
+	local hook = Feel.OnTrick
+	if hook then
+		local ok, err = pcall(hook, duck, tricks, points)
+		if not ok then
+			warn("[Feel] OnTrick hook failed:", err)
+		end
+	end
+end
+
+-- Head dribble: one more qualifying moment (a carry touch, or the ball resting on the head)
+local function dribbleTick(duck: Ducks.Duck, now: number)
+	if stateName() ~= "Playing" then
+		return
+	end
+	local d = dribble[duck]
+	if not d or now - d.Last > HD.Gap then
+		d = { Start = now, Last = now, Credited = false }
+		dribble[duck] = d
+		-- the ball can't be on two heads: a new run ends everyone else's
+		for other in dribble do
+			if other ~= duck then
+				dribble[other] = nil
+			end
+		end
+	end
+	d.Last = now
+	local length = now - d.Start
+	local best = duck.Model:GetAttribute("DribbleBest")
+	local rounded = math.floor(length * 10) / 10
+	if type(best) ~= "number" or rounded > best then
+		duck.Model:SetAttribute("DribbleBest", rounded)
+	end
+	if not d.Credited and length >= HD.Time then
+		d.Credited = true
+		credit(duck, { "HeadDribble" })
+	end
+end
+
+local function onCarry(duck: Ducks.Duck)
+	dribbleTick(duck, os.clock())
+end
+
+-- the ball sitting on a duck's head counts as dribbling it
+local function watchHeads(now: number)
+	local root = Ball.Root
+	if not root or not Ball.Live then
+		return
+	end
+	local bpos = root.Position
+	local bottom = bpos.Y - Config.Ball.Radius
+	for _, duck in Ducks.List do
+		if not duck.Frozen then
+			local dpos = duck.Root.Position
+			local top = dpos.Y + Config.Duck.Radius
+			local above = bottom - top
+			if above >= -HD.RestHeight and above <= HD.RestHeight then
+				local flatOff = Vector3.new(bpos.X - dpos.X, 0, bpos.Z - dpos.Z).Magnitude
+				if flatOff <= HD.RestFlat then
+					dribbleTick(duck, now)
+				end
+			end
+		end
+	end
+end
+
+-- Kid add: a team that concedes ConcededInARow goals in a row has its humans skip replays
+-- automatically (Player attribute AutoSkipReplay; Match counts it as their skip vote) until it scores
+local function autoSkipLimit(): number
+	local r = (Config :: any).Replay
+	local a = r and r.AutoSkip
+	local n = a and a.ConcededInARow
+	return if type(n) == "number" then n else 2
+end
+
+local function setAutoSkip(team: string, on: boolean)
+	for _, d in Ducks.List do
+		local p = d.Player
+		if p and d.Team == team and p:GetAttribute("AutoSkipReplay") ~= on then
+			p:SetAttribute("AutoSkipReplay", on)
+		end
+	end
+end
+
+local function clearAutoSkip()
+	table.clear(concededRow)
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("AutoSkipReplay") ~= nil then
+			p:SetAttribute("AutoSkipReplay", nil)
+		end
+	end
+end
+
+local function trackConceded(scoringTeam: string)
+	if not badgesAllowed() then
+		return -- not in the tutorial
+	end
+	concededRow[scoringTeam] = 0
+	setAutoSkip(scoringTeam, false)
+	for name in Config.Teams do
+		if name ~= scoringTeam then
+			concededRow[name] = (concededRow[name] or 0) + 1
+			if concededRow[name] >= autoSkipLimit() then
+				setAutoSkip(name, true)
+			end
+		end
+	end
 end
 
 local function onTouched(duck: Ducks.Duck, _before: Vector3, after: Vector3, kind: string)
@@ -148,6 +272,8 @@ local function onTouched(duck: Ducks.Duck, _before: Vector3, after: Vector3, kin
 end
 
 local function onGoal(scoringTeam: string, scorer: Ducks.Duck?, _assist: Ducks.Duck?, _speed: number, touches: { Match.Touch })
+	trackConceded(scoringTeam)
+	table.clear(dribble)
 	if not scorer then
 		return
 	end
@@ -182,6 +308,10 @@ local function onGoal(scoringTeam: string, scorer: Ducks.Duck?, _assist: Ducks.D
 	end
 	if count >= J.TeamworkDucks then
 		table.insert(tricks, "Teamwork")
+	end
+	-- scored while play ran on past 0:00 (Match.Buzzer)
+	if matchState:GetAttribute("Buzzer") == true then
+		table.insert(tricks, "BuzzerBeater")
 	end
 	credit(scorer, tricks)
 
@@ -234,14 +364,41 @@ local function watchNearMiss()
 	end
 end
 
+-- match stats Match keeps (Bursts: Splash Star award and quest; Strips: quest), guarded
+local function matchStat(duck: Ducks.Duck, stat: string)
+	local fn = (Match :: any).addDuckStat
+	if fn and stateName() == "Playing" then
+		pcall(fn, duck, stat, 1)
+	end
+end
+
 local function onHeartbeat()
 	local now = os.clock()
 	for _, duck in Ducks.List do
-		if duck.Root.Position.Y < Geo.WaterY - J.DiveDepth and Geo.signedDistance(duck.Root.Position) < 0 then
+		local pos = duck.Root.Position
+		if pos.Y < Geo.WaterY - J.DiveDepth and Geo.signedDistance(pos) < 0 then
 			lastDeep[duck] = now
+			burstReady[duck] = true
+		elseif
+			burstReady[duck]
+			and pos.Y - Config.Duck.Radius > Geo.WaterY + BURST.Height
+			and duck.Root.AssemblyLinearVelocity.Y > BURST.MinRise
+		then
+			-- out of a deep dive and flying up: a burst
+			burstReady[duck] = nil
+			if now - (lastDeep[duck] or -math.huge) <= BURST.Window then
+				matchStat(duck, "Bursts")
+			end
 		end
+		-- a new boost strip ride
+		local strip = not duck.Frozen and Geo.boostStripAt(pos, Config.Duck.Radius) ~= nil
+		if strip and not onStrip[duck] then
+			matchStat(duck, "Strips")
+		end
+		onStrip[duck] = strip or nil
 	end
 	watchNearMiss()
+	watchHeads(now)
 end
 
 -- Results: win badges and streaks (streaks count within this server visit only)
@@ -287,6 +444,21 @@ local function prune()
 			combo[d] = nil
 		end
 	end
+	for d in dribble do
+		if not alive[d] then
+			dribble[d] = nil
+		end
+	end
+	for d in burstReady do
+		if not alive[d] then
+			burstReady[d] = nil
+		end
+	end
+	for d in onStrip do
+		if not alive[d] then
+			onStrip[d] = nil
+		end
+	end
 end
 
 function Feel.start()
@@ -296,16 +468,20 @@ function Feel.start()
 	feedRemote = Net.get(Net.ToClient.Feed)
 	Match.OnTouched = onTouched
 	Match.OnGoalScored = onGoal
+	Ball.OnDribble = onCarry
+	Bonk.start()
 	RunService.Heartbeat:Connect(onHeartbeat)
 	matchState:GetAttributeChangedSignal("State"):Connect(function()
 		local s = stateName()
 		if s == "Results" then
 			-- Match sets Winner right after the state: read it once that has happened
 			task.defer(onResults)
+			clearAutoSkip()
 		elseif s == "Countdown" then
 			-- a fresh kickoff breaks every combo
 			table.clear(combo)
 			table.clear(lastTouch)
+			table.clear(dribble)
 			prune()
 		end
 	end)

@@ -26,6 +26,10 @@ Ball.SuctionScale = 1 -- goal suction multiplier (the tutorial turns it up)
 Ball.OnTouch = nil :: ((duck: Ducks.Duck, ballVelBefore: Vector3, ballVelAfter: Vector3) -> ())?
 Ball.OnCarry = nil :: ((duck: Ducks.Duck) -> ())?
 Ball.OnGoal = nil :: ((goalSign: number) -> ())?
+-- set by Feel (head dribble): every dribble carry, alongside OnCarry (which Match owns)
+Ball.OnDribble = nil :: ((duck: Ducks.Duck) -> ())?
+
+local CH = B.ClientHit
 
 local force: VectorForce
 local lastHit: { [Ducks.Duck]: number } = {}
@@ -37,6 +41,11 @@ local stillSince = 0
 local stripOffUntil = 0
 local wasOnStrip = false
 local hitRemote: RemoteEvent
+-- client-detected hits (Config.Ball.ClientHit)
+local claimAt: { [Ducks.Duck]: number } = {} -- last accepted client claim (server detection skips the duck for a moment)
+local claimCount: { [Player]: number } = {}
+-- suction grace: goal sign -> its suction is off until then (Config.Goal.SuctionGrace)
+local suctionOffUntil: { [number]: number } = { [-1] = 0, [1] = 0 }
 local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
 local function setCollide(on: boolean)
 	local root = Ball.Root
@@ -101,6 +110,8 @@ function Ball.reset(panelSet: number?)
 	end
 	table.clear(lastHit)
 	table.clear(inRange)
+	table.clear(claimAt)
+	suctionOffUntil[-1], suctionOffUntil[1] = 0, 0
 	lastPos = nil
 	stillSince = os.clock()
 end
@@ -265,8 +276,9 @@ local function physics(root: Part)
 	f -= vel * (mass * B.AirDrag)
 	-- the goals suck water in at the throat, and a ball near a mouth with it (Geo.goalSuction:
 	-- only in a cone in front of the mouth, fading out by Config.Goal.SuctionRadius)
+	local clock = os.clock()
 	for _, sign in { -1, 1 } do
-		local pull = Geo.goalSuction(sign, pos)
+		local pull = if clock >= suctionOffUntil[sign] then Geo.goalSuction(sign, pos) else nil
 		if pull then
 			f += pull * (mass * Ball.SuctionScale)
 		end
@@ -289,6 +301,68 @@ local function physics(root: Part)
 	end
 end
 
+-- One contact between a duck and the ball: the punchy kick, the dribble carry, touch credit.
+-- n is the contact normal (duck -> ball); duckVel the duck's velocity (from its owner's client for
+-- players, so it's capped). Server detection and accepted client claims both come through here.
+local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vector3, wasNear: boolean, now: number)
+	lastHit[duck] = now
+	local bpos = root.Position
+	local before = root.AssemblyLinearVelocity
+	local rel = math.min((duckVel - before):Dot(n), B.MaxHitSpeed)
+	local hit = rel > B.HitMinSpeed
+	-- dribble: roll the ball ahead of the duck rather than letting it stall against it
+	-- (sideways contacts only: a duck rising under the ball doesn't shove it sideways)
+	local carried = false
+	local nf = Vector3.new(n.X, 0, n.Z)
+	if not hit and nf.Magnitude > 0.5 then
+		nf = nf.Unit
+		local toward = math.min(Vector3.new(duckVel.X, 0, duckVel.Z):Dot(nf), B.MaxHitSpeed)
+		local ahead = before:Dot(nf)
+		local want = toward * B.DribbleCarry
+		if toward > B.DribbleMinSpeed and ahead < want then
+			local after = before + nf * (want - ahead)
+			if after.Magnitude > B.MaxSpeed then
+				after = after.Unit * B.MaxSpeed
+			end
+			root.AssemblyLinearVelocity = after
+			carried = true
+		end
+	end
+	if hit then
+		local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
+		if after.Magnitude > B.MaxSpeed then
+			after = after.Unit * B.MaxSpeed
+		end
+		root.AssemblyLinearVelocity = after
+		hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
+	end
+	-- suction grace: a defender touching the ball near its own goal mouth (a clearance)
+	local ownSign = Config.Teams[duck.Team].Sign
+	if (bpos - Geo.goalFrame(ownSign).Position).Magnitude <= Config.Goal.SuctionGraceRadius then
+		suctionOffUntil[ownSign] = now + Config.Goal.SuctionGrace
+	end
+	if hit or carried or not wasNear then
+		duck.Touches += 1 -- activity (AFK guard on rewards)
+	end
+	-- only real hits and new contacts count as touches (no points for resting on it)
+	local cb = Ball.OnTouch
+	if cb and (hit or not wasNear) then
+		cb(duck, before, root.AssemblyLinearVelocity)
+	elseif carried then
+		-- a dribble keeps the duck as the last toucher (goal credit) without farming points
+		local carry = Ball.OnCarry
+		if carry then
+			carry(duck)
+		end
+	end
+	if carried then
+		local dribble = Ball.OnDribble
+		if dribble then
+			dribble(duck)
+		end
+	end
+end
+
 local function touches(root: Part)
 	local now = os.clock()
 	local bpos = root.Position
@@ -300,57 +374,77 @@ local function touches(root: Part)
 			local near = offset.Magnitude < reach
 			local wasNear = inRange[duck] == true
 			inRange[duck] = near or nil
-			if near and now - (lastHit[duck] or 0) > B.HitCooldown then
-				lastHit[duck] = now
+			-- a player whose client just claimed this touch: its own claim already kicked the ball
+			local claimed = now - (claimAt[duck] or -math.huge) < CH.DedupeWindow
+			if near and not claimed and now - (lastHit[duck] or 0) > B.HitCooldown then
 				local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
-				local before = root.AssemblyLinearVelocity
-				-- the duck's velocity comes from its owner's client, so cap what it can add
-				local rel = math.min((duck.Root.AssemblyLinearVelocity - before):Dot(n), B.MaxHitSpeed)
-				local hit = rel > B.HitMinSpeed
-				-- dribble: roll the ball ahead of the duck rather than letting it stall against it
-				-- (sideways contacts only: a duck rising under the ball doesn't shove it sideways)
-				local carried = false
-				local nf = Vector3.new(n.X, 0, n.Z)
-				if not hit and nf.Magnitude > 0.5 then
-					nf = nf.Unit
-					local dv = duck.Root.AssemblyLinearVelocity
-					local toward = math.min(Vector3.new(dv.X, 0, dv.Z):Dot(nf), B.MaxHitSpeed)
-					local ahead = before:Dot(nf)
-					local want = toward * B.DribbleCarry
-					if toward > B.DribbleMinSpeed and ahead < want then
-						local after = before + nf * (want - ahead)
-						if after.Magnitude > B.MaxSpeed then
-							after = after.Unit * B.MaxSpeed
-						end
-						root.AssemblyLinearVelocity = after
-						carried = true
-					end
-				end
-				if hit then
-					local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
-					if after.Magnitude > B.MaxSpeed then
-						after = after.Unit * B.MaxSpeed
-					end
-					root.AssemblyLinearVelocity = after
-					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
-				end
-				if hit or carried or not wasNear then
-					duck.Touches += 1 -- activity (AFK guard on rewards)
-				end
-				-- only real hits and new contacts count as touches (no points for resting on it)
-				local cb = Ball.OnTouch
-				if cb and (hit or not wasNear) then
-					cb(duck, before, root.AssemblyLinearVelocity)
-				elseif carried then
-					-- a dribble keeps the duck as the last toucher (goal credit) without farming points
-					local carry = Ball.OnCarry
-					if carry then
-						carry(duck)
-					end
-				end
+				applyTouch(root, duck, n, duck.Root.AssemblyLinearVelocity, wasNear, now)
 			end
 		end
 	end
+end
+
+-- A player's client says its duck touched the ball (Config.Ball.ClientHit). Checked against the
+-- server's own positions and speeds; a good claim gets the normal kick at once.
+local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown)
+	if not CH.Enabled then
+		return
+	end
+	if typeof(clientBallPos) ~= "Vector3" or typeof(duckVel) ~= "Vector3" then
+		return
+	end
+	local ballPos = clientBallPos :: Vector3
+	local vel = duckVel :: Vector3
+	-- NaN / inf guard
+	if ballPos ~= ballPos or vel ~= vel or vel.Magnitude == math.huge or ballPos.Magnitude > 1e5 then
+		return
+	end
+	local count = (claimCount[player] or 0) + 1
+	claimCount[player] = count
+	if count > CH.MaxPerSecond then
+		return
+	end
+	local root = Ball.Root
+	if not root or not Ball.Live or root.Anchored then
+		return
+	end
+	local duck = Ducks.forPlayer(player)
+	if not duck or duck.Frozen or duck.Rescuing or duck.Root.Anchored then
+		return
+	end
+	local now = os.clock()
+	if now - (lastHit[duck] or 0) <= B.HitCooldown then
+		return
+	end
+	local bpos = root.Position
+	local dpos = duck.Root.Position
+	local gap = (bpos - dpos).Magnitude - B.Radius - Config.Duck.Radius
+	if gap > CH.MaxLagDistance then
+		return
+	end
+	if (ballPos - bpos).Magnitude > CH.MaxBallOffset then
+		return
+	end
+	local claimed = vel.Magnitude
+	if claimed > CH.MaxClaimSpeed then
+		return
+	end
+	local seen = duck.Root.AssemblyLinearVelocity.Magnitude
+	if math.abs(claimed - seen) > CH.SpeedTolerance then
+		return
+	end
+	-- contact normal: where the client saw the ball, from where the duck is now (the duck's position
+	-- arrives with the same lag as the claim), falling back to the server's view
+	local offset = ballPos - dpos
+	if offset.Magnitude < 1e-3 then
+		offset = bpos - dpos
+	end
+	local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
+	local wasNear = inRange[duck] == true
+	inRange[duck] = true
+	claimAt[duck] = now
+	Ducks.exempt(duck, Config.Duck.AntiCheat.ClientHitGrace)
+	applyTouch(root, duck, n, vel, wasNear, now)
 end
 
 local function onHeartbeat()
@@ -394,6 +488,14 @@ function Ball.start()
 	table.insert(Ducks.OnRemoved, function(duck: Ducks.Duck)
 		lastHit[duck] = nil
 		inRange[duck] = nil
+		claimAt[duck] = nil
+	end)
+	Net.get(Net.Meta.BallTouch).OnServerEvent:Connect(onClaim)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			table.clear(claimCount)
+		end
 	end)
 	RunService.Heartbeat:Connect(onHeartbeat)
 end

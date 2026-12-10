@@ -1491,7 +1491,7 @@ function Hud.start()
 	local lastRed = num(match:GetAttribute("ScoreRed"))
 	local lastPulse = -1 -- the clock second last pulsed in the final WarnSeconds
 	local shimmering = false
-	local wasOvertime: boolean? = nil
+	local wasOvertime: string? = nil -- which chip look is showing: "Mode", "Overtime" or "Buzzer"
 	local function refreshScore()
 		local b = num(match:GetAttribute("ScoreBlue"))
 		local r = num(match:GetAttribute("ScoreRed"))
@@ -1506,16 +1506,27 @@ function Hud.start()
 		lastBlue, lastRed = b, r
 		local secs = num(match:GetAttribute("Clock"))
 		local ot = match:GetAttribute("Overtime") == true
+		local buzzer = match:GetAttribute("Buzzer") == true
 		local state = match:GetAttribute("State")
 		pill.Clock.Text = string.format("%s%d:%02d", if ot then "+" else "", secs // 60, secs % 60)
-		pill.Tag.Text = if ot then "OVERTIME" else modeLabel
-		if ot ~= wasOvertime then
-			wasOvertime = ot
-			local c = if ot then H.Score.ChipOvertime else H.Score.ChipColors
+		-- BUZZER! (play runs on past 0:00 while the ball is in the air) beats OVERTIME beats the mode
+		pill.Tag.Text = if buzzer then H.BuzzerChip.Text elseif ot then "OVERTIME" else modeLabel
+		local chipKey = if buzzer then "Buzzer" elseif ot then "Overtime" else "Mode"
+		if chipKey ~= wasOvertime then
+			wasOvertime = chipKey
+			local c = if buzzer then H.BuzzerChip.Fill elseif ot then H.Score.ChipOvertime else H.Score.ChipColors
 			pill.ChipGradient.Color = ColorSequence.new(c[1], c[2])
+			if buzzer then
+				TextFx.pop(pill.Tag, 1.25)
+			end
 		end
-		-- last seconds of regulation: one red flash and bump per second, fading back to white
+		-- last seconds of regulation: one red flash and bump per second, fading back to white; during
+		-- the buzzer the 0:00 keeps flashing
 		local warn = not ot and state == "Playing" and secs > 0 and secs <= H.Score.WarnSeconds
+		if buzzer and state == "Playing" then
+			warn = true
+			secs = -10 - (os.clock() // H.BuzzerChip.PulseSeconds) -- a new "second" each pulse
+		end
 		if warn then
 			if secs ~= lastPulse then
 				lastPulse = secs
@@ -1548,9 +1559,42 @@ function Hud.start()
 			end
 		end
 	end
-	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime", "State" } do
+	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime", "State", "Buzzer" } do
 		match:GetAttributeChangedSignal(attr):Connect(refreshScore)
 	end
+	-- the buzzer's 0:00 flashes on its own beat (the clock attribute doesn't change)
+	task.spawn(function()
+		while gui.Parent do
+			if match:GetAttribute("Buzzer") == true then
+				refreshScore()
+				task.wait(H.BuzzerChip.PulseSeconds)
+			else
+				match:GetAttributeChangedSignal("Buzzer"):Wait()
+			end
+		end
+	end)
+	-- Golden Ball match: a gold chip beside the score pill (Match attribute Golden)
+	local golden = frame(gui, UDim2.fromOffset(0, math.max(26, ts("Tag") + 10)), UDim2.new(0.5, S.Size.X / 2 + 10, 0, S.Top + (S.Size.Y - math.max(26, ts("Tag") + 10)) / 2), nil, WHITE, 0)
+	golden.Name = "GoldenChip"
+	golden.AutomaticSize = Enum.AutomaticSize.X
+	corner(golden)
+	padding(golden, 12, 12)
+	stroke(golden, WHITE, 2, 0.2)
+	gradient(golden, H.GoldenChip.Fill[1], H.GoldenChip.Fill[2])
+	local goldenText = label(golden, H.GoldenChip.Text, BOLD, ts("Tag"), H.GoldenChip.TextColor)
+	goldenText.AutomaticSize = Enum.AutomaticSize.X
+	goldenText.Size = UDim2.fromScale(0, 1)
+	goldenText.ZIndex = 2
+	local function refreshGolden()
+		local on = match:GetAttribute("Golden") == true
+		if on and not golden.Visible then
+			TextFx.pop(goldenText, 1.3)
+		end
+		golden.Visible = on
+	end
+	golden.Visible = false
+	match:GetAttributeChangedSignal("Golden"):Connect(refreshGolden)
+	refreshGolden()
 	for _, attr in { "Kind", "Difficulty", "TeamSize" } do
 		match:GetAttributeChangedSignal(attr):Connect(function()
 			refreshMode()
@@ -1777,6 +1821,7 @@ function Hud.start()
 	local function setClutter(visible: boolean)
 		pill.Root.Visible = visible
 		pill.Chip.Visible = visible
+		golden.Visible = visible and match:GetAttribute("Golden") == true
 		feedList.Visible = visible
 		feedHint.Visible = visible
 		-- the dial and JUMP disc follow replayOn in the per-frame update
@@ -1794,9 +1839,15 @@ function Hud.start()
 		end
 	end)
 	match:GetAttributeChangedSignal("State"):Connect(function()
-		if match:GetAttribute("State") ~= "Replay" then
+		local st = match:GetAttribute("State")
+		if st ~= "Replay" then
 			waitToken += 1
 			replayUi.Wait.Visible = false
+		end
+		-- the Results screen covers the match: the feed and its hint step aside
+		if not replayOn then
+			feedList.Visible = st ~= "Results"
+			feedHint.Visible = st ~= "Results"
 		end
 	end)
 	for _, attr in { "SkipVotes", "SkipNeeded" } do
@@ -1891,8 +1942,10 @@ function Hud.start()
 			dial.Track.Visible = shown > 0.5
 		end
 
+		-- the Results screen (Results.luau) replaced the board's results title flow: the board shows on
+		-- demand only (Tab / Select / tap), titled with the result while the match is over
 		local results = match:GetAttribute("State") == "Results"
-		local show = Input.Scoreboard or results
+		local show = Input.Scoreboard
 		board.Root.Visible = show
 		if show then
 			boardTimer -= dt

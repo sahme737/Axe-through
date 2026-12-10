@@ -2,7 +2,9 @@
 -- Draws the tutorial (server: Tutorial.luau, attributes on ReplicatedStorage.Tutorial): the step
 -- card with device-matched how-to text and progress dots, hints, glowing hoops and a bobbing arrow
 -- in the world, a sparkle burst and "NICE!" when a step is done, the welcome card and the finish
--- card with confetti. Ball cam aims at the current hoop (CameraRig.setFocus).
+-- card with confetti ("LET'S PLAY!": the server then starts the first match in place). Ball cam aims
+-- at the current hoop (CameraRig.setFocus). Also the first match's tips (Config.FirstSession.Tips:
+-- dive, jump, bonk), top-centre under the score pill, each skipped if the player already did it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TextFx = require(Shared:WaitForChild("TextFx"))
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
@@ -21,6 +24,7 @@ local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 local Input = require(script.Parent:WaitForChild("Input"))
 
 local T = Config.Tutorial
+local FS = Config.FirstSession
 local HC = Config.Home
 local WHITE = UiKit.WHITE
 local NAVY = HC.Navy
@@ -74,7 +78,7 @@ local function stepById(id: unknown): Config.TutorialStep?
 	return nil
 end
 
-local function deviceText(step: Config.TutorialStep): string
+local function deviceText(step: { Keyboard: string, Gamepad: string, Touch: string }): string
 	local t = UserInputService:GetLastInputType()
 	if t == Enum.UserInputType.Touch then
 		return step.Touch
@@ -394,11 +398,11 @@ local function buildGui()
 	wd.Position = UDim2.fromOffset(0, 6)
 	wd.TextWrapped = false
 	TweenService:Create(wd, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 12 }):Play()
-	local wt = UiKit.label(welcome, "Hi! Let's learn to play", UiKit.LOGO, 48, HC.CardText)
+	local wt = UiKit.label(welcome, T.Text.WelcomeTitle, UiKit.LOGO, 48, HC.CardText)
 	wt.Size = UDim2.new(1, -40, 0, 58)
 	wt.Position = UDim2.fromOffset(20, 104)
 	UiKit.fx(wt, "Display", { top = Color3.fromRGB(40, 110, 200), bottom = HC.CardText, thickness = 0, shadowTransparency = 0.8, shadowOffset = Vector2.new(0, 3) })
-	local ws = UiKit.label(welcome, "Swim, boost, dive, jump... and score your first goal!", UiKit.BOLD, 24, HC.SubText)
+	local ws = UiKit.label(welcome, T.Text.WelcomeSub, UiKit.BOLD, 24, HC.SubText)
 	ws.Size = UDim2.new(1, -40, 0, 60)
 	ws.Position = UDim2.fromOffset(20, 168)
 
@@ -413,19 +417,19 @@ local function buildGui()
 	UiKit.corner(band, UDim.new(0, 30))
 	UiKit.gradient(band, HC.Coop[1], HC.Coop[2])
 	UiKit.frame(band, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 1, -30), nil, HC.Coop[2])
-	local ft = UiKit.label(band, "YOU DID IT! 🎉", UiKit.LOGO, 64, WHITE)
+	local ft = UiKit.label(band, T.Text.FinishTitle, UiKit.LOGO, 64, WHITE)
 	ft.TextWrapped = false
 	UiKit.fx(ft, "Title", { shadow = false }) -- (colour emoji would get a ghost copy)
-	local fs = UiKit.label(finish, "You scored your first goal. You're ready to play!", UiKit.BOLD, 26, HC.SubText)
+	local fs = UiKit.label(finish, T.Text.FinishSub, UiKit.BOLD, 26, HC.SubText)
 	fs.Size = UDim2.new(1, -40, 0, 70)
 	fs.Position = UDim2.fromOffset(20, 150)
-	local go = UiKit.chunky(finish, "LET'S PLAY!", UDim2.fromOffset(340, 86), HC.Gold, 44, { Shine = true, Depth = 8 })
+	local go = UiKit.chunky(finish, T.Text.FinishButton, UDim2.fromOffset(340, 86), HC.Gold, 44, { Shine = true, Depth = 8 })
 	go.Holder.AnchorPoint = Vector2.new(0.5, 0)
 	go.Holder.Position = UDim2.new(0.5, 0, 0, 226)
 	go.Root.Activated:Connect(function()
 		finishToken += 1
 		Audio.play("UiClick")
-		lobby:FireServer("Home", nil)
+		lobby:FireServer("TutorialPlay", nil) -- the first match starts right here
 	end)
 	finishCount = UiKit.label(finish, "", UiKit.MEDIUM, 19, HC.SubText)
 	finishCount.Size = UDim2.new(1, 0, 0, 26)
@@ -450,8 +454,7 @@ local function buildGui()
 	UiKit.borderStroke(skipButton, NAVY, 2, 0.4)
 	skipButton.Activated:Connect(function()
 		Audio.play("UiClick")
-		lobby:FireServer("SkipTutorial", nil)
-		lobby:FireServer("Home", nil)
+		lobby:FireServer("SkipTutorial", nil) -- the server starts the first match right here
 	end)
 
 	gui.Parent = playerGui
@@ -585,7 +588,7 @@ local function refreshStep()
 				if token ~= finishToken or not finish.Visible then
 					return
 				end
-				finishCount.Text = string.format("Going to the home screen in %d...", n)
+				finishCount.Text = string.format(T.Text.FinishCount, n)
 				task.wait(1)
 			end
 		end)
@@ -640,6 +643,114 @@ local function onPulse()
 	end
 end
 
+----------------------------------------------------------------------------------------------------
+-- First-match tips (Config.FirstSession.Tips; the server sets the FirstMatch attribute)
+----------------------------------------------------------------------------------------------------
+
+local tipGui: ScreenGui
+local tipPill: Frame
+local tipLabel: TextLabel
+local tipScale: UIScale
+local tipDone: { [string]: boolean } = {} -- the player already did it: no tip
+local tipSeen: { [string]: boolean } = {} -- shown (or its moment passed) this match
+local tipShowing: { Keyboard: string, Gamepad: string, Touch: string }? = nil
+local tipToken = 0
+local TIP_WINDOW = 10 -- seconds after its moment a tip may still show (joined late, replay)
+
+local function buildTips()
+	tipGui = Instance.new("ScreenGui")
+	tipGui.Name = "FirstTips"
+	tipGui.ResetOnSpawn = false
+	tipGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	tipGui.DisplayOrder = 5 -- under menus and the replay overlay
+	local stage = UiKit.stage(tipGui)
+	tipPill = UiKit.frame(stage, UDim2.fromOffset(0, 50), UDim2.new(0.5, 0, 0, FS.TipTop), Vector2.new(0.5, 0), FS.TipColors[1])
+	tipPill.AutomaticSize = Enum.AutomaticSize.X
+	tipPill.Visible = false
+	UiKit.corner(tipPill, UDim.new(0.5, 0))
+	UiKit.gradient(tipPill, FS.TipColors[1], FS.TipColors[2])
+	UiKit.borderStroke(tipPill, NAVY, 3, 0.15)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 22)
+	pad.PaddingRight = UDim.new(0, 22)
+	pad.Parent = tipPill
+	tipScale = Instance.new("UIScale")
+	tipScale.Parent = tipPill
+	tipLabel = UiKit.label(tipPill, "", UiKit.HEAVY, FS.TipTextSize, NAVY)
+	tipLabel.AutomaticSize = Enum.AutomaticSize.X
+	tipLabel.Size = UDim2.fromScale(0, 1)
+	tipLabel.TextWrapped = false
+	tipGui.Parent = playerGui
+end
+
+local function hideTip()
+	tipToken += 1
+	tipShowing = nil
+	tipPill.Visible = false
+end
+
+local function showTip(tip: { Keyboard: string, Gamepad: string, Touch: string })
+	tipToken += 1
+	local token = tipToken
+	tipShowing = tip
+	tipLabel.Text = "💡  " .. deviceText(tip)
+	tipPill.Visible = true
+	UiKit.popIn(tipScale)
+	Audio.play("TutorialStep")
+	task.delay(FS.TipTime, function()
+		if token == tipToken then
+			hideTip()
+		end
+	end)
+end
+
+local function myDuck(): Model?
+	local root = DuckControl.Root
+	local model = root and root.Parent
+	return if model and model:IsA("Model") then model else nil
+end
+
+local function updateTips()
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	local live = match ~= nil
+		and player:GetAttribute("FirstMatch") == true
+		and player:GetAttribute("InMatch") == true
+		and match:GetAttribute("Kind") ~= "Tutorial"
+	if not live or not match then
+		if tipShowing then
+			hideTip()
+		end
+		return
+	end
+	-- did it already? (dived under or jumped over the water)
+	local root = DuckControl.Root
+	if root then
+		local y = root.Position.Y
+		if y < Geo.WaterY - T.DiveDepth then
+			tipDone.Dive = true
+		elseif y > Geo.WaterY + T.AirHeight then
+			tipDone.Jump = true
+		end
+	end
+	if match:GetAttribute("State") ~= "Playing" or match:GetAttribute("Overtime") == true then
+		if tipShowing then
+			hideTip()
+		end
+		return
+	end
+	local clock = match:GetAttribute("Clock")
+	local played = Config.Match.Length - (if type(clock) == "number" then clock else Config.Match.Length)
+	for _, tip in FS.Tips do
+		if not tipSeen[tip.Id] and played >= tip.At then
+			tipSeen[tip.Id] = true
+			if not tipDone[tip.Id] and played < tip.At + TIP_WINDOW then
+				showTip(tip)
+			end
+			break
+		end
+	end
+end
+
 function TutorialUi.start()
 	lobby = Net.get(Net.ToServer.Lobby)
 	info = ReplicatedStorage:WaitForChild("Tutorial") :: Configuration
@@ -689,6 +800,40 @@ function TutorialUi.start()
 	end)
 	RunService.RenderStepped:Connect(onRender)
 	refreshStep()
+
+	-- first-match tips
+	buildTips()
+	RunService.Heartbeat:Connect(updateTips)
+	Net.get(Net.Meta.Bonked).OnClientEvent:Connect(function(_victim: unknown, attacker: unknown)
+		local mine_ = myDuck()
+		if mine_ and attacker == mine_ then
+			tipDone.Bonk = true
+		end
+	end)
+	player:GetAttributeChangedSignal("FirstMatch"):Connect(function()
+		if player:GetAttribute("FirstMatch") ~= true then
+			hideTip()
+		else
+			table.clear(tipSeen)
+		end
+	end)
+	-- a fresh kickoff (play again, or a new round) shows the tips again if still in the first match
+	task.spawn(function()
+		local match = ReplicatedStorage:WaitForChild("Match", 30)
+		if match then
+			match:GetAttributeChangedSignal("State"):Connect(function()
+				if match:GetAttribute("State") == "Results" then
+					table.clear(tipSeen)
+				end
+			end)
+		end
+	end)
+	UserInputService.LastInputTypeChanged:Connect(function()
+		local tip = tipShowing
+		if tip then
+			tipLabel.Text = "💡  " .. deviceText(tip)
+		end
+	end)
 end
 
 return TutorialUi

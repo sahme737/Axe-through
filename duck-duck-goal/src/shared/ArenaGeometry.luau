@@ -257,6 +257,23 @@ function Geo.isOutOfBounds(pos: Vector3, margin: number): boolean
 	return pos.Y < Geo.WallTopY - margin -- behind the vertical sand wall
 end
 
+-- Gap (studs) between a point and the curved sand wall / vertical wall above it, measured toward the
+-- wall (wave 2: the server uses it to tell a wall-riding duck from one hovering in the air). Points
+-- over the water measure flat to the foot of the wall. Above the glass it still measures to the vertical
+-- face, so a duck riding the dome's inward curve reads further off than it is.
+function Geo.wallGap(pos: Vector3): number
+	local d = Geo.signedDistance(pos)
+	if d < 0 then
+		return -d -- over the water: flat distance to the foot of the wall
+	end
+	local R = A.WallRadius
+	if pos.Y >= WALL_CY then
+		return R - d
+	end
+	local dy = WALL_CY - pos.Y
+	return R - math.sqrt(d * d + dy * dy)
+end
+
 -- Sunk into the curved wall or slipped behind it (outside the basin, below the surface).
 function Geo.isBuried(pos: Vector3, depth: number): boolean
 	return Geo.signedDistance(pos) > 0.5 and pos.Y < Geo.groundY(pos) - depth

@@ -15,6 +15,10 @@
 --   down; how many run and how fast comes from the graphics tier (Quality).
 -- * arena detail by tier: server parts and textures with a MinQuality attribute above the tier's
 --   ArenaDetail are taken out of the world locally (and put back if the tier goes up).
+-- * replay camera flashes (Config.CameraFlash, driven by Replay): small white starbursts with a
+--   lens glint pop on random seats in the replay camera's view, a steady Rate plus bursts at the
+--   touch and the dunk (less on Low). A pool of MaxVisible billboards made once; tiny sprites only,
+--   never full screen and never lights.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -25,6 +29,8 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local MeshKit = require(Shared:WaitForChild("MeshKit"))
 local Net = require(Shared:WaitForChild("Net"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
+local Players = game:GetService("Players")
 
 local A = Config.Arena
 local S = Config.Stadium
@@ -396,6 +402,193 @@ local function findAnimated(arena: Instance)
 			end
 		end
 	end
+end
+
+
+----------------------------------------------------------------------------------------------------
+-- Replay camera flashes
+----------------------------------------------------------------------------------------------------
+
+type Flash = { Att: Attachment, Gui: BillboardGui, Star: ImageLabel, Glint: ImageLabel, Start: number, Busy: boolean }
+local CF = Config.CameraFlash
+local flashPool: { Flash } = {}
+local flashOn = false
+local flashAcc = 0
+local burstLeft = 0
+local burstRate = 0
+local lastFlashSound = -math.huge
+local flashConn: RBXScriptConnection? = nil
+local flashRng = Random.new()
+local STAR = "rbxasset://textures/particles/sparkles_main.dds"
+
+local function buildFlashes()
+	if #flashPool > 0 then
+		return
+	end
+	local holder = Instance.new("Part")
+	holder.Name = "CameraFlashes"
+	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Transparency = 1
+	holder.Size = Vector3.one
+	holder.CFrame = CFrame.identity
+	holder.Parent = Workspace
+	local gui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	for i = 1, CF.MaxVisible do
+		local att = Instance.new("Attachment")
+		att.Name = "Flash" .. i
+		att.Parent = holder
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "CameraFlash"
+		bb.Adornee = att
+		bb.LightInfluence = 0
+		bb.AlwaysOnTop = false
+		bb.ResetOnSpawn = false
+		bb.Enabled = false
+		bb.Size = UDim2.fromOffset(60, 60)
+		local star = Instance.new("ImageLabel")
+		star.BackgroundTransparency = 1
+		star.Image = STAR
+		star.ImageColor3 = CF.Color
+		star.AnchorPoint = Vector2.new(0.5, 0.5)
+		star.Position = UDim2.fromScale(0.5, 0.5)
+		star.Size = UDim2.fromScale(0.6, 0.6)
+		star.Parent = bb
+		local glint = Instance.new("ImageLabel")
+		glint.BackgroundTransparency = 1
+		glint.Image = STAR
+		glint.ImageColor3 = CF.GlintColor
+		glint.AnchorPoint = Vector2.new(0.5, 0.5)
+		glint.Position = UDim2.fromScale(0.5, 0.5)
+		glint.Size = UDim2.fromScale(1, 0.18)
+		glint.Rotation = 0
+		glint.Parent = bb
+		bb.Parent = gui
+		table.insert(flashPool, { Att = att, Gui = bb, Star = star, Glint = glint, Start = 0, Busy = false })
+	end
+end
+
+-- a random seat in the camera's view, or nil
+local function seatInView(cam: Camera): Vector3?
+	if #parts == 0 then
+		return nil
+	end
+	local view = cam.ViewportSize
+	for _ = 1, CF.Tries do
+		local i = flashRng:NextInteger(1, #parts)
+		local size = parts[i].Size
+		local offset = Vector3.new(flashRng:NextNumber(-0.45, 0.45) * size.X, flashRng:NextNumber(-0.3, 0.45) * size.Y, -0.6)
+		local world = homes[i] * offset -- the seat strip at rest
+		local v, onScreen = cam:WorldToViewportPoint(world)
+		if onScreen and v.Z > 5 and v.X > view.X * 0.04 and v.X < view.X * 0.96 and v.Y > view.Y * 0.08 and v.Y < view.Y * 0.92 then
+			return world
+		end
+	end
+	return nil
+end
+
+local function popFlash(cam: Camera, now: number): boolean
+	local free: Flash? = nil
+	for _, f in flashPool do
+		if not f.Busy then
+			free = f
+			break
+		end
+	end
+	if not free then
+		return false
+	end
+	local at = seatInView(cam)
+	if not at then
+		return false
+	end
+	free.Busy = true
+	free.Start = now
+	free.Att.WorldPosition = at
+	local px = math.floor(cam.ViewportSize.Y * CF.ScreenSize)
+	free.Gui.Size = UDim2.fromOffset(px, px)
+	free.Glint.Rotation = flashRng:NextNumber(-20, 20)
+	free.Gui.Enabled = true
+	return true
+end
+
+local function stepFlashes(dt: number)
+	local now = os.clock()
+	local cam = Workspace.CurrentCamera
+	local busy = false
+	for _, f in flashPool do
+		if not f.Busy then
+			continue
+		end
+		local age = now - f.Start
+		if age >= CF.Life then
+			f.Busy = false
+			f.Gui.Enabled = false
+			continue
+		end
+		busy = true
+		local k = age / CF.Life
+		local grow = math.min(1, age / 0.04)
+		f.Star.Size = UDim2.fromScale(0.6 * grow, 0.6 * grow)
+		f.Star.ImageTransparency = k * k
+		f.Glint.ImageTransparency = if age < CF.Glint then age / CF.Glint * 0.6 else 1
+	end
+	if flashOn and cam then
+		local low = Quality.level() <= 1
+		flashAcc += dt * (if low then CF.RateLow else CF.Rate)
+		if burstLeft > 0 then
+			local n = math.min(burstLeft, burstRate * dt)
+			flashAcc += n
+			burstLeft -= n
+		end
+		while flashAcc >= 1 do
+			flashAcc -= 1
+			if popFlash(cam, now) then
+				busy = true
+			end
+		end
+	end
+	if not flashOn and not busy then
+		local c = flashConn
+		if c then
+			c:Disconnect()
+		end
+		flashConn = nil
+	end
+end
+
+-- Replay started: flashes pop at a steady rate until flashStop.
+function Crowd.flashStart()
+	if not CF.Enabled then
+		return
+	end
+	buildFlashes()
+	flashOn = true
+	flashAcc = 0
+	burstLeft = 0
+	if not flashConn then
+		flashConn = RunService.RenderStepped:Connect(stepFlashes)
+	end
+end
+
+-- A burst of flashes over BurstTime (the touch, the dunk).
+function Crowd.flashBurst()
+	if not flashOn then
+		return
+	end
+	local n = if Quality.level() <= 1 then CF.BurstLow else CF.Burst
+	burstLeft = n
+	burstRate = n / math.max(CF.BurstTime, 0.05)
+	local now = os.clock()
+	if now - lastFlashSound >= CF.SoundGap then
+		lastFlashSound = now
+		Audio.play("CameraFlash")
+	end
+end
+
+-- Replay over: no new flashes (the ones showing fade out).
+function Crowd.flashStop()
+	flashOn = false
+	burstLeft = 0
 end
 
 function Crowd.cheer(seconds: number)
