@@ -107,12 +107,54 @@ function Ball.release()
 	Ball.Live = true
 end
 
+-- Goal: the funnel swallows the ball. It is anchored and drawn smoothly down the funnel axis into
+-- the throat (easing in, spinning), so every goal reads as the suction pulling it in.
+local swallowing = 0
+function Ball.swallow(sign: number)
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	Ball.Live = false
+	force.Force = Vector3.zero
+	local vel = root.AssemblyLinearVelocity
+	root.Anchored = true
+	swallowing += 1
+	local token = swallowing
+	local model = root.Parent :: Model
+	local G = Config.Goal
+	local cf = Geo.goalFrame(sign)
+	local start = root.Position
+	local finish = cf.Position + cf.LookVector * (G.Depth + G.SwallowExtra)
+	local spinAxis = cf.LookVector:Cross(Vector3.yAxis)
+	spinAxis = if spinAxis.Magnitude > 0.01 then spinAxis.Unit else Vector3.xAxis
+	-- carry a little of the incoming velocity so it doesn't stop dead before being drawn in
+	local carry = vel * math.min(0.15, G.SwallowTime * 0.2)
+	local t0 = os.clock()
+	local rot = root.CFrame - root.Position
+	local pivotOffset = root.CFrame:ToObjectSpace(model:GetPivot())
+	task.spawn(function()
+		while token == swallowing and not Ball.Live and model.Parent do
+			local t = math.clamp((os.clock() - t0) / G.SwallowTime, 0, 1)
+			local e = t * t * (3 - 2 * t) -- smoothstep
+			local p = start:Lerp(finish, e) + carry * math.sin(math.pi * t)
+			local spin = CFrame.fromAxisAngle(spinAxis, G.SwallowSpin * e)
+			model:PivotTo(CFrame.new(p) * spin * rot * pivotOffset)
+			if t >= 1 then
+				break
+			end
+			RunService.Heartbeat:Wait()
+		end
+	end)
+end
+
 -- Hold the ball where it is (goal celebration).
 function Ball.hold()
 	local root = Ball.Root
 	if not root then
 		return
 	end
+	swallowing += 1 -- stops a swallow in progress
 	Ball.Live = false
 	root.Anchored = true
 	force.Force = Vector3.zero

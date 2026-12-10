@@ -4,8 +4,8 @@
 -- duck models. Layout is in 1280x720 pixels (graphics spec 12); a UIScale fits it to the screen.
 -- Colours and the trailer's text sizes live in Config.Hud. On touch the boost dial is the BOOST
 -- button and a matching JUMP disc sits beside it (Input owns what they do).
--- During the goal replay (Replay controller) the HUD shows only the logo, a REPLAY chip and the
--- "Skip replay" pill (showReplay / hideReplay).
+-- During the goal replay (Replay controller) the HUD shows only the logo and the "Skip replay" pill
+-- (showReplay / hideReplay); the replay's own bars, badge and card are in ReplayOverlay.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +27,7 @@ local WHITE = Color3.new(1, 1, 1)
 
 local BOLD = Font.fromName("BuilderSans", Enum.FontWeight.Bold)
 local MEDIUM = Font.fromName("BuilderSans", Enum.FontWeight.Medium)
+local HEAVY = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
 local DISPLAY = Font.fromName("Montserrat", Enum.FontWeight.Bold)
 local LOGO = Font.fromEnum(Enum.Font.FredokaOne)
 
@@ -854,13 +855,13 @@ local function hideBanner(b: Banner)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Goal replay: REPLAY chip (top centre, where the score pill was) and the "Skip replay" pill
--- (bottom centre, spec crop 32: navy pill, key letter in a mint ring). The pill is a button, so a
--- tap or click skips too.
+-- Goal replay: the "Skip replay" pill (bottom centre, on the replay's letterbox bar), a keycap like
+-- the home menu's buttons (Config.Replay.Style): a glossy navy face over a darker base that lifts on
+-- hover, sinks on press and rings on click, with the key in a gold keycap. The pill is a button, so
+-- a tap or click skips too.
 ----------------------------------------------------------------------------------------------------
 
 type ReplayUi = {
-	Chip: Frame,
 	Skip: TextButton,
 	Badge: Frame,
 	Key: TextLabel,
@@ -869,65 +870,97 @@ type ReplayUi = {
 }
 
 local function buildReplayUi(): ReplayUi
-	local R = Config.Replay
+	local RS = Config.Replay.Style
+	local depth = RS.KeyDepth
 	local textSize = math.max(17, MIN_TEXT)
-	local chip = frame(gui, UDim2.fromOffset(0, 34), UDim2.new(0.5, 0, 0, 20), Vector2.new(0.5, 0), NAVY, H.NavyTransparency)
-	chip.Name = "ReplayChip"
-	chip.AutomaticSize = Enum.AutomaticSize.X
-	chip.Visible = false
-	corner(chip)
-	padding(chip, 12, 16)
-	local chipLayout = Instance.new("UIListLayout")
-	chipLayout.FillDirection = Enum.FillDirection.Horizontal
-	chipLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	chipLayout.Padding = UDim.new(0, 8)
-	chipLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	chipLayout.Parent = chip
-	local dot = frame(chip, UDim2.fromOffset(10, 10), UDim2.new(), nil, H.RedDot)
-	dot.LayoutOrder = 1
-	corner(dot)
-	local word = label(chip, "REPLAY", BOLD, math.max(18, MIN_TEXT), WHITE)
-	word.LayoutOrder = 2
-	word.AutomaticSize = Enum.AutomaticSize.X
-	word.Size = UDim2.fromScale(0, 1)
-
 	local skip = Instance.new("TextButton")
 	skip.Name = "SkipReplay"
 	skip.AutoButtonColor = false
 	skip.Text = ""
 	skip.AnchorPoint = Vector2.new(0.5, 1)
-	skip.Position = UDim2.new(0.5, 0, 1, -28)
-	skip.Size = UDim2.fromOffset(0, 42)
+	skip.Position = UDim2.new(0.5, 0, 1, -22)
+	skip.Size = UDim2.fromOffset(0, 44 + depth)
 	skip.AutomaticSize = Enum.AutomaticSize.X
-	skip.BackgroundColor3 = NAVY
-	skip.BackgroundTransparency = H.NavyTransparency
+	skip.BackgroundTransparency = 1
 	skip.BorderSizePixel = 0
 	skip.Visible = false
 	skip.Parent = gui
-	corner(skip)
-	padding(skip, 6, 18)
+	-- darker base, then the face on top of it
+	local base = frame(skip, UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, depth), nil, RS.KeyBase, 0)
+	corner(base)
+	local face = frame(skip, UDim2.fromOffset(0, 44), UDim2.new(), nil, WHITE, 0)
+	face.AutomaticSize = Enum.AutomaticSize.X
+	face.ZIndex = 2
+	corner(face)
+	gradient(face, RS.NavyTop, RS.Navy)
+	stroke(face, WHITE, 2.5, RS.Rim)
+	padding(face, 6, 20)
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.Padding = UDim.new(0, 10)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = skip
-	local badge = frame(skip, UDim2.fromOffset(0, 32), UDim2.new(), nil, NAVY, 1)
+	layout.Parent = face
+	local pressInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local hovering = false
+	local function setLift(y: number)
+		TweenService:Create(face, pressInfo, { Position = UDim2.fromOffset(0, y) }):Play()
+	end
+	skip.MouseEnter:Connect(function()
+		hovering = true
+		setLift(-2)
+	end)
+	skip.MouseLeave:Connect(function()
+		hovering = false
+		setLift(0)
+	end)
+	skip.MouseButton1Down:Connect(function()
+		setLift(depth - 1)
+	end)
+	skip.MouseButton1Up:Connect(function()
+		setLift(if hovering then -2 else 0)
+	end)
+	skip.Activated:Connect(function()
+		-- a ring grows out of the face and fades
+		local ring = frame(skip, UDim2.new(1, 0, 0, 44), UDim2.new(0.5, 0, 0, 22), Vector2.new(0.5, 0.5), WHITE, 1)
+		ring.ZIndex = 3
+		corner(ring)
+		local rs = Instance.new("UIStroke")
+		rs.Color = RS.GoldTop
+		rs.Thickness = 3
+		rs.Parent = ring
+		local info = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(ring, info, { Size = UDim2.new(1, 18, 0, 62) }):Play()
+		TweenService:Create(rs, info, { Transparency = 1 }):Play()
+		task.delay(0.4, function()
+			ring:Destroy()
+		end)
+	end)
+	-- the key: a small gold keycap
+	local keyHolder = frame(face, UDim2.fromOffset(0, 34), UDim2.new(), nil, nil, 1)
+	keyHolder.AutomaticSize = Enum.AutomaticSize.X
+	keyHolder.LayoutOrder = 1
+	local keyBase = frame(keyHolder, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 4), nil, RS.GoldBase, 0)
+	corner(keyBase, UDim.new(0, 9))
+	local badge = frame(keyHolder, UDim2.fromOffset(0, 30), UDim2.new(), nil, WHITE, 0)
 	badge.AutomaticSize = Enum.AutomaticSize.X
-	badge.LayoutOrder = 1
-	corner(badge)
-	stroke(badge, R.SkipRing, 2.5)
-	padding(badge, 8, 8)
+	badge.ZIndex = 2
+	corner(badge, UDim.new(0, 9))
+	gradient(badge, RS.GoldTop, RS.GoldBottom)
+	padding(badge, 10, 10)
 	local minBadge = Instance.new("UISizeConstraint")
-	minBadge.MinSize = Vector2.new(32, 32)
+	minBadge.MinSize = Vector2.new(32, 30)
 	minBadge.Parent = badge
-	local key = label(badge, "A", BOLD, math.max(16, MIN_TEXT), WHITE)
+	local key = label(badge, "A", HEAVY, math.max(16, MIN_TEXT), RS.Navy)
 	key.AutomaticSize = Enum.AutomaticSize.X
 	key.Size = UDim2.fromScale(0, 1)
-	local text = label(skip, "Skip replay", MEDIUM, textSize, WHITE)
+	key.ZIndex = 3
+	local text = label(face, "Skip replay", LOGO, textSize, WHITE)
 	text.LayoutOrder = 2
 	text.AutomaticSize = Enum.AutomaticSize.X
 	text.Size = UDim2.fromScale(0, 1)
+	text.ZIndex = 3
+	stroke(text, RS.Navy, 2, 0)
 
 	local wait = frame(gui, UDim2.fromOffset(0, 36), UDim2.new(0.5, 0, 1, -30), Vector2.new(0.5, 1), NAVY, H.NavyTransparency)
 	wait.Name = "ReplayWait"
@@ -938,7 +971,7 @@ local function buildReplayUi(): ReplayUi
 	local wt = label(wait, "Waiting for the other players", MEDIUM, textSize, WHITE)
 	wt.AutomaticSize = Enum.AutomaticSize.X
 	wt.Size = UDim2.fromScale(0, 1)
-	return { Chip = chip, Skip = skip, Badge = badge, Key = key, Text = text, Wait = wait }
+	return { Skip = skip, Badge = keyHolder, Key = key, Text = text, Wait = wait }
 end
 
 -- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch
@@ -1234,6 +1267,17 @@ function Hud.start()
 		)
 		flashToken += 1
 		local token = flashToken
+		-- with the replay's chevron wipe on, the wipe covers the cut (ReplayOverlay): no white flash,
+		-- the banner just goes under the wipe
+		local R = Config.Replay
+		if R.Enabled and R.Wipe.Enabled and Config.Match.ReplayTime > 0 then
+			task.delay(Config.Match.GoalCelebration, function()
+				if token == flashToken then
+					hideBanner(banner)
+				end
+			end)
+			return
+		end
 		task.delay(lead, function()
 			if token ~= flashToken then
 				return
@@ -1297,7 +1341,6 @@ function Hud.start()
 		hideBanner(banner)
 		setClutter(false)
 		refreshSkipKey(replayUi)
-		replayUi.Chip.Visible = Config.Replay.ShowLabel
 		replayUi.Skip.Visible = true
 		replayUi.Wait.Visible = false
 	end
@@ -1307,7 +1350,6 @@ function Hud.start()
 		replayOn = false
 		skipCallback = nil
 		setClutter(true)
-		replayUi.Chip.Visible = false
 		replayUi.Skip.Visible = false
 		replayUi.Wait.Visible = false
 		waitToken += 1
