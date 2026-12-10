@@ -1,6 +1,6 @@
 --!strict
 -- Third-person camera. Ball cam (default) sits behind the duck on the line from the ball and keeps
--- the ball in view; free cam orbits with the mouse (right drag), right stick or a touch drag.
+-- the ball in view (framing per graphics spec 13: Config.Camera); free cam orbits with the mouse (right drag), right stick or a touch drag.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -77,7 +77,9 @@ local function update(dt: number)
 		if reach.Magnitude > 40 then
 			reach = reach.Unit * 40
 		end
-		desiredLook = target + reach
+		-- aim a little above eye height so the view is near level, like the trailer: horizon at
+		-- about half height, our duck in the lower third
+		desiredLook = duckPos + UP * CC.BallCamAim + reach
 		-- keep free-cam angles in step so switching modes doesn't jump
 		yaw = math.atan2(-dir.X, -dir.Z)
 	else

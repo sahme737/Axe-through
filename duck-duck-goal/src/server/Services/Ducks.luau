@@ -247,12 +247,8 @@ local function onHeartbeat(dt: number)
 
 		if not duck.Frozen and not duck.Root.Anchored and not duck.Rescuing then
 			local pos = duck.Root.Position
-			local inset = -Geo.signedDistance(pos)
-			-- slipped behind the ramp (e.g. through the gap around a goal funnel)
-			local trapped = inset > 0
-				and inset < Config.Arena.RampRadius
-				and pos.Y < Geo.groundY(pos) - D.Radius - 1
-				and not Geo.insideFunnel(pos, 1)
+			-- sunk into the deck or slipped behind the glass (e.g. squeezed under a goal funnel)
+			local trapped = Geo.isBuried(pos, D.Radius + 1) and not Geo.insideFunnel(pos, 1)
 			if Geo.isOutOfBounds(pos, margin) or trapped then
 				rescue(duck)
 			elseif duck.Player then

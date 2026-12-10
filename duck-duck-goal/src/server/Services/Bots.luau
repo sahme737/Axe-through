@@ -54,7 +54,7 @@ end
 
 local function attackTarget(me: Vector3, ballPos: Vector3, ballVel: Vector3, attackSign: number): (Vector3, boolean)
 	local lead = math.clamp(flat(ballPos - me).Magnitude / 45, 0, 1)
-	local bp = Geo.clampInside(ballPos + flat(ballVel) * lead, 10)
+	local bp = Geo.clampInside(ballPos + flat(ballVel) * lead, Config.Arena.BotMargin + 4)
 	local goal = Geo.goalTarget(attackSign)
 	local dirToGoal = unitOr(flat(goal - bp), Vector3.xAxis)
 	local toBall = flat(bp - me)
@@ -102,7 +102,8 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 		target = ballPos - dirToGoal * 42 + perp * side * 22
 		boost = flat(target - me).Magnitude > 60
 	end
-	target = Geo.clampInside(target, Config.Arena.RampRadius * 0.4)
+	-- targets may be on the deck: the invisible ramp under the lip lets a bot drive straight out
+	target = Geo.clampInside(target, Config.Arena.BotMargin)
 
 	local toTarget = flat(target - me)
 	local dist = toTarget.Magnitude
@@ -119,7 +120,17 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local horiz = flat(toBall).Magnitude
 	local input = duck.Input
 	input.JumpPressed = false
-	if duck.State.AirTime == 0 and toBall.Y > 4 and toBall.Y < 16 and horiz < BC.JumpReach and now - brain.JumpedAt > 0.8 then
+	-- the goals stand on the deck, so a floating ball has to be lifted in: near the goal, the
+	-- attacker jumps up under the ball from behind to scoop it over the lip (a dunk)
+	local goal = Geo.goalTarget(-team.Sign)
+	local lined = unitOr(flat(toBall), Vector3.xAxis):Dot(unitOr(flat(goal - ballPos), Vector3.xAxis)) > 0.6
+	local dunk = role == 1
+		and lined
+		and flat(goal - ballPos).Magnitude < Config.Goal.BotDunkRange
+		and horiz < BR + DR + 3
+		and toBall.Y > -1
+		and toBall.Y < 6
+	if duck.State.AirTime == 0 and (dunk or (toBall.Y > 4 and toBall.Y < 16 and horiz < BC.JumpReach)) and now - brain.JumpedAt > 0.8 then
 		input.JumpPressed = true
 		brain.JumpedAt = now
 	elseif duck.State.AirTime > 0.25 and not duck.State.DodgeUsed and toBall.Magnitude < BR + DR + 5 then

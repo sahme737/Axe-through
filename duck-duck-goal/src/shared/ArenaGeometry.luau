@@ -1,7 +1,16 @@
 --!strict
--- Shape of the pool, shared by the server (collision, rules, bots) and clients (camera, effects).
--- The pool outline is a rounded rectangle on the XZ plane. Its wall curves down into the floor
--- as a quarter pipe (radius Config.Arena.RampRadius).
+-- Shape of the stadium, shared by the server (collision, rules, bots) and clients (camera, effects).
+--
+-- Cross-section from the middle of the pool outward (heights relative to the world):
+--   pool floor (FloorY) -> vertical pool wall up to the lip (DeckY, 1 stud above the water) ->
+--   flat sandy deck (DeckWidth studs) -> a glass quarter pipe (GlassRadius) that turns vertical,
+--   rises GlassWallHeight more and then curves inward as the dome up to the ceiling.
+-- Behind the glass: a low stand front wall, two tiers of seats with a walkway, the roof edge.
+-- An invisible climb-out ramp sits under the lip (EdgeRampWidth x EdgeRampDepth) so a swimming
+-- duck can drive straight out onto the deck.
+--
+-- Every ring is the same rounded rectangle (the pool outline) grown outward by an offset:
+-- point = edge.Point + edge.Normal * offset.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
@@ -12,95 +21,160 @@ local Geo = {}
 
 Geo.WaterY = A.Origin.Y
 Geo.FloorY = A.Origin.Y - A.FloorDepth
-Geo.WallBaseY = A.Origin.Y - A.FloorDepth + A.RampRadius -- where the quarter pipe turns vertical
-Geo.WallTopY = A.Origin.Y + A.WallTop
+Geo.DeckY = A.Origin.Y + A.LipHeight
+Geo.GlassOffset = A.DeckWidth -- pool edge -> foot of the glass quarter pipe
+Geo.GlassWallOffset = A.DeckWidth + A.GlassRadius -- pool edge -> vertical glass
+Geo.GlassTopY = Geo.DeckY + A.GlassRadius + A.GlassWallHeight -- the dome starts curving in here
+Geo.CeilingY = A.Origin.Y + A.CeilingHeight
+Geo.StandOffset = Geo.GlassWallOffset + A.FrontWallGap -- front face of the stand front wall
+Geo.FrontWallTopY = Geo.DeckY + A.FrontWallHeight
 
-export type Edge = { Point: Vector3, Normal: Vector3 } -- point on the outline (at water height), outward normal
+export type Edge = { Point: Vector3, Normal: Vector3 } -- point on the pool outline (water height), outward normal
 
--- Point on the outline at fraction t (0..1) of the way round, with its outward normal.
+local SX = A.HalfLength - A.CornerRadius
+local SZ = A.HalfWidth - A.CornerRadius
+
+----------------------------------------------------------------------------------------------------
+-- Outline. Pieces in order: 1 +X side, 2 corner, 3 +Z side, 4 corner, 5 -X side, 6 corner,
+-- 7 -Z side, 8 corner. Odd pieces are straight, even ones are quarter circles.
+----------------------------------------------------------------------------------------------------
+
+-- Point on piece `piece` at fraction f (0..1) along it, with its outward normal.
+function Geo.edge(piece: number, f: number): Edge
+	local x, z, nx, nz
+	if piece == 1 then
+		x, z, nx, nz = A.HalfLength, -SZ + f * 2 * SZ, 1, 0
+	elseif piece == 3 then
+		x, z, nx, nz = SX - f * 2 * SX, A.HalfWidth, 0, 1
+	elseif piece == 5 then
+		x, z, nx, nz = -A.HalfLength, SZ - f * 2 * SZ, -1, 0
+	elseif piece == 7 then
+		x, z, nx, nz = -SX + f * 2 * SX, -A.HalfWidth, 0, -1
+	else
+		local corner = (piece - 2) / 2 -- 0..3, sweeping 0-90, 90-180, 180-270, 270-360 degrees
+		local phi = (corner + f) * math.pi / 2
+		local cx = if corner == 0 or corner == 3 then SX else -SX
+		local cz = if corner == 0 or corner == 1 then SZ else -SZ
+		nx, nz = math.cos(phi), math.sin(phi)
+		x, z = cx + A.CornerRadius * nx, cz + A.CornerRadius * nz
+	end
+	return { Point = A.Origin + Vector3.new(x, 0, z), Normal = Vector3.new(nx, 0, nz) }
+end
+
+-- Length of a piece on the ring grown by `offset`.
+function Geo.pieceLength(piece: number, offset: number): number
+	if piece == 1 or piece == 5 then
+		return 2 * SZ
+	elseif piece == 3 or piece == 7 then
+		return 2 * SX
+	end
+	return (A.CornerRadius + offset) * math.pi / 2
+end
+
+-- Samples round the outline: each straight in `straightSegs` pieces, each corner in `cornerSegs`.
+-- Returns the start of every segment; segment i runs from list[i] to list[i % #list + 1].
+function Geo.ring(cornerSegs: number, straightSegs: number?): { Edge }
+	local list = {}
+	local ss = straightSegs or 1
+	for piece = 1, 8 do
+		local n = if piece % 2 == 1 then ss else cornerSegs
+		for k = 0, n - 1 do
+			table.insert(list, Geo.edge(piece, k / n))
+		end
+	end
+	return list
+end
+
+-- Point on the outline at fraction t (0..1) of the way round, by pool-outline arc length.
 function Geo.outline(t: number): Edge
-	local hl, hw, rc = A.HalfLength, A.HalfWidth, A.CornerRadius
-	local sx, sz = hl - rc, hw - rc
-	local arc = math.pi * rc / 2
-	local pieces = { 2 * sz, arc, 2 * sx, arc, 2 * sz, arc, 2 * sx, arc }
 	local total = 0
-	for _, len in pieces do
-		total += len
+	for piece = 1, 8 do
+		total += Geo.pieceLength(piece, 0)
 	end
 	local d = (t % 1) * total
-	local i = 1
-	while i < #pieces and d > pieces[i] do
-		d -= pieces[i]
-		i += 1
+	local piece = 1
+	while piece < 8 and d > Geo.pieceLength(piece, 0) do
+		d -= Geo.pieceLength(piece, 0)
+		piece += 1
 	end
-	local f = math.clamp(d / pieces[i], 0, 1)
-	local x, z, nx, nz
-	if i == 1 then
-		x, z, nx, nz = hl, -sz + f * 2 * sz, 1, 0
-	elseif i == 3 then
-		x, z, nx, nz = sx - f * 2 * sx, hw, 0, 1
-	elseif i == 5 then
-		x, z, nx, nz = -hl, sz - f * 2 * sz, -1, 0
-	elseif i == 7 then
-		x, z, nx, nz = -sx + f * 2 * sx, -hw, 0, -1
-	else
-		-- corners: i = 2, 4, 6, 8 sweep 0-90, 90-180, 180-270, 270-360 degrees
-		local corner = (i - 2) / 2
-		local phi = (corner + f) * math.pi / 2
-		local cx = if corner == 0 or corner == 3 then sx else -sx
-		local cz = if corner == 0 or corner == 1 then sz else -sz
-		nx, nz = math.cos(phi), math.sin(phi)
-		x, z = cx + rc * nx, cz + rc * nz
-	end
-	return {
-		Point = A.Origin + Vector3.new(x, 0, z),
-		Normal = Vector3.new(nx, 0, nz),
-	}
+	return Geo.edge(piece, math.clamp(d / Geo.pieceLength(piece, 0), 0, 1))
 end
 
--- Quarter-pipe profile: for angle theta (0 = floor, pi/2 = vertical) returns
--- (inset from the wall, height relative to the water surface).
-function Geo.profile(theta: number): (number, number)
-	local q = A.RampRadius
-	return q * (1 - math.sin(theta)), -A.FloorDepth + q * (1 - math.cos(theta))
+-- Point on the ring grown by `offset`, at world height y.
+function Geo.at(e: Edge, offset: number, y: number): Vector3
+	local p = e.Point + e.Normal * offset
+	return Vector3.new(p.X, y, p.Z)
 end
 
--- Signed distance on XZ to the outline (negative inside the pool).
+----------------------------------------------------------------------------------------------------
+-- Glass shell profile. u runs 0..3: 0-1 the quarter pipe (deck to vertical), 1-2 the vertical glass,
+-- 2-3 the dome curving inward to the ceiling. Returns (offset from the pool edge, world height).
+----------------------------------------------------------------------------------------------------
+function Geo.shell(u: number): (number, number)
+	local R = A.GlassRadius
+	if u <= 1 then
+		local th = math.max(u, 0) * math.pi / 2
+		return A.DeckWidth + R * math.sin(th), Geo.DeckY + R * (1 - math.cos(th))
+	elseif u <= 2 then
+		return Geo.GlassWallOffset, Geo.DeckY + R + (u - 1) * A.GlassWallHeight
+	end
+	local phi = math.min(u - 2, 1) * math.pi / 2
+	return Geo.GlassWallOffset - A.DomeInset * (1 - math.cos(phi)), Geo.GlassTopY + (Geo.CeilingY - Geo.GlassTopY) * math.sin(phi)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Distances
+----------------------------------------------------------------------------------------------------
+
+-- Signed distance on XZ to the pool outline (negative inside the water basin). Buoyancy, splashes
+-- and the terrain water all use this, so "in the pool" means exactly the basin.
 function Geo.signedDistance(pos: Vector3): number
 	local p = pos - A.Origin
 	local rc = A.CornerRadius
-	local qx = math.abs(p.X) - (A.HalfLength - rc)
-	local qz = math.abs(p.Z) - (A.HalfWidth - rc)
+	local qx = math.abs(p.X) - SX
+	local qz = math.abs(p.Z) - SZ
 	local ox, oz = math.max(qx, 0), math.max(qz, 0)
 	return math.sqrt(ox * ox + oz * oz) + math.min(math.max(qx, qz), 0) - rc
 end
 
--- Height of the solid surface (floor or ramp) under a point, relative to the world.
-function Geo.groundY(pos: Vector3): number
-	local inset = -Geo.signedDistance(pos)
-	local q = A.RampRadius
-	if inset >= q then
-		return Geo.FloorY
-	elseif inset <= 0 then
-		return Geo.WallTopY
-	end
-	local s = 1 - inset / q
-	local c = math.sqrt(math.max(0, 1 - s * s))
-	return Geo.FloorY + q * (1 - c)
+-- Signed distance on XZ to the foot of the glass (negative on the water or the flat deck).
+function Geo.playDistance(pos: Vector3): number
+	return Geo.signedDistance(pos) - A.DeckWidth
 end
 
--- Keep a point inside the playable floor area (used by bots for targets).
-function Geo.clampInside(pos: Vector3, margin: number): Vector3
+-- Height of the solid surface under a point: pool floor, the climb-out ramp under the lip, the
+-- deck, or the glass quarter pipe. Beyond the vertical glass it returns the ceiling.
+function Geo.groundY(pos: Vector3): number
 	local d = Geo.signedDistance(pos)
-	if d <= -margin then
+	if d < 0 then
+		local inset = -d
+		if inset < A.EdgeRampWidth then
+			local bottom = Geo.WaterY - A.EdgeRampDepth
+			return math.max(Geo.FloorY, Geo.DeckY - (inset / A.EdgeRampWidth) * (Geo.DeckY - bottom))
+		end
+		return Geo.FloorY
+	end
+	local x = d - A.DeckWidth
+	if x <= 0 then
+		return Geo.DeckY
+	end
+	local R = A.GlassRadius
+	if x < R then
+		return Geo.DeckY + R - math.sqrt(R * R - x * x)
+	end
+	return Geo.CeilingY
+end
+
+-- Pull a point toward the centre until it is `margin` inside the given distance field.
+local function pullInside(pos: Vector3, margin: number, field: (Vector3) -> number): Vector3
+	if field(pos) <= -margin then
 		return pos
 	end
-	-- pull straight toward the centre until we're margin inside the rounded outline
 	local o = Vector3.new(A.Origin.X, pos.Y, A.Origin.Z)
 	local lo, hi = 0, 1 -- fraction of the way from the centre to pos
 	for _ = 1, 16 do
 		local mid = (lo + hi) / 2
-		if Geo.signedDistance(o:Lerp(pos, mid)) <= -margin then
+		if field(o:Lerp(pos, mid)) <= -margin then
 			lo = mid
 		else
 			hi = mid
@@ -109,21 +183,46 @@ function Geo.clampInside(pos: Vector3, margin: number): Vector3
 	return o:Lerp(pos, lo)
 end
 
+-- Keep a point on the playable flat area (water + deck), `margin` in from the foot of the glass.
+-- Used by bots for targets.
+function Geo.clampInside(pos: Vector3, margin: number): Vector3
+	return pullInside(pos, margin, Geo.playDistance)
+end
+
+-- Keep a point inside the water basin, `margin` in from the pool edge.
+function Geo.clampInPool(pos: Vector3, margin: number): Vector3
+	return pullInside(pos, margin, Geo.signedDistance)
+end
+
+-- Outside the glass, under the deck, below the pool floor or over the ceiling.
 function Geo.isOutOfBounds(pos: Vector3, margin: number): boolean
-	if Geo.signedDistance(pos) > margin then
+	local d = Geo.signedDistance(pos)
+	if d > Geo.GlassWallOffset + margin then
 		return true
 	end
-	return pos.Y < Geo.FloorY - margin or pos.Y > A.Origin.Y + A.CeilingHeight + margin
+	if pos.Y > Geo.CeilingY + margin then
+		return true
+	end
+	if d < 0 then
+		return pos.Y < Geo.FloorY - margin
+	end
+	return pos.Y < Geo.DeckY - margin
+end
+
+-- Sunk into the deck or slipped behind the glass (outside the basin, below the surface).
+function Geo.isBuried(pos: Vector3, depth: number): boolean
+	return Geo.signedDistance(pos) > 0.5 and pos.Y < Geo.groundY(pos) - depth
 end
 
 ----------------------------------------------------------------------------------------------------
--- Goals. Sign -1 is the Blue goal (negative X end), +1 is the Red goal.
+-- Goals. Sign -1 is the Blue goal (negative X end), +1 is the Red goal. They stand on the deck at
+-- the two ends, mouth leaning back over the water.
 ----------------------------------------------------------------------------------------------------
 
 -- CFrame at the centre of the funnel mouth. LookVector points into the funnel.
 function Geo.goalFrame(sign: number): CFrame
 	local tilt = math.rad(G.Tilt)
-	local centre = A.Origin + Vector3.new(sign * (A.HalfLength - G.InsetFromWall), G.MouthHeight, 0)
+	local centre = A.Origin + Vector3.new(sign * (A.HalfLength + G.EdgeOffset), G.MouthHeight, 0)
 	-- the mouth faces inward (-sign on X) and up; the funnel goes the other way
 	local facing = Vector3.new(-sign * math.cos(tilt), math.sin(tilt), 0)
 	return CFrame.lookAt(centre, centre - facing)
@@ -163,6 +262,53 @@ end
 -- Centre of the funnel mouth: where shots aim and keepers guard.
 function Geo.goalTarget(sign: number): Vector3
 	return Geo.goalFrame(sign).Position
+end
+
+----------------------------------------------------------------------------------------------------
+-- Stands. Row r runs 0 .. 2 * StandRows - 1 (the first StandRows are tier 1). Returns the offset of
+-- the row's front edge from the pool edge and the height of its tread.
+----------------------------------------------------------------------------------------------------
+function Geo.standRow(r: number): (number, number)
+	local n = A.StandRows
+	local start = Geo.StandOffset + A.FrontWallThickness
+	if r < n then
+		return start + r * A.StandRowDepth, Geo.FrontWallTopY + r * A.StandRowRise
+	end
+	local k = r - n
+	local walkOffset, walkY = Geo.walkway()
+	return walkOffset + A.WalkwayWidth + k * A.StandRowDepth, walkY + A.WalkwayRise + k * A.StandRowRise
+end
+
+-- Front edge offset and floor height of the walkway between the tiers.
+function Geo.walkway(): (number, number)
+	local n = A.StandRows
+	local start = Geo.StandOffset + A.FrontWallThickness
+	return start + n * A.StandRowDepth, Geo.FrontWallTopY + n * A.StandRowRise
+end
+
+-- Offset of the back of the top row and the height of its tread.
+function Geo.standTop(): (number, number)
+	local o, y = Geo.standRow(2 * A.StandRows - 1)
+	return o + A.StandRowDepth, y
+end
+
+export type Section = { Piece: number, F0: number, F1: number }
+
+-- Seating sections (between stair aisles), the same for every row so the aisles line up.
+-- F0/F1 are fractions along the piece (for corners: of the quarter turn).
+function Geo.sections(): { Section }
+	local list = {}
+	local topOffset = Geo.standTop()
+	local midOffset = (Geo.StandOffset + topOffset) / 2
+	for piece = 1, 8 do
+		local len = Geo.pieceLength(piece, midOffset)
+		local count = math.max(1, math.round(len / A.SectionLength))
+		local gap = (A.AisleWidth / len) / 2
+		for k = 0, count - 1 do
+			table.insert(list, { Piece = piece, F0 = k / count + gap, F1 = (k + 1) / count - gap })
+		end
+	end
+	return list
 end
 
 return Geo

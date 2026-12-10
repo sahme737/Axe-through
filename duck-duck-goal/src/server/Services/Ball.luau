@@ -127,7 +127,7 @@ function Ball.headingInto(sign: number, pos: Vector3, vel: Vector3, seconds: num
 		if (p - target).Magnitude < Config.Goal.MouthRadius then
 			return true
 		end
-		if Geo.signedDistance(p) > 0 then
+		if Geo.playDistance(p) > 0 then
 			return false
 		end
 		t += dt
@@ -217,8 +217,10 @@ local function onHeartbeat()
 	end
 	-- stuck somewhere (or parked on a ledge): drop it at the centre again
 	local now = os.clock()
-	-- a ball floating in the pool is always reachable, so only count time spent still above it
-	if root.AssemblyLinearVelocity.Magnitude > 2 or pos.Y < Geo.WaterY + B.Radius * 1.2 then
+	-- a ball floating in the pool is always reachable, so only count time spent still out of the
+	-- water (on the deck, on a goal's lip, wedged against the glass)
+	local floating = Geo.signedDistance(pos) < 0 and pos.Y < Geo.WaterY + B.Radius * 1.2
+	if root.AssemblyLinearVelocity.Magnitude > 2 or floating then
 		stillSince = now
 	end
 	if Geo.isOutOfBounds(pos, Config.Match.OutOfBoundsMargin) or now - stillSince > B.StuckTime then

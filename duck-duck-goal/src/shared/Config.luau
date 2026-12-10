@@ -5,23 +5,44 @@
 local Config = {}
 
 ----------------------------------------------------------------------------------------------------
--- Arena. The pool is a rounded rectangle; goals sit at the two ends of the X axis.
+-- Arena. The pool is a rounded rectangle with a vertical edge; a flat deck runs round it, then a
+-- glass quarter pipe curves up into the dome. Goals stand on the deck at the two ends of the X axis.
+-- See ArenaGeometry for the cross-section.
 ----------------------------------------------------------------------------------------------------
 Config.Arena = {
 	Origin = Vector3.new(0, 0, 0), -- centre of the water surface
-	HalfLength = 140, -- X, goal to goal
-	HalfWidth = 95, -- Z
-	CornerRadius = 50, -- must be bigger than RampRadius
+	HalfLength = 128, -- X, pool edge to pool edge / 2 (goal to goal)
+	HalfWidth = 84, -- Z
+	CornerRadius = 46,
 	FloorDepth = 12, -- pool floor is this far below the water surface
-	RampRadius = 36, -- quarter-pipe radius where the floor curves up into the wall
-	WallTop = 40, -- height of the wall above the water (the vertical part starts at RampRadius - FloorDepth)
-	CeilingHeight = 130, -- invisible lid so the ball can't leave
-	PerimeterSegments = 112, -- wall pieces around the pool
-	RampSteps = 9, -- pieces along the quarter-pipe profile
+	LipHeight = 1, -- pool edge (and the deck) above the water
+	EdgeRampWidth = 5, -- invisible climb-out ramp under the lip: reaches this far into the pool...
+	EdgeRampDepth = 2.5, -- ...and starts this far below the water
+	CopingWidth = 3, -- grey strip round the lip
+	RailRadius = 0.7, -- chrome rail on the coping (visual only, ducks pass through)
+	RailOffset = 0.8, -- rail centre, outward from the pool edge
+	RailHeight = 1.6, -- rail centre above the water
+	DeckWidth = 22, -- flat deck from the pool edge to the foot of the glass
+	GlassRadius = 30, -- glass quarter pipe from the deck up to vertical
+	GlassWallHeight = 14, -- vertical glass above the quarter pipe
+	DomeInset = 70, -- how far the dome curves inward between the vertical glass and the ceiling
+	CeilingHeight = 130, -- top of the dome (flat invisible lid) above the water
+	CornerSegments = 12, -- pieces per rounded corner for the pool, deck and glass rings
+	RampSteps = 9, -- pieces along the glass quarter pipe
+	DomeSteps = 6, -- pieces along the dome curve
 	TileSize = 8, -- pool floor grid
-	StandRows = 12,
+	FrontWallGap = 2, -- vertical glass -> stand front wall
+	FrontWallHeight = 8, -- above the deck; the lower chevron strip runs along its top
+	FrontWallThickness = 1.5,
+	StandRows = 12, -- per tier (two tiers)
 	StandRowDepth = 3.2,
-	StandRowRise = 2.4,
+	StandRowRise = 2.6,
+	StandCornerSegments = 8,
+	WalkwayWidth = 4, -- between the tiers
+	WalkwayRise = 4, -- riser at the back of the walkway; the upper chevron strip runs along it
+	SectionLength = 25, -- seating section length between stair aisles
+	AisleWidth = 3,
+	BotMargin = 6, -- bots keep their targets this far in from the foot of the glass
 }
 
 Config.Goal = {
@@ -29,11 +50,69 @@ Config.Goal = {
 	ThroatRadius = 6.5,
 	Depth = 16, -- funnel length along its axis
 	Tilt = 35, -- degrees the mouth leans back from vertical (mouth faces inward and up)
-	MouthHeight = 12, -- mouth centre above the water
-	InsetFromWall = 16, -- mouth centre distance in from the end wall
+	MouthHeight = 15.5, -- mouth centre above the water (the lower lip is about 4 above the water)
+	EdgeOffset = 10, -- mouth centre distance out from the pool edge (the goal stands on the deck)
 	ScoreDepth = 6.5, -- ball centre this deep inside the funnel counts as a goal
 	ScoreRadius = 8,
 	Segments = 30,
+	SparkRate = 120, -- per goal, split over two swirling emitters
+	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
+	InnerTransparency = 0.1, -- glowing inner skin, so the rings read
+	ShellReflectance = 0.12,
+	CageHoops = 4, -- open wire cage behind the funnel
+	CageDepth = 6,
+	CageStruts = 6,
+	CageTube = 0.25,
+	BaseRadius = 9, -- disc on the deck under the funnel
+	BotDunkRange = 45, -- bot attackers jump under a lined-up ball this close to the goal
+}
+
+-- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
+Config.Stadium = {
+	GlassTransparency = 0.9, -- faint sheen on the quarter pipe so the ramp reads; the rest is clear
+	GlassReflectance = 0.1,
+	NetStudsPerTile = 16, -- net_grid.png cell
+	NetTransparency = 0.15,
+	NetFallbackRings = 5, -- cable rings when the NetGrid texture isn't uploaded yet
+	NetCableSize = 0.18,
+	Ribs = 16,
+	RibSize = 1.2,
+	RibHaloSize = 1.9,
+	RibHaloTransparency = 0.75,
+	RibApexRise = 22, -- ribs meet this far above the ceiling lid
+	ChevronLength = 14, -- panel length (studs)
+	ChevronHeight = 3,
+	ChevronPost = 0.6,
+	ChevronStudsPerTileU = 14, -- 4 chevrons per 14 studs
+	ChevronTextureTransparency = 0.45,
+	CrowdStripHeight = 2.2,
+	CrowdStudsPerTileU = 35, -- crowd_row.png has 22 fans per tile, about 1.6 studs each
+	CrowdMix = { 0.42, 0.2, 0.14, 0.1, 0.04, 0.06, 0.04 }, -- weights for Config.Colors.Crowd
+	CrowdBounce = 1.2, -- studs a crowd strip jumps when cheering
+	FanSpacing = 3.6, -- fallback per-fan crowd (tier 1 only) until the CrowdRow texture is uploaded
+	FanSpacingTouch = 5.5,
+	RoofDepth = 12,
+	RoofHeight = 9, -- above the top row
+	Flags = 40,
+	FlagPoleHeight = 8,
+	FlagSize = Vector2.new(3, 2),
+	FlagWave = 0.35, -- radians
+	FloodlightOffset = 150, -- from the pool edge, at the four corners
+	FloodlightHeight = 128, -- head centre above the water
+	ChevronTowerHeight = 70,
+	ChevronTowerWidth = 14,
+	ChevronTowerBaseY = 40,
+	ChevronTowerOffset = 148, -- behind the stands at each end
+	ChevronTowerZ = 34, -- two per end, either side of the middle
+	Mountains = 18,
+	MountainDistance = NumberRange.new(350, 600), -- from the pool edge
+	MountainHeight = NumberRange.new(150, 260),
+	Hills = 14,
+	HillDistance = NumberRange.new(250, 330),
+	CityTowers = 34,
+	CityDistance = NumberRange.new(175, 245),
+	CityHeight = NumberRange.new(30, 90),
+	Jumbotron = Vector2.new(40, 18),
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -161,28 +240,56 @@ Config.Colors = {
 	WaterDeep = Color3.fromRGB(20, 128, 140),
 	PoolTile = Color3.fromRGB(44, 120, 122),
 	PoolGrout = Color3.fromRGB(30, 92, 96),
-	Ramp = Color3.fromRGB(232, 206, 164),
-	RampDark = Color3.fromRGB(208, 178, 134),
-	Wall = Color3.fromRGB(238, 216, 178),
-	Rim = Color3.fromRGB(250, 236, 206),
-	Stands = Color3.fromRGB(226, 200, 160),
-	Rib = Color3.fromRGB(196, 236, 255),
-	Net = Color3.fromRGB(70, 74, 84),
-	Sand = Color3.fromRGB(226, 186, 130),
-	Rock = Color3.fromRGB(206, 140, 92),
-	RockDark = Color3.fromRGB(170, 104, 70),
-	GoalOuter = Color3.fromRGB(255, 108, 36),
-	GoalInnerRed = Color3.fromRGB(255, 60, 24),
-	GoalInnerBlue = Color3.fromRGB(40, 110, 255),
-	GoalRimBlue = Color3.fromRGB(70, 150, 255),
-	Banner = { Color3.fromRGB(255, 92, 70), Color3.fromRGB(255, 206, 60), Color3.fromRGB(60, 150, 255) },
-	Crowd = {
-		Color3.fromRGB(255, 214, 40),
-		Color3.fromRGB(255, 196, 30),
-		Color3.fromRGB(255, 230, 90),
-		Color3.fromRGB(240, 80, 60),
-		Color3.fromRGB(70, 140, 255),
+	-- stadium (sampled from the trailer, GRAPHICS_SPEC palette)
+	Deck = Color3.fromRGB(201, 165, 122), -- #C9A57A sandy concrete
+	DeckTrim = Color3.fromRGB(176, 142, 102), -- groove at the foot of the glass
+	Coping = Color3.fromRGB(110, 106, 102), -- #6E6A66
+	Rail = Color3.fromRGB(217, 210, 202), -- #D9D2CA chrome
+	Glass = Color3.fromRGB(221, 246, 248), -- #DDF6F8, a faint sheen on the quarter pipe
+	Net = Color3.fromRGB(74, 68, 70), -- #4A4446 dome cables
+	Rib = Color3.fromRGB(191, 244, 248), -- #BFF4F8 white-hot rib core
+	RibHalo = Color3.fromRGB(57, 212, 220), -- #39D4DC cyan halo
+	FrontWall = Color3.fromRGB(216, 190, 152), -- #D8BE98
+	Tread = Color3.fromRGB(230, 210, 172), -- #E6D2AC seats / steps
+	Riser = Color3.fromRGB(207, 182, 132), -- #CFB684 step fronts
+	Aisle = Color3.fromRGB(236, 222, 194),
+	Wall = Color3.fromRGB(222, 204, 173), -- stand back wall
+	Roof = Color3.fromRGB(240, 234, 222),
+	Chevron = { -- panel base colours, in order round the stadium
+		Color3.fromRGB(226, 211, 92), -- #E2D35C yellow
+		Color3.fromRGB(74, 154, 208), -- #4A9AD0 blue
+		Color3.fromRGB(224, 87, 58), -- #E0573A red
+	},
+	ChevronPost = Color3.fromRGB(21, 16, 18), -- #151012
+	Flags = {
+		Color3.fromRGB(224, 87, 58),
+		Color3.fromRGB(74, 154, 208),
+		Color3.fromRGB(226, 211, 92),
 		Color3.fromRGB(255, 255, 255),
+	},
+	Floodlight = Color3.fromRGB(240, 242, 246), -- truss and head
+	LightTowerGlow = Color3.fromRGB(127, 230, 240), -- #7FE6F0 chevron light towers
+	LightTowerBacking = Color3.fromRGB(221, 246, 248),
+	Sand = Color3.fromRGB(214, 190, 150),
+	Mountain = Color3.fromRGB(168, 151, 136), -- #A89788
+	MountainDark = Color3.fromRGB(140, 125, 112), -- #8C7D70
+	Hill = Color3.fromRGB(188, 161, 122), -- #BCA17A
+	HillDark = Color3.fromRGB(149, 131, 92), -- #95835C
+	City = { Color3.fromRGB(215, 195, 168), Color3.fromRGB(205, 182, 150), Color3.fromRGB(226, 210, 186) },
+	GoalOuter = Color3.fromRGB(245, 89, 42), -- #F5592A
+	GoalInnerRed = Color3.fromRGB(254, 76, 13),
+	GoalInnerBlue = Color3.fromRGB(43, 107, 255), -- #2B6BFF
+	GoalRimBlue = Color3.fromRGB(62, 140, 255), -- #3E8CFF
+	GoalBase = Color3.fromRGB(90, 80, 80), -- #5A5050
+	GoalCage = Color3.fromRGB(200, 196, 192), -- #C8C4C0
+	Crowd = { -- weights in Config.Stadium.CrowdMix
+		Color3.fromRGB(246, 214, 52), -- #F6D634
+		Color3.fromRGB(240, 196, 40),
+		Color3.fromRGB(84, 120, 220), -- #5478DC
+		Color3.fromRGB(232, 88, 54), -- #E85836
+		Color3.fromRGB(250, 140, 60),
+		Color3.fromRGB(245, 240, 230),
+		Color3.fromRGB(240, 150, 170),
 	},
 	DuckBody = {
 		Color3.fromRGB(214, 236, 60), -- the trailer's yellow-green
@@ -204,22 +311,112 @@ Config.Colors = {
 Config.Hats = { "None", "Mohawk", "Goggles", "PirateHat", "Mohawk", "Goggles" }
 
 Config.Camera = {
-	Distance = 22,
-	Height = 7,
-	LookHeight = 2.5,
-	FieldOfView = 78,
+	-- trailer framing (graphics spec 13): eye ~6 studs up, ~25 back, ~59 deg vertical FOV
+	Distance = 25,
+	Height = 6,
+	LookHeight = 3, -- free cam orbit point above the duck
+	BallCamAim = 6.5, -- ball cam look point above the duck (plus the reach toward the ball)
+	FieldOfView = 62,
 	BallCamDefault = true,
 	Smooth = 18, -- higher = snappier
 	MouseSensitivity = 0.0045,
-	BoostFovKick = 8,
+	BoostFovKick = 6,
+}
+
+-- HUD look (graphics spec 12). Sizes are pixels at 1280x720 (the HUD's UIScale handles other
+-- screens). TextSizes are the trailer's; no text is drawn smaller than MinTextSize (project rule
+-- until the phone pass; set it to 0 to see the trailer's exact sizes).
+Config.Hud = {
+	MinTextSize = 15,
+	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
+	Navy = Color3.fromRGB(46, 51, 82), -- #2E3352
+	NavyTransparency = 0.12,
+	Chip = Color3.fromRGB(35, 41, 80), -- #232950
+	BlueBox = { Color3.fromRGB(118, 171, 253), Color3.fromRGB(79, 143, 245) },
+	RedBox = { Color3.fromRGB(254, 142, 155), Color3.fromRGB(240, 108, 124) },
+	BlueDot = Color3.fromRGB(79, 139, 255),
+	RedDot = Color3.fromRGB(255, 90, 110),
+	BoostDisc = { Color3.fromRGB(42, 72, 168), Color3.fromRGB(20, 54, 129) }, -- centre, edge
+	BoostCharge = Color3.fromRGB(246, 155, 68), -- #F69B44
+	BoostActive = Color3.fromRGB(58, 168, 255), -- #3AA8FF
+	Dunck = Color3.fromRGB(253, 201, 82), -- #FDC952
+	DunckShadow = Color3.fromRGB(90, 58, 85), -- #5A3A55
+	BluePill = { Color3.fromRGB(134, 179, 245), Color3.fromRGB(69, 135, 236) },
+	RedPill = { Color3.fromRGB(255, 154, 166), Color3.fromRGB(240, 86, 106) },
+	OrangePill = { Color3.fromRGB(255, 190, 110), Color3.fromRGB(245, 120, 40) },
+	Badge = Color3.fromRGB(206, 182, 103), -- #CEB667
+	FeedKind = Color3.fromRGB(217, 210, 192),
+	FeedDetail = Color3.fromRGB(200, 204, 216),
+	TextSizes = {
+		Clock = 26,
+		ScoreNumber = 22,
+		TeamLabel = 12,
+		Tag = 11,
+		BoostNumber = 27,
+		BoostWord = 10,
+		Feed = 12,
+		FeedSmall = 11,
+		Hint = 13,
+		HintKey = 11,
+		Dunck = 140,
+		ScoresPill = 20,
+		Sub = 16,
+		Countdown = 140,
+	} :: { [string]: number },
 }
 
 Config.Effects = {
-	RingSize = 6,
+	RingSize = 8, -- team ring diameter on the water (about 2.6x the duck's width)
 	TagMaxDistance = 260,
-	CrowdSpacing = 3.6,
-	CrowdSpacingTouch = 5.5, -- fewer fans on tablets and phones
-	CrowdBounce = 1.6,
+	-- indicators (graphics spec 11)
+	RingColors = { Blue = Color3.fromRGB(89, 201, 239), Red = Color3.fromRGB(240, 140, 140) },
+	RingBrightness = 1.5,
+	LandingSize = 18, -- ball landing circle diameter (about 1.6x the ball)
+	LandingSpin = 0.8, -- radians per second
+	LandingTransparency = 0.05,
+	Tag = {
+		Background = Color3.fromRGB(46, 51, 82), -- navy pill #2E3352
+		BackgroundTransparency = 0.12,
+		DotColors = { Blue = Color3.fromRGB(79, 139, 255), Red = Color3.fromRGB(255, 90, 110) },
+		StrokeThickness = 1.5,
+		StrokeTransparency = 0.2,
+		StudsPerChar = 0.34, -- billboard width grows with the name, in studs at distance
+		MinStuds = 3,
+		MaxStuds = 8,
+		HeightStuds = 0.8, -- plus 10 px, so near tags are big and far tags keep a minimum size
+		TextMin = 12,
+		TextMax = 28,
+		Offset = 5.2, -- studs above the duck's centre
+	},
+	-- underwater: terrain water draws its own teal fog, so this is only a light touch (spec 3)
+	Underwater = {
+		Tint = Color3.fromRGB(216, 242, 240),
+		Saturation = -0.05,
+		Contrast = 0.05,
+		Brightness = 0,
+		Blur = 2, -- 0 = no blur
+	},
+	-- fake blob shadows on the water under ducks and the ball (spec 1.6)
+	Shadow = {
+		Color = Color3.fromRGB(11, 59, 54),
+		Lift = 0.1, -- above the water surface
+		TransparencyNear = 0.35, -- body touching the water
+		TransparencyFar = 0.8, -- body FadeHeight studs up
+		FadeHeight = 30,
+		HideHeight = 70, -- no shadow above this
+		SizeScale = 1.1, -- x body diameter
+		Stretch = 1.4, -- along the sun direction
+		Offset = 0.5, -- x height, pushed away from the sun
+	},
+	-- goal: chevron banner panels (CollectionService tag "ChevronPanel") flash white (spec 5.3)
+	ChevronFlash = {
+		Tag = "ChevronPanel",
+		TextureName = "Chevrons",
+		Whiten = 0.8, -- panel colour lerp toward white
+		In = 0.12,
+		Hold = 1.5,
+		Out = 0.6,
+	},
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -237,6 +434,41 @@ Config.Water = {
 	WaveSpeed = 12,
 	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash
 	ParticleScaleTouch = 0.5, -- particle counts and rates on tablets/phones
+	-- spray look (graphics spec 2): sun-lit, never glowing, never pure white
+	SprayColorA = Color3.fromRGB(234, 246, 246), -- #EAF6F6
+	SprayColorB = Color3.fromRGB(207, 232, 232), -- #CFE8E8
+	FoamColor = Color3.fromRGB(242, 244, 238), -- #F2F4EE, warm off-white
+	StreakSquash = 1.6, -- stretches droplet streaks along their velocity
+	Splash = { -- crown splash (2.1); sizes scale by power^0.5
+		SheetSize = { 6, 13 },
+		BallSheetSize = { 9, 16 },
+		SheetLifetime = NumberRange.new(0.75, 0.9),
+		Drops = 18, -- + DropsPerPower * power
+		DropsPerPower = 30,
+		DropSize = { 0.6, 0.25 },
+		DropSpeed = NumberRange.new(25, 55),
+		Mist = 2, -- + MistPerPower * power
+		MistPerPower = 2,
+		RingSize = { 3, 10 },
+		BallRingSize = { 6, 18 },
+		BallColumn = 25, -- tall narrow streaks when the ball drops in (2.2)
+	},
+	Wake = { MinSpeed = 6, RatePerSpeed = 0.6, MaxRate = 30, RippleEvery = 0.25, IdleRippleEvery = 1.1 },
+	Bow = { MinSpeed = 28, RatePerSpeed = 2, MaxRate = 60 },
+	Tail = { StreakRate = 140, MistRate = 40 }, -- boost rooster tail (2.4)
+	BallTrail = { MinSpeed = 60, Lifetime = 0.15, Transparency = 0.6, LightEmission = 0.3 }, -- 2.7
+	-- foam islands on the surface (1.4); skipped until Config.Textures.FoamPatches has an id
+	Foam = {
+		Lift = 0.12, -- above Geo.WaterY (raise to 0.2 if the waves hide it)
+		Margin = 2, -- foam stays where ArenaGeometry.signedDistance < -Margin
+		Color = Color3.fromRGB(238, 241, 232), -- #EEF1E8
+		Tile = 48, -- studs per texture tile (top and bottom layers)
+		TopTransparency = 0.12,
+		BottomTransparency = 0.25,
+		SparseTile = 96, -- second, sparser top layer so the repeat doesn't show
+		SparseTransparency = 0.4,
+		Drift = Vector2.new(0.6, 0.35), -- studs per second (the sparse layer drifts the other way)
+	},
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -283,21 +515,21 @@ Config.Meshes = {
 -- built-in fallback so nothing breaks before the upload.
 ----------------------------------------------------------------------------------------------------
 Config.Textures = {
-	Bubble = "", -- assets/textures/bubble.png
-	ChevronOverlay = "", -- assets/textures/chevron_overlay.png
-	CrowdRow = "", -- assets/textures/crowd_row.png
-	DropletStreak = "", -- assets/textures/droplet_streak.png
-	FoamChunk = "", -- assets/textures/foam_chunk.png
-	FoamPatches = "", -- assets/textures/foam_patches.png
-	FoamRing = "", -- assets/textures/foam_ring.png
-	LandingDashes = "", -- assets/textures/landing_dashes.png
-	NetGrid = "", -- assets/textures/net_grid.png
-	PoolTile = "", -- assets/textures/pool_tile.png
-	RibReflection = "", -- assets/textures/rib_reflection.png
-	RingGlow = "", -- assets/textures/ring_glow.png
-	SplashSheet4x4 = "", -- assets/textures/splash_sheet_4x4.png
-	SprayMist = "", -- assets/textures/spray_mist.png
-	UiRing = "", -- assets/textures/ui_ring.png
+	Bubble = "110948753872078", -- assets/textures/bubble.png
+	ChevronOverlay = "98037025343938", -- assets/textures/chevron_overlay.png
+	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png
+	DropletStreak = "97472055733141", -- assets/textures/droplet_streak.png
+	FoamChunk = "127108773169561", -- assets/textures/foam_chunk.png
+	FoamPatches = "126399201139437", -- assets/textures/foam_patches.png
+	FoamRing = "133735862636342", -- assets/textures/foam_ring.png
+	LandingDashes = "95515526264628", -- assets/textures/landing_dashes.png
+	NetGrid = "106396854437924", -- assets/textures/net_grid.png
+	PoolTile = "81713882610782", -- assets/textures/pool_tile.png
+	RibReflection = "95179517456863", -- assets/textures/rib_reflection.png
+	RingGlow = "113034268735635", -- assets/textures/ring_glow.png
+	SplashSheet4x4 = "136871338346863", -- assets/textures/splash_sheet_4x4.png
+	SprayMist = "85387299513650", -- assets/textures/spray_mist.png
+	UiRing = "103272283321681", -- assets/textures/ui_ring.png
 } :: { [string]: string }
 
 function Config.texture(name: string, fallback: string): string

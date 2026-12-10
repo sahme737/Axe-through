@@ -1,7 +1,9 @@
 --!strict
 -- Water effects, all local (the surface itself is terrain water, filled by ArenaBuilder): every
--- water effect on ducks and the ball: crown splashes, droplets, ripple rings,
--- wakes, bow spray, boost rooster tails and bubbles under water.
+-- water effect on ducks and the ball (graphics spec 2): crown splashes made of flipbook water
+-- sheets, droplet streaks and a little mist, foam rings, wakes, bow spray, boost rooster tails,
+-- the ball's speed trail and bubbles under water.
+-- Water particles are lit by the sun (LightInfluence 1) and never glow (LightEmission 0).
 -- Physics still uses the flat surface at Geo.WaterY; the waves are visual and small.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,12 +16,31 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 
 local W = Config.Water
+local S = W.Splash
 
 local Water = {}
 
+-- built-in fallbacks until the generated textures are uploaded (Config.Textures)
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
-local RING = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
+
+local function hasTexture(name: string): boolean
+	local id = Config.Textures[name]
+	return id ~= nil and string.match(id, "%d+") ~= nil
+end
+
+local HAS_SHEET = hasTexture("SplashSheet4x4")
+-- without the flipbook sheet, the fallback is one soft puff (a 4x4 grid of smoke would look broken)
+local SHEET = Config.texture("SplashSheet4x4", SMOKE)
+local STREAK = Config.texture("DropletStreak", SPARK)
+local MIST = Config.texture("SprayMist", SMOKE)
+local FOAM_RING = Config.texture("FoamRing", SMOKE)
+local FOAM_CHUNK = Config.texture("FoamChunk", SMOKE)
+local BUBBLE = Config.texture("Bubble", SPARK)
+
+local SPRAY_COLOR = ColorSequence.new(W.SprayColorA, W.SprayColorB)
+local FOAM_COLOR = ColorSequence.new(W.FoamColor)
+local SQUASH = NumberSequence.new(W.StreakSquash)
 
 local fx: Folder
 -- fewer particles on tablets and phones
@@ -45,13 +66,62 @@ local function fade(start: number): NumberSequence
 	})
 end
 
+-- Size sequences scaled by splash power, cached per step so splashes don't build new ones.
+local sizeCache: { [string]: NumberSequence } = {}
+local function scaledSize(pair: { number }, p: number, key: string): NumberSequence
+	local step = math.clamp(math.floor(math.sqrt(p) * 8 + 0.5), 1, 24) -- 1/8 steps of p^0.5
+	local k = key .. step
+	local s = sizeCache[k]
+	if not s then
+		local f = step / 8
+		s = seq(pair[1] * f, pair[2] * f)
+		sizeCache[k] = s
+	end
+	return s
+end
+
+-- Common setup for every water particle: sun-lit, no glow.
+local function emitter(parent: Instance, texture: string, color: ColorSequence): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = texture
+	e.Color = color
+	e.LightEmission = 0
+	e.LightInfluence = 1
+	e.Rate = 0
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Parent = parent
+	return e
+end
+
+-- Long droplet streaks that point along their flight.
+local function streaks(parent: Instance): ParticleEmitter
+	local e = emitter(parent, STREAK, SPRAY_COLOR)
+	e.Orientation = Enum.ParticleOrientation.VelocityParallel
+	e.Squash = SQUASH
+	return e
+end
+
+-- Flat ring of foam lying on the surface.
+local function foamRing(parent: Instance): ParticleEmitter
+	local e = emitter(parent, FOAM_RING, FOAM_COLOR)
+	e.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	e.Speed = NumberRange.new(0.01, 0.02)
+	e.SpreadAngle = Vector2.zero
+	e.Rotation = NumberRange.new(0, 360)
+	return e
+end
+
 type Kit = {
 	Holder: Part,
-	Crown: ParticleEmitter, -- tall white sheet of spray
-	Drops: ParticleEmitter, -- flying droplets
-	Mist: ParticleEmitter, -- soft mist that hangs
-	Ripple: ParticleEmitter, -- flat ring on the surface
-	Foam: ParticleEmitter, -- flat foam patch
+	SheetAtt: Attachment,
+	Sheet: ParticleEmitter, -- clear fan-shaped water sheet (flipbook)
+	Drops: ParticleEmitter, -- droplet streaks flying up and out
+	Column: ParticleEmitter, -- tall narrow streaks (ball dropping in)
+	Spray: ParticleEmitter, -- streaks in every direction (hits in the air)
+	Mist: ParticleEmitter, -- a little light mist
+	Ring: ParticleEmitter, -- foam ring left on the surface
+	Ripple: ParticleEmitter, -- small foam ring (touches, bobbing)
+	Foam: ParticleEmitter, -- churned foam patch
 }
 
 local function holderPart(name: string): Part
@@ -72,82 +142,102 @@ local function makeKit(): Kit
 	local holder = holderPart("SplashKit")
 	local att = Instance.new("Attachment")
 	att.Parent = holder
+	local sheetAtt = Instance.new("Attachment")
+	sheetAtt.Name = "Sheet"
+	sheetAtt.Parent = holder
 
-	local crown = Instance.new("ParticleEmitter")
-	crown.Texture = SMOKE
-	crown.Color = ColorSequence.new(Color3.fromRGB(240, 255, 255), Color3.fromRGB(190, 240, 245))
-	crown.LightEmission = 0.25
-	crown.LightInfluence = 0.6
-	crown.Size = seq(1.4, 4.5)
-	crown.Transparency = fade(0.05)
-	crown.Lifetime = NumberRange.new(0.55, 0.95)
-	crown.Speed = NumberRange.new(20, 42)
-	crown.SpreadAngle = Vector2.new(24, 24)
-	crown.Acceleration = Vector3.new(0, -90, 0)
-	crown.Drag = 1.5
-	crown.RotSpeed = NumberRange.new(-120, 120)
-	crown.Rotation = NumberRange.new(0, 360)
-	crown.EmissionDirection = Enum.NormalId.Top
-	crown.Rate = 0
-	crown.Parent = att
+	local sheet = emitter(sheetAtt, SHEET, SPRAY_COLOR)
+	sheet.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp
+	sheet.Size = seq(S.SheetSize[1], S.SheetSize[2])
+	sheet.Lifetime = S.SheetLifetime
+	sheet.Speed = NumberRange.new(0.5)
+	sheet.SpreadAngle = Vector2.zero
+	sheet.Rotation = NumberRange.new(-10, 10)
+	if HAS_SHEET then
+		sheet.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+		sheet.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+		sheet.FlipbookFramerate = NumberRange.new(16 / S.SheetLifetime.Max, 16 / S.SheetLifetime.Min)
+		sheet.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(0.8, 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+	else
+		sheet.Transparency = fade(0.45)
+	end
 
-	local drops = Instance.new("ParticleEmitter")
-	drops.Texture = SPARK
-	drops.Color = ColorSequence.new(Color3.fromRGB(215, 250, 255))
-	drops.LightEmission = 0.5
-	drops.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.2) })
-	drops.Transparency = fade(0)
-	drops.Lifetime = NumberRange.new(0.7, 1.3)
-	drops.Speed = NumberRange.new(22, 50)
-	drops.SpreadAngle = Vector2.new(65, 65)
-	drops.Acceleration = Vector3.new(0, -110, 0)
-	drops.EmissionDirection = Enum.NormalId.Top
-	drops.Rate = 0
-	drops.Parent = att
+	local drops = streaks(att)
+	drops.Size = seq(S.DropSize[1], S.DropSize[2])
+	drops.Transparency = fade(0.2)
+	drops.Lifetime = NumberRange.new(0.6, 1.1)
+	drops.Speed = S.DropSpeed
+	drops.SpreadAngle = Vector2.new(40, 40)
+	drops.Acceleration = Vector3.new(0, -100, 0)
+	drops.Drag = 0.5
 
-	local mist = Instance.new("ParticleEmitter")
-	mist.Texture = SMOKE
-	mist.Color = ColorSequence.new(Color3.new(1, 1, 1))
-	mist.LightInfluence = 0.8
-	mist.Size = seq(3, 9)
-	mist.Transparency = fade(0.45)
-	mist.Lifetime = NumberRange.new(1, 1.8)
-	mist.Speed = NumberRange.new(3, 9)
-	mist.SpreadAngle = Vector2.new(80, 80)
+	local column = streaks(att)
+	column.Name = "Column"
+	column.Size = seq(S.DropSize[1] * 1.6, S.DropSize[2] * 1.6)
+	column.Transparency = fade(0.2)
+	column.Lifetime = NumberRange.new(0.6, 1)
+	column.Speed = NumberRange.new(30, 50)
+	column.SpreadAngle = Vector2.new(12, 12)
+	column.Acceleration = Vector3.new(0, -100, 0)
+	column.Drag = 0.5
+
+	local spray = streaks(att)
+	spray.Name = "Spray"
+	spray.Size = seq(S.DropSize[1], S.DropSize[2])
+	spray.Transparency = fade(0.2)
+	spray.Lifetime = NumberRange.new(0.4, 0.8)
+	spray.Speed = NumberRange.new(15, 40)
+	spray.SpreadAngle = Vector2.new(180, 180)
+	spray.Acceleration = Vector3.new(0, -90, 0)
+	spray.Drag = 1
+
+	local mist = emitter(att, MIST, SPRAY_COLOR)
+	mist.Size = seq(3, 8)
+	mist.Transparency = seq(0.55, 1)
+	mist.Lifetime = NumberRange.new(0.8, 1.2)
+	mist.Speed = NumberRange.new(3, 8)
+	mist.SpreadAngle = Vector2.new(70, 70)
 	mist.Drag = 2
-	mist.EmissionDirection = Enum.NormalId.Top
-	mist.Rate = 0
-	mist.Parent = att
+	mist.Rotation = NumberRange.new(0, 360)
+	mist.RotSpeed = NumberRange.new(-30, 30)
 
-	local ripple = Instance.new("ParticleEmitter")
-	ripple.Texture = RING
-	ripple.Color = ColorSequence.new(Color3.fromRGB(235, 255, 255))
-	ripple.LightEmission = 0.3
-	ripple.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	ripple.Size = seq(1, 9)
-	ripple.Transparency = fade(0.2)
-	ripple.Lifetime = NumberRange.new(0.9, 1.3)
-	ripple.Speed = NumberRange.new(0.01, 0.02)
-	ripple.SpreadAngle = Vector2.zero
-	ripple.EmissionDirection = Enum.NormalId.Top
-	ripple.Rate = 0
-	ripple.Parent = att
+	local ring = foamRing(att)
+	ring.Size = seq(S.RingSize[1], S.RingSize[2])
+	ring.Transparency = seq(0.2, 1)
+	ring.Lifetime = NumberRange.new(1.8, 2.4)
 
-	local foam = Instance.new("ParticleEmitter")
-	foam.Texture = SMOKE
-	foam.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	local ripple = foamRing(att)
+	ripple.Name = "Ripple"
+	ripple.Size = seq(1, 6)
+	ripple.Transparency = seq(0.5, 1)
+	ripple.Lifetime = NumberRange.new(1, 1.4)
+
+	local foam = emitter(att, FOAM_CHUNK, FOAM_COLOR)
 	foam.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
 	foam.Size = seq(2.5, 7)
 	foam.Transparency = fade(0.25)
-	foam.Lifetime = NumberRange.new(1.2, 2)
+	foam.Lifetime = NumberRange.new(1.4, 2.2)
 	foam.Speed = NumberRange.new(0.01, 0.02)
+	foam.SpreadAngle = Vector2.zero
 	foam.Rotation = NumberRange.new(0, 360)
 	foam.RotSpeed = NumberRange.new(-20, 20)
-	foam.EmissionDirection = Enum.NormalId.Top
-	foam.Rate = 0
-	foam.Parent = att
 
-	return { Holder = holder, Crown = crown, Drops = drops, Mist = mist, Ripple = ripple, Foam = foam }
+	return {
+		Holder = holder,
+		SheetAtt = sheetAtt,
+		Sheet = sheet,
+		Drops = drops,
+		Column = column,
+		Spray = spray,
+		Mist = mist,
+		Ring = ring,
+		Ripple = ripple,
+		Foam = foam,
+	}
 end
 
 -- a small pool of kits, so overlapping splashes don't move each other's emitters
@@ -164,31 +254,41 @@ local function surfaceAt(pos: Vector3): Vector3
 	return Vector3.new(pos.X, Geo.WaterY + 0.25, pos.Z)
 end
 
--- Big splash where something hits the water. power ~ 0.3 (plop) .. 3 (cannonball)
-function Water.splash(pos: Vector3, power: number)
+-- Big splash where something hits the water. power ~ 0.3 (plop) .. 3 (cannonball).
+-- big = the ball: a wider sheet, a tall column of streaks and a bigger foam ring.
+function Water.splash(pos: Vector3, power: number, big: boolean?)
 	local k = kit()
 	local p = math.clamp(power, 0.2, 3.5)
 	k.Holder.CFrame = CFrame.new(surfaceAt(pos))
-	k.Crown:Emit(n(8 + 14 * p))
-	k.Drops:Emit(n(10 + 24 * p))
-	k.Mist:Emit(n(2 + 4 * p))
-	k.Ripple:Emit(math.clamp(math.floor(1 + p), 1, 3))
-	k.Foam:Emit(n(2 + 3 * p))
+	local sheetPair = if big then S.BallSheetSize else S.SheetSize
+	local sheetSize = scaledSize(sheetPair, p, if big then "bs" else "s")
+	k.Sheet.Size = sheetSize
+	-- the fan's foot sits low in each sheet frame: lift the particle so the foot is at the surface
+	k.SheetAtt.Position = Vector3.new(0, sheetSize.Keypoints[1].Value * 0.3, 0)
+	k.Sheet:Emit(2)
+	k.Drops:Emit(n(S.Drops + S.DropsPerPower * p))
+	k.Mist:Emit(n(S.Mist + S.MistPerPower * p))
+	k.Ring.Size = scaledSize(if big then S.BallRingSize else S.RingSize, p, if big then "br" else "r")
+	k.Ring:Emit(1)
+	k.Foam:Emit(n(1 + 2 * p))
+	if big then
+		k.Column:Emit(n(S.BallColumn))
+	end
 end
 
--- A ring on the surface (bobbing, small touches).
+-- A small foam ring on the surface (bobbing, small touches).
 function Water.ripple(pos: Vector3)
 	local k = kit()
 	k.Holder.CFrame = CFrame.new(surfaceAt(pos))
 	k.Ripple:Emit(1)
 end
 
--- Droplets in the air (ball hits).
+-- Droplet streaks in the air (ball hits, goal).
 function Water.spray(pos: Vector3, amount: number)
 	local k = kit()
 	k.Holder.CFrame = CFrame.new(pos)
-	k.Drops:Emit(n(amount))
-	k.Mist:Emit(n(amount / 8))
+	k.Spray:Emit(n(amount))
+	k.Mist:Emit(math.min(4, n(amount / 20)))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -199,150 +299,176 @@ type Body = {
 	Root: BasePart,
 	Model: Model,
 	IsBall: boolean,
+	Radius: number,
 	LastY: number,
 	NextRipple: number,
 	Holder: Part, -- unrotated, follows the body on the surface (the ball spins)
 	BubbleAtt: Attachment,
 	Wake: ParticleEmitter,
+	Ring: ParticleEmitter,
 	Bow: ParticleEmitter,
 	Tail: ParticleEmitter?,
-	TailDrops: ParticleEmitter?,
+	TailMist: ParticleEmitter?,
 	Bubbles: ParticleEmitter,
+	TrailHolder: Part?, -- ball only: unrotated, follows the ball's centre
+	Trail: Trail?,
+	TrailOn: boolean,
 	On: { [ParticleEmitter]: number }, -- last Rate written
 }
 local bodies: { [BasePart]: Body } = {}
 
-local function bodyEmitters(
-	root: BasePart,
-	isBall: boolean
-): (Part, Attachment, ParticleEmitter, ParticleEmitter, ParticleEmitter?, ParticleEmitter?, ParticleEmitter)
+local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	local r = if isBall then Config.Ball.Radius else Config.Duck.Radius
-	-- wake: flat foam left behind on the surface, from a holder that never rotates
-	local holder = Instance.new("Part")
-	holder.Name = "BodyWater"
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.Transparency = 1
-	holder.Size = Vector3.one
+	-- holder that never rotates, kept on the surface under the body
+	local holder = holderPart("BodyWater")
 	holder.CFrame = CFrame.new(surfaceAt(root.Position))
-	holder.Parent = fx
 	local wakeAtt = Instance.new("Attachment")
 	wakeAtt.Name = "WaterWake"
 	wakeAtt.Parent = holder
 	local bubbleAtt = Instance.new("Attachment")
 	bubbleAtt.Name = "Bubbles"
 	bubbleAtt.Parent = holder
-	local wake = Instance.new("ParticleEmitter")
-	wake.Texture = SMOKE
-	wake.Color = ColorSequence.new(Color3.new(1, 1, 1))
-	wake.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	wake.Size = seq(r * 0.9, r * 2.6)
-	wake.Transparency = fade(0.3)
-	wake.Lifetime = NumberRange.new(1.2, 2)
-	wake.Speed = NumberRange.new(0.01, 0.02)
-	wake.Rotation = NumberRange.new(0, 360)
-	wake.EmissionDirection = Enum.NormalId.Top
-	wake.LockedToPart = false
-	wake.Rate = 0
-	wake.Parent = wakeAtt
 
-	-- bow spray thrown up and sideways when moving fast
-	local bow = Instance.new("ParticleEmitter")
-	bow.Texture = SMOKE
-	bow.Color = ColorSequence.new(Color3.fromRGB(235, 255, 255))
-	bow.LightInfluence = 0.7
-	bow.Size = seq(r * 0.4, r * 1.3)
+	-- wake: churned foam left behind on the surface (2.3)
+	local wake = emitter(wakeAtt, FOAM_CHUNK, FOAM_COLOR)
+	wake.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	wake.Size = seq(r * 0.8, r * 2.2)
+	wake.Transparency = seq(0.25, 1)
+	wake.Lifetime = NumberRange.new(1.6, 2.4)
+	wake.Speed = NumberRange.new(0.01, 0.02)
+	wake.SpreadAngle = Vector2.zero
+	wake.Rotation = NumberRange.new(0, 360)
+	wake.LockedToPart = false
+
+	-- thin spreading rings either side of the wake (and while bobbing)
+	local ring = foamRing(wakeAtt)
+	ring.Size = seq(r, r * 4)
+	ring.Transparency = seq(0.45, 1)
+	ring.Lifetime = NumberRange.new(1.2, 1.6)
+
+	-- bow spray: a low curtain of droplets thrown sideways when fast (2.5)
+	local bow = streaks(wakeAtt)
+	bow.Size = seq(0.45, 0.2)
 	bow.Transparency = fade(0.2)
 	bow.Lifetime = NumberRange.new(0.35, 0.6)
 	bow.Speed = NumberRange.new(10, 18)
 	bow.SpreadAngle = Vector2.new(70, 25)
 	bow.Acceleration = Vector3.new(0, -70, 0)
-	bow.EmissionDirection = Enum.NormalId.Top
-	bow.Rate = 0
-	bow.Parent = wakeAtt
 
-	-- boost rooster tail (ducks only), behind and up
+	-- boost rooster tail (ducks only): streaks plus a little mist, back and up (2.4)
 	local tail: ParticleEmitter? = nil
-	local tailDrops: ParticleEmitter? = nil
+	local tailMist: ParticleEmitter? = nil
 	if not isBall then
 		local tailAtt = Instance.new("Attachment")
 		tailAtt.Name = "WaterTail"
 		tailAtt.Position = Vector3.new(0, -0.6, 1.9)
-		tailAtt.Orientation = Vector3.new(-35, 0, 0) -- tilt the Back direction upward
+		tailAtt.Orientation = Vector3.new(-30, 0, 0) -- tilt the Back direction upward
 		tailAtt.Parent = root
-		local t = Instance.new("ParticleEmitter")
-		t.Texture = SMOKE
-		t.Color = ColorSequence.new(Color3.fromRGB(240, 255, 255))
-		t.LightEmission = 0.2
-		t.LightInfluence = 0.7
-		t.Size = seq(0.9, 3.6)
-		t.Transparency = fade(0.1)
-		t.Lifetime = NumberRange.new(0.45, 0.75)
-		t.Speed = NumberRange.new(16, 28)
-		t.SpreadAngle = Vector2.new(14, 14)
-		t.Acceleration = Vector3.new(0, -80, 0)
-		t.Drag = 1
+		local t = streaks(tailAtt)
+		t.Size = seq(0.6, 0.25)
+		t.Transparency = fade(0.2)
+		t.Lifetime = NumberRange.new(0.5, 0.8)
+		t.Speed = NumberRange.new(22, 34)
+		t.SpreadAngle = Vector2.new(10, 22)
+		t.Acceleration = Vector3.new(0, -90, 0)
 		t.EmissionDirection = Enum.NormalId.Back
-		t.Rate = 0
-		t.Parent = tailAtt
-		local d = Instance.new("ParticleEmitter")
-		d.Name = "TailDrops"
-		d.Texture = SPARK
-		d.Color = ColorSequence.new(Color3.fromRGB(215, 250, 255))
-		d.LightEmission = 0.5
-		d.Size = NumberSequence.new(0.4)
-		d.Lifetime = NumberRange.new(0.5, 0.9)
-		d.Speed = NumberRange.new(18, 32)
-		d.SpreadAngle = Vector2.new(25, 25)
-		d.Acceleration = Vector3.new(0, -100, 0)
-		d.EmissionDirection = Enum.NormalId.Back
-		d.Rate = 0
-		d.Parent = tailAtt
+		local m = emitter(tailAtt, MIST, SPRAY_COLOR)
+		m.Name = "TailMist"
+		m.Size = seq(1.5, 5)
+		m.Transparency = seq(0.35, 1)
+		m.Lifetime = NumberRange.new(0.4, 0.6)
+		m.Speed = NumberRange.new(14, 22)
+		m.SpreadAngle = Vector2.new(12, 18)
+		m.Acceleration = Vector3.new(0, -40, 0)
+		m.Drag = 2
+		m.Rotation = NumberRange.new(0, 360)
+		m.EmissionDirection = Enum.NormalId.Back
 		tail = t
-		tailDrops = d
+		tailMist = m
 	end
 
-	local bubbles = Instance.new("ParticleEmitter")
-	bubbles.Texture = SPARK
-	bubbles.Color = ColorSequence.new(Color3.fromRGB(220, 250, 255))
-	bubbles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0.5) })
-	bubbles.Transparency = fade(0.1)
+	-- bubbles while under water (2.9)
+	local bubbles = emitter(bubbleAtt, BUBBLE, ColorSequence.new(Color3.new(1, 1, 1)))
+	bubbles.LightInfluence = 0.6
+	bubbles.Size = seq(0.3, 0.55)
+	bubbles.Transparency = seq(0.1, 0.6)
 	bubbles.Lifetime = NumberRange.new(0.8, 1.4)
-	bubbles.Speed = NumberRange.new(4, 8)
+	bubbles.Speed = NumberRange.new(3, 6)
 	bubbles.SpreadAngle = Vector2.new(30, 30)
-	bubbles.Acceleration = Vector3.new(0, 12, 0)
-	bubbles.EmissionDirection = Enum.NormalId.Top
-	bubbles.Rate = 0
-	bubbles.Parent = bubbleAtt
-	return holder, bubbleAtt, wake, bow, tail, tailDrops, bubbles
-end
+	bubbles.Acceleration = Vector3.new(0, 10, 0)
 
-local function addBody(model: Model, isBall: boolean)
-	local root = model:WaitForChild("Root", 10)
-	if not root or not root:IsA("BasePart") or bodies[root] then
-		return
+	-- ball speed blur: a faint white trail when it's flying fast (2.7)
+	local trailHolder: Part? = nil
+	local trail: Trail? = nil
+	if isBall then
+		local th = holderPart("BallTrail")
+		th.CFrame = CFrame.new(root.Position)
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, r * 0.75, 0)
+		a0.Parent = th
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(0, -r * 0.75, 0)
+		a1.Parent = th
+		local bt = W.BallTrail
+		local tr = Instance.new("Trail")
+		tr.Attachment0 = a0
+		tr.Attachment1 = a1
+		tr.FaceCamera = true
+		tr.Lifetime = bt.Lifetime
+		tr.WidthScale = seq(1, 0)
+		tr.Transparency = seq(bt.Transparency, 1)
+		tr.Color = ColorSequence.new(Color3.new(1, 1, 1))
+		tr.LightEmission = bt.LightEmission
+		tr.LightInfluence = 0.5
+		tr.Enabled = false
+		tr.Parent = th
+		trailHolder = th
+		trail = tr
 	end
-	local holder, bubbleAtt, wake, bow, tail, tailDrops, bubbles = bodyEmitters(root, isBall)
-	bodies[root] = {
+
+	return {
 		Root = root,
 		Model = model,
 		IsBall = isBall,
+		Radius = r,
 		LastY = root.Position.Y,
 		NextRipple = 0,
 		Holder = holder,
 		BubbleAtt = bubbleAtt,
 		Wake = wake,
+		Ring = ring,
 		Bow = bow,
 		Tail = tail,
-		TailDrops = tailDrops,
+		TailMist = tailMist,
 		Bubbles = bubbles,
+		TrailHolder = trailHolder,
+		Trail = trail,
+		TrailOn = false,
 		On = {},
 	}
+end
+
+local function dropBody(root: BasePart)
+	local b = bodies[root]
+	if not b then
+		return
+	end
+	bodies[root] = nil
+	b.Holder:Destroy()
+	local th = b.TrailHolder
+	if th then
+		th:Destroy()
+	end
+end
+
+local function addBody(model: Model, isBall: boolean)
+	local root = model:WaitForChild("Root", 10)
+	if not root or not root:IsA("BasePart") or bodies[root] or not model.Parent then
+		return
+	end
+	bodies[root] = newBody(root, model, isBall)
 	model.Destroying:Connect(function()
-		bodies[root] = nil
-		holder:Destroy()
+		dropBody(root)
 	end)
 end
 
@@ -354,22 +480,22 @@ local function setRate(b: Body, e: ParticleEmitter, rate: number)
 	end
 end
 
-local holderParts: { BasePart } = {}
-local holderFrames: { CFrame } = {}
+local moveParts: { BasePart } = {}
+local moveFrames: { CFrame } = {}
 
 local function updateBodies()
 	local now = os.clock()
-	table.clear(holderParts)
-	table.clear(holderFrames)
+	table.clear(moveParts)
+	table.clear(moveFrames)
+	local wk, bw = W.Wake, W.Bow
 	for root, b in bodies do
 		if not root:IsDescendantOf(Workspace) then
-			bodies[root] = nil
-			b.Holder:Destroy()
+			dropBody(root)
 			continue
 		end
 		local pos = root.Position
 		local vel = root.AssemblyLinearVelocity
-		local r = if b.IsBall then Config.Ball.Radius else Config.Duck.Radius
+		local r = b.Radius
 		local inPool = Geo.signedDistance(pos) < 0
 		local bottom = pos.Y - r
 		local depth = Geo.WaterY - pos.Y
@@ -383,40 +509,52 @@ local function updateBodies()
 			if vy > W.SplashSpeed then
 				local mass = if b.IsBall then 1.6 else 1
 				local entering = pos.Y < b.LastY
-				Water.splash(pos, (vy / 35) * mass * (if entering then 1 else 0.6))
+				Water.splash(pos, (vy / 35) * mass * (if entering then 1 else 0.6), b.IsBall and entering)
 			end
 		end
 		b.LastY = pos.Y
 
-		-- surface wake, bow spray and idle ripples
+		-- surface wake, bow spray and spreading rings
 		local surf = surfaceAt(pos)
-		table.insert(holderParts, b.Holder)
-		table.insert(holderFrames, CFrame.new(surf))
+		table.insert(moveParts, b.Holder)
+		table.insert(moveFrames, CFrame.new(surf))
 		b.BubbleAtt.Position = Vector3.new(0, pos.Y - surf.Y, 0)
-		setRate(b, b.Wake, if touching and hSpeed > 6 then math.min(28, hSpeed * 0.45) else 0)
-		setRate(b, b.Bow, if touching and hSpeed > 28 then math.min(60, (hSpeed - 28) * 2) else 0)
+		local moving = touching and hSpeed > wk.MinSpeed
+		setRate(b, b.Wake, if moving then math.min(wk.MaxRate, hSpeed * wk.RatePerSpeed) else 0)
+		setRate(b, b.Bow, if touching and hSpeed > bw.MinSpeed then math.min(bw.MaxRate, (hSpeed - bw.MinSpeed) * bw.RatePerSpeed) else 0)
 		if touching and now >= b.NextRipple then
-			b.NextRipple = now + (if hSpeed > 10 then 0.25 else 1.1)
-			Water.ripple(pos)
+			b.NextRipple = now + (if moving then wk.RippleEvery else wk.IdleRippleEvery)
+			b.Ring:Emit(1)
 		end
 
-		-- boost rooster tail on the surface
+		-- boost rooster tail on the surface (none in the air)
 		local tail = b.Tail
 		if tail then
-			local boosting = b.Model:GetAttribute("Boosting") == true
-			local on = boosting and touching
-			setRate(b, tail, if on then 90 else 0)
-			local drops = b.TailDrops
-			if drops then
-				setRate(b, drops, if on then 60 else 0)
+			local on = touching and b.Model:GetAttribute("Boosting") == true
+			setRate(b, tail, if on then W.Tail.StreakRate else 0)
+			local mist = b.TailMist
+			if mist then
+				setRate(b, mist, if on then W.Tail.MistRate else 0)
+			end
+		end
+
+		-- ball speed trail
+		local th, trail = b.TrailHolder, b.Trail
+		if th and trail then
+			table.insert(moveParts, th)
+			table.insert(moveFrames, CFrame.new(pos))
+			local on = vel.Magnitude > W.BallTrail.MinSpeed
+			if on ~= b.TrailOn then
+				b.TrailOn = on
+				trail.Enabled = on
 			end
 		end
 
 		-- bubbles while under water
 		setRate(b, b.Bubbles, if inPool and depth > r * 0.8 then (if hSpeed > 10 then 30 else 8) else 0)
 	end
-	if #holderParts > 0 then
-		Workspace:BulkMoveTo(holderParts, holderFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	if #moveParts > 0 then
+		Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
