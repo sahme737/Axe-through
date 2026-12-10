@@ -80,7 +80,7 @@ function DuckPhysics.rig(root: BasePart): (VectorForce, AlignOrientation)
 	align.Attachment0 = att
 	align.RigidityEnabled = false
 	align.MaxTorque = 1e7
-	align.Responsiveness = 40
+	align.Responsiveness = 90
 	align.CFrame = CFrame.identity
 	align.Parent = root
 	return force, align

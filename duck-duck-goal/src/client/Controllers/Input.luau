@@ -4,7 +4,8 @@
 --     right mouse drag to look around (free cam), Tab scoreboard.
 -- Gamepad: left stick move, A jump, RT or B boost, LT or X dive, Y ball cam, right stick look,
 --     Select scoreboard.
--- Touch: thumbstick on the left half, BOOST / JUMP / DIVE / CAM buttons on the right.
+-- Touch: thumbstick on the left half, just two buttons (BOOST, JUMP) bottom-right. Swipe down and
+--     hold anywhere else on the right half to dive; let go to pop out. Ball cam stays on.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
@@ -29,6 +30,8 @@ local touchMove = Vector2.zero
 local touchBoost = false
 local touchDive = false
 local looking = false
+-- clears every touch (set by buildTouch); used when the app loses focus or a touch is cancelled
+local resetTouch: () -> () = function() end
 
 local listeners: { () -> () } = {}
 
@@ -114,21 +117,30 @@ local function makeButton(parent: Instance, name: string, text: string, size: nu
 	return b
 end
 
-local function holdButton(b: TextButton, set: (boolean) -> ())
+-- Held while the finger that pressed it stays down, even if it slides off the button.
+-- Returns a function that releases it.
+local function holdButton(b: TextButton, set: (boolean) -> ()): () -> ()
+	local holding: InputObject? = nil
+	local function release()
+		holding = nil
+		set(false)
+		b.BackgroundTransparency = 0.15
+		refresh()
+	end
 	b.InputBegan:Connect(function(io: InputObject)
 		if io.UserInputType == Enum.UserInputType.Touch then
+			holding = io
 			set(true)
 			b.BackgroundTransparency = 0
 			refresh()
 		end
 	end)
-	b.InputEnded:Connect(function(io: InputObject)
-		if io.UserInputType == Enum.UserInputType.Touch then
-			set(false)
-			b.BackgroundTransparency = 0.15
-			refresh()
+	UserInputService.TouchEnded:Connect(function(io: InputObject)
+		if io == holding then
+			release()
 		end
 	end)
+	return release
 end
 
 local function buildTouch()
@@ -139,22 +151,16 @@ local function buildTouch()
 	gui.DisplayOrder = 5
 
 	-- buttons, laid out around the bottom-right corner
-	local boost = makeButton(gui, "Boost", "BOOST", 120, UDim2.new(1, -95, 1, -110), Color3.fromRGB(255, 120, 30))
-	local jump = makeButton(gui, "Jump", "JUMP", 96, UDim2.new(1, -220, 1, -70), Color3.fromRGB(60, 150, 255))
-	local dive = makeButton(gui, "Dive", "DIVE", 84, UDim2.new(1, -205, 1, -185), Color3.fromRGB(30, 170, 170))
-	local cam = makeButton(gui, "Cam", "CAM", 60, UDim2.new(1, -60, 1, -235), Color3.fromRGB(60, 64, 90))
-	holdButton(boost, function(on)
+	local boost = makeButton(gui, "Boost", "BOOST", 124, UDim2.new(1, -92, 1, -100), Color3.fromRGB(255, 120, 30))
+	local jump = makeButton(gui, "Jump", "JUMP", 100, UDim2.new(1, -230, 1, -72), Color3.fromRGB(60, 150, 255))
+	local releaseBoost = holdButton(boost, function(on)
 		touchBoost = on
-	end)
-	holdButton(dive, function(on)
-		touchDive = on
 	end)
 	jump.InputBegan:Connect(function(io: InputObject)
 		if io.UserInputType == Enum.UserInputType.Touch then
 			Input.JumpQueued = true
 		end
 	end)
-	cam.Activated:Connect(toggleBallCam)
 
 	-- floating thumbstick on the left half
 	local base = Instance.new("Frame")
@@ -183,21 +189,55 @@ local function buildTouch()
 	local stickOrigin = Vector2.zero
 	local lookTouch: InputObject? = nil
 	local lookLast = Vector2.zero
+	local lookStart = Vector2.zero
+
+	local function endStick()
+		stickTouch = nil
+		touchMove = Vector2.zero
+		base.Visible = false
+		knob.Position = UDim2.fromScale(0.5, 0.5)
+		refresh()
+	end
+	local function endLook()
+		lookTouch = nil
+		if touchDive then
+			touchDive = false
+			refresh()
+		end
+	end
+	local function ended(io: InputObject?): boolean
+		return io ~= nil and (io.UserInputState == Enum.UserInputState.End or io.UserInputState == Enum.UserInputState.Cancel)
+	end
+	resetTouch = function()
+		endStick()
+		endLook()
+		releaseBoost()
+	end
 
 	UserInputService.TouchStarted:Connect(function(io: InputObject, processed: boolean)
+		-- drop touches the OS cancelled without a TouchEnded
+		if ended(stickTouch) then
+			endStick()
+		end
+		if ended(lookTouch) then
+			endLook()
+		end
 		if processed then
 			return
 		end
 		local p = Vector2.new(io.Position.X, io.Position.Y)
 		local view = workspace.CurrentCamera.ViewportSize
-		if p.X < view.X * 0.45 and not stickTouch then
-			stickTouch = io
-			stickOrigin = p
-			base.Position = UDim2.fromOffset(p.X, p.Y)
-			base.Visible = true
+		if p.X < view.X * 0.45 then
+			if not stickTouch then
+				stickTouch = io
+				stickOrigin = p
+				base.Position = UDim2.fromOffset(p.X, p.Y)
+				base.Visible = true
+			end
 		elseif not lookTouch then
 			lookTouch = io
 			lookLast = p
+			lookStart = p
 		end
 	end)
 	UserInputService.TouchMoved:Connect(function(io: InputObject)
@@ -210,19 +250,23 @@ local function buildTouch()
 			touchMove = Vector2.new(clamped.X / r, -clamped.Y / r)
 			refresh()
 		elseif io == lookTouch then
-			Input.LookDelta += (p - lookLast)
+			-- a quick downward swipe starts a dive that lasts while the finger stays down
+			local d = p - lookStart
+			if not touchDive and d.Y > 45 and d.Y > math.abs(d.X) * 1.3 then
+				touchDive = true
+				refresh()
+			end
+			if not touchDive and not Input.BallCam then
+				Input.LookDelta += (p - lookLast)
+			end
 			lookLast = p
 		end
 	end)
 	UserInputService.TouchEnded:Connect(function(io: InputObject)
 		if io == stickTouch then
-			stickTouch = nil
-			touchMove = Vector2.zero
-			base.Visible = false
-			knob.Position = UDim2.fromScale(0.5, 0.5)
-			refresh()
+			endStick()
 		elseif io == lookTouch then
-			lookTouch = nil
+			endLook()
 		end
 	end)
 
@@ -316,6 +360,7 @@ function Input.start()
 	UserInputService.WindowFocusReleased:Connect(function()
 		table.clear(keys)
 		mouseBoost, padBoost, padDive, touchBoost, touchDive = false, false, false, false, false
+		resetTouch()
 		refresh()
 	end)
 

@@ -47,16 +47,16 @@ Config.Duck = {
 	Friction = 0.05,
 	Elasticity = 0.3,
 	FloatFraction = 0.4, -- share of the body under water when floating still
-	WaterDragH = 0.7, -- per second, horizontal, scaled by how submerged
+	WaterDragH = 0.5, -- per second, horizontal, scaled by how submerged
 	WaterDragV = 4.0, -- per second, vertical (stops endless bobbing)
 	AirDrag = 0.03,
 	SwimSpeed = 34,
-	SwimAccel = 7, -- how fast we reach SwimSpeed (per second)
-	SwimMaxAccel = 130,
+	SwimAccel = 14, -- how fast we reach SwimSpeed (per second)
+	SwimMaxAccel = 260,
 	GroundSpeed = 30, -- driving on ramps and deck
-	AirControl = 30, -- studs/s^2 of steering while airborne
-	TurnRate = 9, -- radians per second the duck turns to face where it's going
-	BoostAccel = 150,
+	AirControl = 45, -- studs/s^2 of steering while airborne
+	TurnRate = 16, -- radians per second the duck turns to face where it's going
+	BoostAccel = 190,
 	BoostTopSpeed = 82,
 	BoostDrain = 33, -- per second (100 lasts about 3 s)
 	BoostRegen = 14, -- per second, after RegenDelay
@@ -209,13 +209,12 @@ Config.Camera = {
 	LookHeight = 2.5,
 	FieldOfView = 78,
 	BallCamDefault = true,
-	Smooth = 12, -- higher = snappier
+	Smooth = 18, -- higher = snappier
 	MouseSensitivity = 0.0045,
 	BoostFovKick = 8,
 }
 
 Config.Effects = {
-	SplashSpeed = 18, -- vertical speed through the surface that makes a splash
 	RingSize = 6,
 	TagMaxDistance = 260,
 	CrowdSpacing = 3.6,
@@ -226,6 +225,19 @@ Config.Effects = {
 ----------------------------------------------------------------------------------------------------
 -- Audio. Ids stay empty until Syed has previewed and approved each sound (see docs/SOUNDS.md).
 ----------------------------------------------------------------------------------------------------
+Config.Water = {
+	TileSize = 12, -- animated wave tiles (studs)
+	TileSizeTouch = 18, -- bigger tiles = fewer parts on tablets/phones
+	Transparency = 0.3,
+	Reflectance = 0.15,
+	Amplitude = 0.35, -- wave height
+	Frequency = 0.08,
+	Speed = 1.6,
+	Tilt = 0.6, -- how much tiles lean with the wave slope
+	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash
+	ParticleScaleTouch = 0.5, -- particle counts and rates on tablets/phones
+}
+
 Config.Sounds = {
 	Splash = { Id = "", Volume = 0.6 },
 	BigSplash = { Id = "", Volume = 0.8 },
