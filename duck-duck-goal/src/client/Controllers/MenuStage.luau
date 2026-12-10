@@ -673,13 +673,15 @@ function MenuStage.pressSign(key: string, on: boolean)
 	end
 end
 
--- a little "no" wiggle (a locked mode); also drops a hover a tap left behind
+-- a little "no" wiggle (a locked mode); on touch it also drops the hover the tap left behind
 function MenuStage.nudgeSign(key: string)
 	local sg = signOf(key)
 	if sg then
 		sg.Nudge = os.clock()
-		sg.Hover = false
 		sg.Press = false
+		if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+			sg.Hover = false
+		end
 	end
 end
 
