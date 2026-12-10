@@ -67,8 +67,12 @@ def duck_wing_sdf(s: int):
     return smin(0.3, main, tip), c + np.array([0, 0.1, 0.2]), rot
 
 
+# eye placement and size (a cartoon rubber duck: eyes close together on the front of the face)
+EYE = {"x": 0.33, "y": 0.36, "white": (0.32, 0.4, 0.17), "px": 0.28, "py": 0.33, "pupil": (0.17, 0.21, 0.08)}
+
+
 def eye_dir(s: int) -> np.ndarray:
-    return norm((s * 0.5, 0.31, -0.8))
+    return norm((s * EYE["x"], EYE["y"], -0.8))
 
 
 def duck() -> dict:
@@ -87,10 +91,10 @@ def duck() -> dict:
     for s in (-1, 1):
         n = eye_dir(s)
         c = HEAD_C + n * 0.97
-        whites.append(wrap(sd_ellipsoid(c, (0.25, 0.3, 0.15), frame(n)), c, 3, reach=1))
-        npup = norm((s * 0.42, 0.3, -0.86))
-        pc = HEAD_C + npup * 1.095
-        pupils.append(wrap(sd_ellipsoid(pc, (0.13, 0.16, 0.07), frame(npup)), pc, 3, reach=0.6))
+        whites.append(wrap(sd_ellipsoid(c, EYE["white"], frame(n)), c, 5, reach=1, refine_tol=0.004))
+        npup = norm((s * EYE["px"], EYE["py"], -0.86))
+        pc = HEAD_C + npup * (0.97 + EYE["white"][2] * 0.83)
+        pupils.append(wrap(sd_ellipsoid(pc, EYE["pupil"], frame(npup)), pc, 4, reach=0.6, refine_tol=0.004))
         sc = pc + npup * 0.06 + np.array([-0.045, 0.06, 0])
         shines.append(wrap(sd_sphere(sc, 0.045), sc, 1, reach=0.2, relax=0))
     out["DuckEyeWhites"] = merge(*whites)

@@ -96,9 +96,11 @@ function LoadingCard.build(message: string): ScreenGui
 		art.BackgroundTransparency = 1
 		art.Image = LOGO_IMAGE
 		art.ScaleType = Enum.ScaleType.Fit
-		art.AnchorPoint = Vector2.new(0.5, 0.5)
-		art.Position = UDim2.fromScale(0.5, 0.36)
-		art.Size = UDim2.fromScale(0.8, 0.42)
+		-- the art's box ends at 0.46 and the message line starts at 0.5, so they never touch
+		-- (Fit keeps the art inside its box at any screen shape)
+		art.AnchorPoint = Vector2.new(0.5, 1)
+		art.Position = UDim2.fromScale(0.5, 0.46)
+		art.Size = UDim2.fromScale(0.8, 0.36)
 		art.Parent = bg
 	end
 	local title = label(bg, "DUCKBALL", LOGO, 96, WHITE)
@@ -117,7 +119,7 @@ function LoadingCard.build(message: string): ScreenGui
 	local msg = label(bg, message, BOLD, 34, NAVY)
 	msg.Name = "Message"
 	msg.AnchorPoint = Vector2.new(0.5, 0.5)
-	msg.Position = UDim2.fromScale(0.5, 0.38)
+	msg.Position = if LOGO_IMAGE ~= "" then UDim2.fromScale(0.5, 0.53) else UDim2.fromScale(0.5, 0.38)
 	msg.Size = UDim2.fromScale(0.7, 0.06)
 
 	local tip = label(bg, TIPS[math.random(1, #TIPS)], BOLD, 26, WHITE)
@@ -166,6 +168,8 @@ function LoadingCard.fade(gui: ScreenGui)
 	for _, d in gui:GetDescendants() do
 		if d:IsA("Frame") then
 			TweenService:Create(d, info, { BackgroundTransparency = 1 }):Play()
+		elseif d:IsA("ImageLabel") then
+			TweenService:Create(d, info, { ImageTransparency = 1 }):Play()
 		elseif d:IsA("TextLabel") then
 			TweenService:Create(d, info, { TextTransparency = 1 }):Play()
 		elseif d:IsA("UIStroke") then

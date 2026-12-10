@@ -316,7 +316,7 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 	local shine = MeshKit.welded(model, root, "DuckEyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
 	shine:SetAttribute("Eye", true)
 	shine:SetAttribute("Pupil", true)
-	addFace(model, root, 0.44, 1.86, -1.9, -2.42)
+	addFace(model, root, 0.32, 1.92, -1.98, -2.42) -- matches tools/meshgen EYE (option B, closer + bigger)
 	local hatPieces = HAT_MESHES[hatKind]
 	if hatPieces and MeshKit.has(table.unpack(hatPieces)) then
 		if hatKind == "Mohawk" then
