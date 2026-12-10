@@ -16,7 +16,7 @@ Net.ToServer = {
 
 -- server -> client
 Net.ToClient = {
-	Goal = "Goal", -- (scoringTeam: string, scorer: string, assist: string, speed: number, position: Vector3)
+	Goal = "Goal", -- (scoringTeam: string, scorer: string, assist: string, speed: number, position: Vector3, goalId: number)
 	Feed = "Feed", -- (name: string, team: string, kind: string, detail: string, points: number)
 	BallHit = "BallHit", -- (position: Vector3, speed: number, power: number, duck: Model) speed = ball speed after the hit; power = how hard the duck hit it (closing speed, capped); duck = who hit it
 	MatchEnd = "MatchEnd", -- (winner: string, mvp: string)
@@ -38,6 +38,21 @@ Net.Feel = {
 	ChatShown = "ChatShown", -- (duck: Model, index: number)
 }
 
+-- wave 2 (docs/SPEC_WAVE2.md): progression, results, bonk, client hits
+Net.Meta = {
+	-- client -> server
+	Bonk = "Bonk", -- (victim: Model) attacker's client claims a bonk; server validates (Ducks/Bots, Config.Bonk)
+	BallTouch = "BallTouch", -- (clientBallPos: Vector3, duckVel: Vector3) owner's client claims its own touch (Config.Ball.ClientHit)
+	ClientInfo = "ClientInfo", -- (device: string) once per join: "Phone" | "Tablet" | "PC" | "Console" (analytics only)
+	Progress = "Progress", -- (action: string, arg: unknown) "Reroll" (slot: number) | "Board"; 2 per second
+	-- server -> client
+	Bonked = "Bonked", -- (victim: Model, attacker: Model, dir: Vector3) everyone shows it; the victim's owner applies the spin
+	ProgressUpdate = "ProgressUpdate", -- (data: { Quests, Streak, Unlocks, Board? }) this player's meta state
+	LevelUp = "LevelUp", -- (level: number, rewards: { { Kind: string, Id: string?, Amount: number? } })
+	PlayOfGame = "PlayOfGame", -- (goalId: number, scorer: string, speedKmh: number) at results; clients play their kept clip
+	Awards = "Awards", -- (payload: { Players = { { Name, Team, IsBot, Awards = { string }, Highlight: string, Xp: number, RankDelta: number? } }, Winner: string }) results screen
+}
+
 local FOLDER = "Remotes"
 
 function Net.setup(): Folder
@@ -55,6 +70,11 @@ function Net.setup(): Folder
 		r.Parent = folder
 	end
 	for _, name in Net.Feel do
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+	for _, name in Net.Meta do
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
 		r.Parent = folder
