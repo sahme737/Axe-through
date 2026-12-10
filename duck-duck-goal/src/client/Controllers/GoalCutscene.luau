@@ -1517,6 +1517,9 @@ function GoalCutscene.preview(id: string)
 	Overlay.setWord(C.WipeWord)
 	if W.Enabled then
 		Overlay.wipe(function()
+			if inMatch() or playing then
+				return -- a match started (or a goal cutscene began) during the wipe in
+			end
 			begin(info, true)
 		end)
 	else
