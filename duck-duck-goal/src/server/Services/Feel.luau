@@ -32,6 +32,10 @@ type Dribble = { Start: number, Last: number, Credited: boolean }
 local dribble: { [Ducks.Duck]: Dribble } = {}
 -- kid add: goals conceded in a row per team (Config.Replay.AutoSkip.ConcededInARow)
 local concededRow: { [string]: number } = {}
+-- burst and strip-ride counting for Match stats (server view of the duck)
+local BURST = J.BurstStat
+local burstReady: { [Ducks.Duck]: boolean } = {}
+local onStrip: { [Ducks.Duck]: boolean } = {}
 
 -- what we knew about a duck's last real touch, for crediting tricks if it goes in
 type TouchInfo = { Time: number, Tricks: { string }, Credited: boolean, Speed: number }
@@ -360,12 +364,38 @@ local function watchNearMiss()
 	end
 end
 
+-- match stats Match keeps (Bursts: Splash Star award and quest; Strips: quest), guarded
+local function matchStat(duck: Ducks.Duck, stat: string)
+	local fn = (Match :: any).addDuckStat
+	if fn and stateName() == "Playing" then
+		pcall(fn, duck, stat, 1)
+	end
+end
+
 local function onHeartbeat()
 	local now = os.clock()
 	for _, duck in Ducks.List do
-		if duck.Root.Position.Y < Geo.WaterY - J.DiveDepth and Geo.signedDistance(duck.Root.Position) < 0 then
+		local pos = duck.Root.Position
+		if pos.Y < Geo.WaterY - J.DiveDepth and Geo.signedDistance(pos) < 0 then
 			lastDeep[duck] = now
+			burstReady[duck] = true
+		elseif
+			burstReady[duck]
+			and pos.Y - Config.Duck.Radius > Geo.WaterY + BURST.Height
+			and duck.Root.AssemblyLinearVelocity.Y > BURST.MinRise
+		then
+			-- out of a deep dive and flying up: a burst
+			burstReady[duck] = nil
+			if now - (lastDeep[duck] or -math.huge) <= BURST.Window then
+				matchStat(duck, "Bursts")
+			end
 		end
+		-- a new boost strip ride
+		local strip = not duck.Frozen and Geo.boostStripAt(pos, Config.Duck.Radius) ~= nil
+		if strip and not onStrip[duck] then
+			matchStat(duck, "Strips")
+		end
+		onStrip[duck] = strip or nil
 	end
 	watchNearMiss()
 	watchHeads(now)
@@ -417,6 +447,16 @@ local function prune()
 	for d in dribble do
 		if not alive[d] then
 			dribble[d] = nil
+		end
+	end
+	for d in burstReady do
+		if not alive[d] then
+			burstReady[d] = nil
+		end
+	end
+	for d in onStrip do
+		if not alive[d] then
+			onStrip[d] = nil
 		end
 	end
 end
