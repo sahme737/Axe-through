@@ -1127,7 +1127,7 @@ Config.Tutorial = {
 	BallStart = Vector3.new(20, 3, 0), -- bump-the-ball step: the ball drops here (from the origin)
 	ScoreBallStart = Vector3.new(80, 3, 0), -- score step: the ball starts here, on the way to the goal
 	-- the goal's suction grows the longer the score step takes (help level 0, 1, 2)
-	Suction = { 1.8, 3, 5.5 },
+	Suction = { 1.2, 1.8, 2.6 }, -- (base suction got stronger in the "easier scoring" pass)
 	HelpAfter = { 25, 50 }, -- seconds into the score step for help levels 1 and 2
 	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
 	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
