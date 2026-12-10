@@ -1706,10 +1706,11 @@ Config.Cutscene = {
 			BlowBack = 9,
 			SlowMo = { { At = 3.5, Width = 0.45, Speed = 0.35 } },
 			Shots = {
-				-- side-on stand-off, then over the scorer's shoulder, then the reverse from behind them
+				-- side-on stand-off, then a reverse from beside the other team so the quacking faces fill the
+				-- frame, then a wide side shot so the mega quack blows them away in full view
 				{ T0 = 0, T1 = 1.15, From = Vector3.new(-30, 6, -7.5), To = Vector3.new(-24, 4.5, -7.5), Look = Vector3.new(0, 1.5, -7.5), Fov = 52 },
-				{ T0 = 1.15, T1 = 3.2, From = Vector3.new(2.5, 3.6, 7), To = Vector3.new(2, 3.2, 4.5), Look = Vector3.new(0, 1.5, -15), Fov = 60 },
-				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-6, 2.5, -27), To = Vector3.new(-3, 4, -32), Look = Vector3.new(0, 1.5, -6), Fov = 60, FovTo = 52 },
+				{ T0 = 1.15, T1 = 3.2, From = Vector3.new(-13, 2.5, -15), To = Vector3.new(-11, 2.5, -13), Look = Vector3.new(0, 2, -2), Fov = 55 },
+				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-26, 9, -12), To = Vector3.new(-30, 11, -14), Look = Vector3.new(0, 1.5, -12), Fov = 58, FovTo = 54 },
 			},
 		},
 		Geyser = {
@@ -1721,14 +1722,14 @@ Config.Cutscene = {
 			LaunchAt = 1.1, -- ...and the geyser fires
 			Apex = 2.25, -- top of the flight (a flip around it)
 			LandAt = 3.4, -- belly flop
-			Height = 42,
+			Height = 26, -- low enough that the camera can ride up beside the duck
 			ColumnRadius = 3.2,
 			MateRing = 9, -- teammates float round the scorer at this radius
 			SlowMo = { { At = 2.25, Width = 0.55, Speed = 0.3 } },
 			Shots = {
 				{ T0 = 0, T1 = 1.1, From = Vector3.new(-16, 4, -18), To = Vector3.new(-12, 3, -14), Look = Vector3.new(0, 0.5, 0), Fov = 54 },
-				-- low on the water looking up the column
-				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(10, 0.7, -16), To = Vector3.new(9, 1, -14), Look = Vector3.new(0, 4, 0), Fov = 66, Track = true },
+				-- rides up beside the duck (FollowY: share of the duck's height the camera climbs)
+				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(14, 1, -14), To = Vector3.new(12, 1, -12), Look = Vector3.new(0, 0.5, 0), Fov = 55, Track = true, FollowY = 0.8 },
 				{ T0 = 3.4, T1 = 5.2, From = Vector3.new(0, 18, -14), To = Vector3.new(-4, 12, -11), Look = Vector3.new(0, 0, 0), Fov = 56, Track = true },
 			},
 		},

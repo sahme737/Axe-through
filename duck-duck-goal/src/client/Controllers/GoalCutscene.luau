@@ -900,7 +900,7 @@ local function poseGeyser(a: Actor, t: number): CFrame
 	local launch = num(m.LaunchAt, 1.1)
 	local apex = num(m.Apex, 2.25)
 	local land = num(m.LandAt, 3.4)
-	local height = num(m.Height, 42)
+	local height = num(m.Height, 26)
 	local depth = 3.4
 	local spinRate = 2
 	if t < sink then
@@ -1092,8 +1092,9 @@ local function setColumn(bottom: number, top: number)
 	local r = num(move.ColumnRadius, 3.2)
 	c.Size = Vector3.new(h, r * 2, r * 2)
 	c.CFrame = stage * CFrame.new(0, bottom + h / 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
-	cap.Size = Vector3.new(r * 2.6, r * 1.6, r * 2.6)
-	cap.CFrame = stage * CFrame.new(0, top, 0)
+	-- the foamy cap sits under the duck, not round it (it used to hide the duck on the way up)
+	cap.Size = Vector3.new(r * 2.2, r * 1.1, r * 2.2)
+	cap.CFrame = stage * CFrame.new(0, top - r * 0.3, 0)
 	local e = cap:FindFirstChildOfClass("ParticleEmitter")
 	if e then
 		e.Enabled = h > 2
@@ -1213,10 +1214,10 @@ local function momentsGeyser(color: Color3)
 	if s then
 		local y = s.Pose.Position.Y
 		if ct >= launch and ct < apex then
-			setColumn(-2, math.max(0, y - 1.2))
+			setColumn(-2, math.max(0, y - 2.4))
 		elseif ct >= apex and ct < land + 0.4 then
 			local u = smooth01((ct - apex) / (land + 0.4 - apex))
-			local top = num(m.Height, 42) - 1.2
+			local top = num(m.Height, 26) - 2.4
 			setColumn(-2, top * (1 - u))
 		else
 			setColumn(0, 0)
@@ -1279,6 +1280,8 @@ local function updateCamera(dt: number)
 		local sc = scorer
 		if sc then
 			look += Vector3.new(sc.Pose.Position.X, sc.Pose.Position.Y - FLOAT, sc.Pose.Position.Z)
+			-- FollowY: the camera itself climbs with the scorer (the Geyser flight stays in frame)
+			pos += Vector3.new(0, math.max(0, sc.Pose.Position.Y - FLOAT) * num(s.FollowY, 0), 0)
 		end
 	end
 	local smoothed = lookSmooth
