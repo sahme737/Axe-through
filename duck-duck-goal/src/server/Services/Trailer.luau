@@ -27,6 +27,7 @@ local cycleIndex = 1
 local lastGoals = -1
 local lastRequest: { [Player]: number } = {}
 local originals: { [Model]: unknown } = {} -- each duck's own Celebration before we forced one
+local skills: { [Model]: unknown } = {} -- each bot's own Skill before BotSkill
 
 local function hasDuck(player: Player): boolean
 	for _, d in Ducks.List do
@@ -59,6 +60,15 @@ local function restoreCelebrations()
 	table.clear(originals)
 end
 
+local function restoreSkills()
+	for model, skill in skills do
+		if model.Parent then
+			model:SetAttribute("Skill", skill)
+		end
+	end
+	table.clear(skills)
+end
+
 local function setMode(player: Player, on: boolean)
 	if on then
 		-- only over the public 3v3: leaving a Bots/Ranked/Tutorial game would stall or penalise it
@@ -80,6 +90,7 @@ local function setMode(player: Player, on: boolean)
 		end
 		if not anyWatcher() then
 			restoreCelebrations()
+			restoreSkills()
 		end
 	end
 end
@@ -124,6 +135,19 @@ local function tick(state: Instance)
 		cycleIndex = cycleIndex % #T.Celebrations + 1
 	end
 	lastGoals = g
+	-- livelier footage: bots at BotSkill (Bots reads Skill live)
+	local botSkill = T.BotSkill
+	if botSkill then
+		for _, d in Ducks.List do
+			local m = d.Model
+			if d.IsBot and m.Parent and m:GetAttribute("Skill") ~= botSkill then
+				if skills[m] == nil then
+					skills[m] = m:GetAttribute("Skill")
+				end
+				m:SetAttribute("Skill", botSkill)
+			end
+		end
+	end
 	local id = currentId()
 	if id then
 		for _, d in Ducks.List do

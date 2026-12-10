@@ -169,7 +169,8 @@ local function easeOnlineBots()
 	local newbie = false
 	if info:GetAttribute("Kind") == "Online" then
 		for _, p in Players:GetPlayers() do
-			if p:GetAttribute("InMatch") == true and p:GetAttribute("NewPlayer") == true then
+			-- (a Studio trailer spectator has no duck to ease for)
+			if p:GetAttribute("InMatch") == true and p:GetAttribute("NewPlayer") == true and p:GetAttribute("Trailer") ~= true then
 				newbie = true
 				break
 			end
