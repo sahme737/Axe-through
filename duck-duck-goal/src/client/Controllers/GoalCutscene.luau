@@ -429,6 +429,7 @@ local function actorFrom(model: Model, role: string, index: number, total: numbe
 		copy:Destroy()
 		return
 	end
+	DuckModel.neutralFace(copy) -- like Replay: the strip drops the ^/@ glyphs, so no hidden pupils (blank eyes)
 	copy.Name = model.Name .. "_Celebration"
 	addActor(copy, root, role, index, total, model)
 end
