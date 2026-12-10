@@ -245,6 +245,7 @@ Config.Water = {
 Config.Meshes = {
 	Scale = 1, -- SpecialMesh scale (the OBJs are in studs)
 	Reflectance = 0.06,
+	Yaw = 180, -- degrees; the 3D Importer (World Forward = Front) stored the meshes turned 180 about Y
 	Ids = {
 		DuckBody = "106050592590179",
 		DuckWings = "71601388632677",

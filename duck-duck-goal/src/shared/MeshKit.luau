@@ -47,7 +47,8 @@ function MeshKit.piece(name: string, origin: CFrame, color: Color3, material: En
 	mesh.MeshId = "rbxassetid://" .. id(name)
 	mesh.Scale = Vector3.one * Config.Meshes.Scale
 	mesh.Parent = p
-	p.CFrame = origin * CFrame.new(data.Center)
+	-- the Studio importer turned the mesh data 180 degrees about Y (forward = Front); undo that here
+	p.CFrame = origin * CFrame.new(data.Center) * CFrame.Angles(0, math.rad(Config.Meshes.Yaw), 0)
 	return p
 end
 
