@@ -2014,6 +2014,7 @@ Config.Home = {
 		SideDiameter = 10,
 		SideSpacing = 14,
 		SideTagGap = 5, -- studs: side podiums' name plates are SideSpacing minus this wide, so neighbours never touch
+		LineupTagWidth = 8, -- studs: every name plate on the 3-duck lineups (seen at an angle, wider ones met)
 		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
 		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
@@ -2036,7 +2037,7 @@ Config.Home = {
 		SkyBottom = Color3.fromRGB(150, 236, 255),
 		-- floating beach balls: offset from Origin, W = scale of the real ball
 		Balls = {
-			{ X = -34, Y = 14, Z = -30, W = 0.8 },
+			{ X = -50, Y = 10, Z = -20, W = 0.8 }, -- (out wide: at -34, 14, -30 it sat on the left duck's head on Co-op)
 			{ X = 30, Y = 20, Z = -40, W = 1 },
 			{ X = -60, Y = 26, Z = -10, W = 0.9 },
 			{ X = 56, Y = 9, Z = -14, W = 0.6 },
@@ -2047,7 +2048,7 @@ Config.Home = {
 			-- duck right of centre; FitTop = the top of the name plate over the duck (FitHalfWidth = half its width), kept below the level/quests panel when that panel
 			-- reaches over it: first slide sideways up to MaxPan studs (the duck moves right), then pull
 			-- back at most MaxBack studs (more made the duck vanish on phones); MaxTilt 0 = never aim up
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 5.5, MaxTilt = 0, MaxPan = 11, MaxBack = 5 },
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 6.5, MaxTilt = 0, MaxPan = 11, MaxBack = 5 },
 			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
 			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right

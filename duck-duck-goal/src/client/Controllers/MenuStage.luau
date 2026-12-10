@@ -792,6 +792,7 @@ function MenuStage.setHero(look: Look)
 		return
 	end
 	setPodium(podiums[1], look, look.Name)
+	podiums[1].Tag.Size = UDim2.fromScale(MS.TagSize.X, MS.TagSize.Y)
 	podiums[1].WantRise = 1
 	podiums[2].WantRise = 0
 	podiums[3].WantRise = 0
@@ -805,6 +806,7 @@ function MenuStage.setLineup(looks: { Look? }, emptyLabel: string)
 	for i = 1, 3 do
 		local look = looks[i]
 		setPodium(podiums[i], look, if look then look.Name else emptyLabel)
+		podiums[i].Tag.Size = UDim2.fromScale(math.min(MS.LineupTagWidth, MS.TagSize.X), MS.TagSize.Y)
 		podiums[i].WantRise = 1
 	end
 end
