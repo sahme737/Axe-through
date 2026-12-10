@@ -876,9 +876,9 @@ Config.Juice = {
 	-- combo: tricks by the same duck within Window seconds chain; the bonus (trick points only) grows
 	-- by Step per link up to Max. Goal/shot/save points are never multiplied.
 	Combo = { Window = 10, Step = 0.5, Max = 2 },
-	-- near miss: the ball comes within Radius of a goal mouth at MinSpeed or faster and leaves past
-	-- Leave without going in
-	NearMiss = { Radius = 22, Leave = 32, MinSpeed = 25, Cooldown = 5, Texts = { "OOOH!", "SO CLOSE!", "ALMOST!" } },
+	-- near miss: the ball heads at a goal mouth at MinSpeed or faster, comes within Config.Goal.MouthRadius
+	-- + Extra of its centre, and gets more than Leave studs further out again without going in
+	NearMiss = { Extra = 6, Leave = 10, MinSpeed = 25, Cooldown = 5, Texts = { "OOOH!", "SO CLOSE!", "ALMOST!" } },
 	-- callouts: big text for our own tricks and near misses, under the score pill
 	Callout = { Y = 0.22, TextSize = 46, SubSize = 24, Time = 1.6 },
 	TrickColor = Color3.fromRGB(255, 214, 70),

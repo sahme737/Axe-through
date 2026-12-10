@@ -211,9 +211,11 @@ local function watchNearMiss()
 	local pos = root.Position
 	local speed = root.AssemblyLinearVelocity.Magnitude
 	local now = os.clock()
+	-- follows the goal size (Config.Goal is still being tuned)
+	local radius = Config.Goal.MouthRadius + J.NearMiss.Extra
 	for sign, n in near do
 		local d = (pos - Geo.goalTarget(sign)).Magnitude
-		if d <= J.NearMiss.Radius then
+		if d <= radius then
 			if not n.Inside then
 				n.Inside = true
 				n.Fast = false
@@ -222,7 +224,7 @@ local function watchNearMiss()
 			if speed >= J.NearMiss.MinSpeed and root.AssemblyLinearVelocity:Dot(Geo.goalTarget(sign) - pos) > 0 then
 				n.Fast = true
 			end
-		elseif n.Inside and d >= J.NearMiss.Leave then
+		elseif n.Inside and d >= radius + J.NearMiss.Leave then
 			n.Inside = false
 			if n.Fast and now - n.Last >= J.NearMiss.Cooldown then
 				n.Last = now
