@@ -6,15 +6,18 @@
 -- column when a duck shoots out of a deep dive.
 -- Water particles are lit by the sun (LightInfluence 1) and never glow (LightEmission 0).
 -- Physics still uses the flat surface at Geo.WaterY; the waves are visual and small.
+-- Counts, rates and the duck effects' lifetimes follow the graphics tier (Quality: Low runs about
+-- a third of the particles, no boost foam trail or tail mist, half lifetimes). Nothing runs while
+-- the home menu is up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local W = Config.Water
 local S = W.Splash
@@ -44,11 +47,18 @@ local FOAM_COLOR = ColorSequence.new(W.FoamColor)
 local SQUASH = NumberSequence.new(W.StreakSquash)
 
 local fx: Folder
--- fewer particles on tablets and phones
-local PS = if UserInputService.TouchEnabled then W.ParticleScaleTouch else 1
 
+-- particle count for the current graphics tier
 local function n(count: number): number
-	return math.max(1, math.floor(count * PS))
+	return math.max(1, math.floor(count * Quality.scale()))
+end
+
+-- body emitters' full lifetimes, scaled by the tier's Lifetime (applyLifetimes)
+local baseLife: { [ParticleEmitter]: NumberRange } = setmetatable({}, { __mode = "k" }) :: any
+local function life(e: ParticleEmitter, range: NumberRange)
+	baseLife[e] = range
+	local k = Quality.get().Lifetime
+	e.Lifetime = NumberRange.new(range.Min * k, range.Max * k)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -388,7 +398,7 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	wake.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
 	wake.Size = seq(r * 0.8, r * 2.2)
 	wake.Transparency = seq(0.25, 1)
-	wake.Lifetime = NumberRange.new(1.6, 2.4)
+	life(wake, NumberRange.new(1.6, 2.4))
 	wake.Speed = NumberRange.new(0.01, 0.02)
 	wake.SpreadAngle = Vector2.zero
 	wake.Rotation = NumberRange.new(0, 360)
@@ -406,7 +416,7 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 			NumberSequenceKeypoint.new(0.5, 0.35),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		bf.Lifetime = W.Wake.BoostLifetime
+		life(bf, W.Wake.BoostLifetime)
 		bf.Speed = NumberRange.new(0.01, 0.02)
 		bf.SpreadAngle = Vector2.zero
 		bf.Rotation = NumberRange.new(0, 360)
@@ -417,13 +427,13 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	local ring = foamRing(wakeAtt)
 	ring.Size = seq(r, r * 4)
 	ring.Transparency = seq(0.45, 1)
-	ring.Lifetime = NumberRange.new(1.2, 1.6)
+	life(ring, NumberRange.new(1.2, 1.6))
 
 	-- bow spray: a low curtain of droplets thrown sideways when fast (2.5)
 	local bow = streaks(wakeAtt)
 	bow.Size = seq(0.45, 0.2)
 	bow.Transparency = fade(0.2)
-	bow.Lifetime = NumberRange.new(0.35, 0.6)
+	life(bow, NumberRange.new(0.35, 0.6))
 	bow.Speed = NumberRange.new(10, 18)
 	bow.SpreadAngle = Vector2.new(70, 25)
 	bow.Acceleration = Vector3.new(0, -70, 0)
@@ -440,7 +450,7 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 		local t = streaks(tailAtt)
 		t.Size = seq(0.6, 0.25)
 		t.Transparency = fade(0.2)
-		t.Lifetime = NumberRange.new(0.5, 0.8)
+		life(t, NumberRange.new(0.5, 0.8))
 		t.Speed = NumberRange.new(22, 34)
 		t.SpreadAngle = Vector2.new(10, 22)
 		t.Acceleration = Vector3.new(0, -90, 0)
@@ -449,7 +459,7 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 		m.Name = "TailMist"
 		m.Size = seq(1.5, 5)
 		m.Transparency = seq(0.35, 1)
-		m.Lifetime = NumberRange.new(0.4, 0.6)
+		life(m, NumberRange.new(0.4, 0.6))
 		m.Speed = NumberRange.new(14, 22)
 		m.SpreadAngle = Vector2.new(12, 18)
 		m.Acceleration = Vector3.new(0, -40, 0)
@@ -465,7 +475,7 @@ local function newBody(root: BasePart, model: Model, isBall: boolean): Body
 	bubbles.LightInfluence = 0.6
 	bubbles.Size = seq(0.3, 0.55)
 	bubbles.Transparency = seq(0.1, 0.6)
-	bubbles.Lifetime = NumberRange.new(0.8, 1.4)
+	life(bubbles, NumberRange.new(0.8, 1.4))
 	bubbles.Speed = NumberRange.new(3, 6)
 	bubbles.SpreadAngle = Vector2.new(30, 30)
 	bubbles.Acceleration = Vector3.new(0, 10, 0)
@@ -549,7 +559,7 @@ local function addBody(model: Model, isBall: boolean)
 end
 
 local function setRate(b: Body, e: ParticleEmitter, rate: number)
-	rate = if rate > 0 then math.max(1, rate * PS) else 0
+	rate = if rate > 0 then math.max(1, rate * Quality.scale()) else 0
 	if b.On[e] ~= rate then
 		b.On[e] = rate
 		e.Rate = rate
@@ -571,7 +581,31 @@ end
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
 
+-- Home menu: every body effect off (once), nothing updated.
+local idle = false
+local function goIdle()
+	for _, b in bodies do
+		for e in b.On do
+			setRate(b, e, 0)
+		end
+		local trail = b.Trail
+		if trail then
+			trail.Enabled = false
+			b.TrailOn = false
+		end
+	end
+end
+
 local function updateBodies()
+	if Quality.inMenu() then
+		if not idle then
+			idle = true
+			goIdle()
+		end
+		return
+	end
+	idle = false
+	local tier = Quality.get()
 	local now = os.clock()
 	table.clear(moveParts)
 	table.clear(moveFrames)
@@ -639,7 +673,7 @@ local function updateBodies()
 		setRate(b, b.Wake, if moving then math.min(wk.MaxRate, hSpeed * wk.RatePerSpeed) else 0)
 		local boostFoam = b.BoostFoam
 		if boostFoam then
-			local on = moving and b.Model:GetAttribute("Boosting") == true
+			local on = moving and tier.BoostFoam and b.Model:GetAttribute("Boosting") == true
 			setRate(b, boostFoam, if on then wk.BoostRate else 0)
 		end
 		setRate(b, b.Bow, if touching and hSpeed > bw.MinSpeed then math.min(bw.MaxRate, (hSpeed - bw.MinSpeed) * bw.RatePerSpeed) else 0)
@@ -655,7 +689,7 @@ local function updateBodies()
 			setRate(b, tail, if on then W.Tail.StreakRate else 0)
 			local mist = b.TailMist
 			if mist then
-				setRate(b, mist, if on then W.Tail.MistRate else 0)
+				setRate(b, mist, if on and tier.TailMist then W.Tail.MistRate else 0)
 			end
 		end
 
@@ -727,9 +761,18 @@ function Water.start()
 		end
 	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function(_team: string, _scorer: string, _assist: string, _speed: number, pos: Vector3)
-		Water.spray(pos, 120)
-		if not UserInputService.TouchEnabled then
+		for _ = 1, Quality.get().SprayRepeats do
 			Water.spray(pos, 120)
+		end
+	end)
+
+	-- a new tier rescales the lifetimes of every duck's water effects (rates follow by themselves)
+	Quality.changed(function(tier)
+		for e, range in baseLife do
+			e.Lifetime = NumberRange.new(range.Min * tier.Lifetime, range.Max * tier.Lifetime)
+		end
+		for _, b in bodies do
+			table.clear(b.On) -- rewrite every rate at the new scale
 		end
 	end)
 

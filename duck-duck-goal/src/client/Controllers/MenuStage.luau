@@ -7,7 +7,6 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -17,6 +16,7 @@ local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local BallModel = require(Shared:WaitForChild("BallModel"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local MS = Config.Home.Stage
 local O = MS.Origin
@@ -287,12 +287,12 @@ local function buildBackdrop(parent: Instance)
 	-- sparkles drifting round the main podium, bubbles rising off the floor
 	local anchor = part(parent, Vector3.new(16, 1, 16), CFrame.new(O + Vector3.new(0, 4, 0)), WHITE)
 	anchor.Transparency = 1
-	local touch = UserInputService.TouchEnabled
+	local ps = Quality.scale() -- graphics tier
 	local sparkle = Instance.new("ParticleEmitter")
 	sparkle.Texture = SPARKLES
 	sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 240, 160), WHITE)
 	sparkle.LightEmission = 1
-	sparkle.Rate = if touch then 8 else 18
+	sparkle.Rate = math.max(2, 18 * ps)
 	sparkle.Lifetime = NumberRange.new(1.5, 3)
 	sparkle.Speed = NumberRange.new(0.5, 2)
 	sparkle.SpreadAngle = Vector2.new(180, 180)
@@ -305,7 +305,7 @@ local function buildBackdrop(parent: Instance)
 	bubbles.Color = ColorSequence.new(Color3.fromRGB(200, 245, 255))
 	bubbles.LightEmission = 0.4
 	bubbles.Transparency = NumberSequence.new(0.3, 1)
-	bubbles.Rate = if touch then 4 else 10
+	bubbles.Rate = math.max(1, 10 * ps)
 	bubbles.Lifetime = NumberRange.new(4, 7)
 	bubbles.Speed = NumberRange.new(3, 6)
 	bubbles.EmissionDirection = Enum.NormalId.Top
@@ -466,15 +466,19 @@ function MenuStage.show()
 	if f then
 		f.Parent = Workspace
 	end
+	Quality.setMenuShown(true)
 	CameraRig.suspend()
 	camCF = nil
-	local effect = Instance.new("DepthOfFieldEffect")
-	effect.Name = "MenuDepthOfField"
-	effect.FarIntensity = 0.45
-	effect.NearIntensity = 0
-	effect.InFocusRadius = MS.FocusRadius
-	effect.Parent = Lighting
-	dof = effect
+	-- soft depth of field behind the podiums (a full-screen pass: not on Low)
+	if Quality.get().MenuDof then
+		local effect = Instance.new("DepthOfFieldEffect")
+		effect.Name = "MenuDepthOfField"
+		effect.FarIntensity = 0.45
+		effect.NearIntensity = 0
+		effect.InFocusRadius = MS.FocusRadius
+		effect.Parent = Lighting
+		dof = effect
+	end
 	-- after the duck camera's own step, so the menu shot always wins
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 10, onRender)
 end
@@ -484,6 +488,7 @@ function MenuStage.hide()
 		return
 	end
 	shown = false
+	Quality.setMenuShown(false)
 	RunService:UnbindFromRenderStep(RENDER_NAME)
 	local effect = dof
 	dof = nil

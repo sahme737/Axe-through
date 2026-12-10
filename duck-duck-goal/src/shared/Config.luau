@@ -99,14 +99,15 @@ Config.Goal = {
 	SparkStreams = 3,
 	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
 	GlitterRate = 35, -- per ring
-	TouchParticleScale = 0.4, -- touch devices: goal emitter rates are scaled by this and half the
-	-- glitter rings are switched off
+	-- (how many of these run, and how fast, depends on the graphics tier: Config.Quality)
 	WaterRate = 40, -- per suction water stream (3 in front of the mouth, spiralling in)
 	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
 	SparkleScroll = 6, -- studs per second the sparkle texture on the inner skin flows inward
 	SparkleSegments = 12, -- inner skin pieces carrying the sparkle texture
 	InnerTransparency = 0.1, -- glowing inner skin, so the rings read
 	ShellReflectance = 0.12,
+	LightBrightness = 1.5, -- glow light in each funnel (was 3: it stained the water red)
+	LightRange = 24, -- was 34
 	CageHoops = 4, -- open wire cage behind the funnel
 	CageDepth = 4,
 	CageStruts = 6,
@@ -121,6 +122,7 @@ Config.Stadium = {
 	WallReflectance = 0.04, -- the solid sand quarter pipe
 	WallGridStudsPerTile = 12, -- faint panel grid on the sand wall (net_grid.png, tinted)
 	WallGridTransparency = 0.7,
+	WallGridMinQuality = 3, -- the grid is 9 textures per wall segment (~400): High only
 	RibStripWidth = 1.3, -- glowing rib strips lying on the sand wall and running down into the pool
 	RibStripHaloWidth = 3, -- wider faint glow under each strip on the wall
 	RibStripHaloTransparency = 0.7,
@@ -130,12 +132,18 @@ Config.Stadium = {
 	BoostChevronAngle = 38, -- degrees each arm rises from horizontal
 	NetStudsPerTile = 16, -- net_grid.png cell
 	NetTransparency = 0.15,
+	NetCornerSegments = 5, -- the net rides a coarse visual shell: pieces per corner...
+	NetDomeSteps = 3, -- ...and up the dome (one more for the vertical glass)
+	NetMinQuality = 2, -- no dome net on Low
 	NetFallbackRings = 5, -- cable rings when the NetGrid texture isn't uploaded yet
 	NetCableSize = 0.18,
 	Ribs = 16,
 	RibSize = 1.2,
 	RibHaloSize = 1.9,
 	RibHaloTransparency = 0.75,
+	RibHaloMinQuality = 2, -- the 128 translucent halo tubes go on Low
+	RibStripDim = 0.3, -- rib strips on the sand wall and in the pool, darkened by this share (readability)
+	UpperChevronMinQuality = 2, -- the chevron strip behind the walkway goes on Low (the front-wall one stays)
 	RibApexRise = 22, -- ribs meet this far above the ceiling lid
 	ChevronLength = 14, -- panel length (studs)
 	ChevronHeight = 3,
@@ -799,7 +807,7 @@ Config.Effects = {
 		Blur = 1, -- 0 = no blur (mild softness only, spec 3)
 		-- drifting specks and small bubbles around the camera, so the water reads as water
 		Motes = {
-			Rate = 22, -- per second (x Config.Water.ParticleScaleTouch on touch devices)
+			Rate = 22, -- per second (x the graphics tier's Particles, Config.Quality)
 			Box = Vector3.new(30, 12, 30), -- emitter volume centred ahead of the camera
 			Ahead = 22, -- studs in front of the camera (far enough that no speck sits right at the lens and looks huge)
 			Size = NumberRange.new(0.12, 0.3),
@@ -820,6 +828,16 @@ Config.Effects = {
 		Stretch = 1.4, -- along the sun direction
 		Offset = 0.5, -- x height, pushed away from the sun
 	},
+	-- readability outlines (Highlight, outline only, hidden behind walls): 6 ducks + the ball, well
+	-- under Roblox's 31-highlight limit together with the hit flash and the bubble dunk
+	Outline = {
+		Ball = true,
+		BallColor = Color3.fromRGB(255, 255, 255),
+		BallTransparency = 0.4,
+		Ducks = true,
+		DuckColors = { Blue = Color3.fromRGB(70, 150, 255), Red = Color3.fromRGB(255, 80, 96) },
+		DuckTransparency = 0.35,
+	},
 	-- goal: chevron banner panels (CollectionService tag "ChevronPanel") flash white (spec 5.3)
 	ChevronFlash = {
 		Tag = "ChevronPanel",
@@ -830,6 +848,97 @@ Config.Effects = {
 		Out = 0.6,
 	},
 }
+
+----------------------------------------------------------------------------------------------------
+-- Graphics quality tiers (client Quality controller). The tier is the lowest of: the player's
+-- saved Roblox graphics level (Automatic counts as High), a short frame-time probe after the arena
+-- loads, and TouchMax on phones and tablets. Every effect reads its budget from Tiers[tier].
+-- Levels: 1 = Low, 2 = Medium, 3 = High.
+----------------------------------------------------------------------------------------------------
+Config.Quality = {
+	SavedLowMax = 3, -- saved graphics level 1..3 = Low
+	SavedMediumMax = 6, -- 4..6 = Medium, 7..10 = High
+	TouchMax = 2, -- touch-only devices never go above Medium
+	ProbeDelay = 4, -- seconds after the arena appears before the probe starts (loading hitches)
+	ProbeSeconds = 3, -- frames averaged over this long
+	MediumFrameTime = 1 / 48, -- average frame slower than this: at most Medium
+	LowFrameTime = 1 / 32, -- slower than this: Low
+	Tiers = {
+		{ -- Low (most phones)
+			Name = "Low",
+			Particles = 0.3, -- water, underwater motes, menu sparkles: counts and rates x this
+			Lifetime = 0.5, -- duck water effect lifetimes x this
+			BoostFoam = false, -- long white foam trail behind a boosting duck
+			TailMist = false, -- mist in the boost rooster tail
+			SprayRepeats = 1, -- goal spray bursts
+			ArenaDetail = 1, -- server parts/textures tagged MinQuality above this are hidden locally
+			SparkStreams = 1, -- goal emitters per goal (of Config.Goal.SparkStreams / GlitterRings / 3)
+			GlitterRings = 2,
+			SuctionStreams = 1,
+			GoalRate = 0.5, -- goal emitter rates x this
+			GoalLight = false,
+			CrowdRowsPerStrip = 4, -- seat rows drawn by one crowd strip (fans tiled up it)
+			CrowdSectionLength = 60, -- studs per crowd strip along the stand (aisle gaps between)
+			CrowdCheerRows = 12, -- rows from the front that jump on a goal (12 = lower tier only, 0 = none)
+			Celebration = 0.4, -- dunk explosion particle counts x this
+			Flakes = 0, -- tumbling confetti parts / mini ducks x this
+			Rockets = 3,
+			FlashLights = false, -- PointLight flashes in dunk explosions
+			MenuDof = false,
+		},
+		{ -- Medium (tablets, older PCs)
+			Name = "Medium",
+			Particles = 0.6,
+			Lifetime = 0.8,
+			BoostFoam = true,
+			TailMist = false,
+			SprayRepeats = 1,
+			ArenaDetail = 2,
+			SparkStreams = 2,
+			GlitterRings = 4,
+			SuctionStreams = 2,
+			GoalRate = 0.7,
+			GoalLight = true,
+			CrowdRowsPerStrip = 3,
+			CrowdSectionLength = 25,
+			CrowdCheerRows = 24,
+			Celebration = 0.6,
+			Flakes = 0.3,
+			Rockets = 5,
+			FlashLights = true,
+			MenuDof = true,
+		},
+		{ -- High
+			Name = "High",
+			Particles = 1,
+			Lifetime = 1,
+			BoostFoam = true,
+			TailMist = true,
+			SprayRepeats = 2,
+			ArenaDetail = 3,
+			SparkStreams = 3,
+			GlitterRings = 8,
+			SuctionStreams = 3,
+			GoalRate = 1,
+			GoalLight = true,
+			CrowdRowsPerStrip = 2,
+			CrowdSectionLength = 25,
+			CrowdCheerRows = 24,
+			Celebration = 1,
+			Flakes = 1,
+			Rockets = 7,
+			FlashLights = true,
+			MenuDof = true,
+		},
+	},
+	-- goal emitters only run for a goal near the camera or in front of it, never in the home menu
+	GoalNear = 70, -- studs from the goal mouth: always on
+	GoalViewDistance = 420, -- further than this: off
+	GoalViewCone = 0.35, -- dot(camera look, direction to the goal) above this counts as in view
+	GoalCheckEvery = 0.2, -- seconds
+}
+
+export type QualityTier = typeof(Config.Quality.Tiers[1])
 
 ----------------------------------------------------------------------------------------------------
 -- Audio. Ids stay empty until Syed has previewed and approved each sound (see docs/SOUNDS.md).
@@ -845,7 +954,6 @@ Config.Water = {
 	WaveSize = 0.12,
 	WaveSpeed = 12,
 	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash
-	ParticleScaleTouch = 0.5, -- particle counts and rates on tablets/phones
 	-- spray look (graphics spec 2): sun-lit, never glowing, never pure white
 	SprayColorA = Color3.fromRGB(234, 246, 246), -- #EAF6F6
 	SprayColorB = Color3.fromRGB(207, 232, 232), -- #CFE8E8
@@ -904,9 +1012,11 @@ Config.Water = {
 		Lift = 0.12, -- above Geo.WaterY (raise to 0.2 if the waves hide it)
 		Margin = 2, -- foam stays where ArenaGeometry.signedDistance < -Margin
 		Color = Color3.fromRGB(238, 241, 232), -- #EEF1E8
-		Tile = 48, -- studs per texture tile (top and bottom layers)
-		TopTransparency = 0.55, -- tuned in Studio: sparse islands like the trailer
-		BottomTransparency = 0.6,
+		Tile = 72, -- studs per texture tile (top and bottom layers); was 48: fewer islands
+		TopTransparency = 0.66, -- was 0.55, which read as ~30% white blotches on the blue water
+		BottomTransparency = 0.72, -- was 0.6
+		-- denser foam churned up in front of each goal mouth
+		GoalPatch = { Size = Vector2.new(26, 34), Inset = 4, Tile = 30, Transparency = 0.45 },
 		SparseTile = 96, -- second, sparser top layer so the repeat doesn't show
 		SparseTransparency = 1, -- 1 skips the sparse layer (it made the foam too dense)
 		Drift = Vector2.new(0.6, 0.35), -- studs per second (the sparse layer drifts the other way)
@@ -1157,7 +1267,7 @@ Config.Shop = {
 -- Dunk explosions and boost trails (Celebrations controller, drawn on every client)
 Config.Celebrations = {
 	PillSeconds = 3.2, -- "NAME · FIREWORKS DUNK" pill
-	TouchScale = 0.6, -- particle counts on touch devices
+	-- particle counts, rockets, flakes and light flashes follow the graphics tier (Config.Quality)
 	Confetti = {
 		Colors = {
 			Color3.fromRGB(255, 70, 90),
