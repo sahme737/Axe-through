@@ -3,8 +3,8 @@
 -- (Match attribute Mood) and this tweens Lighting, its Atmosphere and Bloom to the preset. Night
 -- (and a little at Sunset, the preset's Accent) brightens the accents: the dimmed rib strips go
 -- back to full colour, the goal glow lights get brighter and, on Medium and High only, a few
--- SpotLights shine from the floodlight lamps (Low gets no extra lights). The home menu, and
--- players flagged NewPlayer (their first matches), always see Day.
+-- SpotLights shine from the floodlight lamps (Low gets no extra lights). The home menu, and a
+-- player's first Config.FirstSession.DayMatches matches, always see Day (see firstMatches).
 -- Golden Ball matches (Match attribute Golden): the ball turns gold with sparkles, locally.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -35,11 +35,24 @@ local goalLightBase: { number } = {}
 local floodSpots: { SpotLight } = {}
 local floodFolder: Folder? = nil
 
+-- Still in the first DayMatches matches? Reads the Player attribute MatchesPlayed when the server
+-- sets it; until then the fallback is NewPlayer or Level <= 1 (no client-visible match count yet).
+local function firstMatches(): boolean
+	local FS = (Config :: any).FirstSession
+	local limit = if type(FS) == "table" and type(FS.DayMatches) == "number" then FS.DayMatches else 3
+	local played = player:GetAttribute("MatchesPlayed")
+	if type(played) == "number" then
+		return played < limit
+	end
+	local level = player:GetAttribute("Level")
+	return player:GetAttribute("NewPlayer") == true or (type(level) == "number" and level <= 1)
+end
+
 local function wanted(match: Instance): string
 	if Quality.inMenu() then
 		return "Day"
 	end
-	if M.NewPlayerDay and player:GetAttribute("NewPlayer") == true then
+	if M.NewPlayerDay and firstMatches() then
 		return "Day"
 	end
 	local mood = match:GetAttribute("Mood")
@@ -255,15 +268,38 @@ function Moods.start()
 	local match = ReplicatedStorage:WaitForChild("Match")
 	task.spawn(function()
 		local arena = Workspace:WaitForChild("Arena")
+		-- the arena streams in: collect once everything has loaded, and pick up late accents
+		if not game:IsLoaded() then
+			game.Loaded:Wait()
+		end
 		collectAccents(arena)
 		accent = 0
 		apply(wanted(match), true)
+		local recollect = false
+		arena.DescendantAdded:Connect(function(d: Instance)
+			local accentPart = d:IsA("BasePart") and (d.Name == "RibStrip" or d.Name == "FloodlightLamps")
+			local light = d:IsA("PointLight") and d.Name == "GoalLight"
+			if (accentPart or light) and not recollect then
+				-- batch a streamed-in burst into one re-collect
+				recollect = true
+				task.delay(0.5, function()
+					recollect = false
+					-- base colours are read with the accent off, then the current accent goes back on
+					local a = accent
+					applyAccent(0)
+					collectAccents(arena)
+					applyAccent(a)
+				end)
+			end
+		end)
 		local function refresh()
 			apply(wanted(match), false)
 		end
 		match:GetAttributeChangedSignal("Mood"):Connect(refresh)
 		player:GetAttributeChangedSignal("InMatch"):Connect(refresh)
 		player:GetAttributeChangedSignal("NewPlayer"):Connect(refresh)
+		player:GetAttributeChangedSignal("MatchesPlayed"):Connect(refresh)
+		player:GetAttributeChangedSignal("Level"):Connect(refresh)
 		Quality.changed(function()
 			applyAccent(accent)
 		end)

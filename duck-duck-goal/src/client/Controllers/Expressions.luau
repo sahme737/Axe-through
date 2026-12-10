@@ -286,8 +286,8 @@ function Expressions.squash(model: Model, scale: number, time: number)
 	d.SquashTime = math.max(time, 0.02)
 end
 
--- Results podium faces: "Happy" (winners), "Grin" (determined brows), "Neutral". Works on any
--- model built by DuckModel, live or not.
+-- Results podium faces: "Happy" (winners), "Grin" (determined brows), "Neutral". Live ducks get the
+-- full pose; other models (the podium's ViewportFrame clones) keep their eyes, with Grin brows only.
 function Expressions.setPose(model: Model, pose: string)
 	local d = ducks[model]
 	if d then
@@ -298,8 +298,10 @@ function Expressions.setPose(model: Model, pose: string)
 	if not root or not root:IsA("BasePart") then
 		return
 	end
+	-- a model that isn't live (the results podium's ViewportFrame): SurfaceGui glyphs don't draw in
+	-- a ViewportFrame, so keep the normal eyes and pupils and show only the Grin brows
 	local face = collect(model, root)
-	showFace(face, if pose == "Happy" then "Happy" else "", pose == "Grin", false)
+	showFace(face, "", pose == "Grin", false)
 end
 
 local function bonkTime(): number

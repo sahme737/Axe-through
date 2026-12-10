@@ -1,25 +1,25 @@
 --!strict
 -- Graphics quality tier for this device: Low (1), Medium (2) or High (3), from the lowest of the
 -- player's saved Roblox graphics level (Automatic counts as High), a short frame-time probe once
--- the arena is in, and Config.Quality.TouchMax on touch-only devices. Effects read their budget from
+-- the arena is in, and Config.Quality.TouchMax on touch devices (Input.Touch). Effects read their budget from
 -- Quality.get() (a row of Config.Quality.Tiers) instead of checking TouchEnabled themselves, and
 -- can listen for changes with Quality.changed(fn).
 -- Also the one place that says whether the home menu is up (InMatch == false, or MenuStage shown),
 -- so world loops can idle there.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local Q = Config.Quality
 
 local Quality = {}
 
-local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local touchOnly = Input.Touch
 local savedCap = 3
 local probeCap = 3
 local level = 3

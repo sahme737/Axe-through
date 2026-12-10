@@ -600,7 +600,25 @@ function Crowd.start()
 		local arena = Workspace:WaitForChild("Arena")
 		buildCrowd()
 		findAnimated(arena)
+		-- the arena streams in over the first seconds: sweep once everything has loaded, and hide
+		-- any tagged detail that arrives after that as it comes
+		if not game:IsLoaded() then
+			game.Loaded:Wait()
+		end
 		applyArenaDetail(arena)
+		arena.DescendantAdded:Connect(function(d: Instance)
+			local need = d:GetAttribute("MinQuality")
+			if typeof(need) ~= "number" then
+				return
+			end
+			-- not while it is still being parented (reparenting inside DescendantAdded warns)
+			task.defer(function()
+				if need > Quality.get().ArenaDetail and d.Parent and d:IsDescendantOf(arena) and not hidden[d] then
+					hidden[d] = d.Parent :: Instance
+					d.Parent = nil
+				end
+			end)
+		end)
 		Quality.changed(function()
 			buildCrowd()
 			applyArenaDetail(arena)

@@ -538,9 +538,10 @@ local function build()
 	homeButton.Holder.Position = UDim2.new(0, 366, 1, -8)
 
 	-- Play of the Game pills (same spot as the buttons)
-	potgBar = UiKit.frame(board, UDim2.fromOffset(560, 90), UDim2.fromOffset(290, 610), nil, nil, 1)
-	saveClip = UiKit.chunky(potgBar, R.SaveClip.Text, UDim2.fromOffset(260, math.max(80, TAP + 12)), { Color3.fromRGB(255, 130, 200), Color3.fromRGB(232, 72, 158) }, 28, { Icon = "🎬", Depth = 7 })
-	skipPotg = UiKit.chunky(potgBar, "SKIP", UDim2.fromOffset(170, math.max(80, TAP + 12)), { Color3.fromRGB(150, 170, 214), Color3.fromRGB(96, 116, 170) }, 28, { Icon = "⏭", Depth = 7 })
+	local pillH = math.max(R.PotgPillHeight, TAP + 12)
+	potgBar = UiKit.frame(board, UDim2.fromOffset(560, pillH + 10), UDim2.fromOffset(290, 710 - pillH), nil, nil, 1)
+	saveClip = UiKit.chunky(potgBar, R.SaveClip.Text, UDim2.fromOffset(260, pillH), { Color3.fromRGB(255, 130, 200), Color3.fromRGB(232, 72, 158) }, 28, { Icon = "🎬", Depth = 7 })
+	skipPotg = UiKit.chunky(potgBar, "SKIP", UDim2.fromOffset(170, pillH), { Color3.fromRGB(150, 170, 214), Color3.fromRGB(96, 116, 170) }, 28, { Icon = "⏭", Depth = 7 })
 	skipPotg.Holder.Position = UDim2.fromOffset(276, 0)
 
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -731,7 +732,7 @@ local function fillReward()
 	end)
 end
 
-local function fillPodium()
+local function fillTitle()
 	local entry = myEntry()
 	local b, r = scores()
 	local banner, good = bannerFor()
@@ -742,6 +743,10 @@ local function fillPodium()
 		h:setColors(fill[1], fill[2])
 	end
 	highlight.Text = if entry and entry.Highlight ~= "" then entry.Highlight else fallbackHighlight()
+end
+
+local function fillPodium()
+	fillTitle()
 	buildPodium()
 	fillCards()
 	fillXp()
@@ -766,36 +771,84 @@ local function hasMethod(obj: any, name: string): boolean
 	return ok and type(v) == "function"
 end
 
+-- SAVE CLIP shows only where sharing captures is allowed: PolicyService must answer, ads must be
+-- allowed (Roblox turns them off for under-13 accounts, so this doubles as the 13+ check: there is no
+-- client age API) and IsContentSharingAllowed, when the policy has it, must not be false. Anything
+-- unknown (the call fails, a field is missing) keeps it hidden.
+local clipPolicyOk = false
+
+local function checkClipPolicy()
+	local ok, info = pcall(function(): any
+		return game:GetService("PolicyService"):GetPolicyInfoForPlayerAsync(player)
+	end)
+	if not ok or type(info) ~= "table" then
+		clipPolicyOk = false
+		return
+	end
+	local sharing = info.IsContentSharingAllowed
+	clipPolicyOk = info.AreAdsAllowed == true and sharing ~= false
+end
+
 local function clipSupported(): boolean
-	if not R.SaveClip.Enabled then
+	if not R.SaveClip.Enabled or not clipPolicyOk then
 		return false
 	end
 	local cs = captureService()
-	return cs ~= nil and (hasMethod(cs, "StartVideoCaptureAsync") or hasMethod(cs, "CaptureScreenshot"))
+	return cs ~= nil and (hasMethod(cs, "StartVideoCaptureAsync") or hasMethod(cs, "TakeCapture"))
 end
 
+local function savedOne()
+	saveClip.Title.Text = R.SaveClip.Done
+	if phase ~= "Potg" then
+		ShopUi.toast(R.SaveClip.Done, true)
+	end
+end
+
+-- the gallery prompt takes Capture objects (a VideoCapture or a ScreenshotCapture); SAVED! only
+-- once the player actually saved it
 local function promptSave(cs: any, capture: any)
+	if typeof(capture) ~= "Instance" then
+		return
+	end
 	pcall(function()
-		cs:PromptSaveCapturesToGallery({ capture }, function() end)
+		cs:PromptSaveCapturesToGallery({ capture }, function(results: any)
+			if type(results) ~= "table" then
+				return
+			end
+			for _, saved in results do
+				if saved == true then
+					savedOne()
+					return
+				end
+			end
+		end)
 	end)
 end
 
+-- a still of the screen as a fallback (TakeCapture hands back a ScreenshotCapture)
 local function screenshot(): boolean
 	local cs = captureService()
-	if not cs or not hasMethod(cs, "CaptureScreenshot") then
+	if not cs or not hasMethod(cs, "TakeCapture") then
 		return false
 	end
 	return (pcall(function()
-		cs:CaptureScreenshot(function(contentId: any)
-			promptSave(cs, contentId)
-		end)
+		cs:TakeCapture(function(capture: any)
+			promptSave(cs, capture)
+		end, {})
 	end))
+end
+
+local function videoStarted(result: unknown): boolean
+	local ok, success = pcall(function(): any
+		return (Enum :: any).VideoCaptureStartedResult.Success
+	end)
+	return ok and success ~= nil and result == success
 end
 
 local enterPodium: (number) -> () = function() end
 
 local function onSaveClip()
-	if recording or phase ~= "Potg" then
+	if recording or phase ~= "Potg" or not clipSupported() then
 		return
 	end
 	Audio.play("UiClick")
@@ -803,55 +856,84 @@ local function onSaveClip()
 	local cs = captureService()
 	local p = potg
 	local t = token
-	local canVideo = cs ~= nil and p ~= nil and hasMethod(cs, "StartVideoCaptureAsync") and type(Replay.playClip) == "function"
-	if canVideo and cs and p then
-		recording = true
-		saveClip.Title.Text = R.SaveClip.Saving
-		-- restart the clip from the top while recording
+	if not cs or not p or type(Replay.playClip) ~= "function" then
+		return
+	end
+	recording = true
+	saveClip.Title.Text = R.SaveClip.Saving
+	task.spawn(function()
+		-- restart the clip from the top: end the one playing and wait until it has really gone (its
+		-- skip runs under a wipe), so the new playClip isn't refused
 		if type(Replay.skip) == "function" then
 			pcall(Replay.skip)
 		end
-		task.wait(0.1)
-		local started = pcall(function()
-			cs:StartVideoCaptureAsync(function(capture: any)
-				promptSave(cs, capture)
-			end, {})
-		end)
-		if started then
-			-- analytics only (ClipSaved); the Progress remote is rate-limited on the server
-			pcall(function()
-				Net.get(Net.Meta.Progress):FireServer("Clip", nil)
-			end)
+		local waited = 0
+		while type(Replay.isPlaying) == "function" and Replay.isPlaying() and waited < 3 do
+			task.wait(0.05)
+			waited += 0.05
 		end
-		if not started then
+		if t ~= token or phase ~= "Potg" then
 			recording = false
-			if screenshot() then
-				saveClip.Title.Text = R.SaveClip.Done
-			else
-				saveClip.Holder.Visible = false
-			end
-			enterPodium(t)
 			return
 		end
+		local canVideo = hasMethod(cs, "StartVideoCaptureAsync")
+		local ok, result = false, nil
+		if canVideo then
+			ok, result = pcall(function(): any
+				return cs:StartVideoCaptureAsync(function(capture: any)
+					promptSave(cs, capture)
+				end, {})
+			end)
+		end
+		local started = ok and videoStarted(result)
+		if t ~= token or phase ~= "Potg" then
+			-- results ended while the capture was starting
+			if started then
+				pcall(function()
+					cs:StopVideoCapture()
+				end)
+			end
+			recording = false
+			return
+		end
+		if not started then
+			-- no video here (declined, busy or unsupported): play the clip again and offer a still
+			recording = false
+			local played = select(2, pcall(Replay.playClip, p.GoalId, function()
+				enterPodium(t)
+			end))
+			if played ~= true then
+				enterPodium(t)
+			end
+			task.delay(1.2, function()
+				if t == token and phase == "Potg" and not screenshot() then
+					saveClip.Holder.Visible = false
+					ShopUi.toast("Clips can't be saved on this device", false)
+				end
+			end)
+			return
+		end
+		-- analytics only (ClipSaved); the Progress remote is rate-limited on the server
+		pcall(function()
+			Net.get(Net.Meta.Progress):FireServer("Clip", nil)
+		end)
+		local stopped = false
 		local function stop()
+			if stopped then
+				return
+			end
+			stopped = true
 			pcall(function()
 				cs:StopVideoCapture()
 			end)
 			recording = false
 			enterPodium(t)
 		end
-		local ok, played = pcall(Replay.playClip, p.GoalId, stop)
-		if not ok or played ~= true then
+		local okPlay, played = pcall(Replay.playClip, p.GoalId, stop)
+		if not okPlay or played ~= true then
 			stop()
 		end
-		return
-	end
-	if screenshot() then
-		saveClip.Title.Text = R.SaveClip.Done
-	else
-		saveClip.Holder.Visible = false
-		ShopUi.toast("Clips can't be saved on this device", false)
-	end
+	end)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -990,7 +1072,16 @@ function Results.start()
 		lobby:FireServer("Home", nil)
 		homeButton.Title.Text = "..."
 	end)
+	-- a failed trip home puts the button back
+	Net.get(Net.ToClient.Notice).OnClientEvent:Connect(function(kind: unknown)
+		if kind == "TeleportFailed" then
+			homeButton.Title.Text = "HOME"
+			playAgain.Title.Text = "PLAY AGAIN"
+			voted = false
+		end
+	end)
 	saveClip.Root.Activated:Connect(onSaveClip)
+	task.spawn(checkClipPolicy)
 	skipPotg.Root.Activated:Connect(function()
 		if phase ~= "Potg" or recording then
 			return
@@ -1016,7 +1107,10 @@ function Results.start()
 			end
 		end
 		if phase == "Podium" then
-			fillPodium()
+			-- late awards: only what they change (the podium and the chest don't replay)
+			fillTitle()
+			fillCards()
+			fillXp()
 		end
 	end)
 	Net.get(Net.Meta.PlayOfGame).OnClientEvent:Connect(function(goalId: unknown, scorer: unknown, speed: unknown)

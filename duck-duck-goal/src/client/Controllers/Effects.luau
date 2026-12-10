@@ -728,15 +728,18 @@ function Effects.start()
 	for _, name in { "ComicWords", "Expressions", "Moods" } do
 		local mod = script.Parent:FindFirstChild(name)
 		if mod and mod:IsA("ModuleScript") then
-			local ok, err = pcall(function()
-				local m = (require :: any)(mod)
-				if type(m) == "table" and type(m.start) == "function" then
-					m.start()
+			-- each in its own thread: a start that waits on the arena or Match never holds up the rest
+			task.spawn(function()
+				local ok, err = pcall(function()
+					local m = (require :: any)(mod)
+					if type(m) == "table" and type(m.start) == "function" then
+						m.start()
+					end
+				end)
+				if not ok then
+					warn("[Effects] " .. name .. ".start failed:", err)
 				end
 			end)
-			if not ok then
-				warn("[Effects] " .. name .. ".start failed:", err)
-			end
 		end
 	end
 	fxFolder = Instance.new("Folder")

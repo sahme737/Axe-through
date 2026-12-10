@@ -33,6 +33,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 local Overlay = require(script.Parent:WaitForChild("ReplayOverlay"))
 local Water = require(script.Parent:WaitForChild("Water"))
 local WaterSurface = require(script.Parent:WaitForChild("WaterSurface"))
@@ -552,16 +553,8 @@ local function dofAllowed(): boolean
 	if not R.Dof.Enabled or Input.Touch then
 		return false
 	end
-	local ok, level = pcall(function(): any
-		return (UserSettings():GetService("UserGameSettings") :: any).SavedQualityLevel
-	end)
-	if not ok or typeof(level) ~= "EnumItem" then
-		return false
-	end
-	if level == Enum.SavedQualitySetting.Automatic then
-		return true
-	end
-	return level.Value >= R.Dof.MinQuality
+	-- the shared quality tier (saved graphics level, frame probe, touch cap)
+	return Quality.level() >= R.Dof.MinTier
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -632,6 +625,7 @@ local function stop(vote: boolean)
 		-- Play of the Game: no vote, back to the ring buffer, tell the caller
 		clipMode = false
 		clipCelebrate = nil
+		Hud.setClip(false)
 		pTimes, pRing, pTracks = times, true, tracks
 		local done = clipDone
 		clipDone = nil
@@ -672,6 +666,11 @@ end
 
 function Replay.skip()
 	requestExit()
+end
+
+-- True while a replay or a Play of the Game clip is on screen (a skip ends it after its wipe).
+function Replay.isPlaying(): boolean
+	return playing
 end
 
 -- the scorer's dunk explosion, from the Celebrations controller when this build has it
@@ -1165,7 +1164,9 @@ local function begin(): boolean
 	end
 
 	CameraRig.suspend()
-	if not clipMode then
+	if clipMode then
+		Hud.setClip(true)
+	else
 		Hud.showReplay(Replay.skip)
 	end
 	Overlay.show(goalInfo)

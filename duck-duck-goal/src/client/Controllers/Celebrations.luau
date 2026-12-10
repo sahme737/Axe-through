@@ -12,7 +12,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -21,6 +20,7 @@ local Catalog = require(Shared:WaitForChild("Catalog"))
 local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local C = Config.Celebrations
 local UP = Vector3.yAxis
@@ -33,7 +33,7 @@ local Celebrations = {}
 
 local rng = Random.new()
 local fx: Folder
-local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled -- pill size only
+local touch = Input.Touch -- pill size only
 
 local function count(n: number): number
 	return math.max(1, math.floor(n * Quality.get().Celebration + 0.5))
@@ -712,6 +712,12 @@ function Celebrations.start()
 				task.spawn(track, m)
 			end
 		end)
+	end)
+	-- a new quality tier: rebuild every trail kit next frame at the new emitter rates
+	Quality.changed(function()
+		for _, t in tracked do
+			dropKit(t)
+		end
 	end)
 	RunService.RenderStepped:Connect(function(dt: number)
 		if Quality.inMenu() then
