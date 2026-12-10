@@ -159,8 +159,8 @@ Config.Bots = {
 Config.Colors = {
 	Water = Color3.fromRGB(38, 196, 186),
 	WaterDeep = Color3.fromRGB(20, 128, 140),
-	PoolTile = Color3.fromRGB(118, 214, 226),
-	PoolGrout = Color3.fromRGB(84, 182, 204),
+	PoolTile = Color3.fromRGB(44, 120, 122),
+	PoolGrout = Color3.fromRGB(30, 92, 96),
 	Ramp = Color3.fromRGB(232, 206, 164),
 	RampDark = Color3.fromRGB(208, 178, 134),
 	Wall = Color3.fromRGB(238, 216, 178),
@@ -230,9 +230,9 @@ Config.CollisionGroups = { Arena = "Arena", Bodies = "Bodies" }
 
 Config.Water = {
 	-- terrain water look (the pool is filled with real terrain water; see ArenaBuilder.fillWater)
-	Color = Color3.fromRGB(22, 122, 116), -- deep teal from the trailer
-	TerrainTransparency = 0.55,
-	TerrainReflectance = 0.6,
+	Color = Color3.fromRGB(8, 84, 76), -- deep teal from the trailer
+	TerrainTransparency = 0.08,
+	TerrainReflectance = 1,
 	WaveSize = 0.12,
 	WaveSpeed = 12,
 	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash

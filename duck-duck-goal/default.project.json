@@ -65,13 +65,13 @@
         "EnvironmentSpecularScale": 0.6,
         "GlobalShadows": true,
         "ShadowSoftness": 0.35,
-        "ExposureCompensation": 0.15
+        "ExposureCompensation": -0.15
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.28,
-          "Offset": 0.2,
+          "Density": 0.12,
+          "Offset": 0,
           "Color": [
             0.86,
             0.84,
@@ -82,8 +82,8 @@
             0.72,
             0.6
           ],
-          "Glare": 0.2,
-          "Haze": 1.6
+          "Glare": 0,
+          "Haze": 0.4
         }
       },
       "Sky": {
@@ -97,17 +97,17 @@
       "Bloom": {
         "$className": "BloomEffect",
         "$properties": {
-          "Intensity": 0.6,
+          "Intensity": 0.4,
           "Size": 28,
-          "Threshold": 1.4
+          "Threshold": 1.8
         }
       },
       "ColorCorrection": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
           "Brightness": 0.02,
-          "Contrast": 0.08,
-          "Saturation": 0.12,
+          "Contrast": 0.15,
+          "Saturation": 0.2,
           "TintColor": [
             1.0,
             0.99,
