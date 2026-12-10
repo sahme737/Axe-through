@@ -60,7 +60,7 @@ Config.Arena = {
 			{ Piece = 8, F = 0.5 },
 		},
 		Width = 10, -- studs across
-		Reach = 3, -- a duck this far into the water in front of a strip is caught too
+		Reach = 3, -- catch band in front of the strip's foot (the water there gives no push now)
 		Speed = 90, -- studs/s target along the strip, down the wall and out into the pool (was 60)
 		Accel = 200, -- studs/s^2 push while below Speed (was 120)
 		-- the ball rides the strips too (Ball.luau): its centre sits a radius off the wall, so it is

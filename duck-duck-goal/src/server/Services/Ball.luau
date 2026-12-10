@@ -23,6 +23,7 @@ Ball.Live = false -- false while frozen for kickoff or a goal
 
 -- set by Match
 Ball.OnTouch = nil :: ((duck: Ducks.Duck, ballVelBefore: Vector3, ballVelAfter: Vector3) -> ())?
+Ball.OnCarry = nil :: ((duck: Ducks.Duck) -> ())?
 Ball.OnGoal = nil :: ((goalSign: number) -> ())?
 
 local force: VectorForce
@@ -30,8 +31,8 @@ local lastHit: { [Ducks.Duck]: number } = {}
 local inRange: { [Ducks.Duck]: boolean } = {}
 local lastPos: Vector3? = nil
 local stillSince = 0
--- boost strips: after the ball leaves a strip going up it ignores strips for a moment, so a ball
--- that falls back can't be relaunched forever
+-- boost strips: after the ball leaves a strip it ignores strips for a moment, so a ball knocked
+-- off one isn't re-caught straight away
 local stripOffUntil = 0
 local wasOnStrip = false
 local hitRemote: RemoteEvent
@@ -270,10 +271,6 @@ local function physics(root: Part)
 		if vel:Dot(strip) < BS.BallSpeed then
 			f += strip * (BS.BallAccel * mass)
 		end
-		if strip.Y > 0 then
-			-- cancel gravity along the strip so the push wins all the way up
-			f += strip * (mass * g * strip.Y)
-		end
 	end
 	force.Force = f
 	if vel.Magnitude > B.MaxSpeed then
@@ -299,17 +296,23 @@ local function touches(root: Part)
 				-- the duck's velocity comes from its owner's client, so cap what it can add
 				local rel = math.min((duck.Root.AssemblyLinearVelocity - before):Dot(n), B.MaxHitSpeed)
 				local hit = rel > B.HitMinSpeed
-				local toward = math.min(duck.Root.AssemblyLinearVelocity:Dot(n), B.MaxHitSpeed)
-				if not hit and toward > B.DribbleMinSpeed then
-					-- dribble: roll the ball ahead of the duck rather than letting it stall against it
-					local nf = Vector3.new(n.X, 0, n.Z)
-					if nf.Magnitude > 1e-3 then
-						nf = nf.Unit
-						local ahead = before:Dot(nf)
-						local want = toward * B.DribbleCarry
-						if ahead < want then
-							root.AssemblyLinearVelocity = before + nf * (want - ahead)
+				-- dribble: roll the ball ahead of the duck rather than letting it stall against it
+				-- (sideways contacts only: a duck rising under the ball doesn't shove it sideways)
+				local carried = false
+				local nf = Vector3.new(n.X, 0, n.Z)
+				if not hit and nf.Magnitude > 0.5 then
+					nf = nf.Unit
+					local dv = duck.Root.AssemblyLinearVelocity
+					local toward = math.min(Vector3.new(dv.X, 0, dv.Z):Dot(nf), B.MaxHitSpeed)
+					local ahead = before:Dot(nf)
+					local want = toward * B.DribbleCarry
+					if toward > B.DribbleMinSpeed and ahead < want then
+						local after = before + nf * (want - ahead)
+						if after.Magnitude > B.MaxSpeed then
+							after = after.Unit * B.MaxSpeed
 						end
+						root.AssemblyLinearVelocity = after
+						carried = true
 					end
 				end
 				if hit then
@@ -324,6 +327,12 @@ local function touches(root: Part)
 				local cb = Ball.OnTouch
 				if cb and (hit or not wasNear) then
 					cb(duck, before, root.AssemblyLinearVelocity)
+				elseif carried then
+					-- a dribble keeps the duck as the last toucher (goal credit) without farming points
+					local carry = Ball.OnCarry
+					if carry then
+						carry(duck)
+					end
 				end
 			end
 		end
