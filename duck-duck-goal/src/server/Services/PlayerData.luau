@@ -25,6 +25,7 @@ export type Profile = {
 	Equip: { [string]: string },
 	Stats: { Matches: number, Wins: number, Goals: number },
 	Purchases: { string }, -- recent processed receipt ids (newest last)
+	Flags: { [string]: boolean | number | string }, -- small per-player settings (TutorialDone, ...)
 	Lock: { JobId: string, Time: number }?,
 }
 
@@ -52,6 +53,7 @@ local function newProfile(): Profile
 		Equip = equip,
 		Stats = { Matches = 0, Wins = 0, Goals = 0 },
 		Purchases = {},
+		Flags = {},
 		Lock = nil,
 	}
 end
@@ -92,6 +94,13 @@ local function migrate(raw: unknown): Profile
 		for _, id in t.Purchases do
 			if type(id) == "string" then
 				table.insert(p.Purchases, id)
+			end
+		end
+	end
+	if type(t.Flags) == "table" then
+		for k, v in t.Flags do
+			if type(k) == "string" and (type(v) == "boolean" or type(v) == "number" or (type(v) == "string" and #v <= 200)) then
+				p.Flags[k] = v
 			end
 		end
 	end
@@ -274,6 +283,26 @@ function PlayerData.addPurchase(profile: Profile, purchaseId: string)
 	while #profile.Purchases > MAX_PURCHASE_IDS do
 		table.remove(profile.Purchases, 1)
 	end
+end
+
+-- Small saved settings for other systems (tutorial done, last difficulty...). Nil until loaded.
+function PlayerData.getFlag(player: Player, key: string): (boolean | number | string)?
+	local session = sessions[player]
+	return if session then session.Profile.Flags[key] else nil
+end
+
+function PlayerData.setFlag(player: Player, key: string, value: (boolean | number | string)?)
+	local session = sessions[player]
+	if not session then
+		return
+	end
+	session.Profile.Flags[key] = value
+	session.Dirty = true
+end
+
+-- True once the player's profile is ready (or PlayerData.Loaded has fired for them).
+function PlayerData.isLoaded(player: Player): boolean
+	return sessions[player] ~= nil
 end
 
 function PlayerData.start()
