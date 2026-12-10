@@ -465,6 +465,75 @@ Config.Hud = {
 	BoostFullRing = Color3.fromRGB(255, 214, 70),
 	BoostFullWord = Color3.fromRGB(40, 44, 90),
 	CountdownStroke = Color3.fromRGB(30, 36, 86), -- clip 2: white bubbly numerals, thick navy outline
+	-- top-centre score pill: the trailer's layout, dressed up (glossy navy, team wings, chevrons,
+	-- inset clock, drop shadow) with goal pops, a last-seconds clock pulse and an OVERTIME chip
+	Score = {
+		Size = Vector2.new(320, 54), -- the trailer's pill is 262x48
+		Top = 14, -- pixels from the top of the screen
+		NavyTop = Color3.fromRGB(64, 72, 118), -- vertical gradient, top to bottom
+		NavyBottom = Color3.fromRGB(28, 32, 58),
+		Transparency = 0.06,
+		RimTransparency = 0.72, -- thin white outline
+		SheenTransparency = 0.7, -- white highlight across the top half, at its top edge (fades to clear)
+		-- soft drop shadow: stacked dark layers, each a little bigger and offset down
+		ShadowColor = Color3.fromRGB(8, 10, 28),
+		ShadowLayers = 3,
+		ShadowSpread = 2.5, -- extra pixels per layer, each side
+		ShadowOffset = 4, -- pixels down
+		ShadowAlpha = 0.17, -- opacity of each layer (they stack toward the middle)
+		-- team wings: each half fades in its team colour from the outer edge
+		WingBlue = Color3.fromRGB(64, 140, 255),
+		WingRed = Color3.fromRGB(255, 76, 98),
+		WingTransparency = 0.4, -- at the outer edge
+		WingReach = 0.9, -- fraction of the half before it has faded out
+		-- score boxes (colours are BlueBox / RedBox)
+		BoxSize = 40,
+		BoxInset = 7,
+		BoxCorner = 9,
+		BoxRimThickness = 2,
+		BoxRimTransparency = 0.15,
+		BoxSheenTransparency = 0.55, -- glossy highlight on the top half of each box
+		-- chevrons beside the team names ("BLUE <<" and ">> RED"): small drawn bars
+		ChevronsTowardName = true, -- true: they point at the team name; false: toward the clock
+		ChevronBlue = Color3.fromRGB(160, 200, 255),
+		ChevronRed = Color3.fromRGB(255, 170, 180),
+		ChevronLength = 8,
+		ChevronThickness = 2.5,
+		ChevronGap = 6, -- pixels between the two chevrons
+		ChevronFade = 0.5, -- transparency of the chevron further from the name
+		-- darker inset box behind the clock
+		InsetSize = Vector2.new(82, 38),
+		InsetColor = Color3.fromRGB(12, 15, 34),
+		InsetTransparency = 0.3,
+		-- white bold text with a thin dark outline
+		TextStroke = Color3.fromRGB(14, 16, 40),
+		TextStrokeThickness = 1.25,
+		TextStrokeTransparency = 0.25,
+		-- goal: the scoring box pops and flashes, and a glow sweeps across that team's half
+		PopScale = 1.35,
+		PopUpTime = 0.14, -- back-out ease up to PopScale
+		PopDownTime = 0.26, -- then back to 1
+		FlashTime = 0.45, -- white flash on the box fades out over this
+		SweepBlue = Color3.fromRGB(150, 205, 255),
+		SweepRed = Color3.fromRGB(255, 160, 175),
+		SweepTransparency = 0.3, -- brightest part of the sweep
+		SweepTime = 0.6,
+		-- last seconds of regulation: the clock flashes ClockWarn and fades back to white each second
+		WarnSeconds = 10,
+		ClockWarn = Color3.fromRGB(255, 70, 86),
+		WarnTime = 0.6,
+		WarnScale = 1.15,
+		ClockOvertime = Color3.fromRGB(255, 196, 64), -- +m:ss in overtime
+		-- kickoff countdown: a soft glint drifts across the sheen
+		ShimmerTransparency = 0.6,
+		ShimmerTime = 1.4,
+		ShimmerPause = 0.35,
+		-- the "LOCAL MATCH" / OVERTIME chip under the pill
+		ChipTop = 80, -- clear of the pill (14 + 54) and its shadow
+		ChipColors = { Color3.fromRGB(46, 54, 100), Color3.fromRGB(28, 33, 68) }, -- top, bottom
+		ChipOvertime = { Color3.fromRGB(255, 196, 100), Color3.fromRGB(242, 116, 34) },
+		ChipRimTransparency = 0.8,
+	},
 	-- touch: the boost dial is the BOOST button (bottom-right, where the trailer's dial is) and a
 	-- matching JUMP disc sits to its left. Centres are pixels from the bottom-right corner.
 	Touch = {

@@ -199,50 +199,277 @@ local function placeLogo(scale: number)
 	logoHolder.Position = UDim2.fromOffset(math.max(x, 8), y)
 end
 
-type ScorePill = { Root: Frame, Chip: Frame, Blue: TextLabel, Red: TextLabel, Clock: TextLabel, Tag: TextLabel }
+-- per-team goal effects: the score box pop, its white flash and the glow sweep across that half.
+-- Tweens are made once and replayed, so a goal allocates nothing.
+type TeamFx = {
+	Scale: UIScale,
+	Pop: Tween,
+	PopDown: Tween,
+	FlashFrame: Frame,
+	Flash: Tween,
+	SweepGradient: UIGradient,
+	SweepFrom: Vector2,
+	Sweep: Tween,
+}
+
+type ScorePill = {
+	Root: Frame,
+	Chip: Frame,
+	Blue: TextLabel,
+	Red: TextLabel,
+	Clock: TextLabel,
+	Tag: TextLabel,
+	BlueFx: TeamFx,
+	RedFx: TeamFx,
+	ClockScale: UIScale,
+	ClockFade: Tween,
+	ClockBump: Tween,
+	ChipGradient: UIGradient,
+	ShimmerGradient: UIGradient,
+	Shimmer: Tween,
+}
+
+local S = H.Score
+local CLEAR_LEFT = Vector2.new(-1, 0)
+local CLEAR_RIGHT = Vector2.new(1, 0)
+
+local function textStroke(l: TextLabel)
+	stroke(l, S.TextStroke, S.TextStrokeThickness, S.TextStrokeTransparency)
+end
+
+-- transparency ramp along a frame's width: `a` at the left edge to `b` at `at`, then `b`
+local function ramp(a: number, b: number, at: number): NumberSequence
+	if at >= 0.999 then
+		return NumberSequence.new(a, b)
+	end
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, a),
+		NumberSequenceKeypoint.new(at, b),
+		NumberSequenceKeypoint.new(1, b),
+	})
+end
+
+-- a bright band in the middle of an otherwise clear gradient; slide it with Offset -1 -> 1
+local function band(peak: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, peak),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+end
+
+-- one "<" (dir -1) or ">" (dir 1) made of two rounded bars, centred at (x, centre)
+local function chevron(parent: GuiObject, x: number, dir: number, color: Color3, transparency: number)
+	local len, thick = S.ChevronLength, S.ChevronThickness
+	local holder = frame(parent, UDim2.fromOffset(len, len * 1.5), UDim2.new(0, x, 0.5, 0), Vector2.new(0.5, 0.5), nil, 1)
+	holder.ZIndex = 5
+	local dy = len * 0.35
+	for _, arm in { -1, 1 } do
+		-- "<": top arm "/" (-45), bottom arm "\" (45); ">" mirrors
+		local bar = frame(holder, UDim2.fromOffset(len, thick), UDim2.new(0.5, 0, 0.5, arm * dy), Vector2.new(0.5, 0.5), color, transparency)
+		bar.Rotation = arm * 45 * -dir
+		corner(bar)
+	end
+end
 
 local function buildScorePill(): ScorePill
-	-- trailer: 262x48 at y 16, centred; 35 px score boxes inset 9; labels centred 67 px in
-	local pill = frame(gui, UDim2.fromOffset(262, 48), UDim2.new(0.5, 0, 0, 16), Vector2.new(0.5, 0), NAVY, H.NavyTransparency)
-	corner(pill)
-	stroke(pill, WHITE, 1, 0.85)
-	local function box(x: number, colors: { Color3 }): TextLabel
-		local b = frame(pill, UDim2.fromOffset(35, 35), UDim2.new(x, if x == 0 then 9 else -9, 0.5, 0), Vector2.new(x, 0.5), WHITE)
-		corner(b, UDim.new(0, 8))
+	-- trailer layout (score box, BLUE, clock, RED, score box; 262x48 at y 16), grown to S.Size and
+	-- dressed up. Root is a clear holder so the shadow can sit under the body (ZIndex is per sibling).
+	local w, h = S.Size.X, S.Size.Y
+	local root = frame(gui, UDim2.fromOffset(w, h), UDim2.new(0.5, 0, 0, S.Top), Vector2.new(0.5, 0), nil, 1)
+	root.Name = "ScorePill"
+
+	-- soft drop shadow
+	for i = S.ShadowLayers, 1, -1 do
+		local grow = S.ShadowSpread * i * 2
+		local layer = frame(root, UDim2.new(1, grow, 1, grow), UDim2.new(0.5, 0, 0.5, S.ShadowOffset), Vector2.new(0.5, 0.5), S.ShadowColor, 1 - S.ShadowAlpha)
+		layer.ZIndex = 1
+		corner(layer)
+	end
+
+	-- glossy navy body
+	local body = frame(root, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE, S.Transparency)
+	body.Name = "Body"
+	body.ZIndex = 2
+	corner(body)
+	gradient(body, S.NavyTop, S.NavyBottom)
+	stroke(body, WHITE, 1, S.RimTransparency)
+
+	-- a half-width overlay with a horizontal transparency gradient (wings and sweeps)
+	local function half(x: number, color: Color3, transparency: NumberSequence, z: number): UIGradient
+		local f = frame(body, UDim2.fromScale(0.5, 1), UDim2.fromScale(x, 0), nil, color)
+		f.ZIndex = z
+		corner(f)
+		local g = Instance.new("UIGradient")
+		g.Transparency = transparency
+		g.Parent = f
+		return g
+	end
+	half(0, S.WingBlue, ramp(S.WingTransparency, 1, S.WingReach), 1)
+	half(
+		0.5,
+		S.WingRed,
+		NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1 - S.WingReach, 1),
+			NumberSequenceKeypoint.new(1, S.WingTransparency),
+		}),
+		1
+	)
+	local blueSweep = half(0, S.SweepBlue, band(S.SweepTransparency), 2)
+	blueSweep.Offset = CLEAR_LEFT
+	local redSweep = half(0.5, S.SweepRed, band(S.SweepTransparency), 2)
+	redSweep.Offset = CLEAR_RIGHT
+
+	-- white sheen over the top half, and the countdown glint that drifts across it
+	local function topHalf(z: number): Frame
+		local f = frame(body, UDim2.new(1, -h * 0.4, 0.5, -2), UDim2.new(0.5, 0, 0, 2), Vector2.new(0.5, 0), WHITE)
+		f.ZIndex = z
+		corner(f)
+		return f
+	end
+	local sheen = Instance.new("UIGradient")
+	sheen.Rotation = 90
+	sheen.Transparency = ramp(S.SheenTransparency, 1, 1)
+	sheen.Parent = topHalf(3)
+	local shimmer = Instance.new("UIGradient")
+	shimmer.Transparency = band(S.ShimmerTransparency)
+	shimmer.Offset = CLEAR_LEFT
+	shimmer.Parent = topHalf(3)
+
+	-- darker inset behind the clock
+	local inset = frame(body, UDim2.fromOffset(S.InsetSize.X, S.InsetSize.Y), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), S.InsetColor, S.InsetTransparency)
+	inset.ZIndex = 4
+	corner(inset, UDim.new(0, 10))
+	stroke(inset, WHITE, 1, 0.88)
+	local clock = label(inset, "3:00", BOLD, ts("Clock"), WHITE)
+	clock.Size = UDim2.fromScale(1, 1)
+	textStroke(clock)
+	local clockScale = Instance.new("UIScale")
+	clockScale.Parent = clock
+
+	-- glossy score boxes with a strong rim, a pop scale and a white flash
+	local boxSize = S.BoxSize
+	local function box(x: number, colors: { Color3 }): (TextLabel, Frame, UIScale)
+		local b = frame(body, UDim2.fromOffset(boxSize, boxSize), UDim2.new(x, (if x == 0 then 1 else -1) * (S.BoxInset + boxSize / 2), 0.5, 0), Vector2.new(0.5, 0.5), WHITE) -- centred, so the pop grows from the middle
+		b.ZIndex = 6
+		corner(b, UDim.new(0, S.BoxCorner))
 		gradient(b, colors[1], colors[2])
-		stroke(b, WHITE, 1, 0.65) -- the trailer's boxes have a light rim
+		stroke(b, WHITE, S.BoxRimThickness, S.BoxRimTransparency)
+		local scale = Instance.new("UIScale")
+		scale.Parent = b
+		local gloss = frame(b, UDim2.new(1, -6, 0.5, -3), UDim2.new(0.5, 0, 0, 3), Vector2.new(0.5, 0), WHITE)
+		corner(gloss, UDim.new(0, S.BoxCorner - 3))
+		local gg = Instance.new("UIGradient")
+		gg.Rotation = 90
+		gg.Transparency = ramp(S.BoxSheenTransparency, 1, 1)
+		gg.Parent = gloss
+		local flashFrame = frame(b, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE, 1)
+		corner(flashFrame, UDim.new(0, S.BoxCorner))
 		local l = label(b, "0", BOLD, ts("ScoreNumber"), WHITE)
 		l.Size = UDim2.fromScale(1, 1)
-		return l
+		l.ZIndex = 2
+		textStroke(l)
+		return l, flashFrame, scale
 	end
-	local blue = box(0, H.BlueBox)
-	local red = box(1, H.RedBox)
-	local bl = label(pill, "BLUE", BOLD, ts("TeamLabel"), WHITE)
-	bl.Size = UDim2.new(0, 60, 1, 0)
-	bl.AnchorPoint = Vector2.new(0.5, 0)
-	bl.Position = UDim2.fromOffset(67, 0)
-	local rl = label(pill, "RED", BOLD, ts("TeamLabel"), WHITE)
-	rl.Size = UDim2.new(0, 60, 1, 0)
-	rl.AnchorPoint = Vector2.new(0.5, 0)
-	rl.Position = UDim2.new(1, -67, 0, 0)
-	local clock = label(pill, "3:00", BOLD, ts("Clock"), WHITE)
-	clock.Size = UDim2.new(0, 90, 1, 0)
-	clock.AnchorPoint = Vector2.new(0.5, 0)
-	clock.Position = UDim2.fromScale(0.5, 0)
+	local blue, blueFlash, blueScale = box(0, H.BlueBox)
+	local red, redFlash, redScale = box(1, H.RedBox)
 
-	-- "LOCAL MATCH"-style chip: trailer 91x17 at y 71; grows to fit the minimum text size
+	-- team names with chevrons between them and the clock
+	local boxEdge = S.BoxInset + boxSize
+	local insetEdge = w / 2 - S.InsetSize.X / 2
+	local len, gap = S.ChevronLength, S.ChevronGap
+	local nearX = insetEdge - 6 - len / 2 -- chevron nearest the clock, from the pill's edge
+	local farX = nearX - gap
+	local nameRight = farX - len / 2 - 4
+	local function side(text: string, mirrored: boolean, color: Color3)
+		local function at(px: number): number
+			return if mirrored then w - px else px
+		end
+		local l = label(body, text, BOLD, ts("TeamLabel"), WHITE)
+		l.ZIndex = 5
+		l.Size = UDim2.new(0, nameRight - boxEdge - 4, 1, 0)
+		l.AnchorPoint = Vector2.new(0.5, 0)
+		l.Position = UDim2.fromOffset(at((boxEdge + 4 + nameRight) / 2), 0)
+		textStroke(l)
+		-- blue's chevrons point left at its name ("BLUE <<"), red's right (">> RED"); flipped if not
+		-- ChevronsTowardName. The one next to the name is solid, the other faded.
+		local toward = if S.ChevronsTowardName then 1 else -1
+		local dir = (if mirrored then 1 else -1) * toward
+		local fade = S.ChevronFade
+		chevron(body, at(farX), dir, color, if toward == 1 then 0 else fade)
+		chevron(body, at(nearX), dir, color, if toward == 1 then fade else 0)
+	end
+	side("BLUE", false, S.ChevronBlue)
+	side("RED", true, S.ChevronRed)
+
+	-- "LOCAL MATCH" / OVERTIME chip: trailer 91x17; grows to fit the minimum text size, and sits
+	-- under the bigger pill and its shadow
 	local textSize = ts("Tag")
-	local chip = frame(gui, UDim2.fromOffset(0, math.max(17, textSize + 7)), UDim2.new(0.5, 0, 0, 71), Vector2.new(0.5, 0), H.Chip, 0.08)
+	local chip = frame(gui, UDim2.fromOffset(0, math.max(17, textSize + 7)), UDim2.new(0.5, 0, 0, S.ChipTop), Vector2.new(0.5, 0), WHITE, 0.08)
 	chip.AutomaticSize = Enum.AutomaticSize.X
 	corner(chip)
 	padding(chip, 12, 12)
+	stroke(chip, WHITE, 1, S.ChipRimTransparency)
+	local chipGradient = gradient(chip, S.ChipColors[1], S.ChipColors[2])
 	local minSize = Instance.new("UISizeConstraint")
 	minSize.MinSize = Vector2.new(91, 0)
 	minSize.Parent = chip
 	local tag = label(chip, H.ChipText, BOLD, textSize, WHITE)
 	tag.AutomaticSize = Enum.AutomaticSize.X
 	tag.Size = UDim2.fromScale(0, 1)
-	return { Root = pill, Chip = chip, Blue = blue, Red = red, Clock = clock, Tag = tag }
+	textStroke(tag)
+
+	local function teamFx(scale: UIScale, flashFrame: Frame, sweep: UIGradient, from: Vector2): TeamFx
+		local fx: TeamFx = {
+			Scale = scale,
+			Pop = TweenService:Create(scale, TweenInfo.new(S.PopUpTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = S.PopScale }),
+			PopDown = TweenService:Create(scale, TweenInfo.new(S.PopDownTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }),
+			FlashFrame = flashFrame,
+			Flash = TweenService:Create(flashFrame, TweenInfo.new(S.FlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }),
+			SweepGradient = sweep,
+			SweepFrom = from,
+			Sweep = TweenService:Create(sweep, TweenInfo.new(S.SweepTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Offset = -from }),
+		}
+		fx.Pop.Completed:Connect(function(state: Enum.PlaybackState)
+			if state == Enum.PlaybackState.Completed then
+				fx.PopDown:Play()
+			end
+		end)
+		return fx
+	end
+
+	return {
+		Root = root,
+		Chip = chip,
+		Blue = blue,
+		Red = red,
+		Clock = clock,
+		Tag = tag,
+		-- blue sweeps left to right across its half, red right to left
+		BlueFx = teamFx(blueScale, blueFlash, blueSweep, CLEAR_LEFT),
+		RedFx = teamFx(redScale, redFlash, redSweep, CLEAR_RIGHT),
+		ClockScale = clockScale,
+		ClockFade = TweenService:Create(clock, TweenInfo.new(S.WarnTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextColor3 = WHITE }),
+		ClockBump = TweenService:Create(clockScale, TweenInfo.new(S.WarnTime * 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }),
+		ChipGradient = chipGradient,
+		ShimmerGradient = shimmer,
+		Shimmer = TweenService:Create(
+			shimmer,
+			TweenInfo.new(S.ShimmerTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, S.ShimmerPause),
+			{ Offset = CLEAR_RIGHT }
+		),
+	}
+end
+
+-- goal: pop and flash the box, sweep the team's glow across its half
+local function popTeam(fx: TeamFx)
+	fx.Scale.Scale = 1
+	fx.Pop:Play()
+	fx.FlashFrame.BackgroundTransparency = 0
+	fx.Flash:Play()
+	fx.SweepGradient.Offset = fx.SweepFrom
+	fx.Sweep:Play()
 end
 
 -- One clockwise arc of the boost ring, built from two half-clipped rings whose UIGradients hide
@@ -884,15 +1111,69 @@ function Hud.start()
 	flashGui.Parent = gui.Parent
 
 	-- score, clock, tag
+	-- a score that goes up pops its box (a reset to 0 or joining mid-match doesn't)
+	local lastBlue = num(match:GetAttribute("ScoreBlue"))
+	local lastRed = num(match:GetAttribute("ScoreRed"))
+	local lastPulse = -1 -- the clock second last pulsed in the final WarnSeconds
+	local shimmering = false
+	local wasOvertime: boolean? = nil
 	local function refreshScore()
-		pill.Blue.Text = tostring(num(match:GetAttribute("ScoreBlue")))
-		pill.Red.Text = tostring(num(match:GetAttribute("ScoreRed")))
+		local b = num(match:GetAttribute("ScoreBlue"))
+		local r = num(match:GetAttribute("ScoreRed"))
+		pill.Blue.Text = tostring(b)
+		pill.Red.Text = tostring(r)
+		if b > lastBlue then
+			popTeam(pill.BlueFx)
+		end
+		if r > lastRed then
+			popTeam(pill.RedFx)
+		end
+		lastBlue, lastRed = b, r
 		local secs = num(match:GetAttribute("Clock"))
 		local ot = match:GetAttribute("Overtime") == true
+		local state = match:GetAttribute("State")
 		pill.Clock.Text = string.format("%s%d:%02d", if ot then "+" else "", secs // 60, secs % 60)
 		pill.Tag.Text = if ot then "OVERTIME" else H.ChipText
+		if ot ~= wasOvertime then
+			wasOvertime = ot
+			local c = if ot then H.Score.ChipOvertime else H.Score.ChipColors
+			pill.ChipGradient.Color = ColorSequence.new(c[1], c[2])
+		end
+		-- last seconds of regulation: one red flash and bump per second, fading back to white
+		local warn = not ot and state == "Playing" and secs > 0 and secs <= H.Score.WarnSeconds
+		if warn then
+			if secs ~= lastPulse then
+				lastPulse = secs
+				pill.Clock.TextColor3 = H.Score.ClockWarn
+				pill.ClockScale.Scale = H.Score.WarnScale
+				pill.ClockFade:Play()
+				pill.ClockBump:Play()
+			end
+		else
+			-- settled: -2 in regulation (white), -3 in overtime (gold), so leaving overtime resets it
+			local settled = if ot then -3 else -2
+			if lastPulse ~= settled then
+				lastPulse = settled
+				pill.ClockFade:Cancel()
+				pill.ClockBump:Cancel()
+				pill.ClockScale.Scale = 1
+				pill.Clock.TextColor3 = if ot then H.Score.ClockOvertime else WHITE
+			end
+		end
+		-- kickoff countdown: a soft glint drifts across the sheen
+		local shimmer = state == "Countdown"
+		if shimmer ~= shimmering then
+			shimmering = shimmer
+			if shimmer then
+				pill.ShimmerGradient.Offset = CLEAR_LEFT
+				pill.Shimmer:Play()
+			else
+				pill.Shimmer:Cancel()
+				pill.ShimmerGradient.Offset = CLEAR_LEFT
+			end
+		end
 	end
-	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime" } do
+	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime", "State" } do
 		match:GetAttributeChangedSignal(attr):Connect(refreshScore)
 	end
 	match:GetAttributeChangedSignal("Overtime"):Connect(function()
