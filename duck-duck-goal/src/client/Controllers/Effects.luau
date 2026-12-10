@@ -449,6 +449,7 @@ function Effects.start()
 			if h > 3 then
 				local t = (vel.Y + math.sqrt(math.max(0, vel.Y * vel.Y + 2 * g * h))) / g
 				local p = pos + Vector3.new(vel.X, 0, vel.Z) * t
+				p = Geo.clampInside(p, 0) -- past the glass groundY is the ceiling; keep the circle on the play area
 				local landPos = Vector3.new(p.X, math.max(Geo.WaterY, Geo.groundY(p)), p.Z)
 				landing.CFrame = CFrame.new(landPos + Vector3.new(0, 0.18, 0)) * CFrame.Angles(0, os.clock() * E.LandingSpin, 0)
 				show = true

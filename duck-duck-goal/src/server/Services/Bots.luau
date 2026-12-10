@@ -104,6 +104,14 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	end
 	-- targets may be on the deck: the invisible ramp under the lip lets a bot drive straight out
 	target = Geo.clampInside(target, Config.Arena.BotMargin)
+	-- never steer into the wedge under a funnel or onto its base (the dunk jump handles scoring)
+	for _, sign in { -1, 1 } do
+		local base = Geo.goalTarget(sign)
+		if Geo.insideFunnel(target, 4) or flat(target - base).Magnitude < Config.Goal.BaseRadius + 4 then
+			target = Geo.clampInPool(target, 2)
+			break
+		end
+	end
 
 	local toTarget = flat(target - me)
 	local dist = toTarget.Magnitude

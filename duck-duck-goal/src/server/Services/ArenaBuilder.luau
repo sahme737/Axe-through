@@ -193,6 +193,22 @@ local function buildPool(folder: Folder)
 			ramp.CastShadow = false
 			ramp.CustomPhysicalProperties = PhysicalProperties.new(1, 0.1, 0, 1, 1)
 		end
+		-- invisible skirt from the ramp's pool-side edge to the floor, so nothing gets wedged under the ramp
+		local skirt = quad(
+			edge,
+			"ClimbOutSkirt",
+			Geo.at(e0, -A.EdgeRampWidth, Geo.FloorY - 1),
+			Geo.at(e1, -A.EdgeRampWidth, Geo.FloorY - 1),
+			Geo.at(e0, -A.EdgeRampWidth, rampBottom),
+			Geo.at(e1, -A.EdgeRampWidth, rampBottom),
+			1,
+			out,
+			C.PoolTile
+		)
+		if skirt then
+			skirt.Transparency = 1
+			skirt.CastShadow = false
+		end
 		-- grey coping strip round the lip (its inner face is the band just above the water)
 		local coping = quad(walls, "Coping", Geo.at(e0, -0.05, deckY + 0.02), Geo.at(e1, -0.05, deckY + 0.02), Geo.at(e0, A.CopingWidth, deckY + 0.02), Geo.at(e1, A.CopingWidth, deckY + 0.02), 1.4, -UP, C.Coping)
 		if coping then

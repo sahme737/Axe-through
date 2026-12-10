@@ -147,7 +147,9 @@ local function buildFoam()
 		)
 		addTexture(part, Enum.NormalId.Top, F.Tile, F.TopTransparency, -h, z0, 1)
 		addTexture(part, Enum.NormalId.Bottom, F.Tile, F.BottomTransparency, -h, z0, 1)
-		addTexture(part, Enum.NormalId.Top, F.SparseTile, F.SparseTransparency, -h, z0, -1)
+		if F.SparseTransparency < 1 then
+			addTexture(part, Enum.NormalId.Top, F.SparseTile, F.SparseTransparency, -h, z0, -1)
+		end
 	end
 end
 

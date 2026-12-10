@@ -105,7 +105,7 @@ local function update(dt: number)
 		end
 	end
 	local minY = Geo.groundY(desiredCam) + 1.5
-	if desiredCam.Y < minY then
+	if Geo.signedDistance(desiredCam) < Geo.GlassWallOffset and desiredCam.Y < minY then
 		desiredCam = Vector3.new(desiredCam.X, minY, desiredCam.Z)
 	end
 

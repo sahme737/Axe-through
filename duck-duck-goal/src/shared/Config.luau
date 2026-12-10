@@ -60,7 +60,7 @@ Config.Goal = {
 	InnerTransparency = 0.1, -- glowing inner skin, so the rings read
 	ShellReflectance = 0.12,
 	CageHoops = 4, -- open wire cage behind the funnel
-	CageDepth = 6,
+	CageDepth = 4, -- deeper pokes the cage tip through the deck
 	CageStruts = 6,
 	CageTube = 0.25,
 	BaseRadius = 9, -- disc on the deck under the funnel
@@ -241,7 +241,7 @@ Config.Colors = {
 	PoolTile = Color3.fromRGB(44, 120, 122),
 	PoolGrout = Color3.fromRGB(30, 92, 96),
 	-- stadium (sampled from the trailer, GRAPHICS_SPEC palette)
-	Deck = Color3.fromRGB(201, 165, 122), -- #C9A57A sandy concrete
+	Deck = Color3.fromRGB(196, 172, 136), -- sandy concrete, a little less orange than #C9A57A under the warm sun
 	DeckTrim = Color3.fromRGB(176, 142, 102), -- groove at the foot of the glass
 	Coping = Color3.fromRGB(110, 106, 102), -- #6E6A66
 	Rail = Color3.fromRGB(217, 210, 202), -- #D9D2CA chrome
@@ -427,9 +427,9 @@ Config.CollisionGroups = { Arena = "Arena", Bodies = "Bodies" }
 
 Config.Water = {
 	-- terrain water look (the pool is filled with real terrain water; see ArenaBuilder.fillWater)
-	Color = Color3.fromRGB(8, 84, 76), -- deep teal from the trailer
-	TerrainTransparency = 0.08,
-	TerrainReflectance = 1,
+	Color = Color3.fromRGB(6, 80, 64), -- deep green-teal from the trailer (tuned in Studio)
+	TerrainTransparency = 0,
+	TerrainReflectance = 0.5,
 	WaveSize = 0.12,
 	WaveSpeed = 12,
 	SplashSpeed = 16, -- vertical speed crossing the surface that makes a splash
@@ -463,10 +463,10 @@ Config.Water = {
 		Margin = 2, -- foam stays where ArenaGeometry.signedDistance < -Margin
 		Color = Color3.fromRGB(238, 241, 232), -- #EEF1E8
 		Tile = 48, -- studs per texture tile (top and bottom layers)
-		TopTransparency = 0.12,
-		BottomTransparency = 0.25,
+		TopTransparency = 0.55, -- tuned in Studio: sparse islands like the trailer
+		BottomTransparency = 0.6,
 		SparseTile = 96, -- second, sparser top layer so the repeat doesn't show
-		SparseTransparency = 0.4,
+		SparseTransparency = 1, -- 1 skips the sparse layer (it made the foam too dense)
 		Drift = Vector2.new(0.6, 0.35), -- studs per second (the sparse layer drifts the other way)
 	},
 }
