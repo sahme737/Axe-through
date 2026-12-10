@@ -1131,7 +1131,7 @@ local function buildTowers(folder: Folder)
 	label.TextScaled = true
 	label.TextColor3 = WHITE
 	label.RichText = true
-	label.Text = "DUCK BALL!"
+	label.Text = "DUCKBALL!"
 	label.Parent = gui
 	local legH = screenPos.Y - size.Y / 2 - (topY + S.RoofHeight)
 	decor(part(towers, "JumbotronLeg", Vector3.new(3, legH + 2, 3), CFrame.new(screenPos - Vector3.new(0, size.Y / 2 + legH / 2, -1)), Color3.fromRGB(200, 202, 210), Enum.Material.Metal))

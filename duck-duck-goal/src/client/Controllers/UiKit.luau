@@ -94,7 +94,7 @@ function UiKit.fit(l: TextLabel | TextButton, size: number)
 	c.Parent = l
 end
 
--- The "Duck Ball" logo in the trailer's colours (text placeholder until a logo image exists).
+-- The "Duckball" logo in the trailer's colours (text placeholder until a logo image exists).
 function UiKit.logo(parent: Instance, scale: number): Frame
 	local holder = UiKit.frame(parent, UDim2.fromOffset(330 * scale, 190 * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
