@@ -434,7 +434,7 @@ function Juice.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Juice"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets -- same frame as the Hud (score pill, countdown)
 	gui.DisplayOrder = 4 -- under the HUD (5), which holds the touch buttons
 	local uiScale = Instance.new("UIScale")
 	uiScale.Parent = gui
@@ -527,14 +527,18 @@ function Juice.start()
 		if st == "Goal" or st == "Replay" then
 			calloutToken += 1
 			callout.Root.Visible = false
-		elseif st == "Countdown" or st == "Playing" then
-			-- a trick from the goal: show it as the next kickoff starts (dropped at full time)
+		elseif st == "Playing" then
+			-- a trick from the goal: show it once the kickoff's GO! has cleared (dropped at full time)
 			local p = pendingCallout
 			pendingCallout = nil
 			if p then
-				showCallout(p.Big, p.BigColor, p.Sub, p.SubColor)
+				task.delay(J.Callout.AfterKickoff, function()
+					if match:GetAttribute("State") == "Playing" then
+						showCallout(p.Big, p.BigColor, p.Sub, p.SubColor)
+					end
+				end)
 			end
-		else
+		elseif st ~= "Countdown" then
 			pendingCallout = nil
 		end
 	end)
