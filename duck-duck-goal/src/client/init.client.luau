@@ -13,7 +13,7 @@ do
 	for _, name in require(Shared:WaitForChild("BallModel")).Meshes do
 		table.insert(pieces, name)
 	end
-	MeshKit.preload(pieces, 8)
+	MeshKit.preload(pieces, 5)
 end
 
 -- Tab is our scoreboard, so hide Roblox's player list

@@ -32,7 +32,7 @@ do
 	for _, name in require(Shared:WaitForChild("BallModel")).Meshes do
 		table.insert(pieces, name)
 	end
-	MeshKit.preload(pieces, 10)
+	MeshKit.preload(pieces, 5)
 end
 
 local arena = ArenaBuilder.build()

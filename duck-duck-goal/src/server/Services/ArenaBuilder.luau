@@ -735,7 +735,7 @@ local function buildGoal(folder: Folder, sign: number)
 	cap.CustomPhysicalProperties = PhysicalProperties.new(1, 0.6, 0, 1, 100)
 	if useMesh then
 		cap.Transparency = 1
-		local function piece(name: string, color: Color3, material: Enum.Material?): Part
+		local function piece(name: string, color: Color3, material: Enum.Material?): BasePart
 			local p = MeshKit.piece(name, cf, color, material)
 			p.Anchored = true
 			p.Parent = goal

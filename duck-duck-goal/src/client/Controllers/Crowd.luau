@@ -243,7 +243,7 @@ local function buildCrowd()
 					if rng:NextNumber() > 0.1 then
 						local pos = p0 + dir * ((i + 0.5 + rng:NextNumber(-0.15, 0.15)) * len / count)
 						local colour = pickColour(rng)
-						local fan: Part
+						local fan: BasePart
 						if useDuckMesh then
 							local origin = CFrame.lookAt(pos + Vector3.new(0, 1, 0), pos + Vector3.new(0, 1, 0) - n)
 							fan = MeshKit.piece("CrowdDuck", origin, colour)
@@ -382,7 +382,7 @@ local function findAnimated(arena: Instance)
 			local W = Config.Goal.Waves
 			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
 				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
-				for _ = 1, W.Count do
+				for i = 1, W.Count do
 					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
 					ring.Name = "WaveRing"
 					ring.Anchored = true
@@ -390,7 +390,7 @@ local function findAnimated(arena: Instance)
 					ring.Transparency = 1
 					ring.Parent = goal
 					table.insert(g.Rings, ring)
-					table.insert(g.RingMeshes, ring:FindFirstChildOfClass("SpecialMesh"))
+					g.RingMeshes[i] = ring:FindFirstChildOfClass("SpecialMesh")
 				end
 			end
 			for _, d in mouth:GetDescendants() do
@@ -747,7 +747,7 @@ function Crowd.start()
 		-- the sparkle sheets on the inner skin flow inward
 		for i, t in sparkleSheets do
 			if t.Parent then
-				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % 30
+				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % t.StudsPerTileV
 			end
 		end
 	end)

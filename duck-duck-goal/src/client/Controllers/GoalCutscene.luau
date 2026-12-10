@@ -72,6 +72,7 @@ type Actor = {
 	Squash: number, -- Y scale this frame (1 = rest; under 1 squashed, over 1 stretched), volume kept
 	Glyph: string, -- the face this frame: "" (eyes), "Happy" (^ ^) or "Spiral" (@ @)
 	Meshes: { MeshEntry },
+	Bodies: { BodyEntry }, -- v3 MeshPart bodies: squashed through Size
 	Pupils: { BasePart },
 	Glyphs: { TextLabel },
 	ShownGlyph: string,
@@ -83,6 +84,7 @@ type Actor = {
 }
 
 type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, BaseOffset: Vector3, Eye: boolean, Wing: boolean }
+type BodyEntry = { Part: MeshPart, Size: Vector3 }
 
 local WINGS = { DuckWings = true, WingL = true, WingR = true }
 
@@ -440,6 +442,7 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 		end
 	end
 	local meshes: { MeshEntry } = {}
+	local bodies: { BodyEntry } = {}
 	local pupils: { BasePart } = {}
 	local glyphs: { TextLabel } = {}
 	for _, p in parts do
@@ -447,6 +450,8 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 		local mesh = p:FindFirstChildOfClass("SpecialMesh")
 		if mesh then
 			table.insert(meshes, { Mesh = mesh, Base = mesh.Scale, BaseOffset = mesh.Offset, Eye = eye, Wing = WINGS[p.Name] == true })
+		elseif p:IsA("MeshPart") then
+			table.insert(bodies, { Part = p, Size = p.Size })
 		end
 		if p:GetAttribute("Pupil") == true then
 			table.insert(pupils, p)
@@ -475,6 +480,7 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 		Squash = 1,
 		Glyph = "",
 		Meshes = meshes,
+		Bodies = bodies,
 		Pupils = pupils,
 		Glyphs = glyphs,
 		ShownGlyph = "",
@@ -1550,6 +1556,9 @@ function applyFace(a: Actor, sy: number)
 			local ey = if e.Eye then sy * blink else sy
 			e.Mesh.Scale = Vector3.new(e.Base.X * sx, e.Base.Y * ey, e.Base.Z * sx)
 		end
+	end
+	for _, b in a.Bodies do
+		b.Part.Size = Vector3.new(b.Size.X * sx, b.Size.Y * sy, b.Size.Z * sx)
 	end
 end
 

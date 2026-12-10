@@ -337,7 +337,8 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 end
 
 -- v3: the glossy molded rubber duck (UV-mapped meshes wearing PBR maps, see Config.Meshes.Pbr),
--- with an open beak and realistic eyes. Used once MeshKit.preload has made every piece.
+-- with an open beak and realistic eyes. Used once MeshKit.preload has made the body MeshPart and
+-- every Duck3 id is filled.
 local DUCK3_MESHES = {
 	"Duck3Body",
 	"Duck3Wings",
@@ -353,10 +354,12 @@ local HAT3_MESHES: { [string]: { string } } = {
 	Mohawk = { "Hat3Mohawk" },
 	Goggles = { "Hat3GogglesStrap", "Hat3GogglesLenses" },
 }
--- every v3 duck and hat piece, for MeshKit.preload
-DuckModel.Meshes = table.clone(DUCK3_MESHES)
-for _, pieces in HAT3_MESHES do
-	table.move(pieces, 1, #pieces, #DuckModel.Meshes + 1, DuckModel.Meshes)
+-- Only the body becomes a real MeshPart wearing the PBR maps (MeshKit.preload). The face, beak,
+-- wings and hats stay SpecialMesh pieces, because Expressions and GoalCutscene blink, look, squash
+-- and flap through SpecialMesh.Scale/Offset.
+DuckModel.Meshes = { "Duck3Body" }
+local function duck3Ready(): boolean
+	return MeshKit.ready("Duck3Body") and MeshKit.has(table.unpack(DUCK3_MESHES))
 end
 
 local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
@@ -364,6 +367,9 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 	local body = MeshKit.welded(model, root, "Duck3Body", bodyColor)
 	MeshKit.welded(model, root, "Duck3Wings", bodyColor).Name = "DuckWings" -- the cutscene flaps "DuckWings"
 	body.Name = "DuckBody"
+	-- rest size and offset, so Expressions and neutralFace can undo a squash on the MeshPart body
+	body:SetAttribute("RestSize", body.Size)
+	body:SetAttribute("RestRel", root.CFrame:ToObjectSpace(body.CFrame))
 	MeshKit.welded(model, root, "Duck3BeakUpper", Config.Colors.Beak)
 	MeshKit.welded(model, root, "Duck3BeakLower", darker(Config.Colors.Beak, 0.92))
 	MeshKit.welded(model, root, "Duck3Mouth", D.Mouth)
@@ -379,7 +385,7 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 	shine:SetAttribute("Pupil", true)
 	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BeakZ)
 	local hat3 = HAT3_MESHES[hatKind]
-	if hat3 and MeshKit.ready(table.unpack(hat3)) then
+	if hat3 and MeshKit.has(table.unpack(hat3)) then
 		if hatKind == "Mohawk" then
 			MeshKit.welded(model, root, "Hat3Mohawk", D.Mohawk)
 		else
@@ -388,11 +394,9 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 			lens.Transparency = 0.55
 			lens.Reflectance = 0.25
 		end
-	elseif HAT_MESHES[hatKind] and MeshKit.has(table.unpack(HAT_MESHES[hatKind])) then
-		if hatKind == "PirateHat" then
-			MeshKit.welded(model, root, "HatPirate", Color3.fromRGB(30, 30, 36))
-			MeshKit.welded(model, root, "HatPirateSkull", Color3.new(1, 1, 1))
-		end
+	elseif hatKind == "PirateHat" and MeshKit.has("HatPirate", "HatPirateSkull") then
+		MeshKit.welded(model, root, "HatPirate", Color3.fromRGB(30, 30, 36))
+		MeshKit.welded(model, root, "HatPirateSkull", Color3.new(1, 1, 1))
 	else
 		hat(model, root, hatKind)
 	end
@@ -457,6 +461,15 @@ function DuckModel.neutralFace(model: Instance)
 		if d:IsA("SpecialMesh") then
 			d.Offset = Vector3.zero
 			d.Scale = if d.MeshType == Enum.MeshType.FileMesh then Vector3.one * Config.Meshes.Scale else Vector3.one
+		elseif d:IsA("BasePart") and typeof(d:GetAttribute("RestSize")) == "Vector3" then
+			-- v3 MeshPart body caught mid-squash
+			d.Size = d:GetAttribute("RestSize") :: Vector3
+			local rel = d:GetAttribute("RestRel")
+			local root = model:FindFirstChild("Root")
+			if typeof(rel) == "CFrame" and root and root:IsA("BasePart") then
+				-- Position (not CFrame) moves only this part on a WeldConstraint
+				d.Position = root.CFrame:PointToWorldSpace(rel.Position)
+			end
 		elseif d:IsA("BasePart") and d:GetAttribute("Face") == true then
 			d.Transparency = if d:GetAttribute("FaceHidden") == true then 1 else 0
 		elseif d:IsA("BasePart") and d:GetAttribute("Eye") == true then
@@ -483,7 +496,7 @@ function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKin
 end
 
 function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
-	if MeshKit.ready(table.unpack(DUCK3_MESHES)) then
+	if duck3Ready() then
 		return meshDuck3(model, root, bodyColor, hatKind)
 	end
 	if MeshKit.has(table.unpack(DUCK_MESHES)) then

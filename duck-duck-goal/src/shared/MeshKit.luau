@@ -52,33 +52,40 @@ function MeshKit.preload(names: { string }, timeout: number?)
 		tried[name] = true
 		pending += 1
 		task.spawn(function()
-			local ok, mp = pcall(function()
-				return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. id(name)), {
-					CollisionFidelity = Enum.CollisionFidelity.Box,
-					RenderFidelity = Enum.RenderFidelity.Precise,
-				})
-			end)
-			if ok and mp then
-				templates[name] = mp
+			-- everything in one pcall so `pending` always drops, even if a step throws
+			local ok, err = pcall(function()
+				local okMesh, mp = pcall(function()
+					return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. id(name)), {
+						CollisionFidelity = Enum.CollisionFidelity.Box,
+						RenderFidelity = Enum.RenderFidelity.Automatic,
+					})
+				end)
+				if not okMesh or not mp then
+					warn("MeshKit: CreateMeshPartAsync failed for " .. name .. ": " .. tostring(mp))
+					return
+				end
 				local maps = Config.Meshes.Pbr[name]
 				if maps and content(maps.Color) then
 					local okLook, look = pcall(function()
-						return AssetService:CreateSurfaceAppearanceAsync({
+						local sa = AssetService:CreateSurfaceAppearanceAsync({
 							ColorMap = content(maps.Color),
 							NormalMap = content(maps.Normal),
 							RoughnessMap = content(maps.Roughness),
 							MetalnessMap = content(maps.Metalness),
 						})
+						sa.AlphaMode = if maps.Overlay then Enum.AlphaMode.Overlay else Enum.AlphaMode.Opaque
+						return sa
 					end)
 					if okLook and look then
-						look.AlphaMode = if maps.Overlay then Enum.AlphaMode.Overlay else Enum.AlphaMode.Opaque
 						looks[name] = look
 					else
 						warn("MeshKit: no SurfaceAppearance for " .. name .. ": " .. tostring(look))
 					end
 				end
-			else
-				warn("MeshKit: CreateMeshPartAsync failed for " .. name .. ": " .. tostring(mp))
+				templates[name] = mp
+			end)
+			if not ok then
+				warn("MeshKit: preload failed for " .. name .. ": " .. tostring(err))
 			end
 			pending -= 1
 		end)
@@ -107,7 +114,7 @@ function MeshKit.piece(name: string, origin: CFrame, color: Color3, material: En
 	if template then
 		local mp = template:Clone()
 		mp.Name = name
-		mp.Size = data.Size * Config.Meshes.Scale
+		mp.Size = mp.MeshSize * Config.Meshes.Scale -- same size the SpecialMesh path draws
 		mp.Color = color
 		mp.Material = material or Enum.Material.SmoothPlastic
 		mp.Reflectance = Config.Meshes.Reflectance

@@ -1304,7 +1304,6 @@ Config.Meshes = {
 	-- map's alpha lets the part colour (team / shop colour) show through, so tinting still works.
 	Pbr = {
 		Duck3Body = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
-		Duck3Wings = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
 		Ball3PanelA = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
 		Ball3PanelB = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
 		Ball3PanelC = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
