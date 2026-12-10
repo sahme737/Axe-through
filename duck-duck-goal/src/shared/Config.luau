@@ -694,7 +694,7 @@ Config.Hud = {
 	-- ClientInfo (analytics only): a touch device whose shorter screen side is at least this many
 	-- pixels reports "Tablet", otherwise "Phone"
 	TabletMinShortSide = 600,
-	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
+	LogoImage = "", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
 	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut

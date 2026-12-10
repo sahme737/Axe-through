@@ -99,7 +99,23 @@ end
 function UiKit.logo(parent: Instance, scale: number): Frame
 	local holder = UiKit.frame(parent, UDim2.fromOffset(Logo.Width * scale, Logo.Height * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
-	Logo.build(holder, scale, true)
+	local image = Config.Hud.LogoImage
+	if image ~= "" then
+		-- Syed's logo art, fitted to the box (wide art: it sits at the top, full width)
+		local img = Instance.new("ImageLabel")
+		img.Name = "LogoImage"
+		img.BackgroundTransparency = 1
+		img.Image = image
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = UDim2.fromScale(1, 1)
+		img.Parent = holder
+		local ratio = Instance.new("UIAspectRatioConstraint")
+		ratio.AspectRatio = 1024 / 383
+		ratio.DominantAxis = Enum.DominantAxis.Width
+		ratio.Parent = img
+	else
+		Logo.build(holder, scale, true)
+	end
 	return holder
 end
 

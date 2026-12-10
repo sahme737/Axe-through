@@ -87,6 +87,20 @@ function LoadingCard.build(message: string): ScreenGui
 	duck.Position = UDim2.fromScale(0.5, 0.66)
 	duck.Size = UDim2.fromScale(0.2, 0.2)
 
+	-- Syed's logo art once uploaded (keep in step with Config.Hud.LogoImage; this script runs before Shared loads)
+	local LOGO_IMAGE = ""
+	if LOGO_IMAGE ~= "" then
+		duck.Visible = false
+		local art = Instance.new("ImageLabel")
+		art.Name = "LogoImage"
+		art.BackgroundTransparency = 1
+		art.Image = LOGO_IMAGE
+		art.ScaleType = Enum.ScaleType.Fit
+		art.AnchorPoint = Vector2.new(0.5, 0.5)
+		art.Position = UDim2.fromScale(0.5, 0.36)
+		art.Size = UDim2.fromScale(0.8, 0.42)
+		art.Parent = bg
+	end
 	local title = label(bg, "DUCKBALL", LOGO, 96, WHITE)
 	title.Name = "Title"
 	title.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -98,6 +112,7 @@ function LoadingCard.build(message: string): ScreenGui
 	tg.Color = ColorSequence.new(Color3.fromRGB(255, 240, 160), Color3.fromRGB(255, 150, 54))
 	tg.Rotation = 90
 	tg.Parent = title
+	title.Visible = LOGO_IMAGE == ""
 
 	local msg = label(bg, message, BOLD, 34, NAVY)
 	msg.Name = "Message"
