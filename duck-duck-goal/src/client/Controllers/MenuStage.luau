@@ -162,7 +162,7 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	burst.Lifetime = NumberRange.new(0.5, 1)
 	burst.Speed = NumberRange.new(8, 16)
 	burst.SpreadAngle = Vector2.new(70, 70)
-	burst.EmissionDirection = Enum.NormalId.Top
+	burst.EmissionDirection = Enum.NormalId.Right -- (the disc is rolled 90 degrees: its +X points up)
 	burst.Drag = 4
 	burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
 	burst.Parent = top
@@ -172,7 +172,7 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	-- name plate over the duck
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromScale(MS.TagSize.X, MS.TagSize.Y) -- in studs, so it scales with the scene
-	tag.StudsOffsetWorldSpace = Vector3.new(0, h + MS.DuckScale * MS.TagHeight, 0)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, MS.DuckScale * MS.TagHeight, 0) -- (adorned to the top disc)
 	tag.LightInfluence = 0
 	tag.AlwaysOnTop = true
 	tag.MaxDistance = 400
@@ -268,7 +268,7 @@ local function buildBackdrop(parent: Instance)
 	end
 	-- key lights in front of the podium (above the camera's view), so the duck's front is lit
 	for _, sx in { -1, 1 } do
-		local at = O + Vector3.new(sx * 16, 22, 14)
+		local at = O + Vector3.new(sx * 16, 34, 14)
 		local lamp = part(parent, Vector3.new(2, 2, 3), CFrame.lookAt(at, O + Vector3.new(0, 3, 0)), Color3.fromRGB(40, 44, 60), Enum.Material.Metal)
 		local face = part(parent, Vector3.new(1.6, 1.6, 0.2), lamp.CFrame * CFrame.new(0, 0, -1.55), Color3.fromRGB(255, 248, 220), Enum.Material.Neon)
 		local spot = Instance.new("SpotLight")

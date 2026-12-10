@@ -292,9 +292,11 @@ local function onRender()
 			-- hide the "HERE" arrow while it would sit behind the step card or the hint pill at the top
 			local bb = anchor:FindFirstChildOfClass("BillboardGui")
 			if bb then
-				local screen = Workspace.CurrentCamera:WorldToViewportPoint(anchor.Position)
-				local guard = card.AbsolutePosition.Y + card.AbsoluteSize.Y + (if hintPill.Visible then hintPill.AbsoluteSize.Y + 30 else 0) + 70
-				bb.Enabled = not card.Visible or screen.Y > guard
+				-- (WorldToScreenPoint uses the same inset-relative space as AbsolutePosition)
+				local screen = Workspace.CurrentCamera:WorldToScreenPoint(anchor.Position)
+				local guard = card.AbsolutePosition.Y + card.AbsoluteSize.Y + (if hintPill.Visible then hintPill.AbsoluteSize.Y + 30 else 0) + 12
+				local top = screen.Y - bb.AbsoluteSize.Y / 2
+				bb.Enabled = not card.Visible or screen.Z <= 0 or top > guard
 			end
 		end
 	end
@@ -412,7 +414,7 @@ local function buildGui()
 	UiKit.frame(band, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 1, -30), nil, HC.Coop[2])
 	local ft = UiKit.label(band, "YOU DID IT! 🎉", UiKit.LOGO, 64, WHITE)
 	ft.TextWrapped = false
-	UiKit.fx(ft, "Title")
+	UiKit.fx(ft, "Title", { shadow = false }) -- (colour emoji would get a ghost copy)
 	local fs = UiKit.label(finish, "You scored your first goal. You're ready to play!", UiKit.BOLD, 26, HC.SubText)
 	fs.Size = UDim2.new(1, -40, 0, 70)
 	fs.Position = UDim2.fromOffset(20, 150)

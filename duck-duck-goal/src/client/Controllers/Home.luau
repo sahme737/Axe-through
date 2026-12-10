@@ -436,7 +436,7 @@ local function difficultyPills(parent: Instance, y: number): { TextButton }
 		local l = UiKit.label(pill, (HC.Icons[name] or "") .. " " .. string.upper(name), UiKit.HEAVY, 22, WHITE)
 		l.TextWrapped = false
 		UiKit.fit(l, 22)
-		UiKit.fx(l, "Label", { stroke = color:Lerp(Color3.new(), 0.5), thickness = 2 })
+		UiKit.fx(l, "Label", { stroke = color:Lerp(Color3.new(), 0.5), thickness = 2, shadow = false })
 		local scale = Instance.new("UIScale")
 		scale.Parent = pill
 		local function paint()
@@ -558,7 +558,7 @@ local function buildMain()
 	-- under the duck, but never closer than 40 px to PLAY on narrow screens
 	local function placeDress(): UDim2
 		local w = stage.Size.X.Offset
-		local playRight = 44 + 540 * stackScale.Scale
+		local playRight = 44 + 540 * math.clamp(stage.Size.Y.Offset / 720, 0.74, 1) -- (same as the stack's fit)
 		return UDim2.new(0, math.max(w * 0.66, playRight + 40 + 125), 1, -36)
 	end
 	dress.Holder.Position = placeDress()
@@ -658,7 +658,7 @@ local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () 
 	bp.PaddingLeft = UDim.new(0, 14)
 	bp.PaddingRight = UDim.new(0, 14)
 	bp.Parent = badge
-	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 17, UiKit.darken(info.Colors[2], 0.3)) -- (in a sized pill: no shadow)
+	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 18, UiKit.darken(info.Colors[2], 0.3)) -- (in a sized pill: no shadow)
 	bl.AutomaticSize = Enum.AutomaticSize.X
 	bl.Size = UDim2.fromScale(0, 1)
 	bl.TextWrapped = false
@@ -803,11 +803,8 @@ local function buildModes()
 		Audio.play("UiClick")
 		toast("Competitive is coming soon!")
 		-- a little "locked" wiggle
-		local info = TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
-		TweenService:Create(compFace, info, { Rotation = 3 }):Play()
-		task.delay(0.4, function()
-			compFace.Rotation = 0
-		end)
+		local info = TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
+		TweenService:Create(compFace, info, { Position = UDim2.fromOffset(6, 0) }):Play()
 	end)
 	s.Focus = botsFace
 	local cards = { bots, coop, online, comp }
@@ -874,13 +871,6 @@ local function buildBots()
 	end
 	table.insert(refreshChips, paintSub)
 	paintSub()
-	-- "VS" tag over the rival lineup
-	local vs = UiKit.label(s.Group, "YOUR RIVALS", UiKit.LOGO, 40, WHITE)
-	vs.TextWrapped = false
-	vs.AnchorPoint = Vector2.new(0.5, 0)
-	vs.Size = UDim2.fromOffset(420, 50)
-	vs.Position = UDim2.new(0.7, 0, 0, 132)
-	UiKit.fx(vs, "Title", { thickness = 3 })
 	s.Focus = rows[table.find(Config.Difficulty.Order, selected) or 2]
 	s.Enter = function()
 		for i, r in rows do
@@ -930,7 +920,7 @@ local function buildCoop()
 	squadCount.Position = UDim2.new(1, -184, 0, 14)
 	UiKit.fx(squadCount, "Display")
 
-	local hereTitle = UiKit.label(panel, "PEOPLE HERE", UiKit.HEAVY, 18, WHITE)
+	local hereTitle = UiKit.label(panel, "PEOPLE HERE", UiKit.HEAVY, 22, WHITE)
 	hereTitle.TextXAlignment = Enum.TextXAlignment.Left
 	hereTitle.TextTransparency = 0.2
 	hereTitle.Size = UDim2.new(1, -48, 0, 22)
@@ -965,7 +955,7 @@ local function buildCoop()
 		Home.inviteFriends()
 	end)
 
-	local diffTitle = UiKit.label(panel, "DIFFICULTY", UiKit.HEAVY, 18, WHITE)
+	local diffTitle = UiKit.label(panel, "DIFFICULTY", UiKit.HEAVY, 22, WHITE)
 	diffTitle.TextXAlignment = Enum.TextXAlignment.Left
 	diffTitle.TextTransparency = 0.2
 	diffTitle.Size = UDim2.new(1, -48, 0, 22)
@@ -1071,7 +1061,7 @@ local function buildCoop()
 						inv.Title.Text = "Sent!"
 					end)
 				elseif busy then
-					local tag = UiKit.label(row, "In a squad", UiKit.MEDIUM, 17, WHITE)
+					local tag = UiKit.label(row, "In a squad", UiKit.BOLD, 21, WHITE)
 					tag.TextTransparency = 0.3
 					tag.Size = UDim2.new(0, 110, 1, 0)
 					tag.Position = UDim2.new(1, -116, 0, 0)
@@ -1079,7 +1069,7 @@ local function buildCoop()
 			end
 		end
 		if others == 0 then
-			local none = UiKit.label(list, "Nobody else is here yet. Invite your Roblox friends!", UiKit.BOLD, 19, WHITE)
+			local none = UiKit.label(list, "Nobody else is here yet. Invite your Roblox friends!", UiKit.BOLD, 21, WHITE)
 			none.TextTransparency = 0.2
 			none.Size = UDim2.new(1, 0, 0, 120)
 		end
