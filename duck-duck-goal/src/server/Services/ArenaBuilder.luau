@@ -71,20 +71,6 @@ local function quad(
 	return part(parent, name, Vector3.new(width * 1.04, height * 1.04, thickness), cf, color, material)
 end
 
-local function insideFunnel(pos: Vector3, margin: number): boolean
-	for _, sign in { -1, 1 } do
-		local lp = Geo.goalFrame(sign):PointToObjectSpace(pos)
-		local depth = -lp.Z
-		if depth > -margin and depth < G.Depth + margin then
-			local radial = Vector2.new(lp.X, lp.Y).Magnitude
-			if radial < Geo.goalRadiusAt(depth) + margin then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 ----------------------------------------------------------------------------------------------------
 
 local function buildPool(folder: Folder)
@@ -177,7 +163,7 @@ local function buildWalls(folder: Folder)
 			local t1 = ((j + 1) / steps) * math.pi / 2
 			local a, b, c, d = at(e0, t0), at(e1, t0), at(e0, t1), at(e1, t1)
 			local centre = (a + b + c + d) / 4
-			if not insideFunnel(centre, 2.5) then
+			if not Geo.insideFunnel(centre, 2.5) then
 				-- the thickness goes down/out, away from the pool
 				local away = (outward - Vector3.yAxis * math.cos((t0 + t1) / 2)).Unit
 				local underwater = centre.Y < Geo.WaterY - 0.5
@@ -194,7 +180,7 @@ local function buildWalls(folder: Folder)
 		local top0 = e0.Point + Vector3.new(0, Geo.WallTopY - o.Y, 0)
 		local top1 = e1.Point + Vector3.new(0, Geo.WallTopY - o.Y, 0)
 		local wallCentre = (base0 + top1) / 2
-		if not insideFunnel(wallCentre, 2.5) then
+		if not Geo.insideFunnel(wallCentre, 2.5) then
 			local w = quad(collision, "Wall", base0, base1, top0, top1, 3, outward, C.Wall)
 			if w then
 				w.CustomPhysicalProperties = WALL_PHYS

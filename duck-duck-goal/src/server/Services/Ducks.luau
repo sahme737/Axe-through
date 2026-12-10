@@ -33,6 +33,7 @@ export type Duck = {
 	Rescuing: boolean,
 	BoostToggles: number,
 	LastPos: Vector3?,
+	CheckTime: number,
 }
 
 local Ducks = {}
@@ -137,6 +138,7 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 		Rescuing = false,
 		BoostToggles = 0,
 		LastPos = nil,
+		CheckTime = 0,
 	}
 	align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 	table.insert(Ducks.List, duck)
@@ -245,14 +247,30 @@ local function onHeartbeat(dt: number)
 			local pos = duck.Root.Position
 			local inset = -Geo.signedDistance(pos)
 			-- slipped behind the ramp (e.g. through the gap around a goal funnel)
-			local trapped = inset > 0 and inset < Config.Arena.RampRadius and pos.Y < Geo.groundY(pos) - D.Radius - 1
+			local trapped = inset > 0
+				and inset < Config.Arena.RampRadius
+				and pos.Y < Geo.groundY(pos) - D.Radius - 1
+				and not Geo.insideFunnel(pos, 1)
 			if Geo.isOutOfBounds(pos, margin) or trapped then
 				rescue(duck)
 			elseif duck.Player then
 				-- sanity checks on a player-owned duck: speed far over the cap, or a jump in position
+				-- (position is measured over half-second windows, since client updates arrive in bunches)
 				local speed = duck.Root.AssemblyLinearVelocity.Magnitude
-				local moved = if duck.LastPos then (pos - duck.LastPos).Magnitude else 0
-				if speed > D.MaxSpeed * 1.35 or moved > D.MaxSpeed * dt * 1.5 + 2 then
+				local jumped = false
+				local last = duck.LastPos
+				if not last then
+					duck.LastPos = pos
+					duck.CheckTime = now
+				elseif now - duck.CheckTime >= 0.5 then
+					jumped = (pos - last).Magnitude > D.MaxSpeed * (now - duck.CheckTime) * 1.5 + 4
+					duck.LastPos = pos
+					duck.CheckTime = now
+				end
+				if jumped then
+					duck.SpeedStrikes = 0
+					rescue(duck)
+				elseif speed > D.MaxSpeed * 1.35 then
 					duck.SpeedStrikes += 5
 					if duck.SpeedStrikes > 20 then
 						duck.SpeedStrikes = 0
@@ -262,7 +280,6 @@ local function onHeartbeat(dt: number)
 					duck.SpeedStrikes = math.max(0, duck.SpeedStrikes - 1)
 				end
 			end
-			duck.LastPos = pos
 		else
 			duck.LastPos = nil
 		end

@@ -333,6 +333,11 @@ local COLUMNS = { { "Points", "PTS" }, { "Goals", "G" }, { "Assists", "A" }, { "
 
 local function buildBoard(): Board
 	local root = frame(gui, UDim2.fromOffset(620, 430), UDim2.fromScale(0.5, 0.52), Vector2.new(0.5, 0.5), NAVY, 0.08)
+	if Input.Touch then
+		-- keep it left of the touch buttons
+		root.AnchorPoint = Vector2.new(0, 0.5)
+		root.Position = UDim2.new(0, 20, 0.52, 0)
+	end
 	root.Visible = false
 	root.ZIndex = 10
 	corner(root, UDim.new(0, 18))

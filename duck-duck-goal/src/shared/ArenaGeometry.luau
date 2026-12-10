@@ -145,6 +145,21 @@ function Geo.isInGoal(sign: number, pos: Vector3): boolean
 	return Vector2.new(lp.X, lp.Y).Magnitude < G.ScoreRadius
 end
 
+-- True when pos is inside either funnel's cone (grown by margin).
+function Geo.insideFunnel(pos: Vector3, margin: number): boolean
+	for _, sign in { -1, 1 } do
+		local lp = Geo.goalFrame(sign):PointToObjectSpace(pos)
+		local depth = -lp.Z
+		if depth > -margin and depth < G.Depth + margin then
+			local radial = Vector2.new(lp.X, lp.Y).Magnitude
+			if radial < Geo.goalRadiusAt(depth) + margin then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Centre of the funnel mouth: where shots aim and keepers guard.
 function Geo.goalTarget(sign: number): Vector3
 	return Geo.goalFrame(sign).Position
