@@ -1426,17 +1426,17 @@ Config.Shop = {
 		GuaranteedFirst = true, -- a player's first chest is always an item (Flags.FirstChestDone)
 	},
 	Vip = {
-		PassId = 0, -- game pass id (Syed creates it: 299 R$)
+		PassId = 2117779172, -- "VIP Duck" game pass, 299 R$ (Teamz3808, universe 10783891133)
 		Price = 299, -- shown on the card only; Roblox charges what the pass is set to
 		BreadMultiplier = 1.5,
 		ColorId = "Gold", -- equipped automatically when the pass is bought
 		TagColor = Color3.fromRGB(255, 205, 60),
 	},
 	Bundles = {
-		{ ProductId = 0, Robux = 80, Bread = 500, Name = "Coin Pouch" },
-		{ ProductId = 0, Robux = 200, Bread = 1400, Name = "Coin Bucket" },
-		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
-		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
+		{ ProductId = 3742593787, Robux = 80, Bread = 500, Name = "Coin Pouch" },
+		{ ProductId = 3742594004, Robux = 200, Bread = 1400, Name = "Coin Bucket" },
+		{ ProductId = 3742594150, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
+		{ ProductId = 3742594252, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
 	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain", Celebration = "Quackuuu" } :: { [string]: string },
