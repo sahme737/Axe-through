@@ -340,6 +340,9 @@ local function update(dt: number)
 	end
 	local spin = math.rad(X.SpiralSpin) * dt
 	local S = X.Stars
+	-- a goal celebration cutscene hides the live ducks behind copies; their ^/@ glyph guis ignore
+	-- LocalTransparencyModifier, so put every live face back to neutral while it plays
+	local cutscene = Workspace:FindFirstChild("GoalCutscene") ~= nil
 	for model, d in ducks do
 		if not model:IsDescendantOf(Workspace) then
 			untrack(model)
@@ -347,7 +350,7 @@ local function update(dt: number)
 		end
 		local root = d.Root
 		local pos = root.Position
-		if (pos - camPos).Magnitude > X.MaxDistance then
+		if cutscene or (pos - camPos).Magnitude > X.MaxDistance then
 			-- out of range the face stops updating and the ^/@ glyph gui hides (its MaxDistance), so a
 			-- happy, bonked or mid-blink face would freeze with its pupils hidden: blank white eyes.
 			-- Put it back to neutral once before leaving it.
