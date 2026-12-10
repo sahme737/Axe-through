@@ -220,7 +220,10 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	-- name plate over the duck
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromScale(if main then MS.TagSize.X else math.min(MS.TagSize.X, MS.SideSpacing - MS.SideTagGap), MS.TagSize.Y) -- in studs, so it scales with the scene (side plates narrower, so neighbours never touch)
-	tag.StudsOffsetWorldSpace = Vector3.new(0, MS.DuckScale * MS.TagHeight, 0) -- (adorned to the top disc)
+	-- (adorned to the top disc. StudsOffsetWorldSpace is in the adornee's own axes, and the disc is
+	-- rolled 90 degrees, so its +X points up. An offset along Y pointed sideways and swung round as the
+	-- podium turned: the plates slid across the screen and into each other)
+	tag.StudsOffsetWorldSpace = Vector3.new(MS.DuckScale * MS.TagHeight, 0, 0)
 	tag.LightInfluence = 0
 	tag.AlwaysOnTop = true
 	tag.MaxDistance = 400
