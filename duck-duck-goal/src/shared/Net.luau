@@ -8,6 +8,7 @@ local Net = {}
 -- client -> server
 Net.ToServer = {
 	SetBoost = "SetBoost", -- (on: boolean) the meter itself is counted on the server
+	SkipReplay = "SkipReplay", -- () this player is done with the goal replay (skipped or finished)
 }
 
 -- server -> client

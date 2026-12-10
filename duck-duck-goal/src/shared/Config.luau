@@ -134,9 +134,14 @@ Config.Stadium = {
 	ChevronPost = 0.6,
 	ChevronStudsPerTileU = 14, -- 4 chevrons per 14 studs
 	ChevronTextureTransparency = 0.45,
-	CrowdStripHeight = 2.2,
-	CrowdStudsPerTileU = 35, -- crowd_row.png has 22 fans per tile, about 1.6 studs each
-	CrowdMix = { 0.42, 0.2, 0.14, 0.1, 0.04, 0.06, 0.04 }, -- weights for Config.Colors.Crowd
+	-- Crowd strips (Crowd controller): one per section per row, standing on the tread. Taller than the
+	-- apparent rise between rows seen from the pool (2.6 - 3.2 x tan(view angle)), so the ducks
+	-- overlap the row behind and only a sliver of seat shows.
+	CrowdStripHeight = 2.3,
+	CrowdStudsPerTileU = 18.4, -- crowd_row_a/b and crowd_far (1024x128): keep at 8 x CrowdStripHeight
+	CrowdLegacyStudsPerTileU = 35, -- old crowd_row.png (22 fans per tile), used only while CrowdRowA/B are empty
+	CrowdFarFromRow = 12, -- rows from this index up (0 = front row; 12 = the upper tier) use CrowdFar
+	CrowdMix = { 0.4, 0.15, 0.11, 0.08, 0.11, 0.05, 0.03, 0.07 }, -- weights for Config.Colors.Crowd (fallback fans)
 	CrowdBounce = 1.2, -- studs a crowd strip jumps when cheering
 	FanSpacing = 3.6, -- fallback per-fan crowd (tier 1 only) until the CrowdRow texture is uploaded
 	FanSpacingTouch = 5.5,
@@ -238,7 +243,9 @@ Config.Match = {
 	TeamSize = 3,
 	Length = 180, -- seconds
 	CountdownTime = 3,
-	GoalCelebration = 4,
+	GoalCelebration = 4, -- DUNCK banner up to the white flash (the flash is the cut into the replay)
+	ReplayTime = 8.5, -- longest the goal replay may run (Config.Replay); ends early once every
+	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 10,
 	MercyGoals = 0, -- 0 = off
 	KickoffSpots = { -- blue side (negative X); red mirrors it
@@ -247,6 +254,39 @@ Config.Match = {
 		Vector3.new(-85, 0, 38),
 	},
 	OutOfBoundsMargin = 12,
+}
+
+-- Goal replay (trailer 28-40 s): each client records every duck and the ball and, at the goal's
+-- white flash, plays the last few seconds back from cinematic angles with a slow-motion moment as
+-- the ball enters the funnel. Times are seconds of recorded play unless they say otherwise.
+Config.Replay = {
+	Enabled = true,
+	SampleRate = 30, -- recorded frames per second
+	BufferSeconds = 8, -- how much play the recorder keeps
+	Before = 4.5, -- play shown before the goal (trimmed from the start if the whole replay would not
+	-- fit in Config.Match.ReplayTime)
+	After = 0.6, -- play shown after the goal
+	MinSeconds = 1.2, -- with less recorded than this (just joined) there is no replay
+	SlowMo = 0.35, -- playback speed in the slow-motion moment
+	SlowMoSeconds = 1, -- the slow-motion moment covers this much play before the goal...
+	SlowMoAfter = 0.1, -- ...and this much after
+	SlowMoRamp = 0.25, -- play eased into and out of slow motion
+	Hold = 0.4, -- real seconds frozen on the last frame
+	EndSlack = 0.4, -- real seconds the replay leaves free before Config.Match.ReplayTime (lag)
+	SplashSpeed = 22, -- a replayed body crossing the surface faster than this (studs/s) splashes
+	ShowLabel = false, -- a small "REPLAY" chip at the top while it plays
+	SkipRing = Color3.fromRGB(70, 214, 160), -- the key ring on the "Skip replay" pill (trailer: mint)
+	SkipCooldown = 0.25, -- server: seconds between a player's SkipReplay requests
+	Shots = {
+		ThreeShotMin = 2.6, -- play before the goal shot needed for the close chase shot too
+		-- 1: low wide tracking shot beside the ball (studs; Fov in degrees; Smooth higher = snappier)
+		Wide = { Side = 30, Back = 12, Height = 4, Lead = 6, Smooth = 4, Fov = 55 },
+		-- 2: close chase behind the flying ball
+		Close = { Back = 13, Up = 3.5, Side = 4, Smooth = 6, Fov = 66 },
+		-- 3: from beside the goal, low over the water, looking out at the incoming ball. Starts Lead
+		-- seconds of play before the slow motion; pushes PushIn studs toward the mouth during the shot
+		Goal = { Lead = 0.5, Out = 10, Side = 26, Height = 6, PushIn = 6, FunnelBias = 0.35, Smooth = 5, Fov = 50 },
+	},
 }
 
 Config.Points = {
@@ -344,14 +384,15 @@ Config.Colors = {
 	GoalRimBlue = Color3.fromRGB(62, 140, 255), -- #3E8CFF
 	GoalBase = Color3.fromRGB(245, 110, 50), -- orange base ring on the curved wall (clip 3)
 	GoalCage = Color3.fromRGB(200, 196, 192), -- #C8C4C0
-	Crowd = { -- weights in Config.Stadium.CrowdMix
+	Crowd = { -- weights in Config.Stadium.CrowdMix (the trailer's mix, also baked into the crowd textures)
 		Color3.fromRGB(246, 214, 52), -- #F6D634
 		Color3.fromRGB(240, 196, 40),
-		Color3.fromRGB(84, 120, 220), -- #5478DC
-		Color3.fromRGB(232, 88, 54), -- #E85836
-		Color3.fromRGB(250, 140, 60),
-		Color3.fromRGB(245, 240, 230),
-		Color3.fromRGB(240, 150, 170),
+		Color3.fromRGB(250, 140, 60), -- orange
+		Color3.fromRGB(232, 88, 54), -- #E85836 red
+		Color3.fromRGB(84, 120, 220), -- #5478DC blue
+		Color3.fromRGB(245, 240, 230), -- white
+		Color3.fromRGB(240, 150, 170), -- pink
+		Color3.fromRGB(150, 108, 214), -- purple
 	},
 	DuckBody = {
 		Color3.fromRGB(214, 236, 60), -- the trailer's yellow-green
@@ -663,7 +704,10 @@ Config.Meshes = {
 Config.Textures = {
 	Bubble = "110948753872078", -- assets/textures/bubble.png
 	ChevronOverlay = "98037025343938", -- assets/textures/chevron_overlay.png
-	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png
+	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png (old flat crowd, fallback only)
+	CrowdRowA = "", -- assets/textures/crowd_row_a.png (lower tier)
+	CrowdRowB = "", -- assets/textures/crowd_row_b.png (lower tier, second variant)
+	CrowdFar = "", -- assets/textures/crowd_far.png (upper tier, denser)
 	DropletStreak = "97472055733141", -- assets/textures/droplet_streak.png
 	FoamChunk = "127108773169561", -- assets/textures/foam_chunk.png
 	FoamPatches = "126399201139437", -- assets/textures/foam_patches.png

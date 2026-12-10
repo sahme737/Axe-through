@@ -3,7 +3,7 @@ Run: python3 tools/texgen/gen_textures.py  -> assets/textures/*.png (RGBA, strai
 Colours are mostly white so Roblox can tint them (ParticleEmitter.Color, Texture.Color3, ImageColor3)."""
 import os, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'textures')
+OUT = os.environ.get('TEXGEN_OUT') or os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'textures')
 os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(7)
 
@@ -158,7 +158,8 @@ def chevron(w=512, h=128, count=4):
     save('chevron_overlay.png', white(np.asarray(im, float) / 255))
 chevron()
 
-# 10. crowd_row.png - one row of tiny seated duck fans, transparent background (9.5 s, 36.5 s).
+# 10. crowd_row.png - LEGACY flat crowd (kept so the uploaded Config.Textures.CrowdRow id still
+#     matches this file; the new shaded crowd is 10b below). One row of tiny seated duck fans, transparent background (9.5 s, 36.5 s).
 #     Mix from the trailer: ~62% yellow, 14% blue, 14% red/orange, 10% white/pink.
 def crowd_row(w=1024, h=128, n=22, seed=14):
     r = np.random.default_rng(seed)
@@ -178,6 +179,151 @@ def crowd_row(w=1024, h=128, n=22, seed=14):
         d.polygon([(cx - hr * 0.3, hy + hr * 0.1), (cx + hr * 0.3, hy + hr * 0.1), (cx, hy + hr * 0.75)], fill=(255, 140, 30, 255))  # beak, facing camera
     im.resize((w, h), Image.LANCZOS).save(os.path.join(OUT, 'crowd_row.png')); print('wrote crowd_row.png')
 crowd_row()
+
+# 10b. crowd_row_a.png / crowd_row_b.png / crowd_far.png - the packed, shaded duck crowd (trailer
+#      9.5 s, 32 s, 36.5 s; spec/14_crowd_zoom). One seat row per strip, 1024x128 (one tile is
+#      Config.Stadium.CrowdStripHeight tall and CrowdStudsPerTileU wide, so pixels stay square).
+#      Ducks face the pool, shoulder to shoulder, shaded like little 3D rubber ducks: key light from
+#      the upper left, darker lower body, sky rim light, a specular dot, orange beak, tiny eyes.
+#      A beige seat back shows only between the bodies; above the heads is transparent so the row
+#      behind shows through. The far variant (upper tier) packs more ducks, adds a back rank of heads
+#      and stays nearly opaque so it does not fade to see-through when Roblox mips it down far away.
+#      Mix from the trailer: ~55% yellow, then orange, red, blue, purple, a few white and pink.
+CROWD_PAL = [  # colour, weight
+    ((250, 214, 40), 0.40), ((242, 188, 28), 0.15),   # yellow, golden yellow
+    ((250, 140, 40), 0.11), ((228, 68, 48), 0.08),    # orange, red
+    ((86, 128, 232), 0.11), ((150, 108, 214), 0.07),  # blue, purple
+    ((246, 243, 236), 0.05), ((242, 150, 180), 0.03), # white, pink
+]
+
+def _crowd_shade(base, u, v, inside, amb=0.42, rim=0.3, spec=0.32, ao=0.35):
+    """Lit colour of an ellipsoid seen face-on: u, v in [-1, 1] across it (v down)."""
+    r2 = np.clip(u * u + v * v, 0, 1)
+    nz = np.sqrt(1 - r2); nx = u; ny = -v                       # normal (x right, y up, z to viewer)
+    L = np.array([-0.45, 0.7, 0.55]); L /= np.linalg.norm(L)
+    diff = np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, 1)
+    H = L + np.array([0, 0, 1.0]); H /= np.linalg.norm(H)
+    sp = np.clip(nx * H[0] + ny * H[1] + nz * H[2], 0, 1) ** 36
+    rimv = (1 - nz) ** 2.5 * np.clip(0.35 - v, 0, 1.35)             # sky rim, strongest on top edges
+    occl = 1 - ao * smoothstep(0.1, 1.0, v)                          # lower body darker
+    c = np.asarray(base, float)[None, None, :] / 255
+    lit = ((amb + (1 - amb) * diff) * occl)[..., None]
+    warm = c * np.array([1.0, 0.78, 0.6])                            # shadows go warm, not grey/olive
+    out = c * lit + warm * (1 - lit) * 0.35 * (1 - lit)
+    out += rim * rimv[..., None] * np.array([0.95, 0.98, 1.0])
+    out += spec * sp[..., None]
+    return np.clip(out, 0, 1), inside
+
+def _blur_wrap_x(ch, rad):
+    """Gaussian blur that wraps in x (the strip tiles in U) and clamps in y."""
+    k = np.exp(-0.5 * (np.arange(-3 * rad, 3 * rad + 1) / rad) ** 2); k /= k.sum()
+    p = len(k) // 2
+    x = np.concatenate([ch[:, -p:], ch, ch[:, :p]], 1)
+    x = np.stack([np.convolve(row, k, 'valid') for row in x])
+    y = np.concatenate([np.repeat(x[:1], p, 0), x, np.repeat(x[-1:], p, 0)], 0)
+    return np.stack([np.convolve(col, k, 'valid') for col in y.T]).T
+
+def crowd_strip(name, seed, n, far=False, w=1024, h=128, S=3):
+    r = np.random.default_rng(seed)
+    cols = [p[0] for p in CROWD_PAL]; probs = np.array([p[1] for p in CROWD_PAL]); probs /= probs.sum()
+    W, Hh = w * S, h * S
+    img = np.zeros((Hh, W, 4))                                     # straight RGBA, supersampled
+    yy, xx = np.mgrid[0:Hh, 0:W].astype(float)
+
+    def put(rgb, mask):                                             # paint over, alpha = mask
+        m = mask[..., None]
+        img[..., :3] = img[..., :3] * (1 - m) + rgb * m
+        img[..., 3] = img[..., 3] * (1 - mask) + mask
+
+    def ellipse_at(cx, cy, rx, ry):
+        """Local u, v and soft mask, painted at cx and its +-W copies so the strip tiles in U."""
+        best = None
+        for sh in (-W, 0, W):
+            if cx + sh + rx < 0 or cx + sh - rx > W: continue
+            u = (xx - cx - sh) / rx; v = (yy - cy) / ry
+            m = smoothstep(1.0, 1.0 - 2.5 / min(rx, ry), np.sqrt(u * u + v * v))
+            if best is None: best = (u, v, m)
+            else:
+                pick = m > best[2]
+                best = (np.where(pick, u, best[0]), np.where(pick, v, best[1]), np.maximum(m, best[2]))
+        return best
+
+    def blob(cx, cy, rx, ry, base, **kw):
+        e = ellipse_at(cx, cy, rx, ry)
+        if e is None: return
+        u, v, m = e
+        rgb, _ = _crowd_shade(base, u, v, m, **kw)
+        put(rgb, m)
+
+    # seat backs: a beige band behind the lower bodies, light top edge, a dark joint between seats
+    seat_top = Hh * (0.66 if far else 0.62)
+    seat = np.array([0.80, 0.70, 0.52])
+    band = (yy >= seat_top).astype(float)
+    shade = 1 - 0.28 * smoothstep(seat_top, Hh, yy)
+    lip = smoothstep(seat_top + S * 4, seat_top, yy) * band
+    step = W / n
+    joint = (np.abs(((xx + step * 0.5) % step) - step * 0.5) < S * 1.2).astype(float) * band
+    seat_rgb = seat[None, None, :] * shade[..., None] * (1 - 0.25 * joint[..., None]) + 0.12 * lip[..., None]
+    put(np.clip(seat_rgb, 0, 1), band)
+
+    amb = 0.36 if far else 0.42
+    def duck(cx, base_y, bw, c, tilt, side, eyes, dim=1.0):
+        c = c * dim
+        bh = bw * r.uniform(0.70, 0.80)
+        by = base_y - bh                                             # body centre, sitting on the seat
+        hr = bw * r.uniform(0.60, 0.68)
+        hx = cx + tilt * bw * 0.12
+        hy = by - bh * 0.78 - hr * 0.55 - r.uniform(0, Hh * 0.04)
+        # tail tuft peeking out behind one side, then body, wing hint, head, beak, eyes
+        blob(cx + side * bw * 0.72, by - bh * 0.62, bw * 0.24, bh * 0.3, c * 0.92, amb=amb, spec=0.1)
+        blob(cx, by, bw, bh, c, amb=amb)
+        blob(cx - side * bw * 0.5, by + bh * 0.12, bw * 0.34, bh * 0.42, c * 0.96, amb=0.7, rim=0.08, spec=0.0, ao=0.2)
+        blob(hx, hy, hr, hr * 0.98, c, amb=amb)
+        bx = hx + tilt * hr * 0.35
+        blob(bx, hy + hr * 0.38, hr * 0.46, hr * 0.24, np.array([255, 146, 28]) * dim, amb=0.5, rim=0.1, spec=0.3, ao=0.1)
+        if eyes:
+            for ex in (-1, 1):
+                e = ellipse_at(bx + ex * hr * 0.36, hy - hr * 0.08, hr * 0.11, hr * 0.14)
+                if e is not None:
+                    put(np.array([0.12, 0.1, 0.12])[None, None, :], e[2])
+
+    def colour():
+        c = np.array(cols[r.choice(len(cols), p=probs)], float)
+        return np.clip(c * r.uniform(0.92, 1.06), 0, 255)
+
+    # far crowd: a second, slightly smaller and dimmer rank between and behind the front one, so the
+    # upper tier reads as a deeper, denser crowd from across the pool
+    if far:
+        for i in range(n):
+            duck((i + r.uniform(0.0, 1.0)) * step, Hh * r.uniform(0.74, 0.8), step * r.uniform(0.46, 0.54), colour(),
+                 r.uniform(-1, 1), 1 if r.random() < 0.5 else -1, False, 0.84)
+    order = r.permutation(n)
+    for i in order:
+        if not far and r.random() < 0.03: continue                  # the odd empty seat
+        bw = step * r.uniform(0.54, 0.64) * (1.08 if far else 1.0)  # half width: shoulders overlap
+        duck((i + 0.5) * step + r.normal(0, step * 0.09), Hh * r.uniform(0.95, 0.99), bw, colour(),
+             r.uniform(-1, 1), 1 if r.random() < 0.5 else -1, not far)
+    # premultiplied downsample, then bleed colour into the clear pixels so Roblox's mipmaps don't
+    # grow dark fringes round the ducks
+    pm = img.copy(); pm[..., :3] *= pm[..., 3:4]
+    small = np.stack([np.asarray(Image.fromarray(pm[..., k].astype(np.float32), 'F').resize((w, h), Image.LANCZOS), float) for k in range(4)], -1)
+    small = np.clip(small, 0, 1)
+    a = small[..., 3:4]
+    rgb = np.where(a > 1e-3, small[..., :3] / np.maximum(a, 1e-3), 0)
+    fill = np.zeros_like(rgb); wsum = np.zeros_like(a)
+    for rad in (2, 6, 16):
+        blur = lambda ch: _blur_wrap_x(ch, rad)
+        num = np.stack([blur(rgb[..., k] * a[..., 0]) for k in range(3)], -1); den = blur(a[..., 0])[..., None]
+        take = (wsum < 1e-6) & (den > 1e-4)
+        fill = np.where(take, num / np.maximum(den, 1e-4), fill); wsum = np.where(take, 1.0, wsum)
+    rgb = np.where(a > 0.02, rgb, np.where(wsum > 0, fill, np.array([0.8, 0.7, 0.52])))
+    img = np.concatenate([np.clip(rgb, 0, 1), a], -1)
+    im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), 'RGBA')
+    im.save(os.path.join(OUT, name)); print('wrote', name, w, 'x', h)
+
+crowd_strip('crowd_row_a.png', 31, 15)
+crowd_strip('crowd_row_b.png', 32, 15)
+crowd_strip('crowd_far.png', 33, 18, far=True)
 
 # 11. net_grid.png - dome cable net: one cell, thin dark line on two edges (32.0 s)
 def net_grid(n=256):

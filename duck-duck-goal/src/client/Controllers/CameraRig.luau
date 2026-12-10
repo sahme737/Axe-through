@@ -2,6 +2,8 @@
 -- Third-person camera. Ball cam (default) sits behind the duck on the line from the ball and keeps
 -- the ball in view (framing per graphics spec 13: Config.Camera); free cam orbits with the mouse (right drag), right stick or a touch drag.
 -- On a deep dive the camera follows the duck under the surface (Config.Camera.Underwater*).
+-- Another controller (the goal replay) can take the camera with suspend() and give it back with
+-- resume(); while suspended this rig leaves the camera alone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -24,6 +26,7 @@ local lookPos: Vector3? = nil
 local fov = CC.FieldOfView
 local poolSet = false
 local under = 0 -- 0 = normal framing, 1 = underwater framing
+local suspended = false
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.IgnoreWater = true
@@ -51,6 +54,9 @@ local function overview(cam: Camera, dt: number)
 end
 
 local function update(dt: number)
+	if suspended then
+		return
+	end
 	local cam = Workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Scriptable
 	local root = DuckControl.Root
@@ -159,6 +165,28 @@ local function update(dt: number)
 	cam.FieldOfView = fov
 
 	DuckControl.Aim = cam.CFrame.LookVector
+end
+
+-- Hand the camera to someone else (it stays Scriptable); the rig stops writing to it.
+function CameraRig.suspend()
+	suspended = true
+end
+
+-- Take the camera back. The next frame snaps straight to the normal framing (the hand-back is a cut)
+-- and the field of view returns to normal.
+function CameraRig.resume()
+	if not suspended then
+		return
+	end
+	suspended = false
+	camPos, lookPos = nil, nil
+	fov = CC.FieldOfView
+	local cam = Workspace.CurrentCamera
+	cam.FieldOfView = fov
+end
+
+function CameraRig.isSuspended(): boolean
+	return suspended
 end
 
 function CameraRig.start()

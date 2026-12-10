@@ -1,5 +1,6 @@
 --!strict
--- Match flow: teams and bot fill, kickoff countdown, clock, goals, golden-goal overtime, results.
+-- Match flow: teams and bot fill, kickoff countdown, clock, goals, goal replay, golden-goal overtime,
+-- results.
 -- State is published as attributes on ReplicatedStorage.Match for the HUD.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +28,11 @@ local touches: { Touch } = {}
 local lastShot: { [Ducks.Duck]: number } = {}
 local pendingGoal: number? = nil -- goal sign scored into, set by the ball
 local score: { [string]: number } = { Blue = 0, Red = 0 }
+-- goal replay: players who are done with it (skipped or watched it to the end)
+local replayOpen = false
+local replayDone: { [Player]: boolean } = {}
+local replayWatchers: { [Player]: boolean } = {} -- players who had a duck when the goal went in
+local lastSkip: { [Player]: number } = {}
 local rng = Random.new()
 
 local function setState(name: string)
@@ -169,6 +175,9 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
+	replayDone[player] = nil
+	replayWatchers[player] = nil
+	lastSkip[player] = nil
 	for _, d in table.clone(Ducks.List) do
 		if d.Player == player or (d.Player == nil and not d.IsBot) then
 			local team, slot = d.Team, d.Slot
@@ -313,6 +322,51 @@ local function play(): string
 	end
 end
 
+-- A client is done with the replay. Only counts while one is open, once per player per replay,
+-- and requests faster than SkipCooldown are dropped. Arguments are ignored.
+local function onSkipReplay(player: Player)
+	local now = os.clock()
+	if now - (lastSkip[player] or -math.huge) < Config.Replay.SkipCooldown then
+		return
+	end
+	lastSkip[player] = now
+	if not replayOpen or replayDone[player] or not replayWatchers[player] then
+		return
+	end
+	replayDone[player] = true
+end
+
+-- True once every player who saw the goal is done (bots don't vote; players who joined after the
+-- goal have nothing to replay).
+local function everyoneSkipped(): boolean
+	for p in replayWatchers do
+		if p.Parent and not replayDone[p] then
+			return false
+		end
+	end
+	return true
+end
+
+-- After the DUNCK banner and the white flash: clients play the goal replay. The ducks wait on their
+-- kickoff spots (the ball stays in the funnel) and the clock is stopped; the phase ends after
+-- ReplayTime or as soon as every player is done with it.
+local function replay()
+	if Config.Replay.Enabled and M.ReplayTime > 0 then
+		setState("Replay")
+		Ducks.placeAll()
+		local start = os.clock()
+		while os.clock() - start < M.ReplayTime do
+			task.wait(0.1)
+			if everyoneSkipped() then
+				break
+			end
+		end
+	end
+	replayOpen = false
+	table.clear(replayDone)
+	table.clear(replayWatchers)
+end
+
 local function resetStats()
 	for _, d in Ducks.List do
 		for _, stat in { "Points", "Goals", "Assists", "Saves", "Shots" } do
@@ -358,9 +412,21 @@ local function loop()
 				local sign = pendingGoal
 				if sign then
 					Ball.hold()
+					-- votes are open from the goal: a client may finish its replay just as the server's
+					-- Replay phase starts
+					table.clear(replayDone)
+					table.clear(replayWatchers)
+					for _, d in Ducks.List do
+						local p = d.Player
+						if p then
+							replayWatchers[p] = true
+						end
+					end
+					replayOpen = true
 					setState("Goal")
 					awardGoal(sign)
 					task.wait(M.GoalCelebration)
+					replay()
 				end
 				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
 				if state:GetAttribute("Overtime") == true or mercy then
@@ -397,6 +463,7 @@ function Match.start(arena: Folder)
 	goalRemote = Net.get(Net.ToClient.Goal)
 	feedRemote = Net.get(Net.ToClient.Feed)
 	endRemote = Net.get(Net.ToClient.MatchEnd)
+	Net.get(Net.ToServer.SkipReplay).OnServerEvent:Connect(onSkipReplay)
 	local screen = arena:FindFirstChild("Jumbotron", true)
 	if screen then
 		local label = screen:FindFirstChild("Score", true)

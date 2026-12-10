@@ -4,11 +4,14 @@
 -- duck models. Layout is in 1280x720 pixels (graphics spec 12); a UIScale fits it to the screen.
 -- Colours and the trailer's text sizes live in Config.Hud. On touch the boost dial is the BOOST
 -- button and a matching JUMP disc sits beside it (Input owns what they do).
+-- During the goal replay (Replay controller) the HUD shows only the logo, a REPLAY chip and the
+-- "Skip replay" pill (showReplay / hideReplay).
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -28,6 +31,10 @@ local DISPLAY = Font.fromName("Montserrat", Enum.FontWeight.Bold)
 local LOGO = Font.fromEnum(Enum.Font.FredokaOne)
 
 local Hud = {}
+
+-- set by Hud.start; safe no-ops until then
+function Hud.showReplay(_onSkip: () -> ()) end
+function Hud.hideReplay(_waiting: boolean) end
 
 local gui: ScreenGui
 local match: Configuration
@@ -192,7 +199,7 @@ local function placeLogo(scale: number)
 	logoHolder.Position = UDim2.fromOffset(math.max(x, 8), y)
 end
 
-type ScorePill = { Blue: TextLabel, Red: TextLabel, Clock: TextLabel, Tag: TextLabel }
+type ScorePill = { Root: Frame, Chip: Frame, Blue: TextLabel, Red: TextLabel, Clock: TextLabel, Tag: TextLabel }
 
 local function buildScorePill(): ScorePill
 	-- trailer: 262x48 at y 16, centred; 35 px score boxes inset 9; labels centred 67 px in
@@ -235,7 +242,7 @@ local function buildScorePill(): ScorePill
 	local tag = label(chip, H.ChipText, BOLD, textSize, WHITE)
 	tag.AutomaticSize = Enum.AutomaticSize.X
 	tag.Size = UDim2.fromScale(0, 1)
-	return { Blue = blue, Red = red, Clock = clock, Tag = tag }
+	return { Root = pill, Chip = chip, Blue = blue, Red = red, Clock = clock, Tag = tag }
 end
 
 -- One clockwise arc of the boost ring, built from two half-clipped rings whose UIGradients hide
@@ -434,6 +441,7 @@ local function buildJump(): Frame
 end
 
 local feedList: Frame
+local feedHint: Frame
 local FEED_ROW = math.max(18, ts("Feed") + 8)
 
 local function buildFeed()
@@ -450,6 +458,7 @@ local function buildFeed()
 	local hintH = math.max(28, ts("Hint") + 12)
 	local hint = frame(gui, UDim2.fromOffset(4 + keyW + 9 + textW + 14, hintH), UDim2.new(0, 65, 1, -38), Vector2.new(0, 1), NAVY, H.NavyTransparency)
 	corner(hint) -- the trailer's hint is a full pill
+	feedHint = hint
 	local key = frame(hint, UDim2.fromOffset(keyW, hintH - 7), UDim2.new(0, 4, 0.5, 0), Vector2.new(0, 0.5), NAVY, 1)
 	corner(key, UDim.new(0, 5))
 	stroke(key, WHITE, 1, 0.3)
@@ -618,6 +627,113 @@ local function hideBanner(b: Banner)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Goal replay: REPLAY chip (top centre, where the score pill was) and the "Skip replay" pill
+-- (bottom centre, spec crop 32: navy pill, key letter in a mint ring). The pill is a button, so a
+-- tap or click skips too.
+----------------------------------------------------------------------------------------------------
+
+type ReplayUi = {
+	Chip: Frame,
+	Skip: TextButton,
+	Badge: Frame,
+	Key: TextLabel,
+	Text: TextLabel,
+	Wait: Frame,
+}
+
+local function buildReplayUi(): ReplayUi
+	local R = Config.Replay
+	local textSize = math.max(17, MIN_TEXT)
+	local chip = frame(gui, UDim2.fromOffset(0, 34), UDim2.new(0.5, 0, 0, 20), Vector2.new(0.5, 0), NAVY, H.NavyTransparency)
+	chip.Name = "ReplayChip"
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.Visible = false
+	corner(chip)
+	padding(chip, 12, 16)
+	local chipLayout = Instance.new("UIListLayout")
+	chipLayout.FillDirection = Enum.FillDirection.Horizontal
+	chipLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	chipLayout.Padding = UDim.new(0, 8)
+	chipLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	chipLayout.Parent = chip
+	local dot = frame(chip, UDim2.fromOffset(10, 10), UDim2.new(), nil, H.RedDot)
+	dot.LayoutOrder = 1
+	corner(dot)
+	local word = label(chip, "REPLAY", BOLD, math.max(18, MIN_TEXT), WHITE)
+	word.LayoutOrder = 2
+	word.AutomaticSize = Enum.AutomaticSize.X
+	word.Size = UDim2.fromScale(0, 1)
+
+	local skip = Instance.new("TextButton")
+	skip.Name = "SkipReplay"
+	skip.AutoButtonColor = false
+	skip.Text = ""
+	skip.AnchorPoint = Vector2.new(0.5, 1)
+	skip.Position = UDim2.new(0.5, 0, 1, -28)
+	skip.Size = UDim2.fromOffset(0, 42)
+	skip.AutomaticSize = Enum.AutomaticSize.X
+	skip.BackgroundColor3 = NAVY
+	skip.BackgroundTransparency = H.NavyTransparency
+	skip.BorderSizePixel = 0
+	skip.Visible = false
+	skip.Parent = gui
+	corner(skip)
+	padding(skip, 6, 18)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 10)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = skip
+	local badge = frame(skip, UDim2.fromOffset(0, 32), UDim2.new(), nil, NAVY, 1)
+	badge.AutomaticSize = Enum.AutomaticSize.X
+	badge.LayoutOrder = 1
+	corner(badge)
+	stroke(badge, R.SkipRing, 2.5)
+	padding(badge, 8, 8)
+	local minBadge = Instance.new("UISizeConstraint")
+	minBadge.MinSize = Vector2.new(32, 32)
+	minBadge.Parent = badge
+	local key = label(badge, "A", BOLD, math.max(16, MIN_TEXT), WHITE)
+	key.AutomaticSize = Enum.AutomaticSize.X
+	key.Size = UDim2.fromScale(0, 1)
+	local text = label(skip, "Skip replay", MEDIUM, textSize, WHITE)
+	text.LayoutOrder = 2
+	text.AutomaticSize = Enum.AutomaticSize.X
+	text.Size = UDim2.fromScale(0, 1)
+
+	local wait = frame(gui, UDim2.fromOffset(0, 36), UDim2.new(0.5, 0, 1, -30), Vector2.new(0.5, 1), NAVY, H.NavyTransparency)
+	wait.Name = "ReplayWait"
+	wait.AutomaticSize = Enum.AutomaticSize.X
+	wait.Visible = false
+	corner(wait)
+	padding(wait, 18, 18)
+	local wt = label(wait, "Waiting for the other players", MEDIUM, textSize, WHITE)
+	wt.AutomaticSize = Enum.AutomaticSize.X
+	wt.Size = UDim2.fromScale(0, 1)
+	return { Chip = chip, Skip = skip, Badge = badge, Key = key, Text = text, Wait = wait }
+end
+
+-- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch
+local function refreshSkipKey(ui: ReplayUi)
+	local last = UserInputService:GetLastInputType()
+	local pad = string.sub(last.Name, 1, 7) == "Gamepad"
+	local touch = last == Enum.UserInputType.Touch or (Input.Touch and not pad and not UserInputService.KeyboardEnabled)
+	if pad then
+		ui.Key.Text = "A"
+		ui.Badge.Visible = true
+		ui.Text.Text = "Skip replay"
+	elseif touch then
+		ui.Badge.Visible = false
+		ui.Text.Text = "Tap to skip replay"
+	else
+		ui.Key.Text = "SPACE"
+		ui.Badge.Visible = true
+		ui.Text.Text = "Skip replay"
+	end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Scoreboard / results
 ----------------------------------------------------------------------------------------------------
 
@@ -733,6 +849,7 @@ function Hud.start()
 	local jump = if Input.Touch then buildJump() else nil
 	buildFeed()
 	local banner = buildBanner()
+	local replayUi = buildReplayUi()
 	local board = buildBoard()
 	-- kickoff 3-2-1 / GO! (clip 2): white bubbly numerals in a thick navy outline
 	local countdown = label(gui, "", LOGO, ts("Countdown"), WHITE)
@@ -864,6 +981,65 @@ function Hud.start()
 		resultSub = if mvp ~= "" then "MVP: " .. mvp else ""
 	end)
 
+	-- goal replay: everything but the logo makes way for the REPLAY chip and the skip pill
+	local replayOn = false
+	local skipCallback: (() -> ())? = nil
+	local waitToken = 0
+	local function setClutter(visible: boolean)
+		pill.Root.Visible = visible
+		pill.Chip.Visible = visible
+		feedList.Visible = visible
+		feedHint.Visible = visible
+		-- the dial and JUMP disc follow replayOn in the per-frame update
+	end
+	replayUi.Skip.Activated:Connect(function()
+		local fn = skipCallback
+		if replayOn and fn then
+			fn()
+		end
+	end)
+	UserInputService.LastInputTypeChanged:Connect(function()
+		if replayOn then
+			refreshSkipKey(replayUi)
+		end
+	end)
+	match:GetAttributeChangedSignal("State"):Connect(function()
+		if match:GetAttribute("State") ~= "Replay" then
+			waitToken += 1
+			replayUi.Wait.Visible = false
+		end
+	end)
+	function Hud.showReplay(onSkip: () -> ())
+		replayOn = true
+		skipCallback = onSkip
+		waitToken += 1
+		hideBanner(banner)
+		setClutter(false)
+		refreshSkipKey(replayUi)
+		replayUi.Chip.Visible = Config.Replay.ShowLabel
+		replayUi.Skip.Visible = true
+		replayUi.Wait.Visible = false
+	end
+	-- waiting: this player is done but the others are still watching (shown after a short delay, so
+	-- a solo player who skips never sees it flash up)
+	function Hud.hideReplay(waiting: boolean)
+		replayOn = false
+		skipCallback = nil
+		setClutter(true)
+		replayUi.Chip.Visible = false
+		replayUi.Skip.Visible = false
+		replayUi.Wait.Visible = false
+		waitToken += 1
+		local token = waitToken
+		if waiting then
+			task.delay(0.6, function()
+				if token == waitToken and match:GetAttribute("State") == "Replay" then
+					replayUi.Wait.Visible = true
+				end
+			end)
+		end
+	end
+
 	-- per-frame: boost dial, board visibility
 	local boardTimer = 0
 	local shown = 0
@@ -871,9 +1047,9 @@ function Hud.start()
 	local lastPaint: Color3? = nil
 	RunService.RenderStepped:Connect(function(dt: number)
 		local duck = DuckControl.Duck
-		dial.Root.Visible = duck ~= nil
+		dial.Root.Visible = duck ~= nil and not replayOn
 		if jump then
-			jump.Visible = duck ~= nil
+			jump.Visible = duck ~= nil and not replayOn
 		end
 		if duck then
 			local boost = math.clamp(num(duck:GetAttribute("Boost")), 0, 100)

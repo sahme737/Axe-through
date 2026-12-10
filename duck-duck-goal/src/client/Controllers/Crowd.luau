@@ -1,7 +1,12 @@
 --!strict
 -- The stadium's living bits, built and animated locally (no network cost):
--- * the crowd: one strip per seating section per row, showing crowd_row.png (Config.Textures.
---   CrowdRow). Until that texture is uploaded, tier 1 gets individual duck fans and tier 2 plain
+-- * the crowd: one transparent strip per seating section per row, every row of both tiers all the
+--   way round, textured with packed shaded duck fans. The lower tier picks crowd_row_a/b.png at
+--   random per strip (Config.Textures.CrowdRowA/B), rows from Config.Stadium.CrowdFarFromRow up use
+--   the denser crowd_far.png (CrowdFar); each strip starts at a random U offset. Strips are taller
+--   than the apparent rise between rows, so the ducks overlap the row behind. Empty ids fall back:
+--   B -> A, far -> the near set, and with neither A nor B the old crowd_row.png (CrowdRow) at its own
+--   tiling. With no crowd texture at all, tier 1 gets individual duck fans and tier 2 plain
 --   crowd-coloured bands. Everyone jumps when someone scores.
 -- * the roof flags wave; the goal spark, glitter and suction-water emitters orbit the funnel axis
 --   (spiralling into the throat) and the sparkle texture on the funnel's inner skin flows inward.
@@ -80,12 +85,37 @@ local function block(folder: Folder, name: string, size: Vector3, cf: CFrame, co
 	return p
 end
 
+type Skin = { Id: string, TileU: number }
+
+-- The crowd textures in use: the near set (lower tier) and the far set (upper tier).
+local function crowdSkins(): ({ Skin }, { Skin })
+	local near: { Skin } = {}
+	for _, key in { "CrowdRowA", "CrowdRowB" } do
+		local id = Config.texture(key, "")
+		if id ~= "" then
+			table.insert(near, { Id = id, TileU = S.CrowdStudsPerTileU })
+		end
+	end
+	if #near == 0 then
+		local legacy = Config.texture("CrowdRow", "")
+		if legacy ~= "" then
+			table.insert(near, { Id = legacy, TileU = S.CrowdLegacyStudsPerTileU })
+		end
+	end
+	local farId = Config.texture("CrowdFar", "")
+	local far: { Skin } = if farId ~= "" then { { Id = farId, TileU = S.CrowdStudsPerTileU } } else near
+	if #near == 0 then
+		near = far
+	end
+	return near, far
+end
+
 local function buildCrowd()
 	local folder = Instance.new("Folder")
 	folder.Name = "Crowd"
 	local rng = Random.new(7)
-	local stripId = Config.texture("CrowdRow", "")
-	local useStrips = stripId ~= ""
+	local nearSkins, farSkins = crowdSkins()
+	local useStrips = #nearSkins > 0
 	local useDuckMesh = MeshKit.has("CrowdDuck")
 	local spacing = if UserInputService.TouchEnabled then S.FanSpacingTouch else S.FanSpacing
 	local h = S.CrowdStripHeight
@@ -107,16 +137,18 @@ local function buildCrowd()
 			end
 			local mid = (p0 + p1) / 2
 			if useStrips then
+				local skins = if r >= S.CrowdFarFromRow then farSkins else nearSkins
+				local skin = skins[rng:NextInteger(1, #skins)]
 				local c = mid + Vector3.new(0, h / 2, 0)
 				local strip = block(folder, "CrowdStrip", Vector3.new(len, h, 0.1), CFrame.lookAt(c, c - n), Color3.new(1, 1, 1))
 				strip.Transparency = 1
 				local t = Instance.new("Texture")
 				t.Name = "Fans"
-				t.Texture = stripId
+				t.Texture = skin.Id
 				t.Face = Enum.NormalId.Front
-				t.StudsPerTileU = S.CrowdStudsPerTileU
+				t.StudsPerTileU = skin.TileU
 				t.StudsPerTileV = h
-				t.OffsetStudsU = rng:NextNumber(0, S.CrowdStudsPerTileU)
+				t.OffsetStudsU = rng:NextNumber(0, skin.TileU)
 				t.Parent = strip
 				add(strip, rng)
 			elseif tier1 then
