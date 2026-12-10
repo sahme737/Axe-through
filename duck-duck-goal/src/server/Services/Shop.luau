@@ -185,6 +185,10 @@ local function onBuy(player: Player, id: unknown)
 	if not item or not profile then
 		return
 	end
+	if not PlayerData.canSpend(player) then
+		reply(player, false, S.NoSaveBuyText)
+		return
+	end
 	if item.Vip then
 		reply(player, false, "That one comes with VIP.")
 		return
@@ -264,6 +268,10 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	end
 	local profile = PlayerData.get(player)
 	if not profile or not PlayerData.isSaveable(player) then
+		-- a temporary profile can't keep it: Roblox offers the receipt again on a later visit
+		if profile and player.Parent then
+			reply(player, false, S.NoSaveReceiptText)
+		end
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local purchaseId = tostring(info.PurchaseId)
@@ -398,7 +406,11 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 		local player = duck.Player
 		local profile = if player then PlayerData.get(player) else nil
 		local played = if player then secondsInMatch(player) else nil
-		if player and profile and played and played >= R.MinSeconds then
+		-- AFK guard: only players who touched the ball or swam about earn anything
+		local touched = duck.Touches >= R.ActiveTouches
+		local active = touched or duck.Distance >= R.ActiveDistance
+		local won = duck.Team == winner and (touched or duck.Distance >= R.WinDistance)
+		if player and profile and played and played >= R.MinSeconds and active then
 			local lines: { { any } } = {}
 			local total = 0
 			local function add(label: string, amount: number)
@@ -409,7 +421,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 			end
 			local goals = statOf(duck, "Goals")
 			add("Played", R.Played)
-			add("Win", if duck.Team == winner then R.Win else 0)
+			add("Win", if won then R.Win else 0)
 			add("Goals", goals * R.Goal)
 			add("Assists", statOf(duck, "Assists") * R.Assist)
 			add("Saves", statOf(duck, "Saves") * R.Save)
@@ -438,7 +450,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 			profile.Bread = math.min(S.MaxBread, profile.Bread + total)
 			profile.Stats.Matches += 1
 			profile.Stats.Goals += goals
-			if duck.Team == winner then
+			if won then
 				profile.Stats.Wins += 1
 			end
 			PlayerData.changed(player)
@@ -462,7 +474,34 @@ function Shop.start()
 
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
-		if bought and passId == S.Vip.PassId and passId > 0 then
+		if not bought or passId ~= S.Vip.PassId or passId <= 0 then
+			return
+		end
+		-- this event can be spoofed: ask Roblox before granting anything
+		task.spawn(function()
+			local owns = false
+			for attempt = 1, 3 do
+				local ok, result = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+				end)
+				if ok then
+					owns = result == true
+					break
+				end
+				task.wait(attempt)
+			end
+			if not player.Parent then
+				return
+			end
+			if not owns then
+				-- not confirmed yet (or spoofed): the normal ownership check tries again shortly
+				task.delay(10, function()
+					if player.Parent and not vipCache[player] then
+						checkVip(player)
+					end
+				end)
+				return
+			end
 			-- the gold duck goes on straight away
 			local profile = PlayerData.get(player)
 			if profile then
@@ -471,7 +510,7 @@ function Shop.start()
 			end
 			setVip(player, true)
 			reply(player, true, "Welcome to VIP!")
-		end
+		end)
 	end)
 
 	local function onAdded(player: Player)

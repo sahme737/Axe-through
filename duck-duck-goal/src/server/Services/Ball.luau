@@ -66,6 +66,7 @@ function Ball.create(parent: Instance)
 	model:PivotTo(CFrame.new(spawnPosition()))
 	Ball.Model = model
 	Ball.Root = root
+	Ducks.BallRoot = root
 	Ducks.excludeFromRays(model)
 end
 
@@ -333,6 +334,9 @@ local function touches(root: Part)
 					root.AssemblyLinearVelocity = after
 					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
 				end
+				if hit or carried or not wasNear then
+					duck.Touches += 1 -- activity (AFK guard on rewards)
+				end
 				-- only real hits and new contacts count as touches (no points for resting on it)
 				local cb = Ball.OnTouch
 				if cb and (hit or not wasNear) then
@@ -386,6 +390,11 @@ end
 
 function Ball.start()
 	hitRemote = Net.get(Net.ToClient.BallHit)
+	-- forget a duck's hit timer and contact flag once it's gone
+	table.insert(Ducks.OnRemoved, function(duck: Ducks.Duck)
+		lastHit[duck] = nil
+		inRange[duck] = nil
+	end)
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 

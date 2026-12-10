@@ -48,6 +48,8 @@ local rng = Random.new()
 local mode = { Kind = "Online", Difficulty = Config.Session.OnlineDifficulty }
 local loopThread: thread? = nil
 local running = false
+-- the first person joined a match that had been running without people: start the round again
+local freshRound = false
 
 -- Tutorial.luau sets this; in Tutorial mode a goal calls it instead of ending a loop round
 Match.OnTutorialGoal = nil :: ((sign: number) -> ())?
@@ -160,18 +162,53 @@ local function liveState(): boolean
 	return current == "Playing" or current == "Goal"
 end
 
--- Takes a bot's place on `team`. Returns the slot, or nil when the team is all people.
-local function takeBotSlot(team: string): number?
+-- A duck took another's place (a person replacing a bot, or a bot replacing someone who left):
+-- its recent ball touches carry over, so goal and assist credit survive the swap.
+local function handOver(old: Ducks.Duck, new: Ducks.Duck)
+	for _, t in touches do
+		if t.Duck == old then
+			t.Duck = new
+			t.Name = new.Name
+		end
+	end
+	lastShot[new] = lastShot[old]
+	lastShot[old] = nil
+end
+
+-- Takes a bot's place on `team`. Returns the slot (and the bot it removed), or nil when the team
+-- is all people.
+local function takeBotSlot(team: string): (number?, Ducks.Duck?)
 	for s = 1, M.TeamSize do
 		local d = slotOwner(team, s)
 		if d and d.IsBot then
 			Ducks.remove(d)
-			return s
+			return s, d
 		elseif not d then
-			return s
+			return s, nil
 		end
 	end
-	return nil
+	return nil, nil
+end
+
+local function anyHuman(): boolean
+	for _, d in Ducks.List do
+		if d.Player then
+			return true
+		end
+	end
+	return false
+end
+
+-- Has this round's clock started (or the round otherwise moved on from a clean kickoff)?
+local function roundStarted(): boolean
+	local current = state:GetAttribute("State")
+	return current == "Playing"
+		or current == "Goal"
+		or current == "Replay"
+		or current == "Results"
+		or score.Blue + score.Red > 0
+		or state:GetAttribute("Clock") ~= M.Length
+		or state:GetAttribute("Overtime") == true
 end
 
 -- Gives a player a duck on `team` and `slot` (the slot must be free). Used by join and the tutorial.
@@ -197,16 +234,24 @@ function Match.join(player: Player): (boolean, string?)
 		elseif humans("Blue") <= humans("Red") then "Blue"
 		else "Red"
 	local team = first
-	local slot = takeBotSlot(team)
+	local wasEmpty = not anyHuman()
+	local slot, replaced = takeBotSlot(team)
 	if not slot then
 		-- team full of people: try the other team
 		team = if first == "Blue" then "Red" else "Blue"
-		slot = takeBotSlot(team)
+		slot, replaced = takeBotSlot(team)
 	end
 	if not slot then
 		return false, "full"
 	end
 	local duck = Match.spawnPlayerDuck(player, team, slot)
+	if replaced then
+		handOver(replaced, duck)
+	end
+	if running and wasEmpty and roundStarted() then
+		-- bots had the pool to themselves: the first person gets a fresh round (the loop restarts it)
+		freshRound = true
+	end
 	if running and liveState() then
 		Ducks.unfreeze(duck)
 	end
@@ -224,6 +269,7 @@ function Match.leave(player: Player)
 			Ducks.remove(d)
 			if running and not slotOwner(team, slot) then
 				local bot = spawnBot(team, slot)
+				handOver(d, bot)
 				if liveState() then
 					Ducks.unfreeze(bot)
 				end
@@ -308,7 +354,8 @@ local function awardGoal(goalSign: number)
 	local assist: Touch? = nil
 	for i = #touches, 1, -1 do
 		local t = touches[i]
-		if t.Team == scoring then
+		-- (a duck that left with no replacement is skipped: credit walks back to a live toucher)
+		if t.Team == scoring and t.Duck.Model.Parent then
 			if not scorer then
 				scorer = t
 			elseif t.Duck ~= scorer.Duck and scorer.Time - t.Time <= P.AssistWindow then
@@ -375,6 +422,9 @@ local function play(): string
 		task.wait(0.05)
 		if pendingGoal then
 			return "goal"
+		end
+		if freshRound then
+			return "restart"
 		end
 		local now = os.clock()
 		acc += now - last
@@ -448,6 +498,7 @@ local function resetStats()
 		for _, stat in { "Points", "Goals", "Assists", "Saves", "Shots" } do
 			d.Model:SetAttribute(stat, 0)
 		end
+		Ducks.resetActivity(d)
 	end
 	table.clear(lastShot)
 	score.Blue, score.Red = 0, 0
@@ -501,20 +552,43 @@ function Match.scoreGoal(sign: number)
 	replay()
 end
 
+-- A fresh round was asked for (Match.join): clear the flag and reset the score and clock.
+local function takeFresh(): boolean
+	if not freshRound then
+		return false
+	end
+	freshRound = false
+	resetStats()
+	return true
+end
+
 local function loop()
 	while true do
+		if mode.Kind == "Bots" and not anyHuman() then
+			-- a bot game waits for its first person's duck (their profile may still be loading):
+			-- the clock doesn't run for an empty pool. Squad mates arriving later just join in.
+			setState("Waiting")
+			while not anyHuman() do
+				task.wait(0.25)
+			end
+		end
+		freshRound = false
 		resetStats()
 		local over = false
 		while not over do
 			kickoff()
+			takeFresh() -- joined during the countdown: the clock starts full
 			local result = play()
-			if result == "goal" then
+			if result == "restart" then
+				takeFresh() -- back to a fresh kickoff with a clean score and clock
+			elseif result == "goal" then
 				local sign = pendingGoal
 				if sign then
 					Match.scoreGoal(sign)
 				end
 				local mercy = M.MercyGoals > 0 and math.abs(score.Blue - score.Red) >= M.MercyGoals
-				if state:GetAttribute("Overtime") == true or mercy then
+				-- someone arrived during the goal: takeFresh resets, and the next kickoff starts a new round
+				if not takeFresh() and (state:GetAttribute("Overtime") == true or mercy) then
 					over = true
 				end
 			else
@@ -527,7 +601,10 @@ local function loop()
 			end
 		end
 		results()
-		task.wait(M.ResultsTime)
+		local shown = os.clock()
+		while os.clock() - shown < M.ResultsTime and not freshRound do
+			task.wait(0.1)
+		end
 	end
 end
 
@@ -590,6 +667,7 @@ function Match.begin()
 		return
 	end
 	running = true
+	freshRound = false
 	fillBots()
 	loopThread = task.spawn(loop)
 end
@@ -650,6 +728,9 @@ function Match.start(arena: Folder)
 		pendingGoal = sign
 	end
 
+	table.insert(Ducks.OnRemoved, function(duck: Ducks.Duck)
+		lastShot[duck] = nil
+	end)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	-- Session.start picks the mode and calls Match.begin
 end

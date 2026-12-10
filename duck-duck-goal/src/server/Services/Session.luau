@@ -35,6 +35,7 @@ local invites: { [Player]: { [number]: number } } = {} -- invitee -> leader user
 local teleporting: { [Player]: boolean } = {}
 local declined: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> blocked until
 local lastLeave: { [Player]: number } = {}
+local inviteLog: { [Player]: { Count: number, Since: number } } = {} -- leader -> invites this minute
 
 local function isDifficulty(v: unknown): boolean
 	return type(v) == "string" and table.find(Config.Difficulty.Order, v) ~= nil
@@ -104,10 +105,23 @@ local function invite(leader: Player, target: Player, quiet: boolean?)
 	if target == leader or not target.Parent then
 		return
 	end
+	-- spam guard: a leader sends at most InvitesPerMinute invites a minute
+	local now0 = os.clock()
+	local log = inviteLog[leader]
+	if not log or now0 - log.Since > 60 then
+		log = { Count = 0, Since = now0 }
+		inviteLog[leader] = log
+	end
+	if log.Count >= S.InvitesPerMinute then
+		if not quiet then
+			toast(leader, S.Text.InviteLimit)
+		end
+		return
+	end
 	local block = declined[target]
 	if block and (block[leader.UserId] or 0) > os.clock() then
 		if not quiet then
-			toast(leader, target.DisplayName .. " said no thanks earlier")
+			toast(leader, S.Text.InviteBlocked)
 		end
 		return
 	end
@@ -135,6 +149,7 @@ local function invite(leader: Player, target: Player, quiet: boolean?)
 		return
 	end
 	pending[leader.UserId] = now
+	log.Count += 1
 	notice:FireClient(target, "SquadInvite", leader.UserId, leader.DisplayName)
 	if not quiet then
 		toast(leader, "Invite sent to " .. target.DisplayName)
@@ -196,6 +211,8 @@ local function switchInPlace(kind: string, difficulty: string?, players: { Playe
 end
 
 local function teleport(players: { Player }, options: TeleportOptions): boolean
+	-- save and hand back their session locks first, so the next server loads them straight away
+	PlayerData.releaseForTeleport(players)
 	for attempt = 1, S.TeleportRetries do
 		local ok, err = pcall(function()
 			TeleportService:TeleportAsync(game.PlaceId, players, options)
@@ -205,6 +222,9 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 		end
 		warn("[Session] teleport failed (attempt " .. attempt .. "):", err)
 		task.wait(S.TeleportRetryDelay)
+	end
+	for _, p in players do
+		PlayerData.teleportFailed(p)
 	end
 	return false
 end
@@ -399,7 +419,8 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 				block[arg] = os.clock() + S.DeclineBlock
 				local leader = Players:GetPlayerByUserId(arg)
 				if leader then
-					toast(leader, player.DisplayName .. " said no thanks")
+					-- neutral wording: the leader isn't told who said no
+					toast(leader, S.Text.Declined)
 				end
 			end
 		end
@@ -515,6 +536,7 @@ local function onPlayerRemoving(player: Player)
 	invites[player] = nil
 	declined[player] = nil
 	lastLeave[player] = nil
+	inviteLog[player] = nil
 	requests[player] = nil
 	teleporting[player] = nil
 	Tutorial.playerLeft(player)
@@ -553,6 +575,7 @@ function Session.start()
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult, message: string)
 		warn("[Session] teleport init failed:", player.Name, result, message)
 		teleporting[player] = nil
+		PlayerData.teleportFailed(player)
 		if player.Parent then
 			notice:FireClient(player, "TeleportFailed", nil, nil)
 			toast(player, "Couldn't travel there. Please try again.")

@@ -15,8 +15,11 @@ local Config = require(Shared:WaitForChild("Config"))
 local Catalog = require(Shared:WaitForChild("Catalog"))
 
 local S = Config.Shop
+local SS = Config.Session
 local VERSION = 1
 local MAX_PURCHASE_IDS = 50
+local MAX_OWNED = 500 -- owned ids kept (known or not); a guard against junk data
+local MAX_ID_LENGTH = 64
 
 export type Profile = {
 	Version: number,
@@ -35,6 +38,7 @@ type Session = {
 	Dirty: boolean,
 	Saving: boolean,
 	Removed: boolean,
+	Released: boolean, -- the lock was handed back before a teleport: saves keep it released
 }
 
 local PlayerData = {}
@@ -62,7 +66,8 @@ local function num(v: unknown, default: number): number
 	return if type(v) == "number" and v == v then v else default
 end
 
--- Bring stored data up to the current shape, dropping anything unknown.
+-- Bring stored data up to the current shape, dropping anything malformed. Owned ids the catalog
+-- doesn't know (an item renamed or taken out for now) are kept, so nobody loses a purchase.
 local function migrate(raw: unknown): Profile
 	local p = newProfile()
 	if type(raw) ~= "table" then
@@ -71,9 +76,11 @@ local function migrate(raw: unknown): Profile
 	local t = raw :: { [string]: any }
 	p.Bread = math.clamp(math.floor(num(t.Bread, S.StartingBread)), 0, S.MaxBread)
 	if type(t.Owned) == "table" then
+		local count = 0
 		for id, on in t.Owned do
-			if on == true and Catalog.get(id) then
+			if on == true and type(id) == "string" and #id <= MAX_ID_LENGTH and count < MAX_OWNED then
 				p.Owned[id] = true
+				count += 1
 			end
 		end
 	end
@@ -186,7 +193,7 @@ local function save(player: Player, release: boolean): boolean
 	local wasDirty = session.Dirty
 	session.Dirty = false
 	-- once the player has left, every save releases the lock (a queued autosave must not re-take it)
-	local ok = write(player, session, release or session.Removed)
+	local ok = write(player, session, release or session.Removed or session.Released)
 	if not ok and wasDirty then
 		session.Dirty = true
 	end
@@ -246,14 +253,18 @@ local function load(player: Player)
 			if failures >= 6 then
 				break -- DataStore is failing: play on a temporary profile
 			end
-			task.wait(if locked then 6 else failures * 2)
+			-- a lock just handed back by a teleport (or about to be) frees up within seconds: retry
+			-- quickly at first, then settle into the slower wait
+			local lockWait = if os.clock() - started < SS.FastLockWindow then SS.FastLockRetry else SS.LockRetry
+			task.wait(if locked then lockWait else failures * 2)
 		end
 	end
 	if not player.Parent then
 		return
 	end
 	local final = profile or newProfile()
-	sessions[player] = { Profile = final, Saveable = saveable, Dirty = false, Saving = false, Removed = false }
+	sessions[player] =
+		{ Profile = final, Saveable = saveable, Dirty = false, Saving = false, Removed = false, Released = false }
 	if not saveable then
 		player:SetAttribute("DataWarning", "Your items can't be saved right now. Rejoin later to keep progress.")
 	end
@@ -274,6 +285,48 @@ end
 function PlayerData.isSaveable(player: Player): boolean
 	local session = sessions[player]
 	return session ~= nil and session.Saveable
+end
+
+-- May this player spend Bread? Not on a temporary profile (nothing it buys would be kept). Studio
+-- without DataStore access still allows it, so the shop can be tested there.
+function PlayerData.canSpend(player: Player): boolean
+	local session = sessions[player]
+	if not session then
+		return false
+	end
+	return session.Saveable or (store == nil and RunService:IsStudio())
+end
+
+-- Before a teleport: save each player's profile and hand back its session lock, so the server they
+-- land on can load it at once. Waits up to Config.Session.TeleportReleaseWait for the saves.
+-- Later saves on this server keep the lock released (PlayerData.teleportFailed takes it back).
+function PlayerData.releaseForTeleport(players: { Player })
+	local pending = 0
+	for _, player in players do
+		local session = sessions[player]
+		if session and session.Saveable and not session.Removed then
+			session.Released = true
+			pending += 1
+			task.spawn(function()
+				save(player, true)
+				pending -= 1
+			end)
+		end
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < SS.TeleportReleaseWait do
+		task.wait(0.1)
+	end
+end
+
+-- The teleport fell through and the player is staying: take the session lock back.
+function PlayerData.teleportFailed(player: Player)
+	local session = sessions[player]
+	if not session or not session.Released or session.Removed then
+		return
+	end
+	session.Released = false
+	task.spawn(save, player, false)
 end
 
 -- Call after changing a profile: republishes attributes and marks it for the next save.

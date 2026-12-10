@@ -17,6 +17,9 @@ function Badges.award(player: Player, key: string)
 	if type(id) ~= "number" or id <= 0 or key == "HotStreakWins" then
 		return
 	end
+	if not player.Parent then
+		return -- they left: don't recreate their entry (PlayerRemoving already cleared it)
+	end
 	local mine = done[player]
 	if not mine then
 		mine = {}
@@ -40,7 +43,7 @@ function Badges.award(player: Player, key: string)
 			warn("[Badges] could not award", key, "to", player.Name, err)
 			-- let a later trigger try again
 			local m = done[player]
-			if m then
+			if m and player.Parent then
 				m[key] = nil
 			end
 		end

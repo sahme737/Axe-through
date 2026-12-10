@@ -227,6 +227,50 @@ Config.Duck = {
 	UnderwaterSpeed = 32,
 	MaxSpeed = 120, -- hard cap
 	GroundProbe = 2.3, -- ray length below the centre that counts as standing on something
+	BoostAttributeStep = 5, -- the Boost attribute changes in steps of this (and at 0 and full); the HUD smooths it
+}
+
+-- Server sanity checks on player-owned ducks (Ducks.luau). A player's duck moves on their own
+-- client, so the server watches what it reports. Every check is generous on purpose: boost strips,
+-- dive bursts, forward leaps, air boosts and knocks from the ball or other ducks are all legit, so
+-- each has an exemption window. A "calm" clamps the duck's velocity server-side (it keeps playing);
+-- a "rescue" puts it back on its kickoff spot.
+Config.Duck.AntiCheat = {
+	-- fastest legit speed: the quickest of boost / strip / burst, plus an air dodge on top, never past
+	-- Config.Duck.MaxSpeed (DuckPhysics clamps to it every step). Sustained speed over that times
+	-- SpeedHeadroom for longer than OverLimitTime is a rescue.
+	SpeedHeadroom = 1.2, -- room for a falling duck on a hitching phone (gravity between client clamps)
+	OverLimitTime = 0.25, -- seconds over the limit (decays while under it) before a rescue
+	-- one frame faster than SpikeFactor x BoostTopSpeed: rescue at once, unless the duck was just
+	-- knocked (touching the ball or another duck and slow a frame ago): then it's the victim of a
+	-- fling and only has its velocity clamped to VictimClampFactor x BoostTopSpeed
+	SpikeFactor = 2,
+	VictimClampFactor = 1,
+	-- position jumps: moving further than MaxSpeed x JumpFactor x time (+ JumpSlack studs) over a
+	-- half-second window is a teleport (rescue)
+	JumpFactor = 1.5,
+	JumpSlack = 4,
+	-- boost meter: horizontal speed over SwimSpeed x BoostSpeedFactor for longer than BoostViolationTime
+	-- while the server's meter isn't being used (empty, or not boosting) is a strike (calm).
+	-- StrikesToRescue strikes within StrikeMemory seconds is a rescue.
+	BoostSpeedFactor = 1.3,
+	BoostViolationTime = 0.7,
+	BoostTail = 0.8, -- seconds after the server last saw the meter in use (network lag + speed bleeding off)
+	StrikesToRescue = 3,
+	StrikeMemory = 15,
+	-- exemption windows (seconds) for the boost meter and speed checks
+	ContactSlack = 4, -- studs added to the radii: this close to the ball or another duck counts as touching
+	HitGrace = 1.2, -- after touching the ball or another duck
+	StripGrace = 2.5, -- after being on (or right next to) a boost strip
+	WallGrace = 1.5, -- after being out of the pool (on the wall or deck)
+	AirMax = 2.6, -- an airborne duck is exempt this long after takeoff (or its last boost): leaps, bursts, dodges
+	LandGrace = 1, -- after landing from the air
+	-- height: higher than HeightLimit studs above the water, not standing on anything, not falling,
+	-- and no boost for HeightBoostGrace seconds, for HeightTime seconds: rescue
+	HeightLimit = 48, -- ~1.3 x the highest dive burst + dodge without boost
+	HeightBoostGrace = 3.5, -- a full air boost up to the dome and the fall back take under ~2.5 s
+	HeightTime = 0.5,
+	CalmTime = 0.25, -- seconds the server holds a calmed duck's physics before handing it back
 }
 
 Config.Ball = {
@@ -1043,6 +1087,9 @@ Config.Shop = {
 	StartingBread = 100,
 	MaxBread = 10_000_000,
 	RequestsPerSecond = 6, -- buy/equip requests a player may send per second
+	-- a temporary profile (the save failed to load) can't buy: nothing it gets would be kept
+	NoSaveBuyText = "Shopping is paused: your items can't be saved right now. Rejoin later!",
+	NoSaveReceiptText = "Your Bread will arrive once saving works again. Try rejoining!",
 	Rewards = {
 		Played = 25,
 		Win = 25,
@@ -1053,6 +1100,12 @@ Config.Shop = {
 		Mvp = 15,
 		Cap = 150, -- most Bread from one match (before the VIP bonus)
 		MinSeconds = 60, -- a player must have been in the match this long to earn
+		-- AFK guard: a player earns anything (Played, chest...) only with at least ActiveTouches ball
+		-- touches or ActiveDistance studs swum while unfrozen this match; the Win bonus needs a touch
+		-- or WinDistance studs
+		ActiveTouches = 1,
+		ActiveDistance = 150,
+		WinDistance = 400,
 		-- bot games pay less on easier difficulties (Match passes the scale to Shop.rewardMatch)
 		BotDifficultyScale = { Easy = 0.4, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
@@ -1267,12 +1320,24 @@ Config.Session = {
 	SquadMax = 3, -- you plus two (one team)
 	InviteCooldown = 6, -- seconds between squad invites to the same player
 	InviteExpiry = 30, -- seconds a squad invite stays open
+	InvitesPerMinute = 8, -- most squad invites one leader may send in a minute
 	DeclineBlock = 90, -- after "No thanks", that leader can't invite that player again for this long
 	RejoinCooldown = 4, -- seconds after leaving an online match before Play online works again
 	DataWait = 25, -- seconds to wait for a saved profile before treating the player as new
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
 	WelcomeAutoStart = 6, -- seconds the first-join welcome card waits before starting the tutorial
+	-- saves are released before a teleport; the arriving server retries a held lock every
+	-- FastLockRetry seconds for the first FastLockWindow seconds (then every LockRetry seconds)
+	TeleportReleaseWait = 6, -- most seconds a teleport waits for those saves
+	FastLockRetry = 1.5,
+	FastLockWindow = 10,
+	LockRetry = 6,
+	Text = {
+		InviteLimit = "Slow down! Try inviting again in a minute.",
+		InviteBlocked = "Couldn't invite them right now",
+		Declined = "Couldn't join right now",
+	},
 }
 
 Config.Home = {

@@ -67,6 +67,8 @@ local function attach(model: Model)
 			DuckControl.Duck = nil
 			DuckControl.Root = nil
 			rig = nil
+			-- the next duck starts with boost off on the server: send it again when held
+			sentBoost = false
 		end
 	end)
 end
@@ -88,6 +90,14 @@ local wasAnchored = true
 local function step(dt: number)
 	local r = rig
 	local model = DuckControl.Duck
+	if model and not model.Parent then
+		-- gone without Destroying reaching us (it isn't guaranteed on the client)
+		DuckControl.Duck = nil
+		DuckControl.Root = nil
+		rig = nil
+		sentBoost = false
+		r, model = nil, nil
+	end
 	if not r or not model or r.Root.Anchored then
 		Input.consumeJump()
 		wasAnchored = true
