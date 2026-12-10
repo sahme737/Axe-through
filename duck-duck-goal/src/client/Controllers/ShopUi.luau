@@ -706,8 +706,19 @@ local function buildRewardCard()
 	chestText.TextXAlignment = Enum.TextXAlignment.Left
 end
 
+-- The results screen (Results.luau) shows the reward and chest inside itself: while its sink says yes,
+-- the card here stays hidden.
+local rewardSink: ((unknown) -> boolean)? = nil
+function ShopUi.setRewardSink(fn: ((unknown) -> boolean)?)
+	rewardSink = fn
+end
+
 local function showReward(data: unknown)
 	if type(data) ~= "table" then
+		return
+	end
+	local sink = rewardSink
+	if sink and sink(data) then
 		return
 	end
 	local d = data :: { [string]: any }
@@ -761,6 +772,13 @@ local function showReward(data: unknown)
 end
 
 ----------------------------------------------------------------------------------------------------
+
+-- A short toast from elsewhere (ProgressUi, Results).
+function ShopUi.toast(text: string, good: boolean?)
+	if toast then
+		showToast(text, good ~= false)
+	end
+end
 
 -- Open the shop from elsewhere (the home screen's CUSTOMIZE button).
 function ShopUi.open()
