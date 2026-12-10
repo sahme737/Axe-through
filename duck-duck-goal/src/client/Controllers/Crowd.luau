@@ -95,6 +95,12 @@ local function buildInflow(goal: Instance, g: GoalFx, sign: number)
 		NumberSequenceKeypoint.new(0.8, I.Transparency),
 		NumberSequenceKeypoint.new(1, 1),
 	})
+	local body = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.12, I.BodyTransparency),
+		NumberSequenceKeypoint.new(0.85, I.BodyTransparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 	local function stream(p0: Vector3, p1: Vector3, w0: number, w1: number)
 		local a0 = Instance.new("Attachment")
 		a0.Position = p0
@@ -102,6 +108,22 @@ local function buildInflow(goal: Instance, g: GoalFx, sign: number)
 		local a1 = Instance.new("Attachment")
 		a1.Position = p1
 		a1.Parent = anchor
+		-- the water body: an untextured ribbon (solid colour), a little wider than the foam
+		local w = Instance.new("Beam")
+		w.Name = "InflowBody"
+		w.Attachment0 = a0
+		w.Attachment1 = a1
+		w.Width0 = w0 * 1.15
+		w.Width1 = w1 * 1.15
+		w.FaceCamera = true
+		w.Segments = 1
+		w.Color = ColorSequence.new(I.BodyColor)
+		w.Transparency = body
+		w.LightEmission = 0.1
+		w.LightInfluence = 0.8
+		w.Enabled = false
+		w.Parent = anchor
+		table.insert(g.Beams, w)
 		local b = Instance.new("Beam")
 		b.Name = "Inflow"
 		b.Attachment0 = a0
@@ -412,10 +434,11 @@ local function applyGoalTier(g: GoalFx)
 	end
 	-- inflow streams: a share of them by tier, evenly spread, none while the goal is off
 	local share = Config.Goal.Inflow.TierShare[Quality.level()] or 1
-	local total = #g.Beams
+	-- beams come in pairs (water body + foam): keep or drop a pair together
+	local total = math.max(1, #g.Beams // 2)
 	local wanted = math.max(1, math.floor(total * share + 0.5))
 	for i, b in g.Beams do
-		local on = g.On and keep(i - 1, wanted, total)
+		local on = g.On and keep((i - 1) // 2, wanted, total)
 		if b.Enabled ~= on then
 			b.Enabled = on
 		end
