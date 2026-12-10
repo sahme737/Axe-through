@@ -161,7 +161,21 @@ end
 local toast: TextLabel
 local toastToken = 0
 
+local rewardShowing: () -> boolean = function()
+	return false
+end
+
 local function showToast(text: string, good: boolean)
+	if TOUCH and rewardShowing() then
+		-- on touch the reward card sits where toasts go: show it once the card closes
+		task.spawn(function()
+			while rewardShowing() do
+				task.wait(0.25)
+			end
+			showToast(text, good)
+		end)
+		return
+	end
 	toastToken += 1
 	local token = toastToken
 	toast.Text = text
@@ -381,7 +395,7 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 end
 
 local function vipCard()
-	local card = frame(grid, UDim2.fromOffset(470, 330), UDim2.new(), Color3.fromRGB(64, 72, 116))
+	local card = frame(grid, UDim2.fromScale(1, 1), UDim2.new(), Color3.fromRGB(64, 72, 116))
 	card.LayoutOrder = 1
 	corner(card, 16)
 	stroke(card, GOLD, 2.5)
@@ -426,7 +440,7 @@ refreshGrid = function()
 	end
 	local layout = grid:FindFirstChildOfClass("UIGridLayout")
 	if layout then
-		layout.CellSize = if currentTab == "Vip" then UDim2.fromOffset(470, 330) else UDim2.fromOffset(112, 140)
+		layout.CellSize = if currentTab == "Vip" then UDim2.new(1, -12, 0, 330) else UDim2.fromOffset(112, 140)
 	end
 	if currentTab == "Bread" then
 		for i, b in S.Bundles do
@@ -789,6 +803,9 @@ function ShopUi.start()
 
 	buildPanel()
 	buildRewardCard()
+	rewardShowing = function()
+		return rewardCard.Visible
+	end
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local function rescale()
