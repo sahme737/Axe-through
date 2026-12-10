@@ -4,12 +4,22 @@
 --     right mouse drag to look around (free cam), Tab scoreboard.
 -- Gamepad: left stick move, A jump, RT or B boost, LT or X dive, Y ball cam, right stick look,
 --     Select scoreboard.
--- Touch: thumbstick on the left half, just two buttons bottom-right: the HUD's boost dial is the
---     BOOST button (hold) and a JUMP disc sits beside it. The HUD draws them and hands them to
---     bindBoostButton / bindJumpButton; this module owns what they do. Swipe down and hold anywhere
---     else on the right half to dive; let go to pop out. Ball cam stays on.
+-- Touch: thumbstick on the left (Config.Hud.StickZone of the width), buttons bottom-right: the HUD's
+--     boost dial is the BOOST button (hold), a JUMP disc sits beside it, a DIVE disc above them (hold
+--     to dive, let go to burst out) and a small ball-cam toggle. The HUD draws them and hands them to
+--     bindBoostButton / bindJumpButton / bindDiveButton; this module owns what they do. Swiping down
+--     and holding anywhere else on the right half dives too. With ball cam off, dragging on the right
+--     half looks around.
+-- Input.Touch is THE touch check for every client module, and Input.uiScale the shared 1280x720
+-- UIScale with the touch floor (Config.Hud.TouchScaleMin).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Input = {}
 
@@ -20,7 +30,23 @@ Input.JumpQueued = false
 Input.BallCam = true
 Input.Scoreboard = false
 Input.LookDelta = Vector2.zero -- accumulated camera look (pixels), consumed by the camera
-Input.Touch = false
+-- set at load, so modules that read it while loading get the right answer
+Input.Touch = UserInputService.TouchEnabled
+
+-- The UIScale for a 1280x720 layout on a screen of `size`: fit, clamped to [floor, ScaleMax], with the
+-- floor raised to Config.Hud.TouchScaleMin on touch screens (so text and buttons stay thumb-sized).
+function Input.uiScale(size: Vector2, floor: number?): number
+	local f = floor or Config.Hud.ScaleMin
+	if Input.Touch then
+		f = math.max(f, Config.Hud.TouchScaleMin)
+	end
+	return math.clamp(math.min(size.X / 1280, size.Y / 720), f, Config.Hud.ScaleMax)
+end
+
+-- The smallest touch target, in layout px, for a gui drawn at `scale`.
+function Input.tapPx(scale: number): number
+	return Config.Hud.TapPoints / math.max(scale, 0.05)
+end
 
 local keys: { [Enum.KeyCode]: boolean } = {}
 local mouseBoost = false
@@ -30,13 +56,15 @@ local padBoost = false
 local padDive = false
 local touchMove = Vector2.zero
 local touchBoost = false
-local touchDive = false
+local touchDive = false -- swipe-down gesture
+local buttonDive = false -- the DIVE button
 local looking = false
 -- clears every touch (set by buildTouch); used when the app loses focus or a touch is cancelled
 local resetTouch: () -> () = function() end
 -- touch buttons' releases (set by bindBoostButton / bindJumpButton)
 local releaseBoost: () -> () = function() end
 local releaseJump: () -> () = function() end
+local releaseDive: () -> () = function() end
 
 local listeners: { () -> () } = {}
 
@@ -50,6 +78,7 @@ local function toggleBallCam()
 		fn()
 	end
 end
+Input.toggleBallCam = toggleBallCam
 
 local function down(k: Enum.KeyCode): boolean
 	return keys[k] == true
@@ -82,7 +111,7 @@ local function refresh()
 	end
 	Input.Move = move
 	Input.Boost = down(Enum.KeyCode.LeftShift) or down(Enum.KeyCode.RightShift) or mouseBoost or padBoost or touchBoost
-	Input.Dive = down(Enum.KeyCode.Q) or down(Enum.KeyCode.LeftControl) or padDive or touchDive
+	Input.Dive = down(Enum.KeyCode.Q) or down(Enum.KeyCode.LeftControl) or padDive or touchDive or buttonDive
 end
 
 local function deadzone(v: Vector2): Vector2
@@ -153,6 +182,14 @@ function Input.bindJumpButton(b: GuiButton, pressed: (boolean) -> ())
 	end, pressed)
 end
 
+-- The HUD's DIVE disc: held = diving, let go = burst out.
+function Input.bindDiveButton(b: GuiButton, pressed: (boolean) -> ())
+	releaseDive()
+	releaseDive = holdButton(b, function(on: boolean)
+		buttonDive = on
+	end, pressed)
+end
+
 local function buildTouch()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "TouchControls"
@@ -212,6 +249,7 @@ local function buildTouch()
 		endLook()
 		releaseBoost()
 		releaseJump()
+		releaseDive()
 	end
 
 	UserInputService.TouchStarted:Connect(function(io: InputObject, processed: boolean)
@@ -227,7 +265,7 @@ local function buildTouch()
 		end
 		local p = Vector2.new(io.Position.X, io.Position.Y)
 		local view = workspace.CurrentCamera.ViewportSize
-		if p.X < view.X * 0.45 then
+		if p.X < view.X * Config.Hud.StickZone then
 			if not stickTouch then
 				stickTouch = io
 				stickOrigin = p
@@ -274,6 +312,45 @@ local function buildTouch()
 end
 
 ----------------------------------------------------------------------------------------------------
+
+-- What kind of device this is, for analytics only (the server checks it against its own list):
+-- a ten-foot interface is a console, a touch screen with a short side of at least
+-- Config.Hud.TabletMinShortSide pixels is a tablet, a smaller one a phone, anything else a PC.
+local function deviceKind(): string
+	local tenFoot = false
+	pcall(function()
+		tenFoot = GuiService:IsTenFootInterface()
+	end)
+	if tenFoot then
+		return "Console"
+	end
+	if UserInputService.TouchEnabled then
+		local cam = Workspace.CurrentCamera
+		local size = if cam then cam.ViewportSize else Vector2.zero
+		return if math.min(size.X, size.Y) >= Config.Hud.TabletMinShortSide then "Tablet" else "Phone"
+	end
+	return "PC"
+end
+
+local infoSent = false
+-- Once per join (the server also ignores repeats).
+local function sendClientInfo()
+	if infoSent then
+		return
+	end
+	infoSent = true
+	-- give the camera a moment to report the real screen size
+	local cam = Workspace.CurrentCamera
+	local waited = 0
+	while (not cam or cam.ViewportSize.X <= 1) and waited < 5 do
+		task.wait(0.25)
+		waited += 0.25
+		cam = Workspace.CurrentCamera
+	end
+	pcall(function()
+		Net.get(Net.Meta.ClientInfo):FireServer(deviceKind())
+	end)
+end
 
 function Input.start()
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
@@ -359,7 +436,7 @@ function Input.start()
 	end)
 	UserInputService.WindowFocusReleased:Connect(function()
 		table.clear(keys)
-		mouseBoost, padBoost, padDive, touchBoost, touchDive = false, false, false, false, false
+		mouseBoost, padBoost, padDive, touchBoost, touchDive, buttonDive = false, false, false, false, false, false
 		resetTouch()
 		refresh()
 	end)
@@ -368,6 +445,7 @@ function Input.start()
 	if UserInputService.TouchEnabled then
 		buildTouch()
 	end
+	task.spawn(sendClientInfo)
 end
 
 -- Gamepad right stick feeds the camera every frame.

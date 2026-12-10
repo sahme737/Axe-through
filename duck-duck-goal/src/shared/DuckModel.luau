@@ -250,6 +250,53 @@ local function hat(model: Model, root: BasePart, kind: string)
 	end
 end
 
+
+-- Expression parts (Controllers/Expressions animates them on live ducks, locally): angry brows,
+-- a glyph panel in front of each eye (spiral "@" when bonked, happy "^"), and an O mouth. All are
+-- flagged Face; hidden ones also FaceHidden, so DuckModel.neutralFace can reset a replay clone.
+local function hidden(p: Part)
+	p:SetAttribute("Face", true)
+	p:SetAttribute("FaceHidden", true)
+	p.Transparency = 1
+	p.CastShadow = false
+end
+
+local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number, frontZ: number, beakZ: number)
+	local dark = Color3.fromRGB(28, 24, 30)
+	for _, side in { -1, 1 } do
+		local brow = blob(
+			model,
+			root,
+			if side < 0 then "BrowL" else "BrowR",
+			Vector3.new(math.min(0.58, eyeX * 1.5), 0.14, 0.26),
+			CFrame.new(side * eyeX, eyeY + 0.4, frontZ + 0.16) * CFrame.Angles(0, 0, math.rad(side * 20)),
+			dark
+		)
+		hidden(brow)
+		local panel = block(model, root, if side < 0 then "GlyphL" else "GlyphR", Vector3.new(math.min(0.62, eyeX * 1.6), 0.62, 0.05), CFrame.new(side * eyeX, eyeY, frontZ - 0.04), dark)
+		hidden(panel)
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "Glyph"
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(100, 100)
+		gui.LightInfluence = 0.4
+		gui.MaxDistance = Config.Expressions.MaxDistance
+		gui.Enabled = false
+		local label = Instance.new("TextLabel")
+		label.Name = "Text"
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+		label.TextScaled = true
+		label.TextColor3 = Config.Expressions.GlyphColor
+		label.Text = ""
+		label.Parent = gui
+		gui.Parent = panel
+	end
+	local mouth = blob(model, root, "Mouth", Vector3.new(0.42, 0.4, 0.22), CFrame.new(0, 1.2, beakZ), dark)
+	hidden(mouth)
+end
+
 local DUCK_MESHES = { "DuckBody", "DuckWings", "DuckBeak", "DuckEyeWhites", "DuckPupils", "DuckEyeShine" }
 local HAT_MESHES: { [string]: { string } } = {
 	Mohawk = { "HatMohawk" },
@@ -262,9 +309,14 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 	local body = MeshKit.welded(model, root, "DuckBody", bodyColor)
 	MeshKit.welded(model, root, "DuckWings", darker(bodyColor, 0.88))
 	MeshKit.welded(model, root, "DuckBeak", Config.Colors.Beak)
-	MeshKit.welded(model, root, "DuckEyeWhites", Color3.new(1, 1, 1))
-	MeshKit.welded(model, root, "DuckPupils", Color3.fromRGB(20, 20, 26))
-	MeshKit.welded(model, root, "DuckEyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
+	MeshKit.welded(model, root, "DuckEyeWhites", Color3.new(1, 1, 1)):SetAttribute("Eye", true)
+	local pupils = MeshKit.welded(model, root, "DuckPupils", Color3.fromRGB(20, 20, 26))
+	pupils:SetAttribute("Eye", true)
+	pupils:SetAttribute("Pupil", true)
+	local shine = MeshKit.welded(model, root, "DuckEyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
+	shine:SetAttribute("Eye", true)
+	shine:SetAttribute("Pupil", true)
+	addFace(model, root, 0.32, 1.92, -1.98, -2.42) -- matches tools/meshgen EYE (option B, closer + bigger)
 	local hatPieces = HAT_MESHES[hatKind]
 	if hatPieces and MeshKit.has(table.unpack(hatPieces)) then
 		if hatKind == "Mohawk" then
@@ -330,6 +382,21 @@ local function applyFinish(model: Model, finish: Finish?)
 	end
 end
 
+-- Puts a copy's face back to neutral (a replay clone of a live duck mid-blink or mid-squash):
+-- every mesh at its built scale and offset, Face parts at their built visibility.
+function DuckModel.neutralFace(model: Instance)
+	for _, d in model:GetDescendants() do
+		if d:IsA("SpecialMesh") then
+			d.Offset = Vector3.zero
+			d.Scale = if d.MeshType == Enum.MeshType.FileMesh then Vector3.one * Config.Meshes.Scale else Vector3.one
+		elseif d:IsA("BasePart") and d:GetAttribute("Face") == true then
+			d.Transparency = if d:GetAttribute("FaceHidden") == true then 1 else 0
+		elseif d:IsA("BasePart") and d:GetAttribute("Eye") == true then
+			d.Transparency = 0
+		end
+	end
+end
+
 -- Removes every visual piece (everything but the collision sphere and its physics), so a duck can
 -- be rebuilt with new cosmetics mid-match without touching its physics.
 function DuckModel.clear(model: Model, root: BasePart)
@@ -382,9 +449,12 @@ function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, h
 	blob(model, root, "Beak", Vector3.new(1.15, 0.42, 1.1), CFrame.new(0, 1.3, -1.95), Config.Colors.Beak)
 	blob(model, root, "BeakLow", Vector3.new(0.95, 0.3, 0.85), CFrame.new(0, 1.1, -1.85), darker(Config.Colors.Beak, 0.85))
 	for _, x in { -0.52, 0.52 } do
-		blob(model, root, "Eye", Vector3.new(0.5, 0.58, 0.32), CFrame.new(x, 1.85, -1.72), Color3.new(1, 1, 1))
-		blob(model, root, "Pupil", Vector3.new(0.28, 0.34, 0.18), CFrame.new(x * 1.05, 1.87, -1.86), Color3.fromRGB(20, 20, 26))
+		blob(model, root, "Eye", Vector3.new(0.5, 0.58, 0.32), CFrame.new(x, 1.85, -1.72), Color3.new(1, 1, 1)):SetAttribute("Eye", true)
+		local pupil = blob(model, root, "Pupil", Vector3.new(0.28, 0.34, 0.18), CFrame.new(x * 1.05, 1.87, -1.86), Color3.fromRGB(20, 20, 26))
+		pupil:SetAttribute("Eye", true)
+		pupil:SetAttribute("Pupil", true)
 	end
+	addFace(model, root, 0.52, 1.85, -1.88, -2.45)
 	hat(model, root, hatKind)
 	return body
 end

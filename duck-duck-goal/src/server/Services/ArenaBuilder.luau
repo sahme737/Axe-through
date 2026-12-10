@@ -125,6 +125,11 @@ local function texture(p: BasePart, name: string, id: string, face: Enum.NormalI
 	return t
 end
 
+-- Marks a decoration the client hides below a graphics tier (Quality: 1 Low, 2 Medium, 3 High).
+local function minQuality(inst: Instance, level: number)
+	inst:SetAttribute("MinQuality", level)
+end
+
 local function segNormal(e0: Geo.Edge, e1: Geo.Edge): Vector3
 	return (e0.Normal + e1.Normal).Unit
 end
@@ -241,7 +246,8 @@ local function buildPool(folder: Folder)
 			if b then
 				b.CustomPhysicalProperties = WALL_PHYS
 				if tileId ~= "" then
-					texture(b, "Tiles", tileId, Enum.NormalId.Front, A.TileSize * 2, A.TileSize * 2, C.PoolTileTint, 0)
+					-- deep under the water: the first detail to go on Low
+					minQuality(texture(b, "Tiles", tileId, Enum.NormalId.Front, A.TileSize * 2, A.TileSize * 2, C.PoolTileTint, 0), 2)
 				end
 			end
 		end
@@ -400,21 +406,45 @@ local function buildWall(folder: Folder)
 					p.Reflectance = S.WallReflectance
 					if j > 1 and netId ~= "" then
 						-- faint panel grid on the sand (the trailer's wall reads as big tiles)
-						texture(p, "Panels", netId, Enum.NormalId.Front, S.WallGridStudsPerTile, S.WallGridStudsPerTile, C.SandWallGrid, S.WallGridTransparency)
+						minQuality(texture(p, "Panels", netId, Enum.NormalId.Front, S.WallGridStudsPerTile, S.WallGridStudsPerTile, C.SandWallGrid, S.WallGridTransparency), S.WallGridMinQuality)
 					end
 				else
 					p.CastShadow = false
 					p.Reflectance = if um <= 3 then S.GlassReflectance else 0
 					p.Transparency = if um <= 3 then S.GlassTransparency else 1
-					if netId ~= "" then
-						texture(p, "Net", netId, Enum.NormalId.Front, S.NetStudsPerTile, S.NetStudsPerTile, C.Net, S.NetTransparency)
-					end
+					-- (the net texture rides a coarser visual shell, buildNet, not these panels)
 				end
 			end
 		end
 	end
-	-- the net as a few cable rings until net_grid.png is uploaded
-	if netId == "" then
+	-- the net: textured on a coarse visual shell (far fewer Texture instances than one per collision
+	-- panel), or a few cable rings until net_grid.png is uploaded
+	if netId ~= "" then
+		local net = folderIn(folder, "Net")
+		local netRing = Geo.ring(S.NetCornerSegments)
+		local netUs = { 2, 3 }
+		for k = 1, S.NetDomeSteps do
+			table.insert(netUs, 3 + k / S.NetDomeSteps)
+		end
+		for i, e0 in netRing do
+			local e1 = netRing[i % #netRing + 1]
+			local out = segNormal(e0, e1)
+			for j = 1, #netUs - 1 do
+				local u0, u1 = netUs[j], netUs[j + 1]
+				local o0, y0 = Geo.shell(u0)
+				local o1, y1 = Geo.shell(u1)
+				local away = profileAway(out, (u0 + u1) / 2)
+				local p = quad(net, "NetPanel", Geo.at(e0, o0, y0) - away * 0.6, Geo.at(e1, o0, y0) - away * 0.6, Geo.at(e0, o1, y1) - away * 0.6, Geo.at(e1, o1, y1) - away * 0.6, 0.1, away, C.Net)
+				if p then
+					p.Transparency = 1
+					p.CastShadow = false
+					decor(p)
+					minQuality(p, S.NetMinQuality)
+					texture(p, "Net", netId, Enum.NormalId.Front, S.NetStudsPerTile, S.NetStudsPerTile, C.Net, S.NetTransparency)
+				end
+			end
+		end
+	else
 		local cables = folderIn(folder, "NetCables")
 		for k = 1, S.NetFallbackRings do
 			local u = 2.2 + (k - 1) * (1.6 / math.max(1, S.NetFallbackRings - 1))
@@ -484,10 +514,12 @@ local function buildRibs(folder: Folder)
 			halo.Transparency = S.RibHaloTransparency
 			halo.CastShadow = false
 			decor(halo)
+			minQuality(halo, S.RibHaloMinQuality)
 		end
 		-- sand wall: flat strips on the surface
 		local function strip(a: Vector3, b: Vector3, normal: Vector3)
-			local p = flatBar(strips, "RibStrip", a, b, S.RibStripWidth, 0.15, normal, C.Rib, Enum.Material.Neon)
+			-- dimmed so the ducks and the ball stay the brightest things on the wall
+			local p = flatBar(strips, "RibStrip", a, b, S.RibStripWidth, 0.15, normal, C.Rib:Lerp(Color3.new(0, 0, 0), S.RibStripDim), Enum.Material.Neon)
 			if p then
 				p.Size += Vector3.new(0, 0.3, 0)
 				p.CastShadow = false
@@ -626,6 +658,8 @@ local function emitter(att: Attachment, tex: string, c0: Color3, c1: Color3, siz
 	pe.RotSpeed = NumberRange.new(-180, 180)
 	pe.Rotation = NumberRange.new(0, 360)
 	pe.EmissionDirection = Enum.NormalId.Front
+	pe.Enabled = false -- the client (Crowd) switches a goal's emitters on while it's in view
+	pe:SetAttribute("BaseRate", rate)
 	pe.Parent = att
 	return pe
 end
@@ -847,14 +881,16 @@ local function buildGoal(folder: Folder, sign: number)
 	decor(emitterPart)
 	local light = Instance.new("PointLight")
 	light.Color = innerColor
-	light.Range = 34
-	light.Brightness = 3
+	light.Name = "GoalLight"
+	light.Range = G.LightRange
+	light.Brightness = G.LightBrightness
 	light.Shadows = false
 	light.Parent = emitterPart
 	-- streams: bright sparks from just inside the rim, spiralling to the throat
 	for k = 0, G.SparkStreams - 1 do
 		local phase = k / G.SparkStreams * math.pi * 2
 		local att = swirl(emitterPart, G.MouthRadius * 0.82, 0.8, phase, 1, depth * 0.95, 0.6)
+		att:SetAttribute("Stream", k)
 		emitter(att, SPARKLES, hot, deep, 0.32, 0.06, G.SparkRate, NumberRange.new(1, 1.6), NumberRange.new(8, 12), 14, 1)
 	end
 	-- glitter: rings of emitters hugging the inner surface at different depths, orbiting at
@@ -873,6 +909,7 @@ local function buildGoal(folder: Folder, sign: number)
 	for k = 0, 2 do
 		local phase = k / 3 * math.pi * 2 + 0.5
 		local att = swirl(emitterPart, G.MouthRadius * 1.15, -4, phase, 0.8, depth * 0.7, 0.5)
+		att:SetAttribute("Suction", k)
 		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), 0.55, 0.15, G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
 		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
@@ -886,7 +923,7 @@ end
 local chevronIndex = 0
 
 -- One row of chevron panels along the ring at `offset`, bottom at y.
-local function chevronRow(folder: Folder, offset: number, y: number)
+local function chevronRow(folder: Folder, offset: number, y: number, detail: number)
 	local id = Config.texture("ChevronOverlay", "")
 	local h = S.ChevronHeight
 	local slot = S.ChevronLength + S.ChevronPost
@@ -915,7 +952,10 @@ local function chevronRow(folder: Folder, offset: number, y: number)
 			panel.Reflectance = 0
 			panel.CastShadow = false
 			decor(panel)
-			texture(panel, "Chevrons", id, Enum.NormalId.Front, S.ChevronStudsPerTileU, h, WHITE, S.ChevronTextureTransparency)
+			local tex = texture(panel, "Chevrons", id, Enum.NormalId.Front, S.ChevronStudsPerTileU, h, WHITE, S.ChevronTextureTransparency)
+			if detail > 1 then
+				minQuality(tex, detail)
+			end
 			CollectionService:AddTag(panel, "ChevronPanel")
 		end
 	end
@@ -960,8 +1000,8 @@ local function buildStands(folder: Folder)
 	end
 	-- chevron strips: along the top of the front wall, and on the riser behind the walkway
 	chevronIndex = 0
-	chevronRow(chevrons, Geo.StandOffset - 0.05, wallTop - S.ChevronHeight - 0.4)
-	chevronRow(chevrons, walkOffset + A.WalkwayWidth - 0.05, walkY + (A.WalkwayRise - S.ChevronHeight) / 2)
+	chevronRow(chevrons, Geo.StandOffset - 0.05, wallTop - S.ChevronHeight - 0.4, 1)
+	chevronRow(chevrons, walkOffset + A.WalkwayWidth - 0.05, walkY + (A.WalkwayRise - S.ChevronHeight) / 2, S.UpperChevronMinQuality)
 
 	-- flags on poles round the roof edge (the client waves them)
 	local flags = folderIn(folder, "Flags")
@@ -1091,7 +1131,7 @@ local function buildTowers(folder: Folder)
 	label.TextScaled = true
 	label.TextColor3 = WHITE
 	label.RichText = true
-	label.Text = "DUCK DUCK GOAL!"
+	label.Text = "DUCKBALL"
 	label.Parent = gui
 	local legH = screenPos.Y - size.Y / 2 - (topY + S.RoofHeight)
 	decor(part(towers, "JumbotronLeg", Vector3.new(3, legH + 2, 3), CFrame.new(screenPos - Vector3.new(0, size.Y / 2 + legH / 2, -1)), Color3.fromRGB(200, 202, 210), Enum.Material.Metal))
@@ -1197,6 +1237,15 @@ function ArenaBuilder.build(): Folder
 	buildScenery(scenery)
 	sky()
 	setupCollisionGroups()
+	-- shadows: only the roof canopy (it shades the top rows) casts among the stands, towers and
+	-- scenery; hundreds of seat rows and walls casting cost a lot on phones for no visible gain
+	for _, f in { stadium, scenery } do
+		for _, d in f:GetDescendants() do
+			if d:IsA("BasePart") and d.Name ~= "Roof" then
+				d.CastShadow = false
+			end
+		end
+	end
 	local count = 0
 	for _, d in arena:GetDescendants() do
 		if d:IsA("BasePart") then

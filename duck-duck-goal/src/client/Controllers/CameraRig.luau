@@ -4,6 +4,8 @@
 -- On a deep dive the camera follows the duck under the surface (Config.Camera.Underwater*).
 -- Another controller (the goal replay) can take the camera with suspend() and give it back with
 -- resume(); while suspended this rig leaves the camera alone.
+-- The tutorial can point ball cam at something else (a hoop) with setFocus(pos), and back with
+-- setFocus(nil).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -27,6 +29,7 @@ local fov = CC.FieldOfView
 local poolSet = false
 local under = 0 -- 0 = normal framing, 1 = underwater framing
 local suspended = false
+local focus: Vector3? = nil
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.IgnoreWater = true
@@ -36,6 +39,9 @@ local function flat(v: Vector3): Vector3
 end
 
 local function ballPosition(): Vector3?
+	if focus then
+		return focus
+	end
 	local arena = Workspace:FindFirstChild("Arena")
 	local ball = arena and arena:FindFirstChild("Ball")
 	local root = ball and ball:FindFirstChild("Root")
@@ -183,6 +189,11 @@ function CameraRig.resume()
 	fov = CC.FieldOfView
 	local cam = Workspace.CurrentCamera
 	cam.FieldOfView = fov
+end
+
+-- Ball cam frames this point instead of the ball (nil = the ball again). Ignored while suspended.
+function CameraRig.setFocus(pos: Vector3?)
+	focus = pos
 end
 
 function CameraRig.isSuspended(): boolean

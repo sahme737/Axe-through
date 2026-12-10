@@ -1,6 +1,9 @@
 --!strict
 -- Visual effects, all local: team rings under ducks, name tags, the ball's landing circle,
--- the underwater look and the goal flash on the chevron banners (graphics spec 3, 5.3, 11).
+-- the underwater look and the goal flash on the chevron banners (graphics spec 3, 5.3, 11), plus
+-- outlines (Highlight, no fill) so ducks and the ball read against the busy stadium on a phone:
+-- team colour on each duck, white on the ball (Config.Effects.Outline). The outlines live in
+-- LocalFx, so the goal replay (which takes LocalFx out of the world) doesn't copy them.
 -- Water splashes live in Water.luau; foam and blob shadows in WaterSurface.luau.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -14,6 +17,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local TextFx = require(Shared:WaitForChild("TextFx"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -148,12 +154,20 @@ end
 -- the ball on screen. Tags stay AlwaysOnTop so names read through splashes and the goals, as in
 -- the trailer; the overlap fade is what keeps the ball visible (a 3D tag would still cover the
 -- ball whenever its duck is in front of it).
+-- Wave 2 chips (Config.Effects.Chips) sit between the dot and the name: "Lv 12" in the owner's
+-- equipped tag style (EquipTag -> Config.Progression.TagStyles), BOT on every bot in every mode;
+-- after the name a crown for the server champ (Crown) and the ranked tier icon in Ranked matches.
 type TagParts = {
 	Gui: BillboardGui,
+	BaseAspect: number,
+	ChipFrames: { Frame },
+	ChipTexts: { TextLabel },
+	Conns: { RBXScriptConnection },
 	Pill: Frame,
 	Stroke: UIStroke,
 	Dot: Frame,
 	Name: TextLabel,
+	NameStroke: UIStroke,
 	Pointer: Frame,
 	Aspect: number, -- pill width / pill height
 	Px: number, -- pill height last set, in pixels
@@ -164,6 +178,7 @@ type TagParts = {
 type Tracked = {
 	Model: Model,
 	Root: BasePart,
+	Outline: Highlight?,
 	Ring: Part,
 	RingGui: SurfaceGui?,
 	RingOn: boolean,
@@ -176,6 +191,7 @@ local function teamOf(model: Model): string?
 	return if type(team) == "string" then team else nil
 end
 
+local buildChips: (TagParts, Model, Frame) -> ()
 local PILL_SHARE = 0.77 -- the pill's share of the billboard height; the pointer takes the rest
 
 local function makeTag(model: Model, root: BasePart): TagParts
@@ -245,7 +261,7 @@ local function makeTag(model: Model, root: BasePart): TagParts
 
 	local name = Instance.new("TextLabel")
 	name.Name = "Name"
-	name.LayoutOrder = 2
+	name.LayoutOrder = 3
 	name.BackgroundTransparency = 1
 	name.Size = UDim2.fromScale(0, 0.58)
 	name.Text = text
@@ -268,6 +284,9 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	limit.MinTextSize = T.TextMin
 	limit.MaxTextSize = T.TextMax
 	limit.Parent = name
+	-- the HUD's type system (TextFx Small): soft fill and a thin navy outline; no shadow copy, the
+	-- pill's row layout would place it as another item
+	local nameStroke = TextFx.apply(name, "Small", { thickness = T.TextStrokeThickness, shadow = false }).Stroke
 
 	-- pointer: a team-coloured square turned 45 degrees, its top half hidden behind the pill
 	local pointer = Instance.new("Frame")
@@ -283,18 +302,148 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	pointer.Parent = bb
 
 	bb.Parent = player:WaitForChild("PlayerGui")
-	return {
+	local tag: TagParts = {
 		Gui = bb,
+		BaseAspect = aspect,
+		ChipFrames = {},
+		ChipTexts = {},
+		Conns = {},
 		Pill = pill,
 		Stroke = s,
 		Dot = dot,
 		Name = name,
+		NameStroke = nameStroke,
 		Pointer = pointer,
 		Aspect = aspect,
 		Px = T.MinPx,
 		Fade = 0,
 		Shown = 0,
 	}
+	buildChips(tag, model, pill)
+	return tag
+end
+
+
+local CH = E.Chips
+
+local function tagStyle(id: unknown): (Color3?, Color3?, Color3?)
+	local P = (Config :: any).Progression
+	local styles = if type(P) == "table" and type(P.TagStyles) == "table" then P.TagStyles else nil
+	if styles and type(id) == "string" then
+		local st = styles[id] or styles["Tag" .. id]
+		if type(st) == "table" and typeof(st.Top) == "Color3" and typeof(st.Bottom) == "Color3" then
+			return st.Top, st.Bottom, if typeof(st.Stroke) == "Color3" then st.Stroke else CH.BotStroke
+		end
+	end
+	return nil, nil, nil
+end
+
+-- one chip: a rounded dark cell with text (Lv / BOT) or a bare icon cell (crown, tier)
+local function chip(pill: Frame, order: number, icon: boolean): (Frame, TextLabel, UIGradient?)
+	local f = Instance.new("Frame")
+	f.Name = "Chip"
+	f.LayoutOrder = order
+	f.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	f.Size = UDim2.fromScale(0.9, 0.9)
+	f.BackgroundColor3 = CH.ChipFill
+	f.BackgroundTransparency = if icon then 1 else 0.15
+	f.BorderSizePixel = 0
+	f.ZIndex = 3
+	f.Visible = false
+	f.Parent = pill
+	round(f)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.5)
+	l.Size = UDim2.fromScale(0.86, 0.78)
+	l.TextScaled = true
+	l.FontFace = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.ZIndex = 4
+	l.Text = ""
+	l.Parent = f
+	local g: UIGradient? = nil
+	if not icon then
+		local grad = Instance.new("UIGradient")
+		grad.Rotation = 90
+		grad.Parent = l
+		g = grad
+	end
+	return f, l, g
+end
+
+buildChips = function(tag: TagParts, model: Model, pill: Frame)
+	local T = E.Tag
+	local lvFrame, lvText, lvGrad = chip(pill, 2, false)
+	local crownFrame, crownText = chip(pill, 4, true)
+	local tierFrame, tierText = chip(pill, 5, true)
+	crownText.Text = CH.CrownIcon
+	tag.ChipFrames = { lvFrame, crownFrame, tierFrame }
+	tag.ChipTexts = { lvText, crownText, tierText }
+	local isBot = model:GetAttribute("IsBot") == true
+	local uid = model:GetAttribute("OwnerUserId")
+	local owner = if type(uid) == "number" and uid > 0 then Players:GetPlayerByUserId(uid) else nil
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	local function refresh()
+		local extra = 0
+		local letters = 0
+		-- level or BOT
+		local text = ""
+		if isBot then
+			text = CH.BotText
+			if lvGrad then
+				lvGrad.Color = ColorSequence.new(CH.BotTop, CH.BotBottom)
+			end
+		elseif owner then
+			local level = owner:GetAttribute("Level")
+			if type(level) == "number" and level >= 1 then
+				text = string.format(CH.LevelFormat, math.floor(level))
+				local top, bottom = tagStyle(owner:GetAttribute("EquipTag"))
+				if lvGrad then
+					lvGrad.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(220, 228, 246))
+				end
+			end
+		end
+		lvText.Text = text
+		lvFrame.Visible = text ~= ""
+		if text ~= "" then
+			local n = utf8.len(text) or #text
+			lvFrame.Size = UDim2.fromScale(0.42 + n * 0.36, 0.78)
+			extra += CH.AspectPerChip
+			letters += n
+		end
+		-- crown (server champ)
+		local crown = owner ~= nil and owner:GetAttribute("Crown") == true
+		crownFrame.Visible = crown
+		if crown then
+			extra += CH.AspectPerChip + 0.3
+		end
+		-- ranked tier icon (Ranked matches only)
+		local icon = ""
+		if owner and match and match:GetAttribute("Kind") == "Ranked" then
+			local tier = owner:GetAttribute("RankTier")
+			if type(tier) == "string" then
+				icon = CH.TierIcons[tier] or ""
+			end
+		end
+		tierText.Text = icon
+		tierFrame.Visible = icon ~= ""
+		if icon ~= "" then
+			extra += CH.AspectPerChip + 0.3
+		end
+		tag.Aspect = math.min(tag.BaseAspect + extra + letters * T.AspectPerChar * 0.8, T.AspectMax + 3)
+		tag.Px = -1 -- resize on the next frame
+	end
+	refresh()
+	if owner then
+		for _, attr in { "Level", "EquipTag", "Crown", "RankTier" } do
+			table.insert(tag.Conns, owner:GetAttributeChangedSignal(attr):Connect(refresh))
+		end
+	end
+	if match then
+		table.insert(tag.Conns, match:GetAttributeChangedSignal("Kind"):Connect(refresh))
+	end
 end
 
 -- a = 0 normal, 1 invisible: each part keeps its own resting transparency
@@ -305,7 +454,15 @@ local function setTagFade(tag: TagParts, a: number)
 	tag.Stroke.Transparency = 1 - (1 - T.StrokeTransparency) * (1 - a)
 	tag.Dot.BackgroundTransparency = a
 	tag.Name.TextTransparency = a
+	-- a UIStroke does not follow TextTransparency, so the outline fades with the name
+	tag.NameStroke.Transparency = 1 - (1 - Config.TextFx.Presets.Small.StrokeTransparency) * (1 - a)
 	tag.Pointer.BackgroundTransparency = a
+	for i, f in tag.ChipFrames do
+		if i == 1 then
+			f.BackgroundTransparency = 1 - 0.85 * (1 - a)
+		end
+		tag.ChipTexts[i].TextTransparency = a
+	end
 end
 
 local tagBall: BasePart? = nil
@@ -389,6 +546,37 @@ local function updateTags(cam: Camera)
 	end
 end
 
+-- An outline (no fill) round `adornee`, seen only where nothing is in front of it.
+local function outline(adornee: Instance, color: Color3, transparency: number): Highlight
+	local h = Instance.new("Highlight")
+	h.Name = "Outline"
+	h.Adornee = adornee
+	h.FillTransparency = 1
+	h.OutlineColor = color
+	h.OutlineTransparency = transparency
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = fxFolder
+	return h
+end
+
+local function untrack(model: Model)
+	local t = tracked[model]
+	if t then
+		tracked[model] = nil
+		t.Ring:Destroy()
+		local tag = t.Tag
+		if tag then
+			for _, c in tag.Conns do
+				c:Disconnect()
+			end
+			tag.Gui:Destroy()
+		end
+		if t.Outline then
+			t.Outline:Destroy()
+		end
+	end
+end
+
 local function track(model: Model)
 	if tracked[model] then
 		return
@@ -404,23 +592,19 @@ local function track(model: Model)
 	local mine = model:GetAttribute("OwnerUserId") == player.UserId
 	local tag = if mine then nil else makeTag(model, root)
 
+	local O = E.Outline
+	local outlines = O.DuckColors :: { [string]: Color3 }
 	tracked[model] = {
 		Model = model,
 		Root = root,
+		Outline = if O.Ducks then outline(model, if team and outlines[team] then outlines[team] else Color3.new(1, 1, 1), O.DuckTransparency) else nil,
 		Ring = ring,
 		RingGui = ring:FindFirstChildOfClass("SurfaceGui"),
 		RingOn = true,
 		Tag = tag,
 	}
 	model.Destroying:Connect(function()
-		local t = tracked[model]
-		if t then
-			t.Ring:Destroy()
-			if t.Tag then
-				t.Tag.Gui:Destroy()
-			end
-			tracked[model] = nil
-		end
+		untrack(model)
 	end)
 end
 
@@ -457,7 +641,10 @@ local function buildUnderwater()
 	})
 	motes.LightEmission = 0.2
 	motes.LightInfluence = 0.6
-	motes.Rate = M.Rate * (if game:GetService("UserInputService").TouchEnabled then Config.Water.ParticleScaleTouch else 1)
+	motes.Rate = M.Rate * Quality.scale()
+	Quality.changed(function(tier)
+		motes.Rate = M.Rate * tier.Particles
+	end)
 	motes.Enabled = false
 	motes.Parent = motePart
 
@@ -538,6 +725,24 @@ end
 ----------------------------------------------------------------------------------------------------
 
 function Effects.start()
+	-- wave 2 VFX controllers (P3) start here so the client entry point stays untouched
+	for _, name in { "ComicWords", "Expressions", "Moods" } do
+		local mod = script.Parent:FindFirstChild(name)
+		if mod and mod:IsA("ModuleScript") then
+			-- each in its own thread: a start that waits on the arena or Match never holds up the rest
+			task.spawn(function()
+				local ok, err = pcall(function()
+					local m = (require :: any)(mod)
+					if type(m) == "table" and type(m.start) == "function" then
+						m.start()
+					end
+				end)
+				if not ok then
+					warn("[Effects] " .. name .. ".start failed:", err)
+				end
+			end)
+		end
+	end
 	fxFolder = Instance.new("Folder")
 	fxFolder.Name = "LocalFx"
 	fxFolder.Parent = Workspace
@@ -570,14 +775,23 @@ function Effects.start()
 		end)
 	end)
 
+	local ballOutline: Highlight? = nil
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
+		-- ducks that left the world without Destroying firing on this client (a removed model only
+		-- gets Parent = nil here): drop their ring, tag and outline so nothing builds up per match
+		for model in tracked do
+			if not model:IsDescendantOf(Workspace) then
+				untrack(model)
+			end
+		end
 		-- underwater
 		local camPos = cam.CFrame.Position
 		local under = camPos.Y < Geo.WaterY - 0.2 and Geo.signedDistance(camPos) < 0
 		if under ~= wasUnder then
 			wasUnder = under
 			underwaterCC.Enabled = under
+			Audio.setLoop("Underwater", under)
 			local blur = underwaterBlur
 			if blur then
 				blur.Enabled = under
@@ -592,6 +806,10 @@ function Effects.start()
 			local p = camPos + cam.CFrame.LookVector * E.Underwater.Motes.Ahead
 			local top = Geo.WaterY - E.Underwater.Motes.Box.Y / 2 - 0.5
 			motePart.CFrame = CFrame.new(p.X, math.min(p.Y, top), p.Z)
+		end
+
+		if Quality.inMenu() then
+			return -- the home menu's camera is far away: rings, tags and the landing circle can wait
 		end
 
 		-- ducks
@@ -614,6 +832,17 @@ function Effects.start()
 		local arena = Workspace:FindFirstChild("Arena")
 		local ball = arena and arena:FindFirstChild("Ball")
 		local root = ball and ball:FindFirstChild("Root")
+		-- the ball's white outline follows the current ball model
+		local O = E.Outline
+		if O.Ball and ball and ball:IsA("Model") then
+			local h = ballOutline
+			if not h or h.Adornee ~= ball or not h.Parent then
+				if h then
+					h:Destroy()
+				end
+				ballOutline = outline(ball, O.BallColor, O.BallTransparency)
+			end
+		end
 		if root and root:IsA("BasePart") then
 			local pos = root.Position
 			local vel = root.AssemblyLinearVelocity

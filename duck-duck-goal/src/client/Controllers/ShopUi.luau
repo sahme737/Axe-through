@@ -14,11 +14,15 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local CURRENCY: string = (Config.Shop :: any).CurrencyName or "Splash Coins"
+local CURRENCY_ICON: string = (Config.Shop :: any).CurrencyIcon or "💧"
 local Catalog = require(Shared:WaitForChild("Catalog"))
 local Net = require(Shared:WaitForChild("Net"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Celebrations = require(script.Parent:WaitForChild("Celebrations"))
+local GoalCutscene = require(script.Parent:WaitForChild("GoalCutscene"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local S = Config.Shop
 local H = Config.Hud
@@ -40,13 +44,13 @@ local TABS = {
 	{ Key = "Color", Label = "COLOURS" },
 	{ Key = "Trail", Label = "TRAILS" },
 	{ Key = "Dunk", Label = "DUNKS" },
-	{ Key = "Bread", Label = "BREAD" },
+	{ Key = "Celebration", Label = "CELEBRATE" }, -- goal celebration cutscenes (GoalCutscene)
+	{ Key = "Bread", Label = (Config.Shop :: any).CurrencyShort or "COINS" },
 	{ Key = "Vip", Label = "VIP" },
 }
 
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
--- touch screens: a higher UIScale floor keeps 15 px text readable on phones
-local SCALE_MIN = if TOUCH then math.max(H.ScaleMin, S.UiScaleMinTouch) else H.ScaleMin
+local TOUCH = Input.Touch -- the one shared touch check
+-- touch screens: Input.uiScale raises the UIScale floor (Config.Hud.TouchScaleMin) so text stays readable
 
 local ShopUi = {}
 
@@ -199,7 +203,7 @@ local shownBread = -1
 
 local function refreshCounter()
 	local bread = num(player:GetAttribute("Bread"))
-	counterText.Text = if player:GetAttribute("DataReady") == true then "🍞 " .. fmt(bread) else "🍞 ..."
+	counterText.Text = if player:GetAttribute("DataReady") == true then CURRENCY_ICON .. " " .. fmt(bread) else CURRENCY_ICON .. " ..."
 	if shownBread >= 0 and bread > shownBread then
 		pop(counter)
 	end
@@ -282,10 +286,14 @@ local function cardState(item: Catalog.Item): (string, Color3)
 	if item.Vip then
 		return if isVip() then "EQUIP" else "VIP", if isVip() then BLUE else GOLD
 	end
+	-- earned ducks and tags (wave 2) are never sold: locked until the milestone grants them
+	if (item :: any).Earned == true and not mine[item.Id] then
+		return "🔒 EARN", GREY
+	end
 	if Catalog.canUse(item, mine, isVip()) then
 		return "EQUIP", BLUE
 	end
-	return "🍞 " .. fmt(item.Price), Color3.fromRGB(240, 150, 50)
+	return CURRENCY_ICON .. " " .. fmt(item.Price), Color3.fromRGB(240, 150, 50)
 end
 
 local function refreshAction()
@@ -305,13 +313,13 @@ local function refreshAction()
 		text = "EQUIPPED ✓"
 	elseif text == "VIP" then
 		text = "GET VIP"
-	elseif text ~= "EQUIP" then
+	elseif text ~= "EQUIP" and text ~= "🔒 EARN" then
 		text = "BUY  " .. text
 	end
 	actionButton.Text = text
 	actionButton.BackgroundColor3 = color
 	actionButton.Visible = true
-	tryButton.Visible = item.Kind == "Dunk" and item.Price > 0
+	tryButton.Visible = (item.Kind == "Dunk" and item.Price > 0) or item.Kind == "Celebration"
 end
 
 local refreshGrid: () -> ()
@@ -368,7 +376,7 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	card.Parent = grid
 	corner(card, 14)
 	stroke(card, GOLD, 1.5, 0.4)
-	local icon = label(card, string.rep("🍞", math.min(order, 4)), BOLD, 30, WHITE)
+	local icon = label(card, string.rep(CURRENCY_ICON, math.min(order, 4)), BOLD, 30, WHITE)
 	icon.Size = UDim2.new(1, 0, 0, 44)
 	icon.Position = UDim2.fromOffset(0, 8)
 	icon.TextScaled = true
@@ -389,7 +397,7 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 		elseif exists then
 			showToast("Your saved items aren't loaded yet. Try again in a moment.", false)
 		else
-			showToast("Bread bundles are coming soon!", false)
+			showToast("Coin bundles are coming soon!", false)
 		end
 	end)
 end
@@ -404,7 +412,7 @@ local function vipCard()
 	title.Position = UDim2.fromOffset(0, 12)
 	local perks = label(
 		card,
-		"🏆  The VIP Gold duck colour\n✨  A gold name tag over your duck\n🍞  1.5x Bread from every match",
+		"🏆  The VIP Gold duck colour\n✨  A gold name tag over your duck\n💧  1.5x Splash Coins from every match",
 		BOLD,
 		20,
 		WHITE
@@ -413,7 +421,7 @@ local function vipCard()
 	perks.Position = UDim2.fromOffset(20, 72)
 	perks.TextXAlignment = Enum.TextXAlignment.Left
 	perks.LineHeight = 1.3
-	local note = label(card, "Looks and Bread only: VIP never makes your duck faster or stronger.", MEDIUM, 16, H.FeedKind)
+	local note = label(card, "Looks and coins only: VIP never makes your duck faster or stronger.", MEDIUM, 16, H.FeedKind)
 	note.Size = UDim2.new(1, -40, 0, 40)
 	note.Position = UDim2.fromOffset(20, 196)
 	note.TextWrapped = true
@@ -480,7 +488,7 @@ end
 local function openShop(open: boolean)
 	panel.Visible = open
 	if open then
-		panelBread.Text = "🍞 " .. fmt(num(player:GetAttribute("Bread")))
+		panelBread.Text = CURRENCY_ICON .. " " .. fmt(num(player:GetAttribute("Bread")))
 		setTab(currentTab)
 		pop(panel)
 	end
@@ -498,9 +506,12 @@ local function onAction()
 		setTab("Vip")
 	elseif text == "EQUIP" then
 		equipRemote:FireServer(item.Id)
+	elseif text == "🔒 EARN" then
+		local milestone = (item :: any).Milestone
+		showToast(if type(milestone) == "string" then "Earn it: " .. milestone else "Earn it by playing! See DUCKS on the home screen.", false)
 	else
 		if num(player:GetAttribute("Bread")) < item.Price then
-			showToast(string.format("You need %s more Bread. Play matches or visit the BREAD tab.", fmt(item.Price - num(player:GetAttribute("Bread")))), false)
+			showToast(string.format("You need %s more %s. Play matches or visit the %s tab.", fmt(item.Price - num(player:GetAttribute("Bread"))), CURRENCY, (Config.Shop :: any).CurrencyShort or "COINS"), false)
 			return
 		end
 		buyRemote:FireServer(item.Id)
@@ -510,6 +521,17 @@ end
 -- shows a dunk explosion in front of the camera so a player can see it before buying
 local function tryDunk()
 	local item = selected
+	if item and item.Kind == "Celebration" then
+		-- the whole cutscene on a stand-in duck in your colours (home screen only: in a match it
+		-- would take the camera and fight the goal replay)
+		if player:GetAttribute("InMatch") ~= false then
+			showToast("Try celebrations from the home screen. You'll see yours when you score!", false)
+			return
+		end
+		openShop(false)
+		GoalCutscene.preview(item.Id)
+		return
+	end
 	if not item or item.Kind ~= "Dunk" then
 		return
 	end
@@ -555,7 +577,7 @@ local function buildPanel()
 	local tabs = frame(panel, UDim2.new(1, -310, 0, 40), UDim2.fromOffset(290, 66), nil, 1)
 	tabsFrame = tabs
 	tabGrid = Instance.new("UIGridLayout")
-	tabGrid.CellSize = UDim2.new(1 / 6, -5, 0, 40)
+	tabGrid.CellSize = UDim2.new(1 / #TABS, -5, 0, 40)
 	tabGrid.CellPadding = UDim2.fromOffset(6, 6)
 	tabGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	tabGrid.Parent = tabs
@@ -640,8 +662,8 @@ local function layoutPanel(width: number, height: number)
 	local leftW = if width < 760 then 200 else 250
 	local gridX = 20 + leftW + 20
 	local tabsW = width - gridX - 20
-	local cols = if tabsW >= 470 then 6 else 3
-	local rows = 6 // cols
+	local cols = if tabsW >= 560 then #TABS else 4
+	local rows = math.ceil(#TABS / cols)
 	local tabsH = rows * 40 + (rows - 1) * 6
 	tabGrid.CellSize = UDim2.new(1 / cols, -5, 0, 40)
 	tabsFrame.Position = UDim2.fromOffset(gridX, 66)
@@ -706,8 +728,19 @@ local function buildRewardCard()
 	chestText.TextXAlignment = Enum.TextXAlignment.Left
 end
 
+-- The results screen (Results.luau) shows the reward and chest inside itself: while its sink says yes,
+-- the card here stays hidden.
+local rewardSink: ((unknown) -> boolean)? = nil
+function ShopUi.setRewardSink(fn: ((unknown) -> boolean)?)
+	rewardSink = fn
+end
+
 local function showReward(data: unknown)
 	if type(data) ~= "table" then
+		return
+	end
+	local sink = rewardSink
+	if sink and sink(data) then
 		return
 	end
 	local d = data :: { [string]: any }
@@ -722,7 +755,7 @@ local function showReward(data: unknown)
 		end
 	end
 	rewardLines.Text = table.concat(lines, "\n")
-	rewardTotal.Text = "+" .. fmt(num(d.Total)) .. " 🍞"
+	rewardTotal.Text = "+" .. fmt(num(d.Total)) .. " " .. CURRENCY_ICON
 	chestIcon.Text = "🎁"
 	chestText.Text = "FREE CHEST!\nOpening..."
 	rewardCard.Visible = true
@@ -748,8 +781,8 @@ local function showReward(data: unknown)
 				chestText.Text = "NEW " .. string.upper(item.Kind == "Color" and "colour" or item.Kind) .. "!\n" .. item.Name
 			end
 		elseif type(chest) == "table" then
-			chestIcon.Text = "🍞"
-			chestText.Text = "FREE CHEST\n+" .. fmt(num(chest.Bread)) .. " Bread"
+			chestIcon.Text = CURRENCY_ICON
+			chestText.Text = "FREE CHEST\n+" .. fmt(num(chest.Bread)) .. " " .. CURRENCY
 		end
 		Audio.play("ChestOpen")
 		pop(chestIcon)
@@ -761,6 +794,20 @@ local function showReward(data: unknown)
 end
 
 ----------------------------------------------------------------------------------------------------
+
+-- A short toast from elsewhere (ProgressUi, Results).
+function ShopUi.toast(text: string, good: boolean?)
+	if toast then
+		showToast(text, good ~= false)
+	end
+end
+
+-- Open the shop from elsewhere (the home screen's CUSTOMIZE button).
+function ShopUi.open()
+	if panel then
+		openShop(true)
+	end
+end
 
 function ShopUi.start()
 	buyRemote = Net.get(Net.ToServer.ShopBuy)
@@ -780,7 +827,7 @@ function ShopUi.start()
 	counter.AnchorPoint = Vector2.new(1, 0)
 	counter.BackgroundTransparency = 0.12
 	stroke(counter, GOLD, 2)
-	counterText = label(counter, "🍞 0", HEAVY, 22, WHITE)
+	counterText = label(counter, CURRENCY_ICON .. " 0", HEAVY, 22, WHITE)
 	counterText.Size = UDim2.new(1, -86, 1, 0)
 	counterText.Position = UDim2.fromOffset(10, 0)
 	counterText.TextXAlignment = Enum.TextXAlignment.Left
@@ -813,7 +860,7 @@ function ShopUi.start()
 		if v.X < 1 or v.Y < 1 then
 			v = Workspace.CurrentCamera.ViewportSize
 		end
-		local scale = math.clamp(math.min(v.X / 1280, v.Y / 720), SCALE_MIN, H.ScaleMax)
+		local scale = Input.uiScale(v, H.ScaleMin)
 		uiScale.Scale = scale
 		-- keep the panel on screen (with room for the touch buttons below it) on short screens
 		local virtualH = v.Y / scale
@@ -823,8 +870,8 @@ function ShopUi.start()
 			-- the JUMP disc (its left edge is 320 HUD px from the right) in real pixels
 			local hudScale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
 			width = math.clamp(math.floor((v.X - 320 * hudScale - 12) / scale - 16), 560, 800)
-			-- reward card: below the toast, its bottom above the BOOST dial (175 HUD px up)
-			local bottom = (v.Y - 175 * hudScale) / scale
+			-- reward card: below the toast, its bottom above the touch button cluster (DIVE, cam, BOOST)
+			local bottom = (v.Y - H.Touch.ClusterTop * hudScale) / scale
 			rewardCard.Position = UDim2.fromOffset(660, math.clamp(bottom - 300 - 8, 60, 110))
 		end
 		layoutPanel(width, math.clamp(virtualH - 60, 330, 470))
@@ -835,16 +882,27 @@ function ShopUi.start()
 	local function onData()
 		refreshCounter()
 		if panel.Visible then
-			panelBread.Text = "🍞 " .. fmt(num(player:GetAttribute("Bread")))
+			panelBread.Text = CURRENCY_ICON .. " " .. fmt(num(player:GetAttribute("Bread")))
 			refreshAction()
 			refreshPreview()
 			refreshGrid()
 		end
 	end
-	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "DataReady", "DataWarning" } do
+	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "EquipCelebration", "DataReady", "DataWarning" } do
 		player:GetAttributeChangedSignal(attr):Connect(onData)
 	end
 	refreshCounter()
+	-- the goal moment and replay belong to the REPLAY badge (top right): the counter steps aside
+	task.spawn(function()
+		local match = ReplicatedStorage:WaitForChild("Match")
+		local function refreshCounterVisible()
+			local st = match:GetAttribute("State")
+			counter.Visible = not ((st == "Replay" or st == "Goal") and player:GetAttribute("InMatch") == true)
+		end
+		match:GetAttributeChangedSignal("State"):Connect(refreshCounterVisible)
+		player:GetAttributeChangedSignal("InMatch"):Connect(refreshCounterVisible)
+		refreshCounterVisible()
+	end)
 	local function warnData()
 		local w = player:GetAttribute("DataWarning")
 		if type(w) == "string" and w ~= "" then

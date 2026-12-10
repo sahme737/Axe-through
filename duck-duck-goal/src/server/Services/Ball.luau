@@ -12,6 +12,7 @@ local BallModel = require(Shared:WaitForChild("BallModel"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 
 local B = Config.Ball
+local BS = Config.Arena.BoostStrips
 local UP = Vector3.yAxis
 
 local Ball = {}
@@ -19,17 +20,74 @@ local Ball = {}
 Ball.Model = nil :: Model?
 Ball.Root = nil :: Part?
 Ball.Live = false -- false while frozen for kickoff or a goal
+Ball.SuctionScale = 1 -- goal suction multiplier (the tutorial turns it up)
 
 -- set by Match
 Ball.OnTouch = nil :: ((duck: Ducks.Duck, ballVelBefore: Vector3, ballVelAfter: Vector3) -> ())?
+Ball.OnCarry = nil :: ((duck: Ducks.Duck) -> ())?
 Ball.OnGoal = nil :: ((goalSign: number) -> ())?
+-- set by Feel (head dribble): every dribble carry, alongside OnCarry (which Match owns)
+Ball.OnDribble = nil :: ((duck: Ducks.Duck) -> ())?
+
+local CH = B.ClientHit
 
 local force: VectorForce
 local lastHit: { [Ducks.Duck]: number } = {}
 local inRange: { [Ducks.Duck]: boolean } = {}
 local lastPos: Vector3? = nil
 local stillSince = 0
+-- boost strips: after the ball leaves a strip it ignores strips for a moment, so a ball knocked
+-- off one isn't re-caught straight away
+local stripOffUntil = 0
+local wasOnStrip = false
 local hitRemote: RemoteEvent
+-- client-detected hits (Config.Ball.ClientHit)
+local claimAt: { [Ducks.Duck]: number } = {} -- last accepted client claim (server detection skips the duck for a moment)
+local claimCount: { [Player]: number } = {}
+-- suction grace: goal sign -> its suction is off until then (Config.Goal.SuctionGrace)
+local suctionOffUntil: { [number]: number } = { [-1] = 0, [1] = 0 }
+local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
+local function setCollide(on: boolean)
+	local root = Ball.Root
+	if root then
+		root.CanCollide = on
+	end
+end
+
+
+-- Ball heat 0..1 (model attribute Heat, drawn by Water's comet): 1 after a hit at heatSpeed() or
+-- faster, cooling over Config.BallHeat.DecayTime (CoolRate times faster under CoolSpeed).
+local heat = 0
+local function heatSpeed(): number
+	local H = (Config :: any).BallHeat
+	local v = if type(H) == "table" then H.Speed else nil
+	return if type(v) == "number" then v else Config.Juice.ScreamerSpeed
+end
+local function setHeat(v: number)
+	heat = v
+	local model = Ball.Model
+	if model then
+		-- written in 0.05 steps so a cooling ball sends ~20 updates, not one a frame
+		local step = math.floor(v * 20 + 0.5) / 20
+		if model:GetAttribute("Heat") ~= step then
+			model:SetAttribute("Heat", step)
+		end
+	end
+end
+local function coolHeat(dt: number, speed: number)
+	if heat <= 0 then
+		return
+	end
+	local H = (Config :: any).BallHeat
+	local decay = if type(H) == "table" and type(H.DecayTime) == "number" then H.DecayTime else 3
+	local coolSpeed = if type(H) == "table" and type(H.CoolSpeed) == "number" then H.CoolSpeed else 50
+	local coolRate = if type(H) == "table" and type(H.CoolRate) == "number" then H.CoolRate else 4
+	local rate = dt / math.max(decay, 0.05)
+	if speed < coolSpeed then
+		rate *= coolRate
+	end
+	setHeat(math.max(0, heat - rate))
+end
 
 local function spawnPosition(): Vector3
 	return Config.Arena.Origin + Vector3.new(0, B.SpawnHeight, 0)
@@ -51,6 +109,7 @@ function Ball.create(parent: Instance)
 	model:PivotTo(CFrame.new(spawnPosition()))
 	Ball.Model = model
 	Ball.Root = root
+	Ducks.BallRoot = root
 	Ducks.excludeFromRays(model)
 end
 
@@ -62,6 +121,10 @@ function Ball.reset(panelSet: number?)
 		return
 	end
 	Ball.Live = false
+	swallowing += 1 -- ends a swallow still running
+	stripOffUntil = 0
+	wasOnStrip = false
+	setCollide(true)
 	root.Anchored = true
 	model:PivotTo(CFrame.new(spawnPosition()))
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -81,8 +144,20 @@ function Ball.reset(panelSet: number?)
 	end
 	table.clear(lastHit)
 	table.clear(inRange)
+	table.clear(claimAt)
+	setHeat(0)
+	suctionOffUntil[-1], suctionOffUntil[1] = 0, 0
 	lastPos = nil
 	stillSince = os.clock()
+end
+
+-- Freeze the ball at a position (the tutorial sets it up; Ball.release() lets it go).
+function Ball.moveTo(pos: Vector3)
+	Ball.reset()
+	local model = Ball.Model
+	if model then
+		model:PivotTo(CFrame.new(pos))
+	end
 end
 
 function Ball.release()
@@ -97,12 +172,94 @@ function Ball.release()
 	Ball.Live = true
 end
 
+-- Goal: the funnel swallows the ball. It stays a physics body (server-owned, collisions off,
+-- gravity cancelled) and is steered with velocity along a Hermite curve from where it scored to
+-- just past the throat: it leaves at its real speed along the funnel axis and eases to rest, never
+-- leaving the cone. Steering by velocity keeps the normal physics smoothing on clients (and in the
+-- replay's recording); at the end it is anchored out of sight.
+function Ball.swallow(sign: number)
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	Ball.Live = false
+	swallowing += 1
+	local token = swallowing
+	local G = Config.Goal
+	local cf = Geo.goalFrame(sign)
+	local axis = cf.LookVector
+	local p0 = root.Position
+	local p1 = cf.Position + axis * (G.Depth + G.SwallowExtra)
+	local T = G.SwallowTime
+	-- start tangent: the incoming speed along the funnel axis only, capped
+	local along = math.clamp(root.AssemblyLinearVelocity:Dot(axis), 0, G.SwallowMaxEntry)
+	local m0 = axis * (along * T)
+	local lp0 = cf:PointToObjectSpace(p0)
+	local radial0 = Vector2.new(lp0.X, lp0.Y).Magnitude
+	local function curve(t: number): Vector3
+		local t2, t3 = t * t, t * t * t
+		local p = p0 * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + p1 * (-2 * t3 + 3 * t2)
+		-- keep the ball inside the funnel at every depth
+		local lp = cf:PointToObjectSpace(p)
+		local depth = -lp.Z
+		if depth > 0 then
+			local maxR = math.max(0, Geo.goalRadiusAt(math.min(depth, G.Depth)) - B.Radius)
+			-- ease the clamp in, so a ball scored off-axis isn't jerked inward on the first frame
+			local ease = math.clamp(t / 0.2, 0, 1)
+			maxR = math.max(maxR, radial0 * (1 - ease * ease * (3 - 2 * ease)))
+			local radial = Vector2.new(lp.X, lp.Y)
+			if radial.Magnitude > maxR then
+				radial = if radial.Magnitude > 0 then radial.Unit * maxR else radial
+				p = cf:PointToWorldSpace(Vector3.new(radial.X, radial.Y, lp.Z))
+			end
+		end
+		return p
+	end
+	setCollide(false)
+	root.Anchored = false
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	force.Force = Vector3.yAxis * (root.AssemblyMass * workspace.Gravity)
+	local spinAxis = axis:Cross(Vector3.yAxis)
+	spinAxis = if spinAxis.Magnitude > 0.01 then spinAxis.Unit else Vector3.xAxis
+	root.AssemblyAngularVelocity = spinAxis * (G.SwallowSpin / T)
+	local t0 = os.clock()
+	task.spawn(function()
+		while token == swallowing and not Ball.Live and root.Parent do
+			local dt = RunService.Heartbeat:Wait()
+			if token ~= swallowing or Ball.Live then
+				return
+			end
+			local t = (os.clock() - t0) / T
+			if t >= 1 then
+				break
+			end
+			local h = math.max(dt, 1 / 60) / T
+			local target = curve(math.min(1, t + h))
+			-- velocity that lands on the next curve point, with a pull back onto the curve
+			root.AssemblyLinearVelocity = (target - root.Position) / math.max(dt, 1 / 60)
+		end
+		if token == swallowing and not Ball.Live and root.Parent then
+			force.Force = Vector3.zero
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.Anchored = true
+			local model = root.Parent :: Model
+			local offset = root.CFrame:ToObjectSpace(model:GetPivot())
+			model:PivotTo((root.CFrame - root.Position + p1) * offset)
+		end
+	end)
+end
+
 -- Hold the ball where it is (goal celebration).
 function Ball.hold()
 	local root = Ball.Root
 	if not root then
 		return
 	end
+	swallowing += 1 -- stops a swallow in progress
+	setCollide(true)
 	Ball.Live = false
 	root.Anchored = true
 	force.Force = Vector3.zero
@@ -154,16 +311,97 @@ local function physics(root: Part)
 	f -= vel * (mass * B.AirDrag)
 	-- the goals suck water in at the throat, and a ball near a mouth with it (Geo.goalSuction:
 	-- only in a cone in front of the mouth, fading out by Config.Goal.SuctionRadius)
+	local clock = os.clock()
 	for _, sign in { -1, 1 } do
-		local pull = Geo.goalSuction(sign, pos)
+		local pull = if clock >= suctionOffUntil[sign] then Geo.goalSuction(sign, pos) else nil
 		if pull then
-			f += pull * mass
+			f += pull * (mass * Ball.SuctionScale)
+		end
+	end
+	-- boost strips race the ball down the wall into the pool, like the ducks (Config.Arena.BoostStrips)
+	local now = os.clock()
+	local strip = if now >= stripOffUntil then Geo.boostStripAt(pos, r) else nil
+	if wasOnStrip and not strip then
+		stripOffUntil = now + BS.BallCooldown
+	end
+	wasOnStrip = strip ~= nil
+	if strip then
+		if vel:Dot(strip) < BS.BallSpeed then
+			f += strip * (BS.BallAccel * mass)
 		end
 	end
 	force.Force = f
 	if vel.Magnitude > B.MaxSpeed then
 		root.AssemblyLinearVelocity = vel.Unit * B.MaxSpeed
 	end
+end
+
+-- One contact between a duck and the ball: the punchy kick, the dribble carry, touch credit.
+-- n is the contact normal (duck -> ball); duckVel the duck's velocity (from its owner's client for
+-- players, so it's capped). Server detection and accepted client claims both come through here.
+-- Returns true for a real hit (relative speed over HitMinSpeed), false for a carry or a tap.
+local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vector3, wasNear: boolean, now: number): boolean
+	lastHit[duck] = now
+	local bpos = root.Position
+	local before = root.AssemblyLinearVelocity
+	local rel = math.min((duckVel - before):Dot(n), B.MaxHitSpeed)
+	local hit = rel > B.HitMinSpeed
+	-- dribble: roll the ball ahead of the duck rather than letting it stall against it
+	-- (sideways contacts only: a duck rising under the ball doesn't shove it sideways)
+	local carried = false
+	local nf = Vector3.new(n.X, 0, n.Z)
+	if not hit and nf.Magnitude > 0.5 then
+		nf = nf.Unit
+		local toward = math.min(Vector3.new(duckVel.X, 0, duckVel.Z):Dot(nf), B.MaxHitSpeed)
+		local ahead = before:Dot(nf)
+		local want = toward * B.DribbleCarry
+		if toward > B.DribbleMinSpeed and ahead < want then
+			local after = before + nf * (want - ahead)
+			if after.Magnitude > B.MaxSpeed then
+				after = after.Unit * B.MaxSpeed
+			end
+			root.AssemblyLinearVelocity = after
+			carried = true
+		end
+	end
+	if hit then
+		local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
+		if after.Magnitude > B.MaxSpeed then
+			after = after.Unit * B.MaxSpeed
+		end
+		root.AssemblyLinearVelocity = after
+		hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
+		-- heat comet (Config.BallHeat): a screamer lights the ball up
+		if after.Magnitude >= heatSpeed() then
+			setHeat(1)
+		end
+	end
+	-- suction grace: a defender touching the ball near its own goal mouth (a clearance)
+	local ownSign = Config.Teams[duck.Team].Sign
+	if (bpos - Geo.goalFrame(ownSign).Position).Magnitude <= Config.Goal.SuctionGraceRadius then
+		suctionOffUntil[ownSign] = now + Config.Goal.SuctionGrace
+	end
+	if hit or carried or not wasNear then
+		duck.Touches += 1 -- activity (AFK guard on rewards)
+	end
+	-- only real hits and new contacts count as touches (no points for resting on it)
+	local cb = Ball.OnTouch
+	if cb and (hit or not wasNear) then
+		cb(duck, before, root.AssemblyLinearVelocity)
+	elseif carried then
+		-- a dribble keeps the duck as the last toucher (goal credit) without farming points
+		local carry = Ball.OnCarry
+		if carry then
+			carry(duck)
+		end
+	end
+	if carried then
+		local dribble = Ball.OnDribble
+		if dribble then
+			dribble(duck)
+		end
+	end
+	return hit
 end
 
 local function touches(root: Part)
@@ -177,33 +415,103 @@ local function touches(root: Part)
 			local near = offset.Magnitude < reach
 			local wasNear = inRange[duck] == true
 			inRange[duck] = near or nil
-			if near and now - (lastHit[duck] or 0) > B.HitCooldown then
-				lastHit[duck] = now
+			-- a player whose client just claimed this touch: its own claim already kicked the ball
+			local claimed = now - (claimAt[duck] or -math.huge) < CH.DedupeWindow
+			if near and not claimed and now - (lastHit[duck] or 0) > B.HitCooldown then
 				local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
-				local before = root.AssemblyLinearVelocity
-				-- the duck's velocity comes from its owner's client, so cap what it can add
-				local rel = math.min((duck.Root.AssemblyLinearVelocity - before):Dot(n), B.MaxHitSpeed)
-				local hit = rel > B.HitMinSpeed
-				if hit then
-					local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
-					if after.Magnitude > B.MaxSpeed then
-						after = after.Unit * B.MaxSpeed
-					end
-					root.AssemblyLinearVelocity = after
-					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude)
-				end
-				-- only real hits and new contacts count as touches (no points for resting on it)
-				local cb = Ball.OnTouch
-				if cb and (hit or not wasNear) then
-					cb(duck, before, root.AssemblyLinearVelocity)
-				end
+				applyTouch(root, duck, n, duck.Root.AssemblyLinearVelocity, wasNear, now)
 			end
 		end
 	end
 end
 
-local function onHeartbeat()
+-- A player's client says its duck touched the ball (Config.Ball.ClientHit), sending where it saw
+-- the ball and its own duck and the duck's velocity. Checked against the server's own positions and
+-- speeds (and the contact direction); a good claim gets the normal kick at once.
+local function finite(v: Vector3): boolean
+	return v == v and v.Magnitude < 1e5
+end
+
+local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown, clientDuckPos: unknown)
+	if not CH.Enabled then
+		return
+	end
+	if typeof(clientBallPos) ~= "Vector3" or typeof(duckVel) ~= "Vector3" or typeof(clientDuckPos) ~= "Vector3" then
+		return
+	end
+	local ballPos = clientBallPos :: Vector3
+	local vel = duckVel :: Vector3
+	local cduck = clientDuckPos :: Vector3
+	-- NaN / inf guard
+	if not finite(ballPos) or not finite(vel) or not finite(cduck) then
+		return
+	end
+	local count = (claimCount[player] or 0) + 1
+	claimCount[player] = count
+	if count > CH.MaxPerSecond then
+		return
+	end
 	local root = Ball.Root
+	if not root or not Ball.Live or root.Anchored then
+		return
+	end
+	local duck = Ducks.forPlayer(player)
+	if not duck or duck.Frozen or duck.Rescuing or duck.Root.Anchored then
+		return
+	end
+	local now = os.clock()
+	if now - (lastHit[duck] or 0) <= B.HitCooldown then
+		return
+	end
+	local bpos = root.Position
+	local dpos = duck.Root.Position
+	local serverOffset = bpos - dpos
+	local gap = serverOffset.Magnitude - B.Radius - Config.Duck.Radius
+	if gap > CH.MaxLagDistance then
+		return
+	end
+	if (ballPos - bpos).Magnitude > CH.MaxBallOffset then
+		return
+	end
+	-- the claimed duck position: near the server's duck, and really touching the claimed ball
+	if (cduck - dpos).Magnitude > CH.MaxLagDistance then
+		return
+	end
+	local offset = ballPos - cduck
+	if offset.Magnitude > B.Radius + Config.Duck.Radius + B.TouchRange + CH.ContactSlack then
+		return
+	end
+	local claimed = vel.Magnitude
+	if claimed > CH.MaxClaimSpeed then
+		return
+	end
+	local seen = duck.Root.AssemblyLinearVelocity.Magnitude
+	if math.abs(claimed - seen) > CH.SpeedTolerance then
+		return
+	end
+	-- contact normal from the client's own pair (same moment), which must roughly agree with the
+	-- server's view, and the duck must be moving into the ball along it
+	local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
+	if serverOffset.Magnitude > 1e-3 and n:Dot(serverOffset.Unit) < CH.MinDirectionDot then
+		return
+	end
+	if vel:Dot(n) <= 0 then
+		return
+	end
+	local wasNear = inRange[duck] == true
+	inRange[duck] = true
+	claimAt[duck] = now
+	-- the knock-back from a real hit is a legit speed change: only then keep the anti-cheat off
+	if applyTouch(root, duck, n, vel, wasNear, now) then
+		Ducks.exempt(duck, Config.Duck.AntiCheat.ClientHitGrace)
+	end
+end
+
+local function onHeartbeat(dt: number)
+	local root = Ball.Root
+	if root then
+		coolHeat(dt, if root.Anchored then 0 else root.AssemblyLinearVelocity.Magnitude)
+	end
 	if not root or not Ball.Live or root.Anchored then
 		return
 	end
@@ -239,6 +547,19 @@ end
 
 function Ball.start()
 	hitRemote = Net.get(Net.ToClient.BallHit)
+	-- forget a duck's hit timer and contact flag once it's gone
+	table.insert(Ducks.OnRemoved, function(duck: Ducks.Duck)
+		lastHit[duck] = nil
+		inRange[duck] = nil
+		claimAt[duck] = nil
+	end)
+	Net.get(Net.Meta.BallTouch).OnServerEvent:Connect(onClaim)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			table.clear(claimCount)
+		end
+	end)
 	RunService.Heartbeat:Connect(onHeartbeat)
 end
 

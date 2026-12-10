@@ -17,6 +17,11 @@ local UP = Vector3.yAxis
 local STRIP_SPEED: number = Config.Arena.BoostStrips.Speed
 local STRIP_ACCEL: number = Config.Arena.BoostStrips.Accel
 
+-- wall riding (Config.Duck.Wall)
+local W = D.Wall
+local STICK_COS = math.cos(math.rad(W.StickFrom)) -- surfaces steeper than this get the stick force
+local MAX_COS = math.cos(math.rad(W.MaxAngle)) -- and nothing past MaxAngle holds the duck
+
 local DuckPhysics = {}
 
 export type Input = {
@@ -25,6 +30,7 @@ export type Input = {
 	Boost: boolean,
 	JumpPressed: boolean, -- true for one step when jump goes down
 	Dive: boolean,
+	Leap: number?, -- 0..1 share of Config.Duck.JumpForward on a water jump (nil = 1); bots aim with it
 }
 
 export type State = {
@@ -45,6 +51,10 @@ export type State = {
 	BurstDone: boolean, -- this surge has already burst out
 	Burst: boolean, -- true for one step when the duck bursts out of the water
 	OnStrip: boolean, -- riding a boost strip
+	-- wall riding (Config.Duck.Wall)
+	SurfaceNormal: Vector3, -- normal of the last surface stood on (the probe runs along it)
+	WallSlow: number, -- seconds below Wall.MinSpeed while on a steep surface
+	OnWall: boolean, -- held on a steep surface this step
 }
 
 export type Rig = {
@@ -71,6 +81,9 @@ function DuckPhysics.newState(facing: Vector3): State
 		BurstDone = false,
 		Burst = false,
 		OnStrip = false,
+		SurfaceNormal = UP,
+		WallSlow = 0,
+		OnWall = false,
 	}
 end
 
@@ -121,6 +134,17 @@ local function turnToward(from: Vector3, to: Vector3, maxAngle: number): Vector3
 	return if out.Magnitude > 1e-4 then out.Unit else to
 end
 
+-- adds `amount` along flat `dir` to flat velocity `h`, never leaving it faster than `cap`
+-- (or its own speed, if that was already faster)
+local function pushFlat(h: Vector3, dir: Vector3, amount: number, cap: number): Vector3
+	local out = h + dir * amount
+	local limit = math.max(cap, h.Magnitude)
+	if out.Magnitude > limit then
+		out = out.Unit * limit
+	end
+	return out
+end
+
 -- Deepest the duck's centre may dive at this spot: just above the pool floor (or the climb-out
 -- ramp under the lip), so a held dive reaches the tiles like the trailer.
 local function maxDiveDepth(pos: Vector3): number
@@ -147,8 +171,42 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 
 	-- standing on a ramp, deck or the floor
 	local groundHit = workspace:Raycast(pos, Vector3.new(0, -D.GroundProbe, 0), rig.Ray)
+	-- wall riding: after a steep surface, the probe runs along its normal instead of straight down,
+	-- so the duck can follow the quarter pipe up onto the vertical wall. Fast enough (Wall.MinSpeed,
+	-- with DetachTime of slack) it sticks; too slow and it lets go and falls.
+	local onWall = false
+	if W.Enabled and not inWater then
+		local n0 = state.SurfaceNormal
+		local fromProbe = false
+		local hit = groundHit
+		if n0.Y < STICK_COS then
+			local probe = workspace:Raycast(pos, -n0 * W.Probe, rig.Ray)
+			if probe then
+				hit = probe
+				fromProbe = true
+			end
+		end
+		if hit and hit.Normal.Y < STICK_COS then
+			if vel.Magnitude >= W.MinSpeed then
+				state.WallSlow = 0
+			else
+				state.WallSlow += dt
+			end
+			if hit.Normal.Y >= MAX_COS and state.WallSlow < W.DetachTime then
+				groundHit = hit
+				onWall = true
+			elseif fromProbe then
+				groundHit = nil -- too slow (or too far over): let go of the wall
+			end
+		else
+			state.WallSlow = 0
+		end
+	else
+		state.WallSlow = 0
+	end
 	local grounded = groundHit ~= nil and not (s > 0.6)
 	local groundNormal = if groundHit then groundHit.Normal else UP
+	state.SurfaceNormal = if grounded then groundNormal else UP
 
 	-- boost strip under us (a speed pad up the curved wall)
 	local stripDir: Vector3? = if STRIP_ACCEL > 0 then Geo.boostStripAt(pos) else nil
@@ -247,6 +305,11 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			dir = if input.Aim.Magnitude > 0.1 then input.Aim.Unit else state.Facing
 		elseif grounded and not inWater then
 			dir = dir - groundNormal * dir:Dot(groundNormal)
+			if dir.Magnitude < 0.3 and onWall then
+				-- facing into the wall: boost along the way we're riding instead
+				local along = vel - groundNormal * vel:Dot(groundNormal)
+				dir = if along.Magnitude > 1 then along else dir
+			end
 			dir = if dir.Magnitude > 1e-3 then dir.Unit else state.Facing
 		end
 		if vel:Dot(dir) < D.BoostTopSpeed then
@@ -254,15 +317,16 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 		end
 	end
 
-	-- boost strip: a speed pad that shoots the duck up the wall toward Config.Arena.BoostStrips.Speed
+	-- boost strip: a speed pad that races the duck down the wall into the pool toward Config.Arena.BoostStrips.Speed
 	if stripDir then
 		if vel:Dot(stripDir) < STRIP_SPEED then
 			force += stripDir * (STRIP_ACCEL * mass)
 		end
-		if stripDir.Y > 0 then
-			-- cancel the pull of gravity along the strip so the push wins all the way up
-			force += stripDir * (mass * g * stripDir.Y)
-		end
+	end
+
+	-- wall riding: hold the duck against a steep surface while it's fast enough
+	if onWall then
+		force -= groundNormal * (W.StickAccel * mass)
 	end
 
 	-- dive: plunge hard, then brake into a hold just above the floor
@@ -291,8 +355,13 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			state.Burst = true
 			local span = math.max(1e-3, maxDiveDepth(pos) - D.BurstMinDepth)
 			local f = math.clamp((state.DiveDepth - D.BurstMinDepth) / span, 0, 1)
-			local speed = D.BurstSpeed * (D.BurstMinFraction + (1 - D.BurstMinFraction) * f)
-			root.AssemblyLinearVelocity = Vector3.new(vel.X, math.clamp(vel.Y, speed, D.BurstSpeed), vel.Z)
+			local share = D.BurstMinFraction + (1 - D.BurstMinFraction) * f
+			local speed = D.BurstSpeed * share
+			-- the deeper the dive, the higher and further the leap: up, plus forward along the stick
+			-- (or the facing), so it arcs out of the water instead of popping straight up
+			local dir = if move.Magnitude > 0.1 then move.Unit else state.Facing
+			local h = pushFlat(flat(vel), dir, D.BurstForward * share, D.BurstMaxFlat)
+			root.AssemblyLinearVelocity = Vector3.new(h.X, math.max(vel.Y, speed), h.Z)
 			vel = root.AssemblyLinearVelocity
 			state.AirTime = 0
 			state.DodgeUsed = false
@@ -304,9 +373,22 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	state.Dodged = false
 	if input.JumpPressed then
 		if (inWater and s < 0.85 and not diving) or grounded then
-			local n = if grounded and not inWater then groundNormal else UP
+			local fromGround = grounded and not inWater
+			local n = if fromGround then groundNormal else UP
 			local v = vel - n * math.min(0, vel:Dot(n))
-			root.AssemblyLinearVelocity = v + n * D.JumpSpeed
+			if fromGround and onWall then
+				-- wall jump: off along the normal, plus a full jump up
+				root.AssemblyLinearVelocity = v + n * (D.JumpSpeed * W.JumpNormal) + UP * D.JumpSpeed
+				state.SurfaceNormal = UP
+			else
+				if not fromGround then
+					-- leap forward out of the water too: along the stick, or the way the duck faces
+					local dir = if move.Magnitude > 0.1 then move.Unit else state.Facing
+					local h = pushFlat(flat(v), dir, D.JumpForward * (input.Leap or 1), D.JumpMaxFlat)
+					v = Vector3.new(h.X, v.Y, h.Z)
+				end
+				root.AssemblyLinearVelocity = v + n * D.JumpSpeed
+			end
 			vel = root.AssemblyLinearVelocity
 			state.Jumped = true
 			state.AirTime = 0
@@ -354,6 +436,7 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	state.Underwater = underwater
 	state.Diving = diving
 	state.OnStrip = stripDir ~= nil
+	state.OnWall = onWall
 end
 
 -- Clear forces (used when a duck is frozen for kickoff).

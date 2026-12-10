@@ -1,11 +1,18 @@
 --!strict
--- HUD: logo, score pill and clock, boost dial, shot feed, countdown, DUNCK banner, goal flash,
+-- HUD: logo, score pill and clock, boost dial, shot feed, countdown, goal banner (rotating funny lines), goal flash,
 -- scoreboard and results. Reads match state from ReplicatedStorage.Match attributes and stats from
 -- duck models. Layout is in 1280x720 pixels (graphics spec 12); a UIScale fits it to the screen.
--- Colours and the trailer's text sizes live in Config.Hud. On touch the boost dial is the BOOST
--- button and a matching JUMP disc sits beside it (Input owns what they do).
--- During the goal replay (Replay controller) the HUD shows only the logo, a REPLAY chip and the
--- "Skip replay" pill (showReplay / hideReplay).
+-- Colours and the trailer's text sizes live in Config.Hud; every word is dressed by TextFx
+-- (Config.TextFx presets: Title for banners and the countdown, Display for numbers and the clock,
+-- Label for pills, names and rows, Small for sub lines and hints). On touch the boost dial is the BOOST
+-- button, a matching JUMP disc sits beside it, a DIVE disc above them and a small ball-cam toggle
+-- (Input owns what they do). Small touch buttons get invisible hit areas at least
+-- Config.Hud.TapPoints across (tapArea); the scoreboard hint moves under the score chip on touch (out of
+-- the thumbstick's lower-left start area), and tapping the score pill opens the scoreboard too.
+-- The chip under the score names the mode (Match Kind / Difficulty); a "YOU" tag marks your team's
+-- side of the pill and a "YOU" marker floats over your duck at each kickoff.
+-- During the goal replay (Replay controller) the HUD shows only the logo and the "Skip replay" pill
+-- (showReplay / hideReplay); the replay's own bars, badge and card are in ReplayOverlay.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +24,8 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local TextFx = require(Shared:WaitForChild("TextFx"))
+local Logo = require(Shared:WaitForChild("Logo"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 
@@ -27,6 +36,7 @@ local WHITE = Color3.new(1, 1, 1)
 
 local BOLD = Font.fromName("BuilderSans", Enum.FontWeight.Bold)
 local MEDIUM = Font.fromName("BuilderSans", Enum.FontWeight.Medium)
+local HEAVY = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
 local DISPLAY = Font.fromName("Montserrat", Enum.FontWeight.Bold)
 local LOGO = Font.fromEnum(Enum.Font.FredokaOne)
 
@@ -35,6 +45,9 @@ local Hud = {}
 -- set by Hud.start; safe no-ops until then
 function Hud.showReplay(_onSkip: () -> ()) end
 function Hud.hideReplay(_waiting: boolean) end
+function Hud.showSkip(_noun: string, _onSkip: () -> ()) end -- the pill for "replay" or "celebration"
+function Hud.setSkipVoted(_voted: boolean) end -- this player voted; the pill shows the count
+function Hud.setClip(_on: boolean) end
 
 local gui: ScreenGui
 local match: Configuration
@@ -105,36 +118,48 @@ local function num(v: unknown): number
 	return if type(v) == "number" then v else 0
 end
 
--- flat yellow display text with the trailer's mauve drop shadow (no outline); returns the front
--- label and its shadow so both can be changed together
-type Display = { Front: TextLabel, Shadow: TextLabel }
-
-local function fitText(l: TextLabel, size: number)
-	-- shrink long words (OVERTIME!) to fit, never grow past the set size
+local function fitText(l: TextLabel, size: number, minSize: number?)
+	-- shrink long words (OVERTIME!) to fit, never grow past the set size (nor under minSize)
 	l.TextScaled = true
 	local c = Instance.new("UITextSizeConstraint")
 	c.MaxTextSize = math.floor(size)
+	if minSize then
+		c.MinTextSize = math.floor(math.min(minSize, size))
+	end
 	c.Parent = l
 end
 
-local function displayText(parent: Instance, text: string, size: number, height: number, y: number): Display
-	local shadow = label(parent, text, DISPLAY, size, H.DunckShadow)
-	fitText(shadow, size)
-	shadow.TextTransparency = 0.3
-	shadow.Size = UDim2.new(1, 0, 0, height)
-	shadow.Position = UDim2.fromOffset(-2, y + 6)
-	shadow.ZIndex = 1
-	local front = label(parent, text, DISPLAY, size, H.Dunck)
-	fitText(front, size)
-	front.Size = UDim2.new(1, 0, 0, height)
-	front.Position = UDim2.fromOffset(0, y)
-	front.ZIndex = 2
-	return { Front = front, Shadow = shadow }
+-- Touch: invisible hit areas at least Config.Hud.TapPoints screen points across, centred on a small
+-- button. Resized whenever the HUD's scale changes (Hud.start's rescale). w = 0: as wide as the parent.
+type TapArea = { Button: TextButton, W: number, H: number }
+local tapAreas: { TapArea } = {}
+local hudScale = 1
+
+local function sizeTapArea(a: TapArea)
+	local tap = Input.tapPx(hudScale)
+	local h = math.max(a.H, tap)
+	if a.W <= 0 then
+		a.Button.Size = UDim2.new(1, 0, 0, h)
+	else
+		a.Button.Size = UDim2.fromOffset(math.max(a.W, tap), h)
+	end
 end
 
-local function setDisplay(d: Display, text: string)
-	d.Front.Text = text
-	d.Shadow.Text = text
+local function tapArea(parent: GuiObject, w: number, h: number, onTap: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = "TapArea"
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.fromScale(0.5, 0.5)
+	b.BackgroundTransparency = 1
+	b.AutoButtonColor = false
+	b.Text = ""
+	b.ZIndex = 8
+	b.Parent = parent
+	b.Activated:Connect(onTap)
+	local a: TapArea = { Button = b, W = w, H = h }
+	table.insert(tapAreas, a)
+	sizeTapArea(a)
+	return b
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -161,30 +186,15 @@ local function buildLogo()
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Size = UDim2.fromScale(1, 1)
 		img.Parent = logoHolder
+		-- keep the wide art at the top of its box (Fit alone centres it, leaving a gap above)
+		local ratio = Instance.new("UIAspectRatioConstraint")
+		ratio.AspectRatio = 1024 / 383
+		ratio.DominantAxis = Enum.DominantAxis.Width
+		ratio.Parent = img
 		return
 	end
-	-- text placeholder in the trailer's colours: cream-orange "Duck Duck" over a green-teal "GOAL!",
-	-- both in a thick dark plum outline, GOAL! with a mint glow
-	local function word(text: string, size: number, h: number, y: number, x: number, top: Color3, bottom: Color3, outline: number)
-		-- a mint copy with a fatter stroke behind, peeking out round the dark outline
-		local mint = Color3.fromRGB(120, 240, 200)
-		local glow = label(logoHolder, text, LOGO, size, mint)
-		glow.Size = UDim2.new(1, 0, 0, h)
-		glow.Position = UDim2.fromOffset(x, y)
-		glow.TextXAlignment = Enum.TextXAlignment.Left
-		glow.Rotation = -5
-		stroke(glow, mint, outline + 4, 0.35)
-		local l = label(logoHolder, text, LOGO, size, WHITE)
-		l.Size = UDim2.new(1, 0, 0, h)
-		l.Position = UDim2.fromOffset(x, y)
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		l.Rotation = -5
-		l.ZIndex = 2
-		stroke(l, Color3.fromRGB(52, 26, 66), outline)
-		gradient(l, top, bottom)
-	end
-	word("Duck Duck", 36, 40, 6, 22, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
-	word("GOAL!", 72, 74, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+	-- the shared Duckball logo (beach-ball badge with stacked 3D lettering), fitted to the box
+	Logo.build(logoHolder, math.min(size.X / Logo.Width, size.Y / Logo.Height), false)
 end
 
 -- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top
@@ -219,6 +229,8 @@ type ScorePill = {
 	Red: TextLabel,
 	Clock: TextLabel,
 	Tag: TextLabel,
+	YouBlue: Frame,
+	YouRed: Frame,
 	BlueFx: TeamFx,
 	RedFx: TeamFx,
 	ClockScale: UIScale,
@@ -232,10 +244,6 @@ type ScorePill = {
 local S = H.Score
 local CLEAR_LEFT = Vector2.new(-1, 0)
 local CLEAR_RIGHT = Vector2.new(1, 0)
-
-local function textStroke(l: TextLabel)
-	stroke(l, S.TextStroke, S.TextStrokeThickness, S.TextStrokeTransparency)
-end
 
 -- transparency ramp along a frame's width: `a` at the left edge to `b` at `at`, then `b`
 local function ramp(a: number, b: number, at: number): NumberSequence
@@ -342,11 +350,12 @@ local function buildScorePill(): ScorePill
 	inset.ZIndex = 4
 	corner(inset, UDim.new(0, 10))
 	stroke(inset, WHITE, 1, 0.88)
-	local clock = label(inset, "3:00", BOLD, ts("Clock"), WHITE)
+	local clock = label(inset, "3:00", DISPLAY, ts("Clock"), WHITE)
 	clock.Size = UDim2.fromScale(1, 1)
-	textStroke(clock)
+	clock.ZIndex = 2
 	local clockScale = Instance.new("UIScale")
 	clockScale.Parent = clock
+	TextFx.apply(clock, "Display")
 
 	-- glossy score boxes with a strong rim, a pop scale and a white flash
 	local boxSize = S.BoxSize
@@ -366,10 +375,10 @@ local function buildScorePill(): ScorePill
 		gg.Parent = gloss
 		local flashFrame = frame(b, UDim2.fromScale(1, 1), UDim2.new(), nil, WHITE, 1)
 		corner(flashFrame, UDim.new(0, S.BoxCorner))
-		local l = label(b, "0", BOLD, ts("ScoreNumber"), WHITE)
+		local l = label(b, "0", DISPLAY, ts("ScoreNumber"), WHITE)
 		l.Size = UDim2.fromScale(1, 1)
-		l.ZIndex = 2
-		textStroke(l)
+		l.ZIndex = 3
+		TextFx.apply(l, "Display")
 		return l, flashFrame, scale
 	end
 	local blue, blueFlash, blueScale = box(0, H.BlueBox)
@@ -391,7 +400,7 @@ local function buildScorePill(): ScorePill
 		l.Size = UDim2.new(0, nameRight - boxEdge - 4, 1, 0)
 		l.AnchorPoint = Vector2.new(0.5, 0)
 		l.Position = UDim2.fromOffset(at((boxEdge + 4 + nameRight) / 2), 0)
-		textStroke(l)
+		TextFx.apply(l, "Label")
 		-- blue's chevrons point left at its name ("BLUE <<"), red's right (">> RED"); flipped if not
 		-- ChevronsTowardName. The one next to the name is solid, the other faded.
 		local toward = if S.ChevronsTowardName then 1 else -1
@@ -403,7 +412,29 @@ local function buildScorePill(): ScorePill
 	side("BLUE", false, S.ChevronBlue)
 	side("RED", true, S.ChevronRed)
 
-	-- "LOCAL MATCH" / OVERTIME chip: trailer 91x17; grows to fit the minimum text size, and sits
+	-- "YOU" tags: a small gold pill under your team's score box, on the pill's bottom edge
+	local function youTag(mirrored: boolean): Frame
+		local size = ts("YouTag")
+		local x = S.BoxInset + boxSize / 2
+		local t = frame(root, UDim2.fromOffset(0, size + 6), UDim2.new(if mirrored then 1 else 0, if mirrored then -x else x, 1, 0), Vector2.new(0.5, 0.5), WHITE)
+		t.Name = if mirrored then "YouRed" else "YouBlue"
+		t.AutomaticSize = Enum.AutomaticSize.X
+		t.ZIndex = 7
+		t.Visible = false
+		corner(t)
+		padding(t, 8, 8)
+		gradient(t, H.YouMarker.Color, H.BoostFullDisc[2])
+		stroke(t, H.YouMarker.Stroke, 1.5, 0.2)
+		local l = label(t, H.YourTeamTag, HEAVY, size, H.YouMarker.Stroke)
+		l.AutomaticSize = Enum.AutomaticSize.X
+		l.Size = UDim2.fromScale(0, 1)
+		l.ZIndex = 8
+		return t
+	end
+	local youBlue = youTag(false)
+	local youRed = youTag(true)
+
+	-- mode / OVERTIME chip ("VS BOTS · MEDIUM"): trailer 91x17; grows to fit the minimum text size, and sits
 	-- under the bigger pill and its shadow
 	local textSize = ts("Tag")
 	local chip = frame(gui, UDim2.fromOffset(0, math.max(17, textSize + 7)), UDim2.new(0.5, 0, 0, S.ChipTop), Vector2.new(0.5, 0), WHITE, 0.08)
@@ -418,7 +449,8 @@ local function buildScorePill(): ScorePill
 	local tag = label(chip, H.ChipText, BOLD, textSize, WHITE)
 	tag.AutomaticSize = Enum.AutomaticSize.X
 	tag.Size = UDim2.fromScale(0, 1)
-	textStroke(tag)
+	tag.ZIndex = 2
+	TextFx.apply(tag, "Label", { shadowOffset = Vector2.new(0, 1) })
 
 	local function teamFx(scale: UIScale, flashFrame: Frame, sweep: UIGradient, from: Vector2): TeamFx
 		local fx: TeamFx = {
@@ -446,6 +478,8 @@ local function buildScorePill(): ScorePill
 		Red = red,
 		Clock = clock,
 		Tag = tag,
+		YouBlue = youBlue,
+		YouRed = youRed,
 		-- blue sweeps left to right across its half, red right to left
 		BlueFx = teamFx(blueScale, blueFlash, blueSweep, CLEAR_LEFT),
 		RedFx = teamFx(redScale, redFlash, redSweep, CLEAR_RIGHT),
@@ -544,8 +578,8 @@ type Dial = {
 	Disc: Frame,
 	Layers: { Frame },
 	Number: TextLabel,
-	NumberStroke: UIStroke,
-	Word: TextLabel,
+	NumberFx: TextFx.Handle,
+	WordFx: TextFx.Handle,
 	Full: boolean,
 }
 
@@ -610,18 +644,18 @@ local function buildDial(): Dial
 
 	local disc, layers = discShape(root, 84, H.BoostDisc)
 	local numberSize = ts("BoostNumber")
-	local n = label(disc, "0", BOLD, numberSize, WHITE)
+	local n = label(disc, "0", DISPLAY, numberSize, WHITE)
 	n.AnchorPoint = Vector2.new(0.5, 0.5)
 	n.Size = UDim2.new(1, 0, 0, numberSize + 4)
-	n.Position = UDim2.fromScale(0.5, 0.43)
+	n.Position = UDim2.fromScale(0.5, 0.42)
 	n.ZIndex = 2
-	local ns = stroke(n, H.BoostFullWord, 2.5)
-	ns.Enabled = false
-	local word = label(disc, "BOOST", BOLD, wordSize, Color3.fromRGB(225, 232, 255))
+	local numberFx = TextFx.apply(n, "Display")
+	local word = label(disc, "BOOST", BOLD, wordSize, WHITE)
 	word.AnchorPoint = Vector2.new(0.5, 0.5)
 	word.Size = UDim2.new(1, 0, 0, wordSize + 2)
-	word.Position = UDim2.fromScale(0.5, 0.71)
+	word.Position = UDim2.fromScale(0.5, 0.72)
 	word.ZIndex = 2
+	local wordFx = TextFx.apply(word, "Label", { top = H.BoostWordFill[1], bottom = H.BoostWordFill[2], shadowOffset = Vector2.new(0, 1) })
 
 	if Input.Touch then
 		local pressed = pressFeedback(root, disc, T.BoostScale)
@@ -634,13 +668,13 @@ local function buildDial(): Dial
 		Disc = disc,
 		Layers = layers,
 		Number = n,
-		NumberStroke = ns,
-		Word = word,
+		NumberFx = numberFx,
+		WordFx = wordFx,
 		Full = false,
 	}
 end
 
--- full meter: gold disc, outlined number, navy word (clip 2)
+-- full meter: gold disc, white number in a navy outline, navy word (clip 2)
 local function setDialFull(dial: Dial, full: boolean)
 	dial.Full = full
 	local colors = if full then H.BoostFullDisc else H.BoostDisc
@@ -648,8 +682,14 @@ local function setDialFull(dial: Dial, full: boolean)
 	for _, layer in dial.Layers do
 		layer.BackgroundColor3 = colors[1]
 	end
-	dial.NumberStroke.Enabled = full
-	dial.Word.TextColor3 = if full then H.BoostFullWord else Color3.fromRGB(225, 232, 255)
+	local P = Config.TextFx.Presets
+	if full then
+		dial.NumberFx:setColors(WHITE, H.BoostFullNumberBottom, H.BoostFullWord)
+		dial.WordFx:setColors(H.BoostFullWord, H.BoostFullWord, H.BoostFullWordStroke)
+	else
+		dial.NumberFx:setColors(P.Display.Top, P.Display.Bottom, P.Display.Stroke)
+		dial.WordFx:setColors(H.BoostWordFill[1], H.BoostWordFill[2], P.Label.Stroke)
+	end
 end
 
 local function buildJump(): Frame
@@ -662,14 +702,52 @@ local function buildJump(): Frame
 	local word = label(disc, "JUMP", BOLD, math.max(ts("BoostWord"), MIN_TEXT), WHITE)
 	word.Size = UDim2.fromScale(1, 1)
 	word.ZIndex = 2
+	TextFx.apply(word, "Label")
 	local pressed = pressFeedback(root, disc, 1)
 	Input.bindJumpButton(hitButton(root, "Hit", T.JumpHit), pressed)
 	return root
 end
 
+-- touch only: the DIVE disc (hold to dive, let go to burst out), above the gap between BOOST and JUMP
+local function buildDive(): Frame
+	local size = T.DiveSize
+	local root = frame(gui, UDim2.fromOffset(size, size), UDim2.new(1, -T.DiveCenter.X, 1, -T.DiveCenter.Y), Vector2.new(0.5, 0.5), nil, 1)
+	root.Name = "DiveButton"
+	local disc, _ = discShape(root, size, H.DiveDisc)
+	stroke(disc, H.DiveRing, 3, 0.1)
+	local word = label(disc, "DIVE", BOLD, math.max(ts("BoostWord"), MIN_TEXT), WHITE)
+	word.Size = UDim2.fromScale(1, 1)
+	word.ZIndex = 2
+	TextFx.apply(word, "Label")
+	local pressed = pressFeedback(root, disc, 1)
+	Input.bindDiveButton(hitButton(root, "Hit", T.DiveHit), pressed)
+	return root
+end
+
+-- touch only: a small ball-cam toggle above BOOST (gold ring = ball cam on; off = drag to look)
+local function buildCamToggle(): Frame
+	local size = T.CamSize
+	local root = frame(gui, UDim2.fromOffset(size, size), UDim2.new(1, -T.CamCenter.X, 1, -T.CamCenter.Y), Vector2.new(0.5, 0.5), NAVY, 0.3)
+	root.Name = "BallCamButton"
+	corner(root)
+	local ring = stroke(root, WHITE, 3, 0.1)
+	local icon = label(root, "", BOLD, math.floor(size * 0.5), WHITE)
+	icon.Size = UDim2.fromScale(1, 1)
+	icon.ZIndex = 2
+	local function refresh()
+		icon.Text = if Input.BallCam then H.BallCamOnIcon else H.BallCamOffIcon
+		ring.Color = if Input.BallCam then H.YouMarker.Color else WHITE
+	end
+	refresh()
+	Input.onBallCamChanged(refresh)
+	tapArea(root, size, size, Input.toggleBallCam)
+	return root
+end
+
 local feedList: Frame
 local feedHint: Frame
-local FEED_ROW = math.max(18, ts("Feed") + 8)
+local FEED_ROW = math.max(18, ts("Feed") + 10)
+local FEED_NAME_MAX = 190 -- long names are cut with "..." so a row never runs past its pill
 
 local function buildFeed()
 	-- trailer: rows left-aligned at x 65 above the scoreboard hint (x 65-184, y 654-682)
@@ -681,9 +759,15 @@ local function buildFeed()
 	layout.Parent = feedList
 
 	local keyW = math.max(35, ts("HintKey") * 2.4 + 4)
-	local textW = math.ceil(ts("Hint") * 4.9)
+	local textW = math.ceil(ts("Hint") * 5.4) -- "Scoreboard" in TextFx Small, with room for its outline
 	local hintH = math.max(28, ts("Hint") + 12)
-	local hint = frame(gui, UDim2.fromOffset(4 + keyW + 9 + textW + 14, hintH), UDim2.new(0, 65, 1, -38), Vector2.new(0, 1), NAVY, H.NavyTransparency)
+	local hintW = 4 + keyW + 9 + textW + 14
+	local hint = frame(gui, UDim2.fromOffset(hintW, hintH), UDim2.new(0, 65, 1, -38), Vector2.new(0, 1), NAVY, H.NavyTransparency)
+	if Input.Touch then
+		-- out of the thumbstick's lower-left start area: centred under the score chip
+		hint.AnchorPoint = Vector2.new(0.5, 0)
+		hint.Position = UDim2.new(0.5, 0, 0, H.Score.ChipTop + math.max(17, ts("Tag") + 7) + 6)
+	end
 	corner(hint) -- the trailer's hint is a full pill
 	feedHint = hint
 	local key = frame(hint, UDim2.fromOffset(keyW, hintH - 7), UDim2.new(0, 4, 0.5, 0), Vector2.new(0, 0.5), NAVY, 1)
@@ -691,17 +775,14 @@ local function buildFeed()
 	stroke(key, WHITE, 1, 0.3)
 	local k = label(key, if Input.Touch then "TAP" else "TAB", BOLD, ts("HintKey"), WHITE)
 	k.Size = UDim2.fromScale(1, 1)
+	TextFx.apply(k, "Label", { shadow = false })
 	local t = label(hint, "Scoreboard", MEDIUM, ts("Hint"), WHITE)
 	t.Size = UDim2.new(0, textW + 6, 1, 0)
 	t.Position = UDim2.fromOffset(4 + keyW + 9, 0)
 	t.TextXAlignment = Enum.TextXAlignment.Left
+	TextFx.apply(t, "Small")
 	if Input.Touch then
-		local button = Instance.new("TextButton")
-		button.BackgroundTransparency = 1
-		button.Text = ""
-		button.Size = UDim2.fromScale(1, 1)
-		button.Parent = hint
-		button.Activated:Connect(function()
+		tapArea(hint, hintW, hintH, function()
 			Input.Scoreboard = not Input.Scoreboard
 		end)
 	end
@@ -733,25 +814,38 @@ local function pushFeed(name: string, team: string, kind: string, detail: string
 	local dot = frame(row, UDim2.fromOffset(8, 8), UDim2.new(), nil, if team == "Red" then H.RedDot else H.BlueDot)
 	dot.LayoutOrder = 1
 	corner(dot)
-	local function text(t: string, font: Font, size: number, color: Color3, order: number)
-		local l = label(row, t, font, size, color)
+	-- each word sits in its own clear holder, so its TextFx shadow stays out of the row's layout
+	local function text(t: string, preset: string, size: number, order: number, overrides: TextFx.Overrides?): TextLabel
+		local holder = frame(row, UDim2.fromOffset(0, FEED_ROW), UDim2.new(), nil, nil, 1)
+		holder.AutomaticSize = Enum.AutomaticSize.X
+		holder.LayoutOrder = order
+		local l = label(holder, t, BOLD, size, WHITE)
 		l.AutomaticSize = Enum.AutomaticSize.X
-		l.Size = UDim2.fromOffset(0, FEED_ROW)
-		l.LayoutOrder = order
+		l.Size = UDim2.fromScale(0, 1)
+		l.ZIndex = 2
+		TextFx.apply(l, preset, overrides)
+		return l
 	end
-	text(name, BOLD, ts("Feed"), WHITE, 2)
-	text(string.upper(kind), BOLD, ts("FeedSmall"), H.FeedKind, 3)
+	local nameLabel = text(name, "Label", ts("Feed"), 2)
+	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	local nameMax = Instance.new("UISizeConstraint")
+	nameMax.MaxSize = Vector2.new(FEED_NAME_MAX, FEED_ROW)
+	nameMax.Parent = nameLabel
+	text(string.upper(kind), "Label", ts("FeedSmall"), 3, { top = H.FeedKindFill[1], bottom = H.FeedKindFill[2] })
 	if detail ~= "" then
-		text(detail, MEDIUM, ts("FeedSmall"), H.FeedDetail, 4)
+		text(detail, "Small", ts("FeedSmall"), 4, { top = WHITE, bottom = H.FeedDetail })
 	end
-	local badge = frame(row, UDim2.fromOffset(0, FEED_ROW - 6), UDim2.new(), nil, H.Badge)
+	local badge = frame(row, UDim2.fromOffset(0, FEED_ROW - 6), UDim2.new(), nil, WHITE)
 	badge.AutomaticSize = Enum.AutomaticSize.X
 	badge.LayoutOrder = 5
 	corner(badge)
-	padding(badge, 7, 7)
+	padding(badge, 8, 8)
+	gradient(badge, H.BadgeTop, H.Badge)
 	local bl = label(badge, "+" .. points, BOLD, ts("FeedSmall"), NAVY)
 	bl.AutomaticSize = Enum.AutomaticSize.X
-	bl.Size = UDim2.fromOffset(0, FEED_ROW - 6)
+	bl.Size = UDim2.fromScale(0, 1)
+	bl.ZIndex = 2
+	TextFx.apply(bl, "Label", { top = NAVY, bottom = NAVY, thickness = 0, shadow = false })
 	row.Parent = feedList
 
 	-- keep the last five
@@ -787,7 +881,17 @@ local function pushFeed(name: string, team: string, kind: string, detail: string
 	end)
 end
 
-type Banner = { Root: Frame, Scale: UIScale, Big: Display, Pill: Frame, PillGradient: UIGradient, PillText: TextLabel, Sub: TextLabel }
+type Banner = {
+	Root: Frame,
+	Scale: UIScale,
+	Big: TextLabel,
+	BigFx: TextFx.Handle, -- Title preset; fill recoloured per banner (team colour, overtime gold)
+	Pill: Frame,
+	PillGradient: UIGradient,
+	PillText: TextLabel,
+	Sub: TextLabel,
+	Droplets: { Frame },
+}
 
 local function buildBanner(): Banner
 	-- trailer: DUNCK! text block centred at y ~275, "BLUE SCORES" pill 193x37 at y 365-403
@@ -795,30 +899,115 @@ local function buildBanner(): Banner
 	root.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
-	local big = displayText(root, "DUNCK!", ts("Dunck"), 150, 0)
-	local pill = frame(root, UDim2.fromOffset(0, 37), UDim2.new(0.5, 0, 0, 165), Vector2.new(0.5, 0), WHITE)
+	-- the goal line: Title preset (FredokaOne, white into the team colour, navy outline, soft drop)
+	local big = label(root, "GOAL!", LOGO, ts("Dunck"), WHITE)
+	fitText(big, ts("Dunck"))
+	big.Size = UDim2.new(1, 0, 0, 150)
+	big.ZIndex = 2
+	local bigFx = TextFx.apply(big, "Title", { thickness = H.GoalTextStrokeThickness, stroke = H.GoalTextStroke })
+	-- splash droplets behind the text
+	local drops: { Frame } = {}
+	local count = if Input.Touch then math.floor(H.GoalDroplets / 2) else H.GoalDroplets
+	for i = 1, count do
+		local d = frame(root, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.3), Vector2.new(0.5, 0.5), WHITE, 1)
+		corner(d, UDim.new(1, 0))
+		d.ZIndex = 0
+		drops[i] = d
+	end
+	-- "BLUE SCORES" pill: y 166-206, clear of the line's shadow (150 + 6) above and the sub line below
+	local pill = frame(root, UDim2.fromOffset(0, 40), UDim2.new(0.5, 0, 0, 166), Vector2.new(0.5, 0), WHITE)
 	pill.AutomaticSize = Enum.AutomaticSize.X
-	corner(pill, UDim.new(0, 18))
+	pill.ZIndex = 2
+	corner(pill, UDim.new(0, 20))
 	padding(pill, 30, 30)
+	stroke(pill, WHITE, 2, 0.35)
 	local minSize = Instance.new("UISizeConstraint")
-	minSize.MinSize = Vector2.new(193, 37)
+	minSize.MinSize = Vector2.new(193, 40)
 	minSize.Parent = pill
 	local pg = gradient(pill, H.BluePill[1], H.BluePill[2])
 	local pt = label(pill, "BLUE SCORES", BOLD, ts("ScoresPill"), WHITE)
 	pt.AutomaticSize = Enum.AutomaticSize.X
 	pt.Size = UDim2.fromScale(0, 1)
+	pt.AnchorPoint = Vector2.new(0.5, 0)
+	pt.Position = UDim2.fromScale(0.5, 0)
+	pt.ZIndex = 2
+	TextFx.apply(pt, "Label", { thickness = 2 })
+	-- scorer, speed and assist: y 216-242, shrinks to fit rather than running off the sides
 	local sub = label(root, "", BOLD, ts("Sub"), WHITE)
-	sub.Size = UDim2.new(1, 0, 0, 24)
-	sub.Position = UDim2.fromOffset(0, 212)
-	stroke(sub, NAVY, 1.5, 0.3)
-	return { Root = root, Scale = scale, Big = big, Pill = pill, PillGradient = pg, PillText = pt, Sub = sub }
+	sub.Size = UDim2.new(1, -40, 0, 26)
+	sub.AnchorPoint = Vector2.new(0.5, 0)
+	sub.Position = UDim2.new(0.5, 0, 0, 216)
+	sub.ZIndex = 2
+	fitText(sub, ts("Sub") + 2, math.max(H.TextSizes.SubMin or 15, MIN_TEXT))
+	TextFx.apply(sub, "Label")
+	return {
+		Root = root,
+		Scale = scale,
+		Big = big,
+		BigFx = bigFx,
+		Pill = pill,
+		PillGradient = pg,
+		PillText = pt,
+		Sub = sub,
+		Droplets = drops,
+	}
+end
+
+-- shuffle bag of goal lines: every line once before any repeats, never the same line twice running
+local goalBag: { string } = {}
+local lastGoalLine = ""
+local function nextGoalLine(): string
+	if #goalBag == 0 then
+		for _, line in H.GoalLines do
+			table.insert(goalBag, line)
+		end
+		for i = #goalBag, 2, -1 do
+			local j = math.random(1, i)
+			goalBag[i], goalBag[j] = goalBag[j], goalBag[i]
+		end
+		if #goalBag > 1 and goalBag[#goalBag] == lastGoalLine then
+			goalBag[#goalBag], goalBag[1] = goalBag[1], goalBag[#goalBag]
+		end
+	end
+	local line = table.remove(goalBag) or "GOAL!"
+	lastGoalLine = line
+	return line
+end
+
+-- the fancy extras for a goal banner: team fill, wobble in, a shine sweep and a droplet burst
+local function dressGoalBanner(b: Banner, teamColor: Color3, light: Color3)
+	b.BigFx:setColors(H.GoalTextTop, teamColor)
+	TextFx.shine(b.Big, H.GoalShineTime)
+	b.Root.Rotation = -H.GoalWobble
+	TweenService:Create(b.Root, TweenInfo.new(0.55, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+	for i, d in b.Droplets do
+		local a = (i / #b.Droplets) * math.pi * 2 + math.random() * 0.4
+		local dist = 180 + math.random() * 160
+		local size = 8 + math.random() * 12
+		d.BackgroundColor3 = if i % 3 == 0 then WHITE else light
+		d.BackgroundTransparency = 0.1
+		d.Size = UDim2.fromOffset(size, size)
+		d.Position = UDim2.fromScale(0.5, 0.3)
+		TweenService:Create(d, TweenInfo.new(0.7 + math.random() * 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, math.cos(a) * dist, 0.3, math.sin(a) * dist * 0.5 + 40),
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(size * 0.4, size * 0.4),
+		}):Play()
+	end
 end
 
 local bannerToken = 0
 local function showBanner(b: Banner, big: string, pillText: string?, pillColors: { Color3 }?, sub: string, seconds: number)
 	bannerToken += 1
 	local token = bannerToken
-	setDisplay(b.Big, big)
+	b.Big.Text = big
+	-- plain banners (OVERTIME!) use the gold fill and no shine; dressGoalBanner overrides after
+	b.BigFx:setColors(H.OvertimeFill[1], H.OvertimeFill[2])
+	local oldShine = b.Big:FindFirstChild("TextFxShine")
+	if oldShine then
+		oldShine:Destroy()
+	end
+	b.Root.Rotation = 0
 	b.Pill.Visible = pillText ~= nil
 	if pillText then
 		b.PillText.Text = pillText
@@ -854,13 +1043,15 @@ local function hideBanner(b: Banner)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Goal replay: REPLAY chip (top centre, where the score pill was) and the "Skip replay" pill
--- (bottom centre, spec crop 32: navy pill, key letter in a mint ring). The pill is a button, so a
--- tap or click skips too.
+-- Goal replay: the "Skip replay" pill (bottom centre, on the replay's letterbox bar), a keycap like
+-- the home menu's buttons (Config.Replay.Style): a glossy navy face over a darker base that lifts on
+-- hover, sinks on press and rings on click, with the key in a gold keycap. The pill is a button, so
+-- a tap or click skips too.
 ----------------------------------------------------------------------------------------------------
 
+local skipTap: () -> () = function() end -- set in Hud.start
+
 type ReplayUi = {
-	Chip: Frame,
 	Skip: TextButton,
 	Badge: Frame,
 	Key: TextLabel,
@@ -869,65 +1060,109 @@ type ReplayUi = {
 }
 
 local function buildReplayUi(): ReplayUi
-	local R = Config.Replay
+	local RS = Config.Replay.Style
+	local depth = RS.KeyDepth
 	local textSize = math.max(17, MIN_TEXT)
-	local chip = frame(gui, UDim2.fromOffset(0, 34), UDim2.new(0.5, 0, 0, 20), Vector2.new(0.5, 0), NAVY, H.NavyTransparency)
-	chip.Name = "ReplayChip"
-	chip.AutomaticSize = Enum.AutomaticSize.X
-	chip.Visible = false
-	corner(chip)
-	padding(chip, 12, 16)
-	local chipLayout = Instance.new("UIListLayout")
-	chipLayout.FillDirection = Enum.FillDirection.Horizontal
-	chipLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	chipLayout.Padding = UDim.new(0, 8)
-	chipLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	chipLayout.Parent = chip
-	local dot = frame(chip, UDim2.fromOffset(10, 10), UDim2.new(), nil, H.RedDot)
-	dot.LayoutOrder = 1
-	corner(dot)
-	local word = label(chip, "REPLAY", BOLD, math.max(18, MIN_TEXT), WHITE)
-	word.LayoutOrder = 2
-	word.AutomaticSize = Enum.AutomaticSize.X
-	word.Size = UDim2.fromScale(0, 1)
-
 	local skip = Instance.new("TextButton")
 	skip.Name = "SkipReplay"
 	skip.AutoButtonColor = false
 	skip.Text = ""
 	skip.AnchorPoint = Vector2.new(0.5, 1)
-	skip.Position = UDim2.new(0.5, 0, 1, -28)
-	skip.Size = UDim2.fromOffset(0, 42)
+	skip.Position = UDim2.new(0.5, 0, 1, -22)
+	skip.Size = UDim2.fromOffset(0, 44 + depth)
 	skip.AutomaticSize = Enum.AutomaticSize.X
-	skip.BackgroundColor3 = NAVY
-	skip.BackgroundTransparency = H.NavyTransparency
+	skip.BackgroundTransparency = 1
 	skip.BorderSizePixel = 0
 	skip.Visible = false
 	skip.Parent = gui
-	corner(skip)
-	padding(skip, 6, 18)
+	if Input.Touch then
+		-- (a tap anywhere skips too, in Replay; this keeps the pill itself a full-size target)
+		tapArea(skip, 0, 44 + depth, function()
+			skipTap()
+		end)
+	end
+	-- darker base, then the face on top of it
+	local base = frame(skip, UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, depth), nil, RS.KeyBase, 0)
+	corner(base)
+	local face = frame(skip, UDim2.fromOffset(0, 44), UDim2.new(), nil, WHITE, 0)
+	face.AutomaticSize = Enum.AutomaticSize.X
+	face.ZIndex = 2
+	corner(face)
+	gradient(face, RS.NavyTop, RS.Navy)
+	stroke(face, WHITE, 2.5, RS.Rim)
+	padding(face, 6, 20)
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.Padding = UDim.new(0, 10)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = skip
-	local badge = frame(skip, UDim2.fromOffset(0, 32), UDim2.new(), nil, NAVY, 1)
+	layout.Parent = face
+	local pressInfo = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local hovering = false
+	local function setLift(y: number)
+		TweenService:Create(face, pressInfo, { Position = UDim2.fromOffset(0, y) }):Play()
+	end
+	skip.MouseEnter:Connect(function()
+		hovering = true
+		setLift(-2)
+	end)
+	skip.MouseLeave:Connect(function()
+		hovering = false
+		setLift(0)
+	end)
+	skip.MouseButton1Down:Connect(function()
+		setLift(depth - 1)
+	end)
+	skip.MouseButton1Up:Connect(function()
+		setLift(if hovering then -2 else 0)
+	end)
+	skip.Activated:Connect(function()
+		-- a ring grows out of the face and fades
+		local ring = frame(skip, UDim2.new(1, 0, 0, 44), UDim2.new(0.5, 0, 0, 22), Vector2.new(0.5, 0.5), WHITE, 1)
+		ring.ZIndex = 3
+		corner(ring)
+		local rs = Instance.new("UIStroke")
+		rs.Color = RS.GoldTop
+		rs.Thickness = 3
+		rs.Parent = ring
+		local info = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(ring, info, { Size = UDim2.new(1, 18, 0, 62) }):Play()
+		TweenService:Create(rs, info, { Transparency = 1 }):Play()
+		task.delay(0.4, function()
+			ring:Destroy()
+		end)
+	end)
+	-- the key: a small gold keycap
+	local keyHolder = frame(face, UDim2.fromOffset(0, 34), UDim2.new(), nil, nil, 1)
+	keyHolder.AutomaticSize = Enum.AutomaticSize.X
+	keyHolder.LayoutOrder = 1
+	local keyBase = frame(keyHolder, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 4), nil, RS.GoldBase, 0)
+	corner(keyBase, UDim.new(0, 9))
+	local badge = frame(keyHolder, UDim2.fromOffset(0, 30), UDim2.new(), nil, WHITE, 0)
 	badge.AutomaticSize = Enum.AutomaticSize.X
-	badge.LayoutOrder = 1
-	corner(badge)
-	stroke(badge, R.SkipRing, 2.5)
-	padding(badge, 8, 8)
+	badge.ZIndex = 2
+	corner(badge, UDim.new(0, 9))
+	gradient(badge, RS.GoldTop, RS.GoldBottom)
+	padding(badge, 10, 10)
 	local minBadge = Instance.new("UISizeConstraint")
-	minBadge.MinSize = Vector2.new(32, 32)
+	minBadge.MinSize = Vector2.new(32, 30)
 	minBadge.Parent = badge
-	local key = label(badge, "A", BOLD, math.max(16, MIN_TEXT), WHITE)
+	local key = label(badge, "A", HEAVY, math.max(16, MIN_TEXT), RS.Navy)
 	key.AutomaticSize = Enum.AutomaticSize.X
 	key.Size = UDim2.fromScale(0, 1)
-	local text = label(skip, "Skip replay", MEDIUM, textSize, WHITE)
-	text.LayoutOrder = 2
+	key.ZIndex = 3
+	TextFx.apply(key, "Label", { font = HEAVY, top = RS.Navy, bottom = RS.Navy, thickness = 0, shadow = false })
+	-- in a clear holder so the TextFx shadow stays out of the face's row layout
+	local textHolder = frame(face, UDim2.fromScale(0, 1), UDim2.new(), nil, nil, 1)
+	textHolder.LayoutOrder = 2
+	textHolder.AutomaticSize = Enum.AutomaticSize.X
+	textHolder.ZIndex = 3
+	local text = label(textHolder, "Skip replay", LOGO, textSize, WHITE)
 	text.AutomaticSize = Enum.AutomaticSize.X
 	text.Size = UDim2.fromScale(0, 1)
+	text.ZIndex = 2
+	-- the home menu's keycap face: FredokaOne (Title's font) at label size
+	TextFx.apply(text, "Label", { font = LOGO, stroke = RS.Navy, thickness = 2, strokeTransparency = 0 })
 
 	local wait = frame(gui, UDim2.fromOffset(0, 36), UDim2.new(0.5, 0, 1, -30), Vector2.new(0.5, 1), NAVY, H.NavyTransparency)
 	wait.Name = "ReplayWait"
@@ -938,25 +1173,43 @@ local function buildReplayUi(): ReplayUi
 	local wt = label(wait, "Waiting for the other players", MEDIUM, textSize, WHITE)
 	wt.AutomaticSize = Enum.AutomaticSize.X
 	wt.Size = UDim2.fromScale(0, 1)
-	return { Chip = chip, Skip = skip, Badge = badge, Key = key, Text = text, Wait = wait }
+	wt.ZIndex = 2
+	TextFx.apply(wt, "Small")
+	return { Skip = skip, Badge = keyHolder, Key = key, Text = text, Wait = wait }
 end
 
--- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch
+-- what the pill skips ("replay" or "celebration"), and whether this player already voted
+local skipNoun = "replay"
+local skipVoted = false
+
+-- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch.
+-- With more than one person watching, skipping is a majority vote (Match attributes SkipVotes and
+-- SkipNeeded): the count shows once anyone has voted, and "Voted" once this player has.
 local function refreshSkipKey(ui: ReplayUi)
 	local last = UserInputService:GetLastInputType()
 	local pad = string.sub(last.Name, 1, 7) == "Gamepad"
 	local touch = last == Enum.UserInputType.Touch or (Input.Touch and not pad and not UserInputService.KeyboardEnabled)
+	local votes = if match then match:GetAttribute("SkipVotes") else nil
+	local need = if match then match:GetAttribute("SkipNeeded") else nil
+	local y = if type(votes) == "number" then votes else 0
+	local n = if type(need) == "number" then need else 1
+	local tally = if n > 1 and (y > 0 or skipVoted) then string.format("  %d/%d", y, n) else ""
+	if skipVoted then
+		ui.Badge.Visible = false
+		ui.Text.Text = "Voted to skip" .. tally
+		return
+	end
 	if pad then
 		ui.Key.Text = "A"
 		ui.Badge.Visible = true
-		ui.Text.Text = "Skip replay"
+		ui.Text.Text = "Skip " .. skipNoun .. tally
 	elseif touch then
 		ui.Badge.Visible = false
-		ui.Text.Text = "Tap to skip replay"
+		ui.Text.Text = "Tap to skip " .. skipNoun .. tally
 	else
 		ui.Key.Text = "SPACE"
 		ui.Badge.Visible = true
-		ui.Text.Text = "Skip replay"
+		ui.Text.Text = "Skip " .. skipNoun .. tally
 	end
 end
 
@@ -964,9 +1217,52 @@ end
 -- Scoreboard / results
 ----------------------------------------------------------------------------------------------------
 
-type Board = { Root: Frame, Title: TextLabel, Sub: TextLabel, Rows: Frame }
+-- One row of the board. Rows are built once and their text updated in place (the board refreshes
+-- twice a second while open), so cells skip the shadow copy.
+type BoardRow = { Frame: Frame, Gradient: UIGradient, Stroke: UIStroke, Cells: { TextLabel }, Team: string }
+
+type Board = { Root: Frame, Title: TextLabel, Sub: TextLabel, Rows: Frame, Headers: { [string]: BoardRow }, Pool: { BoardRow } }
 
 local COLUMNS = { { "Points", "PTS" }, { "Goals", "G" }, { "Assists", "A" }, { "Saves", "SV" }, { "Shots", "SH" } }
+local ROW_H = math.max(30, math.max(ts("BoardName"), ts("BoardCell")) + 12)
+
+local function boardRow(parent: Frame, header: boolean): BoardRow
+	local row = frame(parent, UDim2.new(1, 0, 0, ROW_H), UDim2.new(), nil, WHITE, if header then 0 else 0.6)
+	corner(row, UDim.new(0, 8))
+	local g = gradient(row, WHITE, WHITE)
+	local st = stroke(row, H.Dunck, 2)
+	st.Enabled = false
+	local cells: { TextLabel } = {}
+	local nameCell = label(row, "", BOLD, ts("BoardName"), WHITE)
+	nameCell.Size = UDim2.new(0.45, -16, 1, 0)
+	nameCell.Position = UDim2.fromOffset(12, 0)
+	nameCell.TextXAlignment = Enum.TextXAlignment.Left
+	nameCell.TextTruncate = Enum.TextTruncate.AtEnd
+	TextFx.apply(nameCell, "Label", { shadow = false })
+	cells[1] = nameCell
+	for i = 1, #COLUMNS do
+		local c = label(row, "", BOLD, ts("BoardCell"), WHITE)
+		c.Size = UDim2.new(0.11, 0, 1, 0)
+		c.Position = UDim2.new(0.45 + (i - 1) * 0.11, 0, 0, 0)
+		TextFx.apply(c, if header then "Label" else "Display", { shadow = false, thickness = if header then nil else 1.5 })
+		cells[i + 1] = c
+	end
+	return { Frame = row, Gradient = g, Stroke = st, Cells = cells, Team = "" }
+end
+
+local function paintRow(r: BoardRow, team: string)
+	if r.Team ~= team then
+		r.Team = team
+		local colors = if team == "Red" then H.RedBox else H.BlueBox
+		r.Gradient.Color = ColorSequence.new(colors[1], colors[2])
+	end
+end
+
+local function setCell(l: TextLabel, text: string)
+	if l.Text ~= text then
+		l.Text = text
+	end
+end
 
 local function buildBoard(): Board
 	local root = frame(gui, UDim2.fromOffset(620, 430), UDim2.fromScale(0.5, 0.52), Vector2.new(0.5, 0.5), NAVY, 0.08)
@@ -979,65 +1275,56 @@ local function buildBoard(): Board
 	root.ZIndex = 10
 	corner(root, UDim.new(0, 18))
 	stroke(root, WHITE, 1.5, 0.8)
-	local title = label(root, "SCOREBOARD", DISPLAY, 36, H.Dunck)
-	title.Size = UDim2.new(1, 0, 0, 52)
-	title.Position = UDim2.fromOffset(0, 10)
-	local sub = label(root, "", BOLD, 16, H.FeedKind)
-	sub.Size = UDim2.new(1, 0, 0, 22)
-	sub.Position = UDim2.fromOffset(0, 60)
-	local rows = frame(root, UDim2.new(1, -40, 1, -100), UDim2.fromOffset(20, 90), nil, nil, 1)
+	local titleSize = ts("BoardTitle")
+	local title = label(root, "SCOREBOARD", LOGO, titleSize, WHITE)
+	title.Size = UDim2.new(1, -40, 0, 50)
+	title.Position = UDim2.fromOffset(20, 8)
+	title.ZIndex = 12
+	fitText(title, titleSize, MIN_TEXT)
+	TextFx.apply(title, "Title", { top = H.BoardTitleFill[1], bottom = H.BoardTitleFill[2], thickness = 3, shadowOffset = Vector2.new(0, 3) })
+	local subSize = ts("BoardSub")
+	local sub = label(root, "", BOLD, subSize, WHITE)
+	sub.Size = UDim2.new(1, -40, 0, subSize + 6)
+	sub.Position = UDim2.fromOffset(20, 60)
+	sub.ZIndex = 12
+	fitText(sub, subSize + 1, MIN_TEXT)
+	TextFx.apply(sub, "Small", { top = H.FeedKindFill[1], bottom = H.FeedKindFill[2] })
+	local top = 60 + subSize + 12
+	local rows = frame(root, UDim2.new(1, -40, 1, -(top + 10)), UDim2.fromOffset(20, top), nil, nil, 1)
+	rows.ZIndex = 11
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Padding = UDim.new(0, 4)
 	layout.Parent = rows
-	return { Root = root, Title = title, Sub = sub, Rows = rows }
-end
-
-local function boardRow(parent: Frame, order: number, colors: { Color3 }, transparency: number, cells: { string }, bold: boolean, highlight: boolean)
-	local row = frame(parent, UDim2.new(1, 0, 0, 30), UDim2.new(), nil, WHITE, transparency)
-	row.LayoutOrder = order
-	corner(row, UDim.new(0, 8))
-	gradient(row, colors[1], colors[2])
-	if highlight then
-		stroke(row, H.Dunck, 2)
+	-- team header rows, built once
+	local headers: { [string]: BoardRow } = {}
+	for _, team in { "Blue", "Red" } do
+		local r = boardRow(rows, true)
+		paintRow(r, team)
+		local info = Config.Teams[team]
+		r.Cells[1].Text = if info then info.Name else team
+		for i, col in COLUMNS do
+			r.Cells[i + 1].Text = col[2]
+		end
+		headers[team] = r
 	end
-	local nameCell = label(row, cells[1], BOLD, 16, WHITE)
-	nameCell.Size = UDim2.new(0.45, -10, 1, 0)
-	nameCell.Position = UDim2.fromOffset(12, 0)
-	nameCell.TextXAlignment = Enum.TextXAlignment.Left
-	nameCell.TextTruncate = Enum.TextTruncate.AtEnd
-	for i = 2, #cells do
-		local c = label(row, cells[i], if bold then BOLD else MEDIUM, 17, WHITE)
-		c.Size = UDim2.new(0.11, 0, 1, 0)
-		c.Position = UDim2.new(0.45 + (i - 2) * 0.11, 0, 0, 0)
-	end
+	return { Root = root, Title = title, Sub = sub, Rows = rows, Headers = headers, Pool = {} }
 end
 
 local function fillBoard(board: Board)
-	for _, child in board.Rows:GetChildren() do
-		if child:IsA("Frame") then
-			child:Destroy()
-		end
-	end
 	local arena = Workspace:FindFirstChild("Arena")
 	local ducksFolder = arena and arena:FindFirstChild("Ducks")
-	if not ducksFolder then
-		return
-	end
 	local order = 0
+	local used = 0
 	for _, team in { "Blue", "Red" } do
-		local info = Config.Teams[team]
-		local colors = if team == "Red" then H.RedBox else H.BlueBox
 		order += 1
-		local header = { info.Name }
-		for _, col in COLUMNS do
-			table.insert(header, col[2])
-		end
-		boardRow(board.Rows, order, colors, 0, header, true, false)
+		board.Headers[team].Frame.LayoutOrder = order
 		local list = {}
-		for _, d in ducksFolder:GetChildren() do
-			if d:IsA("Model") and d:GetAttribute("Team") == team then
-				table.insert(list, d)
+		if ducksFolder then
+			for _, d in ducksFolder:GetChildren() do
+				if d:IsA("Model") and d:GetAttribute("Team") == team then
+					table.insert(list, d)
+				end
 			end
 		end
 		table.sort(list, function(a, b)
@@ -1045,13 +1332,25 @@ local function fillBoard(board: Board)
 		end)
 		for _, d in list do
 			order += 1
-			local name = d:GetAttribute("DisplayName")
-			local cells = { (if type(name) == "string" then name else d.Name) .. (if d:GetAttribute("IsBot") then "  (bot)" else "") }
-			for _, col in COLUMNS do
-				table.insert(cells, tostring(num(d:GetAttribute(col[1]))))
+			used += 1
+			local r = board.Pool[used]
+			if not r then
+				r = boardRow(board.Rows, false)
+				board.Pool[used] = r
 			end
-			boardRow(board.Rows, order, colors, 0.6, cells, false, d:GetAttribute("OwnerUserId") == player.UserId)
+			r.Frame.Visible = true
+			r.Frame.LayoutOrder = order
+			paintRow(r, team)
+			local name = d:GetAttribute("DisplayName")
+			setCell(r.Cells[1], (if type(name) == "string" then name else d.Name) .. (if d:GetAttribute("IsBot") then "  (bot)" else ""))
+			for i, col in COLUMNS do
+				setCell(r.Cells[i + 1], tostring(num(d:GetAttribute(col[1]))))
+			end
+			r.Stroke.Enabled = d:GetAttribute("OwnerUserId") == player.UserId
 		end
+	end
+	for i = used + 1, #board.Pool do
+		board.Pool[i].Frame.Visible = false
 	end
 end
 
@@ -1074,6 +1373,8 @@ function Hud.start()
 	local pill = buildScorePill()
 	local dial = buildDial()
 	local jump = if Input.Touch then buildJump() else nil
+	local dive = if Input.Touch then buildDive() else nil
+	local camToggle = if Input.Touch then buildCamToggle() else nil
 	buildFeed()
 	local banner = buildBanner()
 	local replayUi = buildReplayUi()
@@ -1083,8 +1384,15 @@ function Hud.start()
 	countdown.AnchorPoint = Vector2.new(0.5, 0.5)
 	countdown.Size = UDim2.fromOffset(420, 170)
 	countdown.Position = UDim2.fromScale(0.5, 0.4)
+	countdown.ZIndex = 3
 	fitText(countdown, ts("Countdown"))
-	stroke(countdown, H.CountdownStroke, 7)
+	local countdownFx = TextFx.apply(countdown, "Title", {
+		top = H.CountdownFill[1],
+		bottom = H.CountdownFill[2],
+		stroke = H.CountdownStroke,
+		thickness = 7,
+		shadowOffset = Vector2.new(0, 8),
+	})
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local function rescale()
@@ -1095,6 +1403,10 @@ function Hud.start()
 		local scale = math.clamp(math.min(v.X / 1280, v.Y / 720), H.ScaleMin, H.ScaleMax)
 		uiScale.Scale = scale
 		placeLogo(scale)
+		hudScale = scale
+		for _, a in tapAreas do
+			sizeTapArea(a)
+		end
 	end
 	rescale()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
@@ -1110,13 +1422,71 @@ function Hud.start()
 	flash.Active = false
 	flashGui.Parent = gui.Parent
 
+	-- touch: tapping the score pill (or its chip) opens the scoreboard too
+	if Input.Touch then
+		tapArea(pill.Root, S.Size.X, S.Size.Y, function()
+			Input.Scoreboard = not Input.Scoreboard
+		end)
+	end
+
+	-- the chip names the mode, from the Match Kind / Difficulty / TeamSize attributes; co-op is a
+	-- Bots match with more than one person on Blue
+	local modeLabel = H.ChipText
+	local function refreshMode()
+		local kind = match:GetAttribute("Kind")
+		local diff = match:GetAttribute("Difficulty")
+		local d = string.upper(if type(diff) == "string" then diff else "")
+		local MC = H.ModeChips
+		if kind == "Bots" then
+			local people = 0
+			local arena = Workspace:FindFirstChild("Arena")
+			local ducksFolder = arena and arena:FindFirstChild("Ducks")
+			if ducksFolder then
+				for _, m in ducksFolder:GetChildren() do
+					if m:GetAttribute("IsBot") == false and m:GetAttribute("Team") == "Blue" then
+						people += 1
+					end
+				end
+			end
+			modeLabel = string.format(if people > 1 then MC.Coop else MC.Bots, d)
+		elseif kind == "Online" then
+			local n = num(match:GetAttribute("TeamSize"))
+			if n <= 0 then
+				n = Config.Match.TeamSize
+			end
+			modeLabel = string.format(MC.Online, n, n)
+		elseif kind == "Tutorial" then
+			modeLabel = MC.Tutorial
+		else
+			modeLabel = H.ChipText
+		end
+	end
+
+	-- your team's side of the pill gets a "YOU" tag (while you have a duck)
+	local myTeam: string? = nil
+	-- my goals / assists so far (to tell my goal from a same-named duck's), reset per duck
+	local statDuck: Model? = nil
+	local myGoals, myAssists = 0, 0
+	local function refreshYou()
+		local duck = DuckControl.Duck
+		if duck ~= statDuck then
+			statDuck = duck
+			myGoals = if duck then num(duck:GetAttribute("Goals")) else 0
+			myAssists = if duck then num(duck:GetAttribute("Assists")) else 0
+		end
+		local t = duck and duck:GetAttribute("Team")
+		myTeam = if t == "Blue" or t == "Red" then t else nil
+		pill.YouBlue.Visible = myTeam == "Blue"
+		pill.YouRed.Visible = myTeam == "Red"
+	end
+
 	-- score, clock, tag
 	-- a score that goes up pops its box (a reset to 0 or joining mid-match doesn't)
 	local lastBlue = num(match:GetAttribute("ScoreBlue"))
 	local lastRed = num(match:GetAttribute("ScoreRed"))
 	local lastPulse = -1 -- the clock second last pulsed in the final WarnSeconds
 	local shimmering = false
-	local wasOvertime: boolean? = nil
+	local wasOvertime: string? = nil -- which chip look is showing: "Mode", "Overtime" or "Buzzer"
 	local function refreshScore()
 		local b = num(match:GetAttribute("ScoreBlue"))
 		local r = num(match:GetAttribute("ScoreRed"))
@@ -1131,16 +1501,27 @@ function Hud.start()
 		lastBlue, lastRed = b, r
 		local secs = num(match:GetAttribute("Clock"))
 		local ot = match:GetAttribute("Overtime") == true
+		local buzzer = match:GetAttribute("Buzzer") == true
 		local state = match:GetAttribute("State")
 		pill.Clock.Text = string.format("%s%d:%02d", if ot then "+" else "", secs // 60, secs % 60)
-		pill.Tag.Text = if ot then "OVERTIME" else H.ChipText
-		if ot ~= wasOvertime then
-			wasOvertime = ot
-			local c = if ot then H.Score.ChipOvertime else H.Score.ChipColors
+		-- BUZZER! (play runs on past 0:00 while the ball is in the air) beats OVERTIME beats the mode
+		pill.Tag.Text = if buzzer then H.BuzzerChip.Text elseif ot then "OVERTIME" else modeLabel
+		local chipKey = if buzzer then "Buzzer" elseif ot then "Overtime" else "Mode"
+		if chipKey ~= wasOvertime then
+			wasOvertime = chipKey
+			local c = if buzzer then H.BuzzerChip.Fill elseif ot then H.Score.ChipOvertime else H.Score.ChipColors
 			pill.ChipGradient.Color = ColorSequence.new(c[1], c[2])
+			if buzzer then
+				TextFx.pop(pill.Tag, 1.25)
+			end
 		end
-		-- last seconds of regulation: one red flash and bump per second, fading back to white
+		-- last seconds of regulation: one red flash and bump per second, fading back to white; during
+		-- the buzzer the 0:00 keeps flashing
 		local warn = not ot and state == "Playing" and secs > 0 and secs <= H.Score.WarnSeconds
+		if buzzer and state == "Playing" then
+			warn = true
+			secs = -10 - (os.clock() // H.BuzzerChip.PulseSeconds) -- a new "second" each pulse
+		end
 		if warn then
 			if secs ~= lastPulse then
 				lastPulse = secs
@@ -1173,9 +1554,64 @@ function Hud.start()
 			end
 		end
 	end
-	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime", "State" } do
+	for _, attr in { "ScoreBlue", "ScoreRed", "Clock", "Overtime", "State", "Buzzer" } do
 		match:GetAttributeChangedSignal(attr):Connect(refreshScore)
 	end
+	-- the buzzer's 0:00 flashes on its own beat (the clock attribute doesn't change)
+	task.spawn(function()
+		while gui.Parent do
+			if match:GetAttribute("Buzzer") == true then
+				refreshScore()
+				task.wait(H.BuzzerChip.PulseSeconds)
+			else
+				match:GetAttributeChangedSignal("Buzzer"):Wait()
+			end
+		end
+	end)
+	-- Golden Ball match: a gold chip beside the score pill (Match attribute Golden)
+	local golden = frame(gui, UDim2.fromOffset(0, math.max(26, ts("Tag") + 10)), UDim2.new(0.5, S.Size.X / 2 + 10, 0, S.Top + (S.Size.Y - math.max(26, ts("Tag") + 10)) / 2), nil, WHITE, 0)
+	golden.Name = "GoldenChip"
+	golden.AutomaticSize = Enum.AutomaticSize.X
+	corner(golden)
+	padding(golden, 12, 12)
+	stroke(golden, WHITE, 2, 0.2)
+	gradient(golden, H.GoldenChip.Fill[1], H.GoldenChip.Fill[2])
+	local goldenText = label(golden, H.GoldenChip.Text, BOLD, ts("Tag"), H.GoldenChip.TextColor)
+	goldenText.AutomaticSize = Enum.AutomaticSize.X
+	goldenText.Size = UDim2.fromScale(0, 1)
+	goldenText.ZIndex = 2
+	local function refreshGolden()
+		local on = match:GetAttribute("Golden") == true
+		if on and not golden.Visible then
+			TextFx.pop(goldenText, 1.3)
+		end
+		golden.Visible = on
+	end
+	golden.Visible = false
+	match:GetAttributeChangedSignal("Golden"):Connect(refreshGolden)
+	refreshGolden()
+	for _, attr in { "Kind", "Difficulty", "TeamSize" } do
+		match:GetAttributeChangedSignal(attr):Connect(function()
+			refreshMode()
+			refreshScore()
+		end)
+	end
+	task.spawn(function()
+		local ducksFolder = Workspace:WaitForChild("Arena"):WaitForChild("Ducks")
+		local function changed()
+			-- (deferred: a new duck's attributes arrive with it, but give them the frame)
+			task.defer(function()
+				refreshMode()
+				refreshScore()
+				refreshYou()
+			end)
+		end
+		ducksFolder.ChildAdded:Connect(changed)
+		ducksFolder.ChildRemoved:Connect(changed)
+		changed()
+	end)
+	refreshMode()
+	refreshYou()
 	match:GetAttributeChangedSignal("Overtime"):Connect(function()
 		if match:GetAttribute("Overtime") == true then
 			showBanner(banner, "OVERTIME!", "NEXT GOAL WINS", H.OrangePill, "", 2.5)
@@ -1184,9 +1620,80 @@ function Hud.start()
 	refreshScore()
 
 	-- countdown and GO!
+	-- each number punches in; GO! turns gold and gets a shine
 	local function setCountdown(text: string)
+		if text == countdown.Text then
+			return
+		end
 		countdown.Text = text
+		if text == "" then
+			return
+		end
+		if text == "GO!" then
+			countdownFx:setColors(H.GoFill[1], H.GoFill[2])
+			TextFx.pop(countdown, 1.3)
+			TextFx.shine(countdown, 0.5)
+		else
+			countdownFx:setColors(H.CountdownFill[1], H.CountdownFill[2])
+			TextFx.pop(countdown)
+		end
 	end
+	-- "YOU" over your duck for a few seconds at each kickoff
+	local youMarker: BillboardGui? = nil
+	local youToken = 0
+	local function clearYouMarker()
+		youToken += 1
+		local m = youMarker
+		youMarker = nil
+		if m then
+			m:Destroy()
+		end
+	end
+	local function showYouMarker()
+		clearYouMarker()
+		local token = youToken
+		task.spawn(function()
+			-- the duck may spawn with the kickoff: give it a moment
+			local root = DuckControl.Root
+			local waited = 0
+			while not root and waited < 2 do
+				waited += task.wait(0.1)
+				root = DuckControl.Root
+			end
+			if token ~= youToken or not root then
+				return
+			end
+			refreshYou()
+			local Y = H.YouMarker
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "YouMarker"
+			bb.Adornee = root
+			bb.Size = UDim2.fromOffset(120, 70)
+			bb.StudsOffset = Vector3.new(0, Y.Offset, 0)
+			bb.AlwaysOnTop = true
+			bb.LightInfluence = 0
+			bb.ResetOnSpawn = false
+			local l = label(bb, Y.Text .. "\n▼", LOGO, Y.TextSize, Y.Color)
+			l.Size = UDim2.fromScale(1, 1)
+			l.TextColor3 = Y.Color
+			local st = Instance.new("UIStroke")
+			st.Color = Y.Stroke
+			st.Thickness = 3
+			st.Parent = l
+			bb.Parent = player:FindFirstChildOfClass("PlayerGui")
+			youMarker = bb
+			-- a gentle bob
+			TweenService:Create(bb, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+				StudsOffset = Vector3.new(0, Y.Offset + 1.2, 0),
+			}):Play()
+			task.delay(Y.Seconds, function()
+				if token == youToken then
+					clearYouMarker()
+				end
+			end)
+		end)
+	end
+
 	local lastState = match:GetAttribute("State")
 	local function refreshCountdown()
 		local n = num(match:GetAttribute("Countdown"))
@@ -1197,6 +1704,11 @@ function Hud.start()
 	match:GetAttributeChangedSignal("Countdown"):Connect(refreshCountdown)
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local s = match:GetAttribute("State")
+		if s == "Countdown" and lastState ~= "Countdown" then
+			showYouMarker()
+		elseif s ~= "Countdown" and s ~= "Playing" then
+			clearYouMarker()
+		end
 		if s == "Playing" and lastState == "Countdown" then
 			setCountdown("GO!")
 			task.delay(0.8, function()
@@ -1216,24 +1728,78 @@ function Hud.start()
 		pushFeed(name, team, kind, detail, points)
 	end)
 	local flashToken = 0
+	-- a celebration cutscene follows this goal (the server announces it just before Goal): the banner
+	-- is short and the cutscene's wipe covers the cut
+	local cutDelay: number? = nil
+	Net.get(Net.ToClient.Cutscene).OnClientEvent:Connect(function(...: any)
+		local delay = select(7, ...)
+		cutDelay = if type(delay) == "number" then math.clamp(delay, 0, 5) else Config.Match.GoalBanner
+	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function(team: string, scorer: string, assist: string, speed: number)
+		local cut = cutDelay or Config.Match.GoalCelebration
+		local cutscene = cutDelay ~= nil
+		cutDelay = nil
 		local info = Config.Teams[team]
-		local sub = string.format("%s  ·  %d km/h", scorer, speed)
-		if assist ~= "" then
-			sub ..= "   (assist: " .. assist .. ")"
+		-- the shot feed already names the scorer and assist, so the sub line is only for your own
+		-- moment (or an own goal, which the feed doesn't list)
+		-- "you" is the duck whose OwnerUserId is ours, not whoever shares our display name; when
+		-- another duck has the same name, our own Goals / Assists count going up decides
+		refreshYou()
+		local duck = DuckControl.Duck
+		local goals = if duck then num(duck:GetAttribute("Goals")) else 0
+		local assists = if duck then num(duck:GetAttribute("Assists")) else 0
+		local scoredUp, assistedUp = goals > myGoals, assists > myAssists
+		myGoals, myAssists = goals, assists
+		local function isMe(name: string, countedUp: boolean): boolean
+			if name == "" or not duck then
+				return false
+			end
+			local mine, others = false, 0
+			local folder = duck.Parent
+			for _, d in (if folder then folder:GetChildren() else { duck }) :: { Instance } do
+				local dn = d:GetAttribute("DisplayName")
+				if (if type(dn) == "string" then dn else d.Name) == name then
+					if d:GetAttribute("OwnerUserId") == player.UserId then
+						mine = true
+					else
+						others += 1
+					end
+				end
+			end
+			return mine and (others == 0 or countedUp)
 		end
-		-- DUNCK holds until the white flash covers the kickoff cut
-		local lead = math.max(0, Config.Match.GoalCelebration - H.FlashLead)
-		showBanner(
-			banner,
-			"DUNCK!",
-			(if info then info.Name else team) .. " SCORES",
-			if team == "Red" then H.RedPill else H.BluePill,
-			sub,
-			lead + 1
-		)
+		local sub = ""
+		if isMe(scorer, scoredUp) then
+			sub = string.format(H.YourGoalSub, speed)
+		elseif isMe(assist, assistedUp) then
+			sub = H.YourAssistSub
+		elseif scorer == "Own goal" then
+			sub = "OWN GOAL!"
+		end
+		local pillText = (if info then info.Name else team) .. " SCORES"
+		if myTeam then
+			pillText = if myTeam == team then H.YourTeamScored else H.TheyScored
+		end
+		-- the goal line holds until the white flash (or the replay's wipe) covers the cut
+		local lead = math.max(0, cut - H.FlashLead)
+		local pillColors = if team == "Red" then H.RedPill else H.BluePill
+		local overtime = match:GetAttribute("Overtime") == true
+		local line = if overtime then H.GoalLineOvertime else nextGoalLine()
+		showBanner(banner, line, pillText, pillColors, sub, lead + 1)
+		dressGoalBanner(banner, pillColors[2], pillColors[1])
 		flashToken += 1
 		local token = flashToken
+		-- with the replay's chevron wipe on, the wipe covers the cut (ReplayOverlay): no white flash,
+		-- the banner just goes under the wipe
+		local R = Config.Replay
+		if R.Wipe.Enabled and (cutscene or (R.Enabled and Config.Match.ReplayTime > 0)) then
+			task.delay(cut, function()
+				if token == flashToken then
+					hideBanner(banner)
+				end
+			end)
+			return
+		end
 		task.delay(lead, function()
 			if token ~= flashToken then
 				return
@@ -1264,42 +1830,82 @@ function Hud.start()
 
 	-- goal replay: everything but the logo makes way for the REPLAY chip and the skip pill
 	local replayOn = false
+	local clipOn = false -- Play of the Game on the results screen: the whole match HUD steps aside
 	local skipCallback: (() -> ())? = nil
 	local waitToken = 0
 	local function setClutter(visible: boolean)
 		pill.Root.Visible = visible
 		pill.Chip.Visible = visible
+		golden.Visible = visible and match:GetAttribute("Golden") == true
 		feedList.Visible = visible
 		feedHint.Visible = visible
 		-- the dial and JUMP disc follow replayOn in the per-frame update
 	end
-	replayUi.Skip.Activated:Connect(function()
+	skipTap = function()
 		local fn = skipCallback
 		if replayOn and fn then
 			fn()
 		end
-	end)
+	end
+	replayUi.Skip.Activated:Connect(skipTap)
 	UserInputService.LastInputTypeChanged:Connect(function()
 		if replayOn then
 			refreshSkipKey(replayUi)
 		end
 	end)
 	match:GetAttributeChangedSignal("State"):Connect(function()
-		if match:GetAttribute("State") ~= "Replay" then
+		local st = match:GetAttribute("State")
+		if st ~= "Replay" then
 			waitToken += 1
 			replayUi.Wait.Visible = false
 		end
+		-- the Results screen covers the match: the feed and its hint step aside
+		if not replayOn and not clipOn then
+			feedList.Visible = st ~= "Results"
+			feedHint.Visible = st ~= "Results"
+		end
 	end)
-	function Hud.showReplay(onSkip: () -> ())
+	for _, attr in { "SkipVotes", "SkipNeeded" } do
+		match:GetAttributeChangedSignal(attr):Connect(function()
+			if replayOn then
+				refreshSkipKey(replayUi)
+			end
+		end)
+	end
+	function Hud.setSkipVoted(voted: boolean)
+		skipVoted = voted
+		if replayOn then
+			refreshSkipKey(replayUi)
+		end
+	end
+	function Hud.showSkip(noun: string, onSkip: () -> ())
+		skipNoun = noun
+		skipVoted = false
 		replayOn = true
 		skipCallback = onSkip
 		waitToken += 1
 		hideBanner(banner)
 		setClutter(false)
 		refreshSkipKey(replayUi)
-		replayUi.Chip.Visible = Config.Replay.ShowLabel
 		replayUi.Skip.Visible = true
 		replayUi.Wait.Visible = false
+	end
+	function Hud.showReplay(onSkip: () -> ())
+		Hud.showSkip("replay", onSkip)
+	end
+	-- Play of the Game (Replay clip mode): no REPLAY skip pill (the results screen has its own SKIP),
+	-- no score pill, feed, boost dial or touch buttons
+	function Hud.setClip(on: boolean)
+		clipOn = on
+		if on then
+			hideBanner(banner)
+			setClutter(false)
+		elseif not replayOn then
+			setClutter(true)
+			local st = match:GetAttribute("State")
+			feedList.Visible = st ~= "Results"
+			feedHint.Visible = st ~= "Results"
+		end
 	end
 	-- waiting: this player is done but the others are still watching (shown after a short delay, so
 	-- a solo player who skips never sees it flash up)
@@ -1307,7 +1913,6 @@ function Hud.start()
 		replayOn = false
 		skipCallback = nil
 		setClutter(true)
-		replayUi.Chip.Visible = false
 		replayUi.Skip.Visible = false
 		replayUi.Wait.Visible = false
 		waitToken += 1
@@ -1326,19 +1931,28 @@ function Hud.start()
 	local shown = 0
 	local lastNumber = -1
 	local lastPaint: Color3? = nil
+	local lastDuck: Model? = nil
 	RunService.RenderStepped:Connect(function(dt: number)
 		local duck = DuckControl.Duck
-		dial.Root.Visible = duck ~= nil and not replayOn
-		if jump then
-			jump.Visible = duck ~= nil and not replayOn
+		dial.Root.Visible = duck ~= nil and not replayOn and not clipOn
+		if duck ~= lastDuck then
+			lastDuck = duck
+			refreshYou()
+		end
+		local buttons = duck ~= nil and not replayOn and not clipOn
+		if jump and dive and camToggle then
+			jump.Visible = buttons
+			dive.Visible = buttons
+			camToggle.Visible = buttons
 		end
 		if duck then
 			local boost = math.clamp(num(duck:GetAttribute("Boost")), 0, 100)
-			shown += (boost - shown) * math.min(1, dt * 14)
+			-- the server sends Boost in steps of 5: glide between them (ring and number) so it never looks steppy
+			shown += (boost - shown) * math.min(1, dt * H.BoostSmoothing)
 			if math.abs(boost - shown) < 0.05 then
 				shown = boost
 			end
-			local rounded = math.floor(boost + 0.5)
+			local rounded = if boost >= 100 then 100 else math.floor(shown + 0.5)
 			if rounded ~= lastNumber then
 				lastNumber = rounded
 				dial.Number.Text = tostring(rounded)
@@ -1357,8 +1971,10 @@ function Hud.start()
 			dial.Track.Visible = shown > 0.5
 		end
 
+		-- the Results screen (Results.luau) replaced the board's results title flow: the board shows on
+		-- demand only (Tab / Select / tap), titled with the result while the match is over
 		local results = match:GetAttribute("State") == "Results"
-		local show = Input.Scoreboard or results
+		local show = Input.Scoreboard
 		board.Root.Visible = show
 		if show then
 			boardTimer -= dt

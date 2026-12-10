@@ -1,6 +1,7 @@
 --!strict
 -- Spawns ducks for players and bots, owns their boost meters, kickoff placement, network ownership,
--- out-of-bounds rescue and a speed sanity check on player-owned ducks.
+-- out-of-bounds rescue, activity counters (AFK guard) and the sanity checks on player-owned ducks
+-- (speed, spikes, boost meter, height: Config.Duck.AntiCheat).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -34,10 +35,41 @@ export type Duck = {
 	BoostToggles: number,
 	LastPos: Vector3?,
 	CheckTime: number,
+	-- anti-cheat bookkeeping (Config.Duck.AntiCheat)
+	OverTime: number, -- seconds over the sustained speed limit (decays)
+	PrevSpeed: number, -- last frame's speed
+	HitUntil: number, -- touching the ball or another duck until then (plus HitGrace)
+	GraceUntil: number, -- boost-meter check exempt until then (strips, wall, landing)
+	AirSince: number?, -- took off (or last boosted in the air) at; nil when not airborne
+	ViolationTime: number, -- seconds fast while not using the boost meter
+	BoostStrikes: { number }, -- times of recent boost-meter strikes
+	HighTime: number, -- seconds too high without boost
+	SpinUntil: number, -- bonked: spinning (no boost, little steering) until then (Services/Bonk)
+	-- activity this match (AFK guard on rewards; Match resets them each match)
+	Touches: number,
+	Distance: number,
+	ActivePos: Vector3?,
 }
 
 local Ducks = {}
 Ducks.List = {} :: { Duck }
+-- called with a duck just before it is destroyed (Ball and others drop their per-duck keys)
+Ducks.OnRemoved = {} :: { (Duck) -> () }
+-- the ball's root (Ball.create sets it): ducks touching it are exempt from some checks for a moment
+Ducks.BallRoot = nil :: BasePart?
+
+local AC = Config.Duck.AntiCheat
+-- fastest legit speed (see Config.Duck.AntiCheat)
+local FASTEST = math.min(
+	D.MaxSpeed,
+	math.max(D.BoostTopSpeed, Config.Arena.BoostStrips.Speed, D.BurstMaxFlat, D.JumpMaxFlat) + D.DodgeSpeed
+)
+local SPEED_LIMIT = FASTEST * AC.SpeedHeadroom
+-- a duck this close to the wall surface counts as riding it (Config.Duck.Wall)
+local WALL_REACH = D.Radius + D.Wall.Probe + AC.WallSlack
+local SPIKE_SPEED = D.BoostTopSpeed * AC.SpikeFactor
+local VICTIM_CLAMP = D.BoostTopSpeed * AC.VictimClampFactor
+local BOOST_SPEED = D.SwimSpeed * AC.BoostSpeedFactor
 
 local folder: Folder
 local rayParams = RaycastParams.new()
@@ -87,13 +119,27 @@ local function setOwner(duck: Duck)
 end
 
 -- What a duck wears (Shop builds it from the player's equipped items). Looks only.
-export type Look = { Color: Color3, ColorId: string, Finish: DuckModel.Finish?, Hat: string, Trail: string, Dunk: string }
+export type Look = {
+	Color: Color3,
+	ColorId: string,
+	Finish: DuckModel.Finish?,
+	Hat: string,
+	Trail: string,
+	Dunk: string,
+	Celebration: string, -- goal celebration cutscene id (Config.Cutscene.Moves)
+}
 
 local function setLookAttributes(model: Model, look: Look)
 	model:SetAttribute("Hat", look.Hat)
 	model:SetAttribute("ColorId", look.ColorId)
 	model:SetAttribute("Trail", look.Trail)
 	model:SetAttribute("Dunk", look.Dunk)
+	model:SetAttribute("Celebration", look.Celebration)
+end
+
+-- The name other players see in the feed and goal captions: bots are always labelled.
+function Ducks.label(duck: Duck): string
+	return if duck.IsBot then duck.Name .. " (bot)" else duck.Name
 end
 
 function Ducks.spawn(team: string, name: string, slot: number, player: Player?, look: Look): Duck
@@ -151,6 +197,18 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 		BoostToggles = 0,
 		LastPos = nil,
 		CheckTime = 0,
+		OverTime = 0,
+		PrevSpeed = 0,
+		HitUntil = 0,
+		GraceUntil = 0,
+		AirSince = nil,
+		ViolationTime = 0,
+		BoostStrikes = {},
+		HighTime = 0,
+		SpinUntil = 0,
+		Touches = 0,
+		Distance = 0,
+		ActivePos = nil,
 	}
 	align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 	table.insert(Ducks.List, duck)
@@ -172,7 +230,26 @@ function Ducks.remove(duck: Duck)
 	if i then
 		table.remove(Ducks.List, i)
 	end
+	for _, cb in Ducks.OnRemoved do
+		local ok, err = pcall(cb, duck)
+		if not ok then
+			warn("[Ducks] OnRemoved hook failed:", err)
+		end
+	end
 	duck.Model:Destroy()
+end
+
+-- Exempt a duck from the speed and boost-meter checks for `seconds` (as if it had just been knocked):
+-- an accepted client ball touch, a bonk (Ball, Bonk).
+function Ducks.exempt(duck: Duck, seconds: number)
+	duck.HitUntil = math.max(duck.HitUntil, os.clock() + seconds)
+end
+
+-- Clears a duck's activity counters (Match calls it at the start of every match).
+function Ducks.resetActivity(duck: Duck)
+	duck.Touches = 0
+	duck.Distance = 0
+	duck.ActivePos = nil
 end
 
 function Ducks.forPlayer(player: Player): Duck?
@@ -197,10 +274,11 @@ function Ducks.placeAll()
 		duck.Rig.Align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 		duck.Rig.Force.Force = Vector3.zero
 		duck.Frozen = true
+		duck.SpinUntil = 0
 		duck.Model:SetAttribute("Frozen", true)
 		duck.Boost = 33
 		duck.Boosting = false
-		duck.Model:SetAttribute("Boost", 33)
+		duck.Model:SetAttribute("Boost", 35) -- Boost is shown in steps (BoostAttributeStep)
 		duck.Model:SetAttribute("Boosting", false)
 	end
 end
@@ -226,8 +304,9 @@ function Ducks.freezeAll()
 	end
 end
 
--- Pull a duck back to its spot (server takes ownership for a moment so the move sticks).
-local function rescue(duck: Duck)
+-- The server takes a player's duck for a moment (so a move or velocity change sticks), then hands
+-- it back. `cf` moves it; `vel` sets its velocity.
+local function takeOver(duck: Duck, cf: CFrame?, vel: Vector3, hold: number)
 	if duck.Rescuing then
 		return
 	end
@@ -235,9 +314,16 @@ local function rescue(duck: Duck)
 	pcall(function()
 		duck.Root:SetNetworkOwner(nil)
 	end)
-	duck.Model:PivotTo(Ducks.kickoffFrame(duck.Team, duck.Slot))
-	duck.Root.AssemblyLinearVelocity = Vector3.zero
-	task.delay(0.4, function()
+	if cf then
+		duck.Model:PivotTo(cf)
+	end
+	duck.Root.AssemblyLinearVelocity = vel
+	duck.OverTime = 0
+	duck.ViolationTime = 0
+	duck.HighTime = 0
+	duck.SpeedStrikes = 0
+	duck.PrevSpeed = vel.Magnitude
+	task.delay(hold, function()
 		duck.Rescuing = false
 		if duck.Model.Parent then
 			setOwner(duck)
@@ -245,61 +331,223 @@ local function rescue(duck: Duck)
 	end)
 end
 
+-- Pull a duck back to its spot.
+local function rescue(duck: Duck)
+	takeOver(duck, Ducks.kickoffFrame(duck.Team, duck.Slot), Vector3.zero, 0.4)
+end
+
+-- Clamp a duck's velocity (a flung victim, or a strike on the boost meter). It keeps playing.
+local function calm(duck: Duck, maxSpeed: number)
+	local vel = duck.Root.AssemblyLinearVelocity
+	if vel.Magnitude > maxSpeed then
+		vel = vel.Unit * maxSpeed
+	end
+	if duck.Player then
+		takeOver(duck, nil, vel, AC.CalmTime)
+	else
+		duck.Root.AssemblyLinearVelocity = vel -- bots are the server's already
+	end
+end
+
+-- Is this duck touching the ball or another duck right now?
+local function inContact(duck: Duck, pos: Vector3): boolean
+	local ball = Ducks.BallRoot
+	if ball and ball.Parent then
+		local reach = Config.Ball.Radius + D.Radius + AC.ContactSlack
+		if (ball.Position - pos).Magnitude < reach then
+			return true
+		end
+	end
+	local reach = D.Radius * 2 + AC.ContactSlack
+	for _, other in Ducks.List do
+		if other ~= duck and not other.Frozen and (other.Root.Position - pos).Magnitude < reach then
+			return true
+		end
+	end
+	return false
+end
+
+local function boostStrike(duck: Duck, now: number)
+	local strikes = duck.BoostStrikes
+	for i = #strikes, 1, -1 do
+		if now - strikes[i] > AC.StrikeMemory then
+			table.remove(strikes, i)
+		end
+	end
+	table.insert(strikes, now)
+	if #strikes >= AC.StrikesToRescue then
+		table.clear(strikes)
+		rescue(duck)
+	else
+		calm(duck, D.SwimSpeed)
+	end
+end
+
+-- Sanity checks on a player-owned duck (its movement comes from its owner's client). Returns after
+-- any rescue or calm.
+local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number, using: boolean)
+	local vel = duck.Root.AssemblyLinearVelocity
+	local speed = vel.Magnitude
+	local prev = duck.PrevSpeed
+	duck.PrevSpeed = speed
+
+	local touching = inContact(duck, pos)
+	if touching then
+		duck.HitUntil = now + AC.HitGrace
+	end
+	local hit = now < duck.HitUntil
+
+	-- position jumps (measured over half-second windows, since client updates arrive in bunches)
+	local last = duck.LastPos
+	if not last then
+		duck.LastPos = pos
+		duck.CheckTime = now
+	elseif now - duck.CheckTime >= 0.5 then
+		local jumped = (pos - last).Magnitude > D.MaxSpeed * AC.JumpFactor * (now - duck.CheckTime) + AC.JumpSlack
+		duck.LastPos = pos
+		duck.CheckTime = now
+		if jumped then
+			rescue(duck)
+			return
+		end
+	end
+
+	-- one-frame spike far over anything legit
+	if speed > SPIKE_SPEED then
+		-- (hit: touching now, or inside a granted knock window: a real ball hit or a bonk)
+		if hit and prev <= SPEED_LIMIT then
+			calm(duck, VICTIM_CLAMP) -- knocked by something: the victim keeps its place
+		else
+			rescue(duck)
+		end
+		return
+	end
+
+	-- sustained speed over the real top speed. The owner's client clamps to MaxSpeed every step, so
+	-- even a knock from the ball or a duck shows over it for a frame at most.
+	if speed > SPEED_LIMIT then
+		duck.OverTime += dt
+		if duck.OverTime > AC.OverLimitTime then
+			rescue(duck)
+			return
+		end
+	else
+		duck.OverTime = math.max(0, duck.OverTime - dt)
+	end
+	duck.SpeedStrikes = if duck.OverTime > 0 then 1 else 0 -- Feel: no aerial credit while over
+
+	-- where is it? standing on something, in the air, on the wall or a strip
+	local grounded = workspace:Raycast(pos, Vector3.new(0, -D.GroundProbe, 0), rayParams) ~= nil
+	local outOfPool = Geo.signedDistance(pos) >= 0
+	-- riding the curved wall or the glass (wave 2 wall riding): the down ray misses on a steep
+	-- wall, so count being against it as standing on something
+	if outOfPool and not grounded and Geo.wallGap(pos) <= WALL_REACH then
+		grounded = true
+	end
+	local airborne = not grounded and not outOfPool and pos.Y - D.Radius > Geo.WaterY + 0.3
+	if outOfPool then
+		duck.GraceUntil = math.max(duck.GraceUntil, now + AC.WallGrace)
+	end
+	if Geo.boostStripAt(pos, D.Radius + 2) then
+		duck.GraceUntil = math.max(duck.GraceUntil, now + AC.StripGrace)
+	end
+	if airborne then
+		if not duck.AirSince or using then
+			duck.AirSince = now
+		end
+	elseif duck.AirSince then
+		duck.AirSince = nil
+		duck.GraceUntil = math.max(duck.GraceUntil, now + AC.LandGrace)
+	end
+	local airExempt = duck.AirSince ~= nil and now - (duck.AirSince :: number) < AC.AirMax
+
+	-- boost meter: fast without the meter in use
+	local h = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	local meterUsed = using or now - duck.LastBoost < AC.BoostTail
+	local exempt = meterUsed or hit or airExempt or now < duck.GraceUntil
+	if h > BOOST_SPEED and not exempt then
+		duck.ViolationTime += dt
+		if duck.ViolationTime > AC.BoostViolationTime then
+			duck.ViolationTime = 0
+			boostStrike(duck, now)
+			return
+		end
+	else
+		duck.ViolationTime = math.max(0, duck.ViolationTime - dt)
+	end
+
+	-- height: hovering high up with no boost and nothing under it
+	local high = pos.Y - Geo.WaterY > AC.HeightLimit
+	if high and not grounded and not hit and vel.Y > -2 and now - duck.LastBoost > AC.HeightBoostGrace then
+		duck.HighTime += dt
+		if duck.HighTime > AC.HeightTime then
+			rescue(duck)
+			return
+		end
+	else
+		duck.HighTime = 0
+	end
+end
+
+local function showBoost(duck: Duck)
+	local step = D.BoostAttributeStep
+	local b = duck.Boost
+	local shown = if b <= 0 then 0 elseif b >= D.BoostMax then D.BoostMax else math.min(D.BoostMax, math.ceil(b / step) * step)
+	if duck.Model:GetAttribute("Boost") ~= shown then
+		duck.Model:SetAttribute("Boost", shown)
+	end
+end
+
 local function onHeartbeat(dt: number)
 	local now = os.clock()
 	local margin = Config.Match.OutOfBoundsMargin
 	for _, duck in Ducks.List do
 		-- boost meter
-		local using = duck.Boosting and not duck.Frozen and duck.Boost > 0
+		local using = duck.Boosting and not duck.Frozen and duck.Boost > 0 and now >= duck.SpinUntil
 		if using then
 			duck.Boost = math.max(0, duck.Boost - D.BoostDrain * dt)
 			duck.LastBoost = now
 		elseif now - duck.LastBoost > D.BoostRegenDelay then
 			duck.Boost = math.min(D.BoostMax, duck.Boost + D.BoostRegen * dt)
 		end
-		local shown = math.floor(duck.Boost + 0.5)
-		if duck.Model:GetAttribute("Boost") ~= shown then
-			duck.Model:SetAttribute("Boost", shown)
-		end
+		showBoost(duck)
 		if duck.Model:GetAttribute("Boosting") ~= using then
 			duck.Model:SetAttribute("Boosting", using)
+		end
+		-- also on the player (wave 2 contract: Bonk claims, HUD)
+		local owner = duck.Player
+		if owner and owner:GetAttribute("Boosting") ~= using then
+			owner:SetAttribute("Boosting", using)
 		end
 
 		if not duck.Frozen and not duck.Root.Anchored and not duck.Rescuing then
 			local pos = duck.Root.Position
+			-- activity (AFK guard): distance swum while unfrozen, ignoring rescues and big jumps
+			local ap = duck.ActivePos
+			if ap then
+				local step = Vector3.new(pos.X - ap.X, 0, pos.Z - ap.Z).Magnitude
+				if step < D.MaxSpeed * math.max(dt, 1 / 60) * 2 then
+					duck.Distance += step
+				end
+			end
+			duck.ActivePos = pos
 			-- sunk into the curved wall or slipped behind it, or wedged behind a goal's throat
 			local trapped = (Geo.isBuried(pos, D.Radius + 1) and not Geo.insideFunnel(pos, 1)) or Geo.behindThroat(pos)
 			if Geo.isOutOfBounds(pos, margin) or trapped then
 				rescue(duck)
 			elseif duck.Player then
-				-- sanity checks on a player-owned duck: speed far over the cap, or a jump in position
-				-- (position is measured over half-second windows, since client updates arrive in bunches)
-				local speed = duck.Root.AssemblyLinearVelocity.Magnitude
-				local jumped = false
-				local last = duck.LastPos
-				if not last then
-					duck.LastPos = pos
-					duck.CheckTime = now
-				elseif now - duck.CheckTime >= 0.5 then
-					jumped = (pos - last).Magnitude > D.MaxSpeed * (now - duck.CheckTime) * 1.5 + 4
-					duck.LastPos = pos
-					duck.CheckTime = now
-				end
-				if jumped then
-					duck.SpeedStrikes = 0
-					rescue(duck)
-				elseif speed > D.MaxSpeed * 1.35 then
-					duck.SpeedStrikes += 5
-					if duck.SpeedStrikes > 20 then
-						duck.SpeedStrikes = 0
-						rescue(duck)
-					end
-				else
-					duck.SpeedStrikes = math.max(0, duck.SpeedStrikes - 1)
-				end
+				checkPlayerDuck(duck, pos, dt, now, using)
+			elseif duck.Root.AssemblyLinearVelocity.Magnitude > SPIKE_SPEED then
+				-- a bot flung by someone: clamp it
+				calm(duck, VICTIM_CLAMP)
 			end
 		else
 			duck.LastPos = nil
+			duck.ActivePos = nil
+			duck.AirSince = nil
+			duck.OverTime = 0
+			duck.ViolationTime = 0
+			duck.HighTime = 0
 		end
 	end
 end
@@ -334,6 +582,14 @@ function Ducks.start()
 		local duck = Ducks.forPlayer(player)
 		if duck then
 			duck.Player = nil
+			duck.Boosting = false
+		end
+	end)
+	-- a duck going away leaves its player's Boosting attribute off
+	table.insert(Ducks.OnRemoved, function(duck: Duck)
+		local p = duck.Player
+		if p and p.Parent then
+			p:SetAttribute("Boosting", false)
 		end
 	end)
 end

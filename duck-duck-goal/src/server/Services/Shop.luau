@@ -2,6 +2,15 @@
 -- The shop: buying cosmetics with Bread, equipping them, Robux Bread bundles (developer products),
 -- the VIP pass, Bread rewards and the free (earned-only) chest after each match, and the scorer's
 -- dunk explosion, which every client draws. Everything sold is looks only.
+-- Wave 2: earned items (Catalog.isEarned: collection ducks, name-tag styles) can't be bought and
+-- never drop or go on bots; a player's first chest is always an item (Flags.FirstChestDone); a
+-- Golden Ball match pays GoldenBall.GoalBread per goal outside the cap; analytics economy events.
+--
+-- API: Shop.lookFor(player), Shop.botLook(), Shop.onDuckSpawned(duck), Shop.refresh(player)
+--   (re-dress a player's duck after a grant/equip), Shop.celebrate(...),
+--   Shop.eligible(duck) -> (earns, winBonus)   the AFK guard + MinSeconds check, shared with Progression
+--   Shop.rewardMatch(winner, mvp, scale?, golden?) -> { [Player]: payload }   grants (no toast)
+--   Shop.sendReward(player, payload)            the Reward toast, after the save
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,8 +23,15 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
+local Analytics = require(script.Parent:WaitForChild("Analytics"))
 
 local S = Config.Shop
+
+-- the currency's display name (the saved field stays Bread)
+local function currency(): string
+	local name = (S :: any).CurrencyName
+	return if type(name) == "string" and name ~= "" then name else "Splash Coins"
+end
 
 local Shop = {}
 
@@ -39,7 +55,7 @@ local function isVip(player: Player): boolean
 	return vipCache[player] == true
 end
 
-local function lookFromIds(hat: string, color: string, trail: string, dunk: string): Ducks.Look
+local function lookFromIds(hat: string, color: string, trail: string, dunk: string, celebration: string): Ducks.Look
 	local colorItem = Catalog.get(color) or Catalog.get(S.Defaults.Color)
 	assert(colorItem, "default colour missing from Config.Shop.Items")
 	local finish: DuckModel.Finish? = nil
@@ -53,6 +69,7 @@ local function lookFromIds(hat: string, color: string, trail: string, dunk: stri
 		Hat = hat,
 		Trail = trail,
 		Dunk = dunk,
+		Celebration = celebration,
 	}
 end
 
@@ -71,7 +88,7 @@ function Shop.lookFor(player: Player): Ducks.Look
 			picks[kind] = S.Defaults[kind]
 		end
 	end
-	return lookFromIds(picks.Hat, picks.Color, picks.Trail, picks.Dunk)
+	return lookFromIds(picks.Hat, picks.Color, picks.Trail, picks.Dunk, picks.Celebration)
 end
 
 local function randomOf(list: { Catalog.Item }): string
@@ -83,7 +100,7 @@ function Shop.botLook(): Ducks.Look
 	local hats = Catalog.ofKind("Hat")
 	local colors = {}
 	for _, item in Catalog.ofKind("Color") do
-		if not item.Vip then
+		if not item.Vip and not Catalog.isEarned(item) then
 			table.insert(colors, item)
 		end
 	end
@@ -101,7 +118,9 @@ function Shop.botLook(): Ducks.Look
 	end
 	local trail = if #trails > 0 and rng:NextNumber() < S.BotTrailChance then randomOf(trails) else S.Defaults.Trail
 	local dunk = if #dunks > 0 and rng:NextNumber() < S.BotDunkChance then randomOf(dunks) else S.Defaults.Dunk
-	return lookFromIds(randomOf(hats), randomOf(colors), trail, dunk)
+	local picks = Config.Cutscene.BotPicks
+	local celebration = if #picks > 0 then picks[rng:NextInteger(1, #picks)] else S.Defaults.Celebration
+	return lookFromIds(randomOf(hats), randomOf(colors), trail, dunk, celebration)
 end
 
 -- Bring the player's duck (if they have one) up to their current look. Trail, dunk and VIP are
@@ -121,9 +140,14 @@ local function rebuildBody(player: Player)
 	end
 end
 
+-- the goal replay, or the celebration cutscene: both hide the live ducks and show clones
 local function inReplay(): boolean
 	local st = matchState
-	return st ~= nil and st:GetAttribute("State") == "Replay"
+	if st == nil then
+		return false
+	end
+	local cut = st:GetAttribute("Cutscene")
+	return st:GetAttribute("State") == "Replay" or (type(cut) == "string" and cut ~= "")
 end
 
 local function refreshDuck(player: Player)
@@ -135,6 +159,7 @@ local function refreshDuck(player: Player)
 	local m = duck.Model
 	m:SetAttribute("Trail", look.Trail)
 	m:SetAttribute("Dunk", look.Dunk)
+	m:SetAttribute("Celebration", look.Celebration)
 	m:SetAttribute("Vip", isVip(player))
 	if m:GetAttribute("Hat") == look.Hat and m:GetAttribute("ColorId") == look.ColorId then
 		return
@@ -152,6 +177,10 @@ local function refreshDuck(player: Player)
 			rebuildBody(player)
 		end
 	end)
+end
+
+function Shop.refresh(player: Player)
+	refreshDuck(player)
 end
 
 -- Match calls this when a player's duck is spawned, so it wears their look from the start.
@@ -185,8 +214,16 @@ local function onBuy(player: Player, id: unknown)
 	if not item or not profile then
 		return
 	end
+	if not PlayerData.canSpend(player) then
+		reply(player, false, S.NoSaveBuyText)
+		return
+	end
 	if item.Vip then
 		reply(player, false, "That one comes with VIP.")
+		return
+	end
+	if Catalog.isEarned(item) and not profile.Owned[item.Id] then
+		reply(player, false, item.Name .. " can't be bought: earn it by playing!")
 		return
 	end
 	if Catalog.canUse(item, profile.Owned, isVip(player)) then
@@ -197,7 +234,7 @@ local function onBuy(player: Player, id: unknown)
 		return
 	end
 	if profile.Bread < item.Price then
-		reply(player, false, string.format("You need %d more Bread.", item.Price - profile.Bread))
+		reply(player, false, string.format("You need %d more %s.", item.Price - profile.Bread, currency()))
 		return
 	end
 	profile.Bread -= item.Price
@@ -207,6 +244,11 @@ local function onBuy(player: Player, id: unknown)
 	PlayerData.changed(player)
 	refreshDuck(player)
 	reply(player, true, "Got " .. item.Name .. "!")
+	Analytics.spend(player, item.Price, item.Kind, item.Id)
+	if PlayerData.getFlag(player, "FirstBuyDone") ~= true then
+		PlayerData.setFlag(player, "FirstBuyDone", true)
+		Analytics.onboarding(player, "FirstShopBuy")
+	end
 end
 
 local function onEquip(player: Player, id: unknown)
@@ -264,6 +306,10 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	end
 	local profile = PlayerData.get(player)
 	if not profile or not PlayerData.isSaveable(player) then
+		-- a temporary profile can't keep it: Roblox offers the receipt again on a later visit
+		if profile and player.Parent then
+			reply(player, false, S.NoSaveReceiptText)
+		end
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local purchaseId = tostring(info.PurchaseId)
@@ -293,7 +339,8 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 		PlayerData.changed(player)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	reply(player, true, string.format("+%d Bread! Thanks for supporting the game.", bundle.Bread))
+	reply(player, true, string.format("+%d %s! Thanks for supporting the game.", bundle.Bread, currency()))
+	Analytics.economy(player, "IAP", granted, tostring(bundle.ProductId))
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
@@ -351,7 +398,7 @@ local function pickChest(owned: { [string]: boolean }): Catalog.Item?
 	local pool: { Catalog.Item } = {}
 	local total = 0
 	for _, item in Config.Shop.Items do
-		if item.Chest and not owned[item.Id] and item.Price > 0 then
+		if item.Chest and not owned[item.Id] and item.Price > 0 and not Catalog.isEarned(item) then
 			table.insert(pool, item)
 			total += 1 / item.Price
 		end
@@ -389,16 +436,36 @@ local function secondsInMatch(player: Player): number?
 	return if joined then os.clock() - joined else nil
 end
 
--- Pays every player who finished the match and opens their free chest. `scale` (default 1) scales
--- the Bread, e.g. Config.Shop.Rewards.BotDifficultyScale for an easy bot game.
-function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
+-- The reward checks: the player was in the match at least MinSeconds and was active (AFK guard:
+-- touched the ball or swam about). Returns (earns, winBonus): winBonus needs a touch or WinDistance.
+function Shop.eligible(duck: Ducks.Duck): (boolean, boolean)
 	local R = S.Rewards
+	local player = duck.Player
+	if not player or not PlayerData.get(player) then
+		return false, false
+	end
+	local played = secondsInMatch(player)
+	local touched = duck.Touches >= R.ActiveTouches
+	local active = touched or duck.Distance >= R.ActiveDistance
+	local earns = played ~= nil and played >= R.MinSeconds and active
+	return earns, earns and (touched or duck.Distance >= R.WinDistance)
+end
+
+-- Pays every player who finished the match and opens their free chest. `scale` (default 1) scales
+-- the Bread, e.g. Config.Shop.Rewards.BotDifficultyScale for an easy bot game; `golden` adds the
+-- Golden Ball goal Bread. Grants go into the profiles; nothing is sent: Match saves, then calls
+-- Shop.sendReward with each payload.
+function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?, golden: boolean?): { [Player]: { [string]: any } }
+	local R = S.Rewards
+	local G = Config.GoldenBall
 	local mult = math.clamp(scale or 1, 0, 1)
+	local out: { [Player]: { [string]: any } } = {}
 	for _, duck in Ducks.List do
 		local player = duck.Player
 		local profile = if player then PlayerData.get(player) else nil
-		local played = if player then secondsInMatch(player) else nil
-		if player and profile and played and played >= R.MinSeconds then
+		local earns, winBonus = Shop.eligible(duck)
+		local won = duck.Team == winner and winBonus
+		if player and profile and earns then
 			local lines: { { any } } = {}
 			local total = 0
 			local function add(label: string, amount: number)
@@ -409,7 +476,7 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 			end
 			local goals = statOf(duck, "Goals")
 			add("Played", R.Played)
-			add("Win", if duck.Team == winner then R.Win else 0)
+			add("Win", if won then R.Win else 0)
 			add("Goals", goals * R.Goal)
 			add("Assists", statOf(duck, "Assists") * R.Assist)
 			add("Saves", statOf(duck, "Saves") * R.Save)
@@ -422,28 +489,55 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?)
 				table.insert(lines, { "VIP bonus", bonus })
 				total += bonus
 			end
+			local matchBread = total
+			-- Golden Ball goals: outside the cap
+			local goldenBread = if golden then math.min(goals, G.MaxGoals) * G.GoalBread else 0
+			if goldenBread > 0 then
+				table.insert(lines, { "Golden goals", goldenBread })
+				total += goldenBread
+			end
 
-			-- free chest: earned only, never sold
+			-- free chest: earned only, never sold; the first one is always an item
 			local chest: { [string]: any }
-			local item = if rng:NextNumber() < S.Chest.ItemChance then pickChest(profile.Owned) else nil
+			local first = S.Chest.GuaranteedFirst and PlayerData.getFlag(player, "FirstChestDone") ~= true
+			local item = if first or rng:NextNumber() < S.Chest.ItemChance then pickChest(profile.Owned) else nil
+			local chestBread = 0
 			if item then
 				profile.Owned[item.Id] = true
 				chest = { Kind = "Item", Id = item.Id }
 			else
-				local bread = rng:NextInteger(S.Chest.BreadMin, S.Chest.BreadMax)
-				total += bread
-				chest = { Kind = "Bread", Bread = bread }
+				chestBread = rng:NextInteger(S.Chest.BreadMin, S.Chest.BreadMax)
+				total += chestBread
+				chest = { Kind = "Bread", Bread = chestBread }
+			end
+			if first then
+				PlayerData.setFlag(player, "FirstChestDone", true)
 			end
 
+			local before = profile.Bread
 			profile.Bread = math.min(S.MaxBread, profile.Bread + total)
 			profile.Stats.Matches += 1
 			profile.Stats.Goals += goals
-			if duck.Team == winner then
+			if won then
 				profile.Stats.Wins += 1
 			end
 			PlayerData.changed(player)
-			rewardRemote:FireClient(player, { Total = total, Lines = lines, Chest = chest, Vip = vip })
+			-- each event carries the amount really added (after the MaxBread cap) and the running balance
+			local running = before
+			for _, part in { { "MatchReward", matchBread }, { "GoldenBall", goldenBread }, { "Chest", chestBread } } do
+				local added = math.min(part[2] :: number, math.max(0, S.MaxBread - running))
+				running += added
+				Analytics.economy(player, part[1] :: string, added, nil, running)
+			end
+			out[player] = { Total = total, Lines = lines, Chest = chest, Vip = vip }
 		end
+	end
+	return out
+end
+
+function Shop.sendReward(player: Player, payload: { [string]: any })
+	if player.Parent then
+		rewardRemote:FireClient(player, payload)
 	end
 end
 
@@ -462,7 +556,34 @@ function Shop.start()
 
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
-		if bought and passId == S.Vip.PassId and passId > 0 then
+		if not bought or passId ~= S.Vip.PassId or passId <= 0 then
+			return
+		end
+		-- this event can be spoofed: ask Roblox before granting anything
+		task.spawn(function()
+			local owns = false
+			for attempt = 1, 3 do
+				local ok, result = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+				end)
+				if ok then
+					owns = result == true
+					break
+				end
+				task.wait(attempt)
+			end
+			if not player.Parent then
+				return
+			end
+			if not owns then
+				-- not confirmed yet (or spoofed): the normal ownership check tries again shortly
+				task.delay(10, function()
+					if player.Parent and not vipCache[player] then
+						checkVip(player)
+					end
+				end)
+				return
+			end
 			-- the gold duck goes on straight away
 			local profile = PlayerData.get(player)
 			if profile then
@@ -471,7 +592,7 @@ function Shop.start()
 			end
 			setVip(player, true)
 			reply(player, true, "Welcome to VIP!")
-		end
+		end)
 	end)
 
 	local function onAdded(player: Player)

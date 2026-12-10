@@ -6,11 +6,12 @@
 --    it boosts
 --  * spinning propeller caps
 -- Replay can call Celebrations.replayLast() as the replayed ball drops in.
+-- Counts follow the graphics tier (Quality: Low fires 3 rockets, no light flashes, no tumbling
+-- flakes). Nothing plays and the pill stays hidden while the home menu is up (InMatch false).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,6 +19,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Catalog = require(Shared:WaitForChild("Catalog"))
 local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
+local Input = require(script.Parent:WaitForChild("Input"))
 
 local C = Config.Celebrations
 local UP = Vector3.yAxis
@@ -30,12 +33,15 @@ local Celebrations = {}
 
 local rng = Random.new()
 local fx: Folder
-local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local scale = if touch then C.TouchScale else 1
-local flakeScale = if touch then C.TouchScale * 0.5 else 1 -- real tumbling parts cost more than particles
+local touch = Input.Touch -- pill size only
 
 local function count(n: number): number
-	return math.max(1, math.floor(n * scale + 0.5))
+	return math.max(1, math.floor(n * Quality.get().Celebration + 0.5))
+end
+
+-- tumbling parts (confetti flakes, mini ducks) cost more than particles: 0 on Low
+local function flakes(n: number): number
+	return math.floor(n * Quality.get().Flakes + 0.5)
 end
 
 local function seq(...: number): NumberSequence
@@ -89,6 +95,9 @@ local function aimUp(pos: Vector3, dir: Vector3): CFrame
 end
 
 local function flash(pos: Vector3, color: Color3, brightness: number, range: number, time: number)
+	if not Quality.get().FlashLights then
+		return
+	end
 	local h = holder(CFrame.new(pos), time + 0.1)
 	local light = Instance.new("PointLight")
 	light.Color = color
@@ -194,7 +203,7 @@ local function confetti(mouth: Vector3, outward: Vector3)
 				shockwave(base, aim, Color3.fromRGB(255, 230, 120), 18, 0.5)
 				sparks:Emit(count(K.PerBlast))
 				smoke:Emit(count(8))
-				for _ = 1, math.max(1, math.floor(K.PerBlast * 0.4 * flakeScale)) do
+				for _ = 1, flakes(K.PerBlast * 0.4) do
 					local v = spreadDir(aim, K.Spread) * rng:NextNumber(K.Speed[1], K.Speed[2])
 					local c = K.Colors[rng:NextInteger(1, #K.Colors)]
 					flake(base, v, Vector3.new(0.7, 0.06, 0.4), c, nil, 3.5)
@@ -264,7 +273,7 @@ local function bubbleBurst(mouth: Vector3, outward: Vector3)
 		glints.LightEmission = 1
 		glints:Emit(count(60))
 		-- a spray of little rubber ducks
-		for _ = 1, count(14) do
+		for _ = 1, flakes(14) do
 			local v = spreadDir((outward + UP).Unit, 70) * rng:NextNumber(40, 70)
 			flake(centre, v, Vector3.one * 1.1, Color3.fromRGB(255, 214, 40), Enum.PartType.Ball, 3)
 		end
@@ -275,7 +284,7 @@ local function fireworks(mouth: Vector3, outward: Vector3)
 	local K = C.Fireworks
 	Audio.playAt("DunkFireworks", mouth)
 	task.spawn(function()
-		for i = 1, K.Rockets do
+		for i = 1, math.min(K.Rockets, Quality.get().Rockets) do
 			local color = K.Colors[(i - 1) % #K.Colors + 1]
 			local from = mouth + outward * 3
 			local side = outward:Cross(UP)
@@ -356,6 +365,9 @@ local PLAYERS: { [string]: (Vector3, Vector3) -> () } = {
 
 -- Draw a dunk explosion at a goal mouth. `outward` points from the goal into the arena.
 function Celebrations.play(id: string, mouth: Vector3, outward: Vector3)
+	if Quality.inMenu() then
+		return -- the home menu owns the screen
+	end
 	local fn = PLAYERS[id]
 	if fn and outward.Magnitude > 0.01 then
 		fn(mouth, outward.Unit)
@@ -547,7 +559,7 @@ local function makeKit(root: BasePart, id: string): TrailKit?
 		return nil
 	end
 	for _, e in emitters do
-		e.Rate = e.Rate * scale
+		e.Rate = e.Rate * Quality.get().Celebration
 	end
 	a0.Parent = root
 	a1.Parent = root
@@ -674,6 +686,9 @@ function Celebrations.start()
 			return
 		end
 		last = { Id = id, Mouth = mouth, Outward = outward }
+		if Quality.inMenu() then
+			return -- home screen: no explosion, no pill
+		end
 		Celebrations.play(id, mouth, outward)
 		local item = Catalog.get(id)
 		if item then
@@ -698,7 +713,25 @@ function Celebrations.start()
 			end
 		end)
 	end)
-	RunService.RenderStepped:Connect(updateTrails)
+	-- a new quality tier: rebuild every trail kit next frame at the new emitter rates
+	Quality.changed(function()
+		for _, t in tracked do
+			dropKit(t)
+		end
+	end)
+	RunService.RenderStepped:Connect(function(dt: number)
+		if Quality.inMenu() then
+			return -- trails and propellers wait while the home menu is up
+		end
+		updateTrails(dt)
+	end)
+	-- leaving for the home screen hides the pill at once
+	Players.LocalPlayer:GetAttributeChangedSignal("InMatch"):Connect(function()
+		if Players.LocalPlayer:GetAttribute("InMatch") == false then
+			pillToken += 1
+			pill.Visible = false
+		end
+	end)
 end
 
 return Celebrations
