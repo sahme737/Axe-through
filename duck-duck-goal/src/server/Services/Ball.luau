@@ -12,6 +12,7 @@ local BallModel = require(Shared:WaitForChild("BallModel"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 
 local B = Config.Ball
+local BS = Config.Arena.BoostStrips
 local UP = Vector3.yAxis
 
 local Ball = {}
@@ -30,6 +31,14 @@ local inRange: { [Ducks.Duck]: boolean } = {}
 local lastPos: Vector3? = nil
 local stillSince = 0
 local hitRemote: RemoteEvent
+local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
+local function setCollide(on: boolean)
+	local root = Ball.Root
+	if root then
+		root.CanCollide = on
+	end
+end
+
 
 local function spawnPosition(): Vector3
 	return Config.Arena.Origin + Vector3.new(0, B.SpawnHeight, 0)
@@ -62,6 +71,8 @@ function Ball.reset(panelSet: number?)
 		return
 	end
 	Ball.Live = false
+	swallowing += 1 -- ends a swallow still running
+	setCollide(true)
 	root.Anchored = true
 	model:PivotTo(CFrame.new(spawnPosition()))
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -97,12 +108,94 @@ function Ball.release()
 	Ball.Live = true
 end
 
+-- Goal: the funnel swallows the ball. It stays a physics body (server-owned, collisions off,
+-- gravity cancelled) and is steered with velocity along a Hermite curve from where it scored to
+-- just past the throat: it leaves at its real speed along the funnel axis and eases to rest, never
+-- leaving the cone. Steering by velocity keeps the normal physics smoothing on clients (and in the
+-- replay's recording); at the end it is anchored out of sight.
+function Ball.swallow(sign: number)
+	local root = Ball.Root
+	if not root then
+		return
+	end
+	Ball.Live = false
+	swallowing += 1
+	local token = swallowing
+	local G = Config.Goal
+	local cf = Geo.goalFrame(sign)
+	local axis = cf.LookVector
+	local p0 = root.Position
+	local p1 = cf.Position + axis * (G.Depth + G.SwallowExtra)
+	local T = G.SwallowTime
+	-- start tangent: the incoming speed along the funnel axis only, capped
+	local along = math.clamp(root.AssemblyLinearVelocity:Dot(axis), 0, G.SwallowMaxEntry)
+	local m0 = axis * (along * T)
+	local lp0 = cf:PointToObjectSpace(p0)
+	local radial0 = Vector2.new(lp0.X, lp0.Y).Magnitude
+	local function curve(t: number): Vector3
+		local t2, t3 = t * t, t * t * t
+		local p = p0 * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + p1 * (-2 * t3 + 3 * t2)
+		-- keep the ball inside the funnel at every depth
+		local lp = cf:PointToObjectSpace(p)
+		local depth = -lp.Z
+		if depth > 0 then
+			local maxR = math.max(0, Geo.goalRadiusAt(math.min(depth, G.Depth)) - B.Radius)
+			-- ease the clamp in, so a ball scored off-axis isn't jerked inward on the first frame
+			local ease = math.clamp(t / 0.2, 0, 1)
+			maxR = math.max(maxR, radial0 * (1 - ease * ease * (3 - 2 * ease)))
+			local radial = Vector2.new(lp.X, lp.Y)
+			if radial.Magnitude > maxR then
+				radial = if radial.Magnitude > 0 then radial.Unit * maxR else radial
+				p = cf:PointToWorldSpace(Vector3.new(radial.X, radial.Y, lp.Z))
+			end
+		end
+		return p
+	end
+	setCollide(false)
+	root.Anchored = false
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	force.Force = Vector3.yAxis * (root.AssemblyMass * workspace.Gravity)
+	local spinAxis = axis:Cross(Vector3.yAxis)
+	spinAxis = if spinAxis.Magnitude > 0.01 then spinAxis.Unit else Vector3.xAxis
+	root.AssemblyAngularVelocity = spinAxis * (G.SwallowSpin / T)
+	local t0 = os.clock()
+	task.spawn(function()
+		while token == swallowing and not Ball.Live and root.Parent do
+			local dt = RunService.Heartbeat:Wait()
+			if token ~= swallowing or Ball.Live then
+				return
+			end
+			local t = (os.clock() - t0) / T
+			if t >= 1 then
+				break
+			end
+			local h = math.max(dt, 1 / 60) / T
+			local target = curve(math.min(1, t + h))
+			-- velocity that lands on the next curve point, with a pull back onto the curve
+			root.AssemblyLinearVelocity = (target - root.Position) / math.max(dt, 1 / 60)
+		end
+		if token == swallowing and not Ball.Live and root.Parent then
+			force.Force = Vector3.zero
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.Anchored = true
+			local model = root.Parent :: Model
+			local offset = root.CFrame:ToObjectSpace(model:GetPivot())
+			model:PivotTo((root.CFrame - root.Position + p1) * offset)
+		end
+	end)
+end
+
 -- Hold the ball where it is (goal celebration).
 function Ball.hold()
 	local root = Ball.Root
 	if not root then
 		return
 	end
+	swallowing += 1 -- stops a swallow in progress
+	setCollide(true)
 	Ball.Live = false
 	root.Anchored = true
 	force.Force = Vector3.zero
@@ -158,6 +251,17 @@ local function physics(root: Part)
 		local pull = Geo.goalSuction(sign, pos)
 		if pull then
 			f += pull * mass
+		end
+	end
+	-- boost strips push the ball up the wall too, like the ducks (Config.Arena.BoostStrips)
+	local strip = Geo.boostStripAt(pos, r)
+	if strip then
+		if vel:Dot(strip) < BS.BallSpeed then
+			f += strip * (BS.BallAccel * mass)
+		end
+		if strip.Y > 0 then
+			-- cancel gravity along the strip so the push wins all the way up
+			f += strip * (mass * g * strip.Y)
 		end
 	end
 	force.Force = f

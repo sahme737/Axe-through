@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local TextFx = require(Shared:WaitForChild("TextFx"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -154,6 +155,7 @@ type TagParts = {
 	Stroke: UIStroke,
 	Dot: Frame,
 	Name: TextLabel,
+	NameStroke: UIStroke,
 	Pointer: Frame,
 	Aspect: number, -- pill width / pill height
 	Px: number, -- pill height last set, in pixels
@@ -262,6 +264,9 @@ local function makeTag(model: Model, root: BasePart): TagParts
 	limit.MinTextSize = T.TextMin
 	limit.MaxTextSize = T.TextMax
 	limit.Parent = name
+	-- the HUD's type system (TextFx Small): soft fill and a thin navy outline; no shadow copy, the
+	-- pill's row layout would place it as another item
+	local nameStroke = TextFx.apply(name, "Small", { thickness = T.TextStrokeThickness, shadow = false }).Stroke
 
 	-- pointer: a team-coloured square turned 45 degrees, its top half hidden behind the pill
 	local pointer = Instance.new("Frame")
@@ -283,6 +288,7 @@ local function makeTag(model: Model, root: BasePart): TagParts
 		Stroke = s,
 		Dot = dot,
 		Name = name,
+		NameStroke = nameStroke,
 		Pointer = pointer,
 		Aspect = aspect,
 		Px = T.MinPx,
@@ -299,6 +305,8 @@ local function setTagFade(tag: TagParts, a: number)
 	tag.Stroke.Transparency = 1 - (1 - T.StrokeTransparency) * (1 - a)
 	tag.Dot.BackgroundTransparency = a
 	tag.Name.TextTransparency = a
+	-- a UIStroke does not follow TextTransparency, so the outline fades with the name
+	tag.NameStroke.Transparency = 1 - (1 - Config.TextFx.Presets.Small.StrokeTransparency) * (1 - a)
 	tag.Pointer.BackgroundTransparency = a
 end
 

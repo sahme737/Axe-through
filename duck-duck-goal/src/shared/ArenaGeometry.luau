@@ -362,10 +362,7 @@ function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
 	local mouth = cf.Position
 	local lp = cf:PointToObjectSpace(pos)
 	local depth = -lp.Z
-	if depth >= 0 then
-		if depth > G.Depth + 2 or Vector2.new(lp.X, lp.Y).Magnitude > Geo.goalRadiusAt(depth) + 1 then
-			return nil
-		end
+	if depth >= 0 and depth <= G.Depth + 2 and Vector2.new(lp.X, lp.Y).Magnitude <= Geo.goalRadiusAt(depth) + 1 then
 		local toThroat = Geo.goalThroat(sign) - pos
 		return if toThroat.Magnitude > 0.5 then toThroat.Unit * G.SuctionAccel else nil
 	end
@@ -374,11 +371,21 @@ function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
 	if dist > G.SuctionRadius then
 		return nil
 	end
-	local fromThroat = pos - Geo.goalThroat(sign)
-	if fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
-		return nil
-	end
 	local fade = 1 - dist / G.SuctionRadius
+	local fromThroat = pos - Geo.goalThroat(sign)
+	if depth >= 0 or fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
+		-- outside the cone: a ball tucked under the lip (well below the mouth, on the pool side)
+		-- is pushed out into the pool and up so the cone can take it; anything else is left alone
+		local flatOut = Vector3.new(-cf.LookVector.X, 0, -cf.LookVector.Z)
+		if flatOut.Magnitude < 0.01 or pos.Y >= mouth.Y - G.MouthRadius * 0.5 then
+			return nil
+		end
+		flatOut = flatOut.Unit
+		if (pos - mouth):Dot(flatOut) < -G.MouthRadius * 0.3 then
+			return nil
+		end
+		return flatOut * (G.SuctionAccel * fade) + Vector3.yAxis * (G.SuctionLift * fade)
+	end
 	local pull = toMouth.Unit * (G.SuctionAccel * fade)
 	if pos.Y < mouth.Y then
 		pull += Vector3.yAxis * (G.SuctionLift * fade)
@@ -458,31 +465,33 @@ local STRIP_HIGH = Geo.WallTopY + 1
 -- The push direction (unit, along the surface, pointing up the strip) when pos (a duck's centre) is
 -- on a strip or just in front of one in the water, else nil. Runs every physics step per duck, so
 -- it rejects on height first and then does a few dot products per strip.
-function Geo.boostStripAt(pos: Vector3): Vector3?
+-- `extra` widens the catch for a body whose centre sits that far off the wall (the ball's radius)
+function Geo.boostStripAt(pos: Vector3, extra: number?): Vector3?
+	local e = extra or 0
 	local y = pos.Y
-	if y < STRIP_LOW or y > STRIP_HIGH then
+	if y < STRIP_LOW - e or y > STRIP_HIGH + e then
 		return nil
 	end
 	local R = A.WallRadius
 	for _, s in strips do
 		local rx, rz = pos.X - s.Point.X, pos.Z - s.Point.Z
 		local a = rx * s.Normal.X + rz * s.Normal.Z -- outward from the pool edge
-		if a >= -BS.Reach and a <= R then
+		if a >= -BS.Reach - e and a <= R then
 			local lat = rx * s.Tangent.X + rz * s.Tangent.Z
 			if math.abs(lat) <= STRIP_HALF then
 				if a <= 0 then
-					if y < Geo.LipY + 4 then
+					if y < Geo.LipY + 4 + e then
 						return s.Normal
 					end
 				elseif y >= WALL_CY then
 					-- vertical part of the wall
-					if a > R - 4 then
+					if a > R - 4 - e then
 						return UP
 					end
 				else
 					local dy = WALL_CY - y -- the quarter pipe is a circle centred at (0, WALL_CY)
 					local dist = math.sqrt(a * a + dy * dy)
-					if dist > R - 4 and dist > 1e-3 then
+					if dist > R - 4 - e and dist > 1e-3 then
 						-- tangent up the circle at this angle
 						return (s.Normal * (dy / dist) + UP * (a / dist)).Unit
 					end
