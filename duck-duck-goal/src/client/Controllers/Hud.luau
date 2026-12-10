@@ -207,8 +207,8 @@ local function buildLogo()
 		stroke(l, Color3.fromRGB(52, 26, 66), outline)
 		gradient(l, top, bottom)
 	end
-	word("Quack", 36, 40, 6, 22, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
-	word("LEAGUE!", 60, 64, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
+	word("Duck", 36, 40, 6, 26, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 4)
+	word("BALL!", 60, 64, 40, 6, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 5)
 end
 
 -- keep the logo clear of Roblox's top-bar buttons: just right of them, at the top

@@ -1,6 +1,6 @@
-# Quack League (Roblox)
+# Duck Ball (Roblox)
 
-Quack League (renamed by Syed on 2026-12-09; it started as a Roblox rebuild of his game Duck Duck Goal): rubber ducks play a 3v3 ball game in a stadium pool, knocking a giant beach ball into the other team's funnel goal. The whole game is code, built with Rojo. This folder is its own Rojo project inside the Axe-through repo.
+Duck Ball (renamed by Syed on 2026-12-10, earlier called Quack League; it started as a Roblox rebuild of his game Duck Duck Goal): rubber ducks play a 3v3 ball game in a stadium pool, knocking a giant beach ball into the other team's funnel goal. The whole game is code, built with Rojo. This folder is its own Rojo project inside the Axe-through repo.
 
 - What the original looked and played like: `docs/VIDEO_BREAKDOWN.md` and `docs/reference/`
 - The current milestone's plan: `docs/PLAN_M1.md`

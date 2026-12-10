@@ -1,5 +1,5 @@
 --!strict
--- Every tunable number and colour for Duck Duck Goal lives here (game designer owns it).
+-- Every tunable number and colour for Duck Ball lives here (game designer owns it).
 -- Units are studs and seconds. 1 stud/s is about 1 km/h, so speeds read straight as km/h.
 
 local Config = {}

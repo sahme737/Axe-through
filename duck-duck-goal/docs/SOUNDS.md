@@ -1,4 +1,4 @@
-# Sounds for Duck Duck Goal
+# Sounds for Duck Ball
 
 Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes live until Syed has heard and approved it.** A slot's `Id` stays `""` (silent) until then; the ids Syed picked are listed under **Approved picks** below. Claude can't listen to audio, so this page describes what the trailer has and what each slot should sound like.
 
