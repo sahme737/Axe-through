@@ -900,7 +900,7 @@ local function renderSigns(now: number, frameDt: number)
 			* CFrame.new(0, signLift(sg) + bob + h * SG.HoverLift - sg.PressT * 0.3, -h * SG.HoverForward + sg.PressT * 0.5)
 			* CFrame.Angles(math.rad(-4 * h), math.sin(now * 0.45 + sg.Phase) * math.rad(2.5) + wiggle, math.sin(now * 0.7 + sg.Phase) * math.rad(0.8))
 		sg.Model:PivotTo(cf)
-		local bright = math.floor(10 * SG.SignGlow * h + 0.5) / 10
+		local bright = math.floor(10 * MS.SignGlow * h + 0.5) / 10
 		if sg.GlowSet ~= bright then
 			sg.GlowSet = bright
 			sg.Glow.Brightness = bright
