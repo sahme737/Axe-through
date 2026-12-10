@@ -21,7 +21,8 @@ Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes liv
 | `CrowdLoop` (loop) | Always, quietly | A stadium crowd murmur | `crowd ambience stadium`, `arena crowd loop` |
 | `CrowdCheer` | After a goal | A crowd roar and cheer, 2 to 4 s | `crowd cheer`, `stadium cheer` |
 | `Countdown` | 3, 2, 1 | A beep or tick, with the "GO" whistle as the last one | `countdown beep`, `race countdown` |
-| `Whistle` | Kickoff and full time | A referee whistle | `referee whistle`, `sports whistle` |
+| `Whistle` | Kickoff and full time, until a horn is picked | A referee whistle | `referee whistle`, `sports whistle` |
+| `Horn` | GO after the 3-2-1, and full time | A stadium air horn, Rocket League style | `stadium horn`, `air horn` |
 | `Underwater` (loop) | While the camera is under water | A muffled underwater ambience with bubbles | `underwater ambience`, `bubbles loop` |
 | `Music` | Menus and results, quietly during play | Upbeat, energetic and fun, 150 to 165 BPM (or half-time 80), no vocals | `upbeat sports`, `energetic pop`, `game show`, `fun action` |
 

@@ -741,6 +741,7 @@ Config.Sounds = {
 	CrowdCheer = { Id = "", Volume = 0.9 },
 	Countdown = { Id = "", Volume = 0.7 },
 	Whistle = { Id = "", Volume = 0.8 },
+	Horn = { Id = "", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
 	Underwater = { Id = "", Volume = 0.5 }, -- looped while the camera is under water
 }
 Config.Music = { Id = "", Volume = 0.3 }
