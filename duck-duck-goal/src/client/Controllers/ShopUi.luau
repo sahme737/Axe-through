@@ -299,7 +299,7 @@ end
 
 local refreshGrid: () -> ()
 
-local function select(item: Catalog.Item)
+local function selectItem(item: Catalog.Item)
 	selected = item
 	refreshAction()
 	refreshPreview()
@@ -338,7 +338,7 @@ local function itemCard(item: Catalog.Item, order: number)
 	corner(tag, 8)
 	label(tag, text, HEAVY, 16, WHITE)
 	card.Activated:Connect(function()
-		select(item)
+		selectItem(item)
 	end)
 end
 
