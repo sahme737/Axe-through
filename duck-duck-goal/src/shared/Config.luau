@@ -61,8 +61,12 @@ Config.Arena = {
 		},
 		Width = 10, -- studs across
 		Reach = 3, -- a duck this far into the water in front of a strip is caught too
-		Speed = 60, -- studs/s target along the strip (up the wall)
-		Accel = 120, -- studs/s^2 push while below Speed
+		Speed = 90, -- studs/s target along the strip (up the wall); Syed wanted a stronger boost (was 60)
+		Accel = 200, -- studs/s^2 push while below Speed (was 120)
+		-- the ball rides the strips too (Ball.luau): its centre sits a radius off the wall, so it is
+		-- caught that much further out
+		BallSpeed = 95,
+		BallAccel = 220,
 		Chevrons = 9, -- V marks on the sand wall part of a strip...
 		GlassChevrons = 5, -- ...and more up the glass above it (visual only)
 		PointDown = true, -- the trailer's marks are "V" (pointing down); false flips them to "^"
