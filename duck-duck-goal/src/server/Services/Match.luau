@@ -447,7 +447,9 @@ local function results()
 		end
 	end
 	endRemote:FireAllClients(winner, if mvp then mvp.Name else "")
-	Shop.rewardMatch(winner, mvp)
+	-- bot games pay less Bread on easier levels (the chest is the same)
+	local scale = if mode.Kind == "Bots" then Config.Shop.Rewards.BotDifficultyScale[mode.Difficulty] or 1 else 1
+	Shop.rewardMatch(winner, mvp, scale)
 end
 
 -- The whole goal sequence: hold the ball, DUNCK banner and celebration, then the goal replay (the
