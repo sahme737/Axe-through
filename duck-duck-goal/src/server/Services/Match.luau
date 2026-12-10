@@ -809,13 +809,15 @@ end
 
 -- Skip votes. Only the people who had a duck when the goal went in vote (bots don't; anyone who
 -- joined after has nothing to watch). A phase ends once MORE than SkipShare of them are done:
--- skipped, watched the replay to the end, or set to skip automatically (AutoSkipReplay).
+-- skipped, watched the replay to the end, or (replay phase only) set to skip automatically
+-- (AutoSkipReplay): the scorer's celebration is for everyone, so it never counts there.
 local function voteCount(done: { [Player]: boolean }): (number, number)
+	local autoYes = done == replayDone
 	local n, yes = 0, 0
 	for p in replayWatchers do
 		if p.Parent then
 			n += 1
-			if done[p] or p:GetAttribute("AutoSkipReplay") == true then
+			if done[p] or (autoYes and p:GetAttribute("AutoSkipReplay") == true) then
 				yes += 1
 			end
 		end
@@ -879,6 +881,8 @@ local function celebrate(id: string)
 	end
 	cutOpen = false
 	table.clear(cutDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
 	state:SetAttribute("Cutscene", "")
 end
 
@@ -900,6 +904,8 @@ local function replay()
 	end
 	replayOpen = false
 	table.clear(replayDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
 	table.clear(replayWatchers)
 end
 
@@ -1276,6 +1282,8 @@ function Match.stop()
 	table.clear(replayWatchers)
 	cutOpen = false
 	table.clear(cutDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
 	state:SetAttribute("Cutscene", "")
 	table.clear(touches)
 	table.clear(playAgainVotes)

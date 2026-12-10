@@ -1399,9 +1399,7 @@ local function onSkip()
 	local yes = num(match:GetAttribute("SkipVotes"), 0)
 	local need = num(match:GetAttribute("SkipNeeded"), 1)
 	Hud.setSkipVoted(true)
-	-- (an auto-skipping player is already counted as a yes)
-	local mine = if Players.LocalPlayer:GetAttribute("AutoSkipReplay") == true then 0 else 1
-	if yes + mine >= need then
+	if yes + 1 >= need then
 		Overlay.setWord(W.Word)
 		GoalCutscene.finish()
 	end

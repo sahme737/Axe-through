@@ -680,6 +680,11 @@ function Replay.skip()
 	if not playing or exiting then
 		return
 	end
+	if clipMode then
+		-- a Play of the Game clip is this player's own: no vote
+		requestExit()
+		return
+	end
 	local match = ReplicatedStorage:FindFirstChild("Match")
 	local yes = if match then match:GetAttribute("SkipVotes") else nil
 	local need = if match then match:GetAttribute("SkipNeeded") else nil
