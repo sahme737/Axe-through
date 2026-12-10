@@ -400,7 +400,8 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 
 	-- one-frame spike far over anything legit
 	if speed > SPIKE_SPEED then
-		if touching and prev <= SPEED_LIMIT then
+		-- (hit: touching now, or inside a granted knock window: a real ball hit or a bonk)
+		if hit and prev <= SPEED_LIMIT then
 			calm(duck, VICTIM_CLAMP) -- knocked by something: the victim keeps its place
 		else
 			rescue(duck)

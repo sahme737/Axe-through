@@ -352,9 +352,11 @@ Config.Ball.ClientHit = {
 	MaxLagDistance = 14, -- server duck surface to server ball surface
 	MaxClaimSpeed = 110, -- claimed duck speed
 	SpeedTolerance = 30, -- claimed speed vs the speed the server sees
-	MaxBallOffset = 14, -- claimed ball position vs the server ball
+	MaxBallOffset = 14, -- claimed ball position vs the server ball (MaxLagDistance also caps claimed vs server duck)
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
+	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
+	MinDirectionDot = 0.3, -- claimed contact direction vs the server's duck-to-ball direction
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
 }
 
@@ -1644,6 +1646,12 @@ Config.BallHeat = {
 	GlowBrightness = 2.5, -- rim glow light at full heat, tinted by the last touch's team (Medium and High)
 	GlowRange = 14,
 	MinHeat = 0.05,
+	-- server side (Ball.luau): Heat = 1 after a hit leaving at Speed (nil: Config.Juice.ScreamerSpeed),
+	-- then cools to 0 over DecayTime seconds, CoolRate times faster while the ball is under CoolSpeed
+	Speed = nil :: number?,
+	DecayTime = 3,
+	CoolSpeed = 50,
+	CoolRate = 4,
 }
 
 -- Arena moods (Controllers/Moods; Match attribute Mood: Day / Sunset / Night). Day is the
@@ -1855,6 +1863,7 @@ Config.Session = {
 		-- wave 2 (P5)
 		RankedLocked = "Ranked unlocks at Level %d. Keep playing!",
 		RankedLeader = "The squad leader starts the game",
+		RankedSquadLocked = "%s needs Level %d for Ranked", -- (name, level) a squad member below the unlock
 		RankedLoading = "You + %s vs 3 BOTS", -- %s = "2 BOTS", "1 friend + 1 BOT", "2 friends"
 		Busy = "Just a moment...",
 	},
@@ -2110,6 +2119,7 @@ Config.Tutorial = {
 	FinishTime = 3, -- the "LET'S PLAY!" card, then this server switches to a Bots Easy match (or press the button)
 	FirstMatchDifficulty = "Easy", -- the match that follows the tutorial on the same server
 	SaveFlag = "TutorialDone",
+	FinishedFlag = "TutorialFinished", -- set only when the tutorial goal scores (not on a skip): Pond Pal
 	Colors = {
 		Hoop = Color3.fromRGB(255, 214, 64),
 		HoopDone = Color3.fromRGB(120, 255, 150),
@@ -2596,7 +2606,7 @@ Config.Bonk = {
 	PairCooldown = 10, -- same attacker on the same victim
 	AntiChainCount = 2, -- this many bonks on one victim within AntiChainWindow...
 	AntiChainWindow = 30,
-	AntiChainImmune = 15, -- ...gives this long immune
+	AntiChainImmune = 15, -- ...gives at least this long immune (and until the first of them is AntiChainWindow old)
 	KickoffGrace = 3, -- after GO
 	ClaimRange = 4.5, -- added to the two radii
 	MaxLag = 10, -- added on top, on server positions

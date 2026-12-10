@@ -178,7 +178,7 @@ local function detectTouch(root: BasePart, now: number)
 		return
 	end
 	lastClaim = now
-	touchRemote:FireServer(ball.Position, duckVel)
+	touchRemote:FireServer(ball.Position, duckVel, root.Position)
 	if CH.LocalResponse and rel > B.HitMinSpeed then
 		local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
 		if after.Magnitude > B.MaxSpeed then

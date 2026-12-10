@@ -7,7 +7,7 @@
 -- included), DataReady. Progression publishes Level/XpInto/XpNeed/StreakCount, Ranked RankTier/RankPoints.
 --
 -- Schema v2 (wave 2): Xp, Quests, Streak, Weekly, Ranked, Equip.Tag, Stats.{Assists, Saves, Tricks,
--- Screamers, GoldenGoals}, Flags.{FirstChestDone, StarterHatGiven}. Every field is optional on load
+-- Screamers, GoldenGoals}, Flags.{FirstChestDone, StarterHatGiven, TutorialFinished}. Every field is optional on load
 -- (absent = default), so v1 saves load unchanged. Unknown top-level keys are kept and written back.
 --
 -- API for other services:
@@ -179,7 +179,7 @@ local function migrate(raw: unknown): Profile
 	if type(t.Ranked) == "table" then
 		-- (Pending is dropped on purpose: a save that still has it left a ranked match early)
 		p.Ranked.Points = math.max(0, num(t.Ranked.Points, 0))
-		p.Ranked.Best = math.max(0, math.floor(num(t.Ranked.Best, 0)))
+		p.Ranked.Best = math.clamp(math.floor(num(t.Ranked.Best, 0)), 0, #Config.Ranked.Tiers) -- a tier index
 		p.Ranked.Played = math.max(0, num(t.Ranked.Played, 0))
 	end
 	local extra = 0

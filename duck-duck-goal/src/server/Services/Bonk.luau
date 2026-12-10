@@ -150,7 +150,10 @@ local function apply(attacker: Ducks.Duck, victim: Ducks.Duck, now: number)
 	table.insert(h, now)
 	local immune = now + K.VictimImmune
 	if #h >= K.AntiChainCount then
-		immune = math.max(immune, now + K.AntiChainImmune)
+		-- immune at least AntiChainImmune, and until the oldest bonk of this chain leaves the window
+		-- (so never more than AntiChainCount bonks inside any AntiChainWindow)
+		local oldest = h[#h - K.AntiChainCount + 1]
+		immune = math.max(immune, now + K.AntiChainImmune, oldest + K.AntiChainWindow)
 	end
 	setImmune(victim, immune)
 

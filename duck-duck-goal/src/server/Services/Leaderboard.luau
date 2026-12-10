@@ -27,7 +27,9 @@ type Entry = { Rank: number, UserId: number, Name: string, Xp: number }
 
 local visitXp: { [Player]: { Xp: number, At: number } } = {}
 local lastWrite: { [Player]: number } = {}
-local pendingWrite: { [Player]: number } = {} -- weekly XP not yet written
+-- weekly XP not yet written, with the week it belongs to (a write that waits past Monday 00:00
+-- UTC still goes to its own week's board, never as the new week's score)
+local pendingWrite: { [Player]: { Xp: number, Week: number } } = {}
 local cache: { Ok: boolean, Week: number, Top: { Entry } } = { Ok = false, Week = -1, Top = {} }
 local names: { [number]: string } = {}
 local crownHolder: Player? = nil
@@ -43,8 +45,7 @@ local function storeFor(week: number): OrderedDataStore?
 	return if ok then result else nil
 end
 
-local function write(player: Player, xp: number)
-	local week = Leaderboard.week()
+local function write(player: Player, xp: number, week: number)
 	local store = storeFor(week)
 	if not store then
 		return
@@ -100,10 +101,16 @@ function Leaderboard.noteXp(player: Player, xp: number, weeklyXp: number)
 	if weeklyXp <= 0 then
 		return
 	end
+	local week = Leaderboard.week()
+	local old = pendingWrite[player]
+	if old and old.Week ~= week then
+		write(player, old.Xp, old.Week) -- last week's leftover goes to last week's board first
+		lastWrite[player] = nil
+	end
 	if os.clock() - (lastWrite[player] or -math.huge) >= L.WriteEvery then
-		write(player, weeklyXp)
+		write(player, weeklyXp, week)
 	else
-		pendingWrite[player] = weeklyXp
+		pendingWrite[player] = { Xp = weeklyXp, Week = week }
 	end
 end
 
@@ -193,18 +200,18 @@ function Leaderboard.start()
 	task.spawn(function()
 		while true do
 			task.wait(L.WriteEvery / 2)
-			for p, xp in pendingWrite do
+			for p, pending in pendingWrite do
 				if p.Parent and os.clock() - (lastWrite[p] or -math.huge) >= L.WriteEvery then
-					write(p, xp)
+					write(p, pending.Xp, pending.Week)
 				end
 			end
 		end
 	end)
 	Players.PlayerAdded:Connect(refreshCrown)
 	Players.PlayerRemoving:Connect(function(p: Player)
-		local xp = pendingWrite[p]
-		if xp then
-			write(p, xp)
+		local pending = pendingWrite[p]
+		if pending then
+			write(p, pending.Xp, pending.Week)
 		end
 		visitXp[p] = nil
 		lastWrite[p] = nil

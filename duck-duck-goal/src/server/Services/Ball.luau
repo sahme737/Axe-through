@@ -55,6 +55,40 @@ local function setCollide(on: boolean)
 end
 
 
+-- Ball heat 0..1 (model attribute Heat, drawn by Water's comet): 1 after a hit at heatSpeed() or
+-- faster, cooling over Config.BallHeat.DecayTime (CoolRate times faster under CoolSpeed).
+local heat = 0
+local function heatSpeed(): number
+	local H = (Config :: any).BallHeat
+	local v = if type(H) == "table" then H.Speed else nil
+	return if type(v) == "number" then v else Config.Juice.ScreamerSpeed
+end
+local function setHeat(v: number)
+	heat = v
+	local model = Ball.Model
+	if model then
+		-- written in 0.05 steps so a cooling ball sends ~20 updates, not one a frame
+		local step = math.floor(v * 20 + 0.5) / 20
+		if model:GetAttribute("Heat") ~= step then
+			model:SetAttribute("Heat", step)
+		end
+	end
+end
+local function coolHeat(dt: number, speed: number)
+	if heat <= 0 then
+		return
+	end
+	local H = (Config :: any).BallHeat
+	local decay = if type(H) == "table" and type(H.DecayTime) == "number" then H.DecayTime else 3
+	local coolSpeed = if type(H) == "table" and type(H.CoolSpeed) == "number" then H.CoolSpeed else 50
+	local coolRate = if type(H) == "table" and type(H.CoolRate) == "number" then H.CoolRate else 4
+	local rate = dt / math.max(decay, 0.05)
+	if speed < coolSpeed then
+		rate *= coolRate
+	end
+	setHeat(math.max(0, heat - rate))
+end
+
 local function spawnPosition(): Vector3
 	return Config.Arena.Origin + Vector3.new(0, B.SpawnHeight, 0)
 end
@@ -111,6 +145,7 @@ function Ball.reset(panelSet: number?)
 	table.clear(lastHit)
 	table.clear(inRange)
 	table.clear(claimAt)
+	setHeat(0)
 	suctionOffUntil[-1], suctionOffUntil[1] = 0, 0
 	lastPos = nil
 	stillSince = os.clock()
@@ -304,7 +339,8 @@ end
 -- One contact between a duck and the ball: the punchy kick, the dribble carry, touch credit.
 -- n is the contact normal (duck -> ball); duckVel the duck's velocity (from its owner's client for
 -- players, so it's capped). Server detection and accepted client claims both come through here.
-local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vector3, wasNear: boolean, now: number)
+-- Returns true for a real hit (relative speed over HitMinSpeed), false for a carry or a tap.
+local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vector3, wasNear: boolean, now: number): boolean
 	lastHit[duck] = now
 	local bpos = root.Position
 	local before = root.AssemblyLinearVelocity
@@ -335,6 +371,10 @@ local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vec
 		end
 		root.AssemblyLinearVelocity = after
 		hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
+		-- heat comet (Config.BallHeat): a screamer lights the ball up
+		if after.Magnitude >= heatSpeed() then
+			setHeat(1)
+		end
 	end
 	-- suction grace: a defender touching the ball near its own goal mouth (a clearance)
 	local ownSign = Config.Teams[duck.Team].Sign
@@ -361,6 +401,7 @@ local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vec
 			dribble(duck)
 		end
 	end
+	return hit
 end
 
 local function touches(root: Part)
@@ -384,19 +425,25 @@ local function touches(root: Part)
 	end
 end
 
--- A player's client says its duck touched the ball (Config.Ball.ClientHit). Checked against the
--- server's own positions and speeds; a good claim gets the normal kick at once.
-local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown)
+-- A player's client says its duck touched the ball (Config.Ball.ClientHit), sending where it saw
+-- the ball and its own duck and the duck's velocity. Checked against the server's own positions and
+-- speeds (and the contact direction); a good claim gets the normal kick at once.
+local function finite(v: Vector3): boolean
+	return v == v and v.Magnitude < 1e5
+end
+
+local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown, clientDuckPos: unknown)
 	if not CH.Enabled then
 		return
 	end
-	if typeof(clientBallPos) ~= "Vector3" or typeof(duckVel) ~= "Vector3" then
+	if typeof(clientBallPos) ~= "Vector3" or typeof(duckVel) ~= "Vector3" or typeof(clientDuckPos) ~= "Vector3" then
 		return
 	end
 	local ballPos = clientBallPos :: Vector3
 	local vel = duckVel :: Vector3
+	local cduck = clientDuckPos :: Vector3
 	-- NaN / inf guard
-	if ballPos ~= ballPos or vel ~= vel or vel.Magnitude == math.huge or ballPos.Magnitude > 1e5 then
+	if not finite(ballPos) or not finite(vel) or not finite(cduck) then
 		return
 	end
 	local count = (claimCount[player] or 0) + 1
@@ -418,11 +465,20 @@ local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown)
 	end
 	local bpos = root.Position
 	local dpos = duck.Root.Position
-	local gap = (bpos - dpos).Magnitude - B.Radius - Config.Duck.Radius
+	local serverOffset = bpos - dpos
+	local gap = serverOffset.Magnitude - B.Radius - Config.Duck.Radius
 	if gap > CH.MaxLagDistance then
 		return
 	end
 	if (ballPos - bpos).Magnitude > CH.MaxBallOffset then
+		return
+	end
+	-- the claimed duck position: near the server's duck, and really touching the claimed ball
+	if (cduck - dpos).Magnitude > CH.MaxLagDistance then
+		return
+	end
+	local offset = ballPos - cduck
+	if offset.Magnitude > B.Radius + Config.Duck.Radius + B.TouchRange + CH.ContactSlack then
 		return
 	end
 	local claimed = vel.Magnitude
@@ -433,22 +489,29 @@ local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown)
 	if math.abs(claimed - seen) > CH.SpeedTolerance then
 		return
 	end
-	-- contact normal: where the client saw the ball, from where the duck is now (the duck's position
-	-- arrives with the same lag as the claim), falling back to the server's view
-	local offset = ballPos - dpos
-	if offset.Magnitude < 1e-3 then
-		offset = bpos - dpos
-	end
+	-- contact normal from the client's own pair (same moment), which must roughly agree with the
+	-- server's view, and the duck must be moving into the ball along it
 	local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
+	if serverOffset.Magnitude > 1e-3 and n:Dot(serverOffset.Unit) < CH.MinDirectionDot then
+		return
+	end
+	if vel:Dot(n) <= 0 then
+		return
+	end
 	local wasNear = inRange[duck] == true
 	inRange[duck] = true
 	claimAt[duck] = now
-	Ducks.exempt(duck, Config.Duck.AntiCheat.ClientHitGrace)
-	applyTouch(root, duck, n, vel, wasNear, now)
+	-- the knock-back from a real hit is a legit speed change: only then keep the anti-cheat off
+	if applyTouch(root, duck, n, vel, wasNear, now) then
+		Ducks.exempt(duck, Config.Duck.AntiCheat.ClientHitGrace)
+	end
 end
 
-local function onHeartbeat()
+local function onHeartbeat(dt: number)
 	local root = Ball.Root
+	if root then
+		coolHeat(dt, if root.Anchored then 0 else root.AssemblyLinearVelocity.Magnitude)
+	end
 	if not root or not Ball.Live or root.Anchored then
 		return
 	end
