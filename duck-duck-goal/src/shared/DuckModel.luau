@@ -305,7 +305,7 @@ local HAT_MESHES: { [string]: { string } } = {
 }
 
 -- The smooth mesh duck (used once its meshes are imported).
-local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
+local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
 	local body = MeshKit.welded(model, root, "DuckBody", bodyColor)
 	MeshKit.welded(model, root, "DuckWings", darker(bodyColor, 0.88))
 	MeshKit.welded(model, root, "DuckBeak", Config.Colors.Beak)
@@ -336,6 +336,69 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 	return body
 end
 
+-- v3: the glossy molded rubber duck (UV-mapped meshes wearing PBR maps, see Config.Meshes.Pbr),
+-- with an open beak and realistic eyes. Used once MeshKit.preload has made every piece.
+local DUCK3_MESHES = {
+	"Duck3Body",
+	"Duck3Wings",
+	"Duck3BeakUpper",
+	"Duck3BeakLower",
+	"Duck3Mouth",
+	"Duck3EyeWhites",
+	"Duck3Iris",
+	"Duck3Pupils",
+	"Duck3EyeShine",
+}
+local HAT3_MESHES: { [string]: { string } } = {
+	Mohawk = { "Hat3Mohawk" },
+	Goggles = { "Hat3GogglesStrap", "Hat3GogglesLenses" },
+}
+-- every v3 duck and hat piece, for MeshKit.preload
+DuckModel.Meshes = table.clone(DUCK3_MESHES)
+for _, pieces in HAT3_MESHES do
+	table.move(pieces, 1, #pieces, #DuckModel.Meshes + 1, DuckModel.Meshes)
+end
+
+local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
+	local D = Config.Duck3
+	local body = MeshKit.welded(model, root, "Duck3Body", bodyColor)
+	MeshKit.welded(model, root, "Duck3Wings", bodyColor).Name = "DuckWings" -- the cutscene flaps "DuckWings"
+	body.Name = "DuckBody"
+	MeshKit.welded(model, root, "Duck3BeakUpper", Config.Colors.Beak)
+	MeshKit.welded(model, root, "Duck3BeakLower", darker(Config.Colors.Beak, 0.92))
+	MeshKit.welded(model, root, "Duck3Mouth", D.Mouth)
+	MeshKit.welded(model, root, "Duck3EyeWhites", D.Sclera):SetAttribute("Eye", true)
+	local iris = MeshKit.welded(model, root, "Duck3Iris", D.Iris)
+	iris:SetAttribute("Eye", true)
+	iris:SetAttribute("Pupil", true)
+	local pupils = MeshKit.welded(model, root, "Duck3Pupils", Color3.fromRGB(12, 12, 16))
+	pupils:SetAttribute("Eye", true)
+	pupils:SetAttribute("Pupil", true)
+	local shine = MeshKit.welded(model, root, "Duck3EyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
+	shine:SetAttribute("Eye", true)
+	shine:SetAttribute("Pupil", true)
+	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BeakZ)
+	local hat3 = HAT3_MESHES[hatKind]
+	if hat3 and MeshKit.ready(table.unpack(hat3)) then
+		if hatKind == "Mohawk" then
+			MeshKit.welded(model, root, "Hat3Mohawk", D.Mohawk)
+		else
+			MeshKit.welded(model, root, "Hat3GogglesStrap", D.GogglesRim)
+			local lens = MeshKit.welded(model, root, "Hat3GogglesLenses", D.GogglesLens, Enum.Material.Glass)
+			lens.Transparency = 0.55
+			lens.Reflectance = 0.25
+		end
+	elseif HAT_MESHES[hatKind] and MeshKit.has(table.unpack(HAT_MESHES[hatKind])) then
+		if hatKind == "PirateHat" then
+			MeshKit.welded(model, root, "HatPirate", Color3.fromRGB(30, 30, 36))
+			MeshKit.welded(model, root, "HatPirateSkull", Color3.new(1, 1, 1))
+		end
+	else
+		hat(model, root, hatKind)
+	end
+	return body
+end
+
 -- A body finish from the shop (Chrome, Lava Glow, Galaxy, VIP Gold). Looks only.
 export type Finish = { Material: Enum.Material?, Reflectance: number?, Sparkle: boolean? }
 
@@ -350,6 +413,11 @@ local function applyFinish(model: Model, finish: Finish?)
 		if p:IsA("BasePart") and BODY_PARTS[p.Name] then
 			if finish.Material then
 				p.Material = finish.Material
+				-- a PBR SurfaceAppearance would hide the finish's material (Chrome, Lava Glow)
+				local look = p:FindFirstChildOfClass("SurfaceAppearance")
+				if look then
+					look:Destroy()
+				end
 			end
 			if finish.Reflectance then
 				p.Reflectance = finish.Reflectance
@@ -408,13 +476,16 @@ function DuckModel.clear(model: Model, root: BasePart)
 end
 
 -- Adds the visual duck to `model`, welded to `root`. Returns the body part (for colour changes).
-function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKind: string, finish: Finish?): Part
+function DuckModel.build(model: Model, root: BasePart, bodyColor: Color3, hatKind: string, finish: Finish?): BasePart
 	local body = DuckModel.buildPlain(model, root, bodyColor, hatKind)
 	applyFinish(model, finish)
 	return body
 end
 
-function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): Part
+function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
+	if MeshKit.ready(table.unpack(DUCK3_MESHES)) then
+		return meshDuck3(model, root, bodyColor, hatKind)
+	end
 	if MeshKit.has(table.unpack(DUCK_MESHES)) then
 		return meshDuck(model, root, bodyColor, hatKind)
 	end

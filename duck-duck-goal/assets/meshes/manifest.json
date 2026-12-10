@@ -4,6 +4,7 @@
   "name": "DuckBody",
   "file": "DuckBody.obj",
   "tris": 2438,
+  "uv": false,
   "min": [
    -1.466,
    -1.127,
@@ -31,6 +32,7 @@
   "name": "DuckWings",
   "file": "DuckWings.obj",
   "tris": 936,
+  "uv": false,
   "min": [
    -1.543,
    -0.44,
@@ -58,6 +60,7 @@
   "name": "DuckBeak",
   "file": "DuckBeak.obj",
   "tris": 744,
+  "uv": false,
   "min": [
    -0.598,
    0.95,
@@ -85,6 +88,7 @@
   "name": "DuckEyeWhites",
   "file": "DuckEyeWhites.obj",
   "tris": 2112,
+  "uv": false,
   "min": [
    -0.648,
    1.548,
@@ -112,6 +116,7 @@
   "name": "DuckPupils",
   "file": "DuckPupils.obj",
   "tris": 1520,
+  "uv": false,
   "min": [
    -0.488,
    1.733,
@@ -139,6 +144,7 @@
   "name": "DuckEyeShine",
   "file": "DuckEyeShine.obj",
   "tris": 40,
+  "uv": false,
   "min": [
    -0.424,
    1.973,
@@ -166,6 +172,7 @@
   "name": "HatMohawk",
   "file": "HatMohawk.obj",
   "tris": 1608,
+  "uv": false,
   "min": [
    -0.225,
    1.739,
@@ -193,6 +200,7 @@
   "name": "HatGogglesStrap",
   "file": "HatGogglesStrap.obj",
   "tris": 2356,
+  "uv": false,
   "min": [
    -1.037,
    1.592,
@@ -220,6 +228,7 @@
   "name": "HatGogglesLenses",
   "file": "HatGogglesLenses.obj",
   "tris": 640,
+  "uv": false,
   "min": [
    -0.651,
    1.692,
@@ -247,6 +256,7 @@
   "name": "HatPirate",
   "file": "HatPirate.obj",
   "tris": 2560,
+  "uv": false,
   "min": [
    -1.575,
    1.964,
@@ -274,6 +284,7 @@
   "name": "HatPirateSkull",
   "file": "HatPirateSkull.obj",
   "tris": 960,
+  "uv": false,
   "min": [
    -0.281,
    2.758,
@@ -301,6 +312,7 @@
   "name": "BallPanelA",
   "file": "BallPanelA.obj",
   "tris": 560,
+  "uv": false,
   "min": [
    0.0,
    -5.5,
@@ -328,6 +340,7 @@
   "name": "BallPanelB",
   "file": "BallPanelB.obj",
   "tris": 560,
+  "uv": false,
   "min": [
    -5.5,
    -5.5,
@@ -355,6 +368,7 @@
   "name": "BallPanelC",
   "file": "BallPanelC.obj",
   "tris": 560,
+  "uv": false,
   "min": [
    -2.75,
    -5.5,
@@ -382,6 +396,7 @@
   "name": "BallPanelWhite",
   "file": "BallPanelWhite.obj",
   "tris": 1680,
+  "uv": false,
   "min": [
    -5.5,
    -5.5,
@@ -409,6 +424,7 @@
   "name": "BallCap",
   "file": "BallCap.obj",
   "tris": 1024,
+  "uv": false,
   "min": [
    -1.291,
    -5.566,
@@ -436,6 +452,7 @@
   "name": "GoalShell",
   "file": "GoalShell.obj",
   "tris": 3840,
+  "uv": false,
   "min": [
    -15.669,
    -15.669,
@@ -463,6 +480,7 @@
   "name": "GoalRim",
   "file": "GoalRim.obj",
   "tris": 3072,
+  "uv": false,
   "min": [
    -15.85,
    -15.85,
@@ -490,6 +508,7 @@
   "name": "GoalInner",
   "file": "GoalInner.obj",
   "tris": 2304,
+  "uv": false,
   "min": [
    -13.836,
    -13.836,
@@ -517,6 +536,7 @@
   "name": "GoalRings",
   "file": "GoalRings.obj",
   "tris": 6144,
+  "uv": false,
   "min": [
    -12.949,
    -12.949,
@@ -544,6 +564,7 @@
   "name": "GoalBack",
   "file": "GoalBack.obj",
   "tris": 1536,
+  "uv": false,
   "min": [
    -6.976,
    -6.976,
@@ -571,6 +592,7 @@
   "name": "ChevronPanel",
   "file": "ChevronPanel.obj",
   "tris": 300,
+  "uv": false,
   "min": [
    -4.0,
    -2.25,
@@ -598,6 +620,7 @@
   "name": "ChevronArrows",
   "file": "ChevronArrows.obj",
   "tris": 648,
+  "uv": false,
   "min": [
    -3.104,
    -1.604,
@@ -625,6 +648,7 @@
   "name": "FloodlightHead",
   "file": "FloodlightHead.obj",
   "tris": 408,
+  "uv": false,
   "min": [
    -8.0,
    -4.5,
@@ -652,6 +676,7 @@
   "name": "FloodlightLamps",
   "file": "FloodlightLamps.obj",
   "tris": 1620,
+  "uv": false,
   "min": [
    -7.25,
    -3.95,
@@ -679,6 +704,7 @@
   "name": "CrowdDuck",
   "file": "CrowdDuck.obj",
   "tris": 80,
+  "uv": false,
   "min": [
    -0.8,
    -1.028,
@@ -700,5 +726,509 @@
    0.071
   ],
   "preview": "#ffd628"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3Body",
+  "file": "Duck3Body.obj",
+  "tris": 9632,
+  "uv": true,
+  "min": [
+   -1.508,
+   -1.213,
+   -1.973
+  ],
+  "max": [
+   1.508,
+   2.529,
+   2.097
+  ],
+  "size": [
+   3.016,
+   3.742,
+   4.07
+  ],
+  "center": [
+   0.0,
+   0.658,
+   0.062
+  ],
+  "preview": "#ffd628"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3Wings",
+  "file": "Duck3Wings.obj",
+  "tris": 2912,
+  "uv": true,
+  "min": [
+   -1.615,
+   -0.183,
+   -0.605
+  ],
+  "max": [
+   1.615,
+   1.15,
+   1.384
+  ],
+  "size": [
+   3.23,
+   1.333,
+   1.99
+  ],
+  "center": [
+   0.0,
+   0.484,
+   0.39
+  ],
+  "preview": "#ffd628"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3BeakUpper",
+  "file": "Duck3BeakUpper.obj",
+  "tris": 2012,
+  "uv": true,
+  "min": [
+   -0.597,
+   1.216,
+   -2.503
+  ],
+  "max": [
+   0.597,
+   1.659,
+   -1.324
+  ],
+  "size": [
+   1.194,
+   0.443,
+   1.179
+  ],
+  "center": [
+   0.0,
+   1.438,
+   -1.913
+  ],
+  "preview": "#ff8c1e"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3BeakLower",
+  "file": "Duck3BeakLower.obj",
+  "tris": 2824,
+  "uv": true,
+  "min": [
+   -0.47,
+   0.774,
+   -2.339
+  ],
+  "max": [
+   0.47,
+   1.24,
+   -1.36
+  ],
+  "size": [
+   0.94,
+   0.466,
+   0.979
+  ],
+  "center": [
+   0.0,
+   1.007,
+   -1.85
+  ],
+  "preview": "#f07e18"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3Mouth",
+  "file": "Duck3Mouth.obj",
+  "tris": 980,
+  "uv": true,
+  "min": [
+   -0.418,
+   0.971,
+   -2.198
+  ],
+  "max": [
+   0.418,
+   1.369,
+   -1.362
+  ],
+  "size": [
+   0.837,
+   0.398,
+   0.836
+  ],
+  "center": [
+   0.0,
+   1.17,
+   -1.78
+  ],
+  "preview": "#962f1c"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3EyeWhites",
+  "file": "Duck3EyeWhites.obj",
+  "tris": 2560,
+  "uv": true,
+  "min": [
+   -0.639,
+   1.579,
+   -1.932
+  ],
+  "max": [
+   0.639,
+   2.179,
+   -1.332
+  ],
+  "size": [
+   1.277,
+   0.6,
+   0.6
+  ],
+  "center": [
+   0.0,
+   1.879,
+   -1.632
+  ],
+  "preview": "#fafaf8"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3Iris",
+  "file": "Duck3Iris.obj",
+  "tris": 1600,
+  "uv": true,
+  "min": [
+   -0.572,
+   1.704,
+   -1.94
+  ],
+  "max": [
+   0.572,
+   2.074,
+   -1.799
+  ],
+  "size": [
+   1.145,
+   0.37,
+   0.141
+  ],
+  "center": [
+   0.0,
+   1.889,
+   -1.869
+  ],
+  "preview": "#96b6cd"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3Pupils",
+  "file": "Duck3Pupils.obj",
+  "tris": 768,
+  "uv": true,
+  "min": [
+   -0.494,
+   1.799,
+   -1.948
+  ],
+  "max": [
+   0.494,
+   1.983,
+   -1.878
+  ],
+  "size": [
+   0.987,
+   0.185,
+   0.07
+  ],
+  "center": [
+   0.0,
+   1.891,
+   -1.913
+  ],
+  "preview": "#0c0c10"
+ },
+ {
+  "group": "Duck3",
+  "name": "Duck3EyeShine",
+  "file": "Duck3EyeShine.obj",
+  "tris": 360,
+  "uv": true,
+  "min": [
+   -0.459,
+   1.97,
+   -1.94
+  ],
+  "max": [
+   0.459,
+   2.053,
+   -1.886
+  ],
+  "size": [
+   0.917,
+   0.083,
+   0.054
+  ],
+  "center": [
+   0.0,
+   2.012,
+   -1.913
+  ],
+  "preview": "#ffffff"
+ },
+ {
+  "group": "Hats3",
+  "name": "Hat3Mohawk",
+  "file": "Hat3Mohawk.obj",
+  "tris": 3780,
+  "uv": true,
+  "min": [
+   -0.278,
+   1.643,
+   -2.121
+  ],
+  "max": [
+   0.278,
+   3.411,
+   0.523
+  ],
+  "size": [
+   0.556,
+   1.768,
+   2.644
+  ],
+  "center": [
+   0.0,
+   2.527,
+   -0.799
+  ],
+  "preview": "#c496ee"
+ },
+ {
+  "group": "Hats3",
+  "name": "Hat3GogglesStrap",
+  "file": "Hat3GogglesStrap.obj",
+  "tris": 3456,
+  "uv": true,
+  "min": [
+   -1.06,
+   1.453,
+   -2.136
+  ],
+  "max": [
+   1.06,
+   2.501,
+   0.159
+  ],
+  "size": [
+   2.12,
+   1.048,
+   2.295
+  ],
+  "center": [
+   0.0,
+   1.977,
+   -0.989
+  ],
+  "preview": "#f696be"
+ },
+ {
+  "group": "Hats3",
+  "name": "Hat3GogglesLenses",
+  "file": "Hat3GogglesLenses.obj",
+  "tris": 1728,
+  "uv": true,
+  "min": [
+   -0.84,
+   1.6,
+   -2.092
+  ],
+  "max": [
+   0.84,
+   2.409,
+   -1.616
+  ],
+  "size": [
+   1.679,
+   0.808,
+   0.476
+  ],
+  "center": [
+   0.0,
+   2.005,
+   -1.854
+  ],
+  "preview": "#dcf0ff"
+ },
+ {
+  "group": "Ball3",
+  "name": "Ball3PanelA",
+  "file": "Ball3PanelA.obj",
+  "tris": 860,
+  "uv": true,
+  "min": [
+   0.0,
+   -5.5,
+   0.0
+  ],
+  "max": [
+   5.5,
+   5.5,
+   4.763
+  ],
+  "size": [
+   5.5,
+   11.0,
+   4.763
+  ],
+  "center": [
+   2.75,
+   0.0,
+   2.382
+  ],
+  "preview": "#285ae6"
+ },
+ {
+  "group": "Ball3",
+  "name": "Ball3PanelB",
+  "file": "Ball3PanelB.obj",
+  "tris": 860,
+  "uv": true,
+  "min": [
+   -5.5,
+   -5.5,
+   0.0
+  ],
+  "max": [
+   0.0,
+   5.5,
+   4.763
+  ],
+  "size": [
+   5.5,
+   11.0,
+   4.763
+  ],
+  "center": [
+   -2.75,
+   0.0,
+   2.382
+  ],
+  "preview": "#f03232"
+ },
+ {
+  "group": "Ball3",
+  "name": "Ball3PanelC",
+  "file": "Ball3PanelC.obj",
+  "tris": 860,
+  "uv": true,
+  "min": [
+   -2.75,
+   -5.5,
+   -5.5
+  ],
+  "max": [
+   2.75,
+   5.5,
+   0.0
+  ],
+  "size": [
+   5.5,
+   11.0,
+   5.5
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -2.75
+  ],
+  "preview": "#ffce28"
+ },
+ {
+  "group": "Ball3",
+  "name": "Ball3PanelWhite",
+  "file": "Ball3PanelWhite.obj",
+  "tris": 2580,
+  "uv": true,
+  "min": [
+   -5.5,
+   -5.5,
+   -4.763
+  ],
+  "max": [
+   5.5,
+   5.5,
+   5.5
+  ],
+  "size": [
+   11.0,
+   11.0,
+   10.263
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.368
+  ],
+  "preview": "#faf8f2"
+ },
+ {
+  "group": "Ball3",
+  "name": "Ball3Cap",
+  "file": "Ball3Cap.obj",
+  "tris": 1920,
+  "uv": true,
+  "min": [
+   -1.29,
+   -5.555,
+   -1.29
+  ],
+  "max": [
+   1.29,
+   5.555,
+   1.29
+  ],
+  "size": [
+   2.58,
+   11.11,
+   2.58
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "preview": "#faf8f2"
+ },
+ {
+  "group": "GoalFx",
+  "name": "GoalWaveRing",
+  "file": "GoalWaveRing.obj",
+  "tris": 1920,
+  "uv": true,
+  "min": [
+   -1.012,
+   -1.014,
+   -0.006
+  ],
+  "max": [
+   1.016,
+   1.011,
+   0.006
+  ],
+  "size": [
+   2.028,
+   2.025,
+   0.012
+  ],
+  "center": [
+   0.002,
+   -0.001,
+   0.0
+  ],
+  "preview": "#fff6e6"
  }
 ]

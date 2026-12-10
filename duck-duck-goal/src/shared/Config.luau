@@ -113,6 +113,22 @@ Config.Goal = {
 	CageStruts = 6,
 	CageTube = 0.25,
 	BaseRadius = 9, -- orange ring on the curved wall under the funnel
+	InnerLighten = 0.14, -- inner skin colour blended this far toward white, so the funnel stands out
+	-- water rings flowing into the throat (client, Crowd; mesh GoalWaveRing), and the foam streak
+	-- texture (Config.Textures.GoalFoam) that scrolls inward over the inner skin
+	Waves = {
+		Count = 7,
+		Speed = 7, -- studs per second along the axis
+		Reach = 0.92, -- fraction of Depth the rings travel before they vanish
+		Inset = 0.25, -- studs inside the inner skin
+		Spin = 0.6, -- radians per second (the ring's wavy edge turns)
+		Wobble = 0.03, -- radians of tilt wobble
+		MinTransparency = 0.35,
+		ColorRed = Color3.fromRGB(255, 236, 200),
+		ColorBlue = Color3.fromRGB(220, 240, 255),
+	},
+	FoamScroll = 9, -- studs per second the foam streaks flow inward
+	FoamTransparency = 0.35,
 }
 
 -- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
@@ -1263,7 +1279,50 @@ Config.Meshes = {
 		FloodlightHead = "82250524542999",
 		FloodlightLamps = "131033069765219",
 		CrowdDuck = "72799835132580",
+		-- v3 glossy rubber duck and vinyl ball (tools/meshgen v3, UV-mapped). Empty until the Studio
+		-- import on the game's account; the v2 pieces above stay in use until every v3 id is filled.
+		Duck3Body = "",
+		Duck3Wings = "",
+		Duck3BeakUpper = "",
+		Duck3BeakLower = "",
+		Duck3Mouth = "",
+		Duck3EyeWhites = "",
+		Duck3Iris = "",
+		Duck3Pupils = "",
+		Duck3EyeShine = "",
+		Hat3Mohawk = "",
+		Hat3GogglesStrap = "",
+		Hat3GogglesLenses = "",
+		Ball3PanelA = "",
+		Ball3PanelB = "",
+		Ball3PanelC = "",
+		Ball3PanelWhite = "",
+		Ball3Cap = "",
+		GoalWaveRing = "", -- unit ring for the inward-flowing goal water (Crowd)
 	} :: { [string]: string },
+	-- PBR maps (assets/textures/pbr) worn as a SurfaceAppearance by v3 pieces. Overlay = the colour
+	-- map's alpha lets the part colour (team / shop colour) show through, so tinting still works.
+	Pbr = {
+		Duck3Body = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Duck3Wings = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Ball3PanelA = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Ball3PanelB = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Ball3PanelC = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Ball3PanelWhite = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+		Ball3Cap = { Color = "", Normal = "", Roughness = "", Metalness = "", Overlay = true },
+	} :: { [string]: { Color: string?, Normal: string?, Roughness: string?, Metalness: string?, Overlay: boolean? } },
+}
+
+-- v3 glossy rubber duck (DuckModel meshDuck3): colours of the plain-material pieces, and where the
+-- face glyph panels sit (must match tools/meshgen v3 eye and beak positions).
+Config.Duck3 = {
+	Sclera = Color3.fromRGB(250, 250, 248),
+	Iris = Color3.fromRGB(150, 182, 205), -- light blue-grey, like Syed's original
+	Mouth = Color3.fromRGB(150, 50, 28), -- inside the open beak
+	Mohawk = Color3.fromRGB(196, 150, 238), -- pastel purple
+	GogglesRim = Color3.fromRGB(246, 150, 190), -- pink rubber rim and strap
+	GogglesLens = Color3.fromRGB(220, 240, 255),
+	Face = { EyeX = 0.40, EyeY = 1.89, FrontZ = -1.95, BeakZ = -2.47 },
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1273,6 +1332,7 @@ Config.Meshes = {
 ----------------------------------------------------------------------------------------------------
 Config.Textures = {
 	Bubble = "110948753872078", -- assets/textures/bubble.png
+	GoalFoam = "", -- assets/textures/pbr/GoalFoam_Color.png (foam streaks flowing into the funnel)
 	ChevronOverlay = "98037025343938", -- assets/textures/chevron_overlay.png
 	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png (old flat crowd, fallback only)
 	CrowdRowA = "92328749742775", -- assets/textures/crowd_row_a.png (lower tier)

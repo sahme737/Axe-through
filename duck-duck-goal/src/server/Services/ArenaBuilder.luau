@@ -743,7 +743,7 @@ local function buildGoal(folder: Folder, sign: number)
 		end
 		piece("GoalShell", outerColor).Reflectance = G.ShellReflectance
 		piece("GoalRim", outerColor).Reflectance = G.ShellReflectance
-		local inner = piece("GoalInner", innerColor, Enum.Material.Neon)
+		local inner = piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon)
 		inner.CastShadow = false
 		inner.Transparency = G.InnerTransparency
 		piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
@@ -873,6 +873,12 @@ local function buildGoal(folder: Folder, sign: number)
 			decor(sheet)
 			local t = texture(sheet, "Sparkle", SPARKLES, Enum.NormalId.Front, 3, 3, hot, 0.1)
 			t:SetAttribute("Scroll", G.SparkleScroll)
+			local foamId = Config.texture("GoalFoam", "")
+			if foamId ~= "" then
+				-- lighter foam streaks pulled inward over the orange (the client scrolls them)
+				local foam = texture(sheet, "Foam", foamId, Enum.NormalId.Front, 8, 8, white, G.FoamTransparency)
+				foam:SetAttribute("Scroll", G.FoamScroll)
+			end
 		end
 	end
 	-- ... and emitters the client orbits round the axis, so sparks spiral down into the throat
