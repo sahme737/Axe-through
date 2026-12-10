@@ -835,6 +835,8 @@ local function buildBanner(): Banner
 	local pt = label(pill, "BLUE SCORES", BOLD, ts("ScoresPill"), WHITE)
 	pt.AutomaticSize = Enum.AutomaticSize.X
 	pt.Size = UDim2.fromScale(0, 1)
+	pt.AnchorPoint = Vector2.new(0.5, 0)
+	pt.Position = UDim2.fromScale(0.5, 0)
 	pt.ZIndex = 2
 	TextFx.apply(pt, "Label", { thickness = 2 })
 	-- scorer, speed and assist: y 216-242, shrinks to fit rather than running off the sides
