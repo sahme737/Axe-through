@@ -19,6 +19,7 @@ local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 local Crowd = require(script.Parent:WaitForChild("Crowd"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
+local Social = require(script.Parent:WaitForChild("Social"))
 
 local J = Config.Juice
 local SH = J.Shake
@@ -120,7 +121,7 @@ local function holder(name: string, pos: Vector3): Part
 	return p
 end
 
-local function impactBurst(pos: Vector3, screamer: boolean)
+local function impactBurst(pos: Vector3, count: number, screamer: boolean)
 	local e = burst
 	local p = burstPart
 	if not e or not p or not p.Parent then
@@ -146,7 +147,95 @@ local function impactBurst(pos: Vector3, screamer: boolean)
 	p.CFrame = CFrame.new(pos)
 	local color = if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 0.85)
 	e.Color = ColorSequence.new(color)
-	e:Emit(if screamer then J.ImpactBurst.Screamer else J.ImpactBurst.Count)
+	e:Emit(count)
+end
+
+-- a white shock ring that pops out from the contact point, facing the camera
+local function impactRing(pos: Vector3, studs: number, color: Color3)
+	local p = holder("ImpactRing", pos)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromScale(studs * 0.25, studs * 0.25)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 260
+	bb.Parent = p
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromScale(1, 1)
+	ring.BackgroundTransparency = 1
+	ring.Parent = bb
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = ring
+	local st = Instance.new("UIStroke")
+	st.Color = color
+	st.Thickness = 5
+	st.Transparency = 0.1
+	st.Parent = ring
+	p.Parent = fx()
+	local info = TweenInfo.new(J.HitRingTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(bb, info, { Size = UDim2.fromScale(studs, studs) }):Play()
+	TweenService:Create(st, info, { Transparency = 1, Thickness = 1 }):Play()
+	task.delay(J.HitRingTime + 0.05, function()
+		p:Destroy()
+	end)
+end
+
+-- the ball flashes white for a moment (one Highlight, reused)
+local flash: Highlight? = nil
+local function ballFlash(strength: number)
+	local arena = Workspace:FindFirstChild("Arena")
+	local ball = arena and arena:FindFirstChild("Ball")
+	if not ball then
+		return
+	end
+	local h = flash
+	if not h or h.Parent ~= ball then
+		if h then
+			h:Destroy()
+		end
+		h = Instance.new("Highlight")
+		h.FillColor = Color3.new(1, 1, 1)
+		h.OutlineTransparency = 1
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = ball
+		flash = h
+	end
+	if not h then
+		return
+	end
+	h.FillTransparency = 1 - strength
+	TweenService:Create(h, TweenInfo.new(J.HitFlashTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FillTransparency = 1 }):Play()
+end
+
+-- the duck nearest the hit point (the one that hit it)
+local function hitter(pos: Vector3): Model?
+	local arena = Workspace:FindFirstChild("Arena")
+	local folder = arena and arena:FindFirstChild("Ducks")
+	if not folder then
+		return nil
+	end
+	local best: Model? = nil
+	local bestD = J.HitDuckRange
+	for _, m in folder:GetChildren() do
+		local root = m:FindFirstChild("Root")
+		if m:IsA("Model") and root and root:IsA("BasePart") then
+			local d = (root.Position - pos).Magnitude
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+	return best
+end
+
+local function hitTier(speed: number): { Speed: number, Ring: number, Sparks: number, Flash: number, Recoil: number }?
+	for _, tier in J.Hit do
+		if speed >= tier.Speed then
+			return tier
+		end
+	end
+	return nil
 end
 
 -- a little cartoon word that pops up at a point and floats away (BONK!)
@@ -341,8 +430,16 @@ function Juice.start()
 			return
 		end
 		local screamer = speed >= J.ScreamerSpeed
-		if speed >= J.ImpactBurst.MinSpeed then
-			impactBurst(pos, screamer)
+		local tier = hitTier(speed)
+		if tier then
+			local color = if screamer then J.TrailColors[1].Color else Color3.new(1, 1, 1)
+			impactBurst(pos, tier.Sparks, screamer)
+			impactRing(pos, tier.Ring, color)
+			ballFlash(tier.Flash)
+			local duck = hitter(pos)
+			if duck then
+				Social.recoil(duck, tier.Recoil, J.HitRecoilTime)
+			end
 		end
 		local me = DuckControl.Root
 		if me and (me.Position - pos).Magnitude <= SH.HitNear and speed >= SH.HitMinSpeed then

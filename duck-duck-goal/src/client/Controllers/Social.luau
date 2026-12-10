@@ -44,6 +44,7 @@ type Playing = { Model: Model, Root: BasePart, Pieces: { Piece }, Id: string, St
 local playing: { [Model]: Playing } = {}
 
 local TAU = math.pi * 2
+local recoilAngle = 0.2 -- set by Social.recoil
 
 local function ease(t: number): number
 	return t * t * (3 - 2 * t)
@@ -66,6 +67,10 @@ local function pose(id: string, t: number): CFrame
 		return CFrame.new(0, 0.6 * math.abs(math.sin(t * 3 * math.pi)), 0) * CFrame.Angles(0, 0.25 * math.sin(t * TAU), 0)
 	elseif id == "Party" then
 		return CFrame.new(0, 2 * math.abs(math.sin(t * TAU)), 0)
+	elseif id == "Recoil" then
+		-- head snaps back on contact and settles (Recoil strength is set per hit)
+		local a = recoilAngle * math.sin(math.pi * math.min(1, t * 1.6)) * (1 - t)
+		return CFrame.new(0, 0.25 * a, 0) * CFrame.Angles(-a, 0, 0)
 	end
 	return CFrame.identity
 end
@@ -123,6 +128,17 @@ local function animate(model: Model, id: string, time: number)
 		piece.Part.Anchored = true
 	end
 	playing[model] = { Model = model, Root = root, Pieces = pieces, Id = id, Start = os.clock(), Time = time }
+end
+
+-- a quick head-back recoil when a duck hits the ball (from Juice); never interrupts an emote and
+-- never starts during the goal celebration (the replay clones ducks then)
+function Social.recoil(model: Model, angle: number, time: number)
+	local cur = playing[model]
+	if (cur and cur.Id ~= "Recoil") or match == nil or match:GetAttribute("State") ~= "Playing" then
+		return
+	end
+	recoilAngle = angle
+	animate(model, "Recoil", time)
 end
 
 local function stepAnimations()

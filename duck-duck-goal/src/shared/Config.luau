@@ -1026,7 +1026,20 @@ Config.Juice = {
 	},
 	-- impact punch: the field of view snaps in a few degrees and eases back (reads like a tiny freeze)
 	Punch = { MinSpeed = 70, Fov = 3.5, Time = 0.14 },
-	ImpactBurst = { MinSpeed = 55, Count = 14, Screamer = 30 }, -- sparkle ring where the ball was hit
+	-- every duck-to-ball hit gets feedback sized by the ball's speed after the hit (studs/s ~ km/h):
+	-- the first tier whose Speed it reaches, top down. Ring = white shock ring (studs across at its
+	-- widest), Sparks = sparkle count, Flash = how white the ball flashes (0..1), Recoil = the
+	-- hitting duck's head-back tilt (radians). Shake/punch only for our own duck (Shake above).
+	Hit = {
+		{ Speed = 100, Ring = 16, Sparks = 30, Flash = 0.55, Recoil = 0.32 }, -- screamer (pink)
+		{ Speed = 70, Ring = 13, Sparks = 18, Flash = 0.4, Recoil = 0.26 }, -- hard
+		{ Speed = 35, Ring = 10, Sparks = 10, Flash = 0.25, Recoil = 0.18 }, -- solid
+		{ Speed = 18, Ring = 6, Sparks = 4, Flash = 0.1, Recoil = 0.08 }, -- tap (dribbles below this show nothing extra)
+	},
+	HitRingTime = 0.28,
+	HitFlashTime = 0.16,
+	HitRecoilTime = 0.28,
+	HitDuckRange = 12, -- the hitting duck is the nearest one within this of the hit point
 	ScreamerSpeed = 100, -- km/h (studs/s) for a SCREAMER
 	-- ball trail colour by speed (Water's ball trail): first entry whose Speed the ball reaches, top down
 	TrailColors = {
