@@ -556,6 +556,18 @@ local function setRate(b: Body, e: ParticleEmitter, rate: number)
 	end
 end
 
+-- ball trail colour tier by speed (Config.Juice.TrailColors, fastest first)
+local trailTiers: { [Trail]: number } = setmetatable({}, { __mode = "k" }) :: any
+local function trailTier(speed: number): number
+	local list = Config.Juice.TrailColors
+	for i, entry in list do
+		if speed >= entry.Speed then
+			return i
+		end
+	end
+	return #list
+end
+
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
 
@@ -656,6 +668,14 @@ local function updateBodies()
 			if on ~= b.TrailOn then
 				b.TrailOn = on
 				trail.Enabled = on
+			end
+			-- shot juice: the trail warms up from white to yellow, orange and screamer pink with speed
+			if on then
+				local tier = trailTier(vel.Magnitude)
+				if trailTiers[trail] ~= tier then
+					trailTiers[trail] = tier
+					trail.Color = ColorSequence.new(Config.Juice.TrailColors[tier].Color)
+				end
 			end
 		end
 

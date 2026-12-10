@@ -309,7 +309,7 @@ local function touches(root: Part)
 						after = after.Unit * B.MaxSpeed
 					end
 					root.AssemblyLinearVelocity = after
-					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude)
+					hitRemote:FireAllClients(bpos - n * B.Radius, after.Magnitude, rel, duck.Model)
 				end
 				-- only real hits and new contacts count as touches (no points for resting on it)
 				local cb = Ball.OnTouch

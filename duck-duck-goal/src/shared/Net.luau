@@ -15,8 +15,20 @@ Net.ToServer = {
 Net.ToClient = {
 	Goal = "Goal", -- (scoringTeam: string, scorer: string, assist: string, speed: number, position: Vector3)
 	Feed = "Feed", -- (name: string, team: string, kind: string, detail: string, points: number)
-	BallHit = "BallHit", -- (position: Vector3, speed: number)
+	BallHit = "BallHit", -- (position: Vector3, speed: number, power: number, duck: Model) speed = ball speed after the hit; power = how hard the duck hit it (closing speed, capped); duck = who hit it
 	MatchEnd = "MatchEnd", -- (winner: string, mvp: string)
+}
+
+-- game feel and social (Services/Feel, Services/Social)
+Net.Feel = {
+	-- client -> server
+	Emote = "Emote", -- (id: string) "Quack" or a Config.Social.Emotes id; validated and rate-limited
+	QuickChat = "QuickChat", -- (index: number) into Config.Social.Phrases; validated and rate-limited
+	-- server -> client
+	Trick = "Trick", -- (duck: Model, names: { string }, points: number, combo: number)
+	NearMiss = "NearMiss", -- (goalSign: number, position: Vector3)
+	EmotePlayed = "EmotePlayed", -- (duck: Model, id: string)
+	ChatShown = "ChatShown", -- (duck: Model, index: number)
 }
 
 local FOLDER = "Remotes"
@@ -31,6 +43,11 @@ function Net.setup(): Folder
 		r.Parent = folder
 	end
 	for _, name in Net.ToClient do
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = folder
+	end
+	for _, name in Net.Feel do
 		local r = Instance.new("RemoteEvent")
 		r.Name = name
 		r.Parent = folder

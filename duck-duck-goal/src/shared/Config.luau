@@ -986,6 +986,10 @@ Config.Sounds = {
 	Boost = { Id = "", Volume = 0.4 }, -- looped while boosting
 	Jump = { Id = "", Volume = 0.5 },
 	Quack = { Id = "", Volume = 0.6 },
+	CrowdGasp = { Id = "", Volume = 0.8 }, -- near miss ("OOOH!")
+	Trick = { Id = "", Volume = 0.6 }, -- our own trick callout
+	Bonk = { Id = "", Volume = 0.5 }, -- hard duck-on-duck bump
+	Emote = { Id = "", Volume = 0.5 }, -- emote / quick-chat pop
 	Goal = { Id = "", Volume = 1 },
 	CrowdLoop = { Id = "", Volume = 0.35 }, -- looped
 	CrowdCheer = { Id = "", Volume = 0.9 },
@@ -995,5 +999,135 @@ Config.Sounds = {
 	Underwater = { Id = "", Volume = 0.5 }, -- looped while the camera is under water
 }
 Config.Music = { Id = "", Volume = 0.3 }
+
+-- Game feel: shot juice, trick callouts with a light combo bonus, near misses, bump shakes
+-- (server: Services/Feel.luau; client: Controllers/Juice.luau). Kept subtle on purpose.
+Config.Juice = {
+	-- camera shake: amplitude in studs of camera offset, decays over Duration seconds
+	Shake = {
+		MaxOffset = 0.45, -- hard cap for all shakes added together
+		MaxRoll = 1.2, -- degrees
+		Frequency = 22, -- wobble speed
+		-- ball hits: only when our duck hit it or was close (Near studs); scaled by speed
+		HitNear = 18,
+		HitMinSpeed = 45, -- slower taps don't shake
+		HitFullSpeed = 130, -- full HitAmount at this speed
+		HitAmount = 0.28,
+		HitPowerScale = 1.4, -- hit power (closing speed) x this is compared with the speeds above
+		HitDuration = 0.22,
+		-- duck-on-duck bumps involving our duck
+		BumpMinSpeed = 28, -- closing speed (studs/s) for a bump to count
+		BumpFullSpeed = 90,
+		BumpAmount = 0.32,
+		BumpDuration = 0.25,
+		BumpBonkSpeed = 55, -- above this a little "BONK!" pops at the contact point
+		BumpCooldown = 0.5, -- per other duck
+		-- goals: everyone, fading with distance from the goal
+		GoalAmount = 0.35,
+		GoalDuration = 0.45,
+		GoalNear = 120,
+	},
+	-- impact punch: the field of view snaps in a few degrees and eases back (reads like a tiny freeze)
+	Punch = { MinSpeed = 70, Fov = 3.5, Time = 0.14 },
+	-- every duck-to-ball hit gets feedback sized by how HARD the duck hit it (its closing speed, so
+	-- nudging an already-fast ball while dribbling stays small): the first tier whose Power it
+	-- reaches, top down. A ball leaving at ScreamerSpeed always gets the Screamer tier (pink).
+	-- Ring = white shock ring (studs across at its widest), Sparks = sparkle count, Flash = how white
+	-- the ball flashes (0..1), Recoil = the hitting duck's head-back tilt (radians).
+	-- Shake/punch only for our own duck (Shake above).
+	Hit = {
+		{ Power = 80, Ring = 13, Sparks = 18, Flash = 0.4, Recoil = 0.26 }, -- hard
+		{ Power = 50, Ring = 10, Sparks = 10, Flash = 0.25, Recoil = 0.18 }, -- solid
+		{ Power = 25, Ring = 6, Sparks = 4, Flash = 0.1, Recoil = 0.08 }, -- tap (softer touches show nothing extra)
+	},
+	HitScreamer = { Power = 0, Ring = 16, Sparks = 30, Flash = 0.55, Recoil = 0.32 },
+	HitRepeat = 0.35, -- the same duck's ring/flash/recoil wait this long unless the new hit is a bigger tier
+	HitRingTime = 0.28,
+	HitFlashTime = 0.16,
+	HitRecoilTime = 0.3,
+	HitDuckRange = 12, -- fallback when the server names no hitter: the nearest duck within this
+	ScreamerSpeed = 100, -- km/h (studs/s) for a SCREAMER
+	-- ball trail colour by speed (Water's ball trail): first entry whose Speed the ball reaches, top down
+	TrailColors = {
+		{ Speed = 100, Color = Color3.fromRGB(255, 92, 140) }, -- screamer pink
+		{ Speed = 85, Color = Color3.fromRGB(255, 160, 60) }, -- orange
+		{ Speed = 70, Color = Color3.fromRGB(255, 226, 92) }, -- yellow
+		{ Speed = 0, Color = Color3.new(1, 1, 1) },
+	},
+	-- tricks: bonus points on top of the normal shot/save/goal points. One touch can earn several
+	-- (shown together); they're credited once, when the shot or save is detected or when it goes in.
+	Tricks = {
+		Aerial = { Text = "AERIAL", Points = 20 }, -- touch while flying (AirHeight above water/ground)
+		Dive = { Text = "DIVE SHOT", Points = 20 }, -- touch within DiveWindow s of being deep under water
+		Long = { Text = "LONG SHOT", Points = 15 }, -- touch at least LongDistance from the goal mouth
+		Screamer = { Text = "SCREAMER", Points = 15 }, -- ball leaves at ScreamerSpeed or more
+		Teamwork = { Text = "TEAMWORK", Points = 20 }, -- goal after TeamworkDucks teammates touched it in TeamworkWindow s
+		SuperSave = { Text = "SUPER SAVE", Points = 25 }, -- an aerial save
+	},
+	AirHeight = 4,
+	DiveDepth = 4, -- below the water surface
+	DiveWindow = 1.2,
+	LongDistance = 110,
+	TeamworkDucks = 3,
+	TeamworkWindow = 8,
+	GoalCreditWindow = 3, -- a goal credits the scorer's tricks from a touch up to this long before
+	-- combo: tricks by the same duck within Window seconds chain; the bonus (trick points only) grows
+	-- by Step per link up to Max. Goal/shot/save points are never multiplied.
+	Combo = { Window = 10, Step = 0.5, Max = 2 },
+	-- near miss: the ball heads at a goal mouth at MinSpeed or faster, comes within Config.Goal.MouthRadius
+	-- + Extra of its centre, and gets more than Leave studs further out again without going in
+	NearMiss = { Extra = 6, Leave = 10, MinSpeed = 25, Cooldown = 5, Texts = { "OOOH!", "SO CLOSE!", "ALMOST!" } },
+	-- callouts: big text for our own tricks and near misses, under the score pill
+	Callout = { Y = 0.2, TextSize = 46, SubSize = 24, Time = 1.6, AfterKickoff = 0.9 }, -- AfterKickoff: a held goal trick waits this long after GO
+	TrickColor = Color3.fromRGB(255, 214, 70),
+	ComboColor = Color3.fromRGB(255, 120, 170),
+	NearMissColor = Color3.new(1, 1, 1),
+	CalloutStroke = Color3.fromRGB(30, 36, 86),
+}
+
+-- Social: quack, emotes and quick-chat phrases (server: Services/Social.luau; client:
+-- Controllers/Social.luau). Phrases are fixed text, so nothing typed goes to other players.
+-- The buttons fold out from the left screen edge, away from the touch controls (bottom-right).
+-- Emotes are free; a later shop wave can gate entries here.
+Config.Social = {
+	QuackCooldown = 1.2,
+	EmoteCooldown = 2.5,
+	ChatCooldown = 3,
+	BubbleTime = 2.5, -- seconds a speech bubble stays over a duck
+	BubbleOffset = 7.4, -- studs above the duck's centre (over its name tag)
+	BubbleMaxDistance = 220,
+	Emotes = {
+		{ Id = "Spin", Icon = "🌀", Name = "Spin", Time = 0.8 },
+		{ Id = "Flip", Icon = "🤸", Name = "Flip", Time = 0.9 },
+		{ Id = "Dance", Icon = "💃", Name = "Dance", Time = 1.6 },
+		{ Id = "Hearts", Icon = "💖", Name = "Love", Time = 1.4 },
+		{ Id = "Party", Icon = "🎉", Name = "Party", Time = 1.2 },
+	},
+	Phrases = { "Nice shot!", "Pass!", "Thanks!", "So close!", "GG!" },
+	QuackTime = 0.45,
+	-- bots join in: after a goal each bot on the scoring team may celebrate, and they say GG at the end
+	BotCelebrateChance = 0.5,
+	BotGGChance = 0.6,
+	-- layout (1280x720 pixels, scaled with the HUD)
+	ButtonSize = 58,
+	EdgeX = 14,
+	CenterY = 0.5, -- of the screen height
+	PanelAutoClose = 6,
+	TextSize = 20,
+	BubbleTextSize = 22,
+}
+
+-- Roblox badges. Make each badge in Creator Hub (Experience > Engagement > Badges), then paste its
+-- id here; a badge with id 0 is skipped. Icons to upload are in assets/badges/.
+Config.Badges = {
+	FirstSplash = 0, -- play your first match
+	FirstDunk = 0, -- score a goal
+	HatTrick = 0, -- 3 goals in one match
+	Screamer = 0, -- a shot at Config.Juice.ScreamerSpeed or faster
+	AerialDunk = 0, -- score with an aerial touch
+	FirstWin = 0, -- win a match
+	HotStreak = 0, -- win HotStreakWins matches in a row (in one server visit)
+	HotStreakWins = 3,
+}
 
 return Config
