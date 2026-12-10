@@ -49,6 +49,8 @@ local BOLD = Font.fromName("BuilderSans", Enum.FontWeight.Bold)
 local HEAVY = Font.fromName("BuilderSans", Enum.FontWeight.Heavy)
 local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local FX_SCALE = if TOUCH then C.TouchScale else 1
+local PIVOT = Config.Expressions.SquashPivot -- studs below the root centre that squash is anchored at
+local BLINK_TIME = 0.16
 
 local GoalCutscene = {}
 
@@ -67,7 +69,22 @@ type Actor = {
 	Offsets: { CFrame },
 	Frames: { CFrame }, -- scratch for BulkMoveTo
 	Pose: CFrame, -- stage space, this frame
+	Squash: number, -- Y scale this frame (1 = rest; under 1 squashed, over 1 stretched), volume kept
+	Glyph: string, -- the face this frame: "" (eyes), "Happy" (^ ^) or "Spiral" (@ @)
+	Meshes: { MeshEntry },
+	Pupils: { BasePart },
+	Glyphs: { TextLabel },
+	ShownGlyph: string,
+	ShownSquash: number,
+	ShownBlink: number,
+	BlinkAt: number, -- real time of the next blink
+	Flap: number, -- wings out this frame, 0 (folded) .. 1 (spread)
+	ShownFlap: number,
 }
+
+type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, BaseOffset: Vector3, Eye: boolean, Wing: boolean }
+
+local WINGS = { DuckWings = true, WingL = true, WingR = true }
 
 type Pending = {
 	Id: string,
@@ -101,7 +118,12 @@ local lookSmooth: Vector3? = nil
 local column: Part? = nil -- the geyser's water column
 local columnTop: Part? = nil
 local bubbles: ParticleEmitter? = nil
-local stars: Part? = nil
+local starsOn = false
+local timed: { ParticleEmitter } = {} -- the scene's emitters, slowed with the slow motion
+local starParts: { BasePart } = {} -- dizzy stars round the Geyser scorer's head
+local applyFace: (Actor, number) -> ()
+local retime: (number) -> ()
+local updateStars: () -> ()
 local voted = false
 local finishing = false -- a wipe out has been asked for
 local skipRemote: RemoteEvent
@@ -130,6 +152,20 @@ local previewHidden: { ScreenGui } = {} -- the home menu's guis, hidden while th
 local function smooth01(x: number): number
 	local t = math.clamp(x, 0, 1)
 	return t * t * (3 - 2 * t)
+end
+
+-- smootherstep: zero velocity and acceleration at both ends (camera moves, spins)
+local function smoother01(x: number): number
+	local t = math.clamp(x, 0, 1)
+	return t * t * t * (t * (t * 6 - 15) + 10)
+end
+
+-- a damped spring's settle after an impulse at s = 0: starts at `amount`, rings at `freq` rad/s
+local function spring(s: number, amount: number, decay: number, freq: number): number
+	if s < 0 then
+		return 0
+	end
+	return amount * math.exp(-s * decay) * math.cos(s * freq)
 end
 
 local function easeOut(x: number): number
@@ -251,7 +287,7 @@ local function soundWave(from: Vector3, to: Vector3, color: Color3, size: number
 end
 
 local function burstEmitter(pos: Vector3, texture: string, colors: { Color3 }, amount: number, speed: NumberRange, size: number, life: number)
-	local h = holder(pos, life + 0.5)
+	local h = holder(pos, life * 3 + 0.5) -- long enough for the slow motion (emitters follow it)
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = texture
 	local points = {}
@@ -262,15 +298,18 @@ local function burstEmitter(pos: Vector3, texture: string, colors: { Color3 }, a
 		table.insert(points, ColorSequenceKeypoint.new(1, colors[1]))
 	end
 	e.Color = ColorSequence.new(points)
-	e.LightEmission = 0.7
+	e.LightEmission = 1
 	e.Rate = 0
 	e.Enabled = false
-	e.Speed = speed
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Lifetime = NumberRange.new(life * 0.6, life)
-	e.Drag = 2
-	e.Acceleration = Vector3.new(0, -20, 0)
-	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+	-- a crisp starburst: tight speed band and light drag, so the sparks fly out as a ring of points
+	-- that slow and fall (a heavy drag reads as a fuzzy ball)
+	e.Speed = NumberRange.new(speed.Max * 0.8, speed.Max)
+	e.Shape = Enum.ParticleEmitterShape.Sphere
+	e.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	e.Lifetime = NumberRange.new(life * 0.7, life)
+	e.Drag = 1.2
+	e.Acceleration = Vector3.new(0, -12, 0)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.55), NumberSequenceKeypoint.new(0.7, size * 0.35), NumberSequenceKeypoint.new(1, 0) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0.2), NumberSequenceKeypoint.new(1, 1) })
 	e.Rotation = NumberRange.new(0, 360)
 	e.RotSpeed = NumberRange.new(-200, 200)
@@ -336,7 +375,8 @@ local STRIP = {
 	"Trail",
 	"Beam",
 	"Sound",
-	"LayerCollector",
+	"BillboardGui", -- name tags (the eye glyphs' SurfaceGuis stay: the cutscene drives its own faces)
+	"ScreenGui",
 }
 
 local function strip(copy: Model): BasePart?
@@ -391,6 +431,27 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 			table.insert(frames, d.CFrame)
 		end
 	end
+	local meshes: { MeshEntry } = {}
+	local pupils: { BasePart } = {}
+	local glyphs: { TextLabel } = {}
+	for _, p in parts do
+		local eye = p:GetAttribute("Eye") == true
+		local mesh = p:FindFirstChildOfClass("SpecialMesh")
+		if mesh then
+			table.insert(meshes, { Mesh = mesh, Base = mesh.Scale, BaseOffset = mesh.Offset, Eye = eye, Wing = WINGS[p.Name] == true })
+		end
+		if p:GetAttribute("Pupil") == true then
+			table.insert(pupils, p)
+		end
+		local g = p:FindFirstChild("Glyph")
+		if g and g:IsA("SurfaceGui") then
+			g.Enabled = false
+			local l = g:FindFirstChildOfClass("TextLabel")
+			if l then
+				table.insert(glyphs, l)
+			end
+		end
+	end
 	local a: Actor = {
 		Role = role,
 		Index = index,
@@ -402,6 +463,17 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 		Offsets = offsets,
 		Frames = frames,
 		Pose = CFrame.identity,
+		Squash = 1,
+		Glyph = "",
+		Meshes = meshes,
+		Pupils = pupils,
+		Glyphs = glyphs,
+		ShownGlyph = "",
+		ShownSquash = 1,
+		ShownBlink = 1,
+		Flap = 0,
+		ShownFlap = 0,
+		BlinkAt = realT + 0.6 + math.random() * 1.6,
 	}
 	table.insert(actors, a)
 	if role == "Scorer" then
@@ -429,7 +501,7 @@ local function actorFrom(model: Model, role: string, index: number, total: numbe
 		copy:Destroy()
 		return
 	end
-	DuckModel.neutralFace(copy) -- like Replay: the strip drops the ^/@ glyphs, so no hidden pupils (blank eyes)
+	DuckModel.neutralFace(copy) -- like Replay: no hidden pupils (blank eyes), mid-blink or squash from the live duck
 	copy.Name = model.Name .. "_Celebration"
 	addActor(copy, root, role, index, total, model)
 end
@@ -555,47 +627,97 @@ local function mateSpot(i: number): Vector3
 	return s + Vector3.new(math.sign(s.X) * ring * 5, 0, ring * 3)
 end
 
--- teammates cheering: bob, and hop now and then once `from` has passed
-local function cheer(i: number, t: number, from: number): CFrame
+-- a flapping beat for wings: 0..1 at `rate` flaps per second
+local function flapAt(t: number, rate: number): number
+	return 0.5 + 0.5 * math.sin(t * rate * TAU)
+end
+
+-- a hop cycle: height, squash and wing flap at time k into a hop of `period` seconds (airborne for
+-- the first 75%, then a landing squash that settles)
+local function hopCycle(k: number, period: number, height: number): (number, number, number)
+	local air = period * 0.75
+	if k < air then
+		local u = k / air
+		local y = 4 * height * u * (1 - u)
+		-- stretched leaving and arriving, round at the top
+		local sy = 1 + 0.16 * (1 - math.sin(math.pi * u))
+		return y, sy, math.sin(math.pi * u)
+	end
+	local s = k - air
+	return 0, 1 - 0.22 * math.exp(-s * 18) * math.cos(s * 22), 0
+end
+
+-- teammates cheering: bob, then hop with squash, stretch and flapping wings once `from` has passed.
+-- Each mate has its own rhythm so they never move in lockstep.
+local function cheer(a: Actor, i: number, t: number, from: number): CFrame
 	local base = mateSpot(i)
 	local phase = i * 1.7
 	local y = FLOAT + bob(t, phase)
-	local roll = 0.08 * math.sin(t * 5 + phase)
+	local roll = 0.06 * math.sin(t * 4.3 + phase)
 	if t > from then
-		local k = (t - from + i * 0.18) % 0.62
-		y += 2.2 * hump(k, 0, 0.5)
+		local period = 0.58 + (i % 3) * 0.09
+		local k = (t - from + i * 0.21) % period
+		local hy, sy, fl = hopCycle(k, period, 1.9 + (i % 2) * 0.5)
+		y += hy
+		a.Squash = sy
+		a.Flap = fl
+		a.Glyph = "Happy"
+		roll += 0.12 * math.sin((t - from) * TAU / period + phase)
 	end
 	return facing(Vector3.new(base.X, y, base.Z), Vector3.new(0, y, -14)) * CFrame.Angles(0, 0, roll)
 end
 
 local function poseQuackuuu(a: Actor, t: number): CFrame
 	local m = move
-	if a.Role ~= "Scorer" then
-		return cheer(a.Index, t, num(m.LeapAt, 1) + num(m.LeapTime, 1) + 0.1)
-	end
 	local leapAt = num(m.LeapAt, 1.05)
 	local air = num(m.LeapTime, 1)
 	local land = leapAt + air
-	if t < leapAt - 0.25 then
-		local u = easeOut(t / math.max(0.01, leapAt - 0.25))
+	if a.Role ~= "Scorer" then
+		return cheer(a, a.Index, t, land + 0.1)
+	end
+	local crouch = 0.32 -- anticipation before the leap
+	local sink = 0.65
+	if t < leapAt - crouch then
+		-- swims in, slowing down, with a waddle
+		local u = easeOut(t / math.max(0.01, leapAt - crouch))
 		local z = num(m.SwimFrom, 9) * (1 - u)
-		local waddle = 0.1 * math.sin(t * 9)
+		local waddle = 0.1 * math.sin(t * 9) * (1 - 0.6 * u)
+		a.Flap = 0.15 * flapAt(t, 3)
 		return at(0, FLOAT + bob(t, 0), z) * CFrame.Angles(-0.05, 0, waddle)
 	elseif t < leapAt then
-		local u = (t - (leapAt - 0.25)) / 0.25
-		return at(0, FLOAT - 0.6 * smooth01(u), 0) * CFrame.Angles(-0.18 * u, 0, 0)
+		-- anticipation: sinks and squashes down, nose dipping, wings tucked
+		local u = smooth01((t - (leapAt - crouch)) / crouch)
+		a.Squash = 1 - 0.24 * u
+		return at(0, FLOAT - sink * u, 0) * CFrame.Angles(-0.2 * u, 0, 0)
 	elseif t < land then
 		local u = (t - leapAt) / air
-		local y = FLOAT + 4 * num(m.LeapHeight, 10) * u * (1 - u)
-		local yaw = num(m.Spins, 1) * TAU * smooth01(u)
-		local lean = math.rad(num(m.ChestOut, 28)) * smooth01((u - 0.6) / 0.4)
-		return at(0, y, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(lean, 0, 0)
+		-- from the crouch height back to the float line, on a parabola
+		local y = (FLOAT - sink) * (1 - u) + FLOAT * u + 4 * num(m.LeapHeight, 10) * u * (1 - u)
+		local yaw = num(m.Spins, 1) * TAU * smoother01((u - 0.08) / 0.8)
+		local bank = 0.3 * math.sin(math.pi * u)
+		local lean = math.rad(num(m.ChestOut, 28)) * smooth01((u - 0.55) / 0.45)
+		-- stretched off the water, round at the top, stretched again falling
+		a.Squash = 1 + 0.32 * math.exp(-u * 9) + 0.12 * smooth01((u - 0.8) / 0.2)
+		a.Flap = flapAt(t, 7) * hump(u, 0, 1)
+		return at(0, y, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(lean, 0, bank)
 	end
+	-- the landing: a hard squash that springs back with overshoot, then the shout pose
 	local s = t - land
-	local dip = -0.7 * math.exp(-s * 7) * math.cos(s * 14)
+	local dip = -0.75 * math.exp(-s * 6) * math.sin(s * 13)
 	local lean = math.rad(num(m.ChestOut, 28))
 	local shoutAt = num(m.ShoutAt, land)
-	local shout = if t >= shoutAt and t < shoutAt + 1.4 then 0.035 * math.sin(t * 55) else 0
+	local shouting = t >= shoutAt and t < shoutAt + 1.5
+	local shout = if shouting then 0.03 * math.sin(t * 55) else 0
+	a.Squash = 1 - spring(s, 0.36, 7, 15)
+	if shouting then
+		a.Squash += 0.1 * smooth01((t - shoutAt) / 0.15) -- chest puffed out for the shout
+		a.Flap = 0.85 + 0.15 * math.sin(t * 40)
+	else
+		a.Flap = 0.6 * math.exp(-s * 3)
+	end
+	if t >= shoutAt - 0.05 then
+		a.Glyph = "Happy"
+	end
 	return at(0, FLOAT + dip + bob(t, 0) * 0.5, 0) * CFrame.Angles(lean + shout, shout * 0.6, 0)
 end
 
@@ -611,10 +733,21 @@ local function attackPos(a: Actor): Vector3
 	return Vector3.new((a.Index - (a.Count + 1) / 2) * spread, 0, -num(C.FoeLine, 15))
 end
 
--- a quack: the head thrusts forward and the body rocks, over 0.4 s from `tb`
-local function lunge(t: number, tb: number, power: number): (number, number)
-	local h = hump(t, tb, tb + 0.4)
-	return -0.9 * h * power, -0.28 * h * power -- forward offset (z), pitch (nose down)
+-- a quack at `tb`: a quick breath in (leaning back, stretched tall) then the beak thrusts forward
+-- with the body squashing behind it. Returns forward offset (z), pitch, squash and wing flap.
+local function quack(t: number, tb: number, power: number): (number, number, number, number)
+	local inhale = hump(t, tb - 0.2, tb + 0.02)
+	local thrust = 0
+	local k = t - tb
+	if k > 0 and k < 0.5 then
+		-- fast out, slower back
+		thrust = if k < 0.08 then easeOut(k / 0.08) else 1 - smooth01((k - 0.08) / 0.42)
+	end
+	local dz = (0.35 * inhale - 1.1 * thrust) * power
+	local pitch = (0.16 * inhale - 0.3 * thrust) * power
+	local sy = 1 + (0.12 * inhale - 0.16 * thrust) * power
+	local flap = math.max(inhale * 0.3, thrust)
+	return dz, pitch, sy, flap
 end
 
 local function poseQuackAttack(a: Actor, t: number): CFrame
@@ -627,29 +760,42 @@ local function poseQuackAttack(a: Actor, t: number): CFrame
 		local intro = easeOut(t / 1.0)
 		local z = p.Z + 4 * (1 - intro)
 		local y = FLOAT + bob(t, phase)
-		local dz, pitch = 0, 0
+		local dz, pitch, sy, flap = 0, 0, 1, 0.15 * flapAt(t, 2.5 + a.Index * 0.3)
 		for _, tb in beats do
-			local lz, lp = lunge(t, tb + a.Index * 0.03, 1)
-			dz += lz
-			pitch += lp
+			local qz, qp, qs, qf = quack(t, tb + a.Index * 0.04, 1)
+			dz += qz
+			pitch += qp
+			sy += qs - 1
+			flap = math.max(flap, qf)
 		end
-		local lz, lp = lunge(t, mega, 1.8)
-		dz += lz
-		pitch += lp
+		local qz, qp, qs, qf = quack(t, mega, 1.7)
+		dz += qz
+		pitch += qp
+		sy += qs - 1
+		flap = math.max(flap, qf)
 		y += 1.0 * hump(t, mega - 0.15, mega + 0.45)
 		if t > mega + 0.9 then
-			y += 1.6 * hump((t - mega - 0.9 + a.Index * 0.2) % 0.7, 0, 0.55) -- triumphant hops
+			-- the win: hopping, happy
+			local period = 0.6 + (a.Index % 3) * 0.08
+			local hy, hs, hf = hopCycle((t - mega - 0.9 + a.Index * 0.17) % period, period, 1.5)
+			y += hy
+			sy = hs
+			flap = math.max(flap, hf)
+			a.Glyph = "Happy"
 		end
+		a.Squash = sy
+		a.Flap = flap
 		return at(p.X, y, z + dz) * CFrame.Angles(pitch, 0, 0.06 * math.sin(t * 4 + phase))
 	end
-	-- the other team: drifts in, flinches back on every quack, then gets blown away. (A positive X
-	-- turn tips the nose up: leaning back.)
+	-- the other team: drifts in, flinches back on every quack (squashing as it ducks), then gets
+	-- blown away tumbling and lands dazed. (A positive X turn tips the nose up: leaning back.)
 	local intro = easeOut(t / 1.0)
 	local z = p.Z - 4 * (1 - intro)
 	local y = FLOAT + bob(t, phase)
 	local pitch = 0
 	local yaw = 0
 	local roll = 0.05 * math.sin(t * 3 + phase)
+	local sy = 1
 	local flinch = num(m.Flinch, 1.4)
 	for i, tb in beats do
 		local k = t - tb - 0.12
@@ -657,6 +803,7 @@ local function poseQuackAttack(a: Actor, t: number): CFrame
 			z -= flinch * easeOut(k / 0.25)
 			pitch += 0.35 * math.exp(-k * 6) * (1 + i * 0.2)
 			y += 0.6 * hump(k, 0, 0.3)
+			sy -= spring(k, 0.14, 9, 18)
 		end
 	end
 	local k = t - mega - 0.1
@@ -665,14 +812,20 @@ local function poseQuackAttack(a: Actor, t: number): CFrame
 		local u = math.clamp(k / fly, 0, 1)
 		z -= num(m.BlowBack, 9) * easeOut(u)
 		y += 24 * u * (1 - u) -- up to 6 studs
-		pitch = (TAU + 0.5) * smooth01(u) -- one tumble over backwards, ending leaning back
+		pitch = (TAU + 0.5) * smoother01(u) -- one tumble over backwards, ending leaning back
 		yaw = (a.Index - (a.Count + 1) / 2) * 0.9 * smooth01(u)
 		roll += 0.4 * math.sin(u * math.pi)
+		sy = 1 + 0.18 * math.exp(-u * 6)
+		a.Flap = flapAt(t, 9) * (1 - u) -- flailing
 		if k > fly then
-			pitch = 0.5 + 0.15 * math.sin((k - fly) * 3) -- dazed, leaning back
-			y = FLOAT + bob(t, phase) - 0.3 * smooth01((k - fly) / 0.3)
+			local s = k - fly
+			pitch = 0.5 + 0.15 * math.sin(s * 3) -- dazed, leaning back
+			y = FLOAT + bob(t, phase) - 0.3 * smooth01(s / 0.3)
+			sy = 1 - spring(s, 0.25, 8, 16)
+			a.Glyph = "Spiral"
 		end
 	end
+	a.Squash = sy
 	return at(p.X, y, z) * FACE_BACK * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, roll)
 end
 
@@ -691,9 +844,19 @@ local function geyserMate(a: Actor, t: number): CFrame
 	local launch = num(m.LaunchAt, 1.1)
 	local push = 0
 	if t > land then
+		-- the flop's wave lifts them and pushes them back, then they cheer
 		local s = t - land - a.Index * 0.05
-		y += 3.2 * hump(s, 0, 0.55) + 1.2 * hump(s, 0.55, 0.9)
+		y += 2.6 * hump(s, 0, 0.55) + 0.9 * hump(s, 0.55, 0.9)
 		push = 2.5 * easeOut(s / 0.5)
+		a.Flap = hump(s, 0, 0.9)
+		if s > 0.9 then
+			local period = 0.6 + (a.Index % 3) * 0.08
+			local hy, hs, hf = hopCycle((s - 0.9 + a.Index * 0.2) % period, period, 1.4)
+			y += hy
+			a.Squash = hs
+			a.Flap = hf
+			a.Glyph = "Happy"
+		end
 	end
 	local out = pos.Unit * push
 	local look = facing(pos + out + Vector3.new(0, y, 0), Vector3.new(0, y, 0))
@@ -701,6 +864,8 @@ local function geyserMate(a: Actor, t: number): CFrame
 	local up = if t > launch and t < land then 0.45 * smooth01((t - launch) / 0.4) * (1 - smooth01((t - land + 0.4) / 0.4)) else 0
 	return look * CFrame.Angles(up, 0, 0.07 * math.sin(t * 4 + a.Index))
 end
+
+local FLOP = -1.35 -- the belly flop: nose down, lying flat on the water
 
 local function poseGeyser(a: Actor, t: number): CFrame
 	local m = move
@@ -712,27 +877,63 @@ local function poseGeyser(a: Actor, t: number): CFrame
 	local apex = num(m.Apex, 2.25)
 	local land = num(m.LandAt, 3.4)
 	local height = num(m.Height, 42)
+	local depth = 3.4
+	local spinRate = 2
 	if t < sink then
+		-- the water boils under it: a nervous jitter growing, eyes wide
 		local jitter = 0.06 * smooth01(t / sink)
+		a.Flap = 0.3 * flapAt(t, 6) * smooth01(t / sink)
 		return at(math.sin(t * 47) * jitter, FLOAT + bob(t, 0), math.cos(t * 41) * jitter) * CFrame.Angles(0, 0, math.sin(t * 30) * jitter)
 	elseif t < launch then
+		-- pulled under, squashing as it goes
 		local u = smooth01((t - sink) / (launch - sink))
-		return at(0, FLOAT - 3.4 * u, 0) * CFrame.Angles(-0.2 * u, 0, 0)
-	elseif t < apex then
-		local u = easeOut((t - launch) / (apex - launch))
-		local y = -3 + (height + 3) * u
-		local flip = TAU * smooth01((t - (apex - 0.35)) / 0.7)
-		return at(0, y, 0) * CFrame.Angles(-flip, (t - launch) * 2, 0)
-	elseif t < land then
-		local u = easeIn((t - apex) / (land - apex))
-		local y = height + (FLOAT - height) * u
-		local flip = TAU * smooth01((t - (apex - 0.35)) / 0.7)
-		return at(0, y, 0) * CFrame.Angles(-flip, (apex - launch) * 2, 0)
+		a.Squash = 1 - 0.2 * u
+		return at(0, FLOAT - depth * u, 0) * CFrame.Angles(-0.2 * u, 0, 0)
 	end
+	local flipFrom, flipTo = apex - 0.35, apex + 0.45
+	local spin = (math.min(t, land) - launch) * spinRate
+	if t < apex then
+		-- blasted up: stretched long by the speed, easing off near the top
+		local u = easeOut((t - launch) / (apex - launch))
+		local y = (FLOAT - depth) + (height - (FLOAT - depth)) * u
+		local flip = TAU * smoother01((t - flipFrom) / (flipTo - flipFrom))
+		local k = (t - launch) / (apex - launch)
+		a.Squash = 1 + 0.4 * (1 - k) * (1 - k)
+		a.Flap = flapAt(t, 6) * smooth01((k - 0.5) / 0.5)
+		return at(0, y, 0) * CFrame.Angles(0, spin, 0) * CFrame.Angles(-flip, 0, 0)
+	elseif t < land then
+		-- the fall: after the flip it spreads out flat (wings wide) for the belly flop
+		local u = easeIn((t - apex) / (land - apex))
+		local y = height + (FLOAT - 0.35 - height) * u
+		local flip = TAU * smoother01((t - flipFrom) / (flipTo - flipFrom))
+		local spread = smooth01((t - flipTo) / math.max(0.05, land - flipTo - 0.1))
+		a.Flap = 1 - 0.3 * spread + 0.3 * spread * flapAt(t, 8)
+		a.Squash = 1 + 0.1 * smooth01((u - 0.7) / 0.3)
+		a.Glyph = if spread > 0.5 then "Happy" else ""
+		return at(0, y, 0) * CFrame.Angles(0, spin, 0) * CFrame.Angles(-flip + FLOP * spread, 0, 0)
+	end
+	-- SPLAT: lands flat on its belly, jiggles, then springs back upright, dizzy
 	local s = t - land
-	local dip = -1.1 * math.exp(-s * 5) * math.cos(s * 11)
-	local spin = (apex - launch) * 2 + s * 0.8
-	return at(0, FLOAT + dip, 0) * CFrame.Angles(0, spin, 0) * CFrame.Angles(0.12 * math.sin(s * 2.4), 0, 0.42 + 0.1 * math.sin(s * 1.7))
+	local hold = 0.42
+	local yaw = spin + s * 0.6
+	if s < hold then
+		local jiggle = spring(s, 0.12, 6, 30)
+		a.Squash = 1 - spring(s, 0.3, 6, 24) -- flattened by the impact (along its length while it lies flat)
+		a.Flap = 1
+		a.Glyph = "Spiral"
+		return at(0, FLOAT - 0.35 - 0.3 * math.exp(-s * 6) * math.sin(s * 12), 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(FLOP + jiggle, 0, 0)
+	end
+	local r = s - hold
+	local up = smoother01(r / 0.35)
+	local pitch = FLOP * (1 - up) + spring(r - 0.35, -0.22, 5, 10) -- upright with a wobble past it
+	local rise = -0.35 * (1 - up)
+	local bounce = if r > 0.35 then -0.25 * math.exp(-(r - 0.35) * 6) * math.sin((r - 0.35) * 14) else 0
+	a.Squash = if r > 0.3 then 1 - spring(r - 0.3, 0.2, 7, 16) else 1
+	a.Flap = 0.5 * math.exp(-r * 3)
+	a.Glyph = "Spiral"
+	return at(0, FLOAT + rise + bounce, 0)
+		* CFrame.Angles(0, yaw, 0)
+		* CFrame.Angles(pitch + 0.1 * math.sin(r * 2.4), 0, 0.3 * up + 0.08 * math.sin(r * 1.7))
 end
 
 local POSES: { [string]: (Actor, number) -> CFrame } = {
@@ -778,25 +979,10 @@ local function showShout(text: string, color: Color3)
 	end)
 end
 
--- the scorer's bought dunk explosion again, behind the stage (Celebrations, when this build has it)
-local function dunkAgain()
-	local mod = script.Parent:FindFirstChild("Celebrations")
-	if isPreview or not mod or not mod:IsA("ModuleScript") then
-		return
-	end
-	pcall(function()
-		local Cel = (require :: any)(mod)
-		if type(Cel) == "table" and type(Cel.replayLast) == "function" then
-			Cel.replayLast()
-		end
-	end)
-end
-
 local function climax(color: Color3)
 	if once("shout", num(move.ShoutAt, 2)) then
 		showShout(tostring(move.Shout or "GOAL!"), color)
 		shake += 0.9
-		dunkAgain()
 		local s = scorer
 		if s then
 			local pos = stage * s.Pose
@@ -941,27 +1127,33 @@ local function buildGeyser()
 	b.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	h.Size = Vector3.new(7, 0.2, 7)
 	bubbles = b
-	-- dizzy stars over the scorer's head after the belly flop
-	local st = Instance.new("Part")
-	st.Anchored = true
-	st.CanCollide = false
-	st.CanQuery = false
-	st.CanTouch = false
-	st.Transparency = 1
-	st.Size = Vector3.one
-	st.Parent = scene
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromScale(5, 2)
-	bb.LightInfluence = 0
-	bb.Enabled = false
-	bb.Parent = st
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(1, 1)
-	l.Text = "⭐ 💫 ⭐"
-	l.TextScaled = true
-	l.Parent = bb
-	stars = st
+	-- dizzy stars over the scorer's head after the belly flop: little glowing stars on a tilted orbit
+	for i = 1, 3 do
+		local st = Instance.new("Part")
+		st.Name = "DizzyStar"
+		st.Shape = Enum.PartType.Ball
+		st.Anchored = true
+		st.CanCollide = false
+		st.CanQuery = false
+		st.CanTouch = false
+		st.CastShadow = false
+		st.Material = Enum.Material.Neon
+		st.Color = if i == 2 then Color3.fromRGB(255, 250, 210) else Color3.fromRGB(255, 214, 60)
+		st.Size = Vector3.one * 0.5
+		st.Transparency = 1
+		local glint = Instance.new("ParticleEmitter")
+		glint.Texture = SPARK
+		glint.Color = ColorSequence.new(Color3.fromRGB(255, 236, 140))
+		glint.LightEmission = 1
+		glint.Rate = 10
+		glint.Lifetime = NumberRange.new(0.25, 0.45)
+		glint.Speed = NumberRange.new(0)
+		glint.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+		glint.Enabled = false
+		glint.Parent = st
+		st.Parent = scene
+		table.insert(starParts, st)
+	end
 end
 
 local function momentsGeyser(color: Color3)
@@ -1014,14 +1206,7 @@ local function momentsGeyser(color: Color3)
 		Audio.play("BigSplash")
 		shake += 1.5
 	end
-	local st = stars
-	if st and s then
-		local bb = st:FindFirstChildOfClass("BillboardGui")
-		if bb then
-			bb.Enabled = ct > land + 0.3
-		end
-		st.CFrame = CFrame.new((stage * s.Pose).Position + Vector3.new(0, 3.6, 0)) * CFrame.Angles(0, ct * 4, 0)
-	end
+	starsOn = ct > land + 0.3
 	climax(color)
 end
 
@@ -1061,7 +1246,7 @@ local function updateCamera(dt: number)
 		lookSmooth = nil -- a cut
 	end
 	local t0, t1 = num(s.T0, 0), num(s.T1, 1)
-	local u = smooth01((ct - t0) / math.max(0.01, t1 - t0))
+	local u = smoother01((ct - t0) / math.max(0.01, t1 - t0))
 	local from = vec(s.From, Vector3.new(0, 3, -16))
 	local to = vec(s.To, from)
 	local pos = from:Lerp(to, u)
@@ -1281,6 +1466,85 @@ end
 -- Play / stop
 ----------------------------------------------------------------------------------------------------
 
+-- the dizzy stars orbit over the scorer's head, popping in one after another
+function updateStars()
+	local sc = scorer
+	if #starParts == 0 or not sc then
+		return
+	end
+	local head = (stage * sc.Pose).Position + Vector3.new(0, 3.2, 0)
+	for i, st in starParts do
+		local on = starsOn
+		local ang = realT * 5 + (i - 1) * TAU / #starParts
+		local off = CFrame.Angles(0.35, 0, 0.2) * Vector3.new(math.cos(ang) * 1.5, 0, math.sin(ang) * 1.5)
+		st.CFrame = CFrame.new(head + off)
+		st.Transparency = if on then 0 else 1
+		local e = st:FindFirstChildOfClass("ParticleEmitter")
+		if e then
+			e.Enabled = on
+		end
+	end
+end
+
+-- eyes: a glyph over them (^ ^ happy, @ @ dizzy) or pupils, blinks now and then, and the mesh
+-- squash. Only writes what changed.
+function applyFace(a: Actor, sy: number)
+	local glyph = a.Glyph
+	if glyph ~= a.ShownGlyph then
+		a.ShownGlyph = glyph
+		local text = if glyph ~= "" then (Config.Expressions.Glyphs :: { [string]: string })[glyph] or "" else ""
+		for _, l in a.Glyphs do
+			l.Text = text
+			local g = l.Parent
+			if g and g:IsA("SurfaceGui") then
+				g.Enabled = text ~= ""
+			end
+		end
+		for _, p in a.Pupils do
+			p.Transparency = if text ~= "" then 1 else 0
+		end
+	end
+	local blink = 1
+	if glyph == "" then
+		local since = realT - a.BlinkAt
+		if since >= 0 then
+			blink = 1 - 0.92 * hump(since, 0, BLINK_TIME)
+			if since > BLINK_TIME then
+				a.BlinkAt = realT + 1.8 + math.random() * 2.2
+			end
+		end
+	end
+	local flap = math.clamp(a.Flap, 0, 1)
+	if math.abs(sy - a.ShownSquash) < 0.002 and math.abs(blink - a.ShownBlink) < 0.01 and math.abs(flap - a.ShownFlap) < 0.01 then
+		return
+	end
+	a.ShownSquash, a.ShownBlink, a.ShownFlap = sy, blink, flap
+	local sx = 1 / math.sqrt(sy)
+	for _, e in a.Meshes do
+		if e.Wing then
+			-- wings spread out and lift: wider, a little thinner, raised
+			e.Mesh.Scale = Vector3.new(e.Base.X * sx * (1 + 0.5 * flap), e.Base.Y * sy * (1 - 0.15 * flap), e.Base.Z * sx)
+			e.Mesh.Offset = e.BaseOffset + Vector3.new(0, 0.35 * flap, 0)
+		else
+			local ey = if e.Eye then sy * blink else sy
+			e.Mesh.Scale = Vector3.new(e.Base.X * sx, e.Base.Y * ey, e.Base.Z * sx)
+		end
+	end
+end
+
+-- particles follow the slow motion
+function retime(speed: number)
+	local k = math.clamp(speed, 0.05, 1)
+	for i = #timed, 1, -1 do
+		local e = timed[i]
+		if e.Parent then
+			e.TimeScale = k
+		else
+			table.remove(timed, i)
+		end
+	end
+end
+
 local function render(dt: number)
 	if not playing then
 		return
@@ -1292,13 +1556,29 @@ local function render(dt: number)
 	end
 	local poseFn = POSES[current and current.Id or ""] or poseQuackuuu
 	for _, a in actors do
+		a.Squash = 1
+		a.Glyph = ""
+		a.Flap = 0
 		a.Pose = poseFn(a, ct)
+		local sy = math.clamp(a.Squash, 0.45, 1.8)
 		local wcf = stage * a.Pose
-		for i, off in a.Offsets do
-			a.Frames[i] = wcf * off
+		if math.abs(sy - 1) < 0.002 then
+			for i, off in a.Offsets do
+				a.Frames[i] = wcf * off
+			end
+		else
+			-- squash and stretch about the duck's bottom, volume kept
+			local sx = 1 / math.sqrt(sy)
+			for i, off in a.Offsets do
+				local q = off.Position
+				a.Frames[i] = wcf * CFrame.new(q.X * sx, PIVOT + (q.Y - PIVOT) * sy, q.Z * sx) * off.Rotation
+			end
 		end
 		Workspace:BulkMoveTo(a.Parts, a.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+		applyFace(a, sy)
 	end
+	updateStars()
+	retime(speedAt(ct))
 	local info = current
 	if info then
 		local c1 = teamColors(info.Team)
@@ -1343,7 +1623,10 @@ function GoalCutscene.stop()
 	scene = nil
 	table.clear(actors)
 	scorer = nil
-	column, columnTop, bubbles, stars = nil, nil, nil, nil
+	column, columnTop, bubbles = nil, nil, nil
+	starsOn = false
+	table.clear(starParts)
+	table.clear(timed)
 	current = nil
 	move = nil
 	pending = nil
@@ -1441,6 +1724,11 @@ local function begin(info: Pending, preview: boolean)
 	folder.Name = "GoalCutscene"
 	folder.Parent = Workspace
 	scene = folder
+	folder.DescendantAdded:Connect(function(d)
+		if d:IsA("ParticleEmitter") then
+			table.insert(timed, d)
+		end
+	end)
 	if preview then
 		local model, root = standIn()
 		addActor(model, root, "Scorer", 1, 1, nil)

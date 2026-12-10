@@ -1569,11 +1569,17 @@ Config.Celebrations = {
 	},
 	Fireworks = {
 		Rockets = 7,
-		Interval = 0.22,
+		Interval = 0.26, -- seconds between launches (randomised +-30%)
+		Spread = 16, -- studs either side of the goal the rockets launch from
 		Rise = { 45, 70 }, -- studs a rocket climbs
-		RiseTime = 0.75,
-		BurstCount = 120,
-		BurstSpeed = { 35, 55 },
+		RiseTime = 0.9,
+		BurstCount = 90, -- streaks in a shell (the willow glitter adds 60% more)
+		BurstSpeed = { 30, 36 }, -- narrow, so each shell bursts round
+		Drag = 1.3,
+		Gravity = 9,
+		Life = { 1.3, 1.8 },
+		CrackleAt = 0.9, -- seconds after the burst
+		CrackleCount = 60,
 		Colors = {
 			Color3.fromRGB(255, 80, 80),
 			Color3.fromRGB(255, 210, 60),

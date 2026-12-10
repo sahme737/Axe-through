@@ -280,79 +280,141 @@ local function bubbleBurst(mouth: Vector3, outward: Vector3)
 	end)
 end
 
+-- one firework shell bursting at `pos`: a shell of bright streaks that slow and fall, a glittering
+-- willow tail behind them, then a crackle of twinkles across the burst
+local function shell(pos: Vector3, color: Color3)
+	local K = C.Fireworks
+	flash(pos, color, 8, 60, 0.9)
+	local h = holder(CFrame.new(pos), 4)
+	local white = Color3.new(1, 1, 1)
+	local main = emitter(h, SPARK, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, white),
+		ColorSequenceKeypoint.new(0.15, color),
+		ColorSequenceKeypoint.new(1, color:Lerp(Color3.new(0, 0, 0), 0.35)),
+	}))
+	main.Shape = Enum.ParticleEmitterShape.Sphere
+	main.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	main.Size = seq(0.9, 0.7, 0.45, 0)
+	main.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.6, 0.05),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	main.Lifetime = NumberRange.new(K.Life[1], K.Life[2])
+	-- a narrow speed range keeps the shell round (a sphere of streaks, not a fuzzy puff)
+	main.Speed = NumberRange.new(K.BurstSpeed[1], K.BurstSpeed[2])
+	main.Drag = K.Drag
+	main.Acceleration = Vector3.new(0, -K.Gravity, 0)
+	main.LightEmission = 1
+	main.Rotation = NumberRange.new(0, 360)
+	main:Emit(count(K.BurstCount))
+	-- the willow: dimmer, slower glitter that hangs and drifts down after the streaks
+	local tail = emitter(h, SPARK, ColorSequence.new(color:Lerp(white, 0.45), color))
+	tail.Shape = Enum.ParticleEmitterShape.Sphere
+	tail.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	tail.Size = seq(0.45, 0.35, 0)
+	tail.Transparency = seq(0.2, 0.35, 1)
+	tail.Lifetime = NumberRange.new(K.Life[2], K.Life[2] + 0.8)
+	tail.Speed = NumberRange.new(K.BurstSpeed[1] * 0.55, K.BurstSpeed[2] * 0.7)
+	tail.Drag = K.Drag * 1.6
+	tail.Acceleration = Vector3.new(0, -K.Gravity * 0.6, 0)
+	tail.LightEmission = 1
+	tail:Emit(count(math.floor(K.BurstCount * 0.6)))
+	-- crackle: quick twinkles scattered over the burst once it has spread
+	local radius = K.BurstSpeed[2] * 0.55
+	local ch = holder(CFrame.new(pos - Vector3.new(0, 4, 0)), 4)
+	ch.Size = Vector3.one * radius * 2
+	local crackle = emitter(ch, SPARK, ColorSequence.new(Color3.fromRGB(255, 244, 200)))
+	crackle.Shape = Enum.ParticleEmitterShape.Sphere
+	crackle.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	crackle.Size = seq(0.8, 0)
+	crackle.Lifetime = NumberRange.new(0.12, 0.3)
+	crackle.Speed = NumberRange.new(0, 2)
+	crackle.LightEmission = 1
+	task.delay(K.CrackleAt, function()
+		if crackle.Parent then
+			crackle:Emit(count(K.CrackleCount))
+		end
+	end)
+end
+
 local function fireworks(mouth: Vector3, outward: Vector3)
 	local K = C.Fireworks
 	Audio.playAt("DunkFireworks", mouth)
+	local side = outward:Cross(UP)
+	side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
 	task.spawn(function()
-		for i = 1, math.min(K.Rockets, Quality.get().Rockets) do
+		local n = math.min(K.Rockets, Quality.get().Rockets)
+		for i = 1, n do
 			local color = K.Colors[(i - 1) % #K.Colors + 1]
-			local from = mouth + outward * 3
-			local side = outward:Cross(UP)
-			side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+			-- launched from a line either side of the goal, fanning a little outwards, mostly up
+			local across = ((i - 1) / math.max(1, n - 1) - 0.5) * 2 -- -1 .. 1
+			local from = mouth + outward * rng:NextNumber(3, 7) + side * (across * K.Spread + rng:NextNumber(-3, 3))
 			local to = from
-				+ outward * rng:NextNumber(15, 45)
-				+ side * rng:NextNumber(-30, 30)
 				+ UP * rng:NextNumber(K.Rise[1], K.Rise[2])
+				+ outward * rng:NextNumber(4, 14)
+				+ side * (across * K.Spread * 0.6 + rng:NextNumber(-4, 4))
 			local rocket = Instance.new("Part")
+			rocket.Shape = Enum.PartType.Ball
 			rocket.Anchored = true
 			rocket.CanCollide = false
 			rocket.CanQuery = false
 			rocket.CanTouch = false
+			rocket.CastShadow = false
 			rocket.Material = Enum.Material.Neon
-			rocket.Color = color
-			rocket.Size = Vector3.new(0.6, 0.6, 1.6)
+			rocket.Color = color:Lerp(Color3.new(1, 1, 1), 0.6)
+			rocket.Size = Vector3.one * 0.45
 			rocket.CFrame = CFrame.lookAt(from, to)
 			local a0 = Instance.new("Attachment")
-			a0.Position = Vector3.new(0.3, 0, 0.6)
+			a0.Position = Vector3.new(0.18, 0, 0)
 			a0.Parent = rocket
 			local a1 = Instance.new("Attachment")
-			a1.Position = Vector3.new(-0.3, 0, 0.6)
+			a1.Position = Vector3.new(-0.18, 0, 0)
 			a1.Parent = rocket
 			local trail = Instance.new("Trail")
 			trail.Attachment0 = a0
 			trail.Attachment1 = a1
-			trail.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+			trail.Color = ColorSequence.new(Color3.fromRGB(255, 236, 190), color)
 			trail.LightEmission = 1
-			trail.Lifetime = 0.45
-			trail.WidthScale = seq(1, 0)
-			trail.Transparency = seq(0, 1)
+			trail.Lifetime = 0.55
+			trail.WidthScale = seq(1, 0.3, 0)
+			trail.Transparency = seq(0, 0.5, 1)
 			trail.FaceCamera = true
 			trail.Parent = rocket
+			-- sputtering sparks falling off the rocket on the way up
+			local sputter = emitter(rocket, SPARK, ColorSequence.new(Color3.fromRGB(255, 220, 150)))
+			sputter.Size = seq(0.35, 0)
+			sputter.Lifetime = NumberRange.new(0.3, 0.6)
+			sputter.Speed = NumberRange.new(1, 4)
+			sputter.SpreadAngle = Vector2.new(180, 180)
+			sputter.Acceleration = Vector3.new(0, -30, 0)
+			sputter.LightEmission = 1
+			sputter.Rate = 40
+			sputter.Enabled = true
 			rocket.Parent = fx
-			local tween = TweenService:Create(
-				rocket,
-				TweenInfo.new(K.RiseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ CFrame = CFrame.lookAt(to, to + (to - from).Unit) }
-			)
-			tween:Play()
-			task.delay(K.RiseTime, function()
-				rocket:Destroy()
-				flash(to, color, 10, 80, 1.1)
-				local h = holder(CFrame.new(to), 4)
-				local burst = emitter(h, SPARK, ColorSequence.new(Color3.new(1, 1, 1), color))
-				burst.Shape = Enum.ParticleEmitterShape.Sphere
-				burst.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-				burst.Size = seq(1.6, 1.1, 0)
-				burst.Lifetime = NumberRange.new(1, 1.7)
-				burst.Speed = NumberRange.new(K.BurstSpeed[1], K.BurstSpeed[2])
-				burst.Drag = 2.2
-				burst.Acceleration = Vector3.new(0, -14, 0)
-				burst.LightEmission = 1
-				burst:Emit(count(K.BurstCount))
-				local crackle = emitter(h, SPARK, ColorSequence.new(Color3.fromRGB(255, 240, 180)))
-				crackle.Shape = Enum.ParticleEmitterShape.Sphere
-				crackle.Size = seq(0.6, 0)
-				crackle.Lifetime = NumberRange.new(0.3, 0.6)
-				crackle.Speed = NumberRange.new(5, 25)
-				crackle.LightEmission = 1
-				task.delay(0.5, function()
-					if crackle.Parent then
-						crackle:Emit(count(70))
+			local rise = K.RiseTime * rng:NextNumber(0.85, 1.15)
+			-- a slight wobble on the way up reads as a real rocket, not a sliding block
+			local wobble = side * rng:NextNumber(-1.5, 1.5)
+			local mid = from:Lerp(to, 0.5) + wobble
+			local started = os.clock()
+			local conn: RBXScriptConnection? = nil
+			conn = RunService.Heartbeat:Connect(function()
+				local u = math.clamp((os.clock() - started) / rise, 0, 1)
+				local e = 1 - (1 - u) * (1 - u) -- slowing as it climbs
+				local p = from:Lerp(mid, e):Lerp(mid:Lerp(to, e), e)
+				if rocket.Parent then
+					rocket.CFrame = CFrame.new(p)
+				end
+				if u >= 1 then
+					local c = conn
+					if c then
+						c:Disconnect()
 					end
-				end)
-				shockwave(to, (Workspace.CurrentCamera.CFrame.Position - to), color, 40, 0.5)
+					rocket:Destroy()
+					shell(to, color)
+				end
 			end)
-			task.wait(K.Interval)
+			task.wait(K.Interval * rng:NextNumber(0.7, 1.3))
 		end
 	end)
 end
