@@ -816,7 +816,7 @@ end
 -- Animation and camera
 ----------------------------------------------------------------------------------------------------
 
-local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number? }
+local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3? }
 	return MS.Shots[shot] or MS.Shots.Main
 end
 
@@ -836,12 +836,13 @@ local function shotFrame(now: number): CFrame
 			eye = look + off.Unit * need
 		end
 	end
-	local room = s.FitWidth and topInset > 0
-	if room then
+	-- what must stay below the screen's top panel: the signs' tops (Modes) or the duck's head (Main)
+	local topPt: Vector3? = if s.FitTop then O + s.FitTop elseif s.FitWidth then O + Vector3.new(0, SG.Bottom + SG.Size.Y + SG.TopRoom, SG.Z) else nil
+	if topPt and topInset > 0 then
 		-- keep the top of the signs below the screen's title: first tilt the view up a little (the
 		-- signs slide down the screen, same size), and only back off if the bottom would leave it
-		local top = O + Vector3.new(0, SG.Bottom + SG.Size.Y + SG.TopRoom, SG.Z)
-		local bottom = O + Vector3.new(0, MS.Water.Y, SG.Z)
+		local top = topPt
+		local bottom = Vector3.new(top.X, O.Y + MS.Water.Y, top.Z)
 		local tanHalf = math.tan(math.rad(MS.FieldOfView / 2))
 		local allowed = math.max(0.1, 1 - 2 * topInset) * tanHalf -- (tan of the highest angle above centre)
 		local function fits(): (boolean, boolean)

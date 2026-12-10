@@ -696,7 +696,7 @@ Config.Hud = {
 	TabletMinShortSide = 600,
 	LogoImage = "rbxassetid://82491409763030", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
-	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
+	LogoTouchScale = 0.85, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
 	Navy = Color3.fromRGB(46, 51, 82), -- #2E3352
 	NavyTransparency = 0.12,
@@ -2017,8 +2017,8 @@ Config.Home = {
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
 		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
 		-- lights on the stage (kept soft: strong ones bleach the ducks under the game's bloom)
-		PodiumGlow = 0.4,
-		KeyLight = 1.3,
+		PodiumGlow = 0.25,
+		KeyLight = 1.0,
 		SignGlow = 1.1, -- a hovered sign's light
 		TagHeight = 4.6, -- name plate height above the podium top, times DuckScale
 		PodiumTop = Color3.fromRGB(255, 255, 255),
@@ -2043,12 +2043,13 @@ Config.Home = {
 		} :: { { X: number, Y: number, Z: number, W: number } },
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
+			-- duck right of centre; FitTop = the duck's head, kept below the level/quests panel on short screens
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 11.5, 0) },
 			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
 			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number? } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3? } },
 		-- the pool round the stage: a see-through water surface over the tiled floor
 		Water = {
 			Diameter = 122,

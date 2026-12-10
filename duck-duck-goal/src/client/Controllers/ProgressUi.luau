@@ -949,6 +949,9 @@ function ProgressUi.mountHome(parent: GuiObject, homeStage: Frame)
 	local function button(label: string, colors: { Color3 }, x: number, open: string): UiKit.Chunky
 		local b = UiKit.chunky(strip, label, UDim2.fromOffset(100, BH), colors, 20, { Sub = " ", Depth = 6 })
 		b.Holder.Position = UDim2.fromOffset(x, 84)
+		-- one line, shrinking to fit (it broke mid-word, "QUEST S", on phones)
+		b.Title.TextWrapped = false
+		UiKit.fit(b.Title, 20)
 		b.Root.Activated:Connect(function()
 			ProgressUi.open(open)
 		end)

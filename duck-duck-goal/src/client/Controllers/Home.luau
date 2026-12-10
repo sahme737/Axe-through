@@ -731,11 +731,20 @@ local function placeSignHits()
 		return
 	end
 	local onModes = current == "Modes"
-	local st = modesSub
+	-- tell the stage how much of the top is covered: the Modes title, or Main's level/quests panel
+	local cover: GuiObject? = nil
+	if onModes then
+		cover = modesSub
+	elseif current == "Main" and screens.Main then
+		local meta = screens.Main.Group:FindFirstChild("Meta", true)
+		cover = if meta and meta:IsA("GuiObject") then meta else nil
+	end
 	local viewH = Workspace.CurrentCamera.ViewportSize.Y
-	if onModes and st and viewH > 0 then
-		local bottom = st.AbsolutePosition.Y + st.AbsoluteSize.Y + GuiService:GetGuiInset().Y + 8
+	if cover and viewH > 0 then
+		local bottom = cover.AbsolutePosition.Y + cover.AbsoluteSize.Y + GuiService:GetGuiInset().Y + 8
 		MenuStage.setTopInset(bottom / viewH)
+	else
+		MenuStage.setTopInset(0)
 	end
 	local layout = stage.Size.X.Offset
 	local factor = if layout > 0 then stage.AbsoluteSize.X / layout else 1
@@ -1379,6 +1388,27 @@ local function buildMenu()
 		menuButton.Size = UDim2.fromOffset(math.max(150, tap), tap)
 		menuButton.Position = UDim2.fromOffset(24, Config.Social.TouchTop - tap - 14)
 		cardTop = Config.Social.TouchTop - 4
+		-- the Quack / Chat buttons live in their own gui with its own scale and insets: keep MENU
+		-- just above them on screen, whatever the device (they used to overlap on tablets)
+		local home = menuButton.Position
+		task.spawn(function()
+			while menuButton.Parent do
+				task.wait(0.5)
+				if menuButton.Visible then
+					local social = playerGui:FindFirstChild("Social")
+					local col = if social then social:FindFirstChild("Buttons") else nil
+					local layout = overlayStage.Size.X.Offset
+					local factor = if layout > 0 then overlayStage.AbsoluteSize.X / layout else 1
+					if col and col:IsA("GuiObject") and factor > 0 then
+						local top = (col.AbsolutePosition.Y - overlayStage.AbsolutePosition.Y) / factor
+						local y = math.floor(math.min(home.Y.Offset, top - menuButton.Size.Y.Offset - 12))
+						if menuButton.Position.Y.Offset ~= y then
+							menuButton.Position = UDim2.fromOffset(home.X.Offset, math.max(8, y))
+						end
+					end
+				end
+			end
+		end)
 	end
 
 	menuCard = UiKit.frame(overlayStage, UDim2.fromOffset(300, 236), UDim2.fromOffset(24, cardTop), nil, WHITE)
