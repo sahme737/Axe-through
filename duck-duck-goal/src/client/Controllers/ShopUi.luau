@@ -282,6 +282,10 @@ local function cardState(item: Catalog.Item): (string, Color3)
 	if item.Vip then
 		return if isVip() then "EQUIP" else "VIP", if isVip() then BLUE else GOLD
 	end
+	-- earned ducks and tags (wave 2) are never sold: locked until the milestone grants them
+	if (item :: any).Earned == true and not mine[item.Id] then
+		return "🔒 EARN", GREY
+	end
 	if Catalog.canUse(item, mine, isVip()) then
 		return "EQUIP", BLUE
 	end
@@ -305,7 +309,7 @@ local function refreshAction()
 		text = "EQUIPPED ✓"
 	elseif text == "VIP" then
 		text = "GET VIP"
-	elseif text ~= "EQUIP" then
+	elseif text ~= "EQUIP" and text ~= "🔒 EARN" then
 		text = "BUY  " .. text
 	end
 	actionButton.Text = text
@@ -498,6 +502,9 @@ local function onAction()
 		setTab("Vip")
 	elseif text == "EQUIP" then
 		equipRemote:FireServer(item.Id)
+	elseif text == "🔒 EARN" then
+		local milestone = (item :: any).Milestone
+		showToast(if type(milestone) == "string" then "Earn it: " .. milestone else "Earn it by playing! See DUCKS on the home screen.", false)
 	else
 		if num(player:GetAttribute("Bread")) < item.Price then
 			showToast(string.format("You need %s more Bread. Play matches or visit the BREAD tab.", fmt(item.Price - num(player:GetAttribute("Bread")))), false)
@@ -706,8 +713,19 @@ local function buildRewardCard()
 	chestText.TextXAlignment = Enum.TextXAlignment.Left
 end
 
+-- The results screen (Results.luau) shows the reward and chest inside itself: while its sink says yes,
+-- the card here stays hidden.
+local rewardSink: ((unknown) -> boolean)? = nil
+function ShopUi.setRewardSink(fn: ((unknown) -> boolean)?)
+	rewardSink = fn
+end
+
 local function showReward(data: unknown)
 	if type(data) ~= "table" then
+		return
+	end
+	local sink = rewardSink
+	if sink and sink(data) then
 		return
 	end
 	local d = data :: { [string]: any }
@@ -761,6 +779,13 @@ local function showReward(data: unknown)
 end
 
 ----------------------------------------------------------------------------------------------------
+
+-- A short toast from elsewhere (ProgressUi, Results).
+function ShopUi.toast(text: string, good: boolean?)
+	if toast then
+		showToast(text, good ~= false)
+	end
+end
 
 -- Open the shop from elsewhere (the home screen's CUSTOMIZE button).
 function ShopUi.open()

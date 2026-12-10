@@ -847,6 +847,17 @@ Config.Hud = {
 	BoostFullNumberBottom = Color3.fromRGB(255, 246, 214), -- full meter: white number fades to cream
 	BoostFullWordStroke = Color3.fromRGB(255, 240, 180), -- full meter: light rim round the navy BOOST
 	BadgeTop = Color3.fromRGB(240, 220, 140), -- feed "+100" badge: BadgeTop into Badge
+	-- wave 2 (P2): match chips under the score pill
+	BuzzerChip = {
+		Text = "BUZZER!", -- Match attribute Buzzer: play runs on past 0:00 while the ball is in the air
+		Fill = { Color3.fromRGB(255, 120, 90), Color3.fromRGB(226, 50, 70) },
+		PulseSeconds = 0.35,
+	},
+	GoldenChip = {
+		Text = "GOLDEN BALL · 2X GOAL XP", -- Match attribute Golden
+		Fill = { Color3.fromRGB(255, 232, 120), Color3.fromRGB(240, 160, 30) },
+		TextColor = Color3.fromRGB(90, 52, 10),
+	},
 }
 
 -- One type system for every in-match word (src/shared/TextFx.luau; the menu reuses it). Each preset
@@ -1743,6 +1754,132 @@ Config.Home = {
 	} :: { [string]: { { Name: string, Color: string, Hat: string } } },
 	Icons = { Easy = "🐣", Medium = "🦆", Hard = "🔥" } :: { [string]: string },
 	Stars = { Easy = 1, Medium = 2, Hard = 3 } :: { [string]: number },
+	-- wave 2 (P2): the Ranked card (replaces "Competitive, coming soon") and the meta strip
+	Ranked = {
+		Colors = { Color3.fromRGB(190, 130, 255), Color3.fromRGB(110, 60, 210) },
+		UnlockLevel = 3, -- fallback when Config.Ranked has no UnlockLevel
+		Icons = {
+			Puddle = "💧",
+			Pond = "🪷",
+			Lake = "🏞️",
+			River = "🌊",
+			Ocean = "🐋",
+			Legend = "👑",
+		} :: { [string]: string },
+	},
+	-- ProgressUi (level bar, quests, streak, collection, weekly board, level-up / tier-up cards)
+	Progress = {
+		StripPos = Vector2.new(410, 20), -- the meta strip on the Main screen, right of the logo (x is a cap)
+		CounterRoom = 240, -- layout px kept free at the right for the shop counter
+		Bar = { Color3.fromRGB(120, 240, 140), Color3.fromRGB(40, 196, 120) },
+		BarBack = Color3.fromRGB(14, 26, 60),
+		Quests = { Color3.fromRGB(255, 196, 60), Color3.fromRGB(255, 138, 40) },
+		Streak = { Color3.fromRGB(255, 130, 200), Color3.fromRGB(232, 72, 158) },
+		CollectionColors = { Color3.fromRGB(96, 228, 140), Color3.fromRGB(32, 178, 150) },
+		Board = { Color3.fromRGB(110, 190, 255), Color3.fromRGB(64, 110, 255) },
+		Tiers = {
+			Easy = Color3.fromRGB(96, 210, 120),
+			Medium = Color3.fromRGB(255, 186, 60),
+			Hard = Color3.fromRGB(255, 86, 86),
+		} :: { [string]: Color3 },
+		RequestsPerSecond = 2, -- Progress remote, matches the server's limit
+		BoardTimeout = 6, -- seconds before the board says it is resting
+		BoardResting = "Board is resting. Check back soon!",
+		ChampText = "👑 Server champ!",
+		ChipSeconds = 3, -- each queued meta toast in a match (shown only in Goal / Replay / Results)
+		CardSeconds = 3.2, -- level-up / tier-up card
+		-- fallbacks when the server's payload or Config.Quests / Config.Streak don't name these
+		QuestText = {
+			Play = "Play 3 matches",
+			Touch = "Touch the ball 25 times",
+			Shots = "Take 3 shots on goal",
+			Bursts = "Burst out of a deep dive 4 times",
+			Strips = "Ride a boost strip 3 times",
+			Goals = "Score 2 goals",
+			Assist = "Get an assist",
+			Saves = "Make 2 saves",
+			Tricks = "Land 2 tricks",
+			Aerial = "3 aerial touches",
+			Screamer = "Hit a 100 km/h screamer",
+			Win = "Win a match (any mode)",
+			Dribble = "Land a HEAD DRIBBLE",
+		} :: { [string]: string },
+		QuestReward = { Easy = "40 XP + 30", Medium = "60 XP + 50", Hard = "90 XP + 80" } :: { [string]: string },
+		StreakRewards = { "50 coins", "75 XP", "100 coins", "Streaky tag", "150 coins", "150 XP", "Sunset duck" },
+		-- the duck collection grid (earned only); Catalog items with Earned = true win over these
+		Collection = {
+			{ Id = "PondPal", Name = "Pond Pal", Milestone = "Finish the tutorial", Color = Color3.fromRGB(40, 200, 190) },
+			{ Id = "BathBomb", Name = "Bath Bomb", Milestone = "Reach Level 5", Color = Color3.fromRGB(255, 120, 200) },
+			{ Id = "SunsetDuck", Name = "Sunset", Milestone = "Complete a 7-day streak", Color = Color3.fromRGB(255, 140, 110) },
+			{ Id = "SplashHero", Name = "Splash Hero", Milestone = "Score 25 goals", Color = Color3.fromRGB(40, 220, 255) },
+			{ Id = "Lifeguard", Name = "Lifeguard", Milestone = "Make 30 saves", Color = Color3.fromRGB(235, 50, 50) },
+			{ Id = "Trickster", Name = "Trickster", Milestone = "Land 50 tricks", Color = Color3.fromRGB(150, 255, 60) },
+			{ Id = "GoldenHour", Name = "Golden Hour", Milestone = "Score a Golden Ball goal", Color = Color3.fromRGB(230, 170, 60) },
+			{ Id = "Champion", Name = "Champion", Milestone = "Win 25 matches", Color = Color3.fromRGB(240, 236, 226) },
+			{ Id = "LakeLegend", Name = "Lake Legend", Milestone = "Reach Lake tier in Ranked", Color = Color3.fromRGB(160, 220, 255) },
+			{ Id = "NightOwl", Name = "Night Owl", Milestone = "Reach Level 20", Color = Color3.fromRGB(140, 80, 230) },
+			{ Id = "Diamond", Name = "Diamond", Milestone = "Reach Level 50", Color = Color3.fromRGB(210, 240, 255) },
+		} :: { { Id: string, Name: string, Milestone: string, Color: Color3 } },
+		-- Golden Ball chip on Home ("GOLDEN BALL in 1:42:10" / "LIVE!"); Config.GoldenBall fields of the
+		-- same names win, so the chip agrees with the server's schedule
+		Golden = {
+			EveryHours = 3,
+			WindowMinutes = 15,
+			WeekendStartHour = 17, -- Saturday and Sunday, UTC
+			WeekendEndHour = 19,
+			Live = "GOLDEN BALL LIVE!",
+			Soon = "GOLDEN BALL in %s",
+		},
+	},
+}
+
+-- wave 2 (P2): the results screen (Results.luau). Server-side numbers (Match.ResultsTime, awards,
+-- highlights) are P1's; these are the screen's timing and layout.
+Config.Results = {
+	BannerTime = 2.5, -- seconds of the big team-relative banner
+	PotgMax = 8, -- the Play of the Game clip is cut at this many seconds (skippable)
+	PlayAgainCountdown = 15, -- the ring on PLAY AGAIN; the server starts the next match at 0
+	TickFrom = 5, -- CountdownTick plays each second from here
+	Banners = { Win = "YOU WIN!", CloseLoss = "Close one!", Other = "Good game!", Draw = "Good game!" },
+	-- a spectator (no team) sees the team name
+	TeamWins = "%s WINS!",
+	PotgTitle = "PLAY OF THE GAME",
+	SaveClip = { Enabled = true, Text = "SAVE CLIP", Saving = "RECORDING...", Done = "SAVED!" },
+	Fill = { Color3.fromRGB(255, 246, 210), Color3.fromRGB(253, 190, 64) },
+	LoseFill = { Color3.fromRGB(235, 248, 255), Color3.fromRGB(150, 205, 255) },
+	Backdrop = Color3.fromRGB(10, 22, 56),
+	BackdropTransparency = 0.35,
+	MaxCardsPerPlayer = 2,
+	CardsVisible = 3, -- award cards shown at once; swipe for more
+	CardSize = Vector2.new(184, 96),
+	XpBarTime = 1.2,
+	-- award ids (Config.Awards) -> card icon and fallback text
+	Awards = {
+		Mvp = { Icon = "⭐", Text = "MVP" },
+		Sharpshooter = { Icon = "🎯", Text = "Sharpshooter" },
+		Playmaker = { Icon = "🤝", Text = "Playmaker" },
+		Wall = { Icon = "🧱", Text = "The Wall" },
+		TopSpeed = { Icon = "⚡", Text = "Top Speed" },
+		SplashStar = { Icon = "💦", Text = "Splash Star" },
+		SkyDuck = { Icon = "🪽", Text = "Sky Duck" },
+		Magnet = { Icon = "🧲", Text = "Ball Magnet" },
+		Trickster = { Icon = "🌀", Text = "Trickster" },
+		Dribbler = { Icon = "👑", Text = "Dribble King" },
+		Clutch = { Icon = "🔥", Text = "Clutch!" },
+		NeverGiveUp = { Icon = "💪", Text = "Never Gave Up" },
+		TeamPlayer = { Icon = "🦆", Text = "Team Player" },
+		GoodSport = { Icon = "😊", Text = "Good Sport" },
+	} :: { [string]: { Icon: string, Text: string } },
+	-- the 3D podium (a ViewportFrame of local duck clones)
+	Podium = {
+		Heights = { 1.6, 2.6, 1.2 }, -- left, centre (MVP), right
+		Spacing = 6.2,
+		Camera = { Eye = Vector3.new(0, 7, 19), Look = Vector3.new(0, 3, 0), Fov = 40 },
+		Top = Color3.fromRGB(255, 255, 255),
+		Rim = Color3.fromRGB(255, 214, 60),
+		Spot = Color3.fromRGB(255, 244, 190),
+		Spin = 0.6, -- MVP turn speed (rad/s)
+	},
 }
 
 export type TutorialStep = {

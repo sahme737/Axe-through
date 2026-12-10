@@ -26,6 +26,8 @@ local Audio = require(script.Parent:WaitForChild("Audio"))
 local MenuStage = require(script.Parent:WaitForChild("MenuStage"))
 local ShopUi = require(script.Parent:WaitForChild("ShopUi"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local ProgressUi = require(script.Parent:WaitForChild("ProgressUi"))
+local Results = require(script.Parent:WaitForChild("Results"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
 local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard"))
 
@@ -149,20 +151,23 @@ local MESSAGES = {
 	Tutorial = "Filling the pool for your lesson",
 	Bots = "Getting the bot ducks ready",
 	Online = "Heading back home",
+	Ranked = "Lining up your ranked match",
 }
 
-local function showLoading(kind: string)
+local function showLoading(kind: string, line: string?)
 	local current = loading
 	if current and current.Parent then
 		return
 	end
-	local card = LoadingCard.build(MESSAGES[kind] or "Getting the pool ready")
+	-- a server-sent line wins (Ranked: "You + 2 BOTS vs 3 BOTS")
+	local message = if line and line ~= "" then line else (MESSAGES[kind] or "Getting the pool ready")
+	local card = LoadingCard.build(message)
 	card.Parent = playerGui
 	LoadingCard.animate(card)
 	loading = card
 	-- the same card stays up while the next server loads
 	pcall(function()
-		TeleportService:SetTeleportGui(LoadingCard.build(MESSAGES[kind] or "Getting the pool ready"))
+		TeleportService:SetTeleportGui(LoadingCard.build(message))
 	end)
 end
 
@@ -511,6 +516,8 @@ local function buildMain()
 	TweenService:Create(logo, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 		Position = UDim2.fromOffset(34, 4),
 	}):Play()
+	-- level bar, QUESTS / STREAK / DUCKS / BOARD, Golden Ball and champ chips (ProgressUi)
+	ProgressUi.mountHome(g, stage)
 
 	-- bottom-left stack: the one big action, two smaller ones above it, the live count on top.
 	-- (your name is on the plate over your duck)
@@ -792,18 +799,37 @@ local function buildModes()
 		send("PlayOnline", nil)
 	end)
 	table.insert(onlineLabels, onlineSub)
+	-- RANKED (unlocked at a level; you or your squad vs bots set by your tier, every bot labelled)
+	local function rankedUnlock(): number
+		local Rk = (Config :: any).Ranked
+		if type(Rk) == "table" and type(Rk.UnlockLevel) == "number" then
+			return Rk.UnlockLevel
+		end
+		local sl = (SC :: any).RankedUnlockLevel
+		return if type(sl) == "number" then sl else HC.Ranked.UnlockLevel
+	end
+	local function rankedOpen(): boolean
+		local lv = player:GetAttribute("Level")
+		return type(lv) == "number" and lv >= rankedUnlock()
+	end
 	local comp: Frame
-	comp = modeCard(row, 1.5 * CARD_GAP, {
-		Key = "Competitive",
+	local compFace: TextButton
+	local compSub: TextLabel
+	comp, compFace, compSub = modeCard(row, 1.5 * CARD_GAP, {
+		Key = "Ranked",
 		Emoji = "🏆",
-		Title = "COMPETITIVE",
-		Sub = "Ranked 3v3. Climb the league!",
+		Title = "RANKED",
+		Sub = "Climb from Puddle to Legend!",
 		Badge = "RANKED",
-		Colors = HC.Competitive,
-		Soon = true,
+		Colors = HC.Ranked.Colors,
+		Soon = false,
 	}, function()
+		if rankedOpen() then
+			send("PlayRanked", nil)
+			return
+		end
 		Audio.play("UiClick")
-		toast("Competitive is coming soon!")
+		toast(string.format("Ranked unlocks at Level %d. Keep playing!", rankedUnlock()))
 		-- a little "locked" wiggle
 		local info = TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true)
 		-- (the holder, not the face: the face's position is the press/hover spring)
@@ -811,6 +837,24 @@ local function buildModes()
 		comp.Position = homePos
 		TweenService:Create(comp, info, { Position = homePos + UDim2.fromOffset(6, 0) }):Play()
 	end)
+	local function refreshRanked()
+		if rankedOpen() then
+			local tier = player:GetAttribute("RankTier")
+			local pts = player:GetAttribute("RankPoints")
+			if type(tier) == "string" then
+				compSub.Text = string.format("%s %s · %d pts. You + bots vs bots.", HC.Ranked.Icons[tier] or "🏆", tier, if type(pts) == "number" then pts else 0)
+			else
+				compSub.Text = "You + bots vs bots. Climb from Puddle to Legend!"
+			end
+		else
+			compSub.Text = string.format("🔒 Unlocks at Level %d", rankedUnlock())
+		end
+	end
+	compFace.Name = "RankedFace"
+	for _, a in { "Level", "RankTier", "RankPoints" } do
+		player:GetAttributeChangedSignal(a):Connect(refreshRanked)
+	end
+	refreshRanked()
 	s.Focus = botsFace
 	local cards = { bots, coop, online, comp }
 	s.Enter = function()
@@ -1511,7 +1555,7 @@ local function onNotice(kind: unknown, a: unknown, b: unknown)
 			show(a, b)
 		end
 	elseif kind == "Teleport" and type(a) == "string" then
-		showLoading(a)
+		showLoading(a, if type(b) == "string" then b else nil)
 		refresh()
 	elseif kind == "TeleportFailed" then
 		hideLoading()
@@ -1645,6 +1689,11 @@ function Home.start()
 		end
 	end)
 	refresh()
+	-- wave 2 screens: meta panels and cards, then the results screen
+	task.spawn(function()
+		ProgressUi.start()
+		Results.start()
+	end)
 end
 
 return Home
