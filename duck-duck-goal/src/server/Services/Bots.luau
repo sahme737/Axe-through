@@ -138,6 +138,7 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	local horiz = flat(toBall).Magnitude
 	local input = duck.Input
 	input.JumpPressed = false
+	input.Leap = nil -- full forward leap (the unstick jump); jumps at the ball set their own
 	-- the funnels hang on the wall with the lower lip above the water, so a floating ball has to be
 	-- lifted in: near the goal, the attacker jumps up under the ball from behind to pop it up to the
 	-- lip, where the goal's suction takes it (a dunk)
@@ -152,6 +153,10 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	if duck.State.AirTime == 0 and (dunk or (toBall.Y > 4 and toBall.Y < 16 and horiz < skill.JumpReach)) and now - brain.JumpedAt > 0.8 then
 		input.JumpPressed = true
 		brain.JumpedAt = now
+		-- leap toward the ball, not the role target; a dunk pops straight up under it, and a ball
+		-- nearly overhead gets little forward push so the bot doesn't overshoot it
+		move = unitOr(flat(toBall), move)
+		input.Leap = if dunk then 0 else math.clamp((horiz - (BR + DR) * 0.5) / skill.JumpReach, 0, 1)
 	elseif
 		duck.State.AirTime > 0.25
 		and not duck.State.DodgeUsed

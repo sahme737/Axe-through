@@ -462,8 +462,9 @@ local STRIP_HALF = BS.Width / 2 + 0.5
 local STRIP_LOW = Geo.WaterY - 3
 local STRIP_HIGH = Geo.WallTopY + 1
 
--- The push direction (unit, along the surface, pointing up the strip) when pos (a duck's centre) is
--- on a strip or just in front of one in the water, else nil. Runs every physics step per duck, so
+-- The push direction (unit, along the surface, pointing DOWN the strip and out into the pool, like
+-- the chevrons) when pos (a duck's centre) is on a strip, else nil. Syed: a strip races you back
+-- into the pool, it doesn't launch you up the wall. Runs every physics step per duck, so
 -- it rejects on height first and then does a few dot products per strip.
 -- `extra` widens the catch for a body whose centre sits that far off the wall (the ball's radius)
 function Geo.boostStripAt(pos: Vector3, extra: number?): Vector3?
@@ -480,20 +481,19 @@ function Geo.boostStripAt(pos: Vector3, extra: number?): Vector3?
 			local lat = rx * s.Tangent.X + rz * s.Tangent.Z
 			if math.abs(lat) <= STRIP_HALF then
 				if a <= 0 then
-					if y < Geo.LipY + 4 + e then
-						return s.Normal
-					end
+					-- in the water in front of the strip: no push, so ducks can still reach the wall
+					return nil
 				elseif y >= WALL_CY then
-					-- vertical part of the wall
+					-- vertical part of the wall: straight down
 					if a > R - 4 - e then
-						return UP
+						return -UP
 					end
 				else
 					local dy = WALL_CY - y -- the quarter pipe is a circle centred at (0, WALL_CY)
 					local dist = math.sqrt(a * a + dy * dy)
 					if dist > R - 4 - e and dist > 1e-3 then
-						-- tangent up the circle at this angle
-						return (s.Normal * (dy / dist) + UP * (a / dist)).Unit
+						-- tangent down the circle at this angle, curving out over the water at the foot
+						return -(s.Normal * (dy / dist) + UP * (a / dist)).Unit
 					end
 				end
 			end

@@ -51,7 +51,7 @@ Config.Arena = {
 	BotMargin = 6, -- bots keep their targets this far in from the pool edge
 	-- Boost strips: glowing blue chevron strips running up the curved wall at the four corners
 	-- (trailer 0.3 s, 1 s, 6-7 s; clip 2 at 23-26 s shows them flanking each goal). A duck on one is
-	-- pushed up the wall (DuckPhysics reads Speed and Accel; Geo.boostStripAt gives the direction).
+	-- raced down the wall and out into the pool (DuckPhysics reads Speed and Accel; Geo.boostStripAt gives the direction).
 	BoostStrips = {
 		Spots = { -- outline piece (2/4/6/8 are the corners) and fraction along it
 			{ Piece = 2, F = 0.5 },
@@ -61,14 +61,13 @@ Config.Arena = {
 		},
 		Width = 10, -- studs across
 		Reach = 3, -- a duck this far into the water in front of a strip is caught too
-		Speed = 90, -- studs/s target along the strip (up the wall); Syed wanted a stronger boost (was 60)
+		Speed = 90, -- studs/s target along the strip, down the wall and out into the pool (was 60)
 		Accel = 200, -- studs/s^2 push while below Speed (was 120)
 		-- the ball rides the strips too (Ball.luau): its centre sits a radius off the wall, so it is
 		-- caught that much further out
 		BallSpeed = 95,
 		BallAccel = 220,
-		BallEntrySpeed = 8, -- a ball in the water must be moving at the wall this fast to be launched
-		BallCooldown = 1.5, -- seconds the ball ignores strips after leaving one going up
+		BallCooldown = 1.5, -- seconds the ball ignores strips after leaving one
 		Chevrons = 9, -- V marks on the sand wall part of a strip...
 		GlassChevrons = 5, -- ...and more up the glass above it (visual only)
 		PointDown = true, -- the trailer's marks are "V" (pointing down); false flips them to "^"
@@ -205,6 +204,10 @@ Config.Duck = {
 	BoostRegenDelay = 0.6,
 	BoostMax = 100,
 	JumpSpeed = 46,
+	-- jumps leap forward, not straight up (Syed's reference clip): the jump also pushes this much
+	-- along the stick (or the way the duck faces), never past JumpMaxFlat sideways speed
+	JumpForward = 20,
+	JumpMaxFlat = 44, -- just above SwimSpeed, so hopping isn't a free speed mode
 	DodgeSpeed = 34, -- second jump in the air: a burst toward the stick direction
 	DodgeLift = 12,
 	DodgeWindow = 1.5, -- seconds after leaving the water when the dodge is allowed
@@ -216,9 +219,11 @@ Config.Duck = {
 	DiveDragV = 1.2, -- vertical water drag while plunging or surging (WaterDragV otherwise)
 	DivePitch = 0.75, -- radians the nose tips down (or up) at full vertical speed under water
 	SurfaceAccel = 170, -- extra upward push after letting go of a deep dive
-	BurstSpeed = 56, -- vertical speed leaving the water after a full-depth dive (~15 studs up)
+	BurstSpeed = 74, -- vertical speed leaving the water after a full-depth dive (was 56)
+	BurstForward = 34, -- forward speed added on a full-depth burst, scaled with depth like the height
+	BurstMaxFlat = 80, -- sideways speed cap after the burst's forward push
 	BurstMinDepth = 5, -- dive at least this deep to burst out (shallower just bobs up)
-	BurstMinFraction = 0.6, -- burst speed at BurstMinDepth, as a share of BurstSpeed
+	BurstMinFraction = 0.45, -- burst speed at BurstMinDepth, as a share of BurstSpeed (lower = depth matters more)
 	UnderwaterSpeed = 32,
 	MaxSpeed = 120, -- hard cap
 	GroundProbe = 2.3, -- ray length below the centre that counts as standing on something
