@@ -44,6 +44,7 @@ export type Duck = {
 	ViolationTime: number, -- seconds fast while not using the boost meter
 	BoostStrikes: { number }, -- times of recent boost-meter strikes
 	HighTime: number, -- seconds too high without boost
+	SpinUntil: number, -- bonked: spinning (no boost, little steering) until then (Services/Bonk)
 	-- activity this match (AFK guard on rewards; Match resets them each match)
 	Touches: number,
 	Distance: number,
@@ -64,6 +65,8 @@ local FASTEST = math.min(
 	math.max(D.BoostTopSpeed, Config.Arena.BoostStrips.Speed, D.BurstMaxFlat, D.JumpMaxFlat) + D.DodgeSpeed
 )
 local SPEED_LIMIT = FASTEST * AC.SpeedHeadroom
+-- a duck this close to the wall surface counts as riding it (Config.Duck.Wall)
+local WALL_REACH = D.Radius + D.Wall.Probe + AC.WallSlack
 local SPIKE_SPEED = D.BoostTopSpeed * AC.SpikeFactor
 local VICTIM_CLAMP = D.BoostTopSpeed * AC.VictimClampFactor
 local BOOST_SPEED = D.SwimSpeed * AC.BoostSpeedFactor
@@ -188,6 +191,7 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 		ViolationTime = 0,
 		BoostStrikes = {},
 		HighTime = 0,
+		SpinUntil = 0,
 		Touches = 0,
 		Distance = 0,
 		ActivePos = nil,
@@ -221,6 +225,12 @@ function Ducks.remove(duck: Duck)
 	duck.Model:Destroy()
 end
 
+-- Exempt a duck from the speed and boost-meter checks for `seconds` (as if it had just been knocked):
+-- an accepted client ball touch, a bonk (Ball, Bonk).
+function Ducks.exempt(duck: Duck, seconds: number)
+	duck.HitUntil = math.max(duck.HitUntil, os.clock() + seconds)
+end
+
 -- Clears a duck's activity counters (Match calls it at the start of every match).
 function Ducks.resetActivity(duck: Duck)
 	duck.Touches = 0
@@ -250,6 +260,7 @@ function Ducks.placeAll()
 		duck.Rig.Align.CFrame = CFrame.lookAt(Vector3.zero, duck.State.Facing)
 		duck.Rig.Force.Force = Vector3.zero
 		duck.Frozen = true
+		duck.SpinUntil = 0
 		duck.Model:SetAttribute("Frozen", true)
 		duck.Boost = 33
 		duck.Boosting = false
@@ -413,6 +424,11 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 	-- where is it? standing on something, in the air, on the wall or a strip
 	local grounded = workspace:Raycast(pos, Vector3.new(0, -D.GroundProbe, 0), rayParams) ~= nil
 	local outOfPool = Geo.signedDistance(pos) >= 0
+	-- riding the curved wall or the glass (wave 2 wall riding): the down ray misses on a steep
+	-- wall, so count being against it as standing on something
+	if outOfPool and not grounded and Geo.wallGap(pos) <= WALL_REACH then
+		grounded = true
+	end
 	local airborne = not grounded and not outOfPool and pos.Y - D.Radius > Geo.WaterY + 0.3
 	if outOfPool then
 		duck.GraceUntil = math.max(duck.GraceUntil, now + AC.WallGrace)
@@ -472,7 +488,7 @@ local function onHeartbeat(dt: number)
 	local margin = Config.Match.OutOfBoundsMargin
 	for _, duck in Ducks.List do
 		-- boost meter
-		local using = duck.Boosting and not duck.Frozen and duck.Boost > 0
+		local using = duck.Boosting and not duck.Frozen and duck.Boost > 0 and now >= duck.SpinUntil
 		if using then
 			duck.Boost = math.max(0, duck.Boost - D.BoostDrain * dt)
 			duck.LastBoost = now
@@ -482,6 +498,11 @@ local function onHeartbeat(dt: number)
 		showBoost(duck)
 		if duck.Model:GetAttribute("Boosting") ~= using then
 			duck.Model:SetAttribute("Boosting", using)
+		end
+		-- also on the player (wave 2 contract: Bonk claims, HUD)
+		local owner = duck.Player
+		if owner and owner:GetAttribute("Boosting") ~= using then
+			owner:SetAttribute("Boosting", using)
 		end
 
 		if not duck.Frozen and not duck.Root.Anchored and not duck.Rescuing then
@@ -547,6 +568,13 @@ function Ducks.start()
 		if duck then
 			duck.Player = nil
 			duck.Boosting = false
+		end
+	end)
+	-- a duck going away leaves its player's Boosting attribute off
+	table.insert(Ducks.OnRemoved, function(duck: Duck)
+		local p = duck.Player
+		if p and p.Parent then
+			p:SetAttribute("Boosting", false)
 		end
 	end)
 end

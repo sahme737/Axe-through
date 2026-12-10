@@ -14,12 +14,32 @@ local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
 
 local BC = Config.Bots
+local MV = Config.Difficulty.Moves
+local EASE = Config.Difficulty.Ease
+local BONK = Config.Bonk
 local BR = Config.Ball.Radius
 local DR = Config.Duck.Radius
 
 local Bots = {}
 
-type Brain = { NextThink: number, StuckTime: number, WantJump: boolean, JumpedAt: number }
+type Brain = {
+	NextThink: number,
+	StuckTime: number,
+	WantJump: boolean,
+	JumpedAt: number,
+	DodgeRolled: boolean, -- this jump's dodge chance has been rolled
+	DodgeOk: boolean,
+	DiveUntil: number, -- holding a deep dive until then (Dives)
+	DiveAt: number,
+	Strip: Vector3?, -- climbing to this point on a boost strip (Strips)
+	StripSince: number,
+	StripAt: number,
+}
+
+-- the ball as it was a moment ago (bots react with Config.Difficulty ReactionDelay)
+type Sample = { T: number, Pos: Vector3, Vel: Vector3 }
+local samples: { Sample } = {}
+local SAMPLE_KEEP = 0.6 -- seconds of history (more than the slowest ReactionDelay)
 local brains: { [Ducks.Duck]: Brain } = {}
 local rng = Random.new()
 local idleInput = DuckPhysics.emptyInput()
@@ -59,6 +79,83 @@ local function skillOf(duck: Ducks.Duck): Config.BotSkill
 	return if type(preset) == "table" and preset.ThinkRate then preset :: Config.BotSkill else Config.Difficulty.Medium
 end
 
+-- the ball `delay` seconds ago (falls back to now)
+local function ballAt(delay: number, nowPos: Vector3, nowVel: Vector3, now: number): (Vector3, Vector3)
+	if delay <= 0 then
+		return nowPos, nowVel
+	end
+	local want = now - delay
+	for i = #samples, 1, -1 do
+		local s = samples[i]
+		if s.T <= want then
+			return s.Pos, s.Vel
+		end
+	end
+	local first = samples[1]
+	if first then
+		return first.Pos, first.Vel
+	end
+	return nowPos, nowVel
+end
+
+local function recordBall(root: Part, now: number)
+	table.insert(samples, { T = now, Pos = root.Position, Vel = root.AssemblyLinearVelocity })
+	while #samples > 0 and now - samples[1].T > SAMPLE_KEEP do
+		table.remove(samples, 1)
+	end
+end
+
+-- Kid add: a team leading by Ease.Lead or more against a team with a human eases off quietly.
+local function easedTeams(): { [string]: boolean }
+	local out: { [string]: boolean } = {}
+	local state = ReplicatedStorage:FindFirstChild("Match")
+	if not state then
+		return out
+	end
+	local blue = state:GetAttribute("ScoreBlue")
+	local red = state:GetAttribute("ScoreRed")
+	if type(blue) ~= "number" or type(red) ~= "number" then
+		return out
+	end
+	local lead = if blue - red >= EASE.Lead then "Blue" elseif red - blue >= EASE.Lead then "Red" else nil
+	if not lead then
+		return out
+	end
+	for _, d in Ducks.List do
+		if d.Player and d.Team ~= lead then
+			out[lead] = true
+			break
+		end
+	end
+	return out
+end
+
+local function eased(skill: Config.BotSkill): Config.BotSkill
+	local copy = table.clone(skill)
+	copy.SpeedScale = skill.SpeedScale * EASE.SpeedScale
+	copy.Mistake = skill.Mistake + EASE.MistakeAdd
+	return copy
+end
+
+-- Strips: a corner boost strip whose ride down heads toward a far target, near enough to climb to
+local function stripFor(me: Vector3, target: Vector3): Vector3?
+	local toTarget = flat(target - me)
+	if toTarget.Magnitude < MV.StripFar then
+		return nil
+	end
+	for _, strip in Geo.boostStrips() do
+		local foot = strip.Point
+		if flat(foot - me).Magnitude <= MV.StripNear then
+			local inward = -strip.Normal
+			if unitOr(flat(target - foot), inward):Dot(inward) >= MV.StripAlign then
+				local up = Config.Arena.WallRadius * MV.StripClimb
+				return foot + strip.Normal * up + Vector3.yAxis * up
+			end
+		end
+	end
+	return nil
+end
+
 local function attackTarget(
 	me: Vector3,
 	ballPos: Vector3,
@@ -87,16 +184,19 @@ local function attackTarget(
 	return behind, flat(behind - me).Magnitude > skill.BoostDistance
 end
 
-local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Part, now: number)
+local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Part, now: number, ease: boolean)
 	local team = Config.Teams[duck.Team]
 	local attackSign = -team.Sign
 	local ownSign = team.Sign
 	local me = duck.Root.Position
-	local ballPos = ballRoot.Position
-	local ballVel = ballRoot.AssemblyLinearVelocity
+	local skill = skillOf(duck)
+	if ease then
+		skill = eased(skill)
+	end
+	-- react to where the ball was a moment ago (ReactionDelay)
+	local ballPos, ballVel = ballAt(skill.ReactionDelay or 0, ballRoot.Position, ballRoot.AssemblyLinearVelocity, now)
 	local target: Vector3
 	local boost = false
-	local skill = skillOf(duck)
 
 	if role == 1 then
 		target, boost = attackTarget(me, ballPos, ballVel, attackSign, skill)
@@ -121,6 +221,26 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 	-- never steer at the closed-off space under a funnel (the dunk jump and suction do the scoring)
 	if Geo.underGoal(target, 3) or Geo.insideFunnel(target, 4) then
 		target = Geo.clampInPool(target, Geo.GoalLipInset + 3)
+	end
+	-- Strips (Hard): the play is far away and a corner strip races toward it: climb up and ride it down
+	if skill.Strips then
+		if duck.State.OnStrip or (brain.Strip and now - brain.StripSince > MV.StripGiveUp) then
+			if brain.Strip then
+				brain.StripAt = now
+			end
+			brain.Strip = nil
+		elseif not brain.Strip and role ~= 3 and now - brain.StripAt > MV.StripCooldown then
+			local spot = stripFor(me, target)
+			if spot then
+				brain.Strip = spot
+				brain.StripSince = now
+			end
+		end
+		local spot = brain.Strip
+		if spot then
+			target = spot
+			boost = true
+		end
 	end
 
 	local toTarget = flat(target - me)
@@ -157,14 +277,40 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 		-- nearly overhead gets little forward push so the bot doesn't overshoot it
 		move = unitOr(flat(toBall), move)
 		input.Leap = if dunk then 0 else math.clamp((horiz - (BR + DR) * 0.5) / skill.JumpReach, 0, 1)
-	elseif
-		duck.State.AirTime > 0.25
-		and not duck.State.DodgeUsed
-		and toBall.Magnitude < BR + DR + 5
-		and rng:NextNumber() < skill.DodgeChance
+	elseif duck.State.AirTime > 0.25 and not duck.State.DodgeUsed and toBall.Magnitude < BR + DR + 5 then
+		-- the header dash: DodgeChance is rolled once per jump, not every think
+		if not brain.DodgeRolled then
+			brain.DodgeRolled = true
+			brain.DodgeOk = rng:NextNumber() < skill.DodgeChance
+		end
+		if brain.DodgeOk then
+			input.JumpPressed = true
+			move = unitOr(flat(toBall), move)
+		end
+	end
+	if duck.State.AirTime == 0 then
+		brain.DodgeRolled = false
+	end
+
+	-- AirBoost (Hard): flying with the ball close and above: boost at it
+	if skill.AirBoost and duck.State.AirTime > 0.1 and toBall.Magnitude < MV.AirBoostRange and toBall.Y > -2 then
+		boost = true
+	end
+
+	-- Dives (Hard): a high ball close by: plunge, then let go to burst up at it
+	local diving = now < brain.DiveUntil
+	if
+		skill.Dives
+		and not diving
+		and now - brain.DiveAt > MV.DiveCooldown
+		and duck.State.Submerged > 0.2
+		and toBall.Y >= MV.DiveBallHeight.Min
+		and toBall.Y <= MV.DiveBallHeight.Max
+		and horiz < MV.DiveReach
 	then
-		input.JumpPressed = true
-		move = unitOr(flat(toBall), move)
+		brain.DiveAt = now
+		brain.DiveUntil = now + MV.DiveHold
+		diving = true
 	end
 
 	-- unstick
@@ -181,8 +327,11 @@ local function think(duck: Ducks.Duck, brain: Brain, role: number, ballRoot: Par
 
 	input.Move = move
 	input.Aim = unitOr(toBall, duck.State.Facing)
-	input.Boost = boost and (duck.Boost > skill.BoostMin or (duck.Boosting and duck.Boost > 0))
-	input.Dive = false
+	input.Boost = boost and not diving and (duck.Boost > skill.BoostMin or (duck.Boosting and duck.Boost > 0))
+	input.Dive = diving
+	if diving then
+		input.JumpPressed = false
+	end
 end
 
 local function onHeartbeat(dt: number)
@@ -191,8 +340,10 @@ local function onHeartbeat(dt: number)
 		return
 	end
 	local now = os.clock()
+	recordBall(ballRoot, now)
 	local roles: { [Ducks.Duck]: number } = {}
 	local ranked = false
+	local ease: { [string]: boolean }? = nil
 	for _, duck in Ducks.List do
 		if duck.IsBot and not duck.Root.Anchored and duck.Frozen then
 			-- results screen: float without input
@@ -201,7 +352,19 @@ local function onHeartbeat(dt: number)
 		elseif duck.IsBot and not duck.Root.Anchored then
 			local brain = brains[duck]
 			if not brain then
-				brain = { NextThink = 0, StuckTime = 0, WantJump = false, JumpedAt = 0 }
+				brain = {
+					NextThink = 0,
+					StuckTime = 0,
+					WantJump = false,
+					JumpedAt = 0,
+					DodgeRolled = false,
+					DodgeOk = false,
+					DiveUntil = 0,
+					DiveAt = 0,
+					Strip = nil,
+					StripSince = 0,
+					StripAt = 0,
+				}
 				brains[duck] = brain
 			end
 			if now >= brain.NextThink then
@@ -214,11 +377,32 @@ local function onHeartbeat(dt: number)
 						end
 					end
 				end
-				think(duck, brain, roles[duck] or 2, ballRoot, now)
+				if not ease then
+					ease = easedTeams()
+				end
+				think(duck, brain, roles[duck] or 2, ballRoot, now, (ease :: { [string]: boolean })[duck.Team] == true)
 			end
-			DuckPhysics.step(duck.Rig, duck.State, duck.Input, duck.Boost > 0, dt)
+			-- a dive ends on time even between thinks (letting go is what bursts the bot out)
+			if duck.Input.Dive and now >= brain.DiveUntil then
+				duck.Input.Dive = false
+			end
+			if now < duck.SpinUntil then
+				-- bonked: spin out with a little steering and no boost (Config.Bonk)
+				local input = duck.Input
+				local spun = table.clone(input)
+				spun.Move = input.Move * BONK.ControlDuring
+				spun.Boost = false
+				spun.JumpPressed = false
+				DuckPhysics.step(duck.Rig, duck.State, spun, false, dt)
+				local t = 1 - (duck.SpinUntil - now) / BONK.SpinTime
+				local spin = CFrame.Angles(0, t * BONK.SpinTurns * 2 * math.pi, 0)
+				duck.Rig.Align.CFrame = spin * duck.Rig.Align.CFrame
+				duck.Boosting = false
+			else
+				DuckPhysics.step(duck.Rig, duck.State, duck.Input, duck.Boost > 0, dt)
+				duck.Boosting = duck.Input.Boost
+			end
 			duck.Input.JumpPressed = false
-			duck.Boosting = duck.Input.Boost
 		end
 	end
 	-- forget removed bots
