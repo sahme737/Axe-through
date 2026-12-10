@@ -37,7 +37,6 @@ end
 
 function Ball.create(parent: Instance)
 	local model, root = BallModel.build(1)
-	root.CFrame = CFrame.new(spawnPosition())
 	root.Anchored = true
 	local att = Instance.new("Attachment")
 	att.Parent = root
