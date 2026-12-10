@@ -718,16 +718,20 @@ local function buildGoal(folder: Folder, sign: number)
 
 	-- invisible walls closing the space under the funnel (the lower lip hangs over the water), so no
 	-- duck or ball gets wedged between the funnel and the curved wall: vertical strips hanging from
-	-- the lower lip down into the water, and a wall down each side under the funnel's widest line
+	-- the lower lip all the way down into the bowl (dives reach the floor), and a wall down each side
+	-- under the funnel's widest line
 	local blockers = folderIn(goal, "Blockers")
-	local bottomY = Geo.WaterY - G.BlockerDepth
-	local function hang(p0: Vector3, p1: Vector3, outward: Vector3)
-		local q = quad(blockers, "Blocker", Vector3.new(p0.X, bottomY, p0.Z), Vector3.new(p1.X, bottomY, p1.Z), p0, p1, 1, outward, outerColor)
+	local function seal(a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3)
+		local q = quad(blockers, "Blocker", a, b, c, d, 1, outward, outerColor)
 		if q then
 			q.Transparency = 1
 			q.CastShadow = false
 			q.CustomPhysicalProperties = WALL_PHYS
 		end
+	end
+	local bottomY = Geo.FloorY - 1
+	local function hang(p0: Vector3, p1: Vector3, outward: Vector3)
+		seal(Vector3.new(p0.X, bottomY, p0.Z), Vector3.new(p1.X, bottomY, p1.Z), p0, p1, outward)
 	end
 	local inward = Vector3.new(sign, 0, 0) -- toward the space under the funnel
 	local lipSegs = 8
@@ -743,6 +747,33 @@ local function buildGoal(folder: Folder, sign: number)
 			local d0, d1 = depth * k / sideSegs, depth * (k + 1) / sideSegs
 			hang(ring(side, d0, 1), ring(side, d1, 1), outward)
 		end
+	end
+
+	-- behind the throat: a plate from the back cap's upper edge carrying the shell's top line on down
+	-- to the curved wall, ridged along the middle so a ball or duck landing on it rolls off sideways,
+	-- and walls down each side, so nothing gets behind the cap into the wedge against the wall
+	local capTop = mouth + look * (depth + 1.2) + up * capR
+	local reach = 0
+	while reach < 14 do
+		local p = capTop + look * reach
+		if p.Y < Geo.groundY(p) then
+			break
+		end
+		reach += 0.25
+	end
+	local wallEnd = capTop + look * (reach + 1)
+	local w = G.ThroatRadius + 1
+	for _, side in { -1, 1 } do
+		local eaveK = capTop + right * (side * w) - UP * 1.2
+		local eaveW = wallEnd + right * (side * w) - UP * 1.2
+		seal(capTop, eaveK, wallEnd, eaveW, -UP)
+		-- side wall from the throat's widest line up to the plate's eave, down into the wall
+		local eq = mouth + look * depth + right * (side * w)
+		local function down(p: Vector3): Vector3
+			return Vector3.new(p.X, math.min(p.Y, Geo.groundY(p)) - 3, p.Z)
+		end
+		seal(down(eq), down(eaveK), eq, eaveK, right * side)
+		seal(down(eaveK), down(eaveW), eaveK, eaveW, right * side)
 	end
 
 	-- open wire cage behind the throat: hoops narrowing to a point, joined by struts
@@ -833,6 +864,7 @@ local function buildGoal(folder: Folder, sign: number)
 		local r = Geo.goalRadiusAt(d) - 0.7
 		local spin = (0.7 + 0.25 * k) * (if k % 2 == 0 then 1 else 1.3)
 		local att = swirl(emitterPart, r, d, k * 2.4, spin, d + 3, 1.4)
+		att:SetAttribute("Glitter", k)
 		local pe = emitter(att, SPARKLES, white, hot, 0.22, 0, G.GlitterRate, NumberRange.new(0.5, 0.9), NumberRange.new(1, 3), 60, 1)
 		pe.Drag = 2
 	end

@@ -13,11 +13,9 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local D = Config.Duck
 local UP = Vector3.yAxis
 
--- Boost strips on the curved walls (Config.Arena.BoostStrips, owned by the arena). Read nil-safe so
--- this module works before the strips exist.
-local stripCfg = (Config.Arena :: any).BoostStrips
-local STRIP_SPEED: number = if type(stripCfg) == "table" and type(stripCfg.Speed) == "number" then stripCfg.Speed else 0
-local STRIP_ACCEL: number = if type(stripCfg) == "table" and type(stripCfg.Accel) == "number" then stripCfg.Accel else 0
+-- Boost strips on the curved walls (Config.Arena.BoostStrips, owned by the arena).
+local STRIP_SPEED: number = Config.Arena.BoostStrips.Speed
+local STRIP_ACCEL: number = Config.Arena.BoostStrips.Accel
 
 local DuckPhysics = {}
 
@@ -126,7 +124,8 @@ end
 -- Deepest the duck's centre may dive at this spot: just above the pool floor (or the climb-out
 -- ramp under the lip), so a held dive reaches the tiles like the trailer.
 local function maxDiveDepth(pos: Vector3): number
-	return math.max(0, Geo.WaterY - Geo.groundY(pos) - D.DiveFloorMargin)
+	-- the real floor (bowl included); the invisible climb-out ramp only covers the top few studs
+	return math.max(0, Geo.WaterY - Geo.floorY(pos) - D.DiveFloorMargin)
 end
 
 -- One physics step. boostAvailable says whether the meter has anything left.

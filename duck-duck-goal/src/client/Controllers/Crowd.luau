@@ -167,7 +167,18 @@ local function findAnimated(arena: Instance)
 	end
 	local goals = arena:FindFirstChild("Goals")
 	if goals then
+		local touch = UserInputService.TouchEnabled
 		for _, d in goals:GetDescendants() do
+			if touch and d:IsA("ParticleEmitter") then
+				-- phones and tablets: fewer goal particles; every other glitter ring is switched off
+				local parent = d.Parent
+				local ring = if parent then parent:GetAttribute("Glitter") else nil
+				if typeof(ring) == "number" and ring % 2 == 1 then
+					d.Enabled = false
+				else
+					d.Rate *= Config.Goal.TouchParticleScale
+				end
+			end
 			if d:IsA("Attachment") and d.Name == "SparkSwirl" then
 				table.insert(swirls, {
 					Att = d,

@@ -81,14 +81,17 @@ Config.Goal = {
 	ScoreRadius = 8,
 	Segments = 30,
 	-- suction: the throat sucks water in, and a ball near the mouth with it
-	SuctionRadius = 20, -- from the mouth centre
-	SuctionAccel = 220, -- studs/s^2 at the mouth centre, fading to 0 at SuctionRadius (a ball popped
-	-- about 5 studs up against the goal's front gets pulled in; one floating there stays put)
+	SuctionRadius = 24, -- from the mouth centre
+	SuctionAccel = 220, -- studs/s^2 at the mouth centre, fading to 0 at SuctionRadius: a ball popped
+	-- a few studs up against the goal's front (about 20-21 from the mouth) gets pulled in; one
+	-- floating on the water there is only nudged against the front and stays put
 	SuctionCone = 50, -- degrees off the funnel axis, measured from the throat (the lip is at ~41)
 	SparkRate = 110, -- per stream (SparkStreams of them per goal swirl into the throat)
 	SparkStreams = 3,
 	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
 	GlitterRate = 35, -- per ring
+	TouchParticleScale = 0.4, -- touch devices: goal emitter rates are scaled by this and half the
+	-- glitter rings are switched off
 	WaterRate = 40, -- per suction water stream (3 in front of the mouth, spiralling in)
 	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
 	SparkleScroll = 6, -- studs per second the sparkle texture on the inner skin flows inward
@@ -100,7 +103,6 @@ Config.Goal = {
 	CageStruts = 6,
 	CageTube = 0.25,
 	BaseRadius = 9, -- orange ring on the curved wall under the funnel
-	BlockerDepth = 8, -- invisible walls under the funnel reach this far below the water
 	BotDunkRange = 45, -- bot attackers jump under a lined-up ball this close to the goal
 }
 
@@ -502,8 +504,8 @@ Config.Effects = {
 		-- drifting specks and small bubbles around the camera, so the water reads as water
 		Motes = {
 			Rate = 22, -- per second (x Config.Water.ParticleScaleTouch on touch devices)
-			Box = Vector3.new(36, 18, 36), -- emitter volume centred ahead of the camera
-			Ahead = 12, -- studs in front of the camera
+			Box = Vector3.new(30, 12, 30), -- emitter volume centred ahead of the camera
+			Ahead = 22, -- studs in front of the camera (far enough that no speck sits right at the lens and looks huge)
 			Size = NumberRange.new(0.12, 0.3),
 			Lifetime = NumberRange.new(2.5, 4),
 			Rise = 2.5, -- studs per second upward drift

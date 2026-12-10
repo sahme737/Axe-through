@@ -73,7 +73,12 @@ local function update(dt: number)
 	if Input.BallCam and ball and (ball - duckPos).Magnitude > 4 then
 		local toBall = ball - duckPos
 		local dir = flat(toBall)
-		dir = if dir.Magnitude > 1e-3 then dir.Unit else flat(cam.CFrame.LookVector).Unit
+		if dir.Magnitude > 1e-3 then
+			dir = dir.Unit
+		else
+			dir = flat(cam.CFrame.LookVector)
+			dir = if dir.Magnitude > 1e-3 then dir.Unit else -Vector3.zAxis
+		end
 		desiredCam = duckPos - dir * CC.Distance + UP * CC.Height
 		local reach = toBall * 0.35
 		if reach.Magnitude > 40 then
@@ -125,7 +130,10 @@ local function update(dt: number)
 			desiredCam = hit.Position - dir.Unit * 1.5
 		end
 	end
-	local minY = Geo.groundY(desiredCam) + 1.5
+	-- under the climb-out ramp's depth only the real floor counts, so the underwater camera can sit
+	-- near the wall without popping above the water
+	local deep = desiredCam.Y < Geo.WaterY - Config.Arena.EdgeRampDepth
+	local minY = (if deep then Geo.floorY(desiredCam) else Geo.groundY(desiredCam)) + 1.5
 	if Geo.signedDistance(desiredCam) < Geo.GlassWallOffset and desiredCam.Y < minY then
 		desiredCam = Vector3.new(desiredCam.X, minY, desiredCam.Z)
 	end

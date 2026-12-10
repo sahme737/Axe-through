@@ -110,6 +110,11 @@ local function holdButton(b: GuiButton, set: (boolean) -> (), pressed: (boolean)
 		refresh()
 	end
 	b.InputBegan:Connect(function(io: InputObject)
+		-- a touch the OS cancelled (notification shade, system gesture) may never fire TouchEnded
+		local held = holding
+		if held and (held.UserInputState == Enum.UserInputState.End or held.UserInputState == Enum.UserInputState.Cancel) then
+			release()
+		end
 		if io.UserInputType == Enum.UserInputType.Touch and holding == nil then
 			holding = io
 			set(true)
@@ -119,6 +124,11 @@ local function holdButton(b: GuiButton, set: (boolean) -> (), pressed: (boolean)
 	end)
 	UserInputService.TouchEnded:Connect(function(io: InputObject)
 		if io == holding then
+			release()
+		end
+	end)
+	b.InputEnded:Connect(function(io: InputObject)
+		if io == holding and (io.UserInputState == Enum.UserInputState.End or io.UserInputState == Enum.UserInputState.Cancel) then
 			release()
 		end
 	end)

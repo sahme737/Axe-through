@@ -196,6 +196,20 @@ function Geo.groundY(pos: Vector3): number
 	return Geo.CeilingY
 end
 
+-- Height of the pool floor under a point, following the bowl curve but ignoring the invisible
+-- climb-out ramp (which only covers the top EdgeRampDepth studs). Meant for points in the basin;
+-- at or past the pool edge it returns the top of the bowl curve.
+function Geo.floorY(pos: Vector3): number
+	local d = Geo.signedDistance(pos)
+	local rb = A.BowlRadius
+	local inset = -d
+	if inset >= rb then
+		return Geo.FloorY
+	end
+	local k = rb - math.max(inset, 0)
+	return Geo.BowlTopY - math.sqrt(math.max(rb * rb - k * k, 0))
+end
+
 -- Pull a point toward the centre until it is `margin` inside the given distance field.
 local function pullInside(pos: Vector3, margin: number, field: (Vector3) -> number): Vector3
 	if field(pos) <= -margin then
@@ -310,6 +324,20 @@ function Geo.underGoal(pos: Vector3, margin: number): boolean
 		return false
 	end
 	return math.abs(p.X) - A.HalfLength > -Geo.GoalLipInset - margin
+end
+
+-- True when pos is in the closed-off space behind a funnel's throat (under the plate from the back
+-- cap to the wall): goal-frame depth between Depth and Depth + 8, close to the axis, below the cap's
+-- top. Ducks found there are rescued.
+function Geo.behindThroat(pos: Vector3): boolean
+	for _, sign in { -1, 1 } do
+		local lp = Geo.goalFrame(sign):PointToObjectSpace(pos)
+		local depth = -lp.Z
+		if depth > G.Depth and depth < G.Depth + 8 and Vector2.new(lp.X, lp.Y).Magnitude < G.ThroatRadius + 6 and lp.Y < G.ThroatRadius + 1 then
+			return true
+		end
+	end
+	return false
 end
 
 -- Centre of the funnel mouth: where shots aim and keepers guard.
