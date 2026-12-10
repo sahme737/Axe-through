@@ -379,7 +379,16 @@ local function buildCallout(gui: ScreenGui): Callout
 	return { Root = root, Scale = scale, Big = big, BigStroke = bigStroke, Sub = sub, SubStroke = subStroke }
 end
 
+type Pending = { Big: string, BigColor: Color3, Sub: string, SubColor: Color3 }
+local pendingCallout: Pending? = nil
+
 local function showCallout(big: string, bigColor: Color3, sub: string, subColor: Color3)
+	local st = match:GetAttribute("State")
+	if st == "Goal" or st == "Replay" then
+		-- the goal banner fills the middle of the screen: hold our trick until the next kickoff
+		pendingCallout = { Big = big, BigColor = bigColor, Sub = sub, SubColor = subColor }
+		return
+	end
 	if replaying() then
 		return
 	end
@@ -514,9 +523,19 @@ function Juice.start()
 	end)
 
 	match:GetAttributeChangedSignal("State"):Connect(function()
-		if match:GetAttribute("State") == "Replay" then
+		local st = match:GetAttribute("State")
+		if st == "Goal" or st == "Replay" then
 			calloutToken += 1
 			callout.Root.Visible = false
+		elseif st == "Countdown" or st == "Playing" then
+			-- a trick from the goal: show it as the next kickoff starts (dropped at full time)
+			local p = pendingCallout
+			pendingCallout = nil
+			if p then
+				showCallout(p.Big, p.BigColor, p.Sub, p.SubColor)
+			end
+		else
+			pendingCallout = nil
 		end
 	end)
 end
