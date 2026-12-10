@@ -233,9 +233,13 @@ function UiKit.shine(face: GuiObject, radius: UDim)
 	g.Parent = glint
 	task.spawn(function()
 		while glint.Parent do
-			g.Offset = Vector2.new(-1, 0)
-			local t = TweenService:Create(g, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Offset = Vector2.new(1, 0) })
-			t:Play()
+			-- only sweep while it can be seen
+			local group = face:FindFirstAncestorWhichIsA("CanvasGroup")
+			local gui = face:FindFirstAncestorWhichIsA("LayerCollector")
+			if face.Visible and (group == nil or group.Visible) and (gui == nil or gui.Enabled) then
+				g.Offset = Vector2.new(-1, 0)
+				TweenService:Create(g, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Offset = Vector2.new(1, 0) }):Play()
+			end
 			task.wait(3.2)
 		end
 	end)

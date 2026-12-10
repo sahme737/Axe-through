@@ -31,6 +31,8 @@ export type Look = { Color: Color3, Hat: string, Finish: DuckModel.Finish?, Name
 type Podium = {
 	Base: Model,
 	Duck: Model?,
+	DuckParts: { BasePart },
+	Faded: number, -- the transparency last written to the duck's parts
 	Key: string,
 	Height: number, -- top surface above the floor
 	Rise: number, -- 0 = sunk into the floor, 1 = up
@@ -164,6 +166,8 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	burst.Drag = 4
 	burst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
 	burst.Parent = top
+	-- pivot upright at the bottom of the base (the PrimaryPart itself is turned to stand the cylinder up)
+	model.WorldPivot = CFrame.new()
 	model.Parent = parent
 	-- name plate over the duck
 	local tag = Instance.new("BillboardGui")
@@ -182,6 +186,8 @@ local function buildPodium(parent: Instance, x: number, main: boolean, rim: Colo
 	local pod: Podium = {
 		Base = model,
 		Duck = nil,
+		DuckParts = {},
+		Faded = -1,
 		Key = "",
 		Height = h,
 		Rise = if main then 1 else 0,
@@ -338,6 +344,13 @@ local function setPodium(pod: Podium, look: Look?, label: string?)
 		local duck = buildDuck(look, if pod.X == 0 then MS.DuckScale else MS.DuckScale * 0.9)
 		duck.Parent = folder
 		pod.Duck = duck
+		pod.DuckParts = {}
+		for _, d in duck:GetDescendants() do
+			if d:IsA("BasePart") then
+				table.insert(pod.DuckParts, d)
+			end
+		end
+		pod.Faded = -1
 		if old and shown then
 			-- swapping ducks: sink and rise again with a puff of sparkles
 			pod.Rise = math.min(pod.Rise, 0.2)
@@ -377,8 +390,12 @@ end
 -- Animation and camera
 ----------------------------------------------------------------------------------------------------
 
+local function shotOf(): { Eye: Vector3, Look: Vector3 }
+	return MS.Shots[shot] or MS.Shots.Main
+end
+
 local function shotFrame(now: number): CFrame
-	local s = (MS.Shots :: any)[shot] or MS.Shots.Main
+	local s = shotOf()
 	local sway = Vector3.new(math.sin(now * 0.35) * 0.6, math.sin(now * 0.5) * 0.25, 0)
 	local eye = O + s.Eye + sway
 	return CFrame.lookAt(eye, O + s.Look)
@@ -399,9 +416,15 @@ local function onRender(dt: number)
 			local scale = duck:GetScale()
 			local lift = Config.Duck.Radius * scale * 0.82
 			duck:PivotTo(CFrame.new(base + Vector3.new(0, pod.Height + lift + bob, 0)) * CFrame.Angles(0, yaw, 0))
-			for _, d in duck:GetDescendants() do
-				if d:IsA("BasePart") then
-					d.LocalTransparencyModifier = 1 - pod.Rise ^ 3
+			-- fade in as it rises (only written while it changes)
+			local fade = 1 - pod.Rise ^ 3
+			if fade < 0.002 then
+				fade = 0
+			end
+			if math.abs(fade - pod.Faded) > 0.001 then
+				pod.Faded = fade
+				for _, d in pod.DuckParts do
+					d.LocalTransparencyModifier = fade
 				end
 			end
 		end
@@ -425,7 +448,7 @@ local function onRender(dt: number)
 	cam.FieldOfView = MS.FieldOfView
 	local effect = dof
 	if effect then
-		effect.FocusDistance = (cf.Position - (O + (MS.Shots :: any)[shot].Look)).Magnitude
+		effect.FocusDistance = (cf.Position - (O + shotOf().Look)).Magnitude
 	end
 end
 

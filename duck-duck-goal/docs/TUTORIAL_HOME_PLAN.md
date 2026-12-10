@@ -55,7 +55,7 @@ has Home and How to play.
 Syed: "the game menu ... looks very lackluster ... no 3D design, no proper flow of buttons". New
 target: a top-Roblox-game menu.
 - **3D showroom** behind every menu screen (`MenuStage`): your duck on a turning, glowing podium in
-  what you've equipped, two side podiums that rise for the rival bots or your squad, floating beach
+  what you've equipped; on the Vs bots and Co-op screens all three podiums show the rival bots or your squad, floating beach
   balls, spotlights, sparkles, bubbles, a curved sky wall; the camera glides to a shot per screen.
 - **Flow**: Main (one big PLAY; How to play, Invite, Customize smaller) -> Modes (three tall cards)
   -> Vs bots (difficulty rows, rivals rise in 3D, START) or Co-op (squad on podiums, invite panel,

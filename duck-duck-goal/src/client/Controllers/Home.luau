@@ -2,7 +2,7 @@
 -- The home screen and everything around it (docs/TUTORIAL_HOME_PLAN.md):
 --   * a flow of screens over a 3D showroom (MenuStage): Main (logo, your duck on a podium, one big
 --     PLAY, How to play, Invite, Customize) -> Modes (Vs bots / Co-op / Online cards) -> Bots
---     (pick a difficulty, the rival ducks rise beside you) or Co-op (your squad on the podiums,
+--     (pick a difficulty, the three rival ducks rise on the podiums) or Co-op (your squad on the podiums,
 --     people here, Roblox invites). Screens slide in while the camera glides to each one's shot.
 --   * the first-join welcome card that starts the tutorial
 --   * squad invite cards, toasts, the loading card through teleports
@@ -81,6 +81,7 @@ end
 local thumbs: { [number]: string } = {}
 local friendCache: { [number]: boolean } = {}
 local coopToken = 0
+local sentTo: { [number]: boolean } = {} -- squad invites sent this visit to the co-op screen
 
 local function avatar(parent: Instance, userId: number, size: number): ImageLabel
 	local img = Instance.new("ImageLabel")
@@ -541,7 +542,12 @@ local function buildMain()
 	-- under your duck: dress it up in the shop
 	local dress = UiKit.chunky(g, "CUSTOMIZE", UDim2.fromOffset(250, 70), HC.Coop, 26, { Icon = "🎨", Depth = 7 })
 	dress.Holder.AnchorPoint = Vector2.new(0.5, 1)
-	dress.Holder.Position = UDim2.new(0.66, 0, 1, -40)
+	-- under the duck, but never closer than 40 px to PLAY on narrow screens
+	local function placeDress(): UDim2
+		local w = stage.Size.X.Offset
+		return UDim2.new(0, math.max(w * 0.66, 44 + 460 + 40 + 125), 1, -40)
+	end
+	dress.Holder.Position = placeDress()
 	dress.Root.Activated:Connect(function()
 		Audio.play("UiClick")
 		ShopUi.open()
@@ -552,7 +558,14 @@ local function buildMain()
 	for i, b in buttons do
 		homes[i] = b.Position
 	end
+	stage:GetPropertyChangedSignal("Size"):Connect(function()
+		homes[4] = placeDress()
+		if current == "Main" then
+			dress.Holder.Position = homes[4]
+		end
+	end)
 	s.Enter = function()
+		homes[4] = placeDress()
 		-- buttons spring up from below, one after another
 		for i, b in buttons do
 			local home = homes[i]
@@ -578,7 +591,7 @@ type CardInfo = {
 }
 
 local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () -> ()): (Frame, TextButton, TextLabel)
-	local holder = UiKit.frame(parent, UDim2.fromOffset(330, 430), UDim2.new(0.5, x, 0.57, 0), Vector2.new(0.5, 0.5), nil, 1)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(330, 430), UDim2.new(0.5, x, 0.5, 0), Vector2.new(0.5, 0.5), nil, 1)
 	holder.Name = info.Key
 	local depth = 10
 	local base = UiKit.frame(holder, UDim2.new(1, 0, 1, -depth), UDim2.fromOffset(0, depth), nil, UiKit.darken(info.Colors[2], 0.35))
@@ -694,7 +707,18 @@ end
 local function buildModes()
 	local s = newScreen("Modes", "Modes", "Main")
 	header(s, "CHOOSE A MODE", "How do you want to play?")
-	local bots, botsFace = modeCard(s.Group, -360, {
+	-- the three cards sit in a row that shrinks to fit narrow screens
+	local row = UiKit.frame(s.Group, UDim2.fromOffset(1060, 450), UDim2.fromScale(0.5, 0.57), Vector2.new(0.5, 0.5), nil, 1)
+	local rowScale = Instance.new("UIScale")
+	rowScale.Parent = row
+	local function fitRow()
+		local w = stage.Size.X.Offset
+		local h = stage.Size.Y.Offset
+		rowScale.Scale = math.min(1, (w - 40) / 1060, (h - 150) / 470)
+	end
+	fitRow()
+	stage:GetPropertyChangedSignal("Size"):Connect(fitRow)
+	local bots, botsFace = modeCard(row, -360, {
 		Key = "Bots",
 		Emoji = "🤖",
 		Title = "VS BOTS",
@@ -705,7 +729,7 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Bots", 1)
 	end)
-	local coop = modeCard(s.Group, 0, {
+	local coop = modeCard(row, 0, {
 		Key = "Coop",
 		Emoji = "👥",
 		Title = "CO-OP",
@@ -716,7 +740,7 @@ local function buildModes()
 		Audio.play("UiClick")
 		goTo("Coop", 1)
 	end)
-	local online, _, onlineSub = modeCard(s.Group, 360, {
+	local online, _, onlineSub = modeCard(row, 360, {
 		Key = "Online",
 		Emoji = "🌍",
 		Title = "ONLINE",
@@ -731,7 +755,7 @@ local function buildModes()
 	local cards = { bots, coop, online }
 	s.Enter = function()
 		for i, c in cards do
-			local home = UDim2.new(0.5, (i - 2) * 360, 0.57, 0)
+			local home = UDim2.new(0.5, (i - 2) * 360, 0.5, 0)
 			c.Position = home + UDim2.fromOffset(0, 160)
 			local sc = c:FindFirstChildOfClass("UIScale")
 			if sc then
@@ -943,7 +967,9 @@ local function buildCoop()
 						local ok, yes = pcall(function()
 							return player:IsFriendsWith(uid)
 						end)
-						if ok and yes then
+						if not ok then
+							friendCache[uid] = nil -- ask again next time
+						elseif yes then
 							friendCache[uid] = true
 							if token == coopToken and current == "Coop" then
 								refreshCoop()
@@ -959,11 +985,12 @@ local function buildCoop()
 				row.LayoutOrder = if isFriend then 0 else 1
 				local busy = type(p:GetAttribute("SquadHost")) == "number" and p:GetAttribute("SquadHost") ~= 0
 				if amLeader and #mine < SC.SquadMax and not busy then
-					local inv = UiKit.button(row, "Invite", UDim2.fromOffset(110, 40), UDim2.new(1, -6, 0.5, 0), HC.Coop, 20)
-					inv.Root.AnchorPoint = Vector2.new(1, 0.5)
 					local uid = p.UserId
+					local inv = UiKit.button(row, if sentTo[uid] then "Sent!" else "Invite", UDim2.fromOffset(110, 40), UDim2.new(1, -6, 0.5, 0), HC.Coop, 20)
+					inv.Root.AnchorPoint = Vector2.new(1, 0.5)
 					inv.Root.Activated:Connect(function()
 						send("SquadInvite", uid)
+						sentTo[uid] = true
 						inv.Title.Text = "Sent!"
 					end)
 				elseif busy then
@@ -998,6 +1025,7 @@ local function buildCoop()
 	end
 	s.Focus = start.Root
 	s.Enter = function()
+		table.clear(sentTo)
 		refreshCoop()
 		panel.Position = UDim2.new(1, 480, 0, 136)
 		TweenService:Create(panel, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -1419,7 +1447,7 @@ function Home.start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Home"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets -- below Roblox's top-bar buttons
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 6 -- under the shop (7), so the SHOP button and panel open over home
 	stage = UiKit.stage(gui)
@@ -1497,7 +1525,9 @@ function Home.start()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
-		if processed then
+		local sel = GuiService.SelectedObject
+		local onHome = sel ~= nil and sel:IsDescendantOf(homeRoot)
+		if processed and not (onHome and io.KeyCode == Enum.KeyCode.ButtonB) then
 			return
 		end
 		if table.find(HC.BackKeys, io.KeyCode) and homeRoot.Visible and not welcomeCard.Visible then
