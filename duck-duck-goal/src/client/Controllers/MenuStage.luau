@@ -824,7 +824,7 @@ end
 -- Animation and camera
 ----------------------------------------------------------------------------------------------------
 
-local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number? }
+local function shotOf(): { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number?, MaxBack: number? }
 	return MS.Shots[shot] or MS.Shots.Main
 end
 
@@ -858,6 +858,8 @@ local function shotFrame(now: number): CFrame
 		local maxTilt = s.MaxTilt or MS.MaxTilt
 		local maxPan = s.MaxPan or 0
 		local half = s.FitHalfWidth or 3
+		local maxBack = s.MaxBack or math.huge
+		local backed = 0
 		local panned = 0
 		local function fits(): (boolean, boolean, number)
 			local fwd = (look - eye).Unit
@@ -891,8 +893,11 @@ local function shotFrame(now: number): CFrame
 				panned += 0.25
 			elseif bottomOk and look.Y - (O.Y + s.Look.Y) < maxTilt then
 				look += Vector3.new(0, 0.25, 0)
-			else
+			elseif backed < maxBack then
 				eye += (eye - look).Unit * 1
+				backed += 1
+			else
+				break -- (as good as it gets: a slight overlap beats a tiny duck)
 			end
 		end
 	end

@@ -1240,12 +1240,12 @@ Config.Meshes = {
 		DuckBody = "106050592590179",
 		DuckWings = "71601388632677",
 		DuckBeak = "125188108183319",
-		DuckEyeWhites = "105858579735721",
-		DuckPupils = "126775921581045",
-		DuckEyeShine = "84326520375345",
+		DuckEyeWhites = "87008212453594",
+		DuckPupils = "92949501093309",
+		DuckEyeShine = "118542328368131",
 		HatMohawk = "134584884147456",
-		HatGogglesStrap = "110871820575604",
-		HatGogglesLenses = "78269797768324",
+		HatGogglesStrap = "88204876330112",
+		HatGogglesLenses = "94714500542487",
 		HatPirate = "92911044288095",
 		HatPirateSkull = "104794022817622",
 		BallPanelA = "103612179617643",
@@ -2045,13 +2045,13 @@ Config.Home = {
 		Shots = {
 			-- duck right of centre; FitTop = the top of the name plate over the duck (FitHalfWidth = half its width), kept below the level/quests panel when that panel
 			-- reaches over it: first slide sideways up to MaxPan studs (the duck moves right), then pull
-			-- back; MaxTilt 0 = never aim up (that slid the duck down into the buttons)
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 5.5, MaxTilt = 0, MaxPan = 7 },
+			-- back at most MaxBack studs (more made the duck vanish on phones); MaxTilt 0 = never aim up
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 5.5, MaxTilt = 0, MaxPan = 11, MaxBack = 5 },
 			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
 			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number? } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number?, MaxBack: number? } },
 		-- the pool round the stage: a see-through water surface over the tiled floor
 		Water = {
 			Diameter = 122,
