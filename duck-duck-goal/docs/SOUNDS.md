@@ -37,6 +37,7 @@ Only Roblox-licensed audio from the Creator Store is allowed. **Nothing goes liv
 | `TutorialStep` | A tutorial step is done ("NICE!") | A bright, short success chime | `success chime`, `level up short`, `correct answer` |
 | `TutorialFinish` | The tutorial is finished | A happy little fanfare, 1 to 2 s | `victory fanfare short`, `win jingle` |
 | `UiClick` | Home screen buttons | A soft, bubbly click or pop | `ui click`, `bubble pop small`, `button pop` |
+| `UiSwoosh` | A home menu screen slides in | A soft, quick whoosh | `whoosh soft`, `swipe`, `ui transition` |
 | `UiInvite` | A squad invite arrives | A friendly two-note notification | `notification`, `invite ding` |
 
 ## Next step

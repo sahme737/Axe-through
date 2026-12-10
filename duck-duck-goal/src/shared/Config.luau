@@ -819,6 +819,7 @@ Config.Sounds = {
 	TutorialStep = { Id = "", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
 	TutorialFinish = { Id = "", Volume = 0.9 }, -- tutorial: finished
 	UiClick = { Id = "", Volume = 0.5 }, -- home screen buttons
+	UiSwoosh = { Id = "", Volume = 0.4 }, -- a home menu screen slides in
 	UiInvite = { Id = "", Volume = 0.7 }, -- a squad invite arrives
 	Purchase = { Id = "", Volume = 0.7 },
 }
@@ -1102,6 +1103,72 @@ Config.Home = {
 	},
 	Toast = Color3.fromRGB(24, 40, 80),
 	MenuKey = Enum.KeyCode.M, -- opens the in-match menu
+	BackKeys = { Enum.KeyCode.Backspace, Enum.KeyCode.ButtonB }, -- back one menu screen
+	Gold = { Color3.fromRGB(255, 222, 74), Color3.fromRGB(255, 160, 30) }, -- the big PLAY button
+	Glass = Color3.fromRGB(16, 30, 70), -- see-through panels over the 3D stage
+	GlassTransparency = 0.25,
+	Transition = 0.32, -- seconds for a screen to slide in
+	-- The 3D showroom behind the menus (MenuStage.luau). Local parts, far from the arena.
+	Stage = {
+		Origin = Vector3.new(0, 520, -1600),
+		MainHeight = 3.2, -- centre podium (your duck)
+		SideHeight = 2.4,
+		MainDiameter = 12,
+		SideDiameter = 10,
+		SideSpacing = 14,
+		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
+		PodiumTop = Color3.fromRGB(255, 255, 255),
+		RimMain = Color3.fromRGB(255, 214, 60),
+		RimSide = Color3.fromRGB(90, 220, 255),
+		FloorDiameter = 220,
+		Floor = Color3.fromRGB(26, 120, 190),
+		Shallow = Color3.fromRGB(70, 196, 230),
+		Lane = Color3.fromRGB(150, 240, 255),
+		WallRadius = 92,
+		WallHeight = 80,
+		SkyTop = Color3.fromRGB(30, 60, 160),
+		SkyMid = Color3.fromRGB(60, 150, 235),
+		SkyBottom = Color3.fromRGB(150, 236, 255),
+		-- floating beach balls: offset from Origin, W = scale of the real ball
+		Balls = {
+			{ X = -34, Y = 14, Z = -30, W = 0.8 },
+			{ X = 30, Y = 20, Z = -40, W = 1 },
+			{ X = -60, Y = 26, Z = -10, W = 0.9 },
+			{ X = 56, Y = 9, Z = -14, W = 0.6 },
+			{ X = 4, Y = 30, Z = -60, W = 1.2 },
+		} :: { { X: number, Y: number, Z: number, W: number } },
+		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
+		Shots = {
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
+			Modes = { Eye = Vector3.new(0, 22, 54), Look = Vector3.new(0, 4, 0) }, -- wide and high, behind the cards
+			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
+			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
+		} :: { [string]: { Eye: Vector3, Look: Vector3 } },
+		CameraSmooth = 4, -- higher = the camera reaches each shot faster
+		FieldOfView = 50,
+		FocusRadius = 26, -- depth of field: sharp this far around the subject
+		BotColor = Color3.fromRGB(196, 204, 220), -- an empty co-op spot (a bot will play)
+	},
+	-- The bot ducks you face at each difficulty, shown on the podiums (Color = a shop colour id)
+	Rivals = {
+		Easy = {
+			{ Name = "Puddles", Color = "Sunny", Hat = "None" },
+			{ Name = "Pip", Color = "Sky", Hat = "Goggles" },
+			{ Name = "Bubbles", Color = "Lime", Hat = "None" },
+		},
+		Medium = {
+			{ Name = "Splash", Color = "Tangerine", Hat = "Goggles" },
+			{ Name = "Quackers", Color = "Cherry", Hat = "Mohawk" },
+			{ Name = "Ripple", Color = "Grape", Hat = "PropellerCap" },
+		},
+		Hard = {
+			{ Name = "Captain Dunk", Color = "Midnight", Hat = "PirateHat" },
+			{ Name = "King Quack", Color = "Cherry", Hat = "Crown" },
+			{ Name = "Tsunami", Color = "Midnight", Hat = "VikingHelmet" },
+		},
+	} :: { [string]: { { Name: string, Color: string, Hat: string } } },
+	Icons = { Easy = "🐣", Medium = "🦆", Hard = "🔥" } :: { [string]: string },
+	Stars = { Easy = 1, Medium = 2, Hard = 3 } :: { [string]: number },
 }
 
 export type TutorialStep = {

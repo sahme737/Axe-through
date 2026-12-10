@@ -1,8 +1,9 @@
 --!strict
 -- The home screen and everything around it (docs/TUTORIAL_HOME_PLAN.md):
---   * home: logo, Play vs bots / Co-op / Play online cards, How to play, Invite friends; over the
---     stadium fly-over (CameraRig's overview while we have no duck)
---   * the bots panel (Easy / Medium / Hard) and the co-op panel (squad, people here, Roblox invites)
+--   * a flow of screens over a 3D showroom (MenuStage): Main (logo, your duck on a podium, one big
+--     PLAY, How to play, Invite, Customize) -> Modes (Vs bots / Co-op / Online cards) -> Bots
+--     (pick a difficulty, the rival ducks rise beside you) or Co-op (your squad on the podiums,
+--     people here, Roblox invites). Screens slide in while the camera glides to each one's shot.
 --   * the first-join welcome card that starts the tutorial
 --   * squad invite cards, toasts, the loading card through teleports
 --   * the in-match Menu button (Back to home, How to play)
@@ -22,6 +23,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
+local MenuStage = require(script.Parent:WaitForChild("MenuStage"))
+local ShopUi = require(script.Parent:WaitForChild("ShopUi"))
 local LoadingCard = require(ReplicatedFirst:WaitForChild("Boot"):WaitForChild("LoadingCard"))
 
 local HC = Config.Home
@@ -34,8 +37,6 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local Home = {}
 
 -- filled in by the builders below
-Home._openBots = nil :: (() -> ())?
-Home._openCoop = nil :: (() -> ())?
 Home._showWelcome = nil :: (() -> ())?
 Home._showInvite = nil :: ((number, string) -> ())?
 Home._toggleMenu = nil :: ((boolean) -> ())?
@@ -51,10 +52,7 @@ local overlayStage: Frame
 local toastList: Frame
 local menuButton: TextButton
 local menuCard: Frame
-local botsPanel: Frame
-local coopPanel: Frame
 local welcomeCard: Frame
-local onlineCount: TextLabel
 local selected = SC.DefaultDifficulty
 local welcomeShown = false
 local welcomeToken = 0
@@ -171,237 +169,737 @@ local function hideLoading()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Difficulty chips
+-- Screens: Main -> Modes -> Bots / Co-op. Each one is a CanvasGroup that slides and fades in while
+-- the 3D stage's camera glides to that screen's shot.
 ----------------------------------------------------------------------------------------------------
 
-local function chipRow(parent: Instance, y: number, width: number, height: number, showBlurb: boolean): Frame
-	local row = UiKit.frame(parent, UDim2.new(1, -60, 0, height), UDim2.new(0.5, 0, 0, y), Vector2.new(0.5, 0), nil, 1)
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, 16)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
-	for i, name in Config.Difficulty.Order do
-		local color = (HC.Chip :: any)[name] :: Color3
-		local chip = Instance.new("TextButton")
-		chip.Name = name
-		chip.LayoutOrder = i
-		chip.AutoButtonColor = false
-		chip.Text = ""
-		chip.Size = UDim2.fromOffset(width, height)
-		chip.BackgroundColor3 = WHITE
-		chip.BorderSizePixel = 0
-		chip.Parent = row
-		UiKit.corner(chip, UDim.new(0, 18))
-		local rim = UiKit.borderStroke(chip, color, 3)
-		local band = UiKit.frame(chip, UDim2.new(1, 0, 0, if showBlurb then 46 else height), UDim2.new(), nil, color)
-		UiKit.corner(band, UDim.new(0, 18))
-		UiKit.gradient(band, color:Lerp(WHITE, 0.25), color)
-		local title = UiKit.label(band, string.upper(name), UiKit.HEAVY, 28, WHITE)
-		UiKit.stroke(title, color:Lerp(Color3.new(), 0.45), 2)
-		if showBlurb then
-			-- square off the band's bottom corners
-			UiKit.frame(band, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -18), nil, color).ZIndex = 0
-			local blurb = UiKit.label(chip, (Config.Difficulty.Blurb :: any)[name] or "", UiKit.MEDIUM, 19, HC.SubText)
-			blurb.Size = UDim2.new(1, -20, 1, -54)
-			blurb.Position = UDim2.fromOffset(10, 50)
-		end
-		local check = UiKit.label(chip, "✓", UiKit.HEAVY, 26, WHITE)
-		check.Size = UDim2.fromOffset(36, 36)
-		check.AnchorPoint = Vector2.new(1, 0)
-		check.Position = UDim2.new(1, -4, 0, 4)
-		check.ZIndex = 3
-		local scale = Instance.new("UIScale")
-		scale.Parent = chip
-		local function paint()
-			local on = selected == name
-			rim.Thickness = if on then 5 else 2
-			rim.Color = if on then NAVY else color
-			check.Visible = on
-			TweenService:Create(scale, TweenInfo.new(0.15), { Scale = if on then 1.06 else 1 }):Play()
-		end
-		table.insert(refreshChips, paint)
-		paint()
-		chip.Activated:Connect(function()
-			selected = name
-			Audio.play("UiClick")
-			for _, f in refreshChips do
-				f()
-			end
-		end)
+type Screen = {
+	Name: string,
+	Group: CanvasGroup,
+	Shot: string,
+	Back: string?,
+	Enter: (() -> ())?,
+	Focus: GuiObject?,
+}
+
+local screens: { [string]: Screen } = {}
+local current: string? = nil
+local screenToken = 0
+local onlineLabels: { TextLabel } = {}
+local stageForScreen: () -> () = function() end
+
+local SLIDE = 70
+local PINK = { Color3.fromRGB(255, 130, 200), Color3.fromRGB(232, 72, 158) }
+local SLATE = { Color3.fromRGB(150, 170, 214), Color3.fromRGB(96, 116, 170) }
+local BACK = { Color3.fromRGB(84, 110, 190), Color3.fromRGB(44, 62, 130) }
+
+local function newScreen(name: string, shot: string, back: string?): Screen
+	local g = Instance.new("CanvasGroup")
+	g.Name = name
+	g.BackgroundTransparency = 1
+	g.Size = UDim2.fromScale(1, 1)
+	g.Visible = false
+	g.ZIndex = 2
+	g.Parent = homeRoot
+	local s: Screen = { Name = name, Group = g, Shot = shot, Back = back, Enter = nil, Focus = nil }
+	screens[name] = s
+	return s
+end
+
+local function focusFor(s: Screen)
+	if s.Focus and lastInputIsGamepad() then
+		GuiService.SelectedObject = s.Focus
 	end
+end
+
+local function goTo(name: string, dir: number, instant: boolean?)
+	local s = screens[name]
+	if not s or current == name then
+		return
+	end
+	local oldName = current
+	current = name
+	screenToken += 1
+	local token = screenToken
+	local t = if instant then 0 else HC.Transition
+	if oldName then
+		local old = screens[oldName]
+		if old then
+			TweenService:Create(old.Group, TweenInfo.new(t * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				GroupTransparency = 1,
+				Position = UDim2.fromOffset(-SLIDE * dir, 0),
+			}):Play()
+			task.delay(t * 0.6, function()
+				if current ~= oldName then
+					old.Group.Visible = false
+				end
+			end)
+		end
+	end
+	if not instant then
+		Audio.play("UiSwoosh")
+	end
+	s.Group.Visible = true
+	s.Group.GroupTransparency = 1
+	s.Group.Position = UDim2.fromOffset(SLIDE * dir, 0)
+	TweenService:Create(s.Group, TweenInfo.new(t, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		GroupTransparency = 0,
+		Position = UDim2.new(),
+	}):Play()
+	MenuStage.setShot(s.Shot)
+	stageForScreen()
+	local enter = s.Enter
+	if enter then
+		enter()
+	end
+	task.delay(t, function()
+		if token == screenToken then
+			focusFor(s)
+		end
+	end)
+end
+
+local function goBack()
+	local s = if current then screens[current] else nil
+	if s and s.Back then
+		Audio.play("UiClick")
+		goTo(s.Back, -1)
+	end
+end
+
+-- Back button and a big title across the top of a sub screen.
+local function header(s: Screen, title: string, sub: string)
+	local back = UiKit.chunky(s.Group, "BACK", UDim2.fromOffset(150, 66), BACK, 26, { Icon = "‹", Depth = 6 })
+	back.Holder.Position = UDim2.fromOffset(40, 30)
+	back.Root.Activated:Connect(goBack)
+	local t = UiKit.label(s.Group, title, UiKit.LOGO, 58, WHITE)
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.TextWrapped = false
+	t.Size = UDim2.fromOffset(760, 64)
+	t.Position = UDim2.fromOffset(212, 22)
+	UiKit.stroke(t, NAVY, 4)
+	local st = UiKit.label(s.Group, sub, UiKit.BOLD, 22, WHITE)
+	st.TextXAlignment = Enum.TextXAlignment.Left
+	st.Size = UDim2.fromOffset(760, 30)
+	st.Position = UDim2.fromOffset(214, 86)
+	UiKit.stroke(st, NAVY, 2, 0.3)
+end
+
+local function onlineCount(): number
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("InMatch") == true then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function refreshOnlineCount()
+	local n = onlineCount()
+	local text = if n == 0
+		then "Real players. Bots fill the empty spots."
+		elseif n == 1 then "1 person playing here now"
+		else string.format("%d people playing here now", n)
+	for _, l in onlineLabels do
+		l.Text = text
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Difficulty pickers (the Bots screen's big rows and the Co-op screen's pills share `selected`)
+----------------------------------------------------------------------------------------------------
+
+local function pickDifficulty(name: string)
+	if selected == name then
+		return
+	end
+	selected = name
+	Audio.play("UiClick")
+	for _, f in refreshChips do
+		f()
+	end
+	stageForScreen()
+end
+
+local function stars(n: number): string
+	return string.rep("★", n) .. string.rep("☆", 3 - n)
+end
+
+local function difficultyRow(parent: Instance, name: string, y: number): TextButton
+	local color = (HC.Chip :: any)[name] :: Color3
+	local holder = UiKit.frame(parent, UDim2.fromOffset(470, 100), UDim2.fromOffset(40, y), nil, nil, 1)
+	local row = Instance.new("TextButton")
+	row.Name = name
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.Size = UDim2.fromScale(1, 1)
+	row.BackgroundColor3 = WHITE
+	row.BorderSizePixel = 0
+	row.Parent = holder
+	UiKit.corner(row, UDim.new(0, 24))
+	local grad = UiKit.gradient(row, HC.Glass, HC.Glass)
+	local rim = UiKit.borderStroke(row, WHITE, 2, 0.6)
+	local scale = Instance.new("UIScale")
+	scale.Parent = row
+	local badge = UiKit.frame(row, UDim2.fromOffset(76, 76), UDim2.fromOffset(12, 12), nil, WHITE, 0.1)
+	UiKit.corner(badge, UDim.new(0.5, 0))
+	local icon = UiKit.label(badge, HC.Icons[name] or "🦆", UiKit.BOLD, 44, WHITE)
+	icon.TextWrapped = false
+	local title = UiKit.label(row, string.upper(name), UiKit.LOGO, 38, WHITE)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextWrapped = false
+	title.Size = UDim2.fromOffset(200, 46)
+	title.Position = UDim2.fromOffset(104, 10)
+	local titleStroke = UiKit.stroke(title, NAVY, 3)
+	local st = UiKit.label(row, stars(HC.Stars[name] or 1), UiKit.HEAVY, 28, Color3.fromRGB(255, 220, 70))
+	st.TextXAlignment = Enum.TextXAlignment.Left
+	st.TextWrapped = false
+	st.Size = UDim2.fromOffset(120, 40)
+	st.Position = UDim2.fromOffset(306, 12)
+	UiKit.stroke(st, NAVY, 2)
+	local blurb = UiKit.label(row, (Config.Difficulty.Blurb :: any)[name] or "", UiKit.BOLD, 20, WHITE)
+	blurb.TextXAlignment = Enum.TextXAlignment.Left
+	blurb.Size = UDim2.new(1, -130, 0, 30)
+	blurb.Position = UDim2.fromOffset(106, 58)
+	local check = UiKit.frame(row, UDim2.fromOffset(40, 40), UDim2.new(1, -14, 0.5, 0), Vector2.new(1, 0.5), WHITE)
+	UiKit.corner(check, UDim.new(0.5, 0))
+	local tick = UiKit.label(check, "✓", UiKit.HEAVY, 28, color:Lerp(Color3.new(), 0.3))
+	tick.TextWrapped = false
+	local fast = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local hovering = false
+	local function paint()
+		local on = selected == name
+		grad.Color = if on then ColorSequence.new(color:Lerp(WHITE, 0.2), color:Lerp(Color3.new(), 0.12)) else ColorSequence.new(HC.Glass)
+		row.BackgroundTransparency = if on then 0 else HC.GlassTransparency
+		rim.Thickness = if on then 4 else 2
+		rim.Transparency = if on then 0 else 0.6
+		titleStroke.Color = if on then color:Lerp(Color3.new(), 0.5) else NAVY
+		check.Visible = on
+		TweenService:Create(row, fast, { Position = UDim2.fromOffset(if on then 18 else 0, 0) }):Play()
+		TweenService:Create(scale, fast, { Scale = if on or hovering then 1.03 else 1 }):Play()
+	end
+	table.insert(refreshChips, paint)
+	paint()
+	local function hover(on: boolean)
+		hovering = on
+		paint()
+	end
+	row.MouseEnter:Connect(function()
+		hover(true)
+	end)
+	row.MouseLeave:Connect(function()
+		hover(false)
+	end)
+	row.SelectionGained:Connect(function()
+		hover(true)
+	end)
+	row.SelectionLost:Connect(function()
+		hover(false)
+	end)
+	row.Activated:Connect(function()
+		UiKit.ripple(row)
+		pickDifficulty(name)
+	end)
 	return row
 end
 
-----------------------------------------------------------------------------------------------------
--- Panels
-----------------------------------------------------------------------------------------------------
-
-local function modal(name: string, size: Vector2): (Frame, Frame, UIScale)
-	local shade = UiKit.frame(stage, UDim2.fromScale(1, 1), UDim2.new(), nil, NAVY, 0.35)
-	shade.Name = name
-	shade.Visible = false
-	shade.Active = true
-	shade.ZIndex = 10
-	local card = UiKit.frame(shade, UDim2.fromOffset(size.X, size.Y), UDim2.fromScale(0.5, 0.52), Vector2.new(0.5, 0.5), HC.Card)
-	UiKit.corner(card, UDim.new(0, 28))
-	UiKit.borderStroke(card, WHITE, 4)
-	local scale = Instance.new("UIScale")
-	scale.Parent = card
-	return shade, card, scale
-end
-
-local function panelHeader(card: Frame, emoji: string, title: string, sub: string, colors: { Color3 }, onBack: () -> ())
-	local band = UiKit.frame(card, UDim2.new(1, 0, 0, 104), UDim2.new(), nil, colors[1])
-	UiKit.corner(band, UDim.new(0, 28))
-	UiKit.gradient(band, colors[1], colors[2])
-	UiKit.frame(band, UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 1, -28), nil, colors[2])
-	local t = UiKit.label(band, emoji .. "  " .. title, UiKit.LOGO, 46, WHITE)
-	t.Size = UDim2.new(1, -40, 0, 58)
-	t.Position = UDim2.fromOffset(20, 8)
-	UiKit.stroke(t, NAVY, 3)
-	local s = UiKit.label(band, sub, UiKit.BOLD, 21, WHITE)
-	s.Size = UDim2.new(1, -40, 0, 30)
-	s.Position = UDim2.fromOffset(20, 64)
-	local back = Instance.new("TextButton")
-	back.Text = "‹ Back"
-	back.FontFace = UiKit.HEAVY
-	back.TextSize = 22
-	back.TextColor3 = NAVY
-	back.BackgroundColor3 = WHITE
-	back.BackgroundTransparency = 0.1
-	back.Size = UDim2.fromOffset(104, 40)
-	back.Position = UDim2.fromOffset(14, 14)
-	back.ZIndex = 5
-	back.Parent = band
-	UiKit.corner(back, UDim.new(0.5, 0))
-	back.Activated:Connect(onBack)
-end
-
-local function openPanel(shade: Frame, scale: UIScale, focus: GuiObject?)
-	botsPanel.Visible = false
-	coopPanel.Visible = false
-	shade.Visible = true
-	UiKit.popIn(scale)
-	if focus and lastInputIsGamepad() then
-		GuiService.SelectedObject = focus
+local function difficultyPills(parent: Instance, y: number): { TextButton }
+	local out: { TextButton } = {}
+	for i, name in Config.Difficulty.Order do
+		local color = (HC.Chip :: any)[name] :: Color3
+		local pill = Instance.new("TextButton")
+		pill.Name = name
+		pill.AutoButtonColor = false
+		pill.Text = ""
+		pill.Size = UDim2.fromOffset(128, 52)
+		pill.Position = UDim2.fromOffset(24 + (i - 1) * 138, y)
+		pill.BackgroundColor3 = color
+		pill.BorderSizePixel = 0
+		pill.Parent = parent
+		UiKit.corner(pill, UDim.new(0.5, 0))
+		UiKit.gradient(pill, color:Lerp(WHITE, 0.2), color:Lerp(Color3.new(), 0.1))
+		local rim = UiKit.borderStroke(pill, WHITE, 3)
+		local l = UiKit.label(pill, (HC.Icons[name] or "") .. " " .. string.upper(name), UiKit.HEAVY, 22, WHITE)
+		l.TextWrapped = false
+		UiKit.fit(l, 22)
+		UiKit.stroke(l, color:Lerp(Color3.new(), 0.5), 2)
+		local scale = Instance.new("UIScale")
+		scale.Parent = pill
+		local function paint()
+			local on = selected == name
+			pill.BackgroundTransparency = if on then 0 else 0.55
+			rim.Transparency = if on then 0 else 1
+			l.TextTransparency = if on then 0 else 0.25
+			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = if on then 1.06 else 1 }):Play()
+		end
+		table.insert(refreshChips, paint)
+		paint()
+		pill.Activated:Connect(function()
+			UiKit.ripple(pill)
+			pickDifficulty(name)
+		end)
+		table.insert(out, pill)
 	end
+	return out
 end
 
-local function closePanels()
-	botsPanel.Visible = false
-	coopPanel.Visible = false
-	GuiService.SelectedObject = nil
+----------------------------------------------------------------------------------------------------
+-- Main screen: logo, your duck on the podium, one big PLAY
+----------------------------------------------------------------------------------------------------
+
+local function onlinePill(parent: Instance, pos: UDim2, anchor: Vector2): Frame
+	local pill = UiKit.frame(parent, UDim2.fromOffset(0, 40), pos, anchor, HC.Glass, HC.GlassTransparency)
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	UiKit.corner(pill, UDim.new(0.5, 0))
+	UiKit.borderStroke(pill, WHITE, 2, 0.6)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 14)
+	pad.PaddingRight = UDim.new(0, 18)
+	pad.Parent = pill
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.Padding = UDim.new(0, 10)
+	list.Parent = pill
+	local dot = UiKit.frame(pill, UDim2.fromOffset(14, 14), UDim2.new(), nil, Color3.fromRGB(90, 240, 120))
+	UiKit.corner(dot, UDim.new(0.5, 0))
+	TweenService:Create(dot, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+		BackgroundTransparency = 0.6,
+	}):Play()
+	local l = UiKit.label(pill, "", UiKit.BOLD, 20, WHITE)
+	l.AutomaticSize = Enum.AutomaticSize.X
+	l.Size = UDim2.fromOffset(0, 40)
+	l.TextWrapped = false
+	table.insert(onlineLabels, l)
+	return pill
 end
 
-local function buildBotsPanel()
-	local shade, card, scale = modal("BotsPanel", Vector2.new(700, 440))
-	botsPanel = shade
-	panelHeader(card, "🤖", "PLAY VS BOTS", "You and two bot teammates against three bot ducks.", HC.Bots, closePanels)
-	local pick = UiKit.label(card, "Pick a difficulty", UiKit.HEAVY, 26, HC.CardText)
-	pick.Size = UDim2.new(1, 0, 0, 34)
-	pick.Position = UDim2.fromOffset(0, 120)
-	chipRow(card, 166, 196, 130, true)
-	local play = UiKit.button(card, "PLAY!", UDim2.fromOffset(300, 74), UDim2.new(0.5, 0, 1, -28), HC.Bots, 38)
-	play.Root.AnchorPoint = Vector2.new(0.5, 1)
+local function buildMain()
+	local s = newScreen("Main", "Main", nil)
+	local g = s.Group
+
+	local logo = UiKit.logo(g, 1.05)
+	logo.Position = UDim2.fromOffset(34, 16)
+	TweenService:Create(logo, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+		Position = UDim2.fromOffset(34, 8),
+	}):Play()
+
+	-- hello chip under the logo
+	local hello = UiKit.frame(g, UDim2.fromOffset(0, 56), UDim2.fromOffset(44, 222), nil, WHITE, 0.08)
+	hello.AutomaticSize = Enum.AutomaticSize.X
+	UiKit.corner(hello, UDim.new(0.5, 0))
+	UiKit.borderStroke(hello, NAVY, 2, 0.6)
+	local hp = Instance.new("UIPadding")
+	hp.PaddingLeft = UDim.new(0, 6)
+	hp.PaddingRight = UDim.new(0, 22)
+	hp.Parent = hello
+	local hl = Instance.new("UIListLayout")
+	hl.FillDirection = Enum.FillDirection.Horizontal
+	hl.VerticalAlignment = Enum.VerticalAlignment.Center
+	hl.Padding = UDim.new(0, 12)
+	hl.Parent = hello
+	avatar(hello, player.UserId, 44)
+	local hi = UiKit.label(hello, "Hi, " .. player.DisplayName .. "!", UiKit.HEAVY, 24, HC.CardText)
+	hi.AutomaticSize = Enum.AutomaticSize.X
+	hi.Size = UDim2.fromOffset(0, 44)
+	hi.TextWrapped = false
+
+	-- bottom-left: the one big action, two smaller ones above it
+	local play = UiKit.chunky(g, "PLAY", UDim2.fromOffset(460, 136), HC.Gold, 76, {
+		Sub = "VS BOTS  ·  CO-OP  ·  ONLINE",
+		Shine = true,
+		Depth = 10,
+		Radius = UDim.new(0, 30),
+	})
+	play.Holder.AnchorPoint = Vector2.new(0, 1)
+	play.Holder.Position = UDim2.new(0, 44, 1, -40)
 	play.Root.Activated:Connect(function()
-		closePanels()
-		send("PlayBots", selected)
+		Audio.play("UiClick")
+		goTo("Modes", 1)
 	end)
-	Home._openBots = function()
-		openPanel(shade, scale, play.Root)
-	end
-end
+	-- a slow "breathing" pulse so the eye lands on it
+	local pulse = Instance.new("UIScale")
+	pulse.Parent = play.Root
+	TweenService:Create(pulse, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.025 }):Play()
+	s.Focus = play.Root
 
-local function buildCoopPanel()
-	local shade, card, scale = modal("CoopPanel", Vector2.new(760, 620))
-	coopPanel = shade
-	panelHeader(card, "👥", "CO-OP", "Team up with up to two people against the bots.", HC.Coop, closePanels)
-
-	local squadTitle = UiKit.label(card, "Your squad", UiKit.HEAVY, 24, HC.CardText)
-	squadTitle.TextXAlignment = Enum.TextXAlignment.Left
-	squadTitle.Size = UDim2.new(1, -60, 0, 30)
-	squadTitle.Position = UDim2.fromOffset(30, 116)
-	local squadRow = UiKit.frame(card, UDim2.new(1, -60, 0, 64), UDim2.fromOffset(30, 148), nil, nil, 1)
-	local sl = Instance.new("UIListLayout")
-	sl.FillDirection = Enum.FillDirection.Horizontal
-	sl.Padding = UDim.new(0, 12)
-	sl.SortOrder = Enum.SortOrder.LayoutOrder
-	sl.Parent = squadRow
-
-	local hereTitle = UiKit.label(card, "People on this server", UiKit.HEAVY, 24, HC.CardText)
-	hereTitle.TextXAlignment = Enum.TextXAlignment.Left
-	hereTitle.Size = UDim2.new(0.6, 0, 0, 30)
-	hereTitle.Position = UDim2.fromOffset(30, 224)
-	local friends = UiKit.button(card, "💌 Invite Roblox friends", UDim2.fromOffset(270, 44), UDim2.new(1, -30, 0, 216), HC.Neutral, 20)
-	friends.Root.AnchorPoint = Vector2.new(1, 0)
-	friends.Root.Activated:Connect(function()
+	local how = UiKit.chunky(g, "HOW TO PLAY", UDim2.fromOffset(222, 74), HC.Online, 24, { Icon = "📖", Depth = 7 })
+	how.Holder.AnchorPoint = Vector2.new(0, 1)
+	how.Holder.Position = UDim2.new(0, 44, 1, -196)
+	how.Root.Activated:Connect(function()
+		send("Tutorial", nil)
+	end)
+	local inv = UiKit.chunky(g, "INVITE", UDim2.fromOffset(222, 74), PINK, 24, { Icon = "💌", Depth = 7 })
+	inv.Holder.AnchorPoint = Vector2.new(0, 1)
+	inv.Holder.Position = UDim2.new(0, 282, 1, -196)
+	inv.Root.Activated:Connect(function()
 		Home.inviteFriends()
 	end)
+	onlinePill(g, UDim2.new(0, 48, 1, -288), Vector2.new(0, 1))
+
+	-- under your duck: dress it up in the shop
+	local dress = UiKit.chunky(g, "CUSTOMIZE", UDim2.fromOffset(250, 70), HC.Coop, 26, { Icon = "🎨", Depth = 7 })
+	dress.Holder.AnchorPoint = Vector2.new(0.5, 1)
+	dress.Holder.Position = UDim2.new(0.66, 0, 1, -40)
+	dress.Root.Activated:Connect(function()
+		Audio.play("UiClick")
+		ShopUi.open()
+	end)
+
+	local buttons = { play.Holder, how.Holder, inv.Holder, dress.Holder }
+	local homes = {}
+	for i, b in buttons do
+		homes[i] = b.Position
+	end
+	s.Enter = function()
+		-- buttons spring up from below, one after another
+		for i, b in buttons do
+			local home = homes[i]
+			b.Position = home + UDim2.fromOffset(0, 120)
+			TweenService:Create(b, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.05 * i), {
+				Position = home,
+			}):Play()
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Modes screen: three big cards
+----------------------------------------------------------------------------------------------------
+
+type CardInfo = {
+	Key: string,
+	Emoji: string,
+	Title: string,
+	Sub: string,
+	Badge: string,
+	Colors: { Color3 },
+}
+
+local function modeCard(parent: Instance, x: number, info: CardInfo, onPick: () -> ()): (Frame, TextButton, TextLabel)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(330, 430), UDim2.new(0.5, x, 0.57, 0), Vector2.new(0.5, 0.5), nil, 1)
+	holder.Name = info.Key
+	local depth = 10
+	local base = UiKit.frame(holder, UDim2.new(1, 0, 1, -depth), UDim2.fromOffset(0, depth), nil, UiKit.darken(info.Colors[2], 0.35))
+	UiKit.corner(base, UDim.new(0, 30))
+	local shadow = UiKit.frame(holder, UDim2.new(1, 10, 1, -depth + 8), UDim2.fromOffset(-5, depth + 6), nil, Color3.new(), 0.7)
+	shadow.ZIndex = 0
+	UiKit.corner(shadow, UDim.new(0, 30))
+	local face = Instance.new("TextButton")
+	face.Name = "Face"
+	face.AutoButtonColor = false
+	face.Text = ""
+	face.Size = UDim2.new(1, 0, 1, -depth)
+	face.BackgroundColor3 = WHITE
+	face.BorderSizePixel = 0
+	face.ZIndex = 2
+	face.Parent = holder
+	UiKit.corner(face, UDim.new(0, 30))
+	local rim = UiKit.borderStroke(face, WHITE, 4)
+	local scale = Instance.new("UIScale")
+	scale.Parent = holder
+
+	local art = UiKit.frame(face, UDim2.new(1, 0, 0, 236), UDim2.new(), nil, WHITE)
+	art.ClipsDescendants = true
+	art.ZIndex = 3
+	UiKit.corner(art, UDim.new(0, 30))
+	UiKit.gradient(art, info.Colors[1], info.Colors[2])
+	local square = UiKit.frame(face, UDim2.new(1, 0, 0, 30), UDim2.fromOffset(0, 206), nil, info.Colors[2])
+	square.ZIndex = 3
+	for _, c in { { 190, 0.82, 0.68 }, { 110, 0.12, 0.84 }, { 60, 0.2, 0.3 } } do
+		local circle = UiKit.frame(art, UDim2.fromOffset(c[1], c[1]), UDim2.fromScale(c[2], c[3]), Vector2.new(0.5, 0.5), WHITE, 0.84)
+		circle.ZIndex = 3
+		UiKit.corner(circle, UDim.new(0.5, 0))
+	end
+	local emoji = UiKit.label(art, info.Emoji, UiKit.BOLD, 120, WHITE)
+	emoji.TextWrapped = false
+	emoji.ZIndex = 4
+	emoji.Position = UDim2.fromOffset(0, 6)
+	TweenService:Create(emoji, TweenInfo.new(1.4 + x / 2000, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+		Rotation = 7,
+	}):Play()
+	local badge = UiKit.frame(art, UDim2.fromOffset(0, 34), UDim2.fromOffset(16, 16), nil, WHITE, 0.05)
+	badge.AutomaticSize = Enum.AutomaticSize.X
+	badge.ZIndex = 5
+	UiKit.corner(badge, UDim.new(0.5, 0))
+	local bp = Instance.new("UIPadding")
+	bp.PaddingLeft = UDim.new(0, 14)
+	bp.PaddingRight = UDim.new(0, 14)
+	bp.Parent = badge
+	local bl = UiKit.label(badge, info.Badge, UiKit.HEAVY, 17, UiKit.darken(info.Colors[2], 0.3))
+	bl.AutomaticSize = Enum.AutomaticSize.X
+	bl.Size = UDim2.fromScale(0, 1)
+	bl.TextWrapped = false
+	bl.ZIndex = 6
+
+	local title = UiKit.label(face, info.Title, UiKit.LOGO, 42, HC.CardText)
+	title.TextWrapped = false
+	title.Size = UDim2.new(1, -36, 0, 50)
+	title.Position = UDim2.fromOffset(18, 246)
+	title.ZIndex = 3
+	UiKit.fit(title, 42)
+	local sub = UiKit.label(face, info.Sub, UiKit.BOLD, 20, HC.SubText)
+	sub.TextYAlignment = Enum.TextYAlignment.Top
+	sub.Size = UDim2.new(1, -40, 0, 56)
+	sub.Position = UDim2.fromOffset(20, 300)
+	sub.ZIndex = 3
+	local go = UiKit.frame(face, UDim2.fromOffset(58, 58), UDim2.new(0.5, 0, 1, -14), Vector2.new(0.5, 1), WHITE)
+	go.ZIndex = 3
+	UiKit.corner(go, UDim.new(0.5, 0))
+	UiKit.gradient(go, info.Colors[1], info.Colors[2])
+	local arrow = UiKit.label(go, "›", UiKit.HEAVY, 48, WHITE)
+	arrow.TextWrapped = false
+	arrow.Position = UDim2.fromOffset(2, -3)
+	arrow.ZIndex = 4
+
+	local springy = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local fast = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local hovering = false
+	local function rest()
+		TweenService:Create(face, springy, { Position = UDim2.fromOffset(0, if hovering then -10 else 0) }):Play()
+		TweenService:Create(scale, springy, { Scale = if hovering then 1.05 else 1 }):Play()
+		TweenService:Create(rim, fast, { Thickness = if hovering then 6 else 4 }):Play()
+		rim.Color = if hovering then info.Colors[1]:Lerp(WHITE, 0.4) else WHITE
+	end
+	local function hover(on: boolean)
+		hovering = on
+		rest()
+	end
+	face.MouseEnter:Connect(function()
+		hover(true)
+	end)
+	face.MouseLeave:Connect(function()
+		hover(false)
+	end)
+	face.SelectionGained:Connect(function()
+		hover(true)
+	end)
+	face.SelectionLost:Connect(function()
+		hover(false)
+	end)
+	face.MouseButton1Down:Connect(function()
+		TweenService:Create(face, fast, { Position = UDim2.fromOffset(0, depth - 2) }):Play()
+		TweenService:Create(scale, fast, { Scale = 0.98 }):Play()
+	end)
+	face.MouseButton1Up:Connect(rest)
+	face.Activated:Connect(function()
+		UiKit.ripple(face, info.Colors[1])
+		rest()
+		onPick()
+	end)
+	return holder, face, sub
+end
+
+local function buildModes()
+	local s = newScreen("Modes", "Modes", "Main")
+	header(s, "CHOOSE A MODE", "How do you want to play?")
+	local bots, botsFace = modeCard(s.Group, -360, {
+		Key = "Bots",
+		Emoji = "🤖",
+		Title = "VS BOTS",
+		Sub = "You and 2 bot teammates. Easy, Medium or Hard.",
+		Badge = "SOLO",
+		Colors = HC.Bots,
+	}, function()
+		Audio.play("UiClick")
+		goTo("Bots", 1)
+	end)
+	local coop = modeCard(s.Group, 0, {
+		Key = "Coop",
+		Emoji = "👥",
+		Title = "CO-OP",
+		Sub = "Team up with friends against the bots.",
+		Badge = "UP TO 3 FRIENDS",
+		Colors = HC.Coop,
+	}, function()
+		Audio.play("UiClick")
+		goTo("Coop", 1)
+	end)
+	local online, _, onlineSub = modeCard(s.Group, 360, {
+		Key = "Online",
+		Emoji = "🌍",
+		Title = "ONLINE",
+		Sub = "Real players. Bots fill the empty spots.",
+		Badge = "LIVE 3V3",
+		Colors = HC.Online,
+	}, function()
+		send("PlayOnline", nil)
+	end)
+	table.insert(onlineLabels, onlineSub)
+	s.Focus = botsFace
+	local cards = { bots, coop, online }
+	s.Enter = function()
+		for i, c in cards do
+			local home = UDim2.new(0.5, (i - 2) * 360, 0.57, 0)
+			c.Position = home + UDim2.fromOffset(0, 160)
+			local sc = c:FindFirstChildOfClass("UIScale")
+			if sc then
+				sc.Scale = 0.85
+				TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.07 * i), { Scale = 1 }):Play()
+			end
+			TweenService:Create(c, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.07 * i), {
+				Position = home,
+			}):Play()
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Bots screen: pick a difficulty (the rival ducks rise on the podiums), then START
+----------------------------------------------------------------------------------------------------
+
+local startBotsSub: TextLabel? = nil
+
+local function buildBots()
+	local s = newScreen("Bots", "Difficulty", "Modes")
+	header(s, "VS BOTS", "You and 2 bot teammates against 3 rival ducks.")
+	local pick = UiKit.label(s.Group, "PICK A DIFFICULTY", UiKit.HEAVY, 20, WHITE)
+	pick.TextXAlignment = Enum.TextXAlignment.Left
+	pick.TextTransparency = 0.15
+	pick.Size = UDim2.fromOffset(400, 26)
+	pick.Position = UDim2.fromOffset(46, 132)
+	UiKit.stroke(pick, NAVY, 2, 0.4)
+	local rows: { TextButton } = {}
+	for i, name in Config.Difficulty.Order do
+		table.insert(rows, difficultyRow(s.Group, name, 164 + (i - 1) * 112))
+	end
+	local start = UiKit.chunky(s.Group, "START", UDim2.fromOffset(470, 124), HC.Gold, 64, {
+		Sub = "",
+		Shine = true,
+		Depth = 10,
+		Radius = UDim.new(0, 30),
+	})
+	start.Holder.AnchorPoint = Vector2.new(0, 1)
+	start.Holder.Position = UDim2.new(0, 40, 1, -36)
+	start.Root.Activated:Connect(function()
+		send("PlayBots", selected)
+	end)
+	startBotsSub = start.Sub
+	local function paintSub()
+		local sub = startBotsSub
+		if sub then
+			sub.Text = "VS " .. string.upper(selected) .. " BOTS"
+		end
+	end
+	table.insert(refreshChips, paintSub)
+	paintSub()
+	-- "VS" tag over the rival lineup
+	local vs = UiKit.label(s.Group, "YOUR RIVALS", UiKit.LOGO, 40, WHITE)
+	vs.TextWrapped = false
+	vs.AnchorPoint = Vector2.new(0.5, 0)
+	vs.Size = UDim2.fromOffset(420, 50)
+	vs.Position = UDim2.new(0.7, 0, 0, 132)
+	UiKit.stroke(vs, NAVY, 3)
+	s.Focus = rows[table.find(Config.Difficulty.Order, selected) or 2]
+	s.Enter = function()
+		for i, r in rows do
+			local holder = r.Parent :: Frame
+			local home = UDim2.fromOffset(40, 164 + (i - 1) * 112)
+			holder.Position = home - UDim2.fromOffset(520, 0)
+			TweenService:Create(holder, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.06 * i), {
+				Position = home,
+			}):Play()
+		end
+		s.Focus = rows[table.find(Config.Difficulty.Order, selected) or 2]
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Co-op screen: your squad on the podiums, a panel to invite people and start
+----------------------------------------------------------------------------------------------------
+
+local squadLooks: { MenuStage.Look? } = {}
+
+local function botLook(): MenuStage.Look
+	return { Color = HC.Stage.BotColor, Hat = "None", Finish = nil, Name = "BOT" }
+end
+
+local function buildCoop()
+	local s = newScreen("Coop", "Squad", "Modes")
+	header(s, "CO-OP", "Team up with up to 2 friends against the bots.")
+	local panel = UiKit.frame(s.Group, UDim2.fromOffset(460, 540), UDim2.new(1, -40, 0, 136), Vector2.new(1, 0), HC.Glass, HC.GlassTransparency)
+	UiKit.corner(panel, UDim.new(0, 28))
+	UiKit.borderStroke(panel, WHITE, 2, 0.55)
+
+	local squadTitle = UiKit.label(panel, "YOUR SQUAD", UiKit.LOGO, 32, WHITE)
+	squadTitle.TextXAlignment = Enum.TextXAlignment.Left
+	squadTitle.Size = UDim2.new(1, -48, 0, 40)
+	squadTitle.Position = UDim2.fromOffset(24, 14)
+	UiKit.stroke(squadTitle, NAVY, 3)
+	local squadCount = UiKit.label(panel, "", UiKit.HEAVY, 22, WHITE)
+	squadCount.TextXAlignment = Enum.TextXAlignment.Right
+	squadCount.Size = UDim2.fromOffset(160, 40)
+	squadCount.Position = UDim2.new(1, -184, 0, 14)
+
+	local hereTitle = UiKit.label(panel, "PEOPLE HERE", UiKit.HEAVY, 18, WHITE)
+	hereTitle.TextXAlignment = Enum.TextXAlignment.Left
+	hereTitle.TextTransparency = 0.2
+	hereTitle.Size = UDim2.new(1, -48, 0, 22)
+	hereTitle.Position = UDim2.fromOffset(26, 60)
 	local list = Instance.new("ScrollingFrame")
-	list.Size = UDim2.new(1, -60, 0, 140)
-	list.Position = UDim2.fromOffset(30, 266)
-	list.BackgroundColor3 = Color3.fromRGB(240, 246, 255)
+	list.Size = UDim2.new(1, -48, 0, 150)
+	list.Position = UDim2.fromOffset(24, 86)
+	list.BackgroundColor3 = Color3.new()
+	list.BackgroundTransparency = 0.75
 	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 8
+	list.ScrollBarThickness = 6
+	list.ScrollBarImageColor3 = WHITE
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.CanvasSize = UDim2.new()
-	list.Parent = card
-	UiKit.corner(list, UDim.new(0, 14))
+	list.Parent = panel
+	UiKit.corner(list, UDim.new(0, 16))
 	local ll = Instance.new("UIListLayout")
 	ll.Padding = UDim.new(0, 6)
 	ll.SortOrder = Enum.SortOrder.LayoutOrder
 	ll.Parent = list
 	local lp = Instance.new("UIPadding")
 	lp.PaddingTop = UDim.new(0, 8)
+	lp.PaddingBottom = UDim.new(0, 8)
 	lp.PaddingLeft = UDim.new(0, 8)
-	lp.PaddingRight = UDim.new(0, 14)
+	lp.PaddingRight = UDim.new(0, 12)
 	lp.Parent = list
 
-	chipRow(card, 420, 160, 54, false)
+	local friends = UiKit.chunky(panel, "INVITE ROBLOX FRIENDS", UDim2.new(1, -48, 0, 62), PINK, 22, { Icon = "💌", Depth = 6 })
+	friends.Holder.Position = UDim2.fromOffset(24, 250)
+	friends.Root.Activated:Connect(function()
+		Home.inviteFriends()
+	end)
 
-	local start = UiKit.button(card, "START CO-OP!", UDim2.fromOffset(320, 70), UDim2.new(0.5, 0, 1, -26), HC.Coop, 34)
-	start.Root.AnchorPoint = Vector2.new(0.5, 1)
+	local diffTitle = UiKit.label(panel, "DIFFICULTY", UiKit.HEAVY, 18, WHITE)
+	diffTitle.TextXAlignment = Enum.TextXAlignment.Left
+	diffTitle.TextTransparency = 0.2
+	diffTitle.Size = UDim2.new(1, -48, 0, 22)
+	diffTitle.Position = UDim2.fromOffset(26, 326)
+	local pills = difficultyPills(panel, 352)
+
+	local start = UiKit.chunky(panel, "START CO-OP", UDim2.new(1, -48, 0, 100), HC.Coop, 44, { Sub = "", Shine = true, Depth = 9 })
+	start.Holder.AnchorPoint = Vector2.new(0, 1)
+	start.Holder.Position = UDim2.new(0, 24, 1, -20)
 	start.Root.Activated:Connect(function()
-		closePanels()
 		send("StartCoop", selected)
 	end)
-	local waiting = UiKit.label(card, "", UiKit.BOLD, 22, HC.SubText)
-	waiting.Size = UDim2.new(1, -60, 0, 30)
-	waiting.Position = UDim2.new(0, 30, 1, -92)
-	local leave = UiKit.button(card, "Leave squad", UDim2.fromOffset(200, 50), UDim2.new(0.5, 0, 1, -28), HC.Neutral, 22)
-	leave.Root.AnchorPoint = Vector2.new(0.5, 1)
+	local function paintSub()
+		local sub = start.Sub
+		if sub then
+			sub.Text = "VS " .. string.upper(selected) .. " BOTS"
+		end
+	end
+	table.insert(refreshChips, paintSub)
+	paintSub()
+	local waiting = UiKit.label(panel, "", UiKit.BOLD, 20, WHITE)
+	waiting.Size = UDim2.new(1, -48, 0, 40)
+	waiting.Position = UDim2.new(0, 24, 1, -128)
+	local leave = UiKit.chunky(panel, "LEAVE SQUAD", UDim2.new(1, -48, 0, 70), SLATE, 26, { Depth = 6 })
+	leave.Holder.AnchorPoint = Vector2.new(0, 1)
+	leave.Holder.Position = UDim2.new(0, 24, 1, -24)
 	leave.Root.Activated:Connect(function()
 		send("SquadLeave", nil)
 	end)
 
-	local function slot(order: number, who: Player?)
-		local f = UiKit.frame(squadRow, UDim2.fromOffset(218, 64), UDim2.new(), nil, if who then Color3.fromRGB(226, 250, 236) else Color3.fromRGB(240, 244, 250))
-		f.LayoutOrder = order
-		UiKit.corner(f, UDim.new(0, 16))
-		UiKit.borderStroke(f, if who then HC.Coop[2] else Color3.fromRGB(200, 210, 228), 2)
-		if who then
-			local img = avatar(f, who.UserId, 48)
-			img.Position = UDim2.fromOffset(8, 8)
-			local n = UiKit.label(f, who.DisplayName, UiKit.BOLD, 20, HC.CardText)
-			n.TextXAlignment = Enum.TextXAlignment.Left
-			n.Size = UDim2.new(1, -72, 1, 0)
-			n.Position = UDim2.fromOffset(64, 0)
-			UiKit.fit(n, 20)
-		else
-			UiKit.label(f, "Empty: a bot plays", UiKit.MEDIUM, 18, HC.SubText)
-		end
-	end
-
 	refreshCoop = function()
 		coopToken += 1
 		local token = coopToken
-		for _, c in squadRow:GetChildren() do
-			if c:IsA("GuiObject") then
-				c:Destroy()
-			end
-		end
 		for _, c in list:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()
@@ -419,15 +917,19 @@ local function buildCoopPanel()
 		table.sort(mine, function(a, b)
 			return (a.UserId == leaderId and 0 or 1) < (b.UserId == leaderId and 0 or 1)
 		end)
+		-- the squad on the podiums: leader in the middle, empty spots are bots
+		squadLooks = {}
 		for i = 1, SC.SquadMax do
-			slot(i, mine[i])
+			local p = mine[i]
+			squadLooks[i] = if p then MenuStage.lookFor(p) else botLook()
 		end
+		squadCount.Text = string.format("%d / %d", #mine, SC.SquadMax)
 		local amLeader = leaderId == player.UserId
 		local others = 0
 		for _, p in Players:GetPlayers() do
 			if p ~= player and not table.find(mine, p) then
 				others += 1
-				local row = UiKit.frame(list, UDim2.new(1, 0, 0, 52), UDim2.new(), nil, WHITE)
+				local row = UiKit.frame(list, UDim2.new(1, 0, 0, 52), UDim2.new(), nil, WHITE, 0.88)
 				UiKit.corner(row, UDim.new(0, 12))
 				local img = avatar(row, p.UserId, 40)
 				img.Position = UDim2.fromOffset(6, 6)
@@ -443,20 +945,21 @@ local function buildCoopPanel()
 						end)
 						if ok and yes then
 							friendCache[uid] = true
-							if token == coopToken and coopPanel.Visible then
+							if token == coopToken and current == "Coop" then
 								refreshCoop()
 							end
 						end
 					end)
 				end
-				local n = UiKit.label(row, p.DisplayName .. (if isFriend then "  ⭐ friend" else ""), UiKit.BOLD, 20, HC.CardText)
+				local n = UiKit.label(row, p.DisplayName .. (if isFriend then "  ⭐" else ""), UiKit.BOLD, 20, WHITE)
 				n.TextXAlignment = Enum.TextXAlignment.Left
-				n.Size = UDim2.new(1, -200, 1, 0)
+				n.Size = UDim2.new(1, -180, 1, 0)
 				n.Position = UDim2.fromOffset(56, 0)
+				UiKit.fit(n, 20)
 				row.LayoutOrder = if isFriend then 0 else 1
 				local busy = type(p:GetAttribute("SquadHost")) == "number" and p:GetAttribute("SquadHost") ~= 0
 				if amLeader and #mine < SC.SquadMax and not busy then
-					local inv = UiKit.button(row, "Invite", UDim2.fromOffset(110, 40), UDim2.new(1, -8, 0.5, 0), HC.Coop, 20)
+					local inv = UiKit.button(row, "Invite", UDim2.fromOffset(110, 40), UDim2.new(1, -6, 0.5, 0), HC.Coop, 20)
 					inv.Root.AnchorPoint = Vector2.new(1, 0.5)
 					local uid = p.UserId
 					inv.Root.Activated:Connect(function()
@@ -464,204 +967,107 @@ local function buildCoopPanel()
 						inv.Title.Text = "Sent!"
 					end)
 				elseif busy then
-					local tag = UiKit.label(row, "In a squad", UiKit.MEDIUM, 18, HC.SubText)
-					tag.Size = UDim2.new(0, 120, 1, 0)
-					tag.Position = UDim2.new(1, -128, 0, 0)
+					local tag = UiKit.label(row, "In a squad", UiKit.MEDIUM, 17, WHITE)
+					tag.TextTransparency = 0.3
+					tag.Size = UDim2.new(0, 110, 1, 0)
+					tag.Position = UDim2.new(1, -116, 0, 0)
 				end
 			end
 		end
 		if others == 0 then
-			local none = UiKit.label(list, "Nobody else is here yet. Invite your Roblox friends!", UiKit.MEDIUM, 20, HC.SubText)
-			none.Size = UDim2.new(1, 0, 0, 110)
+			local none = UiKit.label(list, "Nobody else is here yet. Invite your Roblox friends!", UiKit.BOLD, 19, WHITE)
+			none.TextTransparency = 0.2
+			none.Size = UDim2.new(1, 0, 0, 120)
 		end
-		start.Root.Visible = amLeader
-		leave.Root.Visible = not amLeader
+		start.Holder.Visible = amLeader
+		leave.Holder.Visible = not amLeader
 		waiting.Visible = not amLeader
+		-- only the leader picks the difficulty
+		for _, pill in pills do
+			pill.Visible = amLeader
+		end
+		diffTitle.Visible = amLeader
 		if not amLeader then
 			local leader = Players:GetPlayerByUserId(leaderId)
 			waiting.Text = "Waiting for " .. (if leader then leader.DisplayName else "the leader") .. " to start"
 		end
-		start.Title.Text = if #mine > 1 then "START CO-OP!" else "START (JUST ME)"
+		start.Title.Text = if #mine > 1 then "START CO-OP" else "START (JUST ME)"
+		if current == "Coop" then
+			stageForScreen()
+		end
 	end
-
-	Home._openCoop = function()
+	s.Focus = start.Root
+	s.Enter = function()
 		refreshCoop()
-		openPanel(shade, scale, start.Root)
+		panel.Position = UDim2.new(1, 480, 0, 136)
+		TweenService:Create(panel, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.new(1, -40, 0, 136),
+		}):Play()
+		local amLeader = start.Holder.Visible
+		s.Focus = if amLeader then start.Root else leave.Root
 	end
 end
 
-----------------------------------------------------------------------------------------------------
--- Home
-----------------------------------------------------------------------------------------------------
-
-local function modeCard(parent: Instance, order: number, emoji: string, title: string, sub: string, colors: { Color3 }): (TextButton, TextLabel)
-	local b = Instance.new("TextButton")
-	b.Name = title
-	b.LayoutOrder = order
-	b.AutoButtonColor = false
-	b.Text = ""
-	b.Size = UDim2.fromOffset(600, 148)
-	b.BackgroundColor3 = HC.Card
-	b.BorderSizePixel = 0
-	b.Parent = parent
-	UiKit.corner(b, UDim.new(0, 26))
-	UiKit.borderStroke(b, WHITE, 4)
-	local scale = Instance.new("UIScale")
-	scale.Parent = b
-	local icon = UiKit.frame(b, UDim2.fromOffset(112, 112), UDim2.fromOffset(18, 18), nil, colors[1])
-	UiKit.corner(icon, UDim.new(0, 24))
-	UiKit.gradient(icon, colors[1], colors[2])
-	local e = UiKit.label(icon, emoji, UiKit.BOLD, 62, WHITE)
-	e.TextWrapped = false
-	local t = UiKit.label(b, title, UiKit.LOGO, 44, HC.CardText)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.Size = UDim2.new(1, -220, 0, 56)
-	t.Position = UDim2.fromOffset(150, 22)
-	UiKit.fit(t, 44)
-	local s = UiKit.label(b, sub, UiKit.MEDIUM, 22, HC.SubText)
-	s.TextXAlignment = Enum.TextXAlignment.Left
-	s.TextYAlignment = Enum.TextYAlignment.Top
-	s.Size = UDim2.new(1, -220, 0, 56)
-	s.Position = UDim2.fromOffset(150, 80)
-	local arrow = UiKit.label(b, "›", UiKit.HEAVY, 72, colors[2])
-	arrow.Size = UDim2.fromOffset(60, 148)
-	arrow.Position = UDim2.new(1, -66, 0, -6)
-	local info = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	b.MouseEnter:Connect(function()
-		TweenService:Create(scale, info, { Scale = 1.03 }):Play()
-	end)
-	b.MouseLeave:Connect(function()
-		TweenService:Create(scale, info, { Scale = 1 }):Play()
-	end)
-	b.MouseButton1Down:Connect(function()
-		TweenService:Create(scale, info, { Scale = 0.97 }):Play()
-	end)
-	b.SelectionGained:Connect(function()
-		TweenService:Create(scale, info, { Scale = 1.03 }):Play()
-	end)
-	b.SelectionLost:Connect(function()
-		TweenService:Create(scale, info, { Scale = 1 }):Play()
-	end)
-	return b, s
-end
-
-local function smallButton(parent: Instance, text: string, order: number): UiKit.Button
-	local b = UiKit.button(parent, text, UDim2.fromOffset(220, 52), UDim2.new(), HC.Neutral, 22)
-	b.Root.LayoutOrder = order
-	return b
-end
-
-local firstCard: TextButton? = nil
-
-local function buildHome()
-	homeRoot = UiKit.frame(stage, UDim2.fromScale(1, 1), UDim2.new(), nil, HC.Background, 0)
-	homeRoot.Name = "HomeRoot"
-	homeRoot.Visible = false
-	local shade = Instance.new("UIGradient")
-	shade.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.2),
-		NumberSequenceKeypoint.new(0.45, 0.55),
-		NumberSequenceKeypoint.new(1, 0.35),
-	})
-	shade.Parent = homeRoot
-
-	-- left: logo, greeting, small buttons
-	local left = UiKit.frame(homeRoot, UDim2.fromOffset(500, 560), UDim2.new(0, 64, 0.5, 10), Vector2.new(0, 0.5), nil, 1)
-	local logo = UiKit.logo(left, 1.25)
-	logo.Position = UDim2.fromOffset(-6, 0)
-	TweenService:Create(logo, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-		Position = UDim2.fromOffset(-6, -8),
-	}):Play()
-	local tag = UiKit.label(left, "Rubber ducks. A giant beach ball. 3v3 in a stadium pool!", UiKit.BOLD, 26, WHITE)
-	tag.TextXAlignment = Enum.TextXAlignment.Left
-	tag.Size = UDim2.new(1, 0, 0, 70)
-	tag.Position = UDim2.fromOffset(4, 250)
-	UiKit.stroke(tag, NAVY, 2, 0.3)
-
-	local hello = UiKit.frame(left, UDim2.fromOffset(0, 60), UDim2.fromOffset(4, 336), nil, WHITE, 0.15)
-	hello.AutomaticSize = Enum.AutomaticSize.X
-	UiKit.corner(hello, UDim.new(0.5, 0))
-	local hp = Instance.new("UIPadding")
-	hp.PaddingLeft = UDim.new(0, 8)
-	hp.PaddingRight = UDim.new(0, 22)
-	hp.Parent = hello
-	local hl = Instance.new("UIListLayout")
-	hl.FillDirection = Enum.FillDirection.Horizontal
-	hl.VerticalAlignment = Enum.VerticalAlignment.Center
-	hl.Padding = UDim.new(0, 12)
-	hl.Parent = hello
-	avatar(hello, player.UserId, 46)
-	local hi = UiKit.label(hello, "Hi, " .. player.DisplayName .. "!", UiKit.HEAVY, 24, HC.CardText)
-	hi.AutomaticSize = Enum.AutomaticSize.X
-	hi.Size = UDim2.fromOffset(0, 46)
-	hi.TextWrapped = false
-
-	local row = UiKit.frame(left, UDim2.new(1, 0, 0, 56), UDim2.fromOffset(4, 430), nil, nil, 1)
-	local rl = Instance.new("UIListLayout")
-	rl.FillDirection = Enum.FillDirection.Horizontal
-	rl.Padding = UDim.new(0, 14)
-	rl.SortOrder = Enum.SortOrder.LayoutOrder
-	rl.Parent = row
-	local how = smallButton(row, "📖 How to play", 1)
-	how.Root.Activated:Connect(function()
-		send("Tutorial", nil)
-	end)
-	local inv = smallButton(row, "💌 Invite friends", 2)
-	inv.Root.Activated:Connect(function()
-		Home.inviteFriends()
-	end)
-
-	-- right: the three ways to play
-	local right = UiKit.frame(homeRoot, UDim2.fromOffset(600, 500), UDim2.new(1, -64, 0.5, 10), Vector2.new(1, 0.5), nil, 1)
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 22)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Parent = right
-	local bots = modeCard(right, 1, "🤖", "PLAY VS BOTS", "Easy, Medium or Hard. Great for practice!", HC.Bots)
-	bots.Activated:Connect(function()
-		Audio.play("UiClick")
-		local open = Home._openBots
-		if open then
-			open()
-		end
-	end)
-	firstCard = bots
-	local coop = modeCard(right, 2, "👥", "CO-OP", "You and your friends against the bots.", HC.Coop)
-	coop.Activated:Connect(function()
-		Audio.play("UiClick")
-		local open = Home._openCoop
-		if open then
-			open()
-		end
-	end)
-	local online, sub = modeCard(right, 3, "🌍", "PLAY ONLINE", "Real players. Bots fill the empty spots.", HC.Online)
-	onlineCount = sub
-	online.Activated:Connect(function()
-		send("PlayOnline", nil)
-	end)
-	for _, c in { bots, coop, online } do
-		local s = c:FindFirstChildOfClass("UIScale")
-		if s then
-			UiKit.popIn(s)
-		end
-	end
-end
-
-local function refreshOnlineCount()
-	if not onlineCount then
+-- Put the right ducks on the podiums for the screen we're on.
+stageForScreen = function()
+	if not MenuStage.isShown() then
 		return
 	end
-	local n = 0
-	for _, p in Players:GetPlayers() do
-		if p:GetAttribute("InMatch") == true then
-			n += 1
+	local function rivals(): { MenuStage.Look? }
+		local out: { MenuStage.Look? } = {}
+		for i, r in HC.Rivals[selected] or HC.Rivals.Medium do
+			out[i] = MenuStage.look(r.Color, r.Hat, r.Name)
 		end
+		return out
 	end
-	onlineCount.Text = if n == 0
-		then "Real players. Bots fill the empty spots."
-		elseif n == 1 then "1 person playing here now. Bots fill the rest."
-		else string.format("%d people playing here now. Bots fill the rest.", n)
+	local screen = current
+	if screen == "Bots" then
+		MenuStage.setLineup(rivals(), "")
+	elseif screen == "Coop" then
+		if #squadLooks == 0 then
+			refreshCoop()
+		end
+		MenuStage.setLineup(squadLooks, "BOT")
+	else
+		MenuStage.setHero(MenuStage.lookFor(player))
+	end
+end
+
+local function hideScreens()
+	screenToken += 1
+	current = nil
+	for _, s in screens do
+		s.Group.Visible = false
+	end
+end
+
+local function buildHome()
+	homeRoot = UiKit.frame(stage, UDim2.fromScale(1, 1), UDim2.new(), nil, NAVY, 1)
+	homeRoot.Name = "HomeRoot"
+	homeRoot.Visible = false
+	-- soft dark edges (left and bottom) so white text reads over the bright stage
+	local left = UiKit.frame(homeRoot, UDim2.fromScale(0.6, 1), UDim2.new(), nil, NAVY, 0)
+	left.ZIndex = 0
+	local lg = Instance.new("UIGradient")
+	lg.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.6, 0.85),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	lg.Parent = left
+	local bottom = UiKit.frame(homeRoot, UDim2.new(1, 0, 0, 220), UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), NAVY, 0)
+	bottom.ZIndex = 0
+	local bg = Instance.new("UIGradient")
+	bg.Rotation = -90
+	bg.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	bg.Parent = bottom
+	buildMain()
+	buildModes()
+	buildBots()
+	buildCoop()
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -669,30 +1075,47 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function buildWelcome()
-	local shade, card, scale = modal("Welcome", Vector2.new(680, 430))
-	welcomeCard = shade
+	local shade = UiKit.frame(homeRoot, UDim2.fromScale(1, 1), UDim2.new(), nil, NAVY, 0.4)
+	shade.Name = "Welcome"
+	shade.Visible = false
+	shade.Active = true
 	shade.ZIndex = 20
-	local band = UiKit.frame(card, UDim2.new(1, 0, 0, 150), UDim2.new(), nil, HC.Online[1])
-	UiKit.corner(band, UDim.new(0, 28))
+	welcomeCard = shade
+	local card = UiKit.frame(shade, UDim2.fromOffset(680, 440), UDim2.fromScale(0.5, 0.52), Vector2.new(0.5, 0.5), HC.Card)
+	card.ZIndex = 20
+	UiKit.corner(card, UDim.new(0, 30))
+	UiKit.borderStroke(card, WHITE, 5)
+	local scale = Instance.new("UIScale")
+	scale.Parent = card
+	local band = UiKit.frame(card, UDim2.new(1, 0, 0, 150), UDim2.new(), nil, WHITE)
+	band.ZIndex = 20
+	UiKit.corner(band, UDim.new(0, 30))
 	UiKit.gradient(band, Color3.fromRGB(130, 210, 255), Color3.fromRGB(40, 190, 200))
-	UiKit.frame(band, UDim2.new(1, 0, 0, 28), UDim2.new(0, 0, 1, -28), nil, Color3.fromRGB(40, 190, 200))
+	local sq = UiKit.frame(band, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 1, -30), nil, Color3.fromRGB(40, 190, 200))
+	sq.ZIndex = 20
 	local duck = UiKit.label(band, "🦆", UiKit.BOLD, 96, WHITE)
 	duck.TextWrapped = false
+	duck.ZIndex = 21
 	TweenService:Create(duck, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 		Rotation = 10,
 	}):Play()
 	local t = UiKit.label(card, "Welcome to Duck Duck Goal!", UiKit.LOGO, 46, HC.CardText)
 	t.Size = UDim2.new(1, -40, 0, 56)
 	t.Position = UDim2.fromOffset(20, 162)
+	t.ZIndex = 20
 	UiKit.fit(t, 46)
 	local s = UiKit.label(card, "Let's learn to play. It only takes a minute!", UiKit.BOLD, 26, HC.SubText)
 	s.Size = UDim2.new(1, -40, 0, 36)
 	s.Position = UDim2.fromOffset(20, 220)
-	local go = UiKit.button(card, "LET'S GO!", UDim2.fromOffset(320, 76), UDim2.new(0.5, 0, 0, 268), HC.Coop, 38)
-	go.Root.AnchorPoint = Vector2.new(0.5, 0)
+	s.ZIndex = 20
+	local go = UiKit.chunky(card, "LET'S GO!", UDim2.fromOffset(340, 86), HC.Gold, 44, { Shine = true, Depth = 8 })
+	go.Holder.AnchorPoint = Vector2.new(0.5, 0)
+	go.Holder.Position = UDim2.new(0.5, 0, 0, 266)
+	go.Holder.ZIndex = 20
 	local count = UiKit.label(card, "", UiKit.MEDIUM, 19, HC.SubText)
 	count.Size = UDim2.new(1, 0, 0, 24)
-	count.Position = UDim2.fromOffset(0, 350)
+	count.Position = UDim2.fromOffset(0, 360)
+	count.ZIndex = 20
 	local skip = Instance.new("TextButton")
 	skip.Text = "Skip the tutorial"
 	skip.FontFace = UiKit.BOLD
@@ -702,6 +1125,7 @@ local function buildWelcome()
 	skip.Size = UDim2.fromOffset(220, 30)
 	skip.AnchorPoint = Vector2.new(0.5, 1)
 	skip.Position = UDim2.new(0.5, 0, 1, -10)
+	skip.ZIndex = 20
 	skip.Parent = card
 
 	local function close()
@@ -766,9 +1190,8 @@ local function buildInvite()
 	join.Root.Activated:Connect(function()
 		inviteCard.Visible = false
 		send("SquadAccept", inviteLeader)
-		local open = Home._openCoop
-		if open and homeRoot.Visible then
-			open()
+		if homeRoot.Visible then
+			goTo("Coop", 1)
 		end
 	end)
 	no.Root.Activated:Connect(function()
@@ -885,14 +1308,22 @@ local function refresh()
 		and (kind == "Online" or (not reservedServer and kind ~= "Tutorial"))
 		and not inMatch
 		and loading == nil
+	local wasShown = homeRoot.Visible
 	homeRoot.Visible = showHome
+	if showHome and not wasShown then
+		MenuStage.show()
+		goTo("Main", 1, true)
+	elseif not showHome and wasShown then
+		hideScreens()
+		MenuStage.hide()
+	end
 	if not showHome or player:GetAttribute("TutorialDone") == true then
 		-- (a profile that loaded late can mark the tutorial done while the welcome card counts down)
 		welcomeToken += 1
 		welcomeCard.Visible = false
 	end
 	if not showHome then
-		closePanels()
+		GuiService.SelectedObject = nil
 		welcomeToken += 1
 		welcomeCard.Visible = false
 	end
@@ -906,7 +1337,7 @@ local function refresh()
 	end
 	if showHome then
 		refreshOnlineCount()
-		if coopPanel.Visible then
+		if current == "Coop" then
 			refreshCoop()
 		end
 		if not welcomeShown and player:GetAttribute("TutorialDone") == false then
@@ -915,8 +1346,6 @@ local function refresh()
 			if show then
 				show()
 			end
-		elseif not botsPanel.Visible and not coopPanel.Visible and not welcomeCard.Visible and lastInputIsGamepad() then
-			GuiService.SelectedObject = firstCard
 		end
 	end
 end
@@ -964,7 +1393,6 @@ local function onNotice(kind: unknown, a: unknown, b: unknown)
 			show(a, b)
 		end
 	elseif kind == "Teleport" and type(a) == "string" then
-		closePanels()
 		showLoading(a)
 		refresh()
 	elseif kind == "TeleportFailed" then
@@ -996,8 +1424,6 @@ function Home.start()
 	gui.DisplayOrder = 6 -- under the shop (7), so the SHOP button and panel open over home
 	stage = UiKit.stage(gui)
 	buildHome()
-	buildBotsPanel()
-	buildCoopPanel()
 	buildWelcome()
 	gui.Parent = playerGui
 
@@ -1030,9 +1456,25 @@ function Home.start()
 		end
 	end)
 	session:GetAttributeChangedSignal("Kind"):Connect(refresh)
+	-- your own hat and colour show on the podium (and in the co-op lineup) as you equip them
+	MenuStage.watchEquips(function()
+		if current == "Coop" then
+			refreshCoop()
+		else
+			stageForScreen()
+		end
+	end)
 	local function watchPlayer(p: Player)
 		p:GetAttributeChangedSignal("InMatch"):Connect(refresh)
 		p:GetAttributeChangedSignal("SquadHost"):Connect(refresh)
+		-- a squadmate changing hats shows on their podium
+		for _, name in { "EquipHat", "EquipColor" } do
+			p:GetAttributeChangedSignal(name):Connect(function()
+				if current == "Coop" then
+					refreshCoop()
+				end
+			end)
+		end
 	end
 	for _, p in Players:GetPlayers() do
 		if p ~= player then
@@ -1056,6 +1498,10 @@ function Home.start()
 	end)
 	UserInputService.InputBegan:Connect(function(io: InputObject, processed: boolean)
 		if processed then
+			return
+		end
+		if table.find(HC.BackKeys, io.KeyCode) and homeRoot.Visible and not welcomeCard.Visible then
+			goBack()
 			return
 		end
 		if (io.KeyCode == HC.MenuKey or io.KeyCode == Enum.KeyCode.ButtonStart) and menuButton.Visible then

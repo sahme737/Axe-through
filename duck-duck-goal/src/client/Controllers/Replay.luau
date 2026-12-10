@@ -623,6 +623,10 @@ local function start()
 end
 
 local function onGoal(_team: string, _scorer: string, _assist: string, _speed: number, pos: Vector3)
+	-- people on the home screen (no duck) keep their menu; the server doesn't wait for them
+	if Players.LocalPlayer:GetAttribute("InMatch") == false then
+		return
+	end
 	stop(false)
 	goalToken += 1
 	local token = goalToken

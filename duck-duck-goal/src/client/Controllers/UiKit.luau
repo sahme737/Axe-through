@@ -163,6 +163,211 @@ function UiKit.button(parent: Instance, text: string, size: UDim2, pos: UDim2, c
 	return button
 end
 
+export type Chunky = {
+	Holder: Frame, -- position and size this one
+	Root: TextButton, -- the face: connect Activated here
+	Title: TextLabel,
+	Sub: TextLabel?,
+	Gradient: UIGradient,
+	Base: Frame,
+	SetColors: (Chunky, { Color3 }) -> (),
+}
+
+export type ChunkyOptions = {
+	Icon: string?, -- an emoji on the left
+	Sub: string?, -- a smaller line under the title
+	Shine: boolean?, -- a glint sweeps across now and then (primary buttons)
+	Depth: number?, -- how far the face sits above its base (px)
+	Radius: UDim?,
+	Font: Font?,
+}
+
+local function darken(c: Color3, f: number): Color3
+	return c:Lerp(Color3.new(0, 0, 0), f)
+end
+UiKit.darken = darken
+
+-- A ring that grows and fades from the middle of a button when it's pressed.
+function UiKit.ripple(face: GuiObject, color: Color3?)
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromScale(0.3, 0.3)
+	ring.BackgroundTransparency = 1
+	ring.ZIndex = 8
+	ring.Parent = face
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.AspectRatio = 1
+	aspect.Parent = ring
+	UiKit.corner(ring, UDim.new(0.5, 0))
+	local s = UiKit.borderStroke(ring, color or UiKit.WHITE, 6, 0.1)
+	local info = TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	TweenService:Create(ring, info, { Size = UDim2.fromScale(1.6, 1.6) }):Play()
+	TweenService:Create(s, info, { Transparency = 1, Thickness = 1 }):Play()
+	task.delay(0.5, function()
+		ring:Destroy()
+	end)
+end
+
+-- A glint that sweeps across a rounded button every few seconds.
+function UiKit.shine(face: GuiObject, radius: UDim)
+	local glint = Instance.new("Frame")
+	glint.Name = "Shine"
+	glint.Size = UDim2.fromScale(1, 1)
+	glint.BackgroundColor3 = UiKit.WHITE
+	glint.BackgroundTransparency = 0
+	glint.BorderSizePixel = 0
+	glint.ZIndex = 4
+	glint.Parent = face
+	UiKit.corner(glint, radius)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 20
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.4, 1),
+		NumberSequenceKeypoint.new(0.5, 0.45),
+		NumberSequenceKeypoint.new(0.6, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	g.Offset = Vector2.new(-1, 0)
+	g.Parent = glint
+	task.spawn(function()
+		while glint.Parent do
+			g.Offset = Vector2.new(-1, 0)
+			local t = TweenService:Create(g, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Offset = Vector2.new(1, 0) })
+			t:Play()
+			task.wait(3.2)
+		end
+	end)
+end
+
+-- A chunky "keycap" button for the home menus: a darker base under a glossy gradient face that
+-- lifts on hover, sinks into the base on press, and rings on click. White title with a dark rim.
+function UiKit.chunky(parent: Instance, text: string, size: UDim2, colors: { Color3 }, textSize: number, opts: ChunkyOptions?): Chunky
+	local o: ChunkyOptions = opts or {}
+	local depth = o.Depth or 7
+	local radius = o.Radius or UDim.new(0, 22)
+	local holder = Instance.new("Frame")
+	holder.Name = text
+	holder.BackgroundTransparency = 1
+	holder.Size = size
+	holder.Parent = parent
+	local base = UiKit.frame(holder, UDim2.new(1, 0, 1, -depth), UDim2.fromOffset(0, depth), nil, darken(colors[2] or colors[1], 0.35))
+	base.Name = "Base"
+	UiKit.corner(base, radius)
+	-- soft shadow under everything
+	local shadow = UiKit.frame(holder, UDim2.new(1, 8, 1, -depth + 6), UDim2.fromOffset(-4, depth + 4), nil, Color3.new(0, 0, 0), 0.7)
+	shadow.ZIndex = 0
+	UiKit.corner(shadow, radius)
+	local face = Instance.new("TextButton")
+	face.Name = "Face"
+	face.AutoButtonColor = false
+	face.Text = ""
+	face.Size = UDim2.new(1, 0, 1, -depth)
+	face.Position = UDim2.new()
+	face.BackgroundColor3 = UiKit.WHITE
+	face.BorderSizePixel = 0
+	face.ZIndex = 2
+	face.Selectable = true
+	face.Parent = holder
+	UiKit.corner(face, radius)
+	local grad = UiKit.gradient(face, colors[1], colors[2] or colors[1])
+	UiKit.borderStroke(face, UiKit.WHITE, 3, 0.05)
+	local scale = Instance.new("UIScale")
+	scale.Parent = holder
+	-- gloss on the top half
+	local gloss = UiKit.frame(face, UDim2.new(1, -10, 0.48, 0), UDim2.fromOffset(5, 4), nil, UiKit.WHITE, 0)
+	gloss.ZIndex = 3
+	UiKit.corner(gloss, radius)
+	local gg = Instance.new("UIGradient")
+	gg.Rotation = 90
+	gg.Transparency = NumberSequence.new(0.55, 1)
+	gg.Parent = gloss
+	if o.Shine then
+		UiKit.shine(face, radius)
+	end
+	local textLeft = 16
+	if o.Icon then
+		local icon = UiKit.label(face, o.Icon, UiKit.BOLD, textSize * 1.25, UiKit.WHITE)
+		icon.TextWrapped = false
+		icon.Size = UDim2.new(0, textSize * 1.7, 1, 0)
+		icon.Position = UDim2.fromOffset(14, 0)
+		icon.ZIndex = 5
+		textLeft = 14 + textSize * 1.7
+	end
+	local outline = darken(colors[2] or colors[1], 0.5)
+	local title = UiKit.label(face, text, o.Font or UiKit.LOGO, textSize, UiKit.WHITE)
+	title.ZIndex = 5
+	title.TextWrapped = false
+	title.Size = UDim2.new(1, -(textLeft + 16), if o.Sub then 0.58 else 1, 0)
+	title.Position = UDim2.fromOffset(textLeft, 0)
+	title.TextXAlignment = if o.Icon then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	if o.Sub then
+		title.TextYAlignment = Enum.TextYAlignment.Bottom
+	end
+	UiKit.fit(title, textSize)
+	UiKit.stroke(title, outline, math.max(2, textSize / 14))
+	local sub: TextLabel? = nil
+	if o.Sub then
+		local sl = UiKit.label(face, o.Sub, UiKit.BOLD, math.max(Config.Hud.MinTextSize + 2, textSize * 0.42), UiKit.WHITE)
+		sl.ZIndex = 5
+		sl.TextTransparency = 0.05
+		sl.Size = UDim2.new(1, -(textLeft + 16), 0.36, 0)
+		sl.Position = UDim2.new(0, textLeft, 0.58, 0)
+		sl.TextXAlignment = title.TextXAlignment
+		sl.TextYAlignment = Enum.TextYAlignment.Top
+		UiKit.stroke(sl, outline, 1.5, 0.3)
+		sub = sl
+	end
+
+	local fast = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local springy = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local hovering = false
+	local function rest()
+		TweenService:Create(face, springy, { Position = UDim2.fromOffset(0, if hovering then -3 else 0) }):Play()
+		TweenService:Create(scale, springy, { Scale = if hovering then 1.04 else 1 }):Play()
+	end
+	local function hover(on: boolean)
+		hovering = on
+		rest()
+	end
+	face.MouseEnter:Connect(function()
+		hover(true)
+	end)
+	face.MouseLeave:Connect(function()
+		hover(false)
+	end)
+	face.SelectionGained:Connect(function()
+		hover(true)
+	end)
+	face.SelectionLost:Connect(function()
+		hover(false)
+	end)
+	face.MouseButton1Down:Connect(function()
+		TweenService:Create(face, fast, { Position = UDim2.fromOffset(0, depth - 1) }):Play()
+		TweenService:Create(scale, fast, { Scale = 0.98 }):Play()
+	end)
+	face.MouseButton1Up:Connect(rest)
+	face.Activated:Connect(function()
+		UiKit.ripple(face)
+		rest()
+	end)
+
+	local c: Chunky = {
+		Holder = holder,
+		Root = face,
+		Title = title,
+		Sub = sub,
+		Gradient = grad,
+		Base = base,
+		SetColors = function(self: Chunky, cs: { Color3 })
+			self.Gradient.Color = ColorSequence.new(cs[1], cs[2] or cs[1])
+			self.Base.BackgroundColor3 = darken(cs[2] or cs[1], 0.35)
+		end,
+	}
+	return c
+end
+
 -- Pop something in: grow from small with a little overshoot.
 function UiKit.popIn(scale: UIScale)
 	scale.Scale = 0.6

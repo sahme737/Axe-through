@@ -762,6 +762,13 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
+-- Open the shop from elsewhere (the home screen's CUSTOMIZE button).
+function ShopUi.open()
+	if panel then
+		openShop(true)
+	end
+end
+
 function ShopUi.start()
 	buyRemote = Net.get(Net.ToServer.ShopBuy)
 	equipRemote = Net.get(Net.ToServer.ShopEquip)

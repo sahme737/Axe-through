@@ -50,6 +50,27 @@ Bottom row: **How to play** (replays the tutorial) and **Invite friends**. The B
 (top right) stays usable over the home screen. In a match, a small **Menu** button under the logo
 has Home and How to play.
 
+## Home screen redo (round 2, after Syed's playtest)
+
+Syed: "the game menu ... looks very lackluster ... no 3D design, no proper flow of buttons". New
+target: a top-Roblox-game menu.
+- **3D showroom** behind every menu screen (`MenuStage`): your duck on a turning, glowing podium in
+  what you've equipped, two side podiums that rise for the rival bots or your squad, floating beach
+  balls, spotlights, sparkles, bubbles, a curved sky wall; the camera glides to a shot per screen.
+- **Flow**: Main (one big PLAY; How to play, Invite, Customize smaller) -> Modes (three tall cards)
+  -> Vs bots (difficulty rows, rivals rise in 3D, START) or Co-op (squad on podiums, invite panel,
+  difficulty, START). Online joins straight from its card. BACK on every sub screen.
+- **Juice**: keycap buttons (lift on hover, sink on press, ring on click, shine on primary ones),
+  staggered spring-in of cards and buttons, slide and fade between screens, sparkle puff when a
+  duck lands on a podium.
+- Roll call for this round: PM (this section), designer (rival line-ups, shots, colours in
+  `Config.Home`), UI and VFX (`Home`, `MenuStage`, `UiKit.chunky`), audio (new empty `UiSwoosh`
+  slot), senior dev (no server change), builder (none: the stage is client-local), growth (none:
+  no monetization change; CUSTOMIZE only opens the existing shop), tester (review below).
+- Acceptance: home opens on Main over the 3D stage; PLAY -> Modes -> Bots/Co-op -> START all work;
+  BACK and Backspace/B go back; your equipped hat shows on the podium and updates live; the camera
+  returns to the duck camera on entering a match; nothing sits bottom-right in a match.
+
 ## Bot difficulty
 
 `Config.Bots.Difficulty.Easy/Medium/Hard`: think rate, aim error, top speed share, boost use, jump
