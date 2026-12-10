@@ -69,3 +69,11 @@ The Creator Store can't be reached from Claude's cloud session. The options are 
 | `GoldenStart` | A Golden Ball event starts | A shiny announcement fanfare | `announcement fanfare`, `golden chime` |
 | `Crown` | You take the server crown | A regal little trumpet | `crown`, `royal fanfare short` |
 | `RankUp` | You go up a ranked tier | A triumphant rank-up sting | `rank up`, `promotion fanfare` |
+
+## Goal celebration slots (Dec 10, all empty until picked)
+| Slot | When it plays | Should sound like | Search terms |
+|---|---|---|---|
+| `CelebShout` | The Quackuuu! duck lands and shouts | A long, triumphant cartoon duck shout or a crowd-style "woooo" (no real person's voice) | `cartoon duck yell`, `goofy yell`, `victory shout cartoon` |
+| `CelebQuack` | Each beat of Quack Attack (and the mega quack) | A loud, honking duck quack, punchy | `duck quack loud`, `goose honk`, `cartoon quack` |
+| `CelebGeyser` | The geyser blasts the scorer up | A rushing water eruption | `geyser`, `water eruption`, `water jet blast` |
+| `CelebWhoosh` | The leap/spin and the geyser launch | A fast rising whoosh | `whoosh fast`, `spin whoosh`, `swoosh rise` |

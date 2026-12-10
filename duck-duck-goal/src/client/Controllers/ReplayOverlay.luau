@@ -314,6 +314,10 @@ local function chevron(x0: number, t: number, color: Color3, h: number, a: numbe
 	end
 end
 
+-- the word on the band: REPLAY, or the goal celebration's word (GoalCutscene sets it before its wipe)
+local wipeWord: string = W.Word
+local wordLabel: TextLabel? = nil
+
 -- (re)build the band for the current screen size
 local function ensureBand()
 	local v = wipeGui.AbsoluteSize
@@ -358,7 +362,8 @@ local function ensureBand()
 	box.Rotation = -5
 	box.ZIndex = 3
 	-- a title like the menu's: TextFx Title (white into pale gold, navy outline) over a solid gold drop
-	local l = label(box, W.Word, LOGO, 100, WHITE)
+	local l = label(box, wipeWord, LOGO, 100, WHITE)
+	wordLabel = l
 	l.Size = UDim2.fromScale(1, 1)
 	l.TextScaled = true
 	l.ZIndex = 4
@@ -450,6 +455,15 @@ function ReplayOverlay.wipe(onCovered: (() -> ())?)
 		beginIn()
 	elseif phase == "out" then
 		queued = true
+	end
+end
+
+-- Sets the word the band carries from the next wipe on.
+function ReplayOverlay.setWord(word: string)
+	wipeWord = word
+	local l = wordLabel
+	if l and l.Parent then
+		l.Text = word
 	end
 end
 

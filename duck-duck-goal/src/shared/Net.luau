@@ -8,7 +8,8 @@ local Net = {}
 -- client -> server
 Net.ToServer = {
 	SetBoost = "SetBoost", -- (on: boolean) the meter itself is counted on the server
-	SkipReplay = "SkipReplay", -- () this player is done with the goal replay (skipped or finished)
+	SkipReplay = "SkipReplay", -- (phase: string?) a skip vote: "Celebrate" (the goal celebration cutscene) or "Replay"
+	-- (nil = "Replay"; the goal replay also sends it when it reaches its end). Match counts a majority.
 	Lobby = "Lobby", -- (action: string, arg: unknown) home screen, squads, tutorial (Session.luau)
 	ShopBuy = "ShopBuy", -- (itemId: string) buy a cosmetic with Bread
 	ShopEquip = "ShopEquip", -- (itemId: string) wear an owned cosmetic
@@ -24,6 +25,8 @@ Net.ToClient = {
 	ShopResult = "ShopResult", -- (ok: boolean, message: string)
 	Reward = "Reward", -- ({ Total, Lines = { {label, amount} }, Chest = { Kind, Id?, Bread? }, Vip })
 	Celebrate = "Celebrate", -- (dunkId: string, mouth: Vector3, outward: Vector3, team: string, scorer: string)
+	Cutscene = "Cutscene", -- (id: string, scorer: Model, mates: { Model }, foes: { Model }, goalSign: number, team: string, delay: number)
+	-- the scorer's celebration; fired just before Goal. delay = seconds from now to the cut into it
 }
 
 -- game feel and social (Services/Feel, Services/Social)

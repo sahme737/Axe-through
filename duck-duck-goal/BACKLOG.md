@@ -9,6 +9,9 @@ See `docs/PLAN_SHOP.md`. Bread currency and saving, shop with 6 hats, 6 colours,
 ## Tutorial and home screen (in review)
 See `docs/TUTORIAL_HOME_PLAN.md`. First-join welcome card and guided tutorial (swim, boost, dive, jump, bump the ball, score a real goal with its replay), home screen with Play vs bots and Co-op (Easy / Medium / Hard), Play online, How to play and Invite friends, co-op squads, in-match Menu, loading card through teleports. Waiting on: Syed's Studio playtest (hoop positions, tutorial goal help, bot difficulty feel), sound picks for the new slots, then a live test of teleports and invites (they only work in the published game). Set the place's max players to about 8 in Creator Hub so people on the home screen don't block a 3v3. Round 2 (Dec 10): the home menu was rebuilt as a 3D showroom with a PLAY -> mode -> difficulty/squad flow after Syed called it lackluster; needs his look in Studio (camera shots, podium sizes, text over the bright stage).
 
+## Goal celebrations (in review)
+See `docs/PLAN_CELEBRATIONS.md`. After a goal: short banner, then the scorer's celebration cutscene for everyone (Quackuuu!, Quack Attack, Geyser Launch), then the replay. Skipping either is a majority vote with more than one person. Picked in the shop's CELEBRATE tab (free, TRY IT preview); bots pick at random. Waiting on: Syed's Studio look (poses, camera shots, timing), sound picks for `CelebShout`, `CelebQuack`, `CelebGeyser`, `CelebWhoosh`. Ideas next: premium celebrations in the shop (looks only), per-celebration crowd reactions.
+
 ## Next
 - **Feel pass after the first playtest**: swim speed, boost strength, ball weight and bounce, jump height, camera distance (all in `Config.luau`).
 - **Sounds**: candidates for every slot in `docs/SOUNDS.md`, which Syed previews and approves.

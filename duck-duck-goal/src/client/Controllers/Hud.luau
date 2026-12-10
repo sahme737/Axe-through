@@ -44,6 +44,8 @@ local Hud = {}
 -- set by Hud.start; safe no-ops until then
 function Hud.showReplay(_onSkip: () -> ()) end
 function Hud.hideReplay(_waiting: boolean) end
+function Hud.showSkip(_noun: string, _onSkip: () -> ()) end -- the pill for "replay" or "celebration"
+function Hud.setSkipVoted(_voted: boolean) end -- this player voted; the pill shows the count
 
 local gui: ScreenGui
 local match: Configuration
@@ -1189,22 +1191,38 @@ local function buildReplayUi(): ReplayUi
 	return { Skip = skip, Badge = keyHolder, Key = key, Text = text, Wait = wait }
 end
 
--- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch
+-- what the pill skips ("replay" or "celebration"), and whether this player already voted
+local skipNoun = "replay"
+local skipVoted = false
+
+-- the skip key for the device in use: A on a gamepad, SPACE on a keyboard, none (tap) on touch.
+-- With more than one person watching, skipping is a majority vote (Match attributes SkipVotes and
+-- SkipNeeded): the count shows once anyone has voted, and "Voted" once this player has.
 local function refreshSkipKey(ui: ReplayUi)
 	local last = UserInputService:GetLastInputType()
 	local pad = string.sub(last.Name, 1, 7) == "Gamepad"
 	local touch = last == Enum.UserInputType.Touch or (Input.Touch and not pad and not UserInputService.KeyboardEnabled)
+	local votes = if match then match:GetAttribute("SkipVotes") else nil
+	local need = if match then match:GetAttribute("SkipNeeded") else nil
+	local y = if type(votes) == "number" then votes else 0
+	local n = if type(need) == "number" then need else 1
+	local tally = if n > 1 and (y > 0 or skipVoted) then string.format("  %d/%d", y, n) else ""
+	if skipVoted then
+		ui.Badge.Visible = false
+		ui.Text.Text = "Voted to skip" .. tally
+		return
+	end
 	if pad then
 		ui.Key.Text = "A"
 		ui.Badge.Visible = true
-		ui.Text.Text = "Skip replay"
+		ui.Text.Text = "Skip " .. skipNoun .. tally
 	elseif touch then
 		ui.Badge.Visible = false
-		ui.Text.Text = "Tap to skip replay"
+		ui.Text.Text = "Tap to skip " .. skipNoun .. tally
 	else
 		ui.Key.Text = "SPACE"
 		ui.Badge.Visible = true
-		ui.Text.Text = "Skip replay"
+		ui.Text.Text = "Skip " .. skipNoun .. tally
 	end
 end
 
@@ -1671,7 +1689,17 @@ function Hud.start()
 		pushFeed(name, team, kind, detail, points)
 	end)
 	local flashToken = 0
+	-- a celebration cutscene follows this goal (the server announces it just before Goal): the banner
+	-- is short and the cutscene's wipe covers the cut
+	local cutDelay: number? = nil
+	Net.get(Net.ToClient.Cutscene).OnClientEvent:Connect(function(...: any)
+		local delay = select(7, ...)
+		cutDelay = if type(delay) == "number" then math.clamp(delay, 0, 5) else Config.Match.GoalBanner
+	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function(team: string, scorer: string, assist: string, speed: number)
+		local cut = cutDelay or Config.Match.GoalCelebration
+		local cutscene = cutDelay ~= nil
+		cutDelay = nil
 		local info = Config.Teams[team]
 		-- the shot feed already names the scorer and assist, so the sub line is only for your own
 		-- moment (or an own goal, which the feed doesn't list)
@@ -1695,7 +1723,7 @@ function Hud.start()
 			pillText = if myTeam == team then H.YourTeamScored else H.TheyScored
 		end
 		-- the goal line holds until the white flash (or the replay's wipe) covers the cut
-		local lead = math.max(0, Config.Match.GoalCelebration - H.FlashLead)
+		local lead = math.max(0, cut - H.FlashLead)
 		local pillColors = if team == "Red" then H.RedPill else H.BluePill
 		local overtime = match:GetAttribute("Overtime") == true
 		local line = if overtime then H.GoalLineOvertime else nextGoalLine()
@@ -1706,8 +1734,8 @@ function Hud.start()
 		-- with the replay's chevron wipe on, the wipe covers the cut (ReplayOverlay): no white flash,
 		-- the banner just goes under the wipe
 		local R = Config.Replay
-		if R.Enabled and R.Wipe.Enabled and Config.Match.ReplayTime > 0 then
-			task.delay(Config.Match.GoalCelebration, function()
+		if R.Wipe.Enabled and (cutscene or (R.Enabled and Config.Match.ReplayTime > 0)) then
+			task.delay(cut, function()
 				if token == flashToken then
 					hideBanner(banner)
 				end
@@ -1771,7 +1799,22 @@ function Hud.start()
 			replayUi.Wait.Visible = false
 		end
 	end)
-	function Hud.showReplay(onSkip: () -> ())
+	for _, attr in { "SkipVotes", "SkipNeeded" } do
+		match:GetAttributeChangedSignal(attr):Connect(function()
+			if replayOn then
+				refreshSkipKey(replayUi)
+			end
+		end)
+	end
+	function Hud.setSkipVoted(voted: boolean)
+		skipVoted = voted
+		if replayOn then
+			refreshSkipKey(replayUi)
+		end
+	end
+	function Hud.showSkip(noun: string, onSkip: () -> ())
+		skipNoun = noun
+		skipVoted = false
 		replayOn = true
 		skipCallback = onSkip
 		waitToken += 1
@@ -1780,6 +1823,9 @@ function Hud.start()
 		refreshSkipKey(replayUi)
 		replayUi.Skip.Visible = true
 		replayUi.Wait.Visible = false
+	end
+	function Hud.showReplay(onSkip: () -> ())
+		Hud.showSkip("replay", onSkip)
 	end
 	-- waiting: this player is done but the others are still watching (shown after a short delay, so
 	-- a solo player who skips never sees it flash up)

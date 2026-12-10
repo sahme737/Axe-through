@@ -39,7 +39,7 @@ local function isVip(player: Player): boolean
 	return vipCache[player] == true
 end
 
-local function lookFromIds(hat: string, color: string, trail: string, dunk: string): Ducks.Look
+local function lookFromIds(hat: string, color: string, trail: string, dunk: string, celebration: string): Ducks.Look
 	local colorItem = Catalog.get(color) or Catalog.get(S.Defaults.Color)
 	assert(colorItem, "default colour missing from Config.Shop.Items")
 	local finish: DuckModel.Finish? = nil
@@ -53,6 +53,7 @@ local function lookFromIds(hat: string, color: string, trail: string, dunk: stri
 		Hat = hat,
 		Trail = trail,
 		Dunk = dunk,
+		Celebration = celebration,
 	}
 end
 
@@ -71,7 +72,7 @@ function Shop.lookFor(player: Player): Ducks.Look
 			picks[kind] = S.Defaults[kind]
 		end
 	end
-	return lookFromIds(picks.Hat, picks.Color, picks.Trail, picks.Dunk)
+	return lookFromIds(picks.Hat, picks.Color, picks.Trail, picks.Dunk, picks.Celebration)
 end
 
 local function randomOf(list: { Catalog.Item }): string
@@ -101,7 +102,9 @@ function Shop.botLook(): Ducks.Look
 	end
 	local trail = if #trails > 0 and rng:NextNumber() < S.BotTrailChance then randomOf(trails) else S.Defaults.Trail
 	local dunk = if #dunks > 0 and rng:NextNumber() < S.BotDunkChance then randomOf(dunks) else S.Defaults.Dunk
-	return lookFromIds(randomOf(hats), randomOf(colors), trail, dunk)
+	local picks = Config.Cutscene.BotPicks
+	local celebration = if #picks > 0 then picks[rng:NextInteger(1, #picks)] else S.Defaults.Celebration
+	return lookFromIds(randomOf(hats), randomOf(colors), trail, dunk, celebration)
 end
 
 -- Bring the player's duck (if they have one) up to their current look. Trail, dunk and VIP are
@@ -121,9 +124,14 @@ local function rebuildBody(player: Player)
 	end
 end
 
+-- the goal replay, or the celebration cutscene: both hide the live ducks and show clones
 local function inReplay(): boolean
 	local st = matchState
-	return st ~= nil and st:GetAttribute("State") == "Replay"
+	if st == nil then
+		return false
+	end
+	local cut = st:GetAttribute("Cutscene")
+	return st:GetAttribute("State") == "Replay" or (type(cut) == "string" and cut ~= "")
 end
 
 local function refreshDuck(player: Player)
@@ -135,6 +143,7 @@ local function refreshDuck(player: Player)
 	local m = duck.Model
 	m:SetAttribute("Trail", look.Trail)
 	m:SetAttribute("Dunk", look.Dunk)
+	m:SetAttribute("Celebration", look.Celebration)
 	m:SetAttribute("Vip", isVip(player))
 	if m:GetAttribute("Hat") == look.Hat and m:GetAttribute("ColorId") == look.ColorId then
 		return

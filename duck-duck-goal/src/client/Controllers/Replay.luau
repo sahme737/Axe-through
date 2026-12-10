@@ -26,6 +26,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local GoalCutscene = require(script.Parent:WaitForChild("GoalCutscene"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Overlay = require(script.Parent:WaitForChild("ReplayOverlay"))
@@ -166,6 +167,8 @@ end
 
 local skipRemote: RemoteEvent
 local goalToken = 0
+local awaitToken = -1 -- a celebration cutscene plays first: start on the server's Replay phase for this goal
+local skipVoted = false -- this player voted to skip; the replay plays on until a majority has
 local playToken = 0
 local goalPos = Vector3.zero
 local goalSign = 1
@@ -612,8 +615,28 @@ local function requestExit()
 	end)
 end
 
+-- Skip: a vote. Solo, or when this vote makes the majority (Config.Match.SkipShare, counted by the
+-- server and published on the Match), leave at once under the wipe; otherwise the replay plays on,
+-- the pill shows the count, and the server ends it for everyone once the majority is reached.
 function Replay.skip()
-	requestExit()
+	if not playing or exiting then
+		return
+	end
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	local yes = if match then match:GetAttribute("SkipVotes") else nil
+	local need = if match then match:GetAttribute("SkipNeeded") else nil
+	local y = if type(yes) == "number" then yes else 0
+	local n = if type(need) == "number" then need else 1
+	if skipVoted then
+		return
+	end
+	if n <= 1 or y + 1 >= n then
+		requestExit()
+		return
+	end
+	skipVoted = true
+	skipRemote:FireServer("Replay")
+	Hud.setSkipVoted(true)
 end
 
 -- the scorer's dunk explosion, from the Celebrations controller when this build has it
@@ -1041,6 +1064,7 @@ local function start()
 		dof = d
 	end
 
+	skipVoted = false
 	CameraRig.suspend()
 	Hud.showReplay(Replay.skip)
 	Overlay.show(goalInfo)
@@ -1066,6 +1090,13 @@ local function onGoal(team: string, scorer: string, assist: string, speed: numbe
 	goalSign = if goalPos.X < 0 then -1 else 1
 	goalTime = os.clock()
 	freezeAt = goalTime + afterGoal()
+	Overlay.setWord(W.Word)
+	if GoalCutscene.isPending() then
+		-- the scorer's celebration plays first (GoalCutscene); the replay starts on the server's
+		-- Replay phase, under the wipe out of the celebration
+		awaitToken = token
+		return
+	end
 	local celebration = Config.Match.GoalCelebration
 	if W.Enabled and R.Enabled and Config.Match.ReplayTime > 0 then
 		-- the wipe covers the screen GoalCelebration after the event: the cut into the replay
@@ -1097,6 +1128,24 @@ function Replay.start()
 	local match = ReplicatedStorage:WaitForChild("Match")
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
+		if st == "Replay" and awaitToken == goalToken and not playing then
+			-- after the celebration: wipe out of it and into the replay
+			awaitToken = -1
+			local token = goalToken
+			Overlay.setWord(W.Word)
+			local function go()
+				GoalCutscene.stop()
+				if token == goalToken then
+					start()
+				end
+			end
+			if W.Enabled and R.Enabled and Config.Match.ReplayTime > 0 then
+				Overlay.wipe(go)
+			else
+				go()
+			end
+			return
+		end
 		if st ~= "Goal" and st ~= "Replay" then
 			-- the server moved on (kickoff, results): cut out now (under a quick wipe) and record again
 			goalToken += 1

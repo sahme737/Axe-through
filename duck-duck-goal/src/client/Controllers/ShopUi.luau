@@ -19,6 +19,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Celebrations = require(script.Parent:WaitForChild("Celebrations"))
+local GoalCutscene = require(script.Parent:WaitForChild("GoalCutscene"))
 local Input = require(script.Parent:WaitForChild("Input"))
 
 local S = Config.Shop
@@ -41,6 +42,7 @@ local TABS = {
 	{ Key = "Color", Label = "COLOURS" },
 	{ Key = "Trail", Label = "TRAILS" },
 	{ Key = "Dunk", Label = "DUNKS" },
+	{ Key = "Celebration", Label = "CELEBRATE" }, -- goal celebration cutscenes (GoalCutscene)
 	{ Key = "Bread", Label = "BREAD" },
 	{ Key = "Vip", Label = "VIP" },
 }
@@ -311,7 +313,7 @@ local function refreshAction()
 	actionButton.Text = text
 	actionButton.BackgroundColor3 = color
 	actionButton.Visible = true
-	tryButton.Visible = item.Kind == "Dunk" and item.Price > 0
+	tryButton.Visible = (item.Kind == "Dunk" and item.Price > 0) or item.Kind == "Celebration"
 end
 
 local refreshGrid: () -> ()
@@ -510,6 +512,12 @@ end
 -- shows a dunk explosion in front of the camera so a player can see it before buying
 local function tryDunk()
 	local item = selected
+	if item and item.Kind == "Celebration" then
+		-- the whole cutscene on a stand-in duck in your colours
+		openShop(false)
+		GoalCutscene.preview(item.Id)
+		return
+	end
 	if not item or item.Kind ~= "Dunk" then
 		return
 	end
@@ -555,7 +563,7 @@ local function buildPanel()
 	local tabs = frame(panel, UDim2.new(1, -310, 0, 40), UDim2.fromOffset(290, 66), nil, 1)
 	tabsFrame = tabs
 	tabGrid = Instance.new("UIGridLayout")
-	tabGrid.CellSize = UDim2.new(1 / 6, -5, 0, 40)
+	tabGrid.CellSize = UDim2.new(1 / #TABS, -5, 0, 40)
 	tabGrid.CellPadding = UDim2.fromOffset(6, 6)
 	tabGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	tabGrid.Parent = tabs
@@ -640,8 +648,8 @@ local function layoutPanel(width: number, height: number)
 	local leftW = if width < 760 then 200 else 250
 	local gridX = 20 + leftW + 20
 	local tabsW = width - gridX - 20
-	local cols = if tabsW >= 470 then 6 else 3
-	local rows = 6 // cols
+	local cols = if tabsW >= 560 then #TABS else 4
+	local rows = math.ceil(#TABS / cols)
 	local tabsH = rows * 40 + (rows - 1) * 6
 	tabGrid.CellSize = UDim2.new(1 / cols, -5, 0, 40)
 	tabsFrame.Position = UDim2.fromOffset(gridX, 66)
@@ -848,7 +856,7 @@ function ShopUi.start()
 			refreshGrid()
 		end
 	end
-	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "DataReady", "DataWarning" } do
+	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "EquipCelebration", "DataReady", "DataWarning" } do
 		player:GetAttributeChangedSignal(attr):Connect(onData)
 	end
 	refreshCounter()

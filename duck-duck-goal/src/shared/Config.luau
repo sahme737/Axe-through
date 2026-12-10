@@ -314,6 +314,12 @@ Config.Match = {
 	Length = 180, -- seconds
 	CountdownTime = 3,
 	GoalCelebration = 4, -- goal banner up to the white flash (the flash is the cut into the replay)
+	-- when the scorer's celebration cutscene follows (Config.Cutscene), the banner is this short and
+	-- the cutscene plays between it and the replay
+	GoalBanner = 1.6,
+	-- skipping the celebration or the replay needs MORE than this share of the people who saw the goal
+	-- (solo: 1 press; 2 people: both; 3: 2; 4: 3; 6: 4). Watching the replay to the end is a vote too.
+	SkipShare = 0.5,
 	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 10,
@@ -1243,6 +1249,11 @@ Config.Sounds = {
 	GoldenStart = { Id = "", Volume = 0.9 }, -- a Golden Ball event starts
 	Crown = { Id = "", Volume = 0.7 }, -- you take the server crown
 	RankUp = { Id = "", Volume = 0.9 }, -- you go up a ranked tier
+	-- goal celebration cutscenes (Config.Cutscene); silent until Syed approves an id
+	CelebShout = { Id = "", Volume = 1 }, -- the long "QUACKUUU!" shout as the Quackuuu! duck lands
+	CelebQuack = { Id = "", Volume = 0.9 }, -- a loud honking QUACK (each beat of Quack Attack, layered per duck)
+	CelebGeyser = { Id = "", Volume = 0.9 }, -- a geyser roaring up (Geyser Launch)
+	CelebWhoosh = { Id = "", Volume = 0.7 }, -- a fast spin/launch whoosh (the leap, the geyser launch)
 }
 Config.Music = { Id = "", Volume = 0.3 }
 
@@ -1252,7 +1263,7 @@ Config.Music = { Id = "", Volume = 0.3 }
 -- account; the shop shows "Coming soon" for anything at 0.
 export type ShopItem = {
 	Id: string,
-	Kind: string, -- "Hat" | "Color" | "Trail" | "Dunk"
+	Kind: string, -- "Hat" | "Color" | "Trail" | "Dunk" | "Celebration"
 	Name: string,
 	Price: number, -- Bread; 0 = free for everyone
 	Icon: string, -- emoji shown on the shop card
@@ -1314,8 +1325,8 @@ Config.Shop = {
 		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Bread Basket" },
 		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Bakery" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
-	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk" } :: { [string]: string },
-	Kinds = { "Hat", "Color", "Trail", "Dunk" },
+	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Celebration = "Quackuuu" } :: { [string]: string },
+	Kinds = { "Hat", "Color", "Trail", "Dunk", "Celebration" },
 	Items = {
 		-- hats
 		{ Id = "None", Kind = "Hat", Name = "No Hat", Price = 0, Icon = "🦆" },
@@ -1388,6 +1399,10 @@ Config.Shop = {
 		{ Id = "Confetti", Kind = "Dunk", Name = "Confetti Cannon", Price = 1000, Icon = "🎉", Blurb = "Two cannons blast confetti across the pool" },
 		{ Id = "BubbleBurst", Kind = "Dunk", Name = "Bubble Burst", Price = 1500, Icon = "🫧", Blurb = "A giant bubble swells and pops into hundreds" },
 		{ Id = "Fireworks", Kind = "Dunk", Name = "Fireworks", Price = 2500, Icon = "🎆", Blurb = "Rockets burst into colour under the dome" },
+		-- goal celebrations (a cutscene everyone watches after you score; Config.Cutscene). Free for now
+		{ Id = "Quackuuu", Kind = "Celebration", Name = "Quackuuu!", Price = 0, Icon = "🌀", Blurb = "Leap, spin, SPLASH, and shout it to the dome" },
+		{ Id = "QuackAttack", Kind = "Celebration", Name = "Quack Attack", Price = 0, Icon = "📣", Blurb = "Your whole team quacks the other team into the water" },
+		{ Id = "Geyser", Kind = "Celebration", Name = "Geyser Launch", Price = 0, Icon = "⛲", Blurb = "A geyser blasts you sky-high for a belly flop" },
 	} :: { ShopItem },
 	-- Bots wear random shop items so players see what's for sale: chance a bot has a trail or a dunk
 	BotTrailChance = 0.4,
@@ -1433,6 +1448,89 @@ Config.Celebrations = {
 		},
 	},
 	PropellerSpin = 720, -- degrees per second
+}
+
+-- Goal celebration cutscenes (docs/PLAN_CELEBRATIONS.md, GoalCutscene controller). After the goal
+-- banner (Config.Match.GoalBanner) every client wipes into the scorer's celebration, staged on the
+-- water in front of the goal that was scored into with local clones of the ducks, then wipes into the
+-- goal replay. Distances are studs in stage space: the scorer at the origin facing out toward the
+-- pool (-Z), the goal behind (+Z), +X to the scorer's left as the camera sees it. Times are seconds of
+-- cutscene time (slow motion stretches them).
+Config.Cutscene = {
+	Enabled = true,
+	StageInset = 36, -- stage centre this far in from the end wall the goal is on
+	FloatY = 0.35, -- a floating duck's centre above the water
+	MateSpots = { Vector3.new(-8, 0, 5), Vector3.new(8, 0, 5) }, -- teammates behind and beside the scorer
+	FoeLine = 15, -- Quack Attack: the other team floats this far in front, facing back
+	FoeSpread = 7,
+	WipeWord = "CELEBRATE", -- on the chevron wipe into the cutscene
+	EndSlack = 0.4, -- the server's phase runs this much past Length (the wipe out, lag)
+	Letterbox = 0.085, -- bar height (share of the screen)
+	CardDelay = 0.35, -- title card (team tab, scorer, move name) slides in...
+	CardHold = 2.6, -- ...and stays this long
+	ShoutTextSize = 110, -- the big word at the climax (scaled with the screen)
+	TouchScale = 0.6, -- particle counts on touch devices
+	ShakeDecay = 4,
+	-- per celebration: Length (cutscene seconds), Shout (word slammed on screen) and ShoutAt,
+	-- SlowMo windows { At, Width, Speed } (playback speed dips to Speed around At), and Shots: camera
+	-- moves { T0, T1, From, To, Look, LookTo?, Fov, FovTo? } in stage space, eased; Look points are
+	-- relative to the scorer's live position when Track is set
+	Moves = {
+		Quackuuu = {
+			Length = 4.8,
+			Shout = "QUACKUUU!",
+			ShoutAt = 2.05,
+			SwimFrom = 9, -- starts this far back (toward the goal) and swims at the camera
+			LeapAt = 1.05, -- crouch before this, take off at it
+			LeapTime = 1.0, -- in the air
+			LeapHeight = 10,
+			Spins = 1, -- full turns in the air
+			ChestOut = 28, -- degrees the duck leans back for the shout
+			SlowMo = { { At = 1.55, Width = 0.5, Speed = 0.3 } },
+			Shots = {
+				{ T0 = 0, T1 = 1.05, From = Vector3.new(-9, 3, -22), To = Vector3.new(-5, 2.2, -16), Look = Vector3.new(0, 1.5, 0), Fov = 50, Track = true },
+				{ T0 = 1.05, T1 = 2.05, From = Vector3.new(6, 0.8, -13), To = Vector3.new(4, 1.2, -11), Look = Vector3.new(0, 3, 0), Fov = 62, Track = true },
+				{ T0 = 2.05, T1 = 4.8, From = Vector3.new(0, 1.2, -9), To = Vector3.new(-7, 2.6, -10.5), Look = Vector3.new(0, 2, 0), Fov = 58, FovTo = 46, Track = true },
+			},
+		},
+		QuackAttack = {
+			Length = 5.0,
+			Shout = "QUACK ATTACK!",
+			ShoutAt = 3.35,
+			Beats = { 1.2, 1.85, 2.5 }, -- a team quack on each beat...
+			MegaAt = 3.35, -- ...then the mega quack that blows them away
+			Flinch = 1.4, -- studs the other team slides back on each beat
+			BlowBack = 9,
+			SlowMo = { { At = 3.5, Width = 0.45, Speed = 0.35 } },
+			Shots = {
+				-- side-on stand-off, then over the scorer's shoulder, then the reverse from behind them
+				{ T0 = 0, T1 = 1.15, From = Vector3.new(-30, 6, -7.5), To = Vector3.new(-24, 4.5, -7.5), Look = Vector3.new(0, 1.5, -7.5), Fov = 52 },
+				{ T0 = 1.15, T1 = 3.2, From = Vector3.new(2.5, 3.6, 7), To = Vector3.new(2, 3.2, 4.5), Look = Vector3.new(0, 1.5, -15), Fov = 60 },
+				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-6, 2.5, -27), To = Vector3.new(-3, 4, -32), Look = Vector3.new(0, 1.5, -6), Fov = 60, FovTo = 52 },
+			},
+		},
+		Geyser = {
+			Length = 5.2,
+			Shout = "SPLASHDOWN!",
+			ShoutAt = 3.4,
+			BubbleFrom = 0.1, -- the water starts to boil...
+			SinkAt = 0.7, -- ...the scorer sinks...
+			LaunchAt = 1.1, -- ...and the geyser fires
+			Apex = 2.25, -- top of the flight (a flip around it)
+			LandAt = 3.4, -- belly flop
+			Height = 42,
+			ColumnRadius = 3.2,
+			MateRing = 9, -- teammates float round the scorer at this radius
+			SlowMo = { { At = 2.25, Width = 0.55, Speed = 0.3 } },
+			Shots = {
+				{ T0 = 0, T1 = 1.1, From = Vector3.new(-16, 4, -18), To = Vector3.new(-12, 3, -14), Look = Vector3.new(0, 0.5, 0), Fov = 54 },
+				-- low on the water looking up the column
+				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(10, 0.7, -16), To = Vector3.new(9, 1, -14), Look = Vector3.new(0, 4, 0), Fov = 66, Track = true },
+				{ T0 = 3.4, T1 = 5.2, From = Vector3.new(0, 18, -14), To = Vector3.new(-4, 12, -11), Look = Vector3.new(0, 0, 0), Fov = 56, Track = true },
+			},
+		},
+	} :: { [string]: any },
+	BotPicks = { "Quackuuu", "QuackAttack", "Geyser" }, -- bots celebrate with a random one of these
 }
 
 ----------------------------------------------------------------------------------------------------

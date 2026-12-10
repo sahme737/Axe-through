@@ -116,13 +116,22 @@ local function setOwner(duck: Duck)
 end
 
 -- What a duck wears (Shop builds it from the player's equipped items). Looks only.
-export type Look = { Color: Color3, ColorId: string, Finish: DuckModel.Finish?, Hat: string, Trail: string, Dunk: string }
+export type Look = {
+	Color: Color3,
+	ColorId: string,
+	Finish: DuckModel.Finish?,
+	Hat: string,
+	Trail: string,
+	Dunk: string,
+	Celebration: string, -- goal celebration cutscene id (Config.Cutscene.Moves)
+}
 
 local function setLookAttributes(model: Model, look: Look)
 	model:SetAttribute("Hat", look.Hat)
 	model:SetAttribute("ColorId", look.ColorId)
 	model:SetAttribute("Trail", look.Trail)
 	model:SetAttribute("Dunk", look.Dunk)
+	model:SetAttribute("Celebration", look.Celebration)
 end
 
 function Ducks.spawn(team: string, name: string, slot: number, player: Player?, look: Look): Duck
