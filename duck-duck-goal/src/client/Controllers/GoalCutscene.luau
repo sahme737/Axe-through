@@ -13,6 +13,7 @@
 -- wipes into the goal replay and calls GoalCutscene.stop() under the wipe. Live models, name tags,
 -- team rings, blob shadows and the camera are put back on every exit path. The shop's TRY IT plays a
 -- move locally on a stand-in duck (GoalCutscene.preview).
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,6 +28,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Catalog = require(Shared:WaitForChild("Catalog"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
+local CutsceneTime = require(Shared:WaitForChild("CutsceneTime"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -101,6 +103,7 @@ local columnTop: Part? = nil
 local bubbles: ParticleEmitter? = nil
 local stars: Part? = nil
 local voted = false
+local finishing = false -- a wipe out has been asked for
 local skipRemote: RemoteEvent
 local match: Instance
 
@@ -430,11 +433,12 @@ local function actorFrom(model: Model, role: string, index: number, total: numbe
 	addActor(copy, root, role, index, total, model)
 end
 
--- the shop preview's stand-in: the local player's duck in their equipped colour and hat
-local function standIn(): (Model, BasePart)
+-- the shop preview's stand-ins: the local player's duck in their equipped colour and hat (or, for
+-- the extras, a given free colour and hat)
+local function standIn(colorId: string?, hatId: string?): (Model, BasePart)
 	local p = Players.LocalPlayer
-	local item = Catalog.get(p:GetAttribute("EquipColor")) or Catalog.get(Config.Shop.Defaults.Color)
-	local hat = p:GetAttribute("EquipHat")
+	local item = Catalog.get(colorId or p:GetAttribute("EquipColor")) or Catalog.get(Config.Shop.Defaults.Color)
+	local hat = hatId or p:GetAttribute("EquipHat")
 	local finish: DuckModel.Finish? = nil
 	if item and (item.Material or item.Reflectance or item.Sparkle) then
 		finish = { Material = item.Material, Reflectance = item.Reflectance, Sparkle = item.Sparkle }
@@ -468,6 +472,25 @@ local function hideModel(model: Instance)
 	end
 end
 
+-- a never-moving part far below the pool: blob shadows of hidden ducks that aren't in the cast
+local function parkShadow(liveRoot: Instance?)
+	local folder = scene
+	if not folder or not liveRoot or not liveRoot:IsA("BasePart") then
+		return
+	end
+	for _, a in actors do
+		if a.Source and a.Source:FindFirstChild("Root") == liveRoot then
+			return -- in the cast: its shadow follows the copy
+		end
+	end
+	local park = Instance.new("Part")
+	park.Anchored, park.CanCollide, park.CanQuery, park.CanTouch = true, false, false, false
+	park.Transparency = 1
+	park.CFrame = CFrame.new(0, -1000, 0)
+	park.Parent = folder
+	WaterSurface.setStandIn(liveRoot, park)
+end
+
 -- live ducks out of the shot (all of them, cast or not), with their name tags and team rings
 local function hideLive()
 	local arena = Workspace:FindFirstChild("Arena")
@@ -478,6 +501,7 @@ local function hideLive()
 	for _, m in ducks:GetChildren() do
 		if m:IsA("Model") then
 			hideModel(m)
+			parkShadow(m:FindFirstChild("Root"))
 		end
 	end
 	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
@@ -640,12 +664,12 @@ local function poseQuackAttack(a: Actor, t: number): CFrame
 		local u = math.clamp(k / fly, 0, 1)
 		z -= num(m.BlowBack, 9) * easeOut(u)
 		y += 24 * u * (1 - u) -- up to 6 studs
-		pitch = TAU * 1.25 * smooth01(u) -- tumbling over backwards
+		pitch = (TAU + 0.5) * smooth01(u) -- one tumble over backwards, ending leaning back
 		yaw = (a.Index - (a.Count + 1) / 2) * 0.9 * smooth01(u)
 		roll += 0.4 * math.sin(u * math.pi)
 		if k > fly then
 			pitch = 0.5 + 0.15 * math.sin((k - fly) * 3) -- dazed, leaning back
-			y = FLOAT + bob(t, phase) - 0.3
+			y = FLOAT + bob(t, phase) - 0.3 * smooth01((k - fly) / 0.3)
 		end
 	end
 	return at(p.X, y, z) * FACE_BACK * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, roll)
@@ -1011,20 +1035,7 @@ local MOMENTS: { [string]: (Color3) -> () } = {
 ----------------------------------------------------------------------------------------------------
 
 local function speedAt(t: number): number
-	local speed = 1
-	local list = move.SlowMo
-	if type(list) ~= "table" then
-		return 1
-	end
-	for _, w in list do
-		local width = num(w.Width, 0.5)
-		local d = math.abs(t - num(w.At, 0))
-		if d < width then
-			local k = 0.5 * (1 + math.cos(math.pi * d / width))
-			speed = math.min(speed, 1 - (1 - num(w.Speed, 0.35)) * k)
-		end
-	end
-	return speed
+	return CutsceneTime.speedAt(move, t)
 end
 
 local function vec(v: any, fallback: Vector3): Vector3
@@ -1231,18 +1242,19 @@ local function showUi(info: Pending)
 	cardName.Text = info.ScorerName
 	local item = Catalog.get(info.Id)
 	cardMove.Text = if item then item.Icon .. "  " .. item.Name else info.Id
-	card.Position = UDim2.new(0, -420, C.Letterbox, 16)
+	local top = math.max(16, GuiService.TopbarInset.Max.Y + 8) -- clear of Roblox's top-bar buttons
+	card.Position = UDim2.new(0, -420, C.Letterbox, top)
 	local my = token
 	task.delay(C.CardDelay, function()
 		if my ~= token then
 			return
 		end
-		uiTween(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 24, C.Letterbox, 16) })
+		uiTween(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0, 24, C.Letterbox, top) })
 		task.delay(C.CardHold, function()
 			if my ~= token then
 				return
 			end
-			uiTween(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0, -420, C.Letterbox, 16) })
+			uiTween(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0, -420, C.Letterbox, top) })
 		end)
 	end)
 end
@@ -1344,9 +1356,10 @@ end
 
 -- Leave under a wipe (the preview's end, or the server moving on without a replay).
 function GoalCutscene.finish()
-	if not playing then
+	if not playing or finishing then
 		return
 	end
+	finishing = true
 	local my = token
 	if W.Enabled then
 		Overlay.wipe(function()
@@ -1386,7 +1399,9 @@ local function onSkip()
 	local yes = num(match:GetAttribute("SkipVotes"), 0)
 	local need = num(match:GetAttribute("SkipNeeded"), 1)
 	Hud.setSkipVoted(true)
-	if yes + 1 >= need then
+	-- (an auto-skipping player is already counted as a yes)
+	local mine = if Players.LocalPlayer:GetAttribute("AutoSkipReplay") == true then 0 else 1
+	if yes + mine >= need then
 		Overlay.setWord(W.Word)
 		GoalCutscene.finish()
 	end
@@ -1418,6 +1433,7 @@ local function begin(info: Pending, preview: boolean)
 	shotIndex = 0
 	lookSmooth = nil
 	voted = false
+	finishing = false
 	table.clear(fired)
 	local inward = Vector3.new(-info.Sign, 0, 0)
 	local base = Vector3.new(info.Sign * (Config.Arena.HalfLength - C.StageInset), Geo.WaterY, 0)
@@ -1429,6 +1445,17 @@ local function begin(info: Pending, preview: boolean)
 	if preview then
 		local model, root = standIn()
 		addActor(model, root, "Scorer", 1, 1, nil)
+		-- extras so the preview looks like the real thing: two teammates, and the other team
+		for i, look in { { "Sunny", "Goggles" }, { "Sky", "None" } } do
+			local m2, r2 = standIn(look[1], look[2])
+			addActor(m2, r2, "Mate", i, 2, nil)
+		end
+		if info.Id == "QuackAttack" then
+			for i, look in { { "Cherry", "None" }, { "Tangerine", "Goggles" }, { "Grape", "None" } } do
+				local m3, r3 = standIn(look[1], look[2])
+				addActor(m3, r3, "Foe", i, 3, nil)
+			end
+		end
 		hideLive() -- (a match may be running while you browse the shop)
 	else
 		actorFrom(info.Scorer, "Scorer", 1, 1)
@@ -1473,7 +1500,8 @@ end
 
 -- The shop's TRY IT: plays a celebration on a stand-in duck in front of the blue goal.
 function GoalCutscene.preview(id: string)
-	if not C.Moves[id] then
+	-- home screen only (in a match it would take the camera and fight the goal replay)
+	if not C.Moves[id] or inMatch() or playing then
 		return
 	end
 	local info: Pending = {
@@ -1581,6 +1609,15 @@ function GoalCutscene.start()
 	end)
 	match:GetAttributeChangedSignal("State"):Connect(function()
 		local st = match:GetAttribute("State")
+		if st == "Replay" and playing and not isPreview then
+			-- the Replay controller normally takes over under its wipe; if it didn't, leave anyway
+			local my = token
+			task.delay(W.In + W.Hold + 0.5, function()
+				if my == token and playing then
+					GoalCutscene.finish()
+				end
+			end)
+		end
 		if st ~= "Goal" and st ~= "Replay" then
 			-- the server moved on (kickoff, results, a reset): out now
 			pending = nil
@@ -1593,6 +1630,9 @@ function GoalCutscene.start()
 		end
 	end)
 	Players.LocalPlayer:GetAttributeChangedSignal("InMatch"):Connect(function()
+		if playing and isPreview then
+			GoalCutscene.stop() -- a match is starting (or anything else changed): the preview gives way
+		end
 		if not inMatch() then
 			pending = nil
 			if playing and not isPreview then
@@ -1622,13 +1662,31 @@ function GoalCutscene.start()
 		local arena = Workspace:WaitForChild("Arena")
 		local ducks = arena:WaitForChild("Ducks")
 		ducks.ChildAdded:Connect(function(m)
-			if playing and not isPreview and m:IsA("Model") then
+			if playing and m:IsA("Model") then
 				task.defer(function()
 					if playing then
 						hideModel(m)
+						local r = m:WaitForChild("Root", 5)
+						if playing then
+							parkShadow(r)
+						end
 					end
 				end)
 			end
+		end)
+		-- ...and so does its name tag
+		local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
+		pg.ChildAdded:Connect(function(child)
+			if not playing or not child:IsA("BillboardGui") then
+				return
+			end
+			task.defer(function()
+				local adornee = child.Adornee
+				if playing and child.Enabled and adornee and adornee:IsDescendantOf(ducks) then
+					child.Enabled = false
+					table.insert(hiddenTags, child)
+				end
+			end)
 		end)
 	end)
 end

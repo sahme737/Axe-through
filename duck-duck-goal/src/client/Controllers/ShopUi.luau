@@ -513,7 +513,12 @@ end
 local function tryDunk()
 	local item = selected
 	if item and item.Kind == "Celebration" then
-		-- the whole cutscene on a stand-in duck in your colours
+		-- the whole cutscene on a stand-in duck in your colours (home screen only: in a match it
+		-- would take the camera and fight the goal replay)
+		if player:GetAttribute("InMatch") ~= false then
+			showToast("Try celebrations from the home screen. You'll see yours when you score!", false)
+			return
+		end
 		openShop(false)
 		GoalCutscene.preview(item.Id)
 		return

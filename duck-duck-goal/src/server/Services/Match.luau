@@ -16,6 +16,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
+local CutsceneTime = require(Shared:WaitForChild("CutsceneTime"))
 
 local M = Config.Match
 local P = Config.Points
@@ -346,7 +347,7 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 	end
 end
 
-local function awardGoal(goalSign: number): string?
+local function awardGoal(goalSign: number): (string?, Model?)
 	local root = Ball.Root
 	local speed = if root then root.AssemblyLinearVelocity.Magnitude else 0
 	local pos = if root then root.Position else Vector3.zero
@@ -414,7 +415,7 @@ local function awardGoal(goalSign: number): string?
 			touches
 		)
 	end
-	return celebration
+	return celebration, if scorerDuck then scorerDuck.Model else nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -534,7 +535,7 @@ local function celebrate(id: string)
 	cutOpen = true
 	state:SetAttribute("Cutscene", id)
 	majority(cutDone)
-	local length = (tonumber(move.Length) or 4) + Config.Cutscene.EndSlack
+	local length = CutsceneTime.realLength(move) + Config.Cutscene.EndSlack -- slow motion included
 	local start = os.clock()
 	while os.clock() - start < length do
 		task.wait(0.1)
@@ -623,10 +624,13 @@ function Match.scoreGoal(sign: number)
 	end
 	replayOpen = true
 	setState("Goal")
-	local celebration = awardGoal(sign)
+	local celebration, scorerModel = awardGoal(sign)
 	if celebration then
 		task.wait(M.GoalBanner)
-		celebrate(celebration)
+		-- (a scorer who left during the banner has nothing to stage: straight to the replay)
+		if scorerModel and scorerModel.Parent then
+			celebrate(celebration)
+		end
 	else
 		task.wait(M.GoalCelebration)
 	end
