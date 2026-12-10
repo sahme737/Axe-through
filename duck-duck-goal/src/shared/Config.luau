@@ -2792,16 +2792,19 @@ Config.Trailer = {
 	-- ScreenGuis the HUD toggle hides while the ball is in play (goal banner, replay overlay and
 	-- celebration guis are left to their own controllers)
 	HideGuis = { "Hud", "TouchControls", "Juice", "Social", "DunkPill", "Progress", "FirstTips" },
+	-- hidden the whole time trailer mode is on (unless HUD mode is On): menu button, coin counter
+	AlwaysHideGuis = { "HomeOverlay", "Shop" },
 	Shots = {
 		Chase = { Fov = 72, Back = 16, Up = 5.5, Lag = 5 },
 		Skim = { Fov = 55, Side = 26, Up = 1.4, Lag = 3 },
-		Tele = { Fov = 24, Height = 46, Lag = 6 },
+		Tele = { Fov = 24, Height = 40, Out = 8, Lag = 6 }, -- Out: past the pool edge, inside the glass
 		Crane = { Fov = 50, RadiusX = 200, RadiusZ = 150, Height = NumberRange.new(60, 115), Spin = 0.09 },
 		Under = { Fov = 76, Depth = 7, Back = 18, Lag = 4 },
-		Goal = { Fov = 66, Inside = 7, Lag = 6 },
-		Crowd = { Fov = 48, Inset = 10, Up = 3, Pan = 0.06 },
-		Dome = { Fov = 60, Time = 6, From = Vector3.new(0, 260, -320), To = Vector3.new(0, 26, -60) },
-		Hero = { Fov = 38, Radius = 11, Up = 3, Spin = 0.35 },
+		-- behind the ball looking at the funnel it is heading for (InsideChance: from inside the funnel)
+		Goal = { Fov = 62, Behind = 24, Up = 6, Inside = 3, InsideChance = 0.3, Lag = 5 },
+		Crowd = { Fov = 50, Inset = 34, Up = 9, Pan = 0.06 },
+		Dome = { Fov = 62, Time = 6, From = Vector3.new(-40, 118, 10), To = Vector3.new(0, 30, -95) },
+		Hero = { Fov = 45, Radius = 22, Up = 5, Spin = 0.35 },
 	},
 }
 
