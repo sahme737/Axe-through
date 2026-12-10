@@ -378,7 +378,12 @@ function Geo.goalSuction(sign: number, pos: Vector3): Vector3?
 	if fromThroat.Unit:Dot(-cf.LookVector) < SUCTION_COS then
 		return nil
 	end
-	return toMouth.Unit * (G.SuctionAccel * (1 - dist / G.SuctionRadius))
+	local fade = 1 - dist / G.SuctionRadius
+	local pull = toMouth.Unit * (G.SuctionAccel * fade)
+	if pos.Y < mouth.Y then
+		pull += Vector3.yAxis * (G.SuctionLift * fade)
+	end
+	return pull
 end
 
 ----------------------------------------------------------------------------------------------------
