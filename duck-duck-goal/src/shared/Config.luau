@@ -700,6 +700,8 @@ Config.Hud = {
 	TouchMinTextSize = 20,
 	ScaleMin = 0.5, -- HUD UIScale range (1280x720 = 1)
 	ScaleMax = 1.4,
+	SlideJump = true, -- touch: the thumb holding BOOST can slide onto JUMP (boost stays on, one jump per slide)
+	SwipeDiveFreeCam = false, -- touch: the swipe-down dive works in ball cam only (in free cam the drag looks down)
 	ChipText = "LOCAL MATCH", -- fallback chip text when the match mode is unknown (the trailer's words)
 	-- the chip under the score names the mode (Match Kind / Difficulty attributes); OVERTIME overrides
 	ModeChips = {
