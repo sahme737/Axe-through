@@ -1393,7 +1393,7 @@ function Replay.start()
 		local prevState = lastState
 		lastState = st
 		-- a new match: last match's clips go
-		if st == "Countdown" and (prevState == "Results" or prevState == "Waiting" or prevState == nil) then
+		if st == "Countdown" and (prevState == "Results" or prevState == "Waiting" or prevState == "Searching" or prevState == nil) then
 			table.clear(clips)
 		end
 		if st == "Replay" and awaitToken == goalToken and not playing then

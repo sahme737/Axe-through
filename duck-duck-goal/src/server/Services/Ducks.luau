@@ -95,8 +95,11 @@ function Ducks.excludeFromRays(inst: Instance)
 	rayParams.FilterDescendantsInstances = list
 end
 
+-- ducks a side in this server's match (Match.configure sets it): picks the kickoff lineup
+Ducks.TeamSize = Config.Match.TeamSize
+
 function Ducks.kickoffFrame(team: string, slot: number): CFrame
-	local spots = Config.Match.KickoffSpots
+	local spots = Config.Match.KickoffSpotsBySize[Ducks.TeamSize] or Config.Match.KickoffSpots
 	local spot = spots[((slot - 1) % #spots) + 1]
 	local sign = Config.Teams[team].Sign
 	-- blue spots are written for the negative X side; red mirrors them

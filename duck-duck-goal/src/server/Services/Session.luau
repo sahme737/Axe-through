@@ -1,9 +1,13 @@
 --!strict
 -- What this server is for, and the home screen's requests.
---   Public server   "Online": players land on the home screen; Play online joins this match.
---   Reserved server "Bots" (vs bots and co-op), "Ranked" (light: you or your squad + bots vs bots)
---   or "Tutorial", picked by the teleport that made it.
--- Studio can't teleport, so there the server switches its own mode in place (Config.Session).
+--   Public server   "Online": players land on the home screen (its own match runs with bots behind it).
+--   Reserved server "Online" (a matchmade 1v1/2v2/3v3: Matchmaker.luau, Config.Online), "Bots" (vs bots
+--   and co-op), "Ranked" (light: you or your squad + bots vs bots) or "Tutorial", picked by the
+--   teleport that made it.
+-- Play Online (size 1-3) finds a listed online match with room or reserves a new one (Matchmaker);
+-- that server waits Config.Online.SearchTime for people before bots fill in.
+-- Studio can't teleport, so there the server switches its own mode in place (Config.Session); Play
+-- Online then only meets people on the same Studio server.
 -- Also runs co-op squads (invite people on this server, then teleport together) and saves
 -- TutorialDone through PlayerData flags.
 -- First session (Config.FirstSession): when the tutorial ends, the same server switches in place to
@@ -25,6 +29,7 @@ local Match = require(script.Parent:WaitForChild("Match"))
 local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
+local Matchmaker = require(script.Parent:WaitForChild("Matchmaker"))
 
 local S = Config.Session
 local FS = Config.FirstSession
@@ -56,10 +61,11 @@ local function toast(player: Player, text: string)
 	notice:FireClient(player, "Toast", text, nil)
 end
 
-local function setKind(kind: string, difficulty: string?)
-	Match.configure(kind, difficulty)
+local function setKind(kind: string, difficulty: string?, size: number?, search: boolean?)
+	Match.configure(kind, difficulty, size, search)
 	info:SetAttribute("Kind", kind)
 	info:SetAttribute("Difficulty", Match.difficulty())
+	info:SetAttribute("TeamSize", Match.teamSize())
 end
 
 local function tutorialDone(player: Player): boolean
@@ -364,10 +370,10 @@ end
 
 -- Switches this server's own mode (Studio, or a failed teleport with one person on the server).
 -- `players` get a duck (or the tutorial); everyone else goes back to the home screen.
-local function switchInPlace(kind: string, difficulty: string?, players: { Player })
+local function switchInPlace(kind: string, difficulty: string?, players: { Player }, size: number?, search: boolean?)
 	Tutorial.stop()
 	Match.stop()
-	setKind(kind, difficulty)
+	setKind(kind, difficulty, size, search)
 	for _, p in players do
 		notice:FireClient(p, "Arrived", kind, nil)
 	end
@@ -432,7 +438,7 @@ end
 
 -- Sends `players` to a new reserved server running `kind` (Bots or Tutorial). Returns true once
 -- they're on their way (or, in Studio, once the server has switched).
-local function startPrivate(players: { Player }, kind: string, difficulty: string?): boolean
+local function startPrivate(players: { Player }, kind: string, difficulty: string?, size: number?): boolean
 	for _, p in players do
 		if teleporting[p] then
 			return false
@@ -450,7 +456,7 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 				end
 			end
 		end
-		switchInPlace(kind, difficulty, players)
+		switchInPlace(kind, difficulty, players, size)
 		return true
 	end
 	-- the loading card's line: the difficulty, or for Ranked who plays whom
@@ -461,7 +467,7 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = true
-	options:SetTeleportData({ Kind = kind, Difficulty = difficulty or S.DefaultDifficulty })
+	options:SetTeleportData({ Kind = kind, Difficulty = difficulty or S.DefaultDifficulty, Size = size })
 	local ok = teleport(players, options)
 	if ok then
 		return true -- on their way (TeleportInitFailed clears the flag if it falls over)
@@ -475,11 +481,27 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 	return false
 end
 
+-- Travels to a public server (the home screen). `find`: a team size to start Play Online with there.
+local function travelHome(player: Player, find: number?)
+	if teleporting[player] then
+		return
+	end
+	teleporting[player] = true
+	notice:FireClient(player, "Teleport", "Online", nil)
+	local options = Instance.new("TeleportOptions")
+	options:SetTeleportData({ Kind = "Online", TutorialDone = tutorialDone(player), Find = find })
+	if not teleport({ player }, options) then
+		teleporting[player] = nil
+		notice:FireClient(player, "TeleportFailed", nil, nil)
+		toast(player, "Couldn't get back home. Please try again.")
+	end
+end
+
 -- Back to the home screen: leave the match here, or travel to a public server.
 local function goHome(player: Player)
 	track("matchStep", player, "Home")
 	local kind = info:GetAttribute("Kind")
-	if kind == "Online" then
+	if kind == "Online" and not reserved then
 		Match.leave(player)
 		lastLeave[player] = os.clock()
 		return
@@ -502,18 +524,7 @@ local function goHome(player: Player)
 		end
 		return
 	end
-	if teleporting[player] then
-		return
-	end
-	teleporting[player] = true
-	notice:FireClient(player, "Teleport", "Online", nil)
-	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ Kind = "Online", TutorialDone = tutorialDone(player) })
-	if not teleport({ player }, options) then
-		teleporting[player] = nil
-		notice:FireClient(player, "TeleportFailed", nil, nil)
-		toast(player, "Couldn't get back home. Please try again.")
-	end
+	travelHome(player, nil)
 end
 Session.goHome = goHome
 
@@ -524,6 +535,69 @@ local function startFirstMatch(player: Player)
 		return
 	end
 	switchInPlace("Bots", Config.Tutorial.FirstMatchDifficulty, { player })
+end
+
+----------------------------------------------------------------------------------------------------
+-- Play Online: matchmaking (Config.Online)
+----------------------------------------------------------------------------------------------------
+
+-- Studio: one server holds one game, so Play Online joins its online match when that is the same
+-- size and still open, or switches the server in place to a new searching online match.
+local function findOnlineStudio(player: Player, size: number)
+	local kind = info:GetAttribute("Kind")
+	local people = Match.humanCount()
+	if kind == "Online" and Match.teamSize() == size and people > 0 and Match.joinOpen() then
+		local ok = Match.join(player)
+		if not ok then
+			toast(player, "This match is full of people")
+		end
+		return
+	end
+	if people > 0 then
+		toast(player, "Studio runs one game at a time. Someone else is playing it.")
+		return
+	end
+	switchInPlace("Online", nil, { player }, size, true)
+end
+
+-- Play Online with `size` ducks a side: claim a seat in a listed match or start a new one, then
+-- travel there (the match server waits for people, then fills with bots).
+local function findOnline(player: Player, size: number)
+	if teleporting[player] then
+		return
+	end
+	if os.clock() - (lastLeave[player] or -math.huge) < S.RejoinCooldown then
+		toast(player, S.Text.Busy)
+		return
+	end
+	leaveSquad(player)
+	if isStudio and S.StudioInPlace then
+		findOnlineStudio(player, size)
+		return
+	end
+	if reserved then
+		-- a match server's home screen: search from a public server
+		travelHome(player, size)
+		return
+	end
+	teleporting[player] = true
+	notice:FireClient(player, "Teleport", "OnlineMatch", string.format("Finding a %dV%d match", size, size))
+	track("event", "OnlineSearch" .. size, player, 1)
+	local code = Matchmaker.find({ player }, size)
+	if not player.Parent then
+		return
+	end
+	if code then
+		local options = Instance.new("TeleportOptions")
+		options.ReservedServerAccessCode = code
+		options:SetTeleportData({ Kind = "Online", Size = size, TutorialDone = tutorialDone(player) })
+		if teleport({ player }, options) then
+			return
+		end
+	end
+	teleporting[player] = nil
+	notice:FireClient(player, "TeleportFailed", nil, nil)
+	toast(player, Config.Online.Text.Failed)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -541,49 +615,22 @@ local function allowed(player: Player): boolean
 	return r.Count <= S.LobbyRate
 end
 
-local function onLobby(player: Player, action: unknown, arg: unknown)
+-- `extra`: the team size for PlayBots and StartCoop (PlayOnline sends it as `arg`)
+local function onLobby(player: Player, action: unknown, arg: unknown, extra: unknown)
 	if type(action) ~= "string" or not allowed(player) or player:GetAttribute("Ready") ~= true then
 		return
 	end
 	local kind = info:GetAttribute("Kind")
 	if action == "PlayOnline" then
-		if kind ~= "Online" then
-			if reserved then
-				goHome(player)
-			elseif not Match.join(player) then
-				-- Studio, switched in place: join that game, unless it's someone's tutorial
-				toast(player, "Someone is doing the tutorial. Try again in a minute.")
-			end
-			return
-		end
-		if os.clock() - (lastLeave[player] or -math.huge) < S.RejoinCooldown then
-			toast(player, "Just a moment...")
-			return
-		end
-		leaveSquad(player)
-		local ok, why = Match.join(player)
-		if not ok and why == "full" and not teleporting[player] then
-			if isStudio then
-				toast(player, "This match is full of people")
-			else
-				toast(player, "This match is full. Finding another one...")
-				teleporting[player] = true
-				notice:FireClient(player, "Teleport", "Online", nil)
-				local options = Instance.new("TeleportOptions")
-				options:SetTeleportData({ Kind = "Online", TutorialDone = tutorialDone(player) })
-				if not teleport({ player }, options) then
-					teleporting[player] = nil
-					notice:FireClient(player, "TeleportFailed", nil, nil)
-				end
-			end
-		end
+		-- (an old client sends no size: the classic 3v3)
+		findOnline(player, Match.sizeOf(arg))
 	elseif action == "PlayBots" then
 		if not isDifficulty(arg) then
 			return
 		end
 		PlayerData.setFlag(player, "Difficulty", arg :: string)
 		leaveSquad(player)
-		startPrivate({ player }, "Bots", arg :: string)
+		startPrivate({ player }, "Bots", arg :: string, Match.sizeOf(extra))
 	elseif action == "StartCoop" then
 		if not isDifficulty(arg) then
 			return
@@ -595,7 +642,9 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 		end
 		PlayerData.setFlag(player, "Difficulty", arg :: string)
 		local group = members(player)
-		if startPrivate(group, "Bots", arg :: string) then
+		-- the whole squad plays on Blue: the team is at least as big as the squad
+		local size = math.max(Match.sizeOf(extra), math.min(#group, Config.Match.TeamSize))
+		if startPrivate(group, "Bots", arg :: string, size) then
 			for _, m in group do
 				if m.Parent then
 					setSquad(m, nil)
@@ -622,7 +671,7 @@ local function onLobby(player: Player, action: unknown, arg: unknown)
 				return
 			end
 		end
-		if startPrivate(group, "Ranked", nil) then
+		if startPrivate(group, "Ranked", nil, Config.Match.TeamSize) then
 			for _, m in group do
 				if m.Parent then
 					setSquad(m, nil)
@@ -700,10 +749,10 @@ end
 -- Arrivals
 ----------------------------------------------------------------------------------------------------
 
-type JoinData = { Kind: string?, Difficulty: string?, TutorialDone: boolean, SquadLeader: number? }
+type JoinData = { Kind: string?, Difficulty: string?, TutorialDone: boolean, SquadLeader: number?, Size: number?, Find: number? }
 
 local function readJoinData(player: Player): JoinData
-	local out: JoinData = { Kind = nil, Difficulty = nil, TutorialDone = false, SquadLeader = nil }
+	local out: JoinData = { Kind = nil, Difficulty = nil, TutorialDone = false, SquadLeader = nil, Size = nil, Find = nil }
 	local ok, data = pcall(function()
 		return player:GetJoinData()
 	end)
@@ -720,6 +769,12 @@ local function readJoinData(player: Player): JoinData
 			out.Difficulty = tp.Difficulty
 		end
 		out.TutorialDone = tp.TutorialDone == true
+		if type(tp.Size) == "number" and table.find(Config.Match.Sizes, tp.Size) then
+			out.Size = tp.Size
+		end
+		if type(tp.Find) == "number" and table.find(Config.Match.Sizes, tp.Find) then
+			out.Find = tp.Find
+		end
 	end
 	-- a Roblox invite from a squad leader carries "squad:<leader userId>"
 	local launch = (data :: any).LaunchData
@@ -745,10 +800,15 @@ local function onPlayerAdded(player: Player)
 
 	if not kindChosen then
 		kindChosen = true
-		local kind = if join.Kind == "Tutorial" then "Tutorial" elseif join.Kind == "Ranked" then "Ranked" else "Bots"
-		setKind(kind, join.Difficulty)
+		local wanted = join.Kind or "Bots"
+		local kind = if wanted == "Tutorial" or wanted == "Ranked" or wanted == "Online" then wanted else "Bots"
+		-- (an Online reserved server is a matchmade match: it searches for people first)
+		setKind(kind, join.Difficulty, join.Size, kind == "Online")
 		if kind ~= "Tutorial" then
 			Match.begin()
+		end
+		if kind == "Online" then
+			Matchmaker.host()
 		end
 	end
 
@@ -779,7 +839,7 @@ local function onPlayerAdded(player: Player)
 		-- teleport data comes through the client: check the unlock again here
 		toast(player, string.format(S.Text.RankedLocked, rankedUnlockLevel()))
 		goHome(player)
-	elseif kind == "Bots" or kind == "Ranked" then
+	elseif kind == "Bots" or kind == "Ranked" or (kind == "Online" and reserved) then
 		local ok = Match.join(player)
 		if not ok then
 			goHome(player)
@@ -790,6 +850,9 @@ local function onPlayerAdded(player: Player)
 		else
 			goHome(player)
 		end
+	elseif join.Find then
+		-- sent home from a match server's Play Online: carry on searching from here
+		findOnline(player, join.Find)
 	elseif join.SquadLeader then
 		-- came from a friend's Roblox invite: offer their squad
 		-- launch data comes from the client, so only offer the squad if they really are friends
@@ -827,7 +890,7 @@ function Session.start()
 	notice = Net.get(Net.ToClient.Notice)
 
 	if not reserved then
-		setKind("Online", nil)
+		setKind("Online", nil, Config.Match.TeamSize, false)
 		Match.begin()
 	else
 		info:SetAttribute("Kind", "Waiting")

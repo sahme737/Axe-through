@@ -29,6 +29,7 @@ require(Controllers.WaterSurface).start()
 require(Controllers.Effects).start()
 require(Controllers.Crowd).start()
 require(Controllers.Hud).start()
+require(Controllers.SearchUi).start() -- online matchmaking: the "Finding players" wait
 require(Controllers.Replay).start()
 require(Controllers.GoalCutscene).start() -- after Replay (it starts the wipe overlay)
 require(Controllers.Audio).start()

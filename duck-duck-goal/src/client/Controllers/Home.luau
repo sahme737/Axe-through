@@ -1,9 +1,10 @@
 --!strict
 -- The home screen and everything around it (docs/TUTORIAL_HOME_PLAN.md):
 --   * a flow of screens over a 3D showroom (MenuStage): Main (logo, your duck on a podium, one big
---     PLAY, How to play, Invite, Customize) -> Modes (Vs bots / Co-op / Online cards) -> Bots
---     (pick a difficulty, the three rival ducks rise on the podiums) or Co-op (your squad on the podiums,
---     people here, Roblox invites). Screens slide in while the camera glides to each one's shot.
+--     PLAY, How to play, Invite, Customize) -> Modes (Vs bots / Co-op / Online / Ranked signs) -> Bots
+--     (pick a difficulty and a match size, the rival ducks rise on the podiums), Online (pick 1v1,
+--     2v2 or 3v3, FIND MATCH) or Co-op (your squad on the podiums, people here, Roblox invites).
+--     Screens slide in while the camera glides to each one's shot.
 --   * the first-join welcome card that starts the tutorial
 --   * squad invite cards, toasts, the loading card through teleports
 --   * the in-match Menu button (Back to home, How to play)
@@ -61,15 +62,21 @@ local menuButton: TextButton
 local menuCard: Frame
 local welcomeCard: Frame
 local selected = SC.DefaultDifficulty
+local selectedSize = Config.Match.TeamSize -- 1v1 / 2v2 / 3v3 for Vs bots and Online (this visit)
 local welcomeShown = false
 local welcomeToken = 0
 local loading: ScreenGui? = nil
 local refreshCoop: () -> () = function() end
 local refreshChips: { () -> () } = {}
 
-local function send(action: string, arg: unknown?)
+local function send(action: string, arg: unknown?, extra: unknown?)
 	Audio.play("UiClick")
-	lobby:FireServer(action, arg)
+	lobby:FireServer(action, arg, extra)
+end
+
+-- "1 VS 1" (spaced: the logo font runs "1V1" together)
+local function sizeText(n: number): string
+	return string.format("%d VS %d", n, n)
 end
 
 local function attrBool(inst: Instance, name: string): boolean
@@ -152,6 +159,7 @@ local MESSAGES = {
 	Tutorial = "Filling the pool for your lesson",
 	Bots = "Getting the bot ducks ready",
 	Online = "Heading back home",
+	OnlineMatch = "Finding players",
 	Ranked = "Lining up your ranked match",
 }
 
@@ -313,7 +321,7 @@ end
 local function refreshOnlineCount()
 	local n = onlineCount()
 	local text = if n == 0
-		then "Real players. Bots fill the empty spots."
+		then string.format("Real players. Bots after %d seconds if nobody's on.", Config.Online.SearchTime)
 		elseif n == 1 then "1 person playing here now"
 		else string.format("%d people playing here now", n)
 	for _, l in onlineLabels do
@@ -461,6 +469,151 @@ local function difficultyPills(parent: Instance, y: number): { TextButton }
 		pill.Activated:Connect(function()
 			UiKit.ripple(pill)
 			pickDifficulty(name)
+		end)
+		table.insert(out, pill)
+	end
+	return out
+end
+
+-- Match size pickers: the Online screen's big rows and the Bots screen's pills share `selectedSize`
+local function pickSize(n: number)
+	if selectedSize == n then
+		return
+	end
+	selectedSize = n
+	Audio.play("UiClick")
+	for _, f in refreshChips do
+		f()
+	end
+	stageForScreen()
+end
+
+local SIZE_INFO: { [number]: { Name: string, Blurb: string } } = {
+	[1] = { Name = "DUEL", Blurb = "Just you vs one rival" },
+	[2] = { Name = "DUO", Blurb = "You + 1 vs 2" },
+	[3] = { Name = "SQUAD", Blurb = "Full teams, classic Duckball" },
+}
+
+local function sizeRow(parent: Instance, n: number, y: number): TextButton
+	local color = HC.Online[2]
+	local holder = UiKit.frame(parent, UDim2.fromOffset(470, 100), UDim2.fromOffset(0, y), nil, nil, 1)
+	local row = Instance.new("TextButton")
+	row.Name = "Size" .. n
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.Size = UDim2.fromScale(1, 1)
+	row.BackgroundColor3 = WHITE
+	row.BorderSizePixel = 0
+	row.Parent = holder
+	UiKit.corner(row, UDim.new(0, 24))
+	local grad = UiKit.gradient(row, HC.Glass, HC.Glass)
+	local rim = UiKit.borderStroke(row, WHITE, 2, 0.6)
+	local scale = Instance.new("UIScale")
+	scale.Parent = row
+	-- "1 VS 1": two big digits with a small VS between them (never touching)
+	local big = UiKit.frame(row, UDim2.fromOffset(170, 76), UDim2.fromOffset(16, 12), nil, nil, 1)
+	local function digit(x: number): TextLabel
+		local d = UiKit.label(big, tostring(n), UiKit.LOGO, 52, WHITE)
+		d.TextWrapped = false
+		d.Size = UDim2.fromOffset(44, 76)
+		d.Position = UDim2.fromOffset(x, 0)
+		UiKit.fx(d, "Title", { thickness = 3, shadowOffset = Vector2.new(0, 3) })
+		return d
+	end
+	digit(0)
+	local vs = UiKit.label(big, "VS", UiKit.HEAVY, 24, WHITE)
+	vs.TextWrapped = false
+	vs.Size = UDim2.fromOffset(50, 76)
+	vs.Position = UDim2.fromOffset(52, 2)
+	UiKit.fx(vs, "Label", { thickness = 2 })
+	digit(110)
+	local title = UiKit.label(row, SIZE_INFO[n].Name, UiKit.LOGO, 30, WHITE)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextWrapped = false
+	title.Size = UDim2.fromOffset(220, 38)
+	title.Position = UDim2.fromOffset(196, 14)
+	UiKit.fx(title, "Title", { thickness = 3, shadowOffset = Vector2.new(0, 3) })
+	local blurb = UiKit.label(row, SIZE_INFO[n].Blurb, UiKit.BOLD, 20, WHITE)
+	blurb.TextXAlignment = Enum.TextXAlignment.Left
+	blurb.Size = UDim2.fromOffset(220, 30)
+	blurb.Position = UDim2.fromOffset(198, 56)
+	UiKit.fit(blurb, 20)
+	UiKit.fx(blurb, "Label")
+	local check = UiKit.frame(row, UDim2.fromOffset(40, 40), UDim2.new(1, -14, 0.5, 0), Vector2.new(1, 0.5), WHITE)
+	UiKit.corner(check, UDim.new(0.5, 0))
+	local tick = UiKit.label(check, "✓", UiKit.HEAVY, 28, color:Lerp(Color3.new(), 0.3))
+	tick.TextWrapped = false
+	local fast = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local hovering = false
+	local function paint()
+		local on = selectedSize == n
+		grad.Color = if on then ColorSequence.new(HC.Online[1], HC.Online[2]) else ColorSequence.new(HC.Glass)
+		row.BackgroundTransparency = if on then 0 else HC.GlassTransparency
+		rim.Thickness = if on then 4 else 2
+		rim.Transparency = if on then 0 else 0.6
+		check.Visible = on
+		TweenService:Create(row, fast, { Position = UDim2.fromOffset(if on then 18 else 0, 0) }):Play()
+		TweenService:Create(scale, fast, { Scale = if on or hovering then 1.03 else 1 }):Play()
+	end
+	table.insert(refreshChips, paint)
+	paint()
+	local function hover(on: boolean)
+		hovering = on
+		paint()
+	end
+	row.MouseEnter:Connect(function()
+		hover(true)
+	end)
+	row.MouseLeave:Connect(function()
+		hover(false)
+	end)
+	row.SelectionGained:Connect(function()
+		hover(true)
+	end)
+	row.SelectionLost:Connect(function()
+		hover(false)
+	end)
+	row.Activated:Connect(function()
+		UiKit.ripple(row)
+		pickSize(n)
+	end)
+	return row
+end
+
+local function sizePills(parent: Instance, x: number, y: number): { TextButton }
+	local out: { TextButton } = {}
+	local color = HC.Online[2]
+	for i, n in Config.Match.Sizes do
+		local pill = Instance.new("TextButton")
+		pill.Name = "Size" .. n
+		pill.AutoButtonColor = false
+		pill.Text = ""
+		pill.Size = UDim2.fromOffset(140, 52)
+		pill.Position = UDim2.fromOffset(x + (i - 1) * 150, y)
+		pill.BackgroundColor3 = color
+		pill.BorderSizePixel = 0
+		pill.Parent = parent
+		UiKit.corner(pill, UDim.new(0.5, 0))
+		UiKit.gradient(pill, HC.Online[1], HC.Online[2])
+		local rim = UiKit.borderStroke(pill, WHITE, 3)
+		local l = UiKit.label(pill, sizeText(n), UiKit.HEAVY, 24, WHITE)
+		l.TextWrapped = false
+		UiKit.fit(l, 24)
+		UiKit.fx(l, "Label", { stroke = color:Lerp(Color3.new(), 0.5), thickness = 2, shadow = false })
+		local scale = Instance.new("UIScale")
+		scale.Parent = pill
+		local function paint()
+			local on = selectedSize == n
+			pill.BackgroundTransparency = if on then 0 else 0.55
+			rim.Transparency = if on then 0 else 1
+			l.TextTransparency = if on then 0 else 0.25
+			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = if on then 1.06 else 1 }):Play()
+		end
+		table.insert(refreshChips, paint)
+		paint()
+		pill.Activated:Connect(function()
+			UiKit.ripple(pill)
+			pickSize(n)
 		end)
 		table.insert(out, pill)
 	end
@@ -789,7 +942,7 @@ local function buildModes()
 		Key = "Bots",
 		Prop = "Bots",
 		Title = "VS BOTS",
-		Sub = "You and 2 bot teammates. Easy, Medium or Hard.",
+		Sub = "1v1, 2v2 or 3v3. Easy, Medium or Hard.",
 		Badge = "SOLO",
 		Colors = HC.Bots,
 	}, function()
@@ -811,11 +964,12 @@ local function buildModes()
 		Key = "Online",
 		Prop = "Online",
 		Title = "ONLINE",
-		Sub = "Real players. Bots fill the empty spots.",
-		Badge = "LIVE 3V3",
+		Sub = string.format("Real players. Bots after %d seconds if nobody's on.", Config.Online.SearchTime),
+		Badge = "1V1 · 2V2 · 3V3",
 		Colors = HC.Online,
 	}, function()
-		send("PlayOnline", nil)
+		Audio.play("UiClick")
+		goTo("Online", 1)
 	end)
 	table.insert(onlineLabels, onlineSub)
 	-- RANKED (unlocked at a level; you or your squad vs bots set by your tier, every bot labelled)
@@ -880,13 +1034,22 @@ local startBotsSub: TextLabel? = nil
 
 local function buildBots()
 	local s = newScreen("Bots", "Difficulty", "Modes")
-	header(s, "VS BOTS", "You and 2 bot teammates against 3 rival ducks.")
+	local headerSub = header(s, "VS BOTS", "")
+	local function paintHeader()
+		local mates = selectedSize - 1
+		headerSub.Text = if mates == 0
+			then "Just you against 1 rival duck."
+			else string.format("You and %d bot teammate%s against %d rival ducks.", mates, if mates == 1 then "" else "s", selectedSize)
+	end
+	table.insert(refreshChips, paintHeader)
+	paintHeader()
 	-- the left column shrinks to fit short screens
-	local col = UiKit.frame(s.Group, UDim2.fromOffset(520, 516), UDim2.fromOffset(40, 128), nil, nil, 1)
+	local COL_H = 584
+	local col = UiKit.frame(s.Group, UDim2.fromOffset(520, COL_H), UDim2.fromOffset(40, 128), nil, nil, 1)
 	local colScale = Instance.new("UIScale")
 	colScale.Parent = col
 	local function fitCol()
-		colScale.Scale = math.clamp((stage.Size.Y.Offset - 128 - 28) / 516, 0.6, 1)
+		colScale.Scale = math.clamp((stage.Size.Y.Offset - 128 - 28) / COL_H, 0.6, 1)
 	end
 	fitCol()
 	stage:GetPropertyChangedSignal("Size"):Connect(fitCol)
@@ -900,21 +1063,24 @@ local function buildBots()
 	for i, name in Config.Difficulty.Order do
 		table.insert(rows, difficultyRow(col, name, 34 + (i - 1) * 112))
 	end
+	-- match size: three pills under the difficulties
+	local sizeY = 34 + 3 * 112
+	sizePills(col, 0, sizeY)
 	local start = UiKit.chunky(col, "START", UDim2.fromOffset(470, 124), HC.Gold, 64, {
 		Sub = "",
 		Shine = true,
 		Depth = 10,
 		Radius = UDim.new(0, 30),
 	})
-	start.Holder.Position = UDim2.fromOffset(0, 34 + 3 * 112 + 12)
+	start.Holder.Position = UDim2.fromOffset(0, sizeY + 52 + 22)
 	start.Root.Activated:Connect(function()
-		send("PlayBots", selected)
+		send("PlayBots", selected, selectedSize)
 	end)
 	startBotsSub = start.Sub
 	local function paintSub()
 		local sub = startBotsSub
 		if sub then
-			sub.Text = "VS " .. string.upper(selected) .. " BOTS"
+			sub.Text = sizeText(selectedSize) .. " · " .. string.upper(selected) .. " BOTS"
 		end
 	end
 	table.insert(refreshChips, paintSub)
@@ -930,6 +1096,73 @@ local function buildBots()
 			}):Play()
 		end
 		s.Focus = rows[table.find(Config.Difficulty.Order, selected) or 2]
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Online screen: pick 1v1, 2v2 or 3v3 (the rival podiums show the size), then FIND MATCH. The server
+-- looks for live players; bots fill the empty spots after Config.Online.SearchTime seconds.
+----------------------------------------------------------------------------------------------------
+
+local function buildOnline()
+	local s = newScreen("Online", "Difficulty", "Modes")
+	header(s, "ONLINE", "Pick a match size. Real players, live.")
+	local COL_H = 34 + 3 * 112 + 12 + 124 + 56
+	local col = UiKit.frame(s.Group, UDim2.fromOffset(520, COL_H), UDim2.fromOffset(40, 128), nil, nil, 1)
+	local colScale = Instance.new("UIScale")
+	colScale.Parent = col
+	local function fitCol()
+		colScale.Scale = math.clamp((stage.Size.Y.Offset - 128 - 28) / COL_H, 0.6, 1)
+	end
+	fitCol()
+	stage:GetPropertyChangedSignal("Size"):Connect(fitCol)
+	local pick = UiKit.label(col, "PICK A MATCH SIZE", UiKit.HEAVY, 20, WHITE)
+	pick.TextXAlignment = Enum.TextXAlignment.Left
+	pick.TextTransparency = 0.15
+	pick.Size = UDim2.fromOffset(400, 26)
+	pick.Position = UDim2.fromOffset(6, 0)
+	UiKit.fx(pick, "Small")
+	local rows: { TextButton } = {}
+	for i, n in Config.Match.Sizes do
+		table.insert(rows, sizeRow(col, n, 34 + (i - 1) * 112))
+	end
+	local find = UiKit.chunky(col, "FIND MATCH", UDim2.fromOffset(470, 124), HC.Gold, 58, {
+		Sub = "",
+		Shine = true,
+		Depth = 10,
+		Radius = UDim.new(0, 30),
+	})
+	find.Holder.Position = UDim2.fromOffset(0, 34 + 3 * 112 + 12)
+	find.Root.Activated:Connect(function()
+		send("PlayOnline", selectedSize)
+	end)
+	local findSub = find.Sub
+	local function paintSub()
+		if findSub then
+			findSub.Text = string.format("%s · BOTS AFTER %d SECONDS", sizeText(selectedSize), Config.Online.SearchTime)
+		end
+	end
+	table.insert(refreshChips, paintSub)
+	paintSub()
+	local note = UiKit.label(col, "Real players first. Bots fill any empty spots.", UiKit.BOLD, 20, WHITE)
+	note.TextXAlignment = Enum.TextXAlignment.Left
+	note.Size = UDim2.fromOffset(470, 28)
+	note.Position = UDim2.fromOffset(6, 34 + 3 * 112 + 12 + 124 + 20)
+	UiKit.fx(note, "Label")
+	local function sizeIndex(): number
+		return table.find(Config.Match.Sizes, selectedSize) or #rows
+	end
+	s.Focus = rows[sizeIndex()]
+	s.Enter = function()
+		for i, r in rows do
+			local holder = r.Parent :: Frame
+			local home = UDim2.fromOffset(0, 34 + (i - 1) * 112)
+			holder.Position = home - UDim2.fromOffset(560, 0)
+			TweenService:Create(holder, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0.06 * i), {
+				Position = home,
+			}):Play()
+		end
+		s.Focus = rows[sizeIndex()]
 	end
 end
 
@@ -1156,10 +1389,11 @@ stageForScreen = function()
 	if not MenuStage.isShown() then
 		return
 	end
-	local function rivals(): { MenuStage.Look? }
+	local function rivals(mystery: boolean?): { MenuStage.Look? }
 		local out: { MenuStage.Look? } = {}
 		for i, r in HC.Rivals[selected] or HC.Rivals.Medium do
-			out[i] = MenuStage.look(r.Color, r.Hat, r.Name)
+			-- (Online: the rivals are whoever turns up, so they go unnamed)
+			out[i] = MenuStage.look(r.Color, r.Hat, if mystery then "?" else r.Name)
 		end
 		return out
 	end
@@ -1173,7 +1407,9 @@ stageForScreen = function()
 	if screen == "Modes" then
 		MenuStage.clearPodiums()
 	elseif screen == "Bots" then
-		MenuStage.setLineup(rivals(), "")
+		MenuStage.setLineup(rivals(), "", selectedSize)
+	elseif screen == "Online" then
+		MenuStage.setLineup(rivals(true), "?", selectedSize)
 	elseif screen == "Coop" then
 		if #squadLooks == 0 then
 			refreshCoop()
@@ -1225,6 +1461,7 @@ local function buildHome()
 	buildMain()
 	buildModes()
 	buildBots()
+	buildOnline()
 	buildCoop()
 end
 
@@ -1584,8 +1821,8 @@ local function onNotice(kind: unknown, a: unknown, b: unknown)
 			show(a, b)
 		end
 	elseif kind == "Teleport" and type(a) == "string" then
-		-- only Ranked sends a who-plays-whom line; other kinds send the difficulty key
-		showLoading(a, if a == "Ranked" and type(b) == "string" then b else nil)
+		-- Ranked sends a who-plays-whom line, an online match its size; others send the difficulty key
+		showLoading(a, if (a == "Ranked" or a == "OnlineMatch") and type(b) == "string" then b else nil)
 		refresh()
 	elseif kind == "TeleportFailed" then
 		hideLoading()
