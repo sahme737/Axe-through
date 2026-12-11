@@ -124,8 +124,10 @@ local function hoopStep(duck: Ducks.Duck, step: Config.TutorialStep)
 				ok = false
 			end
 		end
-		if ok or now - started > T.StepTimeout then
-			return
+		if ok then
+			return true
+		elseif now - started > T.StepTimeout then
+			return false -- timed out: move on without the "done" report
 		end
 	end
 end
@@ -221,8 +223,10 @@ local function run(player: Player)
 		end
 		local target = if step.Pos then ORIGIN + step.Pos else nil
 		setStep(step.Id, i, step.Kind, target, step.Radius)
+		local did = true
 		if step.Kind == "Ball" then
 			touchStep()
+			did = touched
 		elseif step.Kind == "Goal" then
 			local sign = scoreStep()
 			setStep("Goal", i, "Goal", nil, nil)
@@ -236,14 +240,16 @@ local function run(player: Player)
 			Match.scoreGoal(sign) -- DUNCK, celebration and the replay
 			break
 		else
-			hoopStep(duck, step)
+			did = hoopStep(duck, step)
 		end
-		if step.Id == "Boost" then
+		if did and step.Id == "Boost" then
 			progress(player, "SwimBoostDone")
-		elseif step.Kind == "Ball" then
+		elseif did and step.Kind == "Ball" then
 			progress(player, "BumpDone")
 		end
-		pulse()
+		if did then
+			pulse()
+		end
 		task.wait(T.StepPause)
 	end
 

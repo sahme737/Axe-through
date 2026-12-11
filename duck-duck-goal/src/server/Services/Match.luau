@@ -406,6 +406,15 @@ function Match.join(player: Player): (boolean, string?)
 		Ducks.unfreeze(duck)
 	end
 	applyRankedSkills()
+	if mode.Kind == "Bots" then
+		-- (on a reserved server the bots spawn before the player's NewPlayer attribute is known)
+		local mates = teammateSkill()
+		for _, d in Ducks.List do
+			if d.IsBot and d.Team ~= "Red" then
+				d.Model:SetAttribute("Skill", mates)
+			end
+		end
+	end
 	if running and liveState() and not freshRound then
 		startedRound(player)
 	end

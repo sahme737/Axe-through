@@ -62,7 +62,9 @@ local function setKind(kind: string, difficulty: string?)
 end
 
 local function tutorialDone(player: Player): boolean
-	return player:GetAttribute("TutorialDone") == true
+	-- (TutorialAssumed: the profile never loaded here, so "done" was only assumed; the next server
+	-- must read the real flag instead of saving the guess)
+	return player:GetAttribute("TutorialDone") == true and player:GetAttribute("TutorialAssumed") ~= true
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -738,7 +740,9 @@ local function onPlayerAdded(player: Player)
 	end
 	-- (a profile that still hasn't loaded after DataWait says nothing about the tutorial: don't send a
 	-- returning player through it again; a real new player can start it from the home screen)
-	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone or not PlayerData.isLoaded(player)
+	local assumed = not PlayerData.isLoaded(player)
+	player:SetAttribute("TutorialAssumed", assumed) -- (kept out of teleport data: see tutorialDone)
+	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone or assumed
 	if done and PlayerData.getFlag(player, FLAG) ~= true then
 		PlayerData.setFlag(player, FLAG, true)
 	end
