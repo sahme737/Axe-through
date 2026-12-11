@@ -149,19 +149,29 @@ def normal_map(height, strength=9.0):
     return Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8), "RGB")
 
 
+def soften(alpha, sigma=3.0, lo=0.18, hi=0.82):
+    """Feathers an alpha field: the grainy near-binary edges read as jagged cut-outs in the engine."""
+    from scipy.ndimage import gaussian_filter
+
+    return smooth(lo, hi, gaussian_filter(alpha, sigma, mode="wrap"))
+
+
 def main():
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "assets", "textures", "pbr")
     os.makedirs(out, exist_ok=True)
     p = lambda name: os.path.join(out, name)  # noqa: E731
 
     white, dark, height, rough = body_fields()
+    white = soften(white, 2.0, 0.05, 0.95)
     save_rgba(p("GoalWaterBody_Color.png"), *overlay(white, dark))
     normal_map(height).save(p("GoalWaterBody_Normal.png"))
     save_grey(p("GoalWaterBody_Roughness.png"), rough)
 
     fa, fshade = foam_alpha()
+    fa = soften(fa)
     save_rgba(p("GoalFoamArms_Color.png"), fshade, fa)
     la, lshade = lip_alpha()
+    la = soften(la, 2.0)
     save_rgba(p("GoalLipFoam_Color.png"), lshade, la)
 
     tw, td = throat_fields()
