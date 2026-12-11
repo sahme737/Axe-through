@@ -219,6 +219,12 @@ def build_tips(P, res=0.02):
             dist = np.sqrt((px - t * ab[0]) ** 2 + (py - t * ab[1]) ** 2 + (pz_ - t * ab[2]) ** 2)
             di = (dist - (rb * (1 - t ** 1.6) + 0.07)) * flat
             ds = di if ds is None else smin(ds, di, 0.07)
+            bury = P.get('tip_bury', 0.0)
+            if bury > 0:        # game piece: a root stub straight in toward the body's middle, so a flap never opens a gap
+                qx, qy, qz = (X - sgn * (ax - bury)) / flat, Y - ay, Z - az
+                t2 = np.clip(sgn * qx / (bury / flat), 0, 1)
+                d2 = (np.sqrt((qx - t2 * sgn * bury / flat) ** 2 + qy ** 2 + qz ** 2) - (rb + 0.07)) * flat
+                ds = np.minimum(ds, d2)
         d = np.minimum(d, ds)
     return d, lo, res
 

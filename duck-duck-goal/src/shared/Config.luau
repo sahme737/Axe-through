@@ -191,6 +191,7 @@ Config.Goal.Whirlpool = {
 	-- seconds, doubling up to RetryMax, and builds the water as soon as they are in
 	RetryEvery = 5,
 	RetryMax = 60,
+	RetryRounds = 10, -- then it gives up for this session (the flat goal water stays)
 	-- +1 or -1: which way the shells turn. The water must travel INTO the throat; if it climbs out
 	-- in Studio (a mirrored import), flip this
 	Direction = 1,
@@ -1464,7 +1465,18 @@ Config.Duck3 = {
 	GogglesLens = Color3.fromRGB(220, 240, 255),
 	-- duck A: eyeball centres (+-0.446, 1.779, -1.507) r 0.31, iris centres x +-0.53; lid front z -1.87;
 	-- upper beak tip (0, 1.27, -2.44), lower beak tip (0, 0.82, -2.13), bill hinge (0, 1.20, -1.50)
-	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.87, BeakZ = -2.42 },
+	-- BrowZ: the hidden brows sit just in front of the lid; MouthY / MouthZ: the surprised "O" blob sits
+	-- between the two bill tips, tucked under the upper bill
+	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.87, BrowZ = -1.89, MouthY = 1.05, MouthZ = -2.25 },
+	-- Goal cutscene wing flap for this duck (the free tips are short, so they move less than the v2
+	-- wings' 0.5 / 0.35): sideways spread as a fraction of the piece width, and lift in studs.
+	-- The tip roots are buried about 0.5 studs inside the body, so the flap never opens a gap.
+	WingSpread = 0.2,
+	WingLift = 0.12,
+	-- Set true by hand once the three Duck3Body map ids are pasted into
+	-- src/shared/Looks/Duck3Body.model.json. Until then the v2 duck stays, so mesh ids without map
+	-- ids can never show an unpainted duck (same idea as Config.Goal.Whirlpool.LooksUploaded).
+	LookUploaded = false,
 }
 
 ----------------------------------------------------------------------------------------------------

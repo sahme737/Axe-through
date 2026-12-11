@@ -261,7 +261,8 @@ local function hidden(p: Part)
 	p.CastShadow = false
 end
 
-local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number, frontZ: number, beakZ: number)
+-- browZ: the brows' Z; mouthY / mouthZ: where the surprised "O" blob sits
+local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number, frontZ: number, browZ: number, mouthY: number, mouthZ: number)
 	local dark = Color3.fromRGB(28, 24, 30)
 	for _, side in { -1, 1 } do
 		local brow = blob(
@@ -269,7 +270,7 @@ local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number,
 			root,
 			if side < 0 then "BrowL" else "BrowR",
 			Vector3.new(math.min(0.58, eyeX * 1.5), 0.14, 0.26),
-			CFrame.new(side * eyeX, eyeY + 0.4, frontZ + 0.16) * CFrame.Angles(0, 0, math.rad(side * 20)),
+			CFrame.new(side * eyeX, eyeY + 0.4, browZ) * CFrame.Angles(0, 0, math.rad(side * 20)),
 			dark
 		)
 		hidden(brow)
@@ -293,7 +294,7 @@ local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number,
 		label.Parent = gui
 		gui.Parent = panel
 	end
-	local mouth = blob(model, root, "Mouth", Vector3.new(0.42, 0.4, 0.22), CFrame.new(0, 1.2, beakZ), dark)
+	local mouth = blob(model, root, "Mouth", Vector3.new(0.42, 0.4, 0.22), CFrame.new(0, mouthY, mouthZ), dark)
 	hidden(mouth)
 end
 
@@ -361,7 +362,7 @@ local HAT3_MESHES: { [string]: { string } } = {
 -- and flap through SpecialMesh.Scale/Offset.
 DuckModel.Meshes = { "Duck3Body" }
 local function duck3Ready(): boolean
-	return MeshKit.ready("Duck3Body") and MeshKit.has(table.unpack(DUCK3_MESHES))
+	return Config.Duck3.LookUploaded and MeshKit.ready("Duck3Body") and MeshKit.has(table.unpack(DUCK3_MESHES))
 end
 
 local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKind: string): BasePart
@@ -375,7 +376,8 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 	MeshKit.welded(model, root, "Duck3BeakUpper", Config.Colors.Beak)
 	MeshKit.welded(model, root, "Duck3BeakLower", darker(Config.Colors.Beak, 0.92))
 	MeshKit.welded(model, root, "Duck3Mouth", D.Mouth)
-	MeshKit.welded(model, root, "Duck3EyeWhites", D.Sclera):SetAttribute("Eye", true)
+	local whites = MeshKit.welded(model, root, "Duck3EyeWhites", D.Sclera)
+	whites:SetAttribute("Eye", true)
 	local iris = MeshKit.welded(model, root, "Duck3Iris", D.Iris)
 	iris:SetAttribute("Eye", true)
 	iris:SetAttribute("Pupil", true)
@@ -385,7 +387,13 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 	local shine = MeshKit.welded(model, root, "Duck3EyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
 	shine:SetAttribute("Eye", true)
 	shine:SetAttribute("Pupil", true)
-	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BeakZ)
+	-- a blink closes every eye piece onto the eyeballs' line, so the iris, pupil and shine (whose own
+	-- centres sit higher) do not float above the slit: EyeLine = how far that line is from the piece
+	local lineY = root.CFrame:PointToObjectSpace(whites.Position).Y
+	for _, piece in { iris, pupils, shine } do
+		piece:SetAttribute("EyeLine", lineY - root.CFrame:PointToObjectSpace(piece.Position).Y)
+	end
+	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BrowZ, D.Face.MouthY, D.Face.MouthZ)
 	local hat3 = HAT3_MESHES[hatKind]
 	if hat3 and MeshKit.has(table.unpack(hat3)) then
 		if hatKind == "Mohawk" then

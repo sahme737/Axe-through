@@ -18,6 +18,8 @@ TEX = os.path.join(ROOT, 'assets', 'textures', 'pbr')
 SCR = '/tmp/duck/export'; os.makedirs(SCR, exist_ok=True)
 SIZE = 1024
 BODY_TRIS, TIP_TRIS, MOHAWK_TRIS = 8800, 1400, 3600
+LENS_LIFT, LENS_R, SHINE_LIFT, LOOK_MAX = 0.04, 0.50, 0.065, 0.07      # eye shells; LOOK_MAX = Config.Expressions.LookMax
+TIP_BURY = 0.22                                                     # wing-tip roots reach this much further into the body
 CREAM = np.array([255, 242, 196]) / 255.0     # lighter overlay colour (alpha = paint * LIGHT_A)
 DEEP = np.array([236, 60, 20]) / 255.0        # deeper overlay colour: orange on yellow, deeper red on red, plum on blue
 LIGHT_A, DEEP_A = 0.54, 0.62
@@ -233,10 +235,24 @@ def face_pieces(P, B):
         c, d, r = G.eye_frame(P, sgn)
         whites.append(sphere(c, r, 24, 12))
         go = P.get('gaze_out', 0.62); gz = G.unit(d * go + fwd * (1 - go) + np.array([0, 0, P.get('gaze_up', 0.0)]))
-        iris.append(cap_solid(c, gz, r + 0.008, P.get('iris_ang', 40), 0.04, 6, 28))
-        pupil.append(cap_solid(c, gz, r + 0.016, P.get('pupil_ang', 24), 0.03, 5, 24))
+        # The game slides iris + pupil + shine flat in X/Y by up to Config.Expressions.LookMax (0.07), so they ride a
+        # flatter lens (radius LENS_R, apex LENS_LIFT above the eyeball) that still clears the ball at full shift:
+        # iris 0.04..0.052 above the eyeball, pupil 0.05..0.055, shine 0.065 (checked by look_clearance below).
+        cl = c + gz * (r + LENS_LIFT - LENS_R)
+        def lens_ang(ang, e):
+            return math.degrees(math.asin(r * math.sin(math.radians(ang)) / (LENS_R + e)))
+        iris.append(cap_solid(cl, gz, LENS_R, lens_ang(P.get('iris_ang', 40), 0), 0.10, 6, 28))
+        pupil.append(cap_solid(cl, gz, LENS_R + 0.01, lens_ang(P.get('pupil_ang', 24), 0.01), 0.08, 5, 24))
         hd = G.unit(gz + 0.42 * up + 0.30 * np.array([-0.55, -0.3, 0]))
-        shine.append(cap_solid(c, hd, r + 0.023, P.get('shine_ang', 8.5), 0.012, 3, 16))
+        shine.append(cap_solid(c, hd, r + SHINE_LIFT, P.get('shine_ang', 8.5), 0.03, 3, 16))
+        if sgn > 0:
+            for nm, (V, _) in (('iris', iris[-1]), ('pupil', pupil[-1]), ('shine', shine[-1])):
+                front = V[:-1]                                    # all but the hidden apex behind
+                worst = min((np.linalg.norm(front + LOOK_MAX * np.array([math.cos(a), 0, math.sin(a)]) - c, axis=1) - r).min()
+                            for a in np.radians(np.arange(0, 360, 15)))
+                rest = np.linalg.norm(front - c, axis=1) - r
+                print(f'LOOK {nm}: lift {rest.min():.3f}..{rest.max():.3f}, least clearance at a {LOOK_MAX} shift {worst:.4f}')
+                assert worst > 0.0, nm + ' clips the eyeball at the full look shift'
     out['Duck3EyeWhites'] = merge2(whites); out['Duck3Iris'] = merge2(iris)
     out['Duck3Pupils'] = merge2(pupil); out['Duck3EyeShine'] = merge2(shine)
     return out
@@ -281,7 +297,7 @@ def main():
     pieces = {}
     v, f, n, uv = split_uv(low)
     pieces['Duck3Body'] = (to_game(v), f, to_game(n), uv)
-    d, lo, r = G.build_tips(P, 0.02); Vt, Ft = G.mesh_field(d, lo, r)
+    d, lo, r = G.build_tips(dict(P, tip_bury=TIP_BURY), 0.02); Vt, Ft = G.mesh_field(d, lo, r)
     Vt, Ft = decimate(Vt, Ft, TIP_TRIS, 'tipdec'); Vt, Ft = clean(Vt, Ft)
     small = {'Duck3Wings': (Vt, outward(Vt, Ft))}
     small.update(face_pieces(P, B)); small.update(hats(P))
