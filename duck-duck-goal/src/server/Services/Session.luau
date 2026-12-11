@@ -807,10 +807,15 @@ local function onPlayerAdded(player: Player)
 		local size = join.Size
 		-- a server listed by the matchmaker is an online match of its listed size, whatever the
 		-- (client-relayed) teleport data says
-		local listed = Matchmaker.listedSize()
-		if listed then
-			wanted = "Online"
-			size = listed
+		-- (only an Online trip looks it up; an unlisted "Online" server plays as a bots game, so
+		-- edited teleport data can't turn a private bots trip into an online match)
+		if wanted == "Online" then
+			local listed = Matchmaker.listedSize()
+			if listed then
+				size = listed
+			else
+				wanted = "Bots"
+			end
 		end
 		local kind = if wanted == "Tutorial" or wanted == "Ranked" or wanted == "Online" then wanted else "Bots"
 		-- (an Online reserved server is a matchmade match: it searches for people first)
@@ -830,6 +835,10 @@ local function onPlayerAdded(player: Player)
 		task.wait(0.1)
 	end
 	if not player.Parent then
+		return
+	end
+	if info:GetAttribute("Kind") == "Waiting" then
+		travelHome(player, nil) -- this server never picked its mode
 		return
 	end
 	-- (a profile that still hasn't loaded after DataWait says nothing about the tutorial: don't send a
