@@ -22,6 +22,9 @@ local W = D.Wall
 local STICK_COS = math.cos(math.rad(W.StickFrom)) -- surfaces steeper than this get the stick force
 local MAX_COS = math.cos(math.rad(W.MaxAngle)) -- and nothing past MaxAngle holds the duck
 
+local JUMP_REARM = 0.15 -- seconds after a jump before another jump (not a dash) can start
+local COYOTE_AFTER_JUMP = 0.6 -- no coyote jump this soon after a real one
+
 local DuckPhysics = {}
 
 export type Input = {
@@ -31,12 +34,16 @@ export type Input = {
 	JumpPressed: boolean, -- true for one step when jump goes down
 	Dive: boolean,
 	Leap: number?, -- 0..1 share of Config.Duck.JumpForward on a water jump (nil = 1); bots aim with it
+	JumpBuffer: number?, -- seconds a jump press that can't jump yet is remembered (nil = 0; Config.Duck.JumpBuffer)
+	JumpCoyote: number?, -- seconds after leaving the water or ground without jumping that a jump still works (nil = 0)
 }
 
 export type State = {
 	Facing: Vector3,
 	AirTime: number,
 	DodgeUsed: boolean,
+	JumpWant: number, -- seconds a remembered jump press has left (Input.JumpBuffer)
+	JumpAge: number, -- seconds since the last jump or dive burst
 	-- last step's results, for effects and bots
 	Submerged: number,
 	Grounded: boolean,
@@ -69,6 +76,8 @@ function DuckPhysics.newState(facing: Vector3): State
 		Facing = facing,
 		AirTime = 0,
 		DodgeUsed = false,
+		JumpWant = 0,
+		JumpAge = 10,
 		Submerged = 0,
 		Grounded = false,
 		Boosting = false,
@@ -365,14 +374,36 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			vel = root.AssemblyLinearVelocity
 			state.AirTime = 0
 			state.DodgeUsed = false
+			state.JumpAge = 0
 		end
 	end
 
 	-- jump and air dodge
 	state.Jumped = false
 	state.Dodged = false
-	if input.JumpPressed then
-		if (inWater and s < 0.85 and not diving) or grounded then
+	-- a fresh press, or one remembered from the last JumpBuffer seconds (it only ever jumps: a
+	-- remembered press never turns into an air dash)
+	local fresh = input.JumpPressed
+	if fresh then
+		state.JumpWant = input.JumpBuffer or 0
+	elseif state.JumpWant > 0 then
+		state.JumpWant -= dt
+	end
+	local wantJump = fresh or state.JumpWant > 0
+	state.JumpAge += dt
+	-- (a duck is still touching the water for a few frames after a jump: a second press then is the
+	-- air dash, not a second jump stacked on the first)
+	local justJumped = state.JumpAge < JUMP_REARM
+	if wantJump then
+		-- (not during a dive surge: the burst is its jump, and a remembered press must not stack on it)
+		local canJump = ((inWater and s < 0.85 and not diving and not surging) or grounded) and not justJumped
+		-- coyote time: just left the water or the ground without jumping
+		local coyote = not canJump
+			and airborne
+			and state.JumpAge > COYOTE_AFTER_JUMP
+			and state.AirTime < (input.JumpCoyote or 0)
+		if canJump or coyote then
+			state.JumpWant = 0
 			local fromGround = grounded and not inWater
 			local n = if fromGround then groundNormal else UP
 			local v = vel - n * math.min(0, vel:Dot(n))
@@ -392,7 +423,9 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 			vel = root.AssemblyLinearVelocity
 			state.Jumped = true
 			state.AirTime = 0
-		elseif airborne and not state.DodgeUsed and state.AirTime < D.DodgeWindow then
+			state.JumpAge = 0
+		elseif fresh and (airborne or justJumped) and not state.DodgeUsed and state.AirTime < D.DodgeWindow then
+			state.JumpWant = 0
 			local dir = if move.Magnitude > 0.1 then move.Unit else state.Facing
 			root.AssemblyLinearVelocity = vel + dir * D.DodgeSpeed + UP * D.DodgeLift
 			vel = root.AssemblyLinearVelocity
@@ -402,7 +435,7 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	end
 
 	if inWater or grounded then
-		if not state.Jumped then
+		if not state.Jumped and not justJumped then
 			state.AirTime = 0
 			state.DodgeUsed = false
 		end

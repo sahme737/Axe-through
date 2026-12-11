@@ -21,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local ComicWords = require(script.Parent:WaitForChild("ComicWords"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
@@ -882,7 +883,7 @@ function Water.start()
 		end)
 	end)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, _power: unknown, who: unknown)
+	BallFx.connect(function(pos: Vector3, speed: number, _power: unknown, who: unknown)
 		if typeof(who) == "Instance" then
 			local team = who:GetAttribute("Team")
 			if type(team) == "string" then

@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local X = Config.Expressions
@@ -532,7 +533,7 @@ function Expressions.start()
 			end
 		end
 	end)
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(_pos: unknown, _speed: unknown, power: unknown, who: unknown)
+	BallFx.connect(function(_pos: unknown, _speed: unknown, power: unknown, who: unknown)
 		if typeof(who) == "Instance" and who:IsA("Model") and type(power) == "number" and power >= X.Hit.MinPower then
 			Expressions.squash(who, X.Hit.Scale, X.Hit.Time)
 		end

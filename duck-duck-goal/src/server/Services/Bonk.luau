@@ -115,7 +115,9 @@ local function valid(attacker: Ducks.Duck, victim: Ducks.Duck, now: number, from
 	end
 	if fromClient then
 		-- the attacker's own speed as the server sees it (closing speed was checked by its client)
-		if attacker.Root.AssemblyLinearVelocity.Magnitude < K.MinSpeed * K.ServerMinSpeedShare then
+		-- ...and it must be heading at the victim, not just moving
+		local n = if offset.Magnitude > 1e-3 then offset.Unit else attacker.State.Facing
+		if attacker.Root.AssemblyLinearVelocity:Dot(n) < K.MinSpeed * K.ServerMinSpeedShare then
 			return false
 		end
 	else

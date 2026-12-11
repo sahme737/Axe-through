@@ -276,9 +276,14 @@ end
 -- Robux: Bread bundles and the VIP pass
 ----------------------------------------------------------------------------------------------------
 
-local function bundleFor(productId: number): { ProductId: number, Robux: number, Bread: number, Name: string }?
+type Bundle = { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? }
+
+local function bundleFor(productId: number): Bundle?
 	if productId <= 0 then
 		return nil
+	end
+	if S.StarterPack.ProductId == productId then
+		return S.StarterPack
 	end
 	for _, b in S.Bundles do
 		if b.ProductId == productId then
@@ -324,6 +329,14 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	local before = profile.Bread
 	profile.Bread = math.min(S.MaxBread, profile.Bread + bundle.Bread)
 	local granted = profile.Bread - before
+	-- fixed items (the Starter Pack): the ones not owned yet
+	local newItems: { string } = {}
+	for _, id in bundle.Items or {} do
+		if Catalog.get(id) and not profile.Owned[id] then
+			profile.Owned[id] = true
+			table.insert(newItems, id)
+		end
+	end
 	PlayerData.addPurchase(profile, purchaseId)
 	PlayerData.changed(player)
 	-- the grant must be stored before Roblox is told it went through
@@ -332,6 +345,9 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	if not saved then
 		-- take back only this grant (other Bread may have arrived while the save was retrying)
 		profile.Bread = math.max(0, profile.Bread - granted)
+		for _, id in newItems do
+			profile.Owned[id] = nil
+		end
 		local i = table.find(profile.Purchases, purchaseId)
 		if i then
 			table.remove(profile.Purchases, i)
@@ -339,7 +355,15 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 		PlayerData.changed(player)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	reply(player, true, string.format("+%d %s! Thanks for supporting the game.", bundle.Bread, currency()))
+	local names: { string } = {}
+	for _, id in newItems do
+		local it = Catalog.get(id)
+		if it then
+			table.insert(names, it.Name)
+		end
+	end
+	local extra = if #names > 0 then " and " .. table.concat(names, " + ") else ""
+	reply(player, true, string.format("+%d %s%s! Thanks for supporting the game.", bundle.Bread, currency(), extra))
 	Analytics.economy(player, "IAP", granted, tostring(bundle.ProductId))
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -500,7 +524,8 @@ function Shop.rewardMatch(winner: string, mvp: Ducks.Duck?, scale: number?, gold
 			-- free chest: earned only, never sold; the first one is always an item
 			local chest: { [string]: any }
 			local first = S.Chest.GuaranteedFirst and PlayerData.getFlag(player, "FirstChestDone") ~= true
-			local item = if first or rng:NextNumber() < S.Chest.ItemChance then pickChest(profile.Owned) else nil
+			local lucky = duck.Touches >= S.Chest.ItemTouches and rng:NextNumber() < S.Chest.ItemChance
+			local item = if first or lucky then pickChest(profile.Owned) else nil
 			local chestBread = 0
 			if item then
 				profile.Owned[item.Id] = true

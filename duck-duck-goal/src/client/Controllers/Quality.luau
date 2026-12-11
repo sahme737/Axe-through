@@ -124,6 +124,62 @@ local function probe()
 	recompute()
 end
 
+-- After the first probe the tier keeps following the device (Config.Quality.Monitor): the probe ran
+-- at a quiet kickoff, and a goal-mouth scrum can cost several times as much. Frame time is averaged
+-- over Window seconds while in the arena; DropWindows slow windows in a row lower the tier,
+-- RecoverWindows smooth ones raise it again (never above what the saved level and touch allow). A
+-- tier that had to drop again within RelapseSeconds of a recovery stays down for the session.
+local function monitor()
+	local M = Q.Monitor
+	if not M.Enabled then
+		return
+	end
+	local frames, total = 0, 0
+	RunService.RenderStepped:Connect(function(dt: number)
+		frames += 1
+		total += math.min(dt, 0.1) -- (a pause or a tab switch isn't a slow device)
+	end)
+	local slow, smooth = 0, 0
+	local recoveredAt = -math.huge
+	local locked = false
+	while true do
+		frames, total = 0, 0
+		task.wait(M.Window)
+		if Quality.inMenu() or frames < 5 then
+			slow, smooth = 0, 0
+			continue
+		end
+		local avg = total / frames
+		-- the frame time this tier must hold: Low has nowhere to go
+		local limit = if level >= 3 then Q.MediumFrameTime elseif level == 2 then Q.LowFrameTime else math.huge
+		if avg > limit then
+			slow += 1
+			smooth = 0
+			if slow >= M.DropWindows then
+				slow = 0
+				if os.clock() - recoveredAt < M.RelapseSeconds then
+					locked = true
+				end
+				probeCap = math.max(1, math.min(probeCap, level) - 1)
+				recompute()
+			end
+		elseif avg < M.RecoverFrameTime then
+			smooth += 1
+			slow = 0
+			-- (only when the probe is what holds the tier down: no phantom recoveries on a capped device)
+			local ceiling = math.min(savedCap, if touchOnly then Q.TouchMax else 3)
+			if smooth >= M.RecoverWindows and not locked and level == probeCap and ceiling > level then
+				smooth = 0
+				probeCap += 1
+				recoveredAt = os.clock()
+				recompute()
+			end
+		else
+			slow, smooth = 0, 0
+		end
+	end
+end
+
 -- Runs at require time so every controller sees the same tier from its first frame.
 savedCap = readSaved()
 level = 0
@@ -139,6 +195,9 @@ do
 		end)
 	end
 end
-task.spawn(probe)
+task.spawn(function()
+	probe()
+	monitor()
+end)
 
 return Quality

@@ -342,7 +342,8 @@ Config.Duck = {
 	BoostAccel = 190,
 	BoostTopSpeed = 82,
 	BoostDrain = 33, -- per second (100 lasts about 3 s)
-	BoostRegen = 14, -- per second, after RegenDelay
+	BoostRegen = 20, -- per second, after RegenDelay (was 14: the tank was empty 72% of the time)
+	KickoffBoost = 50, -- boost every duck holds at a kickoff (was 33)
 	BoostRegenDelay = 0.6,
 	BoostMax = 100,
 	JumpSpeed = 46,
@@ -350,6 +351,12 @@ Config.Duck = {
 	-- along the stick (or the way the duck faces), never past JumpMaxFlat sideways speed
 	JumpForward = 20,
 	JumpMaxFlat = 44, -- just above SwimSpeed, so hopping isn't a free speed mode
+	-- jump timing (feel pass): a press that can't jump yet (still under from a landing, dash already
+	-- used in the air) is remembered for JumpBuffer seconds and fires the moment it can; and a duck
+	-- that just left the water without jumping (bobbed up, nudged by the ball) can still jump for
+	-- JumpCoyote seconds. Players only (bots press when they mean it).
+	JumpBuffer = 0.18,
+	JumpCoyote = 0.12,
 	DodgeSpeed = 34, -- second jump in the air: a burst toward the stick direction
 	DodgeLift = 12,
 	DodgeWindow = 1.5, -- seconds after leaving the water when the dodge is allowed
@@ -390,8 +397,8 @@ Config.Duck.AntiCheat = {
 	VictimClampFactor = 1,
 	-- position jumps: moving further than MaxSpeed x JumpFactor x time (+ JumpSlack studs) over a
 	-- half-second window is a teleport (rescue)
-	JumpFactor = 1.5,
-	JumpSlack = 4,
+	JumpFactor = 1.25, -- (was 1.5: 180 studs/s passed, over twice a legal boost)
+	JumpSlack = 15, -- (was 4; raised with the tighter JumpFactor so a half-second packet stall while boosting isn't a rescue)
 	-- boost meter: horizontal speed over SwimSpeed x BoostSpeedFactor for longer than BoostViolationTime
 	-- while the server's meter isn't being used (empty, or not boosting) is a strike (calm).
 	-- StrikesToRescue strikes within StrikeMemory seconds is a rescue.
@@ -407,6 +414,10 @@ Config.Duck.AntiCheat = {
 	WallGrace = 1.5, -- after being out of the pool (on the wall or deck)
 	AirMax = 2.6, -- an airborne duck is exempt this long after takeoff (or its last boost): leaps, bursts, dodges
 	LandGrace = 1, -- after landing from the air
+	-- the exemptions above are a budget: at most ExemptBudget seconds of fast travel on them alone
+	-- (no boost meter in use); it drains back at ExemptDecay per second. 0 switches the budget off.
+	ExemptBudget = 6,
+	ExemptDecay = 1,
 	-- height: higher than HeightLimit studs above the water, not standing on anything, not falling,
 	-- and no boost for HeightBoostGrace seconds, for HeightTime seconds: rescue
 	HeightLimit = 48, -- ~1.3 x the highest dive burst + dodge without boost
@@ -427,8 +438,8 @@ Config.Duck.AirAssist = {
 	Enabled = true,
 	Lead = 0.25,
 	Range = 60,
-	Cone = 35,
-	Strength = 0.6,
+	Cone = 50, -- was 35: a high ball fell outside the cone, which is when help matters most
+	Strength = 0.75, -- was 0.6
 	MaxPitch = 55,
 }
 
@@ -449,7 +460,11 @@ Config.Duck.Wall = {
 
 Config.Ball = {
 	Radius = 5.5,
-	Density = 0.06,
+	-- (was 0.06: the ball outweighed the duck, so every hit stopped the duck dead (it kept about a
+	-- sixth of its speed). At 0.02 the duck keeps over half its speed and swims through its hits and
+	-- pushes, as in the game Syed compared ours with. The ball's own flight is unchanged: every force
+	-- on it scales with its mass.)
+	Density = 0.02,
 	Friction = 0.25,
 	Elasticity = 0.72,
 	FloatFraction = 0.22,
@@ -459,8 +474,11 @@ Config.Ball = {
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.7, -- was 0.55 (Syed: the ball felt slow to respond)
-	HitLift = 0.18,
+	-- (0.9 in review 2, 0.7 and 0.55 before. Down to 0.6 with the lighter ball: the physical bounce
+	-- off the duck now gives the ball about 1.05x the duck's speed on its own, was 0.65x, so the total
+	-- is a little stronger than before, not a cannon)
+	HitMultiplier = 0.6,
+	HitLift = 0.32, -- was 0.25, 0.18 before: hits loft the ball more (the compared game's kickoff hit sends it high)
 	HitMinSpeed = 3,
 	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
 	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
@@ -469,7 +487,7 @@ Config.Ball = {
 	HitCooldown = 0.15,
 	TouchRange = 0.8, -- added to the two radii
 	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)
-	StuckTime = 8, -- seconds nearly still before the ball is dropped at the centre again
+	StuckTime = 4, -- (was 8) seconds nearly still before the ball is dropped at the centre again
 }
 
 -- wave 2 (P4): client-detected hits. The owner's client spots its own duck touching the ball and sends
@@ -485,8 +503,47 @@ Config.Ball.ClientHit = {
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
 	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
-	MinDirectionDot = 0.3, -- claimed contact direction vs the server's duck-to-ball direction
+	MinDirectionDot = 0.4, -- (was 0.3) claimed contact direction vs the server's duck-to-ball direction
+	-- hard hits (relative speed HardHit or more) are a token bucket per player: HardBurst in a row,
+	-- refilling at HardPerSecond. A real duck can't ram the ball harder than that; a forged stream of
+	-- claims could (about 6 kicks a second before).
+	HardHit = 40,
+	HardBurst = 3,
+	HardPerSecond = 1.5,
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
+}
+
+-- Feel pass (Syed, Dec 10: "their ball push and jump timing was incredibly smooth compared to ours").
+-- The ball used to live on the server only, so every push and hit a player made showed up a round
+-- trip later and their duck bumped into a ball that hadn't moved yet. Now the server hands the ball's
+-- simulation (network ownership) to a player: that client runs the ball's forces (BallPhysics) and
+-- its own duck's hits and pushes directly, so they are instant. The server still decides touch
+-- credit and goals, applies everyone else's touches through the owner (BallKick), and watches the
+-- ball (Ball.luau watchOwned). Enabled = false puts the ball back on the server.
+Config.Ball.Ownership = {
+	Enabled = true,
+	SoloAlways = true, -- one player in the match (vs bots, tutorial): they hold the ball all match
+	-- several players: the nearest inside Radius holds it, until past Release or someone else is
+	-- Margin studs nearer (after MinHold seconds, so it doesn't flip in a scrum)
+	Radius = 50,
+	Release = 70,
+	Margin = 8,
+	MinHold = 0.5,
+	MaxPing = 0.25, -- seconds; a laggier player never holds the ball (everyone else would see it late)
+	Check = 0.1, -- seconds between ownership decisions
+	-- sanity checks on a client-held ball; a failure hands it back to the server for Penalty seconds
+	SettleTime = 0.3, -- no checks this long after a handover
+	SpeedSlack = 1.15, -- x Ball.MaxSpeed
+	JumpWindow = 0.25, -- teleport check: furthest move in this window is MaxSpeed x JumpFactor x time + JumpSlack
+	JumpFactor = 1.5,
+	JumpSlack = 12,
+	SpeedFrames = 3, -- frames in a row over the speed cap before it counts
+	GainWindow = 0.2, -- speed gained between two samples this far apart: over GainLimit + GainPerSecond x time...
+	GainLimit = 45,
+	GainPerSecond = 300, -- (gravity is 100, buoyancy pushes a sunk ball up at up to 3x that)
+	GainReach = 14, -- ...with no duck within this of the ball's surface (and off strips, away from goals)
+	Penalty = 20, -- seconds; doubles with every failed check, up to PenaltyMax
+	PenaltyMax = 600,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -503,7 +560,15 @@ Config.Match = {
 	-- skipping the celebration or the replay needs MORE than this share of the people who saw the goal
 	-- (solo: 1 press; 2 people: both; 3: 2; 4: 3; 6: 4). Watching the replay to the end is a vote too.
 	SkipShare = 0.5,
-	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
+	-- one press skips the celebration AND the replay that follows it (a press during the celebration
+	-- is a replay vote too), so a goal costs one tap instead of two
+	SkipBoth = true,
+	OvertimeMax = 120, -- seconds of golden-goal overtime before the match ends as a draw (0 = no limit)
+	FreshRejoinGap = 20, -- seconds out of the match before rejoining a bots-only match earns a fresh kickoff again
+	-- a bot's goal against a team with a human gets no celebration cutscene when the bot's own team
+	-- has no human to enjoy it (banner and replay only): a kid never sits through a bot's party
+	RivalBotCutscene = false,
+	ReplayTime = 7, -- (was 10; review 2: every goal stopped play for about 20 s) longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 25, -- wave 2: banner, Play of the Game, podium and awards (ends early once every
 	-- human has voted PLAY AGAIN: Match.votePlayAgain)
@@ -536,7 +601,7 @@ Config.Replay = {
 	Enabled = true,
 	SampleRate = 30, -- recorded frames per second
 	BufferSeconds = 9, -- how much play the recorder keeps
-	Before = 4.5, -- play shown before the goal (trimmed from the start if it would not fit)
+	Before = 3, -- (was 4.5) play shown before the goal (trimmed from the start if it would not fit)
 	After = 0.6, -- play shown after the goal, at least Config.Goal.SwallowTime + AfterSwallow
 	AfterSwallow = 0.35, -- ...so the ball is seen all the way down the throat
 	MinSeconds = 1.2, -- with less recorded than this (just joined) there is no replay
@@ -782,6 +847,8 @@ Config.Hud = {
 	TouchMinTextSize = 20,
 	ScaleMin = 0.5, -- HUD UIScale range (1280x720 = 1)
 	ScaleMax = 1.4,
+	SlideJump = true, -- touch: the thumb holding BOOST can slide onto JUMP (boost stays on, one jump per slide)
+	SwipeDiveFreeCam = false, -- touch: the swipe-down dive works in ball cam only (in free cam the drag looks down)
 	ChipText = "LOCAL MATCH", -- fallback chip text when the match mode is unknown (the trailer's words)
 	-- the chip under the score names the mode (Match Kind / Difficulty attributes); OVERTIME overrides
 	ModeChips = {
@@ -920,7 +987,7 @@ Config.Hud = {
 		JumpCenter = Vector2.new(268, 84),
 		JumpSize = 104,
 		JumpHit = 1.2,
-		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works too); above the
+		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works in ball cam); above the
 		-- gap between BOOST and JUMP, clear of both
 		DiveCenter = Vector2.new(196, 246),
 		DiveSize = 92,
@@ -1155,6 +1222,7 @@ Config.Effects = {
 		Ducks = true,
 		DuckColors = { Blue = Color3.fromRGB(70, 150, 255), Red = Color3.fromRGB(255, 80, 96) },
 		DuckTransparency = 0.35,
+		OthersMinTier = 2, -- graphics tier (1 Low .. 3 High) from which the other ducks keep their outline; below it only your own duck and the ball
 	},
 	-- goal: chevron banner panels (CollectionService tag "ChevronPanel") flash white (spec 5.3)
 	ChevronFlash = {
@@ -1191,6 +1259,15 @@ Config.Quality = {
 	SavedLowMax = 3, -- saved graphics level 1..3 = Low
 	SavedMediumMax = 6, -- 4..6 = Medium, 7..10 = High
 	TouchMax = 2, -- touch devices (Input.Touch) never go above Medium; Low comes only from the saved level or the probe
+	-- after the probe the tier keeps adapting (Quality.monitor): see the comment there
+	Monitor = {
+		Enabled = true,
+		Window = 4, -- seconds averaged per window
+		DropWindows = 2, -- slow windows in a row before the tier drops
+		RecoverWindows = 8, -- smooth windows in a row before it rises again
+		RecoverFrameTime = 1 / 56, -- "smooth": the average frame is faster than this
+		RelapseSeconds = 90, -- dropping again this soon after a recovery keeps the tier down for the session
+	},
 	ProbeDelay = 4, -- seconds after the arena appears before the probe starts (loading hitches)
 	ProbeSeconds = 3, -- frames averaged over this long
 	MediumFrameTime = 1 / 48, -- average frame slower than this: at most Medium
@@ -1660,7 +1737,8 @@ Config.Shop = {
 		BotDifficultyScale = { Easy = 0.7, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
-		ItemChance = 0.25, -- else Bread
+		ItemChance = 0.12, -- else Bread (was 0.25: the chest gave away its 12 items, 46% of the shop, in about 41 matches)
+		ItemTouches = 3, -- ball touches this match needed for an item (fewer: coins); the guaranteed first chest is exempt
 		BreadMin = 20,
 		BreadMax = 60,
 		GuaranteedFirst = true, -- a player's first chest is always an item (Flags.FirstChestDone)
@@ -1678,6 +1756,11 @@ Config.Shop = {
 		{ ProductId = 3742594150, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
 		{ ProductId = 3742594252, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
+	-- Starter Pack: a developer product with FIXED contents (never random): the Items below plus Bread.
+	-- Hidden while ProductId is 0 (Syed creates the product on Roblox, then the id goes here). Shown
+	-- first in the coins tab until the player owns every item in it. Robux is only the fallback
+	-- shown until the live price loads.
+	StarterPack = { ProductId = 0, Robux = 99, Bread = 500, Name = "Starter Pack", Items = { "Fire", "Confetti" } } :: { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
 	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain", Celebration = "Quackuuu" } :: { [string]: string },
 	Kinds = { "Hat", "Color", "Trail", "Dunk", "Celebration" },
@@ -2395,7 +2478,7 @@ Config.Difficulty = {
 		Mistake = 0.4,
 		SpeedScale = 0.85, -- was 0.68 (wave 2)
 		BoostDistance = 70,
-		BoostMin = 45,
+		BoostMin = 70, -- was 45: SpeedScale only slows swimming, so Easy boosts less often instead (and never at kickoff: KickoffBoost is 50)
 		JumpReach = 6,
 		DunkRange = 30,
 		Lead = 0.4,
@@ -2444,7 +2527,10 @@ Config.Difficulty = {
 
 -- wave 2 (P4) kid add: when a team leads by Lead or more and the trailing team has a human, the
 -- leading team's bots quietly ease off (no UI)
-Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12 }
+Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12, BoostMin = 75 } -- BoostMin: eased bots boost less (SpeedScale doesn't slow a boost)
+-- Bots let a human teammate be the star: when roles are ranked (Bots.rankTeam) a human counts as this
+-- many studs closer to the ball, so the bots take the support and defence roles around them.
+Config.Difficulty.HumanFirst = 30
 -- how the Dives / Strips / AirBoost bots do it (Bots.luau)
 Config.Difficulty.Moves = {
 	DiveBallHeight = NumberRange.new(12, 34), -- ball this far above the bot...
@@ -2466,9 +2552,11 @@ Config.Session = {
 	StudioInPlace = true,
 	StudioAlwaysTutorial = false, -- true: every Studio join starts with the tutorial (testing)
 	TeleportRetries = 3,
+	TeleportWatchdog = 40, -- seconds after an accepted teleport before a player still here is unlocked again
 	TeleportRetryDelay = 2,
 	DefaultDifficulty = "Medium",
 	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games
+	NewPlayerTeammates = "Easy", -- ...while a NewPlayer is on the server (Medium mates scored most of a new kid's goals)
 	OnlineDifficulty = "Medium", -- bots filling an online match
 	SquadMax = 3, -- you plus two (one team)
 	InviteCooldown = 6, -- seconds between squad invites to the same player
@@ -2479,7 +2567,7 @@ Config.Session = {
 	DataWait = 25, -- seconds to wait for a saved profile before treating the player as new
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
-	WelcomeAutoStart = 3, -- seconds the first-join welcome card waits before starting the tutorial
+	WelcomeAutoStart = 2, -- whole seconds (was 3: two welcome cards in a row cost 7 s) seconds the first-join welcome card waits before starting the tutorial
 	-- saves are released before a teleport; the arriving server retries a held lock every
 	-- FastLockRetry seconds for the first FastLockWindow seconds (then every LockRetry seconds)
 	TeleportReleaseWait = 6, -- most seconds a teleport waits for those saves
@@ -2782,7 +2870,7 @@ export type TutorialStep = {
 }
 Config.Tutorial = {
 	Team = "Blue",
-	WelcomeTime = 4, -- welcome card before the first step
+	WelcomeTime = 2, -- (was 4) welcome card before the first step
 	StepPause = 1.4, -- "Nice!" between steps
 	HintAfter = 15, -- seconds on a step before its hint shows
 	BoostNeeded = 0.35, -- seconds of boosting needed on the way to the boost hoop
@@ -2793,7 +2881,8 @@ Config.Tutorial = {
 	ScoreBallStart = Vector3.new(80, 3, 0), -- score step: the ball starts here, on the way to the goal
 	-- the goal's suction grows the longer the score step takes (help level 0, 1, 2)
 	Suction = { 1.2, 1.8, 2.6 }, -- (base suction got stronger in the "easier scoring" pass)
-	HelpAfter = { 25, 50 }, -- seconds into the score step for help levels 1 and 2
+	StepTimeout = 40, -- a hoop or bump step counts as done after this long (a stuck or confused child still gets to the goal)
+	HelpAfter = { 12, 25 }, -- (was 25, 50) -- seconds into the score step for help levels 1 and 2
 	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
 	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
 	LeashDistance = 120,
@@ -2844,9 +2933,9 @@ Config.Tutorial = {
 			Id = "Score",
 			Kind = "Goal",
 			Title = "SCORE A GOAL!",
-			Keyboard = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Gamepad = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Touch = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Keyboard = "Push the ball into the RED goal",
+			Gamepad = "Push the ball into the RED goal",
+			Touch = "Push the ball into the RED goal",
 			Hint = "Get close to the goal: it sucks the ball in!",
 		},
 	} :: { TutorialStep },

@@ -102,6 +102,7 @@ local running = false
 -- the first person joined a match that had been running without people: start the round again
 local freshRound = false
 local freshGiven: { [number]: boolean } = {} -- userIds already given a fresh round on this server
+local resultsVoters: { [Player]: boolean } = {} -- people in the match when the results opened
 local leftAt: { [Player]: number } = {} -- os.clock() a player last left the match (PlayAgain cooldown)
 -- wave 2 round bookkeeping
 type GoalRecord = { Id: number, Team: string, Scorer: Ducks.Duck?, ScorerName: string, Speed: number, Potg: number }
@@ -213,6 +214,16 @@ local function applyRankedSkills()
 	end
 end
 
+-- Bot teammates in a bots game: easier while a new player is here, so the kid scores the goals.
+local function teammateSkill(): string
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("NewPlayer") == true then
+			return Config.Session.NewPlayerTeammates
+		end
+	end
+	return Config.Session.TeammateDifficulty
+end
+
 local function spawnBot(team: string, slot: number): Ducks.Duck
 	local used = usedNames()
 	local name = "Duck"
@@ -228,7 +239,7 @@ local function spawnBot(team: string, slot: number): Ducks.Duck
 	-- skill preset for Bots.luau
 	local skill = Config.Session.OnlineDifficulty
 	if mode.Kind == "Bots" then
-		skill = if team == "Red" then mode.Difficulty else Config.Session.TeammateDifficulty
+		skill = if team == "Red" then mode.Difficulty else teammateSkill()
 	end
 	duck.Model:SetAttribute("Skill", skill)
 	if mode.Kind == "Ranked" then
@@ -382,9 +393,12 @@ function Match.join(player: Player): (boolean, string?)
 	end
 	local duck = Match.spawnPlayerDuck(player, team, slot)
 	-- (the replaced bot's touches stay its own: a removed duck gets no goal credit)
-	if running and wasEmpty and roundStarted() and not freshGiven[player.UserId] then
-		-- bots had the pool to themselves: the first person gets a fresh round (the loop restarts
-		-- it), once per player per server (leaving and rejoining doesn't wipe a losing score)
+	local away = os.clock() - (leftAt[player] or -math.huge)
+	if running and wasEmpty and roundStarted() and (not freshGiven[player.UserId] or away >= M.FreshRejoinGap) then
+		-- bots had the pool to themselves: a person joining gets a fresh round (the loop restarts
+		-- it) rather than a match that may be nearly over. Someone who left this server's match
+		-- less than FreshRejoinGap seconds ago doesn't (a quick leave-and-rejoin doesn't wipe a
+		-- losing score).
 		freshGiven[player.UserId] = true
 		freshRound = true
 	end
@@ -392,6 +406,15 @@ function Match.join(player: Player): (boolean, string?)
 		Ducks.unfreeze(duck)
 	end
 	applyRankedSkills()
+	if mode.Kind == "Bots" then
+		-- (on a reserved server the bots spawn before the player's NewPlayer attribute is known)
+		local mates = teammateSkill()
+		for _, d in Ducks.List do
+			if d.IsBot and d.Team ~= "Red" then
+				d.Model:SetAttribute("Skill", mates)
+			end
+		end
+	end
 	if running and liveState() and not freshRound then
 		startedRound(player)
 	end
@@ -434,6 +457,7 @@ local function onPlayerRemoving(player: Player)
 	lastSkip[player] = nil
 	firstTouchDone[player] = nil
 	leftAt[player] = nil
+	resultsVoters[player] = nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -632,7 +656,8 @@ local function awardGoal(goalSign: number): (string?, Model?)
 	-- client knows the banner is short and what to stage
 	local celebration: string? = nil
 	local scorerDuck = if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil
-	if scorerDuck and Config.Cutscene.Enabled then
+	local party = scorerDuck ~= nil and (M.RivalBotCutscene or scorerDuck.Player ~= nil or humans(scoring) > 0)
+	if scorerDuck and party and Config.Cutscene.Enabled then
 		local id = scorerDuck.Model:GetAttribute("Celebration")
 		if type(id) == "string" and Config.Cutscene.Moves[id] ~= nil then
 			celebration = id
@@ -794,6 +819,11 @@ local function play(): string
 			local c = if type(clock) == "number" then clock else 0
 			if overtime then
 				state:SetAttribute("Clock", c + 1)
+				-- golden-goal overtime doesn't run for ever: after OvertimeMax it ends as a draw
+				if M.OvertimeMax > 0 and c + 1 >= M.OvertimeMax then
+					updateJumbotron()
+					return "time"
+				end
 			else
 				c = math.max(0, c - 1)
 				state:SetAttribute("Clock", c)
@@ -855,6 +885,9 @@ local function onSkipReplay(player: Player, phase: unknown)
 	if phase == "Celebrate" then
 		if cutOpen and not cutDone[player] then
 			cutDone[player] = true
+			if M.SkipBoth and replayOpen then
+				replayDone[player] = true
+			end
 			majority(cutDone)
 		end
 	elseif replayOpen and not replayDone[player] then
@@ -896,7 +929,8 @@ end
 -- kickoff spots (the ball stays in the funnel) and the clock is stopped; the phase ends after
 -- ReplayTime or as soon as a majority of the players is done with it.
 local function replay()
-	if Config.Replay.Enabled and M.ReplayTime > 0 then
+	-- (already skipped by a majority, e.g. SkipBoth presses during the celebration: no Replay phase)
+	if Config.Replay.Enabled and M.ReplayTime > 0 and not (M.SkipBoth and majority(replayDone)) then
 		majority(replayDone)
 		setState("Replay")
 		Ducks.placeAll()
@@ -991,7 +1025,14 @@ local function results()
 	Ducks.freezeAll()
 	Ball.hold()
 	table.clear(playAgainVotes)
+	-- only the people in the match when it ended vote on PLAY AGAIN (someone who joins during the
+	-- results has no results screen and no button, and used to hold everyone until the timer ran out)
+	table.clear(resultsVoters)
+	for _, p in matchHumans() do
+		resultsVoters[p] = true
+	end
 	resultsOpen = true
+	state:SetAttribute("ResultsEndsAt", workspace:GetServerTimeNow() + M.ResultsTime)
 	setState("Results")
 	local winner = if score.Blue > score.Red then "Blue" elseif score.Red > score.Blue then "Red" else "Draw"
 	state:SetAttribute("Winner", winner)
@@ -1074,7 +1115,7 @@ local function results()
 				row.Xp = r.Xp
 			end
 			if mode.Kind == "Ranked" then
-				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns)
+				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns, winner == "Draw")
 				row.RankDelta = delta
 				row.RankTier = p:GetAttribute("RankTier")
 				row.TierUp = tierUp
@@ -1121,7 +1162,12 @@ function Match.votePlayAgain(player: Player)
 end
 
 local function everyoneVoted(): boolean
-	local humans = matchHumans()
+	local humans = {}
+	for _, p in matchHumans() do
+		if resultsVoters[p] then
+			table.insert(humans, p)
+		end
+	end
 	if #humans == 0 then
 		return false
 	end
@@ -1225,7 +1271,8 @@ local function loop()
 					end
 				end
 			else
-				if score.Blue == score.Red then
+				-- time up: a tie goes to golden-goal overtime; overtime running out is a draw
+				if score.Blue == score.Red and state:GetAttribute("Overtime") ~= true then
 					state:SetAttribute("Overtime", true)
 					state:SetAttribute("Clock", 0)
 				else

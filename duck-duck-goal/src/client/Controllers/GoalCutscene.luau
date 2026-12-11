@@ -1961,7 +1961,9 @@ function GoalCutscene.start()
 		if st ~= "Goal" and st ~= "Replay" then
 			-- the server moved on (kickoff, results, a reset): out now
 			pending = nil
-			if playing and not isPreview then
+			-- (when our own wipe out is already coming in, e.g. a solo skip with no replay to follow,
+			-- its callback stops us under cover: no hard cut)
+			if playing and not isPreview and not finishing then
 				GoalCutscene.stop()
 				if W.Enabled then
 					Overlay.reveal()

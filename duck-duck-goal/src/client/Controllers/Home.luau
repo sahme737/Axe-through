@@ -1281,9 +1281,9 @@ local function buildWelcome()
 	skip.TextSize = 19
 	skip.TextColor3 = HC.SubText
 	skip.BackgroundTransparency = 1
-	skip.Size = UDim2.fromOffset(220, 30)
+	skip.Size = UDim2.fromOffset(300, 48) -- a 44 pt tap target at the phone scale floor (was 220 x 30)
 	skip.AnchorPoint = Vector2.new(0.5, 1)
-	skip.Position = UDim2.new(0.5, 0, 1, -10)
+	skip.Position = UDim2.new(0.5, 0, 1, -2)
 	skip.ZIndex = 20
 	skip.Parent = card
 
