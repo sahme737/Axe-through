@@ -401,6 +401,18 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 			TeleportService:TeleportAsync(game.PlaceId, here, options)
 		end)
 		if ok then
+			-- watchdog: a teleport that was accepted but never took the player away (no
+			-- TeleportInitFailed either) would leave Play and Home locked until they rejoined
+			task.delay(S.TeleportWatchdog, function()
+				for _, p in here do
+					if p.Parent and teleporting[p] then
+						teleporting[p] = nil
+						PlayerData.teleportFailed(p)
+						notice:FireClient(p, "TeleportFailed", nil, nil)
+						toast(p, "Couldn't travel there. Please try again.")
+					end
+				end
+			end)
 			return true
 		end
 		warn("[Session] teleport failed (attempt " .. attempt .. "):", err)

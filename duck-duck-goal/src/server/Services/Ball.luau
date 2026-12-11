@@ -44,6 +44,7 @@ local hitRemote: RemoteEvent
 -- client-detected hits (Config.Ball.ClientHit)
 local claimAt: { [Ducks.Duck]: number } = {} -- last accepted client claim (server detection skips the duck for a moment)
 local claimCount: { [Player]: number } = {}
+local hardHits: { [Player]: { Tokens: number, At: number } } = {} -- hard-hit token buckets (Config.Ball.ClientHit)
 -- suction grace: goal sign -> its suction is off until then (Config.Goal.SuctionGrace)
 local suctionOffUntil: { [number]: number } = { [-1] = 0, [1] = 0 }
 local swallowing = 0 -- bumped to end a goal swallow (Ball.swallow)
@@ -501,6 +502,20 @@ local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown,
 	if vel:Dot(n) <= 0 then
 		return
 	end
+	-- hard hits are rationed (token bucket): a stream of forged claims can't cannon the ball
+	if (vel - root.AssemblyLinearVelocity):Dot(n) >= CH.HardHit then
+		local bucket = hardHits[player]
+		if not bucket then
+			bucket = { Tokens = CH.HardBurst, At = now }
+			hardHits[player] = bucket
+		end
+		bucket.Tokens = math.min(CH.HardBurst, bucket.Tokens + (now - bucket.At) * CH.HardPerSecond)
+		bucket.At = now
+		if bucket.Tokens < 1 then
+			return
+		end
+		bucket.Tokens -= 1
+	end
 	local wasNear = inRange[duck] == true
 	inRange[duck] = true
 	claimAt[duck] = now
@@ -557,6 +572,10 @@ function Ball.start()
 		claimAt[duck] = nil
 	end)
 	Net.get(Net.Meta.BallTouch).OnServerEvent:Connect(onClaim)
+	game:GetService("Players").PlayerRemoving:Connect(function(player: Player)
+		hardHits[player] = nil
+		claimCount[player] = nil
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(1)

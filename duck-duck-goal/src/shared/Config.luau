@@ -301,7 +301,7 @@ Config.Duck.AntiCheat = {
 	VictimClampFactor = 1,
 	-- position jumps: moving further than MaxSpeed x JumpFactor x time (+ JumpSlack studs) over a
 	-- half-second window is a teleport (rescue)
-	JumpFactor = 1.5,
+	JumpFactor = 1.25, -- (was 1.5: 180 studs/s passed, over twice a legal boost)
 	JumpSlack = 4,
 	-- boost meter: horizontal speed over SwimSpeed x BoostSpeedFactor for longer than BoostViolationTime
 	-- while the server's meter isn't being used (empty, or not boosting) is a strike (calm).
@@ -318,6 +318,10 @@ Config.Duck.AntiCheat = {
 	WallGrace = 1.5, -- after being out of the pool (on the wall or deck)
 	AirMax = 2.6, -- an airborne duck is exempt this long after takeoff (or its last boost): leaps, bursts, dodges
 	LandGrace = 1, -- after landing from the air
+	-- the exemptions above are a budget: at most ExemptBudget seconds of fast travel on them alone
+	-- (no boost meter in use); it drains back at ExemptDecay per second. 0 switches the budget off.
+	ExemptBudget = 6,
+	ExemptDecay = 0.5,
 	-- height: higher than HeightLimit studs above the water, not standing on anything, not falling,
 	-- and no boost for HeightBoostGrace seconds, for HeightTime seconds: rescue
 	HeightLimit = 48, -- ~1.3 x the highest dive burst + dodge without boost
@@ -396,7 +400,13 @@ Config.Ball.ClientHit = {
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
 	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
-	MinDirectionDot = 0.3, -- claimed contact direction vs the server's duck-to-ball direction
+	MinDirectionDot = 0.45, -- (was 0.3) claimed contact direction vs the server's duck-to-ball direction
+	-- hard hits (relative speed HardHit or more) are a token bucket per player: HardBurst in a row,
+	-- refilling at HardPerSecond. A real duck can't ram the ball harder than that; a forged stream of
+	-- claims could (about 6 kicks a second before).
+	HardHit = 40,
+	HardBurst = 3,
+	HardPerSecond = 1.5,
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
 }
 
@@ -417,6 +427,7 @@ Config.Match = {
 	-- one press skips the celebration AND the replay that follows it (a press during the celebration
 	-- is a replay vote too), so a goal costs one tap instead of two
 	SkipBoth = true,
+	OvertimeMax = 120, -- seconds of golden-goal overtime before the match ends as a draw (0 = no limit)
 	FreshRejoinGap = 20, -- seconds out of the match before rejoining a bots-only match earns a fresh kickoff again
 	-- a bot's goal against a team with a human gets no celebration cutscene when the bot's own team
 	-- has no human to enjoy it (banner and replay only): a kid never sits through a bot's party
@@ -2050,6 +2061,7 @@ Config.Session = {
 	StudioInPlace = true,
 	StudioAlwaysTutorial = false, -- true: every Studio join starts with the tutorial (testing)
 	TeleportRetries = 3,
+	TeleportWatchdog = 25, -- seconds after an accepted teleport before a player still here is unlocked again
 	TeleportRetryDelay = 2,
 	DefaultDifficulty = "Medium",
 	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games

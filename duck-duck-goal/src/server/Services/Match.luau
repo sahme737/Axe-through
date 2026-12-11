@@ -819,6 +819,11 @@ local function play(): string
 			local c = if type(clock) == "number" then clock else 0
 			if overtime then
 				state:SetAttribute("Clock", c + 1)
+				-- golden-goal overtime doesn't run for ever: after OvertimeMax it ends as a draw
+				if M.OvertimeMax > 0 and c + 1 >= M.OvertimeMax then
+					updateJumbotron()
+					return "time"
+				end
 			else
 				c = math.max(0, c - 1)
 				state:SetAttribute("Clock", c)
@@ -1266,7 +1271,8 @@ local function loop()
 					end
 				end
 			else
-				if score.Blue == score.Red then
+				-- time up: a tie goes to golden-goal overtime; overtime running out is a draw
+				if score.Blue == score.Red and state:GetAttribute("Overtime") ~= true then
 					state:SetAttribute("Overtime", true)
 					state:SetAttribute("Clock", 0)
 				else
