@@ -152,6 +152,8 @@ function SearchUi.start()
 			if not gui.Enabled then
 				gui.Enabled = true
 				UiKit.popIn(pop)
+			elseif pop.Scale < 1 then
+				pop.Scale = 1 -- (a fade cut short by a new search)
 			end
 			if not conn then
 				local acc = 0
