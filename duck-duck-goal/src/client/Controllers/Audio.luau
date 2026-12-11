@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 
 local Audio = {}
 
@@ -132,7 +133,7 @@ function Audio.start()
 		Audio.play("Goal")
 		Audio.play("CrowdCheer")
 	end)
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?)
+	BallFx.connect(function(pos: Vector3, speed: number, power: number?)
 		-- hard sound by how hard it was hit (power), so nudging a fast ball while dribbling stays soft
 		local hard = if type(power) == "number" then power >= 50 or speed >= 100 else speed > 70
 		Audio.playAt(if hard then "BallHitHard" else "BallHit", pos)
