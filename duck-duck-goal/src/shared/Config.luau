@@ -550,7 +550,8 @@ Config.Ball.Ownership = {
 -- Match rules and scoring
 ----------------------------------------------------------------------------------------------------
 Config.Match = {
-	TeamSize = 3,
+	TeamSize = 3, -- the default and largest match size (ducks a side); Ranked always plays this
+	Sizes = { 1, 2, 3 }, -- match sizes the menu offers: 1v1, 2v2, 3v3 (Online, Vs bots)
 	Length = 180, -- seconds
 	CountdownTime = 3,
 	GoalCelebration = 4, -- goal banner up to the white flash (the flash is the cut into the replay)
@@ -578,6 +579,11 @@ Config.Match = {
 		Vector3.new(-85, 0, -38),
 		Vector3.new(-85, 0, 38),
 	},
+	-- smaller matches line up symmetrically (sizes not listed use KickoffSpots)
+	KickoffSpotsBySize = {
+		[1] = { Vector3.new(-70, 0, 0) },
+		[2] = { Vector3.new(-78, 0, -24), Vector3.new(-78, 0, 24) },
+	} :: { [number]: { Vector3 } },
 	OutOfBoundsMargin = 12,
 	-- buzzer-beater (wave 2): at 0:00 play goes on while the ball is in the air or flying at a goal
 	-- mouth; Match attribute Buzzer = true until it lands, a goal scores or MaxTime runs out
@@ -2588,6 +2594,30 @@ Config.Session = {
 	-- wave 2 (P5): Ranked (light) starts from here; the tier and points live in Config.Ranked (P1)
 	RankedUnlockLevel = 3, -- used when Config.Ranked.UnlockLevel is missing
 	NewbieCheck = 1, -- seconds between checks that keep Online bots at Easy while a new player plays
+}
+
+-- Play Online matchmaking (Matchmaker.luau). In the published game every online match runs on its
+-- own reserved server, listed in a MemoryStore sorted map per size while it has room. Play Online
+-- claims a seat in a listed match (people waiting first) or reserves a new one. The match server
+-- waits SearchTime seconds from its first arrival for more people (Match State "Searching"), then
+-- bots fill the empty spots; people can still take a bot's spot until LateJoin seconds of the clock
+-- have run. Studio can't teleport: there Play Online switches the one server in place and only
+-- people on that server meet.
+Config.Online = {
+	SearchTime = 5, -- seconds a new online match waits for people before bots fill it
+	LateJoin = 30, -- seconds into the clock that a running match still takes new people (0 = never)
+	MapName = "DuckballOnline_v1_", -- .. size
+	EntryTtl = 45, -- seconds a listing lives without a heartbeat from its match server
+	Heartbeat = 3, -- seconds between a match server's listing updates
+	SeatHold = 40, -- seconds a claimed seat stays held for someone still travelling
+	ScanCount = 50, -- listings read per search
+	Text = {
+		Searching = "FINDING PLAYERS…",
+		Here = "%dV%d · %d of %d ducks here", -- size, size, people, slots
+		BotsJoin = "No one else around. Bots are jumping in!",
+		Found = "Found a match!",
+		Failed = "Couldn't find a match. Please try again.",
+	},
 }
 
 Config.Home = {

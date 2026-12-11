@@ -4,7 +4,10 @@
 -- State is published as attributes on ReplicatedStorage.Match for the HUD.
 -- Players get a duck only through Match.join (Session calls it when they press Play, or when they
 -- arrive in a bot game). The server's mode (Match.configure) decides teams and bot skill:
---   Online   real people balanced over both teams, bots (Session.OnlineDifficulty) fill the rest
+--   Online   real people balanced over both teams, bots (Session.OnlineDifficulty) fill the rest.
+--            With `search` (a matchmade online match, Config.Online) the first round waits in State
+--            "Searching" for SearchTime seconds after the first person arrives before bots fill in.
+-- Every mode plays at a team size (1v1, 2v2 or 3v3; Config.Match.Sizes), the Match attribute TeamSize.
 --   Bots     every person on Blue, Red bots at the picked difficulty (co-op is the same with a squad)
 --   Tutorial no loop and no bots; Tutorial.luau drives the lesson and reuses Match.scoreGoal
 --   Ranked   like Bots (every person on Blue), bot skills set by the highest human's tier (Ranked.luau)
@@ -96,7 +99,9 @@ local lastSkip: { [Player]: number } = {}
 local cutOpen = false
 local cutDone: { [Player]: boolean } = {}
 local rng = Random.new()
-local mode = { Kind = "Online", Difficulty = Config.Session.OnlineDifficulty }
+local mode = { Kind = "Online", Difficulty = Config.Session.OnlineDifficulty, TeamSize = M.TeamSize, Search = false }
+-- a matchmade online match that hasn't run its "Searching" wait yet (Config.Online.SearchTime)
+local searchPending = false
 local loopThread: thread? = nil
 local running = false
 -- the first person joined a match that had been running without people: start the round again
@@ -258,8 +263,11 @@ local function slotOwner(team: string, slot: number): Ducks.Duck?
 end
 
 local function fillBots()
+	if searchPending then
+		return -- the search wait fills the spots when it ends
+	end
 	for _, team in TEAMS do
-		for slot = 1, M.TeamSize do
+		for slot = 1, mode.TeamSize do
 			if not slotOwner(team, slot) then
 				local bot = spawnBot(team, slot)
 				local current = state:GetAttribute("State")
@@ -303,7 +311,7 @@ end
 -- Takes a bot's place on `team`. Returns the slot (and the bot it removed), or nil when the team
 -- is all people.
 local function takeBotSlot(team: string): (number?, Ducks.Duck?)
-	for s = 1, M.TeamSize do
+	for s = 1, mode.TeamSize do
 		local d = slotOwner(team, s)
 		if d and d.IsBot then
 			Ducks.remove(d)
@@ -437,7 +445,7 @@ function Match.leave(player: Player)
 			local team, slot = d.Team, d.Slot
 			local shot = lastShot[d]
 			Ducks.remove(d)
-			if running and not slotOwner(team, slot) then
+			if running and not searchPending and not slotOwner(team, slot) then
 				local bot = spawnBot(team, slot)
 				handOver(d, bot, shot)
 				if liveState() then
@@ -1223,8 +1231,34 @@ local function takeFresh(): boolean
 	return true
 end
 
+-- A matchmade online match's first round: wait for the first person, then up to SearchTime seconds
+-- (State "Searching", SearchEnds = server time it ends) for more, then bots fill the empty spots.
+local function searchForPlayers()
+	-- a fresh scoreboard while people gather (not the last match's clock and score)
+	score.Blue, score.Red = 0, 0
+	state:SetAttribute("Overtime", false)
+	state:SetAttribute("Clock", M.Length)
+	publishScore()
+	setState("Waiting")
+	while not anyHuman() do
+		task.wait(0.25)
+	end
+	local ends = workspace:GetServerTimeNow() + Config.Online.SearchTime
+	state:SetAttribute("SearchEnds", ends)
+	setState("Searching")
+	while workspace:GetServerTimeNow() < ends and #matchHumans() < mode.TeamSize * 2 do
+		task.wait(0.1)
+	end
+	searchPending = false
+	state:SetAttribute("SearchEnds", 0)
+	fillBots()
+end
+
 local function loop()
 	while true do
+		if searchPending then
+			searchForPlayers()
+		end
 		if vsBots() and not anyHuman() then
 			-- a bot game waits for its first person's duck (their profile may still be loading):
 			-- the clock doesn't run for an empty pool. Squad mates arriving later just join in.
@@ -1298,6 +1332,47 @@ function Match.difficulty(): string
 	return mode.Difficulty
 end
 
+-- Ducks a side in this match (1, 2 or 3).
+function Match.teamSize(): number
+	return mode.TeamSize
+end
+
+-- Is this a matchmade online match (it searched for people before its bots)?
+function Match.isSearch(): boolean
+	return mode.Search
+end
+
+-- People with a duck in this match.
+function Match.humanCount(): number
+	return #matchHumans()
+end
+
+-- Does this online match still take new people? While it waits or searches, and for the first
+-- Config.Online.LateJoin seconds of each round's clock (not in overtime or at the results).
+function Match.joinOpen(): boolean
+	if not running or mode.Kind ~= "Online" then
+		return false
+	end
+	local current = state:GetAttribute("State")
+	if current == "Waiting" or current == "Searching" then
+		return true
+	end
+	if current == "Results" or state:GetAttribute("Overtime") == true then
+		return false
+	end
+	local clock = state:GetAttribute("Clock")
+	local elapsed = M.Length - (if type(clock) == "number" then clock else 0)
+	return elapsed < Config.Online.LateJoin
+end
+
+-- A valid team size from anything (falls back to the default).
+function Match.sizeOf(v: unknown): number
+	if type(v) == "number" and table.find(M.Sizes, v) then
+		return v
+	end
+	return M.TeamSize
+end
+
 function Match.setState(name: string)
 	setState(name)
 end
@@ -1306,9 +1381,15 @@ function Match.resetScore()
 	resetStats()
 end
 
--- Sets the mode for the next Match.begin. Unknown difficulties fall back to the default.
-function Match.configure(kind: string, difficulty: string?)
+-- Sets the mode for the next Match.begin. Unknown difficulties fall back to the default. `size` is
+-- the ducks a side (Ranked always plays Config.Match.TeamSize); `search` makes an Online match wait
+-- for people before its bots fill in (matchmade online matches).
+function Match.configure(kind: string, difficulty: string?, size: number?, search: boolean?)
 	mode.Kind = kind
+	mode.TeamSize = if kind == "Ranked" then M.TeamSize else Match.sizeOf(size)
+	mode.Search = kind == "Online" and search == true
+	Ducks.TeamSize = mode.TeamSize
+	state:SetAttribute("TeamSize", mode.TeamSize)
 	local d = difficulty or Config.Session.DefaultDifficulty
 	if not table.find(Config.Difficulty.Order, d) then
 		d = Config.Session.DefaultDifficulty
@@ -1331,6 +1412,8 @@ function Match.stop()
 		task.cancel(t)
 	end
 	pendingGoal = nil
+	searchPending = false
+	state:SetAttribute("SearchEnds", 0)
 	replayOpen = false
 	resultsOpen = false
 	table.clear(replayDone)
@@ -1365,6 +1448,7 @@ function Match.begin()
 	end
 	running = true
 	freshRound = false
+	searchPending = mode.Search
 	fillBots()
 	loopThread = task.spawn(loop)
 end
@@ -1381,6 +1465,7 @@ function Match.start(arena: Folder)
 	state:SetAttribute("ScoreRed", 0)
 	state:SetAttribute("Winner", "")
 	state:SetAttribute("TeamSize", M.TeamSize)
+	state:SetAttribute("SearchEnds", 0) -- server time a "Searching" online match fills with bots
 	state:SetAttribute("Kind", mode.Kind)
 	state:SetAttribute("Difficulty", mode.Difficulty)
 	state:SetAttribute("Cutscene", "") -- the celebration cutscene playing (Config.Cutscene.Moves id)

@@ -21,6 +21,9 @@ Review doc: "Duckball full review: fun, retention and revenue". Batches A (faste
 ## Smooth ball and jump timing (in review, Dec 10)
 Syed played a similar game whose ball pushes and jump timing felt far smoother. Built on `claude/project-thread-8c9dio` (README "Smooth ball and jump timing"): the ball is simulated on the nearest player's client, own hits and pushes are instant, jump presses are buffered with coyote time. Needs a real-network playtest (Studio has no lag, so it can't show the difference): solo vs bots first, then two players fighting for the ball (watch for the ball popping when ownership changes hands). Open: which game Syed played, to match its numbers (ball weight, hit strength, jump arc).
 
+## 1v1, 2v2 and 3v3 with online matchmaking (in review, Dec 11)
+Syed asked for 1v1, 2v2 and 3v3 choices, Play Online against live players, and bots after 5 seconds when nobody is on. He picked layout A (Online screen with size rows). Built on `claude/project-thread-thgvja` (README "Match sizes and online matchmaking"). Needs the published game to test the cross-server part (MemoryStore + reserved servers): two people pressing 1 VS 1 within a few seconds should meet; one alone should get a bot after 5 s. Studio test on Syed's PC (Dec 10, 11 PM CT) passed: Online 1v1 search then bots, Vs bots 2v2, no script errors; its four display findings are fixed (loading card text, stale clock while searching, panel vs 3-2-1, pill contrast). Open: a "players searching now" count on the rows; party (squad) search for Online. Designer call: Online pays full rewards, and a solo search now often ends 1v1 against one Medium bot, which may farm easier than Vs bots Hard (scale Online rewards by people in the match?).
+
 ## Phase 2 (Syed, Dec 10)
 - Friends bonus and invite rewards (review items 9 and 10).
 - Private servers and party modes.

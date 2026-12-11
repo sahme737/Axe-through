@@ -801,13 +801,19 @@ function MenuStage.setHero(look: Look)
 	podiums[3].WantRise = 0
 end
 
--- Three ducks on the three podiums (rival bots, or a co-op squad). nil = an empty podium with a label.
-function MenuStage.setLineup(looks: { Look? }, emptyLabel: string)
+-- Ducks on the podiums (rival bots, or a co-op squad). nil = an empty podium with a label.
+-- `count` (1-3, default 3) podiums rise: 1 = the centre one, 2 = the two side ones (the match size).
+function MenuStage.setLineup(looks: { Look? }, emptyLabel: string, count: number?)
 	if not folder then
 		return
 	end
+	local n = math.clamp(count or 3, 1, 3)
+	local order = if n == 1 then { 1 } elseif n == 2 then { 2, 3 } else { 1, 2, 3 }
 	for i = 1, 3 do
-		local look = looks[i]
+		podiums[i].WantRise = 0
+	end
+	for k, i in order do
+		local look = looks[k]
 		setPodium(podiums[i], look, if look then look.Name else emptyLabel)
 		podiums[i].Tag.Size = UDim2.fromScale(math.min(MS.LineupTagWidth, MS.TagSize.X), MS.TagSize.Y)
 		podiums[i].WantRise = 1
