@@ -141,9 +141,9 @@
           "BaseMaterial": "Concrete",
           "StudsPerTile": 24,
           "MaterialPattern": "Organic",
-          "ColorMap": "",
-          "NormalMap": "",
-          "RoughnessMap": ""
+          "ColorMap": "rbxassetid://94272294165001",
+          "NormalMap": "rbxassetid://84754540023340",
+          "RoughnessMap": "rbxassetid://89895836349154"
         }
       }
     }

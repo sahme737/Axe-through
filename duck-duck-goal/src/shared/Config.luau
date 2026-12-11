@@ -186,7 +186,7 @@ Config.Goal.Whirlpool = {
 	-- GoalWaterBody, GoalWaterLow, GoalFoamArms, GoalLipFoam and GoalThroat .model.json. While it is
 	-- false the old goal FX stay, even with the four mesh ids filled in (so pasting only the mesh ids
 	-- can never show untextured shells). A script never reads a look's maps to find this out.
-	LooksUploaded = false,
+	LooksUploaded = true,
 	-- the meshes could not be loaded in time (a slow phone): GoalWater tries again after RetryEvery
 	-- seconds, doubling up to RetryMax, and builds the water as soon as they are in
 	RetryEvery = 5,
@@ -1407,18 +1407,18 @@ Config.Meshes = {
 		-- assets/meshes/Duck3*.obj, Hat3*.obj): empty until that export is uploaded, so ducks stay v2.
 		-- The first v3 duck's old uploads do NOT fit these slots (different meshes and UVs). Fill all
 		-- nine Duck3 ids together with the three map ids in src/shared/Looks/Duck3Body.model.json.
-		Duck3Body = "",
-		Duck3Wings = "",
-		Duck3BeakUpper = "",
-		Duck3BeakLower = "",
-		Duck3Mouth = "",
-		Duck3EyeWhites = "",
-		Duck3Iris = "",
-		Duck3Pupils = "",
-		Duck3EyeShine = "",
-		Hat3Mohawk = "",
-		Hat3GogglesStrap = "",
-		Hat3GogglesLenses = "",
+		Duck3Body = "99863068233308",
+		Duck3Wings = "76125929901240",
+		Duck3BeakUpper = "79581574009142",
+		Duck3BeakLower = "102931214541495",
+		Duck3Mouth = "87888541456026",
+		Duck3EyeWhites = "137069614109143",
+		Duck3Iris = "93572070712297",
+		Duck3Pupils = "92226550726634",
+		Duck3EyeShine = "105520638390161",
+		Hat3Mohawk = "85150200648798",
+		Hat3GogglesStrap = "87005065554078",
+		Hat3GogglesLenses = "90923514354590",
 		Ball3PanelA = "140638030503111",
 		Ball3PanelB = "101050761504593",
 		Ball3PanelC = "78121848502401",
@@ -1428,13 +1428,13 @@ Config.Meshes = {
 		-- goal whirlpool shells (Config.Goal.Whirlpool; assets/meshes/GoalWhirlpool.obj holds all four).
 		-- Empty = the old goal FX stay. Fill all four, paste the map ids into src/shared/Looks/Goal*.model.json
 		-- and then set Config.Goal.Whirlpool.LooksUploaded = true
-		GoalWaterBody = "",
-		GoalFoamArms = "",
-		GoalLipFoam = "",
-		GoalThroat = "",
+		GoalWaterBody = "72385974510469",
+		GoalFoamArms = "95934552801669",
+		GoalLipFoam = "102368852876794",
+		GoalThroat = "87211719165487",
 		-- assets/meshes/MountainRing.obj (tools/blender/env/mountains.py): the desert mountain ring.
 		-- Loaded by ArenaBuilder itself (not MeshKit); empty = the wedge mountains and hills stay.
-		MountainRing = "",
+		MountainRing = "91809971251937",
 	} :: { [string]: string },
 	-- Which PBR look (a SurfaceAppearance in src/shared/Looks, holding the assets/textures/pbr map ids)
 	-- each v3 MeshPart wears. Looks are built by Rojo, because a script can't set a SurfaceAppearance's
@@ -1481,7 +1481,7 @@ Config.Duck3 = {
 	-- Set true by hand once the three Duck3Body map ids are pasted into
 	-- src/shared/Looks/Duck3Body.model.json. Until then the v2 duck stays, so mesh ids without map
 	-- ids can never show an unpainted duck (same idea as Config.Goal.Whirlpool.LooksUploaded).
-	LookUploaded = false,
+	LookUploaded = true,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1512,22 +1512,22 @@ Config.Textures = {
 	-- Environment pass 2 (tools/blender/env). All empty until Syed approves the uploads; each one
 	-- falls back to today's look while empty (default sky, wedge mountains, tinted pool_tile.png,
 	-- Concrete wall, crowd_row_a/b strips).
-	SkyBk = "", -- assets/textures/sky/sky_bk.png  (the skybox is used only when all six are filled)
-	SkyDn = "", -- assets/textures/sky/sky_dn.png
-	SkyFt = "", -- assets/textures/sky/sky_ft.png
-	SkyLf = "", -- assets/textures/sky/sky_lf.png
-	SkyRt = "", -- assets/textures/sky/sky_rt.png
-	SkyUp = "", -- assets/textures/sky/sky_up.png
-	MountainRing = "", -- assets/textures/mountain_ring.png (colour map of Config.Meshes.Ids.MountainRing)
-	PoolTileTeal = "", -- assets/textures/pool_tile_teal.png (teal floor tiles with soft caustics)
+	SkyBk = "119211435706662", -- assets/textures/sky/sky_bk.png  (the skybox is used only when all six are filled)
+	SkyDn = "73076177136447", -- assets/textures/sky/sky_dn.png
+	SkyFt = "110157938974277", -- assets/textures/sky/sky_ft.png
+	SkyLf = "71473425841770", -- assets/textures/sky/sky_lf.png
+	SkyRt = "131114251868198", -- assets/textures/sky/sky_rt.png
+	SkyUp = "109846003781107", -- assets/textures/sky/sky_up.png
+	MountainRing = "136035943176452", -- assets/textures/mountain_ring.png (colour map of Config.Meshes.Ids.MountainRing)
+	PoolTileTeal = "104106652385832", -- assets/textures/pool_tile_teal.png (teal floor tiles with soft caustics)
 	-- assets/textures/pbr/Sandstone_Color.png: put the id here AND the three Sandstone map ids in
 	-- default.project.json (MaterialService.Sandstone); a script cannot set a MaterialVariant's maps
-	SandstoneColor = "",
-	CrowdDucksA = "", -- assets/textures/crowd_ducks_a.png (rendered from the game's duck mesh; lower tier)
-	CrowdDucksB = "", -- assets/textures/crowd_ducks_b.png
-	CrowdDucksFar = "", -- assets/textures/crowd_ducks_far.png (two ranks; upper tier)
-	CrowdDucksRed = "", -- assets/textures/crowd_ducks_red.png (team section behind the red goal)
-	CrowdDucksBlue = "", -- assets/textures/crowd_ducks_blue.png
+	SandstoneColor = "94272294165001",
+	CrowdDucksA = "123692423487061", -- assets/textures/crowd_ducks_a.png (rendered from the game's duck mesh; lower tier)
+	CrowdDucksB = "118317682330375", -- assets/textures/crowd_ducks_b.png
+	CrowdDucksFar = "124256180421569", -- assets/textures/crowd_ducks_far.png (two ranks; upper tier)
+	CrowdDucksRed = "83138744174399", -- assets/textures/crowd_ducks_red.png (team section behind the red goal)
+	CrowdDucksBlue = "122756789598020", -- assets/textures/crowd_ducks_blue.png
 } :: { [string]: string }
 
 function Config.texture(name: string, fallback: string): string
