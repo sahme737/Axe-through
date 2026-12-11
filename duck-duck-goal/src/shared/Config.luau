@@ -309,6 +309,8 @@ Config.Stadium = {
 	Jumbotron = Vector2.new(40, 18),
 	-- the mountain ring mesh (Config.Meshes.Ids.MountainRing) is authored at 1/10 scale
 	MountainRingScale = 10,
+	-- extra height on top of that, so the peaks clear the upper stands from pool level
+	MountainRingHeight = 1.6,
 	MountainRingColor = Color3.fromRGB(255, 255, 255), -- multiplies its colour map
 	MountainRingFallbackColor = Color3.fromRGB(168, 151, 136), -- when the colour map is not uploaded
 	-- new crowd strips (Config.Textures.CrowdDucks*): sections this close to an end (share of

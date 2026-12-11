@@ -1537,7 +1537,7 @@ local function applyMountains(arena: Instance, look: Config.Look)
 			return
 		end
 		local mp = result :: MeshPart
-		local size = mp.MeshSize * S.MountainRingScale
+		local size = mp.MeshSize * S.MountainRingScale * Vector3.new(1, S.MountainRingHeight, 1)
 		local map = Config.texture("MountainRing", "")
 		mp.Name = "MountainRing"
 		mp.Anchored = true
