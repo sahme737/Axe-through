@@ -16,7 +16,9 @@
 -- makes its whirlpool race for a moment and its spray burst.
 --
 -- Until the four meshes and the looks are uploaded (MeshKit.whirlpool) nothing here is built and the
--- old goal FX stay; once they are, the server and Crowd build none of the old water dressing.
+-- old goal FX stay; once they are, the server and Crowd build none of the old water dressing. If
+-- the meshes are slow to load (a phone on a bad connection) the goals wait with their plain inner
+-- skin and the water is built as soon as a later try gets them (Whirlpool.RetryEvery).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -55,9 +57,8 @@ export type Handle = {
 }
 
 local handles: { Handle } = {}
-local prepared = false
-local ready = false
 local wired = false
+local retrying = false
 local stepConn: RBXScriptConnection? = nil
 local root: Folder? = nil
 
@@ -171,6 +172,7 @@ local function step(dt: number)
 		return
 	end
 	local now = os.clock()
+	local spraying = tierNow().SprayRate > 0 -- no spray at this tier: skip the orbit maths
 	for _, h in handles do
 		if not h.On then
 			continue
@@ -185,6 +187,9 @@ local function step(dt: number)
 			local a = (layer.Angle + layer.Rate * dt * boost) % TAU
 			layer.Angle = a
 			layer.Part.CFrame = frame * CFrame.Angles(0, 0, a) * layer.Offset
+		end
+		if not spraying then
+			continue
 		end
 		-- the spray emitters orbit just inside the mouth, aiming deeper in and along the orbit
 		for _, s in h.Sprays do
@@ -272,27 +277,52 @@ local function holderFolder(): Folder
 	return made
 end
 
--- Loads the whirlpool MeshParts (yields a few seconds at most, once). True when the whirlpool is
--- uploaded and its meshes loaded, so attach will build it.
-function GoalWater.prepare(): boolean
-	if not prepared then
-		prepared = true
-		if MeshKit.whirlpool() then
-			MeshKit.preload(W.Meshes, 8)
-			ready = MeshKit.ready(table.unpack(W.Meshes))
-			if not ready then
-				warn("GoalWater: the whirlpool meshes did not load; the goals show their plain inner skin")
+local function meshesReady(): boolean
+	return MeshKit.ready(table.unpack(W.Meshes))
+end
+
+-- The meshes were not in when a goal was attached: keep trying in the background (RetryEvery
+-- seconds, doubling up to RetryMax) while any goal is waiting, then build every goal's shells.
+-- A failed first load is never remembered as "no whirlpool this session".
+local function retryLater()
+	if retrying then
+		return
+	end
+	retrying = true
+	task.spawn(function()
+		local wait = W.RetryEvery
+		while #handles > 0 and not meshesReady() do
+			task.wait(wait)
+			wait = math.min(wait * 2, W.RetryMax)
+			MeshKit.preload(W.Meshes, 8) -- pieces that failed are tried again; ones still loading are left alone
+		end
+		retrying = false
+		if meshesReady() then
+			for _, h in handles do
+				buildLayers(h)
 			end
 		end
+	end)
+end
+
+-- Loads the whirlpool MeshParts (yields a few seconds at most; call it before attach). True when
+-- they are in. False is not final: attach still makes the goal's handle and retryLater fills it.
+function GoalWater.prepare(): boolean
+	if not MeshKit.whirlpool() then
+		return false
 	end
-	return ready
+	if not meshesReady() then
+		MeshKit.preload(W.Meshes, 8)
+	end
+	return meshesReady()
 end
 
 -- Builds the whirlpool for one goal model (sign 1 = red, -1 = blue) once the arena has replicated.
--- nil when the whirlpool isn't uploaded or loaded. It is removed by itself when the goal leaves the
--- world (an arena rebuild); attach again for the new goal.
+-- nil when the whirlpool isn't uploaded. If its meshes have not loaded yet the handle is still made
+-- (spray only) and the shells are built when a retry gets them. It is removed by itself when the
+-- goal leaves the world (an arena rebuild); attach again for the new goal.
 function GoalWater.attach(goal: Instance, sign: number): Handle?
-	if not GoalWater.prepare() then
+	if not MeshKit.whirlpool() then
 		return nil
 	end
 	local folder = Instance.new("Folder")
@@ -320,6 +350,10 @@ function GoalWater.attach(goal: Instance, sign: number): Handle?
 	wire()
 	if not stepConn then
 		stepConn = RunService.Heartbeat:Connect(step)
+	end
+	if not meshesReady() then
+		warn("GoalWater: the whirlpool meshes are not loaded yet; trying again in the background")
+		retryLater()
 	end
 	return h
 end

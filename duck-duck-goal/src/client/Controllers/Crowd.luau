@@ -336,7 +336,7 @@ local function buildCrowd()
 	local useDuckMesh = MeshKit.has("CrowdDuck")
 	local spacing = if Quality.level() < 3 then S.FanSpacingTouch else S.FanSpacing
 	local h = S.CrowdStripHeight
-	local sections = if useStrips then sectionsOf(tier.CrowdSectionLength) else Geo.sections()
+	local sections: { Geo.Section } = if useStrips then sectionsOf(tier.CrowdSectionLength) else Geo.sections()
 	local per = if useStrips then math.max(1, tier.CrowdRowsPerStrip) else 1
 	local r = 0
 	while r < 2 * A.StandRows do
@@ -424,7 +424,18 @@ end
 -- wall seams on a live look switch), so the table does not keep dead instances alive.
 local function pruneHidden()
 	for inst, parent in hidden do
-		if not parent:IsDescendantOf(Workspace) then
+		-- still at home when its parent is in the world, or is itself something we hold hidden
+		-- whose own home is (a tagged part inside a tagged folder)
+		local home: Instance? = parent
+		local alive = false
+		while home do
+			if home:IsDescendantOf(Workspace) then
+				alive = true
+				break
+			end
+			home = hidden[home]
+		end
+		if not alive then
 			hidden[inst] = nil
 			inst:Destroy()
 		end
