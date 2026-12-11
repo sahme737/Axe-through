@@ -1401,9 +1401,11 @@ Config.Meshes = {
 		FloodlightHead = "82250524542999",
 		FloodlightLamps = "131033069765219",
 		CrowdDuck = "72799835132580",
-		-- v3 vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808. The v3 duck pieces are
-		-- left empty on purpose: Syed preferred the original duck (2026-12-10), so ducks stay v2. Their
-		-- uploads still exist on Teamz3808 if a new face is ever chosen.
+		-- v3 vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808. The Duck3 / Hat3 slots are
+		-- for duck A "Trailer match" (Syed's pick, 2026-12-11; tools/blender/duck/export_game.py ->
+		-- assets/meshes/Duck3*.obj, Hat3*.obj): empty until that export is uploaded, so ducks stay v2.
+		-- The first v3 duck's old uploads do NOT fit these slots (different meshes and UVs). Fill all
+		-- nine Duck3 ids together with the three map ids in src/shared/Looks/Duck3Body.model.json.
 		Duck3Body = "",
 		Duck3Wings = "",
 		Duck3BeakUpper = "",
@@ -1455,12 +1457,14 @@ Config.Meshes = {
 -- face glyph panels sit (must match tools/meshgen v3 eye and beak positions).
 Config.Duck3 = {
 	Sclera = Color3.fromRGB(250, 250, 248),
-	Iris = Color3.fromRGB(150, 182, 205), -- light blue-grey, like Syed's original
-	Mouth = Color3.fromRGB(150, 50, 28), -- inside the open beak
+	Iris = Color3.fromRGB(170, 196, 216), -- pale grey-blue, like Syed's original
+	Mouth = Color3.fromRGB(176, 46, 30), -- inside the open beak (Duck3Mouth lines both bill halves)
 	Mohawk = Color3.fromRGB(196, 150, 238), -- pastel purple
 	GogglesRim = Color3.fromRGB(246, 150, 190), -- pink rubber rim and strap
 	GogglesLens = Color3.fromRGB(220, 240, 255),
-	Face = { EyeX = 0.40, EyeY = 1.89, FrontZ = -1.95, BeakZ = -2.47 },
+	-- duck A: eyeball centres (+-0.446, 1.779, -1.507) r 0.31, iris centres x +-0.53; lid front z -1.87;
+	-- upper beak tip (0, 1.27, -2.44), lower beak tip (0, 0.82, -2.13), bill hinge (0, 1.20, -1.50)
+	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.87, BeakZ = -2.42 },
 }
 
 ----------------------------------------------------------------------------------------------------

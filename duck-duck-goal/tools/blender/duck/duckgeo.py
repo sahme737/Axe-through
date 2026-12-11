@@ -187,7 +187,8 @@ def build_field(P, res=0.03, parts=('body', 'head', 'wing', 'eyes')):
                     if P['lid_low'] > 0:
                         cut = -vis * (1 - 2 * P['lid_low'])
                         dh = smin(dh, smax(shell, hgt - cut - arch, 0.035), 0.07)
-                dh = np.maximum(dh, -(dist - (r + 0.004)))
+                if P.get('socket_cut', True):
+                    dh = np.maximum(dh, -(dist - (r + 0.004)))
         for ang, ln, rb, lean in P.get('crest', []):
             a = np.radians(ang); dv = np.array([0, np.sin(a), np.cos(a)])
             R = 1.0 / np.linalg.norm(dv / hr); base = hc + dv * (R - 0.08)
@@ -201,13 +202,33 @@ def build_field(P, res=0.03, parts=('body', 'head', 'wing', 'eyes')):
         d = smin(d, dh, P['neck_k'])
     return d, lo, res
 
+def build_tips(P, res=0.02):
+    """The free wing-tip lobes alone (both sides), as their own closed piece for the game."""
+    lo = np.array([-1.6, 0.3, -0.5]); hi = np.array([1.6, 2.3, 1.5])
+    n = np.ceil((hi - lo) / res).astype(int) + 1
+    xs, ys, zs = (lo[i] + res * np.arange(n[i]) for i in range(3))
+    X, Y, Z = np.meshgrid(xs.astype(np.float32), ys.astype(np.float32), zs.astype(np.float32), indexing='ij')
+    flat = 0.60
+    d = np.full(X.shape, 9.0, np.float32)
+    for sgn in (-1, 1):
+        ds = None
+        for (ax, ay, az), (bx, by, bz), rb in P.get('wing_tips3d', []):
+            a = np.array([sgn * ax / flat, ay, az]); ab = np.array([sgn * bx / flat, by, bz]) - a
+            px, py, pz_ = X / flat - a[0], Y - a[1], Z - a[2]
+            t = np.clip((px * ab[0] + py * ab[1] + pz_ * ab[2]) / ab.dot(ab), 0, 1)
+            dist = np.sqrt((px - t * ab[0]) ** 2 + (py - t * ab[1]) ** 2 + (pz_ - t * ab[2]) ** 2)
+            di = (dist - (rb * (1 - t ** 1.6) + 0.07)) * flat
+            ds = di if ds is None else smin(ds, di, 0.07)
+        d = np.minimum(d, ds)
+    return d, lo, res
+
 def mesh_field(d, lo, res):
     v, f, nrm, _ = measure.marching_cubes(d, 0.0, spacing=(res, res, res))
     return v + lo, f
 
 # ---------------------------------------------------------------- bill (thin lofted shells)
 BILL = dict(hinge=(0.0, -1.50, 1.20), L=0.93, W=0.63, n=2.6, pitch=5.0, dome=0.40, lip=0.27,
-            T_up=0.095, T_lo=0.085, open=15.0, lower_len=0.80, lower_w=0.86, smile=0.30, grin=0.11)
+            T_up=0.095, T_lo=0.115, open=20.0, lower_len=0.80, lower_w=0.86, smile=0.30, grin=0.11)
 
 def _disc_grid(N):
     s = np.linspace(-1, 1, N); S, T = np.meshgrid(s, s, indexing='ij')
@@ -261,8 +282,9 @@ def bill_part(B, which, N=72):
         uu = yf / L
         rim = upper_rim_z(B, uu) + grin * 0.8 - 0.012 + 0.02 * (1 - np.abs(la) ** 2)   # tucks just under the upper rim
         bowl = (0.26 * (1 - u) ** 1.0 + 0.10) * (1 - np.abs(la) ** 2.4)
-        ztop = rim - bowl * 0.55 + B['T_lo'] * 0.5 * edge - 0.02
-        zbot = rim - bowl - B['T_lo'] * 0.5 * edge - 0.02
+        roll = (0.55 + 0.75 * rho ** 3) * edge          # thicker toward the rim: a soft rolled lip, thin again at the very edge
+        ztop = rim - bowl * 0.55 + B['T_lo'] * 0.5 * roll - 0.02
+        zbot = rim - bowl - B['T_lo'] * 0.5 * roll - 0.02
     top = np.stack([x, -yf, ztop], -1).reshape(-1, 3); bot = np.stack([x, -yf, zbot], -1).reshape(-1, 3)
     V = np.concatenate([top, bot])
     qt = _grid_faces(N, False); qb = _grid_faces(N, True) + N * N

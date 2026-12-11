@@ -80,51 +80,61 @@ def paint_colours(rgb, light_amt=0.55, warm_shift=18.0, warm_val=0.90, warm_sat=
 
 # ------------------------------------------------------------------ designs
 def design_A(outdir):
-    """Trailer match v2: large layered airbrushed cream patches, warm brushed feather line work on wing
-    and chest, a few soft spots near the tail. Edges are airbrushed / dry-brushed, never die-cut."""
+    """Trailer match v3: layered airbrushed cream washes, orange brushed feather line work in scalloped
+    rows on the wing, orange shading wrapping under wing and chest, a few soft spots near the tail.
+    The free wing tips are a separate plain-colour piece in game, so the cream stops before them."""
     SOFT = 16
     def line(Lr, p0, p1, w=0.07, bend=0.08, alpha=0.95, mirror=False):
         Lr.stroke(p0, p1, w, bend=bend, alpha=alpha, head=0.30, tail=1.1, soft=5, mirror=mirror)
+    def scallops(Lr, p, q, n, w=0.06, bend=-0.42):
+        p, q = np.array(p, float), np.array(q, float)
+        for i in range(n):
+            a_, b_ = p + (q - p) * i / n, p + (q - p) * (i + 1) / n
+            Lr.stroke(a_, b_, w, bend=bend, alpha=0.92, head=0.55, tail=0.55, soft=5)
     Ls, Wa, Wl = Layer(PAINT_Y, PAINT_Z), Layer(PAINT_Y, PAINT_Z), Layer(PAINT_Y, PAINT_Z)
-    # --- cream: wing (base wash + brighter brushed layer running out along the feathers and free tips)
-    Ls.blob((0.50, 0.14), (0.95, 0.46), 0.55, angle=20, power=2.2)
-    Ls.tuft((-0.30, -0.02), (0.95, 0.40), 0.80, lobes=3, spread=0.42, alpha=0.90, soft=SOFT)
-    for p0, p1, w in (((0.55, -0.22), (1.56, 0.03), 0.22), ((0.60, 0.00), (1.74, 0.46), 0.22), ((0.55, 0.22), (1.52, 0.98), 0.21)):
-        Ls.stroke(p0, p1, w, alpha=0.92, head=0.5, tail=0.7, soft=10)
+    # --- cream: wing shoulder wash + brighter brushed layer, running part-way down the feathers
+    Ls.blob((0.42, 0.12), (0.90, 0.46), 0.70, angle=20, power=2.2)
+    Ls.tuft((-0.30, -0.02), (0.95, 0.40), 0.80, lobes=3, spread=0.42, alpha=0.95, soft=SOFT)
+    for p0, p1, w in (((0.55, -0.22), (1.36, -0.02), 0.22), ((0.60, 0.00), (1.40, 0.32), 0.22), ((0.55, 0.22), (1.24, 0.64), 0.21)):
+        Ls.stroke(p0, p1, w, alpha=0.95, head=0.5, tail=0.7, soft=10)
     # --- cream: chest / flank wash with a dry-brushed lower edge, small patch by the tail, tail tip
-    Ls.blob((-1.05, -0.25), (0.52, 0.50), 0.50, power=2.2)
-    Ls.tuft((-1.40, 0.25), (-0.80, -0.78), 0.66, lobes=5, spread=0.46, alpha=0.85, bend=0.10, soft=SOFT)
-    Ls.blob((1.25, -0.50), (0.46, 0.26), 0.55, angle=28, power=2.2)
-    Ls.stroke((1.60, 0.72), (1.94, 1.14), 0.17, alpha=0.9, soft=10)
-    # --- warm airbrush: under the wing, tail root, keel
-    Wa.blob((0.90, -0.42), (0.95, 0.26), 0.55, angle=18)
-    Wa.blob((1.80, 0.50), (0.36, 0.50), 0.55, angle=62)
-    Wa.blob((0.0, -1.12), (1.9, 0.28), 0.40)
-    # --- warm brushed line work: tapered feather-edge bands on the wing, scallops on the shoulder, chest flicks
+    Ls.blob((-1.05, -0.25), (0.52, 0.50), 0.65, power=2.2)
+    Ls.tuft((-1.40, 0.25), (-0.80, -0.78), 0.66, lobes=5, spread=0.46, alpha=0.92, bend=0.10, soft=SOFT)
+    Ls.blob((1.25, -0.50), (0.46, 0.26), 0.68, angle=28, power=2.2)
+    Ls.stroke((1.60, 0.72), (1.94, 1.14), 0.17, alpha=0.95, soft=10)
+    # --- warm airbrush wrapping under the wing, under the chest, tail root, keel
+    Wa.blob((0.90, -0.44), (1.05, 0.28), 0.72, angle=18)
+    Wa.blob((-0.85, -0.92), (0.85, 0.26), 0.55, angle=-12)
+    Wa.blob((1.80, 0.50), (0.36, 0.50), 0.62, angle=62)
+    Wa.blob((0.0, -1.12), (1.9, 0.28), 0.45)
+    # --- warm brushed line work: feather edges, scalloped rows on the shoulder, flank flicks, tail
     line(Wl, (0.25, -0.38), (1.62, -0.06), 0.13, 0.08)
-    line(Wl, (0.55, -0.10), (1.66, 0.26), 0.10, 0.05)
-    line(Wl, (0.52, 0.14), (1.44, 0.74), 0.10, 0.05)
-    line(Wl, (-0.30, -0.14), (0.22, -0.26), 0.09, 0.24, 0.9)
-    line(Wl, (0.00, 0.30), (0.56, 0.24), 0.08, 0.22, 0.9)
+    line(Wl, (0.62, -0.10), (1.60, 0.24), 0.10, 0.05)
+    line(Wl, (0.58, 0.16), (1.40, 0.66), 0.10, 0.05)
+    scallops(Wl, (-0.30, -0.20), (-0.02, 0.40), 3)
+    scallops(Wl, (0.06, -0.26), (0.36, 0.46), 4)
+    scallops(Wl, (0.42, -0.26), (0.70, 0.50), 4)
     line(Wl, (-1.38, 0.02), (-0.98, -0.62), 0.11, 0.16, 0.9)
     line(Wl, (-0.98, -0.30), (-0.42, -0.86), 0.12, 0.14, 0.9)
+    line(Wl, (-0.50, -0.50), (0.02, -0.90), 0.09, 0.14, 0.9)
     line(Wl, (1.50, 0.34), (1.90, 1.00), 0.09, 0.08)
+    line(Wl, (1.36, 0.10), (1.74, 0.62), 0.07, 0.10)
     # --- a few soft spots near the tail
     for c, r in (((1.18, -0.50), 0.055), ((1.40, -0.40), 0.045), ((1.30, -0.66), 0.04), ((1.56, -0.22), 0.04), ((1.02, -0.72), 0.035)):
         Wl.blob(c, (r, r), 0.85, power=2.0)
     Ls.erase(Wl); Wa.erase(Ls); Wa.a = np.maximum(Wa.a, Wl.a)
     save(os.path.join(outdir, 'A_side.png'), Ls, Wa)
-    # front: chest wash + brushed lower edge + warm flicks
-    Lf, Wf, Wl = Layer(PAINT_X, PAINT_Z), Layer(PAINT_X, PAINT_Z), Layer(PAINT_X, PAINT_Z)
-    Lf.blob((0, 0.10), (0.62, 0.52), 0.55, power=2.2)
-    Lf.tuft((0.0, 0.60), (0.0, -0.52), 0.90, lobes=5, spread=0.42, alpha=0.85, soft=SOFT)
-    Wf.blob((0, -1.12), (1.5, 0.28), 0.40)
-    Lf.erase(Wl); Wf.erase(Lf); Wf.a = np.maximum(Wf.a, Wl.a)
+    # front: chest wash + brushed lower edge, orange shade wrapping under the chest
+    Lf, Wf = Layer(PAINT_X, PAINT_Z), Layer(PAINT_X, PAINT_Z)
+    Lf.blob((0, 0.10), (0.62, 0.52), 0.68, power=2.2)
+    Lf.tuft((0.0, 0.60), (0.0, -0.52), 0.90, lobes=5, spread=0.42, alpha=0.92, soft=SOFT)
+    Wf.blob((0, -0.98), (1.35, 0.34), 0.58)
+    Wf.erase(Lf)
     save(os.path.join(outdir, 'A_front.png'), Lf, Wf)
     # top: tail
     Lt, Wt = Layer(PAINT_X, PAINT_Y), Layer(PAINT_X, PAINT_Y)
-    Wt.blob((0, 1.75), (0.42, 0.42), 0.55)
-    Lt.stroke((0.0, 1.32), (0.0, 2.00), 0.22, alpha=0.9, soft=10)
+    Wt.blob((0, 1.75), (0.42, 0.42), 0.60)
+    Lt.stroke((0.0, 1.32), (0.0, 2.00), 0.22, alpha=0.95, soft=10)
     Wt.erase(Lt)
     for sx in (-1, 1):
         Wt.blob((sx * 0.30, 1.52), (0.045, 0.045), 0.85); Wt.blob((sx * 0.20, 1.24), (0.04, 0.04), 0.85)

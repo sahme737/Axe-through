@@ -32,7 +32,7 @@ def head_pt(P, az, el, off=0.0):
 
 def mohawk(P, res=0.022):
     hc, hr = np.array(P['head_c']), np.array(P['head_r'])
-    lo = np.array([-0.5, hc[1] - 1.6, hc[2] + 0.1]); hi = np.array([0.5, hc[1] + 2.1, hc[2] + 2.3])
+    lo = np.array([-0.5, hc[1] - 1.6, hc[2] - 0.7]); hi = np.array([0.5, hc[1] + 2.1, hc[2] + 2.3])
     n = np.ceil((hi - lo) / res).astype(int) + 1
     xs, ys, zs = (lo[i] + res * np.arange(n[i]) for i in range(3))
     X, Y, Z = np.meshgrid(xs, ys, zs, indexing='ij')
@@ -136,6 +136,68 @@ def goggles(P):
     md = ob.modifiers.new('sub', 'SUBSURF'); md.levels = 2; md.render_levels = 2
     objs.append(ob)
     return objs
+
+def _tube(path, radius, nside=8):
+    """Closed tube (torus-like) round a closed path of points."""
+    path = np.asarray(path, float); n = len(path); V = []; F = []
+    cen = path.mean(0)
+    for i in range(n):
+        t = G.unit(path[(i + 1) % n] - path[i - 1]); out = G.unit((path[i] - cen) - t * np.dot(path[i] - cen, t)); b = np.cross(t, out)
+        for k in range(nside):
+            a = 2 * math.pi * k / nside; V.append(path[i] + radius * (math.cos(a) * out + math.sin(a) * b))
+    for i in range(n):
+        for k in range(nside):
+            a = i * nside + k; b_ = i * nside + (k + 1) % nside; c = ((i + 1) % n) * nside + (k + 1) % nside; d = ((i + 1) % n) * nside + k
+            F.append((a, b_, c)); F.append((a, c, d))
+    return np.array(V), np.array(F)
+
+def goggles_game(P):
+    """Game pieces as closed numpy meshes: {'strap': [frame, skirt, strap], 'lens': [lens]}."""
+    off = 0.20; az_w, el_c, el_h = 66.0, 15.0, 27.0
+    def outline(t, s=1.0):
+        c, sn = math.cos(t), math.sin(t); n = 3.2
+        az = az_w * math.copysign(abs(c) ** (2 / n), c) * s; el = el_h * math.copysign(abs(sn) ** (2 / n), sn) * s
+        if sn < 0: el += 13.0 * math.exp(-(az / 13.0) ** 2) * s
+        return az, el_c + el
+    N = 72
+    frame = [head_pt(P, *outline(2 * math.pi * i / N), off)[0] for i in range(N)]
+    skirt = [head_pt(P, *outline(2 * math.pi * i / N, 1.03), off - 0.10)[0] for i in range(N)]
+    parts = [_tube(frame, 0.105, 8), _tube(skirt, 0.10, 8)]
+    # strap: closed rounded band round the back of the head, capped at both ends (ends sit inside the frame)
+    M = 48; hw = 0.13; V = []; F = []
+    prof = [(-1, 0.0), (-1, 0.045), (-0.5, 0.06), (0.5, 0.06), (1, 0.045), (1, 0.0)]; K = len(prof)
+    for i in range(M + 1):
+        az = az_w - 3 + (360 - 2 * (az_w - 3)) * i / M; el = el_c + 4 + 6 * math.sin(math.pi * i / M)
+        for de, o in prof:
+            V.append(head_pt(P, az, el + de * hw * 57.3 * 0.9, o + 0.012)[0])
+    for i in range(M):
+        for k in range(K):
+            a = i * K + k; b_ = i * K + (k + 1) % K; F.append((a, b_, b_ + K)); F.append((a, b_ + K, a + K))
+    for base, rev in ((0, True), (M * K, False)):
+        for k in range(1, K - 1):
+            tri = (base, base + k, base + k + 1); F.append(tri[::-1] if rev else tri)
+    parts.append((np.array(V), np.array(F)))
+    # lens: thin closed pane
+    R = 5; NL = 48; V = []; F = []
+    for side, o in ((0, off + 0.02), (1, off - 0.01)):
+        V.append(head_pt(P, 0.0, el_c, o)[0])
+        for rr in range(1, R + 1):
+            for i in range(NL):
+                az, el = outline(2 * math.pi * i / NL, rr / R); V.append(head_pt(P, az, el, o)[0])
+    per = 1 + R * NL
+    for side in (0, 1):
+        b0 = side * per
+        def tri(a, b_, c): F.append((a, b_, c) if side == 0 else (a, c, b_))
+        for i in range(NL):
+            tri(b0, b0 + 1 + i, b0 + 1 + (i + 1) % NL)
+        for rr in range(R - 1):
+            for i in range(NL):
+                a = b0 + 1 + rr * NL + i; b_ = b0 + 1 + rr * NL + (i + 1) % NL
+                tri(a, a + NL, b_ + NL); tri(a, b_ + NL, b_)
+    for i in range(NL):
+        a = 1 + (R - 1) * NL + i; b_ = 1 + (R - 1) * NL + (i + 1) % NL
+        F.append((a, a + per, b_ + per)); F.append((a, b_ + per, b_))
+    return {'strap': parts, 'lens': [(np.array(V), np.array(F))]}
 
 def build(P, which=('mohawk', 'goggles')):
     objs = []

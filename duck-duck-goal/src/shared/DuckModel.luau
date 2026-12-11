@@ -337,8 +337,10 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 end
 
 -- v3: the glossy molded rubber duck (UV-mapped meshes wearing PBR maps, see Config.Meshes.Pbr),
--- with an open beak and realistic eyes. Used once MeshKit.preload has made the body MeshPart and
--- every Duck3 id is filled.
+-- with an open beak and set-in eyes. Used once MeshKit.preload has made the body MeshPart and
+-- every Duck3 id is filled. Duck A (tools/blender/duck/export_game.py): Duck3Body carries the whole
+-- moulded wing relief, the eyelids and the paint; Duck3Wings is only the two free wing tips (plain
+-- body colour), which is what the cutscene flaps; Duck3Mouth is the dark lining of both bill halves.
 local DUCK3_MESHES = {
 	"Duck3Body",
 	"Duck3Wings",

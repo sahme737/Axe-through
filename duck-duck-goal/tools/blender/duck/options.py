@@ -13,7 +13,7 @@ TIPS = [((0.96, 0.95, 0.20), (0.70, 1.72, 0.46), 0.24),      # mid feather: leav
 def params(opt):
     P = copy.deepcopy(G.BASE)
     if opt == 'A':
-        P.update(lid=0.17, lid_tilt=0.0, iris_ang=33, pupil_ang=21, gaze_out=0.5, wing_tips3d=TIPS)
+        P.update(lid=0.17, lid_tilt=0.0, iris_ang=33, pupil_ang=21, gaze_out=0.5, wing_tips3d=TIPS, wmax=1.45)   # wmax 1.45: fits the v3 width (3.0)
     elif opt == 'B':
         P.update(lid=0.11, lid_tilt=0.0, wing_h=0.12, iris_ang=34, pupil_ang=23, gaze_out=0.5,
                  wing_pow=0.40, wing_taper=0.55, feathers=[(0.38, 0.06, 1.10, 0.54, 20, 1.0)])
@@ -32,6 +32,6 @@ def paint_images(opt):
     return paint.ensure(opt)
 
 def paint_colours(rgb):
-    if tuple(rgb) == (255, 214, 40):          # yellow: trailer palette (pale yellow + orange)
-        return (255, 238, 140), (255, 168, 30)
+    if tuple(rgb) == (255, 200, 16):          # yellow: trailer palette (pale yellow + orange)
+        return (255, 236, 150), (250, 134, 20)
     return paint.paint_colours(rgb)
