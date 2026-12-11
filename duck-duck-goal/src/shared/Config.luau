@@ -1086,6 +1086,7 @@ Config.Effects = {
 		Ducks = true,
 		DuckColors = { Blue = Color3.fromRGB(70, 150, 255), Red = Color3.fromRGB(255, 80, 96) },
 		DuckTransparency = 0.35,
+		OthersMinTier = 2, -- graphics tier (1 Low .. 3 High) from which the other ducks keep their outline; below it only your own duck and the ball
 	},
 	-- goal: chevron banner panels (CollectionService tag "ChevronPanel") flash white (spec 5.3)
 	ChevronFlash = {
@@ -1122,6 +1123,15 @@ Config.Quality = {
 	SavedLowMax = 3, -- saved graphics level 1..3 = Low
 	SavedMediumMax = 6, -- 4..6 = Medium, 7..10 = High
 	TouchMax = 2, -- touch devices (Input.Touch) never go above Medium; Low comes only from the saved level or the probe
+	-- after the probe the tier keeps adapting (Quality.monitor): see the comment there
+	Monitor = {
+		Enabled = true,
+		Window = 4, -- seconds averaged per window
+		DropWindows = 2, -- slow windows in a row before the tier drops
+		RecoverWindows = 8, -- smooth windows in a row before it rises again
+		RecoverFrameTime = 1 / 56, -- "smooth": the average frame is faster than this
+		RelapseSeconds = 90, -- dropping again this soon after a recovery keeps the tier down for the session
+	},
 	ProbeDelay = 4, -- seconds after the arena appears before the probe starts (loading hitches)
 	ProbeSeconds = 3, -- frames averaged over this long
 	MediumFrameTime = 1 / 48, -- average frame slower than this: at most Medium
