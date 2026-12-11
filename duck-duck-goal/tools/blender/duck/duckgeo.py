@@ -224,7 +224,7 @@ def build_tips(P, res=0.02):
                 qx, qy, qz = (X - sgn * (ax - bury)) / flat, Y - ay, Z - az
                 t2 = np.clip(sgn * qx / (bury / flat), 0, 1)
                 d2 = (np.sqrt((qx - t2 * sgn * bury / flat) ** 2 + qy ** 2 + qz ** 2) - (rb + 0.07)) * flat
-                ds = np.minimum(ds, d2)
+                ds = smin(ds, d2, 0.05)
         d = np.minimum(d, ds)
     return d, lo, res
 

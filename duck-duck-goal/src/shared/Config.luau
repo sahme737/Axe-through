@@ -1463,11 +1463,16 @@ Config.Duck3 = {
 	Mohawk = Color3.fromRGB(196, 150, 238), -- pastel purple
 	GogglesRim = Color3.fromRGB(246, 150, 190), -- pink rubber rim and strap
 	GogglesLens = Color3.fromRGB(220, 240, 255),
-	-- duck A: eyeball centres (+-0.446, 1.779, -1.507) r 0.31, iris centres x +-0.53; lid front z -1.87;
+	-- duck A: eyeball centres (+-0.446, 1.779, -1.507) r 0.31, iris centres x +-0.53; lid front z -1.90;
 	-- upper beak tip (0, 1.27, -2.44), lower beak tip (0, 0.82, -2.13), bill hinge (0, 1.20, -1.50)
-	-- BrowZ: the hidden brows sit just in front of the lid; MouthY / MouthZ: the surprised "O" blob sits
-	-- between the two bill tips, tucked under the upper bill
-	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.87, BrowZ = -1.89, MouthY = 1.05, MouthZ = -2.25 },
+	-- FrontZ: just in front of the lids (the glyph panels); BrowZ: the angry brows rest on the forehead
+	-- above the lids (it is at z -1.63 there). No MouthY / MouthZ: this duck builds no surprised "O"
+	-- blob, its bill is already open (a blob between the bill tips reads as a ball held in the beak).
+	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.90, BrowZ = -1.74 },
+	-- share of Config.Expressions.LookMax this duck's pupils use: its eyes face a little sideways, so
+	-- a full flat shift carries the iris over the lid and the outer rim (the mesh clears the eyeball
+	-- itself up to the full LookMax either way)
+	LookScale = 0.65,
 	-- Goal cutscene wing flap for this duck (the free tips are short, so they move less than the v2
 	-- wings' 0.5 / 0.35): sideways spread as a fraction of the piece width, and lift in studs.
 	-- The tip roots are buried about 0.5 studs inside the body, so the flap never opens a gap.

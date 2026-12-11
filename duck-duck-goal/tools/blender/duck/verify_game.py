@@ -2,7 +2,8 @@
 (part colour, overlaid by the colour map's alpha; normal + roughness maps on the body only; every other
 piece a plain colour), light with one sun + flat ambient, render.
 
-    python3 verify_game.py <view> <body r,g,b> <out.png> [w h samples] [--hats] [--blink] [--nomaps]
+    python3 verify_game.py <view> <body r,g,b> <out.png> [w h samples] [--hats] [--blink|--blinkold] [--nomaps]
+                          [--look=dx,dy] [--flap] [--omouth[=y,z]] [--brows[=z]]      views: hero face side back front eyes mouth
 """
 import os, sys, math
 import numpy as np
@@ -61,20 +62,51 @@ def main():
             'Duck3EyeWhites': (250, 250, 248), 'Duck3Iris': (170, 196, 216), 'Duck3Pupils': (12, 12, 16), 'Duck3EyeShine': (255, 255, 255)}
     if '--hats' in sys.argv:
         cols.update({'Hat3Mohawk': (196, 150, 238), 'Hat3GogglesStrap': (246, 150, 190), 'Hat3GogglesLenses': (220, 240, 255)})
+    objs = {}
     for name, c in cols.items():
         ob = load(name)
         if name == 'Duck3Body': ob.data.materials.append(body_mat(rgb, '--nomaps' not in sys.argv))
         elif name == 'Duck3EyeShine': ob.data.materials.append(plain(name, c, 0.2, emit=True))
         elif name == 'Hat3GogglesLenses': ob.data.materials.append(plain(name, c, 0.05, alpha=0.28))
         else: ob.data.materials.append(plain(name, c, 0.3))
-        if '--blink' in sys.argv and name in ('Duck3EyeWhites', 'Duck3Iris', 'Duck3Pupils', 'Duck3EyeShine'):
-            # Expressions: SpecialMesh.Scale Y * 0.12 about the piece's bounds centre
-            ys = [v.co.y for v in ob.data.vertices]; cy = (min(ys) + max(ys)) / 2      # mesh coords are game coords (Y up)
-            for v in ob.data.vertices: v.co.y = cy + (v.co.y - cy) * 0.12
+        objs[name] = ob
+    def opt(key):
+        for x in sys.argv:
+            if x.startswith(key + '='): return [float(v) for v in x.split('=')[1].split(',')]
+        return None
+    def centre_y(ob):
+        ys = [v.co.y for v in ob.data.vertices]; return (min(ys) + max(ys)) / 2      # mesh coords are game coords (Y up)
+    EYES = ('Duck3EyeWhites', 'Duck3Iris', 'Duck3Pupils', 'Duck3EyeShine')
+    if '--blink' in sys.argv or '--blinkold' in sys.argv:
+        # Expressions / GoalCutscene: SpecialMesh.Scale Y * BlinkScale about the piece's own centre, plus (v3) an offset
+        # that closes the iris, pupils and shine onto the eyeballs' line; --blinkold = without that offset
+        line = centre_y(objs['Duck3EyeWhites'])
+        for name in EYES:
+            ob = objs[name]; cy = centre_y(ob); dy = 0.0 if '--blinkold' in sys.argv else (line - cy) * (1 - 0.12)
+            for v in ob.data.vertices: v.co.y = cy + (v.co.y - cy) * 0.12 + dy
+    look = opt('--look')
+    if look:                                    # Expressions: iris, pupils and shine slide flat in part X / Y (LookMax 0.07)
+        for name in EYES[1:]:
+            for v in objs[name].data.vertices: v.co.x += look[0]; v.co.y += look[1]
+    if '--flap' in sys.argv:                    # GoalCutscene at full flap, with Config.Duck3.WingSpread / WingLift
+        ob = objs['Duck3Wings']; cy = centre_y(ob)
+        for v in ob.data.vertices: v.co.x *= 1.2; v.co.y = cy + (v.co.y - cy) * 0.85 + 0.12
+    def blob(name, size, pos, roll=0.0):        # DuckModel's hidden face blobs (game coords -> world (x, -z, y))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.5, location=(pos[0], -pos[2], pos[1]))
+        ob = bpy.context.object; ob.scale = (size[0], size[2], size[1]); ob.rotation_euler = (0, math.radians(roll), 0)
+        bpy.ops.object.shade_smooth(); ob.data.materials.append(plain(name, (28, 24, 30), 0.4))
+    om = opt('--omouth')
+    if om is not None or '--omouth' in sys.argv:    # the surprised "O": Config.Duck3.Face MouthY / MouthZ
+        my, mz = om if om else (1.05, -2.25)
+        blob('O', (0.42, 0.4, 0.22), (0, my, mz))
+    bz = opt('--brows')
+    if bz is not None or '--brows' in sys.argv:  # the angry brows: Config.Duck3.Face EyeX, EyeY + 0.4, BrowZ; +-20 degrees about game Z
+        for side in (-1, 1): blob('Brow', (0.58, 0.14, 0.26), (side * 0.49, 1.80 + 0.4, bz[0] if bz else -1.74), -side * 20)
     cam = bpy.data.cameras.new('Cam'); co = bpy.data.objects.new('Cam', cam); sc.collection.objects.link(co); sc.camera = co
     # after import the duck faces +Y (game -Z)
     views = {'hero': ((7.9, 7.2, 2.9), (0, 0.15, 0.47 if '--hats' not in sys.argv else 0.95), 50 if '--hats' not in sys.argv else 43),
              'face': ((3.0, 6.2, 2.6), (0, 1.2, 1.45), 50), 'side': ((11.5, 0.2, 1.3), (0, 0.2, 0.67), 50),
+             'eyes': ((1.3, 6.0, 2.3), (0, 1.5, 1.80), 120), 'mouth': ((2.2, 6.0, 1.9), (0, 1.6, 1.25), 85),
              'back': ((-5.5, -9.0, 3.6), (0, 0, 0.62), 50), 'front': ((0, 11.5, 1.6), (0, 0, 0.62), 50)}
     loc, tgt, lens = views[view]; cam.lens = lens
     co.location = loc; co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()

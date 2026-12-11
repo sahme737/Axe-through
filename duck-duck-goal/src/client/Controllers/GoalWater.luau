@@ -59,6 +59,7 @@ export type Handle = {
 local handles: { Handle } = {}
 local wired = false
 local retrying = false
+local retryRounds = 0 -- background reloads tried this session (capped at W.RetryRounds)
 local stepConn: RBXScriptConnection? = nil
 local root: Folder? = nil
 
@@ -76,7 +77,8 @@ end
 local function applySpray(h: Handle)
 	local rate = tierNow().SprayRate
 	for _, s in h.Sprays do
-		local on = h.On and rate > 0
+		-- no spray over a goal whose whirlpool shells are not built (meshes missing or still loading)
+		local on = h.On and rate > 0 and #h.Layers > 0
 		s.Emitter.Rate = rate
 		if s.Emitter.Enabled ~= on then
 			s.Emitter.Enabled = on
@@ -283,15 +285,17 @@ end
 
 -- The meshes were not in when a goal was attached: keep trying in the background (RetryEvery
 -- seconds, doubling up to RetryMax) while any goal is waiting, then build every goal's shells.
--- A failed first load is never remembered as "no whirlpool this session".
+-- A failed first load is never remembered as "no whirlpool this session"; only after W.RetryRounds
+-- reloads in total does it stop trying (the goals then keep no whirlpool and no spray).
 local function retryLater()
-	if retrying then
+	if retrying or retryRounds >= W.RetryRounds then
 		return
 	end
 	retrying = true
 	task.spawn(function()
 		local wait = W.RetryEvery
-		while #handles > 0 and not meshesReady() do
+		while #handles > 0 and not meshesReady() and retryRounds < W.RetryRounds do
+			retryRounds += 1
 			task.wait(wait)
 			wait = math.min(wait * 2, W.RetryMax)
 			MeshKit.preload(W.Meshes, 8) -- pieces that failed are tried again; ones still loading are left alone

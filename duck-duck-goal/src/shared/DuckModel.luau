@@ -261,8 +261,9 @@ local function hidden(p: Part)
 	p.CastShadow = false
 end
 
--- browZ: the brows' Z; mouthY / mouthZ: where the surprised "O" blob sits
-local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number, frontZ: number, browZ: number, mouthY: number, mouthZ: number)
+-- browZ: the brows' Z; mouth: where the surprised "O" blob sits (nil = none: Expressions copes, and
+-- the v3 duck's open bill already reads surprised)
+local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number, frontZ: number, browZ: number, mouth: Vector3?)
 	local dark = Color3.fromRGB(28, 24, 30)
 	for _, side in { -1, 1 } do
 		local brow = blob(
@@ -294,8 +295,9 @@ local function addFace(model: Model, root: BasePart, eyeX: number, eyeY: number,
 		label.Parent = gui
 		gui.Parent = panel
 	end
-	local mouth = blob(model, root, "Mouth", Vector3.new(0.42, 0.4, 0.22), CFrame.new(0, mouthY, mouthZ), dark)
-	hidden(mouth)
+	if mouth then
+		hidden(blob(model, root, "Mouth", Vector3.new(0.42, 0.4, 0.22), CFrame.new(mouth), dark))
+	end
 end
 
 local DUCK_MESHES = { "DuckBody", "DuckWings", "DuckBeak", "DuckEyeWhites", "DuckPupils", "DuckEyeShine" }
@@ -317,7 +319,7 @@ local function meshDuck(model: Model, root: BasePart, bodyColor: Color3, hatKind
 	local shine = MeshKit.welded(model, root, "DuckEyeShine", Color3.new(1, 1, 1), Enum.Material.Neon)
 	shine:SetAttribute("Eye", true)
 	shine:SetAttribute("Pupil", true)
-	addFace(model, root, 0.32, 1.92, -1.98, -2.42) -- matches tools/meshgen EYE (option B, closer + bigger)
+	addFace(model, root, 0.32, 1.92, -1.98, -1.98 + 0.16, Vector3.new(0, 1.2, -2.42)) -- matches tools/meshgen EYE (option B, closer + bigger)
 	local hatPieces = HAT_MESHES[hatKind]
 	if hatPieces and MeshKit.has(table.unpack(hatPieces)) then
 		if hatKind == "Mohawk" then
@@ -392,8 +394,9 @@ local function meshDuck3(model: Model, root: BasePart, bodyColor: Color3, hatKin
 	local lineY = root.CFrame:PointToObjectSpace(whites.Position).Y
 	for _, piece in { iris, pupils, shine } do
 		piece:SetAttribute("EyeLine", lineY - root.CFrame:PointToObjectSpace(piece.Position).Y)
+		piece:SetAttribute("LookScale", D.LookScale)
 	end
-	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BrowZ, D.Face.MouthY, D.Face.MouthZ)
+	addFace(model, root, D.Face.EyeX, D.Face.EyeY, D.Face.FrontZ, D.Face.BrowZ, nil)
 	local hat3 = HAT3_MESHES[hatKind]
 	if hat3 and MeshKit.has(table.unpack(hat3)) then
 		if hatKind == "Mohawk" then
@@ -548,7 +551,7 @@ function DuckModel.buildPlain(model: Model, root: BasePart, bodyColor: Color3, h
 		pupil:SetAttribute("Eye", true)
 		pupil:SetAttribute("Pupil", true)
 	end
-	addFace(model, root, 0.52, 1.85, -1.88, -2.45)
+	addFace(model, root, 0.52, 1.85, -1.88, -1.88 + 0.16, Vector3.new(0, 1.2, -2.45))
 	hat(model, root, hatKind)
 	return body
 end

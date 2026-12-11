@@ -8,7 +8,7 @@ F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'; FR = '/usr/share/fon
 f_title, f_h, f_s, f_t = (ImageFont.truetype(F, 50), ImageFont.truetype(F, 40), ImageFont.truetype(FR, 24), ImageFont.truetype(F, 22))
 W, PAD, RH, LBL = 2400, 16, 562, 92
 BG, INK, SUB = (244, 247, 249), (26, 40, 56), (92, 108, 124)
-S = Image.new('RGB', (W, 110 + 3 * (RH + LBL) + PAD), BG); D = ImageDraw.Draw(S)
+S = Image.new('RGB', (W, 110 + 4 * (RH + LBL) + PAD), BG); D = ImageDraw.Draw(S)
 D.text((PAD + 8, 26), 'Duck A  -  game export check (exported OBJ pieces + baked maps, sun + ambient)', font=f_title, fill=INK)
 def load(n): return Image.open(os.path.join(SRC, n)).convert('RGB')
 def fit(im, w, h):
@@ -27,10 +27,15 @@ def row(title, sub, tiles):
 w3 = W - 1000 - 800 - 4 * PAD; w4 = (W - 5 * PAD) // 4
 col = Image.open(os.path.join(TEX, 'Duck3Body_Color.png')).convert('RGBA'); base = Image.new('RGBA', col.size, (255, 200, 16, 255)); base.alpha_composite(col)
 nrm = Image.open(os.path.join(TEX, 'Duck3Body_Normal.png')).convert('RGB')
-row('Body yellow (255, 200, 16)', '19,528 triangles; part colour under the overlay map, as the game composes it',
-    [(load('hero.png'), 1000, '3/4 front'), (load('face.png'), 800, 'face'), (load('blink.png'), w3, 'blink (eye pieces at 12% height)')])
+row('Body yellow (255, 200, 16)', '19,506 triangles; part colour under the overlay map, as the game composes it',
+    [(load('hero.png'), 1000, '3/4 front'), (load('face.png'), 800, 'face'), (load('blink.png'), w3, 'blink (all eye pieces close onto one line)')])
 row('Hats and side', 'Hat3Mohawk, Hat3GogglesStrap, Hat3GogglesLenses (glass shown at 28% opacity)',
     [(load('hats.png'), 1000, 'mohawk + goggles'), (load('side.png'), 800, 'side'), (base.convert('RGB'), w3, 'Duck3Body_Color over yellow')])
 row('Team colours and maps', 'Same maps on blue (64, 150, 255) and red (255, 86, 78)',
     [(load('blue.png'), w4, 'blue team'), (load('red.png'), w4, 'red team'), (load('back.png'), w4, 'back'), (nrm, w4, 'Duck3Body_Normal')])
+w5 = (W - 1200 - 5 * PAD) // 3
+look = Image.new('RGB', (1200, 562))
+for i, k in enumerate('LRUD'): look.paste(fit(load('look%s.png' % k), 600, 281), ((i % 2) * 600, (i // 2) * 281))
+row('Tester fixes', 'pupil pieces shifted the full LookMax 0.07 left / right / up / down (the game uses 65% of that); blink; wing flap; brows',
+    [(look, 1200, 'look 0.07 left, right / up, down: no clipping'), (load('eyeblink.png').crop((0, 0, w5, 562)), w5, 'blink close-up'), (load('flap.png'), w5, 'full flap (0.2 / 0.12)'), (load('brows.png'), w5, 'brows at BrowZ')])
 S.save(OUT); print('sheet', S.size)

@@ -19,6 +19,7 @@ SCR = '/tmp/duck/export'; os.makedirs(SCR, exist_ok=True)
 SIZE = 1024
 BODY_TRIS, TIP_TRIS, MOHAWK_TRIS = 8800, 1400, 3600
 LENS_LIFT, LENS_R, SHINE_LIFT, LOOK_MAX = 0.04, 0.50, 0.065, 0.07      # eye shells; LOOK_MAX = Config.Expressions.LookMax
+LID_THICK = 0.078                                                   # eyelid shell above the eyeball: over the shine (0.065), so a look up slides under it
 TIP_BURY = 0.22                                                     # wing-tip roots reach this much further into the body
 CREAM = np.array([255, 242, 196]) / 255.0     # lighter overlay colour (alpha = paint * LIGHT_A)
 DEEP = np.array([236, 60, 20]) / 255.0        # deeper overlay colour: orange on yellow, deeper red on red, plum on blue
@@ -269,7 +270,7 @@ def hats(P):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bake_setup()
-    P = dict(O.params('A')); B = O.bill('A')
+    P = dict(O.params('A'), lid_thick=LID_THICK); B = O.bill('A')
     Pb = dict(P, socket_cut=False, wing_tips3d=[])       # body: moulded wing relief stays, no eye hole, no free tips
     low = body_low(Pb)
     ntri = len(low.data.polygons); print('body tris', ntri)
@@ -298,7 +299,14 @@ def main():
     v, f, n, uv = split_uv(low)
     pieces['Duck3Body'] = (to_game(v), f, to_game(n), uv)
     d, lo, r = G.build_tips(dict(P, tip_bury=TIP_BURY), 0.02); Vt, Ft = G.mesh_field(d, lo, r)
-    Vt, Ft = decimate(Vt, Ft, TIP_TRIS, 'tipdec'); Vt, Ft = clean(Vt, Ft)
+    Vt0, Ft0 = Vt, Ft
+    for target in (TIP_TRIS, TIP_TRIS + 60, TIP_TRIS - 60, TIP_TRIS + 120, TIP_TRIS - 120):   # until the decimate stays watertight
+        Vt, Ft = decimate(Vt0, Ft0, target, 'tipdec'); Vt, Ft = clean(Vt, Ft)
+        e = np.sort(np.vstack([Ft[:, [0, 1]], Ft[:, [1, 2]], Ft[:, [2, 0]]]), axis=1)
+        if (np.unique(e, axis=0, return_counts=True)[1] == 2).all():
+            break
+    else:
+        raise SystemExit('wing tips: no watertight decimate found')
     small = {'Duck3Wings': (Vt, outward(Vt, Ft))}
     small.update(face_pieces(P, B)); small.update(hats(P))
     for k, (V, F) in small.items():
