@@ -440,10 +440,13 @@ Config.Ball.Ownership = {
 	JumpWindow = 0.25, -- teleport check: furthest move in this window is MaxSpeed x JumpFactor x time + JumpSlack
 	JumpFactor = 1.5,
 	JumpSlack = 12,
-	GainWindow = 0.2, -- a horizontal speed gain over GainLimit in this window...
+	SpeedFrames = 3, -- frames in a row over the speed cap before it counts
+	GainWindow = 0.2, -- speed gained between two samples this far apart: over GainLimit + GainPerSecond x time...
 	GainLimit = 45,
+	GainPerSecond = 300, -- (gravity is 100, buoyancy pushes a sunk ball up at up to 3x that)
 	GainReach = 14, -- ...with no duck within this of the ball's surface (and off strips, away from goals)
-	Penalty = 20,
+	Penalty = 20, -- seconds; doubles with every failed check, up to PenaltyMax
+	PenaltyMax = 600,
 }
 
 ----------------------------------------------------------------------------------------------------

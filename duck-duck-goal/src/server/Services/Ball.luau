@@ -53,7 +53,9 @@ local nextOwnerCheck = 0
 local ownBarred: { [Player]: number } = {} -- os.clock() until which this player can't hold the ball
 local watchPos: Vector3? = nil -- the owned ball's position at watchAt (teleport check, every OW.JumpWindow)
 local watchAt = 0
-local watchSample: { At: number, Speed: number, NearDuck: boolean }? = nil
+local watchSample: { At: number, Speed: number, NearDuck: boolean, OnStrip: boolean }? = nil
+local overSpeed = 0 -- consecutive frames the owned ball was over the speed cap
+local ownStrikes: { [Player]: number } = {} -- failed checks; each one doubles the next penalty
 -- client-detected hits (Config.Ball.ClientHit)
 local claimAt: { [Ducks.Duck]: number } = {} -- last accepted client claim (server detection skips the duck for a moment)
 local claimCount: { [Player]: number } = {}
@@ -94,6 +96,7 @@ local function setOwner(player: Player?)
 	ownerSince = os.clock()
 	watchPos = nil
 	watchSample = nil
+	overSpeed = 0
 	model:SetAttribute(ATTR.Owner, if player then player.UserId else 0)
 	if not root.Anchored then
 		pcall(function()
@@ -378,9 +381,11 @@ local function applyTouch(
 	if hit or carried then
 		if holder == nil then
 			root.AssemblyLinearVelocity = after
-		elseif not own then
-			-- a bot or another player touching a ball that a client simulates: that client applies it
-			kickRemote:FireClient(holder, after - before)
+		elseif not (own and claimedBefore ~= nil) then
+			-- a touch the ball's owner hasn't applied itself (a bot, another player, or the owner's
+			-- own duck blocking a shot without swimming at it): its client runs the same kick on the
+			-- ball as it stands there, so a late or repeated message can't stack
+			kickRemote:FireClient(holder, n, duckVel)
 		end
 	end
 	if hit then
@@ -444,12 +449,13 @@ local function touches(root: Part)
 			inRange[duck] = near or nil
 			-- a player whose client just claimed this touch: its own claim already kicked the ball
 			local claimed = now - (claimAt[duck] or -math.huge) < CH.DedupeWindow
-			-- the ball's owner: its own client detects and applies its duck's touches (and claims them)
-			if owner ~= nil and duck.Player == owner then
+			local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
+			-- the ball's owner: its own client detects and applies the touches its duck swims into
+			-- (and claims them); a contact it is not moving into is still ours to detect
+			if owner ~= nil and duck.Player == owner and duck.Root.AssemblyLinearVelocity:Dot(n) > 0 then
 				claimed = true
 			end
 			if near and not claimed and now - (lastHit[duck] or 0) > B.HitCooldown then
-				local n = if offset.Magnitude > 1e-3 then offset.Unit else UP
 				applyTouch(root, duck, n, duck.Root.AssemblyLinearVelocity, wasNear, now)
 			end
 		end
@@ -491,7 +497,10 @@ local function onClaim(player: Player, clientBallPos: unknown, duckVel: unknown,
 		return
 	end
 	local now = os.clock()
-	if now - (lastHit[duck] or 0) <= B.HitCooldown then
+	-- (the owner's client keeps the cooldown itself and has already moved the ball: allow for jitter
+	-- between two of its claims rather than drop the second one's credit)
+	local cooldown = if player == owner then B.HitCooldown * 0.5 else B.HitCooldown
+	if now - (lastHit[duck] or 0) <= cooldown then
 		return
 	end
 	local bpos = root.Position
@@ -615,7 +624,9 @@ end
 -- that player can't hold it for OW.Penalty seconds (they keep playing; only their hits go through
 -- the server again).
 local function revoke(root: Part, player: Player, restore: Vector3?)
-	ownBarred[player] = os.clock() + OW.Penalty
+	local strikes = (ownStrikes[player] or 0) + 1
+	ownStrikes[player] = strikes
+	ownBarred[player] = os.clock() + math.min(OW.Penalty * 2 ^ (strikes - 1), OW.PenaltyMax)
 	setOwner(nil)
 	if restore then
 		root.CFrame = CFrame.new(restore)
@@ -637,9 +648,16 @@ local function watchOwned(root: Part, holder: Player, now: number)
 		watchSample = nil
 		return -- the handover itself can show a small jump
 	end
+	-- (a few frames in a row: one sample can spike on a collision before the owner's cap runs)
 	if vel.Magnitude > B.MaxSpeed * OW.SpeedSlack then
-		revoke(root, holder, nil)
-		return
+		overSpeed += 1
+		if overSpeed >= OW.SpeedFrames then
+			overSpeed = 0
+			revoke(root, holder, nil)
+			return
+		end
+	else
+		overSpeed = 0
 	end
 	-- (measured over a window, not per frame: a client's updates arrive in bursts)
 	local prev = watchPos
@@ -663,9 +681,12 @@ local function watchOwned(root: Part, holder: Player, now: number)
 				break
 			end
 		end
-		local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
-		if sample and not near and not sample.NearDuck and speed - sample.Speed > OW.GainLimit then
-			local excused = Geo.boostStripAt(pos, B.Radius) ~= nil
+		-- total speed, with room for what gravity and buoyancy can add in the time between samples
+		local speed = vel.Magnitude
+		local onStrip = Geo.boostStripAt(pos, B.Radius) ~= nil
+		local room = if sample then OW.GainLimit + OW.GainPerSecond * (now - sample.At) else 0
+		if sample and not near and not sample.NearDuck and speed - sample.Speed > room then
+			local excused = onStrip or sample.OnStrip
 			for _, sign in { -1, 1 } do
 				if (pos - Geo.goalFrame(sign).Position).Magnitude <= Config.Goal.SuctionRadius + B.Radius then
 					excused = true
@@ -676,7 +697,7 @@ local function watchOwned(root: Part, holder: Player, now: number)
 				return
 			end
 		end
-		watchSample = { At = now, Speed = speed, NearDuck = near }
+		watchSample = { At = now, Speed = speed, NearDuck = near, OnStrip = onStrip }
 	end
 end
 
@@ -749,6 +770,7 @@ function Ball.start()
 		hardHits[player] = nil
 		claimCount[player] = nil
 		ownBarred[player] = nil
+		ownStrikes[player] = nil
 		if owner == player then
 			setOwner(nil)
 		end
