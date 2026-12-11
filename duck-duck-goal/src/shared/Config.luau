@@ -370,7 +370,11 @@ Config.Duck.Wall = {
 
 Config.Ball = {
 	Radius = 5.5,
-	Density = 0.06,
+	-- (was 0.06: the ball outweighed the duck, so every hit stopped the duck dead (it kept about a
+	-- sixth of its speed). At 0.02 the duck keeps over half its speed and swims through its hits and
+	-- pushes, as in the game Syed compared ours with. The ball's own flight is unchanged: every force
+	-- on it scales with its mass.)
+	Density = 0.02,
 	Friction = 0.25,
 	Elasticity = 0.72,
 	FloatFraction = 0.22,
@@ -380,8 +384,11 @@ Config.Ball = {
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.9, -- was 0.7, 0.55 before (review 2: a boosted hit left the ball slower than the duck that hit it)
-	HitLift = 0.25, -- was 0.18
+	-- (0.9 in review 2, 0.7 and 0.55 before. Down to 0.6 with the lighter ball: the physical bounce
+	-- off the duck now gives the ball about 1.05x the duck's speed on its own, was 0.65x, so the total
+	-- is a little stronger than before, not a cannon)
+	HitMultiplier = 0.6,
+	HitLift = 0.32, -- was 0.25, 0.18 before: hits loft the ball more (the compared game's kickoff hit sends it high)
 	HitMinSpeed = 3,
 	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
 	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
