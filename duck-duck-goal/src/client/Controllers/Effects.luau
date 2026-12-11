@@ -568,11 +568,6 @@ local function refreshOutlines()
 			t.Outline.Enabled = others or model:GetAttribute("OwnerUserId") == player.UserId
 		end
 	end
-	-- sun rays are a full-screen pass too: off on Low
-	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
-	if rays then
-		rays.Enabled = Quality.level() > 1
-	end
 end
 
 local function untrack(model: Model)

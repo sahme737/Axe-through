@@ -13,11 +13,16 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsService = game:GetService("PhysicsService")
 local Workspace = game:GetService("Workspace")
+local AssetService = game:GetService("AssetService")
+local MaterialService = game:GetService("MaterialService")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local MeshKit = require(Shared:WaitForChild("MeshKit"))
+local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 
 local A = Config.Arena
 local G = Config.Goal
@@ -674,7 +679,14 @@ local function buildGoal(folder: Folder, sign: number)
 
 	local cf = Geo.goalFrame(sign)
 	-- smooth mesh funnel once imported; collision stays part-built (hidden)
-	local useMesh = MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalRings", "GoalBack")
+	local useMesh = MeshKit.has(table.unpack(MeshKit.GoalFunnel))
+	-- goal whirlpool (Config.Goal.Whirlpool, client GoalWater) once its assets are uploaded: the
+	-- client lines the funnel with spinning water shells, so the old water dressing below (ring
+	-- bands, sparkle and foam sheets, spark / glitter / suction emitters) is not built at all.
+	-- MeshKit.whirlpool is the one predicate the server and the clients share (it includes the
+	-- funnel meshes above, so whirl implies useMesh)
+	local whirl = MeshKit.whirlpool()
+	local W = G.Whirlpool
 	local look, right, up = cf.LookVector, cf.RightVector, cf.UpVector
 	local mouth, depth = cf.Position, G.Depth
 	local n = G.Segments
@@ -741,13 +753,35 @@ local function buildGoal(folder: Folder, sign: number)
 			p.Parent = goal
 			return p
 		end
-		piece("GoalShell", outerColor).Reflectance = G.ShellReflectance
-		piece("GoalRim", outerColor).Reflectance = G.ShellReflectance
-		local inner = piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon)
+		-- With the whirlpool on, the funnel meshes (modelled for a mouth radius of W.FunnelMeshRadius)
+		-- are stretched across the funnel axis by k so the visible funnel matches the collision cone
+		-- the water shells are fitted to. A piece's local Z is the funnel axis (MeshKit.piece).
+		local function fit(p: BasePart, k: number): BasePart
+			if whirl then
+				local stretch = Vector3.new(k, k, 1)
+				local mesh = p:FindFirstChildOfClass("SpecialMesh")
+				if mesh then
+					mesh.Scale *= stretch
+				end
+				p.Size *= stretch
+			end
+			return p
+		end
+		local k = G.MouthRadius / W.FunnelMeshRadius
+		fit(piece("GoalShell", outerColor), k).Reflectance = G.ShellReflectance
+		fit(piece("GoalRim", outerColor), k).Reflectance = G.ShellReflectance
+		-- (whirlpool: the inner skin sits just outside the cone, hidden behind the opaque water body)
+		local inner = fit(piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon), W.InnerFit)
 		inner.CastShadow = false
-		inner.Transparency = G.InnerTransparency
-		piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
-		piece("GoalBack", innerColor, Enum.Material.Neon)
+		inner.Transparency = if whirl then 0 else G.InnerTransparency
+		if whirl then
+			-- a dark, matte back behind the throat (the Low tier has no throat piece of its own)
+			local back = fit(piece("GoalBack", innerColor:Lerp(Color3.new(0, 0, 0), W.ThroatDarken)), k)
+			back.Reflectance = 0
+		else
+			piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
+			piece("GoalBack", innerColor, Enum.Material.Neon)
+		end
 	end
 
 	-- invisible walls closing the space under the funnel (the lower lip hangs over the water), so no
@@ -860,7 +894,7 @@ local function buildGoal(folder: Folder, sign: number)
 	local hot = if isRed then Color3.fromRGB(255, 214, 110) else Color3.fromRGB(200, 236, 255)
 	local deep = if isRed then Color3.fromRGB(255, 96, 24) else innerColor
 	local white = Color3.fromRGB(255, 250, 235)
-	local ss = G.SparkleSegments
+	local ss = if whirl then 0 else G.SparkleSegments -- (whirlpool: no sparkle / foam sheets)
 	for k = 0, ss - 1 do
 		local p0 = (k / ss) * math.pi * 2
 		local p1 = ((k + 1) / ss) * math.pi * 2
@@ -892,6 +926,10 @@ local function buildGoal(folder: Folder, sign: number)
 	light.Brightness = G.LightBrightness
 	light.Shadows = false
 	light.Parent = emitterPart
+	if whirl then
+		-- the client's GoalWater builds its own modest spray; none of the old emitters exist
+		return
+	end
 	-- streams: bright sparks from just inside the rim, spiralling to the throat
 	for k = 0, G.SparkStreams - 1 do
 		local phase = k / G.SparkStreams * math.pi * 2
@@ -1223,6 +1261,402 @@ local function sky()
 	end
 end
 
+----------------------------------------------------------------------------------------------------
+-- Stadium looks (Config.Looks, Shared/StadiumLook). The arena is always built in the default look
+-- from Config.Colors; another look repaints the parts listed in PAINT below, swaps a few materials
+-- and adds the "LookExtras" folder (wall seams, wall cap, roof overhang). Nothing here runs while
+-- the default look is selected at startup.
+----------------------------------------------------------------------------------------------------
+
+-- "ParentName/PartName" -> Config.Colors key. Rows are sorted into Tread / TreadAlt by their colour.
+local PAINT: { [string]: string } = {
+	["Wall/SandWall"] = "SandWall",
+	["Wall/Coping"] = "Coping",
+	["Glass/Glass"] = "Glass",
+	["Pool/Floor"] = "PoolTile",
+	["Walls/PoolWall"] = "PoolTile",
+	["Walls/PoolBowl"] = "PoolTile",
+	["Stripes/Lane"] = "PoolStripe",
+	["Stripes/LaneEnd"] = "PoolStripe",
+	["Stripes/Centre"] = "PoolStripe",
+	["Stands/Row"] = "Tread",
+	["Stands/Walkway"] = "Aisle",
+	["Stands/Back"] = "Wall",
+	["Stands/Roof"] = "Roof",
+	["Dome/Rib"] = "Rib",
+	["Dome/RibHalo"] = "RibHalo",
+	["RibStrips/RibStrip"] = "RibStrip",
+	["Scenery/Desert"] = "Sand",
+}
+-- Texture name -> Config.Colors key (its Color3)
+local PAINT_TEXTURES: { [string]: string } = {
+	Tiles = "PoolTileTint",
+	Panels = "SandWallGrid",
+}
+local TREAD_ALT = 0.35 -- every other seat row is the tread colour blended this far to the riser colour (buildStands)
+
+type Painted = { Part: BasePart, Key: string, Material: Enum.Material }
+type PaintedTexture = { Texture: Texture, Key: string, Id: string, Studs: number }
+local paintedParts: { Painted }? = nil
+local paintedTextures: { PaintedTexture } = {}
+
+local function colourGap(a: Color3, b: Color3): number
+	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+end
+
+-- Lists the parts and textures a look repaints, once, while they still wear the default look.
+local function indexPaint(arena: Instance): { Painted }
+	local list: { Painted } = {}
+	local treadAlt = C.Tread:Lerp(C.Riser, TREAD_ALT)
+	for _, d in arena:GetDescendants() do
+		local parent = d.Parent
+		if d:IsA("BasePart") and parent then
+			local key = PAINT[parent.Name .. "/" .. d.Name]
+			if key == "Tread" and colourGap(d.Color, treadAlt) < colourGap(d.Color, C.Tread) then
+				key = "TreadAlt"
+			end
+			if key then
+				table.insert(list, { Part = d, Key = key, Material = d.Material })
+			end
+		elseif d:IsA("Texture") then
+			local key = PAINT_TEXTURES[d.Name]
+			if key then
+				table.insert(paintedTextures, { Texture = d, Key = key, Id = d.Texture, Studs = d.StudsPerTileU })
+			end
+		end
+	end
+	return list
+end
+
+local function lookColour(look: Config.Look, key: string): Color3
+	if key == "TreadAlt" then
+		return StadiumLook.color(look, "Tread"):Lerp(StadiumLook.color(look, "Riser"), TREAD_ALT)
+	elseif key == "RibStrip" then
+		-- as built: the rib colour dimmed (buildRibs), unless the look names its own
+		return look.Colors.RibStrip or C.Rib:Lerp(Color3.new(0, 0, 0), S.RibStripDim)
+	end
+	return StadiumLook.color(look, key)
+end
+
+-- The extra parts of a look: seams on the sand wall, a cap along its top with a soft dark line
+-- under the chevron strip, and the roof canopy extended inward. Visual only.
+local function buildLookExtras(arena: Instance, look: Config.Look)
+	local stadium = arena:FindFirstChild("Stadium")
+	if not stadium then
+		return
+	end
+	local old = stadium:FindFirstChild("LookExtras")
+	if old then
+		old:Destroy()
+	end
+	if not (look.Seams or look.WallCap or look.Overhang > 0) then
+		return
+	end
+	local X = Config.LookExtras
+	local extras = Instance.new("Folder")
+	extras.Name = "LookExtras"
+	local ring = Geo.ring(A.CornerSegments)
+
+	if look.Seams then
+		local seams = folderIn(extras, "WallSeams")
+		local colour = StadiumLook.color(look, "WallSeam", C.SandWallGrid)
+		local function seam(a: Vector3, b: Vector3, normal: Vector3, level: number)
+			local p = flatBar(seams, "WallSeam", a, b, X.SeamWidth, X.SeamThin, normal, colour)
+			if p then
+				p.Size += Vector3.new(0, 0.2, 0)
+				p.Transparency = X.SeamTransparency
+				minQuality(p, level)
+			end
+		end
+		local function stepU(j: number): number
+			return COPING_U + (1 - COPING_U) * j / A.WallSteps
+		end
+		-- rings round the wall, on the fold lines between its curved steps
+		for _, j in X.SeamRingSteps do
+			local u = stepU(math.clamp(j, 1, A.WallSteps))
+			local o, y = Geo.shell(u)
+			for i, e0 in ring do
+				local e1 = ring[i % #ring + 1]
+				seam(Geo.at(e0, o, y), Geo.at(e1, o, y), profileAway(segNormal(e0, e1), u), X.SeamRingMinQuality)
+			end
+		end
+		-- up-and-down seams: anywhere on the flat straight sides, on segment lines round the corners
+		local lines: { Geo.Edge } = {}
+		for piece = 1, 8 do
+			if piece % 2 == 1 then
+				local n = math.max(1, math.floor(Geo.pieceLength(piece, 0) / X.SeamStraightSpacing + 0.5))
+				for k = 0, n - 1 do
+					table.insert(lines, Geo.edge(piece, k / n))
+				end
+			else
+				local keepOut = A.BoostStrips.Width / 2 + 1
+				for k = 0, A.CornerSegments - 1, math.max(1, X.SeamCornerEvery) do
+					local f = k / A.CornerSegments
+					local clear = true
+					for _, spot in A.BoostStrips.Spots do
+						if spot.Piece == piece and math.abs(f - spot.F) * Geo.pieceLength(piece, 0) < keepOut then
+							clear = false
+						end
+					end
+					if clear then
+						table.insert(lines, Geo.edge(piece, f))
+					end
+				end
+			end
+		end
+		for _, e in lines do
+			for j = 1, A.WallSteps do
+				local u0, u1 = stepU(j - 1), stepU(j)
+				local o0, y0 = Geo.shell(u0)
+				local o1, y1 = Geo.shell(u1)
+				seam(Geo.at(e, o0, y0), Geo.at(e, o1, y1), profileAway(e.Normal, (u0 + u1) / 2), X.SeamUpMinQuality)
+			end
+		end
+	end
+
+	if look.WallCap then
+		local trim = folderIn(extras, "WallTrim")
+		local capColour = StadiumLook.color(look, "WallCap", C.Roof)
+		local off = Geo.WallOffset
+		local capY = Geo.WallTopY - 0.1
+		local shadeTop = Geo.WallTopY - S.ChevronHeight - 0.4
+		for i, e0 in ring do
+			local e1 = ring[i % #ring + 1]
+			local inward = -segNormal(e0, e1)
+			local cap = quad(trim, "WallCap", Geo.at(e0, off, capY), Geo.at(e1, off, capY), Geo.at(e0, off, capY + X.CapHeight), Geo.at(e1, off, capY + X.CapHeight), X.CapProud, inward, capColour)
+			if cap then
+				minQuality(cap, 2)
+			end
+			local shade = quad(trim, "ShadeLine", Geo.at(e0, off, shadeTop - X.ShadeLineHeight), Geo.at(e1, off, shadeTop - X.ShadeLineHeight), Geo.at(e0, off, shadeTop), Geo.at(e1, off, shadeTop), 0.06, inward, X.ShadeLineColor)
+			if shade then
+				shade.Transparency = X.ShadeLineTransparency
+				minQuality(shade, 2)
+			end
+		end
+	end
+
+	local shadowCasters: { [BasePart]: boolean } = {}
+	if look.Overhang > 0 then
+		local roof = folderIn(extras, "Overhang")
+		local colour = StadiumLook.color(look, "Overhang", C.Roof:Lerp(Color3.new(0, 0, 0), 0.3))
+		local topOffset, topY = Geo.standTop()
+		local roofY = topY + S.RoofHeight
+		local back = topOffset - S.RoofDepth
+		local front = back - look.Overhang
+		local standRing = Geo.ring(A.StandCornerSegments, 8)
+		for i, e0 in standRing do
+			local e1 = standRing[i % #standRing + 1]
+			local out = segNormal(e0, e1)
+			local mid = (e0.Point + e1.Point) / 2
+			-- leave the jumbotron (over the +Z stand) in view from the pool
+			local screen = out.Z > 0.9 and math.abs(mid.X - A.Origin.X) < X.OverhangScreenGap
+			if not screen then
+				local slab = quad(roof, "Overhang", Geo.at(e0, front, roofY), Geo.at(e1, front, roofY), Geo.at(e0, back + 0.2, roofY), Geo.at(e1, back + 0.2, roofY), X.OverhangThickness, UP, colour)
+				if slab then
+					shadowCasters[slab] = true
+				end
+				quad(roof, "OverhangLip", Geo.at(e0, front, roofY + X.OverhangThickness - X.OverhangLipHeight), Geo.at(e1, front, roofY + X.OverhangThickness - X.OverhangLipHeight), Geo.at(e0, front, roofY + X.OverhangThickness), Geo.at(e1, front, roofY + X.OverhangThickness), 0.6, out, colour:Lerp(Color3.new(0, 0, 0), 0.25))
+			end
+		end
+	end
+
+	for _, d in extras:GetDescendants() do
+		if d:IsA("BasePart") then
+			decor(d)
+			d.CastShadow = shadowCasters[d] == true
+			d.CollisionGroup = Config.CollisionGroups.Arena
+		end
+	end
+	extras.Parent = stadium
+end
+
+-- Clients wait for this many arena parts before dressing the goals (Crowd): keep it true whenever
+-- a look adds or removes parts.
+local function countParts(arena: Instance)
+	local count = 0
+	for _, d in arena:GetDescendants() do
+		if d:IsA("BasePart") then
+			count += 1
+		end
+	end
+	arena:SetAttribute("PartCount", count)
+end
+
+-- The mountain ring mesh (Config.Meshes.Ids.MountainRing, tools/blender/env/mountains.py) in place
+-- of the wedge mountains and hills, for looks that ask for it and once the mesh is uploaded. The
+-- mesh loads in the background; the wedges stay until it is in, and come back if a look without
+-- it is switched to.
+local mountainRing: MeshPart? = nil
+local mountainLoading = false
+local wedgeHomes: { [Instance]: Instance } = {}
+
+local function showWedges(scenery: Instance, shown: boolean)
+	if shown then
+		for folder, parent in wedgeHomes do
+			folder.Parent = parent
+		end
+		table.clear(wedgeHomes)
+	else
+		for _, name in { "Mountains", "Hills" } do
+			local folder = scenery:FindFirstChild(name)
+			if folder then
+				wedgeHomes[folder] = scenery
+				folder.Parent = nil
+			end
+		end
+	end
+end
+
+local function applyMountains(arena: Instance, look: Config.Look)
+	local scenery = arena:FindFirstChild("Scenery")
+	local id = string.match(Config.Meshes.Ids.MountainRing or "", "%d+")
+	if not scenery then
+		return
+	end
+	local want = look.MountainMesh and id ~= nil
+	local ring = mountainRing
+	if ring then
+		ring.Parent = if want then scenery else nil
+		showWedges(scenery, not want)
+		return
+	end
+	if not want or mountainLoading then
+		return
+	end
+	mountainLoading = true
+	task.spawn(function()
+		local ok, result = pcall(function()
+			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. (id :: string)), {
+				CollisionFidelity = Enum.CollisionFidelity.Box,
+				RenderFidelity = Enum.RenderFidelity.Automatic,
+			})
+		end)
+		mountainLoading = false
+		if not ok or typeof(result) ~= "Instance" then
+			warn("ArenaBuilder: mountain ring mesh failed to load: " .. tostring(result))
+			return
+		end
+		local mp = result :: MeshPart
+		local size = mp.MeshSize * S.MountainRingScale * Vector3.new(1, S.MountainRingHeight, 1)
+		local map = Config.texture("MountainRing", "")
+		mp.Name = "MountainRing"
+		mp.Anchored = true
+		mp.Size = size
+		-- the mesh sits on y = 0 and a MeshPart pivots at its bounds centre: stand it on the desert floor
+		mp.CFrame = CFrame.new(A.Origin.X, Geo.FloorY - 2 + size.Y / 2, A.Origin.Z)
+		mp.TextureID = map
+		mp.Color = if map ~= "" then S.MountainRingColor else S.MountainRingFallbackColor
+		mp.Material = Enum.Material.SmoothPlastic
+		mp.CastShadow = false
+		mp.CollisionGroup = Config.CollisionGroups.Arena
+		decor(mp)
+		mountainRing = mp
+		-- the look may have changed while the mesh was loading
+		if StadiumLook.get().MountainMesh then
+			mp.Parent = scenery
+			showWedges(scenery, false)
+			countParts(arena)
+		end
+	end)
+end
+
+-- True when the named MaterialVariant exists in MaterialService with a colour map. A script cannot
+-- set a variant's maps (Rojo builds them from default.project.json), so Config.Textures.SandstoneColor
+-- can be filled while the variant is still empty; an empty variant would draw the wall untextured.
+-- If the map cannot be read here, the answer is false (plain wall) and a warning says so once.
+local variantChecked: { [string]: boolean } = {}
+local function variantReady(name: string): boolean
+	local known = variantChecked[name]
+	if known ~= nil then
+		return known
+	end
+	local variant = MaterialService:FindFirstChild(name)
+	local ready = false
+	if variant and variant:IsA("MaterialVariant") then
+		local ok, map = pcall(function(): string
+			return variant.ColorMap
+		end)
+		if ok then
+			ready = map ~= ""
+		else
+			warn("ArenaBuilder: cannot read MaterialVariant " .. name .. ".ColorMap; the wall keeps its plain material")
+		end
+	end
+	variantChecked[name] = ready
+	return ready
+end
+
+-- Colours, materials and extra parts of a look (no lighting or water).
+local function paintLook(arena: Instance, look: Config.Look)
+	local list: { Painted } = paintedParts or indexPaint(arena)
+	paintedParts = list
+	for _, item in list do
+		local p = item.Part
+		p.Color = lookColour(look, item.Key)
+		p.Material = look.Materials[item.Key] or item.Material
+		if item.Key == "SandWall" then
+			p.Reflectance = look.WallReflectance
+			-- the PBR sandstone (MaterialService.Sandstone, built by Rojo) once its maps are uploaded
+			-- (Config.Textures.SandstoneColor filled AND the variant's own maps pasted into
+			-- default.project.json: with either missing the wall keeps its plain material)
+			p.MaterialVariant = if look.WallVariant ~= "" and Config.texture("SandstoneColor", "") ~= "" and variantReady(look.WallVariant) then look.WallVariant else ""
+		elseif item.Key == "Glass" then
+			p.Transparency = look.GlassTransparency
+			p.Reflectance = look.GlassReflectance
+		elseif item.Key == "RibHalo" then
+			p.Transparency = look.RibHaloTransparency
+		end
+	end
+	local poolTile = if look.PoolTileTexture ~= "" then Config.texture(look.PoolTileTexture, "") else ""
+	for _, item in paintedTextures do
+		local tex = item.Texture
+		tex.Color3 = lookColour(look, item.Key)
+		if item.Key == "SandWallGrid" then
+			tex.Transparency = look.WallGridTransparency
+		elseif item.Key == "PoolTileTint" then
+			-- the look's own floor texture (already the right colour, so no tint), else the built one
+			if poolTile ~= "" then
+				tex.Texture = poolTile
+				tex.StudsPerTileU, tex.StudsPerTileV = look.PoolTileStuds, look.PoolTileStuds
+				tex.Color3 = Color3.new(1, 1, 1)
+			else
+				tex.Texture = item.Id
+				tex.StudsPerTileU, tex.StudsPerTileV = item.Studs, item.Studs
+			end
+		end
+	end
+	buildLookExtras(arena, look)
+	applyMountains(arena, look)
+end
+
+-- Puts a whole look on the built arena: colours, materials, extras, terrain water, clouds and
+-- Lighting (server side, so it replicates). Used at startup for a non-default Config.Look and by
+-- the Studio-only live switch (Workspace attribute "Look").
+function ArenaBuilder.applyLook(arena: Folder, look: Config.Look)
+	paintLook(arena, look)
+	countParts(arena)
+	StadiumLook.applyWater(look)
+	StadiumLook.applyLighting(look)
+end
+
+-- Studio only: the Workspace attribute "Look" switches looks live. A client that changes it in
+-- its own view asks over the SetLook remote; live servers ignore that remote.
+local function watchLook(arena: Folder)
+	-- live servers never connect the handler: the remote exists there but nothing listens
+	if not RunService:IsStudio() then
+		return
+	end
+	Net.get(Net.Meta.SetLook).OnServerEvent:Connect(function(_player: Player, name: unknown)
+		if StadiumLook.valid(name) then
+			Workspace:SetAttribute(StadiumLook.Attribute, name :: string)
+		end
+	end)
+	Workspace:SetAttribute(StadiumLook.Attribute, StadiumLook.name()) -- shows up in the Properties panel
+	StadiumLook.changed(function()
+		ArenaBuilder.applyLook(arena, StadiumLook.get())
+	end)
+end
+
 function ArenaBuilder.build(): Folder
 	Workspace.Gravity = Config.Gravity
 	local arena = Instance.new("Folder")
@@ -1262,7 +1696,12 @@ function ArenaBuilder.build(): Folder
 	end
 	arena:SetAttribute("PartCount", count)
 	fillWater()
+	-- a non-default look (Config.Look, or the Studio attribute) goes on before the arena replicates
+	if not StadiumLook.isDefault() then
+		ArenaBuilder.applyLook(arena, StadiumLook.get())
+	end
 	arena.Parent = Workspace
+	watchLook(arena)
 	return arena
 end
 

@@ -13,6 +13,9 @@
 --   (spiralling into the throat) and the sparkle texture on the funnel's inner skin flows inward.
 --   A goal's emitters only run while it's near or in front of the camera and the home menu is
 --   down; how many run and how fast comes from the graphics tier (Quality).
+--   Once the goal whirlpool is uploaded (MeshKit.whirlpool, Config.Goal.Whirlpool) none of that old
+--   goal water is built: the GoalWater controller lines each funnel with spinning water shells
+--   instead, and this controller only passes it the same near-or-in-view gate.
 -- * arena detail by tier: server parts and textures with a MinQuality attribute above the tier's
 --   ArenaDetail are taken out of the world locally (and put back if the tier goes up).
 -- * replay camera flashes (Config.CameraFlash, driven by Replay): small white starbursts with a
@@ -28,7 +31,9 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local MeshKit = require(Shared:WaitForChild("MeshKit"))
 local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local GoalWater = require(script.Parent:WaitForChild("GoalWater"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Players = game:GetService("Players")
 
@@ -66,6 +71,7 @@ type GoalFx = {
 	Rings: { BasePart }, -- the inward-flowing water rings (client only)
 	RingMeshes: { SpecialMesh? },
 	Beams: { Beam }, -- the inflow water streams (client only)
+	Water: GoalWater.Handle?, -- the whirlpool that replaces all of the above once uploaded
 }
 local goalFx: { GoalFx } = {}
 
@@ -235,9 +241,8 @@ end
 
 -- Seating sections of about `length` studs along each outline piece, with aisle gaps (like
 -- Geo.sections, which uses Config.Arena.SectionLength).
-type Section = { Piece: number, F0: number, F1: number }
-local function sectionsOf(length: number): { Section }
-	local list: { Section } = {}
+local function sectionsOf(length: number): { Geo.Section }
+	local list: { Geo.Section } = {}
 	local topOffset = Geo.standTop()
 	local midOffset = (Geo.StandOffset + topOffset) / 2
 	for piece = 1, 8 do
@@ -269,6 +274,22 @@ type Skin = { Id: string, TileU: number }
 -- The crowd textures in use: the near set (lower tier) and the far set (upper tier).
 local function crowdSkins(): ({ Skin }, { Skin })
 	local near: { Skin } = {}
+	-- the rendered strips (Config.Textures.CrowdDucks*) for looks that ask for them, once uploaded
+	local set = if StadiumLook.get().NewCrowd and Config.texture("CrowdDucksA", "") ~= "" then "CrowdDucks" else "CrowdRow"
+	if set == "CrowdDucks" then
+		local far: { Skin } = {}
+		for _, key in { "CrowdDucksA", "CrowdDucksB" } do
+			local id = Config.texture(key, "")
+			if id ~= "" then
+				table.insert(near, { Id = id, TileU = S.CrowdStudsPerTileU })
+			end
+		end
+		local farId = Config.texture("CrowdDucksFar", "")
+		if farId ~= "" then
+			table.insert(far, { Id = farId, TileU = S.CrowdStudsPerTileU })
+		end
+		return near, if #far > 0 then far else near
+	end
 	for _, key in { "CrowdRowA", "CrowdRowB" } do
 		local id = Config.texture(key, "")
 		if id ~= "" then
@@ -304,11 +325,18 @@ local function buildCrowd()
 	local tier = Quality.get()
 	local rng = Random.new(7)
 	local nearSkins, farSkins = crowdSkins()
+	local look = StadiumLook.get()
+	local newCrowd = look.NewCrowd and Config.texture("CrowdDucksA", "") ~= ""
+	local function teamSkinOf(key: string): Skin?
+		local id = if newCrowd then Config.texture(key, "") else ""
+		return if id ~= "" then { Id = id, TileU = S.CrowdStudsPerTileU } else nil
+	end
+	local redSkin, blueSkin = teamSkinOf("CrowdDucksRed"), teamSkinOf("CrowdDucksBlue")
 	local useStrips = #nearSkins > 0
 	local useDuckMesh = MeshKit.has("CrowdDuck")
 	local spacing = if Quality.level() < 3 then S.FanSpacingTouch else S.FanSpacing
 	local h = S.CrowdStripHeight
-	local sections = if useStrips then sectionsOf(tier.CrowdSectionLength) else Geo.sections()
+	local sections: { Geo.Section } = if useStrips then sectionsOf(tier.CrowdSectionLength) else Geo.sections()
 	local per = if useStrips then math.max(1, tier.CrowdRowsPerStrip) else 1
 	local r = 0
 	while r < 2 * A.StandRows do
@@ -337,6 +365,12 @@ local function buildCrowd()
 			if useStrips then
 				local skins = if r >= S.CrowdFarFromRow then farSkins else nearSkins
 				local skin = skins[rng:NextInteger(1, #skins)]
+				-- lower-tier sections toward an end wear that end's team colours (new strips only)
+				local endShare = (mid.X - A.Origin.X) / A.HalfLength
+				local teamSkin = if r >= S.CrowdFarFromRow then nil elseif endShare > S.CrowdTeamFrom then redSkin elseif endShare < -S.CrowdTeamFrom then blueSkin else nil
+				if teamSkin and rng:NextNumber() < S.CrowdTeamShare then
+					skin = teamSkin
+				end
 				local c = mid + Vector3.new(0, stripH / 2, 0)
 				local strip = block(folder, "CrowdStrip", Vector3.new(len, stripH, 0.1), CFrame.lookAt(c, c - n), Color3.new(1, 1, 1))
 				strip.Transparency = 1
@@ -348,6 +382,8 @@ local function buildCrowd()
 				t.StudsPerTileU = tileU
 				t.StudsPerTileV = tileV
 				t.OffsetStudsU = rng:NextNumber(0, tileU)
+				-- the look's tint, deepening toward the top rows (shade under the roof); white in the old look
+				t.Color3 = look.CrowdTint:Lerp(look.CrowdTintBack, r / math.max(1, 2 * A.StandRows - 1))
 				t.Parent = strip
 				add(strip, rng, r)
 			elseif tier1 then
@@ -382,6 +418,28 @@ local function buildCrowd()
 	end
 	pickCheerers()
 	folder.Parent = Workspace
+end
+
+-- Drops hidden entries whose home is gone (the server destroyed those parts, e.g. the old look's
+-- wall seams on a live look switch), so the table does not keep dead instances alive.
+local function pruneHidden()
+	for inst, parent in hidden do
+		-- still at home when its parent is in the world, or is itself something we hold hidden
+		-- whose own home is (a tagged part inside a tagged folder)
+		local home: Instance? = parent
+		local alive = false
+		while home do
+			if home:IsDescendantOf(Workspace) then
+				alive = true
+				break
+			end
+			home = hidden[home]
+		end
+		if not alive then
+			hidden[inst] = nil
+			inst:Destroy()
+		end
+	end
 end
 
 -- Hide (or bring back) server detail by its MinQuality attribute.
@@ -435,6 +493,10 @@ local function applyGoalTier(g: GoalFx)
 	if light then
 		light.Enabled = g.On and tier.GoalLight
 	end
+	local water = g.Water
+	if water then
+		GoalWater.setOn(water, g.On)
+	end
 	-- inflow streams: a share of them by tier, evenly spread, none while the goal is off
 	local share = Config.Goal.Inflow.TierShare[Quality.level()] or 1
 	-- beams come in pairs (water body + foam): keep or drop a pair together
@@ -486,6 +548,9 @@ local function findAnimated(arena: Instance)
 		end
 	end
 	local goals = arena:FindFirstChild("Goals")
+	-- whirlpool uploaded: the server built no old goal water, and neither do we (even if its meshes
+	-- then fail to load here: the 110 streams must never come back on a phone)
+	local whirl = MeshKit.whirlpool()
 	if goals then
 		for _, goal in goals:GetChildren() do
 			local mouth = goal:FindFirstChild("Emitter")
@@ -503,11 +568,14 @@ local function findAnimated(arena: Instance)
 				Rings = {},
 				RingMeshes = {},
 				Beams = {},
+				Water = if whirl then GoalWater.attach(goal, sign) else nil,
 			}
-			buildInflow(goal, g, sign)
+			if not whirl then
+				buildInflow(goal, g, sign)
+			end
 			-- water rings that slide down the funnel into the throat, like a wave pulling inward
 			local W = Config.Goal.Waves
-			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
+			if not whirl and W.Count > 0 and MeshKit.has("GoalWaveRing") then
 				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
 				for i = 1, W.Count do
 					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
@@ -773,6 +841,8 @@ function Crowd.start()
 				task.wait(0.25)
 			end
 		end
+		-- the goal whirlpool's MeshParts (a short wait, only once they are uploaded)
+		GoalWater.prepare()
 		findAnimated(arena)
 		-- the arena streams in over the first seconds: sweep once everything has loaded, and hide
 		-- any tagged detail that arrives after that as it comes
@@ -799,6 +869,14 @@ function Crowd.start()
 			for _, g in goalFx do
 				applyGoalTier(g)
 			end
+		end)
+		-- Studio only: the stadium look was switched; rebuild the crowd in its strips and tint
+		StadiumLook.changed(function()
+			buildCrowd()
+			-- the server destroys the old look's extra parts (wall seams and so on): forget the ones
+			-- we were holding hidden, now and again once the server's repaint has arrived
+			pruneHidden()
+			task.delay(1, pruneHidden)
 		end)
 	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function()

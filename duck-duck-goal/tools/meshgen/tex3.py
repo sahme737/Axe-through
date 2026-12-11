@@ -396,6 +396,10 @@ def wing_paint(p, n):
 
 
 def bake_duck():
+    if os.path.exists(M.DUCK_A_NPZ):
+        # duck A's maps are baked in Blender from the same low-poly body: tools/blender/duck/export_game.py
+        print("Duck3Body_* maps: baked by tools/blender/duck/export_game.py (duck A); skipped here")
+        return
     body, _ = M.body_grid()
     wl, wr = M.wing(-1), M.wing(1)
     P, N, T, B, ID = rasterise([body, wl, wr])

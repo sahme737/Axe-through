@@ -4,7 +4,8 @@
 
 Writes one smooth-shaded OBJ per piece (per-vertex normals), manifest.json
 (group, piece, triangles, bounds, centre, preview colour), one combined OBJ
-for a single Studio 3D Importer run, and src/shared/MeshData.luau (native
+for a single Studio 3D Importer run (the goal whirlpool shells get their own,
+GoalWhirlpool.obj), and src/shared/MeshData.luau (native
 size and bounds centre of every piece, because a MeshPart pivots at its
 bounds centre).
 """
@@ -43,6 +44,7 @@ PREVIEW = {
     "Hat3GogglesLenses": "#dcf0ff",
     "Ball3PanelA": "#285ae6", "Ball3PanelB": "#f03232", "Ball3PanelC": "#ffce28", "Ball3PanelWhite": "#faf8f2",
     "Ball3Cap": "#faf8f2", "GoalWaveRing": "#fff6e6",
+    "GoalWaterBody": "#ffb07a", "GoalFoamArms": "#fffaf0", "GoalLipFoam": "#fffaf0", "GoalThroat": "#5a1a08",
 }
 
 
@@ -57,6 +59,8 @@ def write_luau(manifest) -> None:
         "-- Goal* = funnel mouth centre (Geo.goalFrame, -Z into the funnel); stadium props = their centre.",
         "-- v3 pieces (Duck3*, Hat3*, Ball3*) carry UVs for the SurfaceAppearance maps in assets/textures/pbr;",
         "-- GoalWaveRing is a unit ring (radius 1) centred on its own origin, facing -Z.",
+        "-- GoalWaterBody / GoalFoamArms / GoalLipFoam / GoalThroat (tools/meshgen/goalwater.py) line the collision",
+        "-- funnel in goal space, planar UVs looking down the axis; the GoalWater controller spins them about it.",
         "export type Piece = { Size: Vector3, Center: Vector3, Tris: number }",
         "local MeshData: { [string]: Piece } = {",
     ]
@@ -76,6 +80,7 @@ def main() -> None:
     combined = {
         "DuckDuckGoalMeshes.obj": ["# Duck Duck Goal mesh set: import once with Studio's 3D Importer (one group per piece)"],
         "DuckDuckGoalMeshesV3.obj": ["# Duck Duck Goal v3 pieces (UV-mapped): import once with Studio's 3D Importer"],
+        "GoalWhirlpool.obj": ["# Goal whirlpool shells (UV-mapped, goal space): import once with Studio's 3D Importer"],
     }
     offs = {k: [0, 0, 0] for k in combined}
     groups = list(all_models().items()) + list(all_models3().items())
@@ -83,6 +88,8 @@ def main() -> None:
         for name, mesh in pieces.items():
             uv = isinstance(mesh, UVMesh)
             key = "DuckDuckGoalMeshesV3.obj" if uv else "DuckDuckGoalMeshes.obj"
+            if group == "GoalWater":
+                key = "GoalWhirlpool.obj"  # its own importer session: only these four are new
             if uv:
                 lines, nv, nt, nn = obj_lines_uv(mesh, name)
             else:

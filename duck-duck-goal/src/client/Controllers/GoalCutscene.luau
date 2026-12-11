@@ -83,7 +83,8 @@ type Actor = {
 	ShownFlap: number,
 }
 
-type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, BaseOffset: Vector3, Eye: boolean, Wing: boolean }
+-- Line: how far the eye line is above the piece (v3 iris / pupil / shine; 0 = blink about its own centre)
+type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, BaseOffset: Vector3, Eye: boolean, Wing: boolean, Line: number }
 type BodyEntry = { Part: MeshPart, Size: Vector3 }
 
 local WINGS = { DuckWings = true, WingL = true, WingR = true }
@@ -449,7 +450,15 @@ local function addActor(clone: Model, root: BasePart, role: string, index: numbe
 		local eye = p:GetAttribute("Eye") == true
 		local mesh = p:FindFirstChildOfClass("SpecialMesh")
 		if mesh then
-			table.insert(meshes, { Mesh = mesh, Base = mesh.Scale, BaseOffset = mesh.Offset, Eye = eye, Wing = WINGS[p.Name] == true })
+			local line = p:GetAttribute("EyeLine")
+			table.insert(meshes, {
+				Mesh = mesh,
+				Base = mesh.Scale,
+				BaseOffset = mesh.Offset,
+				Eye = eye,
+				Wing = WINGS[p.Name] == true,
+				Line = if typeof(line) == "number" then line else 0,
+			})
 		elseif p:IsA("MeshPart") then
 			table.insert(bodies, { Part = p, Size = p.Size })
 		end
@@ -1550,14 +1559,22 @@ function applyFace(a: Actor, sy: number)
 	end
 	a.ShownSquash, a.ShownBlink, a.ShownFlap = sy, blink, flap
 	local sx = 1 / math.sqrt(sy)
+	-- the v3 duck (MeshPart body) only has short free wing tips: they spread and lift less
+	local v3 = #a.Bodies > 0
+	local spread = if v3 then Config.Duck3.WingSpread else 0.5
+	local lift = if v3 then Config.Duck3.WingLift else 0.35
 	for _, e in a.Meshes do
 		if e.Wing then
 			-- wings spread out and lift: wider, a little thinner, raised
-			e.Mesh.Scale = Vector3.new(e.Base.X * sx * (1 + 0.5 * flap), e.Base.Y * sy * (1 - 0.15 * flap), e.Base.Z * sx)
-			e.Mesh.Offset = e.BaseOffset + Vector3.new(0, 0.35 * flap, 0)
+			e.Mesh.Scale = Vector3.new(e.Base.X * sx * (1 + spread * flap), e.Base.Y * sy * (1 - 0.15 * flap), e.Base.Z * sx)
+			e.Mesh.Offset = e.BaseOffset + Vector3.new(0, lift * flap, 0)
 		else
 			local ey = if e.Eye then sy * blink else sy
 			e.Mesh.Scale = Vector3.new(e.Base.X * sx, e.Base.Y * ey, e.Base.Z * sx)
+			if e.Line ~= 0 then
+				-- v3: the blink closes this piece onto the eyeballs' line, not about its own centre
+				e.Mesh.Offset = e.BaseOffset + Vector3.new(0, e.Line * (1 - blink) * sy, 0)
+			end
 		end
 	end
 	for _, b in a.Bodies do
