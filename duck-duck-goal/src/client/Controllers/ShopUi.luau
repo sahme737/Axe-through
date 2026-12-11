@@ -137,6 +137,28 @@ end
 
 -- Robux purchases wait until the player's saved data has loaded and can be saved, so a bundle is
 -- never charged into a profile that can't keep it.
+-- Robux prices come from Roblox, not from Config: regional pricing charges some players a different
+-- amount than the number typed here. `apply` runs at once with the cached or fallback price, and
+-- again when the live one arrives.
+local livePrices: { [string]: number } = {}
+local function livePrice(id: number, infoType: Enum.InfoType, fallback: number, apply: (number) -> ())
+	local key = infoType.Name .. tostring(id)
+	apply(livePrices[key] or fallback)
+	if livePrices[key] ~= nil or id <= 0 then
+		return
+	end
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(id, infoType)
+		end)
+		local price = if ok and type(info) == "table" then (info :: any).PriceInRobux else nil
+		if type(price) == "number" and price > 0 then
+			livePrices[key] = price
+			apply(price)
+		end
+	end)
+end
+
 local function robuxReady(): boolean
 	local w = player:GetAttribute("DataWarning")
 	return player:GetAttribute("DataReady") == true and not (type(w) == "string" and w ~= "")
@@ -367,7 +389,7 @@ local function itemCard(item: Catalog.Item, order: number)
 	end)
 end
 
-local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: number, Name: string }, order: number)
+local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? }, order: number)
 	local card = Instance.new("TextButton")
 	card.LayoutOrder = order
 	card.Text = ""
@@ -390,7 +412,14 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	local ready = exists and robuxReady()
 	local tag = frame(card, UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34), if ready then GREEN else GREY)
 	corner(tag, 8)
-	label(tag, if ready then "R$ " .. tostring(bundle.Robux) elseif exists then "Loading..." else "Coming soon", HEAVY, 16, WHITE)
+	local priceLabel = label(tag, if exists then "Loading..." else "Coming soon", HEAVY, 16, WHITE)
+	if ready then
+		livePrice(bundle.ProductId, Enum.InfoType.Product, bundle.Robux, function(price: number)
+			if priceLabel.Parent then
+				priceLabel.Text = "R$ " .. tostring(price)
+			end
+		end)
+	end
 	card.Activated:Connect(function()
 		if ready and robuxReady() then
 			MarketplaceService:PromptProductPurchase(player, bundle.ProductId)
@@ -426,8 +455,15 @@ local function vipCard()
 	note.Position = UDim2.fromOffset(20, 196)
 	note.TextWrapped = true
 	local passId = S.Vip.PassId
-	local text = if isVip() then "YOU'RE VIP ✓" elseif passId > 0 then "GET VIP   R$ " .. tostring(S.Vip.Price) else "Coming soon"
+	local text = if isVip() then "YOU'RE VIP ✓" elseif passId > 0 then "GET VIP" else "Coming soon"
 	local b = button(card, text, UDim2.new(1, -40, 0, 54), UDim2.new(0, 20, 1, -70), if isVip() then GREEN elseif passId > 0 then GOLD else GREY)
+	if not isVip() and passId > 0 then
+		livePrice(passId, Enum.InfoType.GamePass, S.Vip.Price, function(price: number)
+			if b.Parent then
+				b.Text = "GET VIP   R$ " .. tostring(price)
+			end
+		end)
+	end
 	b.TextColor3 = if isVip() or passId <= 0 then WHITE else NAVY
 	b.Activated:Connect(function()
 		if not isVip() and passId > 0 then
@@ -451,6 +487,20 @@ refreshGrid = function()
 		layout.CellSize = if currentTab == "Vip" then UDim2.new(1, -12, 0, 330) else UDim2.fromOffset(112, 140)
 	end
 	if currentTab == "Bread" then
+		-- the Starter Pack first, until every item in it is owned (hidden while it has no product id)
+		local pack = S.StarterPack
+		if pack.ProductId > 0 then
+			local have = Catalog.parseOwned(player:GetAttribute("Owned"))
+			local missing = false
+			for _, id in pack.Items do
+				if not have[id] then
+					missing = true
+				end
+			end
+			if missing then
+				bundleCard(pack, 0)
+			end
+		end
 		for i, b in S.Bundles do
 			bundleCard(b, i)
 		end

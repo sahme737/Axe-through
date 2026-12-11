@@ -1526,7 +1526,8 @@ Config.Shop = {
 		BotDifficultyScale = { Easy = 0.7, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
-		ItemChance = 0.25, -- else Bread
+		ItemChance = 0.12, -- else Bread (was 0.25: the chest gave away its 12 items, 46% of the shop, in about 41 matches)
+		ItemTouches = 3, -- ball touches this match needed for an item (fewer: coins); the guaranteed first chest is exempt
 		BreadMin = 20,
 		BreadMax = 60,
 		GuaranteedFirst = true, -- a player's first chest is always an item (Flags.FirstChestDone)
@@ -1544,6 +1545,11 @@ Config.Shop = {
 		{ ProductId = 3742594150, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
 		{ ProductId = 3742594252, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
+	-- Starter Pack: a developer product with FIXED contents (never random): the Items below plus Bread.
+	-- Hidden while ProductId is 0 (Syed creates the product on Roblox, then the id goes here). Shown
+	-- first in the coins tab until the player owns every item in it. Robux is only the fallback
+	-- shown until the live price loads.
+	StarterPack = { ProductId = 0, Robux = 99, Bread = 500, Name = "Starter Pack", Items = { "Fire", "Confetti" } },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
 	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain", Celebration = "Quackuuu" } :: { [string]: string },
 	Kinds = { "Hat", "Color", "Trail", "Dunk", "Celebration" },
