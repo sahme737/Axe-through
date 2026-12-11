@@ -1115,7 +1115,7 @@ local function results()
 				row.Xp = r.Xp
 			end
 			if mode.Kind == "Ranked" then
-				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns)
+				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns, winner == "Draw")
 				row.RankDelta = delta
 				row.RankTier = p:GetAttribute("RankTier")
 				row.TierUp = tierUp

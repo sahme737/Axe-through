@@ -355,7 +355,15 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 		PlayerData.changed(player)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	reply(player, true, string.format("+%d %s! Thanks for supporting the game.", bundle.Bread, currency()))
+	local names: { string } = {}
+	for _, id in newItems do
+		local it = Catalog.get(id)
+		if it then
+			table.insert(names, it.Name)
+		end
+	end
+	local extra = if #names > 0 then " and " .. table.concat(names, " + ") else ""
+	reply(player, true, string.format("+%d %s%s! Thanks for supporting the game.", bundle.Bread, currency(), extra))
 	Analytics.economy(player, "IAP", granted, tostring(bundle.ProductId))
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end

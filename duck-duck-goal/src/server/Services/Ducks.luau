@@ -479,8 +479,10 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 	-- exemptions are a budget: hopping, hugging the wall or nudging the ball can't keep the meter
 	-- check off for good (ExemptBudget seconds of fast travel on exemptions alone, decaying)
 	local free = hit or airExempt or now < duck.GraceUntil
-	if free and not meterUsed and h > BOOST_SPEED then
-		duck.ExemptFast += dt
+	-- (air time isn't charged: a dive burst or a leap is fast for its whole flight by design, and
+	-- AirMax already bounds each one; the budget is for the wall, strip, landing and contact graces)
+	if free and not airExempt and not meterUsed and h > BOOST_SPEED then
+		duck.ExemptFast = math.min(AC.ExemptBudget + 1, duck.ExemptFast + dt)
 	else
 		duck.ExemptFast = math.max(0, duck.ExemptFast - dt * AC.ExemptDecay)
 	end

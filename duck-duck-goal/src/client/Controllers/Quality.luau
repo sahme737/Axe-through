@@ -166,7 +166,9 @@ local function monitor()
 		elseif avg < M.RecoverFrameTime then
 			smooth += 1
 			slow = 0
-			if smooth >= M.RecoverWindows and not locked and probeCap < 3 and level == probeCap then
+			-- (only when the probe is what holds the tier down: no phantom recoveries on a capped device)
+			local ceiling = math.min(savedCap, if touchOnly then Q.TouchMax else 3)
+			if smooth >= M.RecoverWindows and not locked and level == probeCap and ceiling > level then
 				smooth = 0
 				probeCap += 1
 				recoveredAt = os.clock()

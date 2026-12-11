@@ -43,6 +43,7 @@ local requests: { [Player]: { Count: number, Since: number } } = {}
 local squadOf: { [Player]: Player } = {} -- member (or leader) -> leader
 local invites: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> time sent
 local teleporting: { [Player]: boolean } = {}
+local teleportStamp: { [Player]: number } = {} -- os.clock() of each player's latest accepted teleport (watchdog)
 local declined: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> blocked until
 local lastLeave: { [Player]: number } = {}
 local inviteLog: { [Player]: { Count: number, Since: number } } = {} -- leader -> invites this minute
@@ -403,9 +404,14 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 		if ok then
 			-- watchdog: a teleport that was accepted but never took the player away (no
 			-- TeleportInitFailed either) would leave Play and Home locked until they rejoined
+			local stamp = os.clock()
+			for _, p in here do
+				teleportStamp[p] = stamp
+			end
 			task.delay(S.TeleportWatchdog, function()
 				for _, p in here do
-					if p.Parent and teleporting[p] then
+					-- (only this teleport's own lock: a retry has a newer stamp)
+					if p.Parent and teleporting[p] and teleportStamp[p] == stamp then
 						teleporting[p] = nil
 						PlayerData.teleportFailed(p)
 						notice:FireClient(p, "TeleportFailed", nil, nil)
@@ -808,6 +814,7 @@ local function onPlayerRemoving(player: Player)
 	inviteLog[player] = nil
 	requests[player] = nil
 	teleporting[player] = nil
+	teleportStamp[player] = nil
 	Tutorial.playerLeft(player)
 end
 

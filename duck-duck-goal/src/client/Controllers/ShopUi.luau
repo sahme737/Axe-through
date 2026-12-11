@@ -398,14 +398,24 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	card.Parent = grid
 	corner(card, 14)
 	stroke(card, GOLD, 1.5, 0.4)
-	local icon = label(card, string.rep(CURRENCY_ICON, math.min(order, 4)), BOLD, 30, WHITE)
+	-- (the Starter Pack shows what's inside: its items' icons, and their names instead of the pack name)
+	local packIcons, packNames = "", {}
+	for _, id in bundle.Items or {} do
+		local it = Catalog.get(id)
+		if it then
+			packIcons ..= it.Icon
+			table.insert(packNames, it.Name)
+		end
+	end
+	local icon = label(card, if packIcons ~= "" then packIcons else string.rep(CURRENCY_ICON, math.min(math.max(order, 1), 4)), BOLD, 30, WHITE)
 	icon.Size = UDim2.new(1, 0, 0, 44)
 	icon.Position = UDim2.fromOffset(0, 8)
 	icon.TextScaled = true
 	local amount = label(card, fmt(bundle.Bread), HEAVY, 22, GOLD)
 	amount.Size = UDim2.new(1, 0, 0, 26)
 	amount.Position = UDim2.fromOffset(0, 54)
-	local name = label(card, bundle.Name, MEDIUM, 16, WHITE)
+	local name = label(card, if #packNames > 0 then table.concat(packNames, " + ") else bundle.Name, MEDIUM, 16, WHITE)
+	name.TextScaled = #packNames > 0
 	name.Size = UDim2.new(1, 0, 0, 20)
 	name.Position = UDim2.fromOffset(0, 80)
 	local exists = bundle.ProductId > 0

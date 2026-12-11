@@ -302,7 +302,7 @@ Config.Duck.AntiCheat = {
 	-- position jumps: moving further than MaxSpeed x JumpFactor x time (+ JumpSlack studs) over a
 	-- half-second window is a teleport (rescue)
 	JumpFactor = 1.25, -- (was 1.5: 180 studs/s passed, over twice a legal boost)
-	JumpSlack = 4,
+	JumpSlack = 15, -- (was 4; raised with the tighter JumpFactor so a half-second packet stall while boosting isn't a rescue)
 	-- boost meter: horizontal speed over SwimSpeed x BoostSpeedFactor for longer than BoostViolationTime
 	-- while the server's meter isn't being used (empty, or not boosting) is a strike (calm).
 	-- StrikesToRescue strikes within StrikeMemory seconds is a rescue.
@@ -321,7 +321,7 @@ Config.Duck.AntiCheat = {
 	-- the exemptions above are a budget: at most ExemptBudget seconds of fast travel on them alone
 	-- (no boost meter in use); it drains back at ExemptDecay per second. 0 switches the budget off.
 	ExemptBudget = 6,
-	ExemptDecay = 0.5,
+	ExemptDecay = 1,
 	-- height: higher than HeightLimit studs above the water, not standing on anything, not falling,
 	-- and no boost for HeightBoostGrace seconds, for HeightTime seconds: rescue
 	HeightLimit = 48, -- ~1.3 x the highest dive burst + dodge without boost
@@ -400,7 +400,7 @@ Config.Ball.ClientHit = {
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
 	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
-	MinDirectionDot = 0.45, -- (was 0.3) claimed contact direction vs the server's duck-to-ball direction
+	MinDirectionDot = 0.4, -- (was 0.3) claimed contact direction vs the server's duck-to-ball direction
 	-- hard hits (relative speed HardHit or more) are a token bucket per player: HardBurst in a row,
 	-- refilling at HardPerSecond. A real duck can't ram the ball harder than that; a forged stream of
 	-- claims could (about 6 kicks a second before).
@@ -851,7 +851,7 @@ Config.Hud = {
 		JumpCenter = Vector2.new(268, 84),
 		JumpSize = 104,
 		JumpHit = 1.2,
-		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works too); above the
+		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works in ball cam); above the
 		-- gap between BOOST and JUMP, clear of both
 		DiveCenter = Vector2.new(196, 246),
 		DiveSize = 92,
@@ -1559,7 +1559,7 @@ Config.Shop = {
 	-- Hidden while ProductId is 0 (Syed creates the product on Roblox, then the id goes here). Shown
 	-- first in the coins tab until the player owns every item in it. Robux is only the fallback
 	-- shown until the live price loads.
-	StarterPack = { ProductId = 0, Robux = 99, Bread = 500, Name = "Starter Pack", Items = { "Fire", "Confetti" } },
+	StarterPack = { ProductId = 0, Robux = 99, Bread = 500, Name = "Starter Pack", Items = { "Fire", "Confetti" } } :: { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
 	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain", Celebration = "Quackuuu" } :: { [string]: string },
 	Kinds = { "Hat", "Color", "Trail", "Dunk", "Celebration" },
@@ -2077,7 +2077,7 @@ Config.Session = {
 	StudioInPlace = true,
 	StudioAlwaysTutorial = false, -- true: every Studio join starts with the tutorial (testing)
 	TeleportRetries = 3,
-	TeleportWatchdog = 25, -- seconds after an accepted teleport before a player still here is unlocked again
+	TeleportWatchdog = 40, -- seconds after an accepted teleport before a player still here is unlocked again
 	TeleportRetryDelay = 2,
 	DefaultDifficulty = "Medium",
 	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games
