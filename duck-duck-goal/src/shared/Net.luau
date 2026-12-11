@@ -48,8 +48,9 @@ Net.Meta = {
 	BallTouch = "BallTouch", -- (clientBallPos: Vector3, duckVel: Vector3, clientDuckPos: Vector3, ballVelBefore: Vector3?) a client claims its own duck's touch (Config.Ball.ClientHit); ballVelBefore only from the ball's owner (Config.Ball.Ownership), who has already applied the kick
 	ClientInfo = "ClientInfo", -- (device: string) once per join: "Phone" | "Tablet" | "PC" | "Console" (analytics only)
 	Progress = "Progress", -- (action: string, arg: unknown) "Reroll" (slot: number) | "Board"; 2 per second
+	SetLook = "SetLook", -- (name: string) Studio only (ignored on live servers): switch the stadium look, Config.Looks
 	-- server -> client
-	BallKick = "BallKick", -- (delta: Vector3) to the ball's owner only: add this to the ball's velocity (a bot's or another player's touch)
+	BallKick = "BallKick", -- (normal: Vector3, duckVel: Vector3) to the ball's owner only: run BallPhysics.kick on the ball with this contact (a touch the server detected: a bot, another player, a block)
 	Bonked = "Bonked", -- (victim: Model, attacker: Model, dir: Vector3) everyone shows it; the victim's owner applies the spin
 	ProgressUpdate = "ProgressUpdate", -- (data: { Quests, Streak, Unlocks, Board? }) this player's meta state
 	LevelUp = "LevelUp", -- (level: number, rewards: { { Kind: string, Id: string?, Amount: number? } })

@@ -157,6 +157,86 @@ Config.Goal = {
 -- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
 -- turns that goal's suction off for SuctionGrace seconds, so a clearance isn't sucked back in (Ball.luau)
 Config.Goal.SuctionGrace = 0.6
+
+-- Goal whirlpool (Syed picked option B "Heavy whirlpool", Dec 11): a body of lighter team-coloured
+-- water lining the whole funnel with foam arms twisting into the throat. Client only (GoalWater
+-- controller): a few textured MeshPart shells that fit just inside the collision cone and only ever
+-- SPIN about the funnel axis (the spiral textures then read as water running inward), plus a modest
+-- inward spray. It replaces the old goal water (Config.Goal.Inflow streams, Waves rings, the foam and
+-- sparkle sheets, the spark / glitter / suction emitters) as soon as its four meshes
+-- (Config.Meshes.Ids) and its looks (src/shared/Looks/Goal*.model.json map ids, then LooksUploaded =
+-- true below) are in; until then the old goal FX stay exactly as they were. Meshes: tools/meshgen/goalwater.py; textures:
+-- tools/blender/goal/game_textures.py. One texture set serves both teams: the maps are white / grey
+-- and the part colours below tint them.
+export type WhirlpoolLayer = {
+	Mesh: string, -- Config.Meshes.Ids key
+	Look: string, -- SurfaceAppearance in Shared.Looks ("" = the one Config.Meshes.Pbr names for the mesh)
+	Turns: number, -- turns per second about the funnel axis (negative = the other way)
+	Paint: string, -- "Body" (part colour = BodyBlend), "Foam" (look tinted by Foam colour) or "Throat"
+}
+export type WhirlpoolTier = {
+	Layers: { string }, -- Whirlpool.Layers keys built at this graphics tier
+	SprayRate: number, -- particles per second per spray emitter (0 = no spray)
+	Burst: number, -- particles each spray emitter throws when a goal is scored
+}
+Config.Goal.Whirlpool = {
+	Enabled = true, -- false = keep the old goal FX even with the assets uploaded
+	Meshes = { "GoalWaterBody", "GoalFoamArms", "GoalLipFoam", "GoalThroat" },
+	-- Set true by hand once the map ids are pasted into ALL five looks: src/shared/Looks/
+	-- GoalWaterBody, GoalWaterLow, GoalFoamArms, GoalLipFoam and GoalThroat .model.json. While it is
+	-- false the old goal FX stay, even with the four mesh ids filled in (so pasting only the mesh ids
+	-- can never show untextured shells). A script never reads a look's maps to find this out.
+	LooksUploaded = true,
+	-- the meshes could not be loaded in time (a slow phone): GoalWater tries again after RetryEvery
+	-- seconds, doubling up to RetryMax, and builds the water as soon as they are in
+	RetryEvery = 5,
+	RetryMax = 60,
+	RetryRounds = 10, -- then it gives up for this session (the goal keeps no whirlpool and no spray)
+	-- +1 or -1: which way the shells turn. The water must travel INTO the throat; if it climbs out
+	-- in Studio (a mirrored import), flip this
+	Direction = 1,
+	Layers = {
+		-- opaque water: the map's alpha lays white crests and the dark throat over the part colour
+		Body = { Mesh = "GoalWaterBody", Look = "", Turns = 0.33, Paint = "Body" },
+		-- Low tier: the same shell wearing body + foam arms + lip foam baked into one opaque map
+		Baked = { Mesh = "GoalWaterBody", Look = "GoalWaterLow", Turns = 0.33, Paint = "Body" },
+		Foam = { Mesh = "GoalFoamArms", Look = "", Turns = 0.67, Paint = "Foam" }, -- alpha blended
+		Lip = { Mesh = "GoalLipFoam", Look = "", Turns = -0.33, Paint = "Foam" }, -- alpha blended, top 40% only
+		Throat = { Mesh = "GoalThroat", Look = "", Turns = 1, Paint = "Throat" }, -- opaque
+	} :: { [string]: WhirlpoolLayer },
+	-- by graphics tier (Quality.level): Low, Medium, High. At most two alpha-blended shells ever
+	-- overlap (Foam and Lip, High only); the body and the throat are opaque
+	Tiers = {
+		{ Layers = { "Baked" }, SprayRate = 0, Burst = 0 },
+		{ Layers = { "Body", "Foam", "Throat" }, SprayRate = 12, Burst = 6 },
+		{ Layers = { "Body", "Foam", "Lip", "Throat" }, SprayRate = 25, Burst = 12 },
+	} :: { WhirlpoolTier },
+	BodyBlend = 0.35, -- water colour = the goal's inner colour blended this far toward white
+	ThroatDarken = 0.8, -- throat colour = the inner colour blended this far toward black
+	FoamRed = Color3.fromRGB(255, 249, 240), -- foam tint on the orange goal (multiplies the white map)
+	FoamBlue = Color3.fromRGB(242, 251, 255),
+	-- a goal scored in this funnel: the whirlpool races for a moment and the spray bursts
+	SurgeBoost = 2.6, -- spin speed x this, easing back over SurgeTime
+	SurgeTime = 1.4,
+	-- inward spray: SprayEmitters emitters orbit just inside the mouth and throw droplet streaks down
+	-- the wall toward the throat (everything stays inside the funnel)
+	SprayEmitters = 2,
+	SprayRadius = 0.7, -- orbit radius, share of the funnel radius at SprayDepth
+	SprayDepth = 1.5, -- studs inside the mouth plane
+	SprayAimDepth = 0.7, -- aims at the axis this share of Depth in
+	SprayLean = 0.5, -- and leans this far along its orbit, so the droplets spiral
+	SprayOrbit = 0.2, -- orbit turns per second
+	SpraySize = { 1.5, 0.5 }, -- droplet streak size, start and end (few, larger particles)
+	SprayLife = { 0.8, 1.0 },
+	SpraySpeed = { 11, 15 },
+	SpraySpread = 12,
+	SprayColor = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 238, 250) },
+	-- the uploaded funnel meshes (GoalShell, GoalRim, GoalInner, GoalBack) were modelled for a mouth
+	-- radius of 14, before MouthRadius went to 17. With the whirlpool on, ArenaBuilder stretches them
+	-- across the funnel axis so the visible funnel matches the collision cone the water is fitted to
+	FunnelMeshRadius = 14,
+	InnerFit = 1.24, -- GoalInner (the skin behind the water) is stretched this much: just outside the cone
+}
 Config.Goal.SuctionGraceRadius = 70
 
 -- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
@@ -227,6 +307,16 @@ Config.Stadium = {
 	CityDistance = NumberRange.new(175, 245),
 	CityHeight = NumberRange.new(30, 90),
 	Jumbotron = Vector2.new(40, 18),
+	-- the mountain ring mesh (Config.Meshes.Ids.MountainRing) is authored at 1/10 scale
+	MountainRingScale = 10,
+	-- extra height on top of that, so the peaks clear the upper stands from pool level
+	MountainRingHeight = 1.6,
+	MountainRingColor = Color3.fromRGB(255, 255, 255), -- multiplies its colour map
+	MountainRingFallbackColor = Color3.fromRGB(168, 151, 136), -- when the colour map is not uploaded
+	-- new crowd strips (Config.Textures.CrowdDucks*): sections this close to an end (share of
+	-- HalfLength from the middle) wear that end's team strip, this often
+	CrowdTeamFrom = 0.55,
+	CrowdTeamShare = 0.75,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -370,7 +460,11 @@ Config.Duck.Wall = {
 
 Config.Ball = {
 	Radius = 5.5,
-	Density = 0.06,
+	-- (was 0.06: the ball outweighed the duck, so every hit stopped the duck dead (it kept about a
+	-- sixth of its speed). At 0.02 the duck keeps over half its speed and swims through its hits and
+	-- pushes, as in the game Syed compared ours with. The ball's own flight is unchanged: every force
+	-- on it scales with its mass.)
+	Density = 0.02,
 	Friction = 0.25,
 	Elasticity = 0.72,
 	FloatFraction = 0.22,
@@ -380,8 +474,11 @@ Config.Ball = {
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.9, -- was 0.7, 0.55 before (review 2: a boosted hit left the ball slower than the duck that hit it)
-	HitLift = 0.25, -- was 0.18
+	-- (0.9 in review 2, 0.7 and 0.55 before. Down to 0.6 with the lighter ball: the physical bounce
+	-- off the duck now gives the ball about 1.05x the duck's speed on its own, was 0.65x, so the total
+	-- is a little stronger than before, not a cannon)
+	HitMultiplier = 0.6,
+	HitLift = 0.32, -- was 0.25, 0.18 before: hits loft the ball more (the compared game's kickoff hit sends it high)
 	HitMinSpeed = 3,
 	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
 	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
@@ -440,10 +537,13 @@ Config.Ball.Ownership = {
 	JumpWindow = 0.25, -- teleport check: furthest move in this window is MaxSpeed x JumpFactor x time + JumpSlack
 	JumpFactor = 1.5,
 	JumpSlack = 12,
-	GainWindow = 0.2, -- a horizontal speed gain over GainLimit in this window...
+	SpeedFrames = 3, -- frames in a row over the speed cap before it counts
+	GainWindow = 0.2, -- speed gained between two samples this far apart: over GainLimit + GainPerSecond x time...
 	GainLimit = 45,
+	GainPerSecond = 300, -- (gravity is 100, buoyancy pushes a sunk ball up at up to 3x that)
 	GainReach = 14, -- ...with no duck within this of the ball's surface (and off strips, away from goals)
-	Penalty = 20,
+	Penalty = 20, -- seconds; doubles with every failed check, up to PenaltyMax
+	PenaltyMax = 600,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1200,6 +1300,10 @@ Config.Quality = {
 			Rockets = 3,
 			FlashLights = false, -- PointLight flashes in dunk explosions
 			MenuDof = false,
+			Bloom = false, -- post effects (Moods): none on Low
+			SunRays = false,
+			DuckOutlines = false, -- Highlight outlines on ducks (Effects); the ball keeps its outline on every tier
+			HitFlash = false, -- the ball's white Highlight flash on a hit (Juice)
 		},
 		{ -- Medium (the most a touch device gets, TouchMax: phones and tablets; older PCs)
 			Name = "Medium",
@@ -1222,6 +1326,10 @@ Config.Quality = {
 			Rockets = 5,
 			FlashLights = true,
 			MenuDof = true,
+			Bloom = true,
+			SunRays = false, -- a full-screen pass phones can do without
+			DuckOutlines = true,
+			HitFlash = true,
 		},
 		{ -- High
 			Name = "High",
@@ -1244,6 +1352,10 @@ Config.Quality = {
 			Rockets = 7,
 			FlashLights = true,
 			MenuDof = true,
+			Bloom = true,
+			SunRays = true,
+			DuckOutlines = true,
+			HitFlash = true,
 		},
 	},
 	-- goal emitters only run for a goal near the camera or in front of it, never in the home menu
@@ -1375,27 +1487,39 @@ Config.Meshes = {
 		FloodlightHead = "82250524542999",
 		FloodlightLamps = "131033069765219",
 		CrowdDuck = "72799835132580",
-		-- v3 vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808. The v3 duck pieces are
-		-- left empty on purpose: Syed preferred the original duck (2026-12-10), so ducks stay v2. Their
-		-- uploads still exist on Teamz3808 if a new face is ever chosen.
-		Duck3Body = "",
-		Duck3Wings = "",
-		Duck3BeakUpper = "",
-		Duck3BeakLower = "",
-		Duck3Mouth = "",
-		Duck3EyeWhites = "",
-		Duck3Iris = "",
-		Duck3Pupils = "",
-		Duck3EyeShine = "",
-		Hat3Mohawk = "",
-		Hat3GogglesStrap = "",
-		Hat3GogglesLenses = "",
+		-- v3 vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808. The Duck3 / Hat3 slots are
+		-- for duck A "Trailer match" (Syed's pick, 2026-12-11; tools/blender/duck/export_game.py ->
+		-- assets/meshes/Duck3*.obj, Hat3*.obj): empty until that export is uploaded, so ducks stay v2.
+		-- The first v3 duck's old uploads do NOT fit these slots (different meshes and UVs). Fill all
+		-- nine Duck3 ids together with the three map ids in src/shared/Looks/Duck3Body.model.json.
+		Duck3Body = "99863068233308",
+		Duck3Wings = "76125929901240",
+		Duck3BeakUpper = "79581574009142",
+		Duck3BeakLower = "102931214541495",
+		Duck3Mouth = "87888541456026",
+		Duck3EyeWhites = "137069614109143",
+		Duck3Iris = "93572070712297",
+		Duck3Pupils = "92226550726634",
+		Duck3EyeShine = "105520638390161",
+		Hat3Mohawk = "85150200648798",
+		Hat3GogglesStrap = "87005065554078",
+		Hat3GogglesLenses = "90923514354590",
 		Ball3PanelA = "140638030503111",
 		Ball3PanelB = "101050761504593",
 		Ball3PanelC = "78121848502401",
 		Ball3PanelWhite = "102587622321265",
 		Ball3Cap = "101378265733019",
 		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
+		-- goal whirlpool shells (Config.Goal.Whirlpool; assets/meshes/GoalWhirlpool.obj holds all four).
+		-- Empty = the old goal FX stay. Fill all four, paste the map ids into src/shared/Looks/Goal*.model.json
+		-- and then set Config.Goal.Whirlpool.LooksUploaded = true
+		GoalWaterBody = "72385974510469",
+		GoalFoamArms = "95934552801669",
+		GoalLipFoam = "102368852876794",
+		GoalThroat = "87211719165487",
+		-- assets/meshes/MountainRing.obj (tools/blender/env/mountains.py): the desert mountain ring.
+		-- Loaded by ArenaBuilder itself (not MeshKit); empty = the wedge mountains and hills stay.
+		MountainRing = "91809971251937",
 	} :: { [string]: string },
 	-- Which PBR look (a SurfaceAppearance in src/shared/Looks, holding the assets/textures/pbr map ids)
 	-- each v3 MeshPart wears. Looks are built by Rojo, because a script can't set a SurfaceAppearance's
@@ -1408,6 +1532,10 @@ Config.Meshes = {
 		Ball3PanelC = "Ball3",
 		Ball3PanelWhite = "Ball3",
 		Ball3Cap = "Ball3",
+		GoalWaterBody = "GoalWaterBody",
+		GoalFoamArms = "GoalFoamArms",
+		GoalLipFoam = "GoalLipFoam",
+		GoalThroat = "GoalThroat",
 	} :: { [string]: string },
 }
 
@@ -1415,12 +1543,30 @@ Config.Meshes = {
 -- face glyph panels sit (must match tools/meshgen v3 eye and beak positions).
 Config.Duck3 = {
 	Sclera = Color3.fromRGB(250, 250, 248),
-	Iris = Color3.fromRGB(150, 182, 205), -- light blue-grey, like Syed's original
-	Mouth = Color3.fromRGB(150, 50, 28), -- inside the open beak
+	Iris = Color3.fromRGB(170, 196, 216), -- pale grey-blue, like Syed's original
+	Mouth = Color3.fromRGB(176, 46, 30), -- inside the open beak (Duck3Mouth lines both bill halves)
 	Mohawk = Color3.fromRGB(196, 150, 238), -- pastel purple
 	GogglesRim = Color3.fromRGB(246, 150, 190), -- pink rubber rim and strap
 	GogglesLens = Color3.fromRGB(220, 240, 255),
-	Face = { EyeX = 0.40, EyeY = 1.89, FrontZ = -1.95, BeakZ = -2.47 },
+	-- duck A: eyeball centres (+-0.446, 1.779, -1.507) r 0.31, iris centres x +-0.53; lid front z -1.90;
+	-- upper beak tip (0, 1.27, -2.44), lower beak tip (0, 0.82, -2.13), bill hinge (0, 1.20, -1.50)
+	-- FrontZ: just in front of the lids (the glyph panels); BrowZ: the angry brows rest on the forehead
+	-- above the lids (it is at z -1.63 there). No MouthY / MouthZ: this duck builds no surprised "O"
+	-- blob, its bill is already open (a blob between the bill tips reads as a ball held in the beak).
+	Face = { EyeX = 0.49, EyeY = 1.80, FrontZ = -1.90, BrowZ = -1.74 },
+	-- share of Config.Expressions.LookMax this duck's pupils use: its eyes face a little sideways, so
+	-- a full flat shift carries the iris over the lid and the outer rim (the mesh clears the eyeball
+	-- itself up to the full LookMax either way)
+	LookScale = 0.65,
+	-- Goal cutscene wing flap for this duck (the free tips are short, so they move less than the v2
+	-- wings' 0.5 / 0.35): sideways spread as a fraction of the piece width, and lift in studs.
+	-- The tip roots are buried about 0.5 studs inside the body, so the flap never opens a gap.
+	WingSpread = 0.2,
+	WingLift = 0.12,
+	-- Set true by hand once the three Duck3Body map ids are pasted into
+	-- src/shared/Looks/Duck3Body.model.json. Until then the v2 duck stays, so mesh ids without map
+	-- ids can never show an unpainted duck (same idea as Config.Goal.Whirlpool.LooksUploaded).
+	LookUploaded = true,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1448,6 +1594,25 @@ Config.Textures = {
 	SplashSheet4x4 = "136871338346863", -- assets/textures/splash_sheet_4x4.png
 	SprayMist = "85387299513650", -- assets/textures/spray_mist.png
 	UiRing = "103272283321681", -- assets/textures/ui_ring.png
+	-- Environment pass 2 (tools/blender/env). All empty until Syed approves the uploads; each one
+	-- falls back to today's look while empty (default sky, wedge mountains, tinted pool_tile.png,
+	-- Concrete wall, crowd_row_a/b strips).
+	SkyBk = "119211435706662", -- assets/textures/sky/sky_bk.png  (the skybox is used only when all six are filled)
+	SkyDn = "73076177136447", -- assets/textures/sky/sky_dn.png
+	SkyFt = "110157938974277", -- assets/textures/sky/sky_ft.png
+	SkyLf = "71473425841770", -- assets/textures/sky/sky_lf.png
+	SkyRt = "131114251868198", -- assets/textures/sky/sky_rt.png
+	SkyUp = "109846003781107", -- assets/textures/sky/sky_up.png
+	MountainRing = "136035943176452", -- assets/textures/mountain_ring.png (colour map of Config.Meshes.Ids.MountainRing)
+	PoolTileTeal = "104106652385832", -- assets/textures/pool_tile_teal.png (teal floor tiles with soft caustics)
+	-- assets/textures/pbr/Sandstone_Color.png: put the id here AND the three Sandstone map ids in
+	-- default.project.json (MaterialService.Sandstone); a script cannot set a MaterialVariant's maps
+	SandstoneColor = "94272294165001",
+	CrowdDucksA = "123692423487061", -- assets/textures/crowd_ducks_a.png (rendered from the game's duck mesh; lower tier)
+	CrowdDucksB = "118317682330375", -- assets/textures/crowd_ducks_b.png
+	CrowdDucksFar = "124256180421569", -- assets/textures/crowd_ducks_far.png (two ranks; upper tier)
+	CrowdDucksRed = "83138744174399", -- assets/textures/crowd_ducks_red.png (team section behind the red goal)
+	CrowdDucksBlue = "122756789598020", -- assets/textures/crowd_ducks_blue.png
 } :: { [string]: string }
 
 function Config.texture(name: string, fallback: string): string
@@ -2002,6 +2167,280 @@ Config.Moods = {
 		Reflectance = 0.25,
 		Sparkles = 10, -- per second (x Quality particles)
 	},
+}
+
+----------------------------------------------------------------------------------------------------
+-- Stadium looks (Shared/StadiumLook, ArenaBuilder.applyLook, Moods, Crowd). A look is one complete
+-- grade of the arena: Lighting, its post effects, Atmosphere, Sky, the clouds, the terrain water and
+-- the environment colours / materials, plus a few cheap extra parts (wall seams, wall cap, roof
+-- overhang). Config.Look picks the one every server starts with.
+--   "Current" is the old look: default.project.json's Lighting, Config.Colors, Config.Water,
+--   Config.Stadium. When it is selected at startup nothing is applied at all. Its values here are
+--   used to switch BACK to it live in Studio; keep them equal to default.project.json.
+--   "Trailer" grades toward the Unreal trailer (previews/pro/env/AUDIT.md has the reasoning).
+--   "Vivid" is a punchier Roblox-native take with the same exposure and shadow fixes.
+-- In Studio only, the look can be switched live for screenshots:
+--   workspace:SetAttribute("Look", "Trailer")     (command bar, server or client view)
+-- A look's Lighting / Atmosphere / Bloom values are the Day mood; Sunset and Night
+-- (Config.Moods) still tween over them on the client.
+-- Lighting.Technology cannot be set by a script: it stays "Future" from default.project.json.
+----------------------------------------------------------------------------------------------------
+export type Look = {
+	Lighting: { [string]: any }, -- Lighting properties
+	Atmosphere: { [string]: any },
+	Sky: { [string]: any },
+	Bloom: { [string]: any },
+	ColorCorrection: { [string]: any },
+	SunRays: { [string]: any },
+	Clouds: { [string]: any }, -- Terrain.Clouds
+	Water: { Color: Color3, Transparency: number, Reflectance: number, WaveSize: number, WaveSpeed: number },
+	Colors: { [string]: Color3 }, -- overrides of Config.Colors keys (ArenaBuilder.applyLook lists the ones it paints)
+	Materials: { [string]: Enum.Material }, -- by the same keys; unlisted parts keep the material they were built with
+	WallReflectance: number,
+	WallGridTransparency: number, -- the High-only panel grid texture on the sand wall (1 = hidden; the seam parts replace it)
+	GlassTransparency: number,
+	GlassReflectance: number,
+	CrowdTint: Color3, -- multiplies the crowd strip textures (Crowd controller)
+	Seams: boolean, -- panel seam lines on the sand wall (thin parts; none on Low)
+	WallCap: boolean, -- pale cap along the top of the sand wall, and a soft dark line under the chevron strip
+	Overhang: number, -- studs the roof canopy is extended inward so it shades the upper rows (0 = none)
+	-- pass 2: each of these only does something once its assets are uploaded (Config.Textures / Config.Meshes.Ids)
+	Skybox: boolean, -- the painted skybox (Config.Textures.Sky*) in the Day mood; it replaces the moving clouds
+	MountainMesh: boolean, -- the mountain ring mesh instead of the wedge mountains and hills
+	PoolTileTexture: string, -- Config.Textures key for the pool floor and walls ("" = pool_tile.png with the PoolTileTint)
+	PoolTileStuds: number, -- studs per tile of that texture
+	WallVariant: string, -- MaterialVariant name (MaterialService) for the sand wall ("" = plain material)
+	NewCrowd: boolean, -- the rendered crowd strips (Config.Textures.CrowdDucks*), with team sections
+	CrowdTintBack: Color3, -- crowd tint at the very top row (rows blend from CrowdTint to this: shade under the roof)
+	RibHaloTransparency: number, -- the wide glow round the dome ribs
+}
+
+Config.Look = "Trailer" -- Syed picked it from Studio screenshots (2026-12-11)
+
+Config.Looks = {
+	Current = {
+		Lighting = { -- = default.project.json
+			ClockTime = 14,
+			GeographicLatitude = 30,
+			Brightness = 3,
+			Ambient = Color3.new(0.5, 0.5, 0.55),
+			OutdoorAmbient = Color3.new(0.6, 0.58, 0.56),
+			ColorShift_Top = Color3.new(1, 0.95, 0.86),
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.7,
+			EnvironmentSpecularScale = 0.6,
+			ShadowSoftness = 0.35,
+			ExposureCompensation = -0.15,
+		},
+		Atmosphere = { Density = 0.12, Offset = 0, Color = Color3.new(0.86, 0.84, 0.8), Decay = Color3.new(0.84, 0.72, 0.6), Glare = 0, Haze = 0.4 },
+		Sky = { SunAngularSize = 12 },
+		Bloom = { Intensity = 0.4, Size = 28, Threshold = 1.8 },
+		ColorCorrection = { Brightness = 0.02, Contrast = 0.15, Saturation = 0.2, TintColor = Color3.new(1, 0.99, 0.96) },
+		SunRays = { Intensity = 0.05, Spread = 0.5 },
+		Clouds = { Cover = 0.55, Density = 0.6, Color = Color3.new(1, 1, 1) }, -- = ArenaBuilder's sky()
+		Water = {
+			Color = Config.Water.Color,
+			Transparency = Config.Water.TerrainTransparency,
+			Reflectance = Config.Water.TerrainReflectance,
+			WaveSize = Config.Water.WaveSize,
+			WaveSpeed = Config.Water.WaveSpeed,
+		},
+		Colors = {}, -- everything from Config.Colors
+		Materials = {},
+		WallReflectance = Config.Stadium.WallReflectance,
+		WallGridTransparency = Config.Stadium.WallGridTransparency,
+		GlassTransparency = Config.Stadium.GlassTransparency,
+		GlassReflectance = Config.Stadium.GlassReflectance,
+		CrowdTint = Color3.new(1, 1, 1),
+		Seams = false,
+		WallCap = false,
+		Overhang = 0,
+		Skybox = false,
+		MountainMesh = false,
+		PoolTileTexture = "",
+		PoolTileStuds = 16,
+		WallVariant = "",
+		NewCrowd = false,
+		CrowdTintBack = Color3.new(1, 1, 1),
+		RibHaloTransparency = Config.Stadium.RibHaloTransparency,
+	},
+
+	-- Toward the trailer: lower exposure, a warm key over cool fill so shadows read, haze for depth
+	-- (far stands lose saturation), a calm bloom, deep teal water you can see the lane lines through,
+	-- a matte sandstone wall with seams, stands and crowd a step darker than the pool.
+	Trailer = {
+		Lighting = {
+			ClockTime = 15.2, -- a lower sun (roughly 40-45 degrees up): longer, readable shadows (14 = high sun, flat)
+			GeographicLatitude = 30,
+			Brightness = 2.2, -- was 3: with the old ambient this is what burnt the cream wall to white
+			Ambient = Color3.fromRGB(74, 82, 96), -- cool fill, about 60% of the old one, so shade is shade
+			OutdoorAmbient = Color3.fromRGB(104, 112, 126),
+			ColorShift_Top = Color3.fromRGB(255, 236, 204), -- warm key
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.5,
+			EnvironmentSpecularScale = 0.8, -- more sky in the water, glass and rubber highlights
+			ShadowSoftness = 0.4,
+			ExposureCompensation = -0.12, -- pass 2: +0.18 after the first Studio screenshots (A read a bit dim)
+		},
+		Atmosphere = {
+			Density = 0.3, -- the far stand (250-300 studs) and the mountains sit in warm haze
+			Offset = 0.1,
+			Color = Color3.fromRGB(206, 198, 186),
+			Decay = Color3.fromRGB(198, 170, 138),
+			Glare = 0.15,
+			Haze = 1.4,
+		},
+		Sky = { SunAngularSize = 9 },
+		Bloom = { Intensity = 0.16, Size = 24, Threshold = 2.4 }, -- only the hottest neon and sun glitter bloom (pass 2: calmer, the ribs dominated)
+		ColorCorrection = { Brightness = 0, Contrast = 0.1, Saturation = 0.1, TintColor = Color3.fromRGB(255, 249, 238) }, -- pass 2: saturation 0.04 -> 0.1 (the crowd went grey)
+		SunRays = { Intensity = 0.04, Spread = 0.6 },
+		Clouds = { Cover = 0.68, Density = 0.72, Color = Color3.fromRGB(214, 216, 222) }, -- moody, partly cloudy
+		Water = {
+			Color = Color3.fromRGB(14, 112, 104), -- the trailer's deep teal-green
+			Transparency = 0.6, -- the floor grid and lane lines show through
+			Reflectance = 0.3, -- less sky wash, so the body colour stays teal
+			WaveSize = 0.18,
+			WaveSpeed = 10,
+		},
+		Colors = {
+			SandWall = Color3.fromRGB(184, 159, 123), -- pass 2: a touch darker so the wall stays mid cream at the higher exposure
+			SandWallGrid = Color3.fromRGB(128, 104, 76),
+			WallSeam = Color3.fromRGB(120, 98, 72),
+			WallCap = Color3.fromRGB(214, 198, 170),
+			Coping = Color3.fromRGB(116, 112, 106),
+			PoolTile = Color3.fromRGB(20, 98, 96),
+			PoolTileTint = Color3.fromRGB(120, 196, 184),
+			PoolStripe = Color3.fromRGB(130, 230, 222),
+			-- pass 2: stands a step lighter and warmer again (they had gone dark and grey)
+			Tread = Color3.fromRGB(194, 174, 138),
+			Riser = Color3.fromRGB(168, 146, 110),
+			Aisle = Color3.fromRGB(202, 186, 154),
+			Wall = Color3.fromRGB(174, 152, 120),
+			Roof = Color3.fromRGB(208, 200, 186),
+			Overhang = Color3.fromRGB(150, 140, 124),
+			Sand = Color3.fromRGB(196, 174, 138),
+			-- pass 2: Neon glows by how bright its colour is, so darker cyan = a calmer glow
+			Rib = Color3.fromRGB(104, 190, 208), -- dome rib cores
+			RibHalo = Color3.fromRGB(50, 170, 184),
+			RibStrip = Color3.fromRGB(66, 122, 134), -- the strips lying on the sand wall and pool floor
+		},
+		Materials = {
+			SandWall = Enum.Material.Concrete, -- fine grain instead of flat plastic (physics is CustomPhysicalProperties, unchanged)
+			Tread = Enum.Material.Concrete,
+			TreadAlt = Enum.Material.Concrete,
+			Wall = Enum.Material.Concrete,
+			PoolStripe = Enum.Material.Neon, -- lane lines stay readable through the water
+		},
+		WallReflectance = 0,
+		WallGridTransparency = 1,
+		GlassTransparency = 0.9,
+		GlassReflectance = 0.16,
+		CrowdTint = Color3.fromRGB(232, 222, 206), -- shaded but still warm and colourful (pass 2: was 196, 188, 180, too grey)
+		Seams = true,
+		WallCap = true,
+		Overhang = 26,
+		Skybox = true,
+		MountainMesh = true,
+		PoolTileTexture = "PoolTileTeal",
+		PoolTileStuds = 32, -- 4 x 4 tiles per image: 8-stud tiles, as before
+		WallVariant = "Sandstone",
+		NewCrowd = true,
+		CrowdTintBack = Color3.fromRGB(178, 166, 154), -- top rows, under the roof overhang
+		RibHaloTransparency = 0.9, -- pass 2: the ribs dominated the frame
+	},
+
+	-- Punchy and clean, like the top Roblox sports games: saturated, crisp shadows, bright aqua
+	-- water, but with the same exposure fix (nothing burns out) and stands that sit behind the pool.
+	Vivid = {
+		Lighting = {
+			ClockTime = 14.6,
+			GeographicLatitude = 30,
+			Brightness = 2.6,
+			Ambient = Color3.fromRGB(88, 94, 114),
+			OutdoorAmbient = Color3.fromRGB(118, 124, 144),
+			ColorShift_Top = Color3.fromRGB(255, 244, 220),
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.6,
+			EnvironmentSpecularScale = 1,
+			ShadowSoftness = 0.2, -- crisper
+			ExposureCompensation = -0.25,
+		},
+		Atmosphere = {
+			Density = 0.2,
+			Offset = 0.05,
+			Color = Color3.fromRGB(200, 220, 242), -- clean blue haze
+			Decay = Color3.fromRGB(160, 196, 232),
+			Glare = 0.1,
+			Haze = 0.8,
+		},
+		Sky = { SunAngularSize = 11 },
+		Bloom = { Intensity = 0.45, Size = 26, Threshold = 1.7 },
+		ColorCorrection = { Brightness = 0, Contrast = 0.18, Saturation = 0.2, TintColor = Color3.new(1, 1, 1) },
+		SunRays = { Intensity = 0.08, Spread = 0.6 },
+		Clouds = { Cover = 0.45, Density = 0.5, Color = Color3.new(1, 1, 1) },
+		Water = {
+			Color = Color3.fromRGB(0, 132, 188), -- bright aqua (Syed disliked an earlier green-teal)
+			Transparency = 0.5,
+			Reflectance = 0.4,
+			WaveSize = 0.15,
+			WaveSpeed = 12,
+		},
+		Colors = {
+			SandWall = Color3.fromRGB(220, 186, 130),
+			SandWallGrid = Color3.fromRGB(150, 118, 78),
+			WallSeam = Color3.fromRGB(146, 114, 74),
+			WallCap = Color3.fromRGB(240, 226, 196),
+			PoolTile = Color3.fromRGB(16, 100, 172),
+			PoolTileTint = Color3.fromRGB(112, 170, 228),
+			PoolStripe = Color3.fromRGB(150, 232, 255),
+			Tread = Color3.fromRGB(186, 170, 150),
+			Riser = Color3.fromRGB(160, 142, 120),
+			Aisle = Color3.fromRGB(198, 186, 168),
+			Wall = Color3.fromRGB(150, 140, 130),
+			Roof = Color3.fromRGB(236, 232, 226),
+			Overhang = Color3.fromRGB(170, 164, 156),
+		},
+		Materials = {
+			PoolStripe = Enum.Material.Neon,
+		},
+		WallReflectance = 0.02,
+		WallGridTransparency = 1,
+		GlassTransparency = 0.92,
+		GlassReflectance = 0.14,
+		CrowdTint = Color3.fromRGB(212, 212, 220),
+		Seams = true,
+		WallCap = true,
+		Overhang = 26,
+		Skybox = false,
+		MountainMesh = true,
+		PoolTileTexture = "",
+		PoolTileStuds = 16,
+		WallVariant = "",
+		NewCrowd = true,
+		CrowdTintBack = Color3.fromRGB(180, 180, 192),
+		RibHaloTransparency = Config.Stadium.RibHaloTransparency,
+	},
+} :: { [string]: Look }
+
+-- The extra parts a look may add (ArenaBuilder; all visual only, no collision, no shadows except
+-- the overhang). Seam rings and the cap are hidden on Low, the up-and-down seams on Low and Medium.
+Config.LookExtras = {
+	SeamWidth = 0.3,
+	SeamThin = 0.1, -- part thickness; half of it stands proud of the wall
+	SeamTransparency = 0, -- opaque: hundreds of see-through parts would cost sorting on phones
+	SeamRingSteps = { 3, 6, 8 }, -- wall steps (of Config.Arena.WallSteps) that get a seam ring; 8 = top of the curve
+	SeamStraightSpacing = 20.5, -- studs between up-and-down seams on the straight sides
+	SeamCornerEvery = 2, -- up-and-down seam at every Nth corner segment line (of Config.Arena.CornerSegments)
+	SeamRingMinQuality = 2,
+	SeamUpMinQuality = 3, -- ~400 thin parts, in place of the High-only grid texture
+	CapHeight = 0.7,
+	CapProud = 0.35, -- studs the cap stands out from the wall face
+	ShadeLineHeight = 0.6, -- soft dark line under the front chevron strip (a fake contact shadow)
+	ShadeLineTransparency = 0.55,
+	ShadeLineColor = Color3.fromRGB(70, 56, 40),
+	OverhangThickness = 1.2,
+	OverhangLipHeight = 2.2,
+	OverhangScreenGap = 34, -- half-width of the gap left in the overhang in front of the jumbotron (sight line from the pool)
 }
 
 -- Bonk visuals (Juice; the rules are Config.Bonk, package P4)

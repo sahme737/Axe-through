@@ -14,6 +14,7 @@ gore has its own (u 0.47..0.92), caps share a disc (u 0.93..1, v 0.5..0.57), hid
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
@@ -419,12 +420,41 @@ def face() -> dict:
     return out
 
 
-def duck3() -> dict:
+DUCK_A_NPZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "duck_a.npz")
+DUCK_A_DUCK = ["Duck3Body", "Duck3Wings", "Duck3BeakUpper", "Duck3BeakLower", "Duck3Mouth", "Duck3EyeWhites",
+               "Duck3Iris", "Duck3Pupils", "Duck3EyeShine"]
+DUCK_A_HATS = ["Hat3Mohawk", "Hat3GogglesStrap", "Hat3GogglesLenses"]
+
+
+def _duck_a(names) -> dict | None:
+    """Pieces of duck A ("Trailer match" v2), exported by tools/blender/duck/export_game.py into
+    duck_a.npz (duck space, already low-poly; Duck3Body carries the atlas UVs of Duck3Body_*.png).
+    The other pieces are plain-colour SpecialMeshes: their UVs only need to exist."""
+    if not os.path.exists(DUCK_A_NPZ):
+        return None
+    z = np.load(DUCK_A_NPZ)
+    out = {}
+    for name in names:
+        v, f, n = z[name + "_v"], z[name + "_f"], z[name + "_n"]
+        if name + "_uv" in z:
+            out[name] = UVMesh(v, f, n, z[name + "_uv"])
+        else:
+            m = planar_uv(Mesh(v, f, n), (0, 1), rect=(0.97, 0.97, 1.0, 1.0))
+            out[name] = m
+    return out
+
+
+def duck3_procedural() -> dict:
+    """The first v3 duck (rejected 2026-12-10), kept for reference."""
     body, multi = body_grid()
     assert multi == 0, f"body grid: {multi} rays cross the surface more than once"
     out = {"Duck3Body": body, "Duck3Wings": wings()}
     out.update(face())
     return out
+
+
+def duck3() -> dict:
+    return _duck_a(DUCK_A_DUCK) or duck3_procedural()
 
 
 # --------------------------------------------------------------------------
@@ -585,6 +615,9 @@ def hat_goggles3() -> dict:
 
 
 def hats3() -> dict:
+    a = _duck_a(DUCK_A_HATS)
+    if a:
+        return a
     out = {"Hat3Mohawk": hat_mohawk3()}
     out.update(hat_goggles3())
     return out
@@ -740,4 +773,7 @@ def goal_wave_ring(seg=160, k=6) -> UVMesh:
 
 
 def all_models3() -> dict:
-    return {"Duck3": duck3(), "Hats3": hats3(), "Ball3": ball3(), "GoalFx": {"GoalWaveRing": goal_wave_ring()}}
+    from goalwater import goal_water  # the whirlpool shells (Config.Goal.Whirlpool)
+
+    return {"Duck3": duck3(), "Hats3": hats3(), "Ball3": ball3(), "GoalFx": {"GoalWaveRing": goal_wave_ring()},
+            "GoalWater": goal_water()}

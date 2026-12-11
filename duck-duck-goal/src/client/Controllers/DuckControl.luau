@@ -189,17 +189,21 @@ local function stepBall()
 	BallPhysics.step(ball, force, ballSim, if type(scale) == "number" then scale else 1, suctionOff)
 end
 
--- A bot's or another player's touch on the ball we hold: the server sends the change in velocity
-local function onBallKick(delta: unknown)
+-- A touch on the ball we hold that the server detected (a bot, another player, our own duck
+-- blocking a shot): the server sends the contact and we run the same kick on the ball as it is now
+local function onBallKick(normal: unknown, duckVel: unknown)
 	local ball = ownedBall()
-	if not ball or typeof(delta) ~= "Vector3" then
+	if not ball or typeof(normal) ~= "Vector3" or typeof(duckVel) ~= "Vector3" then
 		return
 	end
-	local v = ball.AssemblyLinearVelocity + (delta :: Vector3)
-	if v.Magnitude > B.MaxSpeed then
-		v = v.Unit * B.MaxSpeed
+	local n = normal :: Vector3
+	if n.Magnitude < 0.5 then
+		return
 	end
-	ball.AssemblyLinearVelocity = v
+	local after, hit, carried = BallPhysics.kick(ball.AssemblyLinearVelocity, n.Unit, duckVel :: Vector3)
+	if hit or carried then
+		ball.AssemblyLinearVelocity = after
+	end
 end
 
 -- Our duck touching the ball. When we hold the ball (ownedBall) the kick or dribble carry is applied
@@ -358,6 +362,7 @@ local function step(dt: number)
 	local available = type(boostLeft) == "number" and boostLeft > 0
 
 	if frozen then
+		DuckControl.State.JumpWant = 0 -- a remembered jump press doesn't fire while frozen
 		DuckPhysics.step(r, DuckControl.State, idle, false, dt)
 		ballNear = false
 	else

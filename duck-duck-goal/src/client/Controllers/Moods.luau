@@ -1,6 +1,7 @@
 --!strict
 -- Arena moods, all local (Config.Moods): the server picks Day, Sunset or Night at each match start
--- (Match attribute Mood) and this tweens Lighting, its Atmosphere and Bloom to the preset. Night
+-- (Match attribute Mood) and this tweens Lighting, its Atmosphere and Bloom to the preset. Day is
+-- the active stadium look's lighting (Config.Looks, Shared/StadiumLook). Night
 -- (and a little at Sunset, the preset's Accent) brightens the accents: the dimmed rib strips go
 -- back to full colour, the goal glow lights get brighter and, on Medium and High only, a few
 -- SpotLights shine from the floodlight lamps (Low gets no extra lights). The home menu, and a
@@ -15,6 +16,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local M = Config.Moods
@@ -62,23 +65,35 @@ local function wanted(match: Instance): string
 	return "Day"
 end
 
-local function collectAccents(arena: Instance)
+-- The rib strips' resting colour under the active look: what ArenaBuilder paints them (the look's
+-- RibStrip colour, else the rib colour dimmed by RibStripDim).
+local function ribRestColour(): Color3
+	local look = StadiumLook.get()
+	return look.Colors.RibStrip or Config.Colors.Rib:Lerp(Color3.new(0, 0, 0), Config.Stadium.RibStripDim)
+end
+
+-- Finds the accent parts and lights. Base values (rib strip colour, goal light brightness) are read
+-- off the instances, which must show no accent then; with fromLook they come from the active look
+-- and Config instead: after a live look switch the instances may still wear our own accent or the
+-- old look's colour.
+local function collectAccents(arena: Instance, fromLook: boolean?)
 	table.clear(ribs)
 	table.clear(ribBase)
 	table.clear(goalLights)
 	table.clear(goalLightBase)
 	local lamps: { BasePart } = {}
+	local rest = ribRestColour()
 	for _, d in arena:GetDescendants() do
 		if d:IsA("BasePart") then
 			if d.Name == "RibStrip" then
 				table.insert(ribs, d)
-				table.insert(ribBase, d.Color)
+				table.insert(ribBase, if fromLook then rest else d.Color)
 			elseif d.Name == "FloodlightLamps" then
 				table.insert(lamps, d)
 			end
 		elseif d:IsA("PointLight") and d.Name == "GoalLight" then
 			table.insert(goalLights, d)
-			table.insert(goalLightBase, d.Brightness)
+			table.insert(goalLightBase, if fromLook then Config.Goal.LightBrightness else d.Brightness)
 		end
 	end
 	-- floodlight spots: a few local lights, made once, off until Night on Medium and High
@@ -118,7 +133,7 @@ end
 
 local function applyAccent(a: number)
 	accent = a
-	local full = Config.Colors.Rib
+	local full = StadiumLook.color(StadiumLook.get(), "Rib") -- the active look's rib colour
 	local k = math.clamp(a * M.RibBoost, 0, 1)
 	for i, p in ribs do
 		p.Color = ribBase[i]:Lerp(full, k)
@@ -130,6 +145,20 @@ local function applyAccent(a: number)
 	for _, s in floodSpots do
 		s.Enabled = lights
 		s.Brightness = if lights then M.FloodBrightness * a else 0
+	end
+end
+
+-- Post effects by graphics tier (Config.Quality): no Bloom on Low, SunRays on High only. The
+-- ColorCorrection grade stays on every tier (it is the look, and it is cheap).
+local function applyPostTier()
+	local tier = Quality.get()
+	local bloom = Lighting:FindFirstChild("Bloom")
+	if bloom and bloom:IsA("BloomEffect") then
+		bloom.Enabled = tier.Bloom
+	end
+	local rays = Lighting:FindFirstChild("SunRays")
+	if rays and rays:IsA("SunRaysEffect") then
+		rays.Enabled = tier.SunRays
 	end
 end
 
@@ -164,7 +193,9 @@ local function apply(name: string, instant: boolean)
 		return
 	end
 	current = name
-	local P = M.Presets[name]
+	-- Day is the active stadium look's own lighting (Config.Looks); with the default look that is
+	-- M.Presets.Day unchanged
+	local P: { [string]: any }? = if name == "Day" then StadiumLook.dayPreset() else (M.Presets :: { [string]: any })[name]
 	if not P then
 		return
 	end
@@ -192,6 +223,8 @@ local function apply(name: string, instant: boolean)
 		Intensity = P.BloomIntensity,
 		Threshold = P.BloomThreshold,
 	}, info)
+	-- the look's painted skybox is a daytime sky: Sunset and Night get Roblox's sky and clouds back
+	StadiumLook.applySky(StadiumLook.get(), name == "Day")
 	tweenAccent(P.Accent or 0, time)
 end
 
@@ -315,8 +348,28 @@ function Moods.start()
 		player:GetAttributeChangedSignal("NewPlayer"):Connect(refresh)
 		player:GetAttributeChangedSignal("MatchesPlayed"):Connect(refresh)
 		player:GetAttributeChangedSignal("Level"):Connect(refresh)
+		applyPostTier()
 		Quality.changed(function()
 			applyAccent(accent)
+			applyPostTier()
+		end)
+		-- Studio only: the stadium look was switched (Workspace attribute "Look"). Tell the server
+		-- (it repaints the arena and sets Lighting for everyone), then put the mood back on top,
+		-- again once the server's Lighting values have arrived.
+		StadiumLook.changed(function(name: string)
+			Net.get(Net.Meta.SetLook):FireServer(name)
+			local function again()
+				-- the server repaints the rib strips for the new look. Base values are taken from
+				-- the look (not read off the parts, and without first writing the old base colours
+				-- back over the server's new ones), then the accent goes back on top
+				local a = accent
+				collectAccents(arena, true)
+				applyAccent(a)
+				current = ""
+				apply(wanted(match), true)
+			end
+			again()
+			task.delay(0.75, again)
 		end)
 		-- the menu stage reports itself to Quality without a signal: look again now and then
 		while true do

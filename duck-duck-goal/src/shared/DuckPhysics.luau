@@ -395,7 +395,8 @@ function DuckPhysics.step(rig: Rig, state: State, input: Input, boostAvailable: 
 	-- air dash, not a second jump stacked on the first)
 	local justJumped = state.JumpAge < JUMP_REARM
 	if wantJump then
-		local canJump = ((inWater and s < 0.85 and not diving) or grounded) and not justJumped
+		-- (not during a dive surge: the burst is its jump, and a remembered press must not stack on it)
+		local canJump = ((inWater and s < 0.85 and not diving and not surging) or grounded) and not justJumped
 		-- coyote time: just left the water or the ground without jumping
 		local coyote = not canJump
 			and airborne

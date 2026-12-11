@@ -195,6 +195,9 @@ end
 local flash: Highlight? = nil
 local flashToken = 0
 local function ballFlash(strength: number)
+	if not Quality.get().HitFlash then
+		return -- a Highlight pass the Low tier skips (Config.Quality)
+	end
 	local arena = Workspace:FindFirstChild("Arena")
 	local ball = arena and arena:FindFirstChild("Ball")
 	if not ball then

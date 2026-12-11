@@ -26,7 +26,18 @@ local STAR_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 local Expressions = {}
 
-type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, Rel: CFrame, Eye: boolean, Pupil: boolean, Part: BasePart }
+-- Line: how far the eye line is above the piece (v3 iris / pupil / shine; 0 = blink about its own centre)
+-- Look: share of LookMax the piece moves (v3 sets it from Config.Duck3.LookScale; 1 otherwise)
+type MeshEntry = {
+	Mesh: SpecialMesh,
+	Base: Vector3,
+	Rel: CFrame,
+	Eye: boolean,
+	Pupil: boolean,
+	Part: BasePart,
+	Line: number,
+	Look: number,
+}
 -- v3 body: a real MeshPart (PBR), squashed through Size and moved through Position, which on a
 -- WeldConstraint part moves only that part and updates the weld
 type BodyEntry = { Part: MeshPart, Size: Vector3, Rel: CFrame }
@@ -93,6 +104,8 @@ local function collect(model: Model, root: BasePart): Face
 		local isEye = p:GetAttribute("Eye") == true
 		local isPupil = p:GetAttribute("Pupil") == true
 		if mesh then
+			local eyeLine = p:GetAttribute("EyeLine")
+			local lookScale = p:GetAttribute("LookScale")
 			table.insert(face.Meshes, {
 				Mesh = mesh,
 				Base = mesh.Scale,
@@ -100,6 +113,8 @@ local function collect(model: Model, root: BasePart): Face
 				Eye = isEye,
 				Pupil = isPupil,
 				Part = p,
+				Line = if typeof(eyeLine) == "number" then eyeLine else 0,
+				Look = if typeof(lookScale) == "number" then lookScale else 1,
 			})
 		elseif p:IsA("MeshPart") then
 			local restSize = p:GetAttribute("RestSize")
@@ -177,7 +192,11 @@ local function applyMeshes(d: Duck, squash: number, blink: number, pupilsOnly: b
 		end
 		if e.Pupil and look.Magnitude > 1e-3 then
 			local l = e.Part.CFrame:VectorToObjectSpace(look)
-			offset += Vector3.new(math.clamp(l.X, -1, 1), math.clamp(l.Y, -1, 1), 0) * X.LookMax
+			offset += Vector3.new(math.clamp(l.X, -1, 1), math.clamp(l.Y, -1, 1), 0) * (X.LookMax * e.Look)
+		end
+		if e.Line ~= 0 then
+			-- v3: the blink closes this piece onto the eyeballs' line, not about its own centre
+			offset += Vector3.new(0, e.Line * (1 - blink) * squash, 0)
 		end
 		e.Mesh.Offset = offset
 	end
@@ -296,6 +315,9 @@ local function track(model: Model)
 		if c:IsA("BasePart") and ducks[model] == d then
 			task.defer(function()
 				if ducks[model] == d then
+					-- back to rest first, so a blink or squash in progress is not read as the rest scale
+					d.Look = Vector3.zero
+					applyMeshes(d, 1, 1, false)
 					d.Face = collect(model, root)
 					d.Applied[1], d.Applied[2] = -1, -1
 				end
@@ -390,9 +412,9 @@ local function update(dt: number)
 				showFace(d.Face, "", false, false)
 				releaseStars(d)
 				d.Applied[1], d.Applied[2] = 1, 1
+				d.Look = Vector3.zero
 				applyMeshes(d, 1, 1, false)
 				d.BlinkUntil = 0
-				d.Look = Vector3.zero
 			end
 			continue
 		end
