@@ -65,7 +65,7 @@ local function rankTeam(team: string, ballPos: Vector3, attackSign: number): { D
 	for _, d in list do
 		local rel = flat(ballPos - d.Root.Position)
 		local behind = unitOr(rel, dirToGoal):Dot(dirToGoal) -- 1 = lined up behind the ball
-		scores[d] = rel.Magnitude - behind * 25
+		scores[d] = rel.Magnitude - behind * 25 - (if d.Player then Config.Difficulty.HumanFirst else 0)
 	end
 	table.sort(list, function(a, b)
 		return scores[a] < scores[b]
@@ -149,6 +149,7 @@ local function eased(skill: Config.BotSkill): Config.BotSkill
 	local copy = table.clone(skill)
 	copy.SpeedScale = skill.SpeedScale * EASE.SpeedScale
 	copy.Mistake = skill.Mistake + EASE.MistakeAdd
+	copy.BoostMin = math.max(skill.BoostMin, EASE.BoostMin)
 	return copy
 end
 

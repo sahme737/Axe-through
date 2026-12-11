@@ -376,9 +376,12 @@ local function applyTouch(root: Part, duck: Ducks.Duck, n: Vector3, duckVel: Vec
 			setHeat(1)
 		end
 	end
-	-- suction grace: a defender touching the ball near its own goal mouth (a clearance)
+	-- suction grace: a defender HITTING the ball away from its own goal mouth (a clearance). Resting
+	-- against the ball or carrying it doesn't count, or a keeper leaning on it would switch the
+	-- suction off for good.
 	local ownSign = Config.Teams[duck.Team].Sign
-	if (bpos - Geo.goalFrame(ownSign).Position).Magnitude <= Config.Goal.SuctionGraceRadius then
+	local mouth = Geo.goalFrame(ownSign).Position
+	if hit and n:Dot(bpos - mouth) > 0 and (bpos - mouth).Magnitude <= Config.Goal.SuctionGraceRadius then
 		suctionOffUntil[ownSign] = now + Config.Goal.SuctionGrace
 	end
 	if hit or carried or not wasNear then

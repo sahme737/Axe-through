@@ -252,7 +252,8 @@ Config.Duck = {
 	BoostAccel = 190,
 	BoostTopSpeed = 82,
 	BoostDrain = 33, -- per second (100 lasts about 3 s)
-	BoostRegen = 14, -- per second, after RegenDelay
+	BoostRegen = 20, -- per second, after RegenDelay (was 14: the tank was empty 72% of the time)
+	KickoffBoost = 50, -- boost every duck holds at a kickoff (was 33)
 	BoostRegenDelay = 0.6,
 	BoostMax = 100,
 	JumpSpeed = 46,
@@ -337,8 +338,8 @@ Config.Duck.AirAssist = {
 	Enabled = true,
 	Lead = 0.25,
 	Range = 60,
-	Cone = 35,
-	Strength = 0.6,
+	Cone = 50, -- was 35: a high ball fell outside the cone, which is when help matters most
+	Strength = 0.75, -- was 0.6
 	MaxPitch = 55,
 }
 
@@ -369,8 +370,8 @@ Config.Ball = {
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.7, -- was 0.55 (Syed: the ball felt slow to respond)
-	HitLift = 0.18,
+	HitMultiplier = 0.9, -- was 0.7, 0.55 before (review 2: a boosted hit left the ball slower than the duck that hit it)
+	HitLift = 0.25, -- was 0.18
 	HitMinSpeed = 3,
 	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
 	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
@@ -379,7 +380,7 @@ Config.Ball = {
 	HitCooldown = 0.15,
 	TouchRange = 0.8, -- added to the two radii
 	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)
-	StuckTime = 8, -- seconds nearly still before the ball is dropped at the centre again
+	StuckTime = 4, -- (was 8) seconds nearly still before the ball is dropped at the centre again
 }
 
 -- wave 2 (P4): client-detected hits. The owner's client spots its own duck touching the ball and sends
@@ -413,7 +414,14 @@ Config.Match = {
 	-- skipping the celebration or the replay needs MORE than this share of the people who saw the goal
 	-- (solo: 1 press; 2 people: both; 3: 2; 4: 3; 6: 4). Watching the replay to the end is a vote too.
 	SkipShare = 0.5,
-	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
+	-- one press skips the celebration AND the replay that follows it (a press during the celebration
+	-- is a replay vote too), so a goal costs one tap instead of two
+	SkipBoth = true,
+	FreshRejoinGap = 20, -- seconds out of the match before rejoining a bots-only match earns a fresh kickoff again
+	-- a bot's goal against a team with a human gets no celebration cutscene when the bot's own team
+	-- has no human to enjoy it (banner and replay only): a kid never sits through a bot's party
+	RivalBotCutscene = false,
+	ReplayTime = 7, -- (was 10; review 2: every goal stopped play for about 20 s) longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 25, -- wave 2: banner, Play of the Game, podium and awards (ends early once every
 	-- human has voted PLAY AGAIN: Match.votePlayAgain)
@@ -446,7 +454,7 @@ Config.Replay = {
 	Enabled = true,
 	SampleRate = 30, -- recorded frames per second
 	BufferSeconds = 9, -- how much play the recorder keeps
-	Before = 4.5, -- play shown before the goal (trimmed from the start if it would not fit)
+	Before = 3, -- (was 4.5) play shown before the goal (trimmed from the start if it would not fit)
 	After = 0.6, -- play shown after the goal, at least Config.Goal.SwallowTime + AfterSwallow
 	AfterSwallow = 0.35, -- ...so the ball is seen all the way down the throat
 	MinSeconds = 1.2, -- with less recorded than this (just joined) there is no replay
@@ -1966,7 +1974,7 @@ Config.Difficulty = {
 		Mistake = 0.4,
 		SpeedScale = 0.85, -- was 0.68 (wave 2)
 		BoostDistance = 70,
-		BoostMin = 45,
+		BoostMin = 70, -- was 45: SpeedScale only slows swimming, so Easy boosts less often instead (and never at kickoff: KickoffBoost is 50)
 		JumpReach = 6,
 		DunkRange = 30,
 		Lead = 0.4,
@@ -2015,7 +2023,10 @@ Config.Difficulty = {
 
 -- wave 2 (P4) kid add: when a team leads by Lead or more and the trailing team has a human, the
 -- leading team's bots quietly ease off (no UI)
-Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12 }
+Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12, BoostMin = 75 } -- BoostMin: eased bots boost less (SpeedScale doesn't slow a boost)
+-- Bots let a human teammate be the star: when roles are ranked (Bots.rankTeam) a human counts as this
+-- many studs closer to the ball, so the bots take the support and defence roles around them.
+Config.Difficulty.HumanFirst = 30
 -- how the Dives / Strips / AirBoost bots do it (Bots.luau)
 Config.Difficulty.Moves = {
 	DiveBallHeight = NumberRange.new(12, 34), -- ball this far above the bot...
@@ -2040,6 +2051,7 @@ Config.Session = {
 	TeleportRetryDelay = 2,
 	DefaultDifficulty = "Medium",
 	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games
+	NewPlayerTeammates = "Easy", -- ...while a NewPlayer is on the server (Medium mates scored most of a new kid's goals)
 	OnlineDifficulty = "Medium", -- bots filling an online match
 	SquadMax = 3, -- you plus two (one team)
 	InviteCooldown = 6, -- seconds between squad invites to the same player
@@ -2050,7 +2062,7 @@ Config.Session = {
 	DataWait = 25, -- seconds to wait for a saved profile before treating the player as new
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
-	WelcomeAutoStart = 3, -- seconds the first-join welcome card waits before starting the tutorial
+	WelcomeAutoStart = 2, -- whole seconds (was 3: two welcome cards in a row cost 7 s) seconds the first-join welcome card waits before starting the tutorial
 	-- saves are released before a teleport; the arriving server retries a held lock every
 	-- FastLockRetry seconds for the first FastLockWindow seconds (then every LockRetry seconds)
 	TeleportReleaseWait = 6, -- most seconds a teleport waits for those saves
@@ -2353,7 +2365,7 @@ export type TutorialStep = {
 }
 Config.Tutorial = {
 	Team = "Blue",
-	WelcomeTime = 4, -- welcome card before the first step
+	WelcomeTime = 2, -- (was 4) welcome card before the first step
 	StepPause = 1.4, -- "Nice!" between steps
 	HintAfter = 15, -- seconds on a step before its hint shows
 	BoostNeeded = 0.35, -- seconds of boosting needed on the way to the boost hoop
@@ -2364,7 +2376,8 @@ Config.Tutorial = {
 	ScoreBallStart = Vector3.new(80, 3, 0), -- score step: the ball starts here, on the way to the goal
 	-- the goal's suction grows the longer the score step takes (help level 0, 1, 2)
 	Suction = { 1.2, 1.8, 2.6 }, -- (base suction got stronger in the "easier scoring" pass)
-	HelpAfter = { 25, 50 }, -- seconds into the score step for help levels 1 and 2
+	StepTimeout = 40, -- a hoop or bump step counts as done after this long (a stuck or confused child still gets to the goal)
+	HelpAfter = { 12, 25 }, -- (was 25, 50) -- seconds into the score step for help levels 1 and 2
 	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
 	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
 	LeashDistance = 120,
@@ -2415,9 +2428,9 @@ Config.Tutorial = {
 			Id = "Score",
 			Kind = "Goal",
 			Title = "SCORE A GOAL!",
-			Keyboard = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Gamepad = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Touch = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Keyboard = "Push the ball into the RED goal",
+			Gamepad = "Push the ball into the RED goal",
+			Touch = "Push the ball into the RED goal",
 			Hint = "Get close to the goal: it sucks the ball in!",
 		},
 	} :: { TutorialStep },

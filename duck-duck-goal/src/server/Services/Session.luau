@@ -736,7 +736,9 @@ local function onPlayerAdded(player: Player)
 	if not player.Parent then
 		return
 	end
-	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone
+	-- (a profile that still hasn't loaded after DataWait says nothing about the tutorial: don't send a
+	-- returning player through it again; a real new player can start it from the home screen)
+	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone or not PlayerData.isLoaded(player)
 	if done and PlayerData.getFlag(player, FLAG) ~= true then
 		PlayerData.setFlag(player, FLAG, true)
 	end

@@ -276,9 +276,9 @@ function Ducks.placeAll()
 		duck.Frozen = true
 		duck.SpinUntil = 0
 		duck.Model:SetAttribute("Frozen", true)
-		duck.Boost = 33
+		duck.Boost = Config.Duck.KickoffBoost
 		duck.Boosting = false
-		duck.Model:SetAttribute("Boost", 35) -- Boost is shown in steps (BoostAttributeStep)
+		duck.Model:SetAttribute("Boost", Config.Duck.KickoffBoost) -- Boost is shown in steps (BoostAttributeStep)
 		duck.Model:SetAttribute("Boosting", false)
 	end
 end

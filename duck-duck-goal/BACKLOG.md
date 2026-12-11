@@ -15,6 +15,9 @@ See `docs/PLAN_CELEBRATIONS.md`. After a goal: short banner, then the scorer's c
 ## Expert review fixes (in review, Dec 10)
 See `docs/PLAN_REVIEW_FIXES.md` and `docs/SPEC_WAVE2.md`. Wave 1 fixed what the 10-expert review found broken (match waits for a human, teleport save lock, anti-cheat, VIP re-check, AFK guard, tap targets, DIVE button, scoreboard, graphics quality tiers). Wave 2 added XP levels, match awards and the results podium, daily quests and streak, duck collection, ranked tiers vs labelled bots, server leaderboard, events, Play of the Game with camera flashes and SAVE CLIP, faces and comic words, better ball touch and aim assist, wall riding, Bonk, and a 4-step first session. Currency renamed to Splash Coins (save field stays `Bread`). Tester PASS; growth review fixes done. Waiting on: Syed's Studio playtest, sound picks for 23 new slots, and at the end creating badges and setting max players. Before publishing, re-submit the maturity questionnaire (Bonk is cartoon contact; clips save to the player's own gallery only).
 
+## Review 2: pacing, feel and flow (in review, Dec 10)
+Review doc: "Duckball full review: fun, retention and revenue". Batches A (faster, livelier matches) and B (flow fixes) are built on `claude/project-thread-8c9dio`; numbers are in README "Pacing and feel pass". Waiting on: Syed's Studio playtest of the ball, boost and goal downtime. Still open from B (need a Studio look): results text size on phones, NEW HAT on the tutorial finish card, a HOME / TRY AGAIN panel when a player on a reserved server has no duck. Not started: C phone performance (with the graphics thread), D touch controls, E revenue, F anti-cheat hardening.
+
 ## Phase 2 (Syed, Dec 10)
 - Friends bonus and invite rewards (review items 9 and 10).
 - Private servers and party modes.

@@ -124,7 +124,7 @@ local function hoopStep(duck: Ducks.Duck, step: Config.TutorialStep)
 				ok = false
 			end
 		end
-		if ok then
+		if ok or now - started > T.StepTimeout then
 			return
 		end
 	end
@@ -135,7 +135,7 @@ local function touchStep()
 	placeBall(ORIGIN + T.BallStart)
 	local started = os.clock()
 	local c = attrs()
-	while not touched do
+	while not touched and os.clock() - started <= T.StepTimeout do
 		task.wait(0.05)
 		if os.clock() - started > T.HintAfter then
 			c:SetAttribute("Hint", true)
