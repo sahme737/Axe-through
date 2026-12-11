@@ -18,6 +18,9 @@ See `docs/PLAN_REVIEW_FIXES.md` and `docs/SPEC_WAVE2.md`. Wave 1 fixed what the 
 ## Review 2: pacing, feel and flow (in review, Dec 10)
 Review doc: "Duckball full review: fun, retention and revenue". Batches A (faster, livelier matches) and B (flow fixes) are built on `claude/project-thread-8c9dio`; numbers are in README "Pacing and feel pass". Waiting on: Syed's Studio playtest of the ball, boost and goal downtime. Still open from B (need a Studio look): results text size on phones, NEW HAT on the tutorial finish card, a HOME / TRY AGAIN panel when a player on a reserved server has no duck. Also built (README "Review 2, second pass"): D touch controls, F anti-cheat hardening, E live prices, slower chest and the Starter Pack (hidden until Syed creates the 99 R$ product and its id goes in `Config.Shop.StarterPack`), C adaptive quality and outlines by tier. Still open: C whirlpool goal budget and a lighter duck for Low (graphics thread), crowd rebuild deferred to a kickoff on a tier change; E premium celebrations, dunks and trails (need art), coin pack repricing and VIP extras (Syed's call on Roblox), tap a dunk pill to preview; F ready check before a squad goes into Ranked.
 
+## Smooth ball and jump timing (in review, Dec 10)
+Syed played a similar game whose ball pushes and jump timing felt far smoother. Built on `claude/project-thread-8c9dio` (README "Smooth ball and jump timing"): the ball is simulated on the nearest player's client, own hits and pushes are instant, jump presses are buffered with coyote time. Needs a real-network playtest (Studio has no lag, so it can't show the difference): solo vs bots first, then two players fighting for the ball (watch for the ball popping when ownership changes hands). Open: which game Syed played, to match its numbers (ball weight, hit strength, jump arc).
+
 ## Phase 2 (Syed, Dec 10)
 - Friends bonus and invite rewards (review items 9 and 10).
 - Private servers and party modes.

@@ -261,6 +261,12 @@ Config.Duck = {
 	-- along the stick (or the way the duck faces), never past JumpMaxFlat sideways speed
 	JumpForward = 20,
 	JumpMaxFlat = 44, -- just above SwimSpeed, so hopping isn't a free speed mode
+	-- jump timing (feel pass): a press that can't jump yet (still under from a landing, dash already
+	-- used in the air) is remembered for JumpBuffer seconds and fires the moment it can; and a duck
+	-- that just left the water without jumping (bobbed up, nudged by the ball) can still jump for
+	-- JumpCoyote seconds. Players only (bots press when they mean it).
+	JumpBuffer = 0.18,
+	JumpCoyote = 0.12,
 	DodgeSpeed = 34, -- second jump in the air: a burst toward the stick direction
 	DodgeLift = 12,
 	DodgeWindow = 1.5, -- seconds after leaving the water when the dodge is allowed
@@ -408,6 +414,36 @@ Config.Ball.ClientHit = {
 	HardBurst = 3,
 	HardPerSecond = 1.5,
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
+}
+
+-- Feel pass (Syed, Dec 10: "their ball push and jump timing was incredibly smooth compared to ours").
+-- The ball used to live on the server only, so every push and hit a player made showed up a round
+-- trip later and their duck bumped into a ball that hadn't moved yet. Now the server hands the ball's
+-- simulation (network ownership) to a player: that client runs the ball's forces (BallPhysics) and
+-- its own duck's hits and pushes directly, so they are instant. The server still decides touch
+-- credit and goals, applies everyone else's touches through the owner (BallKick), and watches the
+-- ball (Ball.luau watchOwned). Enabled = false puts the ball back on the server.
+Config.Ball.Ownership = {
+	Enabled = true,
+	SoloAlways = true, -- one player in the match (vs bots, tutorial): they hold the ball all match
+	-- several players: the nearest inside Radius holds it, until past Release or someone else is
+	-- Margin studs nearer (after MinHold seconds, so it doesn't flip in a scrum)
+	Radius = 50,
+	Release = 70,
+	Margin = 8,
+	MinHold = 0.5,
+	MaxPing = 0.25, -- seconds; a laggier player never holds the ball (everyone else would see it late)
+	Check = 0.1, -- seconds between ownership decisions
+	-- sanity checks on a client-held ball; a failure hands it back to the server for Penalty seconds
+	SettleTime = 0.3, -- no checks this long after a handover
+	SpeedSlack = 1.15, -- x Ball.MaxSpeed
+	JumpWindow = 0.25, -- teleport check: furthest move in this window is MaxSpeed x JumpFactor x time + JumpSlack
+	JumpFactor = 1.5,
+	JumpSlack = 12,
+	GainWindow = 0.2, -- a horizontal speed gain over GainLimit in this window...
+	GainLimit = 45,
+	GainReach = 14, -- ...with no duck within this of the ball's surface (and off strips, away from goals)
+	Penalty = 20,
 }
 
 ----------------------------------------------------------------------------------------------------

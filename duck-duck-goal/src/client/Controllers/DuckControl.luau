@@ -14,6 +14,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local DuckPhysics = require(Shared:WaitForChild("DuckPhysics"))
+local BallPhysics = require(Shared:WaitForChild("BallPhysics"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 
@@ -150,9 +152,60 @@ local function assistAim(root: BasePart, aim: Vector3): Vector3
 	return out
 end
 
--- Client-detected hit: our duck touching our copy of the ball. Claim it, and push our copy of the
--- ball at once with the same kick the server will apply (its answer replaces ours a moment later).
-local function detectTouch(root: BasePart, now: number)
+-- Are we simulating the ball (Config.Ball.Ownership)? The server sets the Owner attribute as it
+-- hands us the ball's network ownership.
+local ATTR = BallPhysics.Attr
+local ballSim = BallPhysics.newSim()
+local suctionOff: { [number]: number } = { [-1] = 0, [1] = 0 }
+
+local function ownedBall(): BasePart?
+	local ball = ballRoot()
+	if not ball or ball.Anchored then
+		return nil
+	end
+	local model = ball.Parent
+	if not model or model:GetAttribute(ATTR.Owner) ~= player.UserId then
+		return nil
+	end
+	return ball
+end
+
+-- While we hold the ball we run its forces (buoyancy, drag, suction, strips), every physics step
+local function stepBall()
+	local ball = ownedBall()
+	if not ball then
+		return
+	end
+	local model = ball.Parent :: Instance
+	local force = ball:FindFirstChildOfClass("VectorForce")
+	if not force then
+		return
+	end
+	local scale = model:GetAttribute(ATTR.SuctionScale)
+	for _, sign in { -1, 1 } do
+		local off = model:GetAttribute(ATTR.SuctionOff[sign])
+		suctionOff[sign] = if type(off) == "number" then off else 0
+	end
+	BallPhysics.step(ball, force, ballSim, if type(scale) == "number" then scale else 1, suctionOff)
+end
+
+-- A bot's or another player's touch on the ball we hold: the server sends the change in velocity
+local function onBallKick(delta: unknown)
+	local ball = ownedBall()
+	if not ball or typeof(delta) ~= "Vector3" then
+		return
+	end
+	local v = ball.AssemblyLinearVelocity + (delta :: Vector3)
+	if v.Magnitude > B.MaxSpeed then
+		v = v.Unit * B.MaxSpeed
+	end
+	ball.AssemblyLinearVelocity = v
+end
+
+-- Our duck touching the ball. When we hold the ball (ownedBall) the kick or dribble carry is applied
+-- here, this very step, and reported to the server for credit. Otherwise it is a claim: the server
+-- checks it and applies the kick (its answer reaches us a moment later).
+local function detectTouch(model: Model, root: BasePart, now: number)
 	if not CH.Enabled then
 		return
 	end
@@ -183,6 +236,17 @@ local function detectTouch(root: BasePart, now: number)
 		return
 	end
 	lastClaim = now
+	if ownedBall() == ball then
+		local after, hit, carried, power = BallPhysics.kick(before, n, duckVel)
+		if hit or carried then
+			ball.AssemblyLinearVelocity = after
+		end
+		touchRemote:FireServer(ball.Position, duckVel, root.Position, before)
+		if hit then
+			BallFx.fire(ball.Position - n * B.Radius, after.Magnitude, power, model)
+		end
+		return
+	end
 	touchRemote:FireServer(ball.Position, duckVel, root.Position)
 	if CH.LocalResponse and rel > B.HitMinSpeed then
 		local after = before + n * (rel * B.HitMultiplier) + UP * (rel * B.HitLift)
@@ -275,6 +339,8 @@ local function step(dt: number)
 	input.Boost = Input.Boost
 	input.Dive = Input.Dive
 	input.JumpPressed = Input.consumeJump()
+	input.JumpBuffer = Config.Duck.JumpBuffer
+	input.JumpCoyote = Config.Duck.JumpCoyote
 	local now = os.clock()
 	local spinning = now < spinUntil
 	if spinning then
@@ -303,7 +369,7 @@ local function step(dt: number)
 			local t = 1 - (spinUntil - now) / K.SpinTime
 			r.Align.CFrame = CFrame.Angles(0, t * K.SpinTurns * 2 * math.pi, 0) * r.Align.CFrame
 		end
-		detectTouch(r.Root, now)
+		detectTouch(model, r.Root, now)
 		if input.Boost and available then
 			detectBonk(model, r.Root, now)
 		end
@@ -328,6 +394,8 @@ function DuckControl.start()
 		ducksFolder = folder
 		watch(folder)
 	end)
+	Net.get(Net.Meta.BallKick).OnClientEvent:Connect(onBallKick)
+	RunService.PreSimulation:Connect(stepBall)
 	RunService.PreSimulation:Connect(step)
 end
 
