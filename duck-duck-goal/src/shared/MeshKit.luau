@@ -92,6 +92,55 @@ function MeshKit.ready(...: string): boolean
 	return true
 end
 
+-- True when every named look exists in Shared.Looks with its colour map id filled in (the ids are
+-- pasted into src/shared/Looks/*.model.json after the upload; an empty one means "not uploaded yet").
+function MeshKit.hasLooks(...: string): boolean
+	local folder = Shared:FindFirstChild("Looks")
+	if not folder then
+		return false
+	end
+	for _, name in { ... } do
+		local look = folder:FindFirstChild(name)
+		if not look or not look:IsA("SurfaceAppearance") then
+			return false
+		end
+		local ok, map = pcall(function(): string
+			return look.ColorMap
+		end)
+		if ok and map == "" then
+			return false
+		end
+	end
+	return true
+end
+
+-- Puts the named look from Shared.Looks on a MeshPart in place of the one it wears. False (and the
+-- part keeps what it had) when there is no such look.
+function MeshKit.wear(part: BasePart, lookName: string): boolean
+	local folder = Shared:FindFirstChild("Looks")
+	local look = if folder then folder:FindFirstChild(lookName) else nil
+	if not look or not look:IsA("SurfaceAppearance") then
+		return false
+	end
+	local old = part:FindFirstChildOfClass("SurfaceAppearance")
+	if old then
+		old:Destroy()
+	end
+	look:Clone().Parent = part
+	return true
+end
+
+-- True when the goal whirlpool (Config.Goal.Whirlpool) is switched on and all of its assets are
+-- uploaded: its four meshes, its looks, and the funnel meshes it lines. The server (ArenaBuilder)
+-- and the client (GoalWater) both decide by this, so they agree on which goal FX get built.
+function MeshKit.whirlpool(): boolean
+	local W = Config.Goal.Whirlpool
+	return W.Enabled
+		and MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalBack")
+		and MeshKit.has(table.unpack(W.Meshes))
+		and MeshKit.hasLooks(table.unpack(W.Looks))
+end
+
 -- A visual-only part showing mesh `name`, placed at origin * Center (the mesh's bounds centre).
 function MeshKit.piece(name: string, origin: CFrame, color: Color3, material: Enum.Material?): BasePart
 	local data = MeshData[name]

@@ -6,6 +6,8 @@
 -- Goal* = funnel mouth centre (Geo.goalFrame, -Z into the funnel); stadium props = their centre.
 -- v3 pieces (Duck3*, Hat3*, Ball3*) carry UVs for the SurfaceAppearance maps in assets/textures/pbr;
 -- GoalWaveRing is a unit ring (radius 1) centred on its own origin, facing -Z.
+-- GoalWaterBody / GoalFoamArms / GoalLipFoam / GoalThroat (tools/meshgen/goalwater.py) line the collision
+-- funnel in goal space, planar UVs looking down the axis; the GoalWater controller spins them about it.
 export type Piece = { Size: Vector3, Center: Vector3, Tris: number }
 local MeshData: { [string]: Piece } = {
 	DuckBody = { Size = Vector3.new(2.933, 3.651, 4.072), Center = Vector3.new(0.0, 0.699, 0.114), Tris = 2438 },
@@ -52,6 +54,10 @@ local MeshData: { [string]: Piece } = {
 	Ball3PanelWhite = { Size = Vector3.new(11.0, 11.0, 10.263), Center = Vector3.new(0.0, 0.0, 0.368), Tris = 2580 },
 	Ball3Cap = { Size = Vector3.new(2.58, 11.11, 2.58), Center = Vector3.new(0.0, 0.0, 0.0), Tris = 1920 },
 	GoalWaveRing = { Size = Vector3.new(2.028, 2.025, 0.012), Center = Vector3.new(0.002, -0.001, 0.0), Tris = 1920 },
+	GoalWaterBody = { Size = Vector3.new(33.328, 33.328, 15.45), Center = Vector3.new(0.0, 0.0, -8.134), Tris = 2432 },
+	GoalFoamArms = { Size = Vector3.new(32.347, 32.347, 14.8), Center = Vector3.new(0.0, 0.0, -8.126), Tris = 640 },
+	GoalLipFoam = { Size = Vector3.new(32.293, 32.293, 5.8), Center = Vector3.new(0.0, 0.0, -3.475), Tris = 512 },
+	GoalThroat = { Size = Vector3.new(15.166, 15.166, 0.42), Center = Vector3.new(0.0, 0.0, -15.76), Tris = 384 },
 }
 
 return MeshData

@@ -740,4 +740,7 @@ def goal_wave_ring(seg=160, k=6) -> UVMesh:
 
 
 def all_models3() -> dict:
-    return {"Duck3": duck3(), "Hats3": hats3(), "Ball3": ball3(), "GoalFx": {"GoalWaveRing": goal_wave_ring()}}
+    from goalwater import goal_water  # the whirlpool shells (Config.Goal.Whirlpool)
+
+    return {"Duck3": duck3(), "Hats3": hats3(), "Ball3": ball3(), "GoalFx": {"GoalWaveRing": goal_wave_ring()},
+            "GoalWater": goal_water()}

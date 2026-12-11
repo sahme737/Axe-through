@@ -1230,5 +1230,117 @@
    0.0
   ],
   "preview": "#fff6e6"
+ },
+ {
+  "group": "GoalWater",
+  "name": "GoalWaterBody",
+  "file": "GoalWaterBody.obj",
+  "tris": 2432,
+  "uv": true,
+  "min": [
+   -16.664,
+   -16.664,
+   -15.859
+  ],
+  "max": [
+   16.664,
+   16.664,
+   -0.409
+  ],
+  "size": [
+   33.328,
+   33.328,
+   15.45
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -8.134
+  ],
+  "preview": "#ffb07a"
+ },
+ {
+  "group": "GoalWater",
+  "name": "GoalFoamArms",
+  "file": "GoalFoamArms.obj",
+  "tris": 640,
+  "uv": true,
+  "min": [
+   -16.173,
+   -16.173,
+   -15.526
+  ],
+  "max": [
+   16.173,
+   16.173,
+   -0.726
+  ],
+  "size": [
+   32.347,
+   32.347,
+   14.8
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -8.126
+  ],
+  "preview": "#fffaf0"
+ },
+ {
+  "group": "GoalWater",
+  "name": "GoalLipFoam",
+  "file": "GoalLipFoam.obj",
+  "tris": 512,
+  "uv": true,
+  "min": [
+   -16.147,
+   -16.147,
+   -6.375
+  ],
+  "max": [
+   16.147,
+   16.147,
+   -0.575
+  ],
+  "size": [
+   32.293,
+   32.293,
+   5.8
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -3.475
+  ],
+  "preview": "#fffaf0"
+ },
+ {
+  "group": "GoalWater",
+  "name": "GoalThroat",
+  "file": "GoalThroat.obj",
+  "tris": 384,
+  "uv": true,
+  "min": [
+   -7.583,
+   -7.583,
+   -15.97
+  ],
+  "max": [
+   7.583,
+   7.583,
+   -15.55
+  ],
+  "size": [
+   15.166,
+   15.166,
+   0.42
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -15.76
+  ],
+  "preview": "#5a1a08"
  }
 ]

@@ -157,6 +157,77 @@ Config.Goal = {
 -- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
 -- turns that goal's suction off for SuctionGrace seconds, so a clearance isn't sucked back in (Ball.luau)
 Config.Goal.SuctionGrace = 0.6
+
+-- Goal whirlpool (Syed picked option B "Heavy whirlpool", Dec 11): a body of lighter team-coloured
+-- water lining the whole funnel with foam arms twisting into the throat. Client only (GoalWater
+-- controller): a few textured MeshPart shells that fit just inside the collision cone and only ever
+-- SPIN about the funnel axis (the spiral textures then read as water running inward), plus a modest
+-- inward spray. It replaces the old goal water (Config.Goal.Inflow streams, Waves rings, the foam and
+-- sparkle sheets, the spark / glitter / suction emitters) as soon as its four meshes
+-- (Config.Meshes.Ids) and its looks (src/shared/Looks/Goal*.model.json map ids) are uploaded; until
+-- then the old goal FX stay exactly as they were. Meshes: tools/meshgen/goalwater.py; textures:
+-- tools/blender/goal/game_textures.py. One texture set serves both teams: the maps are white / grey
+-- and the part colours below tint them.
+export type WhirlpoolLayer = {
+	Mesh: string, -- Config.Meshes.Ids key
+	Look: string, -- SurfaceAppearance in Shared.Looks ("" = the one Config.Meshes.Pbr names for the mesh)
+	Turns: number, -- turns per second about the funnel axis (negative = the other way)
+	Paint: string, -- "Body" (part colour = BodyBlend), "Foam" (look tinted by Foam colour) or "Throat"
+}
+export type WhirlpoolTier = {
+	Layers: { string }, -- Whirlpool.Layers keys built at this graphics tier
+	SprayRate: number, -- particles per second per spray emitter (0 = no spray)
+	Burst: number, -- particles each spray emitter throws when a goal is scored
+}
+Config.Goal.Whirlpool = {
+	Enabled = true, -- false = keep the old goal FX even with the assets uploaded
+	Meshes = { "GoalWaterBody", "GoalFoamArms", "GoalLipFoam", "GoalThroat" },
+	Looks = { "GoalWaterBody", "GoalFoamArms", "GoalLipFoam", "GoalThroat", "GoalWaterLow" },
+	-- +1 or -1: which way the shells turn. The water must travel INTO the throat; if it climbs out
+	-- in Studio (a mirrored import), flip this
+	Direction = 1,
+	Layers = {
+		-- opaque water: the map's alpha lays white crests and the dark throat over the part colour
+		Body = { Mesh = "GoalWaterBody", Look = "", Turns = 0.33, Paint = "Body" },
+		-- Low tier: the same shell wearing body + foam arms + lip foam baked into one opaque map
+		Baked = { Mesh = "GoalWaterBody", Look = "GoalWaterLow", Turns = 0.33, Paint = "Body" },
+		Foam = { Mesh = "GoalFoamArms", Look = "", Turns = 0.67, Paint = "Foam" }, -- alpha blended
+		Lip = { Mesh = "GoalLipFoam", Look = "", Turns = -0.33, Paint = "Foam" }, -- alpha blended, top 40% only
+		Throat = { Mesh = "GoalThroat", Look = "", Turns = 1, Paint = "Throat" }, -- opaque
+	} :: { [string]: WhirlpoolLayer },
+	-- by graphics tier (Quality.level): Low, Medium, High. At most two alpha-blended shells ever
+	-- overlap (Foam and Lip, High only); the body and the throat are opaque
+	Tiers = {
+		{ Layers = { "Baked" }, SprayRate = 0, Burst = 0 },
+		{ Layers = { "Body", "Foam", "Throat" }, SprayRate = 12, Burst = 6 },
+		{ Layers = { "Body", "Foam", "Lip", "Throat" }, SprayRate = 25, Burst = 12 },
+	} :: { WhirlpoolTier },
+	BodyBlend = 0.35, -- water colour = the goal's inner colour blended this far toward white
+	ThroatDarken = 0.8, -- throat colour = the inner colour blended this far toward black
+	FoamRed = Color3.fromRGB(255, 249, 240), -- foam tint on the orange goal (multiplies the white map)
+	FoamBlue = Color3.fromRGB(242, 251, 255),
+	-- a goal scored in this funnel: the whirlpool races for a moment and the spray bursts
+	SurgeBoost = 2.6, -- spin speed x this, easing back over SurgeTime
+	SurgeTime = 1.4,
+	-- inward spray: SprayEmitters emitters orbit just inside the mouth and throw droplet streaks down
+	-- the wall toward the throat (everything stays inside the funnel)
+	SprayEmitters = 2,
+	SprayRadius = 0.7, -- orbit radius, share of the funnel radius at SprayDepth
+	SprayDepth = 1.5, -- studs inside the mouth plane
+	SprayAimDepth = 0.7, -- aims at the axis this share of Depth in
+	SprayLean = 0.5, -- and leans this far along its orbit, so the droplets spiral
+	SprayOrbit = 0.2, -- orbit turns per second
+	SpraySize = { 1.5, 0.5 }, -- droplet streak size, start and end (few, larger particles)
+	SprayLife = { 0.8, 1.0 },
+	SpraySpeed = { 11, 15 },
+	SpraySpread = 12,
+	SprayColor = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 238, 250) },
+	-- the uploaded funnel meshes (GoalShell, GoalRim, GoalInner, GoalBack) were modelled for a mouth
+	-- radius of 14, before MouthRadius went to 17. With the whirlpool on, ArenaBuilder stretches them
+	-- across the funnel axis so the visible funnel matches the collision cone the water is fitted to
+	FunnelMeshRadius = 14,
+	InnerFit = 1.24, -- GoalInner (the skin behind the water) is stretched this much: just outside the cone
+}
 Config.Goal.SuctionGraceRadius = 70
 
 -- Stadium dressing (ArenaBuilder builds it on the server, Crowd adds the fans on each client).
@@ -1343,6 +1414,12 @@ Config.Meshes = {
 		Ball3PanelWhite = "102587622321265",
 		Ball3Cap = "101378265733019",
 		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
+		-- goal whirlpool shells (Config.Goal.Whirlpool; assets/meshes/GoalWhirlpool.obj holds all four).
+		-- Empty = the old goal FX stay. Fill all four, and the map ids in src/shared/Looks/Goal*.model.json
+		GoalWaterBody = "",
+		GoalFoamArms = "",
+		GoalLipFoam = "",
+		GoalThroat = "",
 		-- assets/meshes/MountainRing.obj (tools/blender/env/mountains.py): the desert mountain ring.
 		-- Loaded by ArenaBuilder itself (not MeshKit); empty = the wedge mountains and hills stay.
 		MountainRing = "",
@@ -1358,6 +1435,10 @@ Config.Meshes = {
 		Ball3PanelC = "Ball3",
 		Ball3PanelWhite = "Ball3",
 		Ball3Cap = "Ball3",
+		GoalWaterBody = "GoalWaterBody",
+		GoalFoamArms = "GoalFoamArms",
+		GoalLipFoam = "GoalLipFoam",
+		GoalThroat = "GoalThroat",
 	} :: { [string]: string },
 }
 

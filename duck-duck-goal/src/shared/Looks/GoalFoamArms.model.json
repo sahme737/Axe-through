@@ -1,0 +1,8 @@
+{
+  "className": "SurfaceAppearance",
+  "properties": {
+    "ColorMap": "",
+    "RoughnessMap": "",
+    "AlphaMode": "Transparency"
+  }
+}

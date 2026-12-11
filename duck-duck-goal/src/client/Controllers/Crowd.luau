@@ -13,6 +13,9 @@
 --   (spiralling into the throat) and the sparkle texture on the funnel's inner skin flows inward.
 --   A goal's emitters only run while it's near or in front of the camera and the home menu is
 --   down; how many run and how fast comes from the graphics tier (Quality).
+--   Once the goal whirlpool is uploaded (MeshKit.whirlpool, Config.Goal.Whirlpool) none of that old
+--   goal water is built: the GoalWater controller lines each funnel with spinning water shells
+--   instead, and this controller only passes it the same near-or-in-view gate.
 -- * arena detail by tier: server parts and textures with a MinQuality attribute above the tier's
 --   ArenaDetail are taken out of the world locally (and put back if the tier goes up).
 -- * replay camera flashes (Config.CameraFlash, driven by Replay): small white starbursts with a
@@ -30,6 +33,7 @@ local MeshKit = require(Shared:WaitForChild("MeshKit"))
 local Net = require(Shared:WaitForChild("Net"))
 local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local GoalWater = require(script.Parent:WaitForChild("GoalWater"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Players = game:GetService("Players")
 
@@ -67,6 +71,7 @@ type GoalFx = {
 	Rings: { BasePart }, -- the inward-flowing water rings (client only)
 	RingMeshes: { SpecialMesh? },
 	Beams: { Beam }, -- the inflow water streams (client only)
+	Water: GoalWater.Handle?, -- the whirlpool that replaces all of the above once uploaded
 }
 local goalFx: { GoalFx } = {}
 
@@ -467,6 +472,10 @@ local function applyGoalTier(g: GoalFx)
 	if light then
 		light.Enabled = g.On and tier.GoalLight
 	end
+	local water = g.Water
+	if water then
+		GoalWater.setOn(water, g.On)
+	end
 	-- inflow streams: a share of them by tier, evenly spread, none while the goal is off
 	local share = Config.Goal.Inflow.TierShare[Quality.level()] or 1
 	-- beams come in pairs (water body + foam): keep or drop a pair together
@@ -518,6 +527,9 @@ local function findAnimated(arena: Instance)
 		end
 	end
 	local goals = arena:FindFirstChild("Goals")
+	-- whirlpool uploaded: the server built no old goal water, and neither do we (even if its meshes
+	-- then fail to load here: the 110 streams must never come back on a phone)
+	local whirl = MeshKit.whirlpool()
 	if goals then
 		for _, goal in goals:GetChildren() do
 			local mouth = goal:FindFirstChild("Emitter")
@@ -535,11 +547,14 @@ local function findAnimated(arena: Instance)
 				Rings = {},
 				RingMeshes = {},
 				Beams = {},
+				Water = if whirl then GoalWater.attach(goal, sign) else nil,
 			}
-			buildInflow(goal, g, sign)
+			if not whirl then
+				buildInflow(goal, g, sign)
+			end
 			-- water rings that slide down the funnel into the throat, like a wave pulling inward
 			local W = Config.Goal.Waves
-			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
+			if not whirl and W.Count > 0 and MeshKit.has("GoalWaveRing") then
 				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
 				for i = 1, W.Count do
 					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
@@ -805,6 +820,8 @@ function Crowd.start()
 				task.wait(0.25)
 			end
 		end
+		-- the goal whirlpool's MeshParts (a short wait, only once they are uploaded)
+		GoalWater.prepare()
 		findAnimated(arena)
 		-- the arena streams in over the first seconds: sweep once everything has loaded, and hide
 		-- any tagged detail that arrives after that as it comes

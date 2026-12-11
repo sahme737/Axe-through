@@ -1,0 +1,9 @@
+{
+  "className": "SurfaceAppearance",
+  "properties": {
+    "ColorMap": "",
+    "NormalMap": "",
+    "RoughnessMap": "",
+    "AlphaMode": "Overlay"
+  }
+}

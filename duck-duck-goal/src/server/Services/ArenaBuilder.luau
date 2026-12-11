@@ -678,6 +678,11 @@ local function buildGoal(folder: Folder, sign: number)
 	local cf = Geo.goalFrame(sign)
 	-- smooth mesh funnel once imported; collision stays part-built (hidden)
 	local useMesh = MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalRings", "GoalBack")
+	-- goal whirlpool (Config.Goal.Whirlpool, client GoalWater) once its assets are uploaded: the
+	-- client lines the funnel with spinning water shells, so the old water dressing below (ring
+	-- bands, sparkle and foam sheets, spark / glitter / suction emitters) is not built at all
+	local whirl = useMesh and MeshKit.whirlpool()
+	local W = G.Whirlpool
 	local look, right, up = cf.LookVector, cf.RightVector, cf.UpVector
 	local mouth, depth = cf.Position, G.Depth
 	local n = G.Segments
@@ -744,13 +749,35 @@ local function buildGoal(folder: Folder, sign: number)
 			p.Parent = goal
 			return p
 		end
-		piece("GoalShell", outerColor).Reflectance = G.ShellReflectance
-		piece("GoalRim", outerColor).Reflectance = G.ShellReflectance
-		local inner = piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon)
+		-- With the whirlpool on, the funnel meshes (modelled for a mouth radius of W.FunnelMeshRadius)
+		-- are stretched across the funnel axis by k so the visible funnel matches the collision cone
+		-- the water shells are fitted to. A piece's local Z is the funnel axis (MeshKit.piece).
+		local function fit(p: BasePart, k: number): BasePart
+			if whirl then
+				local stretch = Vector3.new(k, k, 1)
+				local mesh = p:FindFirstChildOfClass("SpecialMesh")
+				if mesh then
+					mesh.Scale *= stretch
+				end
+				p.Size *= stretch
+			end
+			return p
+		end
+		local k = G.MouthRadius / W.FunnelMeshRadius
+		fit(piece("GoalShell", outerColor), k).Reflectance = G.ShellReflectance
+		fit(piece("GoalRim", outerColor), k).Reflectance = G.ShellReflectance
+		-- (whirlpool: the inner skin sits just outside the cone, hidden behind the opaque water body)
+		local inner = fit(piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon), W.InnerFit)
 		inner.CastShadow = false
-		inner.Transparency = G.InnerTransparency
-		piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
-		piece("GoalBack", innerColor, Enum.Material.Neon)
+		inner.Transparency = if whirl then 0 else G.InnerTransparency
+		if whirl then
+			-- a dark, matte back behind the throat (the Low tier has no throat piece of its own)
+			local back = fit(piece("GoalBack", innerColor:Lerp(Color3.new(0, 0, 0), W.ThroatDarken)), k)
+			back.Reflectance = 0
+		else
+			piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
+			piece("GoalBack", innerColor, Enum.Material.Neon)
+		end
 	end
 
 	-- invisible walls closing the space under the funnel (the lower lip hangs over the water), so no
@@ -863,7 +890,7 @@ local function buildGoal(folder: Folder, sign: number)
 	local hot = if isRed then Color3.fromRGB(255, 214, 110) else Color3.fromRGB(200, 236, 255)
 	local deep = if isRed then Color3.fromRGB(255, 96, 24) else innerColor
 	local white = Color3.fromRGB(255, 250, 235)
-	local ss = G.SparkleSegments
+	local ss = if whirl then 0 else G.SparkleSegments -- (whirlpool: no sparkle / foam sheets)
 	for k = 0, ss - 1 do
 		local p0 = (k / ss) * math.pi * 2
 		local p1 = ((k + 1) / ss) * math.pi * 2
@@ -895,6 +922,10 @@ local function buildGoal(folder: Folder, sign: number)
 	light.Brightness = G.LightBrightness
 	light.Shadows = false
 	light.Parent = emitterPart
+	if whirl then
+		-- the client's GoalWater builds its own modest spray; none of the old emitters exist
+		return
+	end
 	-- streams: bright sparks from just inside the rim, spiralling to the throat
 	for k = 0, G.SparkStreams - 1 do
 		local phase = k / G.SparkStreams * math.pi * 2
