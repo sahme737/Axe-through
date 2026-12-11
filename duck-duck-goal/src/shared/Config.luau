@@ -191,7 +191,7 @@ Config.Goal.Whirlpool = {
 	-- seconds, doubling up to RetryMax, and builds the water as soon as they are in
 	RetryEvery = 5,
 	RetryMax = 60,
-	RetryRounds = 10, -- then it gives up for this session (the flat goal water stays)
+	RetryRounds = 10, -- then it gives up for this session (the goal keeps no whirlpool and no spray)
 	-- +1 or -1: which way the shells turn. The water must travel INTO the throat; if it climbs out
 	-- in Studio (a mirrored import), flip this
 	Direction = 1,

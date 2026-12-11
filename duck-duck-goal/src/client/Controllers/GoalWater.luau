@@ -301,10 +301,9 @@ local function retryLater()
 			MeshKit.preload(W.Meshes, 8) -- pieces that failed are tried again; ones still loading are left alone
 		end
 		retrying = false
-		if meshesReady() then
-			for _, h in handles do
-				buildLayers(h)
-			end
+		-- build whatever did arrive (buildLayers skips a mesh that is still missing)
+		for _, h in handles do
+			buildLayers(h)
 		end
 	end)
 end

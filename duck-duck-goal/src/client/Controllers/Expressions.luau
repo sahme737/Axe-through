@@ -315,6 +315,9 @@ local function track(model: Model)
 		if c:IsA("BasePart") and ducks[model] == d then
 			task.defer(function()
 				if ducks[model] == d then
+					-- back to rest first, so a blink or squash in progress is not read as the rest scale
+					d.Look = Vector3.zero
+					applyMeshes(d, 1, 1, false)
 					d.Face = collect(model, root)
 					d.Applied[1], d.Applied[2] = -1, -1
 				end
@@ -409,9 +412,9 @@ local function update(dt: number)
 				showFace(d.Face, "", false, false)
 				releaseStars(d)
 				d.Applied[1], d.Applied[2] = 1, 1
+				d.Look = Vector3.zero
 				applyMeshes(d, 1, 1, false)
 				d.BlinkUntil = 0
-				d.Look = Vector3.zero
 			end
 			continue
 		end
