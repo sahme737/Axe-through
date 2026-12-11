@@ -446,7 +446,8 @@ local function startPrivate(players: { Player }, kind: string, difficulty: strin
 	end
 	if isStudio and S.StudioInPlace then
 		-- a Studio server holds one game at a time: don't end someone else's bot game or lesson
-		if info:GetAttribute("Kind") ~= "Online" then
+		-- (a Studio search match switched in place is someone's game too)
+		if info:GetAttribute("Kind") ~= "Online" or Match.isSearch() then
 			for _, p in Players:GetPlayers() do
 				if p:GetAttribute("InMatch") == true and not table.find(players, p) then
 					for _, q in players do
@@ -545,7 +546,9 @@ end
 -- size and still open, or switches the server in place to a new searching online match.
 local function findOnlineStudio(player: Player, size: number)
 	local kind = info:GetAttribute("Kind")
-	local people = Match.humanCount()
+	local mine = Ducks.forPlayer(player) ~= nil
+	-- (people other than the one asking)
+	local people = Match.humanCount() - (if mine then 1 else 0)
 	if kind == "Online" and Match.teamSize() == size and people > 0 and Match.joinOpen() then
 		local ok = Match.join(player)
 		if not ok then
@@ -801,9 +804,17 @@ local function onPlayerAdded(player: Player)
 	if not kindChosen then
 		kindChosen = true
 		local wanted = join.Kind or "Bots"
+		local size = join.Size
+		-- a server listed by the matchmaker is an online match of its listed size, whatever the
+		-- (client-relayed) teleport data says
+		local listed = Matchmaker.listedSize()
+		if listed then
+			wanted = "Online"
+			size = listed
+		end
 		local kind = if wanted == "Tutorial" or wanted == "Ranked" or wanted == "Online" then wanted else "Bots"
 		-- (an Online reserved server is a matchmade match: it searches for people first)
-		setKind(kind, join.Difficulty, join.Size, kind == "Online")
+		setKind(kind, join.Difficulty, size, kind == "Online")
 		if kind ~= "Tutorial" then
 			Match.begin()
 		end
@@ -813,6 +824,11 @@ local function onPlayerAdded(player: Player)
 	end
 
 	waitForData(player)
+	-- the first arrival may still be reading the matchmaker's listing to pick this server's mode
+	local waitStart = os.clock()
+	while player.Parent and info:GetAttribute("Kind") == "Waiting" and os.clock() - waitStart < 10 do
+		task.wait(0.1)
+	end
 	if not player.Parent then
 		return
 	end
@@ -839,7 +855,13 @@ local function onPlayerAdded(player: Player)
 		-- teleport data comes through the client: check the unlock again here
 		toast(player, string.format(S.Text.RankedLocked, rankedUnlockLevel()))
 		goHome(player)
-	elseif kind == "Bots" or kind == "Ranked" or (kind == "Online" and reserved) then
+	elseif kind == "Online" and reserved then
+		if not Match.join(player) then
+			-- the match filled up on the way here: look for another one from a public server
+			toast(player, "That match just filled up. Finding another one...")
+			travelHome(player, Match.teamSize())
+		end
+	elseif kind == "Bots" or kind == "Ranked" then
 		local ok = Match.join(player)
 		if not ok then
 			goHome(player)

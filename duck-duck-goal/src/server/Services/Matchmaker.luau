@@ -95,6 +95,8 @@ local function claim(group: { Player }, size: number): string?
 		local code: string? = nil
 		local done, err = pcall(function()
 			map:UpdateAsync(c.Key, function(old: any)
+				-- (MemoryStore may run this again after a write conflict: only the last run counts)
+				code = nil
 				if not isListing(old) or old.Open ~= true then
 					return nil
 				end
@@ -158,6 +160,24 @@ end
 -- Match side
 ----------------------------------------------------------------------------------------------------
 
+-- On a reserved server: the size this server is listed under, or nil when it isn't a listed online
+-- match. Teleport data travels through the client, so a listing outranks it.
+function Matchmaker.listedSize(): number?
+	local key = game.PrivateServerId
+	if key == "" then
+		return nil
+	end
+	for _, size in Config.Match.Sizes do
+		local ok, v = pcall(function()
+			return mapFor(size):GetAsync(key)
+		end)
+		if ok and isListing(v) then
+			return size
+		end
+	end
+	return nil
+end
+
 local hosting = false
 
 -- Called on a reserved server running a matchmade online match: keeps its listing fresh.
@@ -176,7 +196,8 @@ function Matchmaker.host()
 		for _, p in Players:GetPlayers() do
 			here[tostring(p.UserId)] = true
 		end
-		local humans = Match.humanCount()
+		-- people on the server count even before their duck spawns (a profile can take a while)
+		local humans = math.max(Match.humanCount(), #Players:GetPlayers())
 		local open = not closing and Match.joinOpen()
 		pcall(function()
 			mapFor(size):UpdateAsync(key, function(old: any)

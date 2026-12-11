@@ -152,7 +152,14 @@ function SearchUi.start()
 				UiKit.popIn(pop)
 			end
 			if not conn then
-				conn = RunService.RenderStepped:Connect(paint)
+				local acc = 0
+				conn = RunService.RenderStepped:Connect(function(dt: number)
+					acc += dt
+					if acc >= 0.1 then
+						acc = 0
+						paint()
+					end
+				end)
 			end
 			paint()
 			return

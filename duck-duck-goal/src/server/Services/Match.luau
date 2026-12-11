@@ -1332,6 +1332,11 @@ function Match.teamSize(): number
 	return mode.TeamSize
 end
 
+-- Is this a matchmade online match (it searched for people before its bots)?
+function Match.isSearch(): boolean
+	return mode.Search
+end
+
 -- People with a duck in this match.
 function Match.humanCount(): number
 	return #matchHumans()
