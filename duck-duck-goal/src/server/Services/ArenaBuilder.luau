@@ -18,6 +18,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local MeshKit = require(Shared:WaitForChild("MeshKit"))
+local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 
 local A = Config.Arena
 local G = Config.Goal
@@ -1223,6 +1225,274 @@ local function sky()
 	end
 end
 
+----------------------------------------------------------------------------------------------------
+-- Stadium looks (Config.Looks, Shared/StadiumLook). The arena is always built in the default look
+-- from Config.Colors; another look repaints the parts listed in PAINT below, swaps a few materials
+-- and adds the "LookExtras" folder (wall seams, wall cap, roof overhang). Nothing here runs while
+-- the default look is selected at startup.
+----------------------------------------------------------------------------------------------------
+
+-- "ParentName/PartName" -> Config.Colors key. Rows are sorted into Tread / TreadAlt by their colour.
+local PAINT: { [string]: string } = {
+	["Wall/SandWall"] = "SandWall",
+	["Wall/Coping"] = "Coping",
+	["Glass/Glass"] = "Glass",
+	["Pool/Floor"] = "PoolTile",
+	["Walls/PoolWall"] = "PoolTile",
+	["Walls/PoolBowl"] = "PoolTile",
+	["Stripes/Lane"] = "PoolStripe",
+	["Stripes/LaneEnd"] = "PoolStripe",
+	["Stripes/Centre"] = "PoolStripe",
+	["Stands/Row"] = "Tread",
+	["Stands/Walkway"] = "Aisle",
+	["Stands/Back"] = "Wall",
+	["Stands/Roof"] = "Roof",
+	["Dome/Rib"] = "Rib",
+	["Scenery/Desert"] = "Sand",
+}
+-- Texture name -> Config.Colors key (its Color3)
+local PAINT_TEXTURES: { [string]: string } = {
+	Tiles = "PoolTileTint",
+	Panels = "SandWallGrid",
+}
+local TREAD_ALT = 0.35 -- every other seat row is the tread colour blended this far to the riser colour (buildStands)
+
+type Painted = { Part: BasePart, Key: string, Material: Enum.Material }
+type PaintedTexture = { Texture: Texture, Key: string }
+local paintedParts: { Painted }? = nil
+local paintedTextures: { PaintedTexture } = {}
+
+local function colourGap(a: Color3, b: Color3): number
+	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+end
+
+-- Lists the parts and textures a look repaints, once, while they still wear the default look.
+local function indexPaint(arena: Instance): { Painted }
+	local list: { Painted } = {}
+	local treadAlt = C.Tread:Lerp(C.Riser, TREAD_ALT)
+	for _, d in arena:GetDescendants() do
+		local parent = d.Parent
+		if d:IsA("BasePart") and parent then
+			local key = PAINT[parent.Name .. "/" .. d.Name]
+			if key == "Tread" and colourGap(d.Color, treadAlt) < colourGap(d.Color, C.Tread) then
+				key = "TreadAlt"
+			end
+			if key then
+				table.insert(list, { Part = d, Key = key, Material = d.Material })
+			end
+		elseif d:IsA("Texture") then
+			local key = PAINT_TEXTURES[d.Name]
+			if key then
+				table.insert(paintedTextures, { Texture = d, Key = key })
+			end
+		end
+	end
+	return list
+end
+
+local function lookColour(look: Config.Look, key: string): Color3
+	if key == "TreadAlt" then
+		return StadiumLook.color(look, "Tread"):Lerp(StadiumLook.color(look, "Riser"), TREAD_ALT)
+	end
+	return StadiumLook.color(look, key)
+end
+
+-- The extra parts of a look: seams on the sand wall, a cap along its top with a soft dark line
+-- under the chevron strip, and the roof canopy extended inward. Visual only.
+local function buildLookExtras(arena: Instance, look: Config.Look)
+	local stadium = arena:FindFirstChild("Stadium")
+	if not stadium then
+		return
+	end
+	local old = stadium:FindFirstChild("LookExtras")
+	if old then
+		old:Destroy()
+	end
+	if not (look.Seams or look.WallCap or look.Overhang > 0) then
+		return
+	end
+	local X = Config.LookExtras
+	local extras = Instance.new("Folder")
+	extras.Name = "LookExtras"
+	local ring = Geo.ring(A.CornerSegments)
+
+	if look.Seams then
+		local seams = folderIn(extras, "WallSeams")
+		local colour = StadiumLook.color(look, "WallSeam", C.SandWallGrid)
+		local function seam(a: Vector3, b: Vector3, normal: Vector3, level: number)
+			local p = flatBar(seams, "WallSeam", a, b, X.SeamWidth, X.SeamThin, normal, colour)
+			if p then
+				p.Size += Vector3.new(0, 0.2, 0)
+				p.Transparency = X.SeamTransparency
+				minQuality(p, level)
+			end
+		end
+		local function stepU(j: number): number
+			return COPING_U + (1 - COPING_U) * j / A.WallSteps
+		end
+		-- rings round the wall, on the fold lines between its curved steps
+		for _, j in X.SeamRingSteps do
+			local u = stepU(math.clamp(j, 1, A.WallSteps))
+			local o, y = Geo.shell(u)
+			for i, e0 in ring do
+				local e1 = ring[i % #ring + 1]
+				seam(Geo.at(e0, o, y), Geo.at(e1, o, y), profileAway(segNormal(e0, e1), u), X.SeamRingMinQuality)
+			end
+		end
+		-- up-and-down seams: anywhere on the flat straight sides, on segment lines round the corners
+		local lines: { Geo.Edge } = {}
+		for piece = 1, 8 do
+			if piece % 2 == 1 then
+				local n = math.max(1, math.floor(Geo.pieceLength(piece, 0) / X.SeamStraightSpacing + 0.5))
+				for k = 0, n - 1 do
+					table.insert(lines, Geo.edge(piece, k / n))
+				end
+			else
+				local keepOut = A.BoostStrips.Width / 2 + 1
+				for k = 0, A.CornerSegments - 1, math.max(1, X.SeamCornerEvery) do
+					local f = k / A.CornerSegments
+					local clear = true
+					for _, spot in A.BoostStrips.Spots do
+						if spot.Piece == piece and math.abs(f - spot.F) * Geo.pieceLength(piece, 0) < keepOut then
+							clear = false
+						end
+					end
+					if clear then
+						table.insert(lines, Geo.edge(piece, f))
+					end
+				end
+			end
+		end
+		for _, e in lines do
+			for j = 1, A.WallSteps do
+				local u0, u1 = stepU(j - 1), stepU(j)
+				local o0, y0 = Geo.shell(u0)
+				local o1, y1 = Geo.shell(u1)
+				seam(Geo.at(e, o0, y0), Geo.at(e, o1, y1), profileAway(e.Normal, (u0 + u1) / 2), X.SeamUpMinQuality)
+			end
+		end
+	end
+
+	if look.WallCap then
+		local trim = folderIn(extras, "WallTrim")
+		local capColour = StadiumLook.color(look, "WallCap", C.Roof)
+		local off = Geo.WallOffset
+		local capY = Geo.WallTopY - 0.1
+		local shadeTop = Geo.WallTopY - S.ChevronHeight - 0.4
+		for i, e0 in ring do
+			local e1 = ring[i % #ring + 1]
+			local inward = -segNormal(e0, e1)
+			local cap = quad(trim, "WallCap", Geo.at(e0, off, capY), Geo.at(e1, off, capY), Geo.at(e0, off, capY + X.CapHeight), Geo.at(e1, off, capY + X.CapHeight), X.CapProud, inward, capColour)
+			if cap then
+				minQuality(cap, 2)
+			end
+			local shade = quad(trim, "ShadeLine", Geo.at(e0, off, shadeTop - X.ShadeLineHeight), Geo.at(e1, off, shadeTop - X.ShadeLineHeight), Geo.at(e0, off, shadeTop), Geo.at(e1, off, shadeTop), 0.06, inward, X.ShadeLineColor)
+			if shade then
+				shade.Transparency = X.ShadeLineTransparency
+				minQuality(shade, 2)
+			end
+		end
+	end
+
+	local shadowCasters: { [BasePart]: boolean } = {}
+	if look.Overhang > 0 then
+		local roof = folderIn(extras, "Overhang")
+		local colour = StadiumLook.color(look, "Overhang", C.Roof:Lerp(Color3.new(0, 0, 0), 0.3))
+		local topOffset, topY = Geo.standTop()
+		local roofY = topY + S.RoofHeight
+		local back = topOffset - S.RoofDepth
+		local front = back - look.Overhang
+		local standRing = Geo.ring(A.StandCornerSegments, 8)
+		for i, e0 in standRing do
+			local e1 = standRing[i % #standRing + 1]
+			local out = segNormal(e0, e1)
+			local mid = (e0.Point + e1.Point) / 2
+			-- leave the jumbotron (over the +Z stand) in view from the pool
+			local screen = out.Z > 0.9 and math.abs(mid.X - A.Origin.X) < X.OverhangScreenGap
+			if not screen then
+				local slab = quad(roof, "Overhang", Geo.at(e0, front, roofY), Geo.at(e1, front, roofY), Geo.at(e0, back + 0.2, roofY), Geo.at(e1, back + 0.2, roofY), X.OverhangThickness, UP, colour)
+				if slab then
+					shadowCasters[slab] = true
+				end
+				quad(roof, "OverhangLip", Geo.at(e0, front, roofY + X.OverhangThickness - X.OverhangLipHeight), Geo.at(e1, front, roofY + X.OverhangThickness - X.OverhangLipHeight), Geo.at(e0, front, roofY + X.OverhangThickness), Geo.at(e1, front, roofY + X.OverhangThickness), 0.6, out, colour:Lerp(Color3.new(0, 0, 0), 0.25))
+			end
+		end
+	end
+
+	for _, d in extras:GetDescendants() do
+		if d:IsA("BasePart") then
+			decor(d)
+			d.CastShadow = shadowCasters[d] == true
+			d.CollisionGroup = Config.CollisionGroups.Arena
+		end
+	end
+	extras.Parent = stadium
+end
+
+-- Colours, materials and extra parts of a look (no lighting or water).
+local function paintLook(arena: Instance, look: Config.Look)
+	local list = paintedParts
+	if not list then
+		list = indexPaint(arena)
+		paintedParts = list
+	end
+	for _, item in list do
+		local p = item.Part
+		p.Color = lookColour(look, item.Key)
+		p.Material = look.Materials[item.Key] or item.Material
+		if item.Key == "SandWall" then
+			p.Reflectance = look.WallReflectance
+		elseif item.Key == "Glass" then
+			p.Transparency = look.GlassTransparency
+			p.Reflectance = look.GlassReflectance
+		end
+	end
+	for _, item in paintedTextures do
+		item.Texture.Color3 = lookColour(look, item.Key)
+		if item.Key == "SandWallGrid" then
+			item.Texture.Transparency = look.WallGridTransparency
+		end
+	end
+	buildLookExtras(arena, look)
+end
+
+local function countParts(arena: Instance)
+	local count = 0
+	for _, d in arena:GetDescendants() do
+		if d:IsA("BasePart") then
+			count += 1
+		end
+	end
+	arena:SetAttribute("PartCount", count)
+end
+
+-- Puts a whole look on the built arena: colours, materials, extras, terrain water, clouds and
+-- Lighting (server side, so it replicates). Used at startup for a non-default Config.Look and by
+-- the Studio-only live switch (Workspace attribute "Look").
+function ArenaBuilder.applyLook(arena: Folder, look: Config.Look)
+	paintLook(arena, look)
+	countParts(arena)
+	StadiumLook.applyWater(look)
+	StadiumLook.applyLighting(look)
+end
+
+-- Studio only: the Workspace attribute "Look" switches looks live. A client that changes it in
+-- its own view asks over the SetLook remote; live servers ignore that remote.
+local function watchLook(arena: Folder)
+	Net.get(Net.Meta.SetLook).OnServerEvent:Connect(function(_player: Player, name: unknown)
+		if StadiumLook.isStudio() and StadiumLook.valid(name) then
+			Workspace:SetAttribute(StadiumLook.Attribute, name :: string)
+		end
+	end)
+	if not StadiumLook.isStudio() then
+		return
+	end
+	Workspace:SetAttribute(StadiumLook.Attribute, StadiumLook.name()) -- shows up in the Properties panel
+	StadiumLook.changed(function()
+		ArenaBuilder.applyLook(arena, StadiumLook.get())
+	end)
+end
+
 function ArenaBuilder.build(): Folder
 	Workspace.Gravity = Config.Gravity
 	local arena = Instance.new("Folder")
@@ -1262,7 +1532,12 @@ function ArenaBuilder.build(): Folder
 	end
 	arena:SetAttribute("PartCount", count)
 	fillWater()
+	-- a non-default look (Config.Look, or the Studio attribute) goes on before the arena replicates
+	if not StadiumLook.isDefault() then
+		ArenaBuilder.applyLook(arena, StadiumLook.get())
+	end
 	arena.Parent = Workspace
+	watchLook(arena)
 	return arena
 end
 

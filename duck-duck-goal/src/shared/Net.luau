@@ -48,6 +48,7 @@ Net.Meta = {
 	BallTouch = "BallTouch", -- (clientBallPos: Vector3, duckVel: Vector3, clientDuckPos: Vector3) owner's client claims its own touch (Config.Ball.ClientHit)
 	ClientInfo = "ClientInfo", -- (device: string) once per join: "Phone" | "Tablet" | "PC" | "Console" (analytics only)
 	Progress = "Progress", -- (action: string, arg: unknown) "Reroll" (slot: number) | "Board"; 2 per second
+	SetLook = "SetLook", -- (name: string) Studio only (ignored on live servers): switch the stadium look, Config.Looks
 	-- server -> client
 	Bonked = "Bonked", -- (victim: Model, attacker: Model, dir: Vector3) everyone shows it; the victim's owner applies the spin
 	ProgressUpdate = "ProgressUpdate", -- (data: { Quests, Streak, Unlocks, Board? }) this player's meta state

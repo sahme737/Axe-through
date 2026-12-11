@@ -1,6 +1,7 @@
 --!strict
 -- Arena moods, all local (Config.Moods): the server picks Day, Sunset or Night at each match start
--- (Match attribute Mood) and this tweens Lighting, its Atmosphere and Bloom to the preset. Night
+-- (Match attribute Mood) and this tweens Lighting, its Atmosphere and Bloom to the preset. Day is
+-- the active stadium look's lighting (Config.Looks, Shared/StadiumLook). Night
 -- (and a little at Sunset, the preset's Accent) brightens the accents: the dimmed rib strips go
 -- back to full colour, the goal glow lights get brighter and, on Medium and High only, a few
 -- SpotLights shine from the floodlight lamps (Low gets no extra lights). The home menu, and a
@@ -15,6 +16,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local M = Config.Moods
@@ -164,7 +167,9 @@ local function apply(name: string, instant: boolean)
 		return
 	end
 	current = name
-	local P = M.Presets[name]
+	-- Day is the active stadium look's own lighting (Config.Looks); with the default look that is
+	-- M.Presets.Day unchanged
+	local P = if name == "Day" then StadiumLook.dayPreset() else M.Presets[name]
 	if not P then
 		return
 	end
@@ -317,6 +322,18 @@ function Moods.start()
 		player:GetAttributeChangedSignal("Level"):Connect(refresh)
 		Quality.changed(function()
 			applyAccent(accent)
+		end)
+		-- Studio only: the stadium look was switched (Workspace attribute "Look"). Tell the server
+		-- (it repaints the arena and sets Lighting for everyone), then put the mood back on top,
+		-- again once the server's Lighting values have arrived.
+		StadiumLook.changed(function(name: string)
+			Net.get(Net.Meta.SetLook):FireServer(name)
+			local function again()
+				current = ""
+				apply(wanted(match), true)
+			end
+			again()
+			task.delay(0.75, again)
 		end)
 		-- the menu stage reports itself to Quality without a signal: look again now and then
 		while true do

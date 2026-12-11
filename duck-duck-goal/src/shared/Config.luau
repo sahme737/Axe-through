@@ -1925,6 +1925,244 @@ Config.Moods = {
 	},
 }
 
+----------------------------------------------------------------------------------------------------
+-- Stadium looks (Shared/StadiumLook, ArenaBuilder.applyLook, Moods, Crowd). A look is one complete
+-- grade of the arena: Lighting, its post effects, Atmosphere, Sky, the clouds, the terrain water and
+-- the environment colours / materials, plus a few cheap extra parts (wall seams, wall cap, roof
+-- overhang). Config.Look picks the one every server starts with.
+--   "Current" is exactly the game as shipped: default.project.json's Lighting, Config.Colors,
+--   Config.Water, Config.Stadium. When it is selected at startup nothing is applied at all, so the
+--   game is unchanged. Its values here are only used to switch BACK to it live in Studio; keep
+--   them equal to default.project.json.
+--   "Trailer" grades toward the Unreal trailer (previews/pro/env/AUDIT.md has the reasoning).
+--   "Vivid" is a punchier Roblox-native take with the same exposure and shadow fixes.
+-- In Studio only, the look can be switched live for screenshots:
+--   workspace:SetAttribute("Look", "Trailer")     (command bar, server or client view)
+-- A look's Lighting / Atmosphere / Bloom values are the Day mood; Sunset and Night
+-- (Config.Moods) still tween over them on the client.
+-- Lighting.Technology cannot be set by a script: it stays "Future" from default.project.json.
+----------------------------------------------------------------------------------------------------
+export type Look = {
+	Lighting: { [string]: any }, -- Lighting properties
+	Atmosphere: { [string]: any },
+	Sky: { [string]: any },
+	Bloom: { [string]: any },
+	ColorCorrection: { [string]: any },
+	SunRays: { [string]: any },
+	Clouds: { [string]: any }, -- Terrain.Clouds
+	Water: { Color: Color3, Transparency: number, Reflectance: number, WaveSize: number, WaveSpeed: number },
+	Colors: { [string]: Color3 }, -- overrides of Config.Colors keys (ArenaBuilder.applyLook lists the ones it paints)
+	Materials: { [string]: Enum.Material }, -- by the same keys; unlisted parts keep the material they were built with
+	WallReflectance: number,
+	WallGridTransparency: number, -- the High-only panel grid texture on the sand wall (1 = hidden; the seam parts replace it)
+	GlassTransparency: number,
+	GlassReflectance: number,
+	CrowdTint: Color3, -- multiplies the crowd strip textures (Crowd controller)
+	Seams: boolean, -- panel seam lines on the sand wall (thin parts; none on Low)
+	WallCap: boolean, -- pale cap along the top of the sand wall, and a soft dark line under the chevron strip
+	Overhang: number, -- studs the roof canopy is extended inward so it shades the upper rows (0 = none)
+}
+
+Config.Look = "Current"
+
+Config.Looks = {
+	Current = {
+		Lighting = { -- = default.project.json
+			ClockTime = 14,
+			GeographicLatitude = 30,
+			Brightness = 3,
+			Ambient = Color3.new(0.5, 0.5, 0.55),
+			OutdoorAmbient = Color3.new(0.6, 0.58, 0.56),
+			ColorShift_Top = Color3.new(1, 0.95, 0.86),
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.7,
+			EnvironmentSpecularScale = 0.6,
+			ShadowSoftness = 0.35,
+			ExposureCompensation = -0.15,
+		},
+		Atmosphere = { Density = 0.12, Offset = 0, Color = Color3.new(0.86, 0.84, 0.8), Decay = Color3.new(0.84, 0.72, 0.6), Glare = 0, Haze = 0.4 },
+		Sky = { SunAngularSize = 12 },
+		Bloom = { Intensity = 0.4, Size = 28, Threshold = 1.8 },
+		ColorCorrection = { Brightness = 0.02, Contrast = 0.15, Saturation = 0.2, TintColor = Color3.new(1, 0.99, 0.96) },
+		SunRays = { Intensity = 0.05, Spread = 0.5 },
+		Clouds = { Cover = 0.55, Density = 0.6, Color = Color3.new(1, 1, 1) }, -- = ArenaBuilder's sky()
+		Water = {
+			Color = Config.Water.Color,
+			Transparency = Config.Water.TerrainTransparency,
+			Reflectance = Config.Water.TerrainReflectance,
+			WaveSize = Config.Water.WaveSize,
+			WaveSpeed = Config.Water.WaveSpeed,
+		},
+		Colors = {}, -- everything from Config.Colors
+		Materials = {},
+		WallReflectance = Config.Stadium.WallReflectance,
+		WallGridTransparency = Config.Stadium.WallGridTransparency,
+		GlassTransparency = Config.Stadium.GlassTransparency,
+		GlassReflectance = Config.Stadium.GlassReflectance,
+		CrowdTint = Color3.new(1, 1, 1),
+		Seams = false,
+		WallCap = false,
+		Overhang = 0,
+	},
+
+	-- Toward the trailer: lower exposure, a warm key over cool fill so shadows read, haze for depth
+	-- (far stands lose saturation), a calm bloom, deep teal water you can see the lane lines through,
+	-- a matte sandstone wall with seams, stands and crowd a step darker than the pool.
+	Trailer = {
+		Lighting = {
+			ClockTime = 15.2, -- a lower sun (roughly 40-45 degrees up): longer, readable shadows (14 = high sun, flat)
+			GeographicLatitude = 30,
+			Brightness = 2.2, -- was 3: with the old ambient this is what burnt the cream wall to white
+			Ambient = Color3.fromRGB(74, 82, 96), -- cool fill, about 60% of the old one, so shade is shade
+			OutdoorAmbient = Color3.fromRGB(104, 112, 126),
+			ColorShift_Top = Color3.fromRGB(255, 236, 204), -- warm key
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.5,
+			EnvironmentSpecularScale = 0.8, -- more sky in the water, glass and rubber highlights
+			ShadowSoftness = 0.4,
+			ExposureCompensation = -0.3,
+		},
+		Atmosphere = {
+			Density = 0.3, -- the far stand (250-300 studs) and the mountains sit in warm haze
+			Offset = 0.1,
+			Color = Color3.fromRGB(206, 198, 186),
+			Decay = Color3.fromRGB(198, 170, 138),
+			Glare = 0.15,
+			Haze = 1.4,
+		},
+		Sky = { SunAngularSize = 9 },
+		Bloom = { Intensity = 0.25, Size = 24, Threshold = 2.2 }, -- only the neon ribs and sun glitter bloom
+		ColorCorrection = { Brightness = 0, Contrast = 0.1, Saturation = 0.04, TintColor = Color3.fromRGB(255, 249, 238) },
+		SunRays = { Intensity = 0.04, Spread = 0.6 },
+		Clouds = { Cover = 0.68, Density = 0.72, Color = Color3.fromRGB(214, 216, 222) }, -- moody, partly cloudy
+		Water = {
+			Color = Color3.fromRGB(14, 112, 104), -- the trailer's deep teal-green
+			Transparency = 0.6, -- the floor grid and lane lines show through
+			Reflectance = 0.3, -- less sky wash, so the body colour stays teal
+			WaveSize = 0.18,
+			WaveSpeed = 10,
+		},
+		Colors = {
+			SandWall = Color3.fromRGB(192, 166, 128),
+			SandWallGrid = Color3.fromRGB(128, 104, 76),
+			WallSeam = Color3.fromRGB(120, 98, 72),
+			WallCap = Color3.fromRGB(214, 198, 170),
+			Coping = Color3.fromRGB(116, 112, 106),
+			PoolTile = Color3.fromRGB(20, 98, 96),
+			PoolTileTint = Color3.fromRGB(120, 196, 184),
+			PoolStripe = Color3.fromRGB(130, 230, 222),
+			Tread = Color3.fromRGB(176, 160, 134),
+			Riser = Color3.fromRGB(150, 134, 108),
+			Aisle = Color3.fromRGB(186, 172, 148),
+			Wall = Color3.fromRGB(158, 142, 118),
+			Roof = Color3.fromRGB(208, 200, 186),
+			Overhang = Color3.fromRGB(150, 140, 124),
+			Sand = Color3.fromRGB(196, 174, 138),
+			Rib = Color3.fromRGB(160, 236, 246), -- a little more cyan, less white-hot
+		},
+		Materials = {
+			SandWall = Enum.Material.Concrete, -- fine grain instead of flat plastic (physics is CustomPhysicalProperties, unchanged)
+			Tread = Enum.Material.Concrete,
+			TreadAlt = Enum.Material.Concrete,
+			Wall = Enum.Material.Concrete,
+			PoolStripe = Enum.Material.Neon, -- lane lines stay readable through the water
+		},
+		WallReflectance = 0,
+		WallGridTransparency = 1,
+		GlassTransparency = 0.9,
+		GlassReflectance = 0.16,
+		CrowdTint = Color3.fromRGB(196, 188, 180),
+		Seams = true,
+		WallCap = true,
+		Overhang = 26,
+	},
+
+	-- Punchy and clean, like the top Roblox sports games: saturated, crisp shadows, bright aqua
+	-- water, but with the same exposure fix (nothing burns out) and stands that sit behind the pool.
+	Vivid = {
+		Lighting = {
+			ClockTime = 14.6,
+			GeographicLatitude = 30,
+			Brightness = 2.6,
+			Ambient = Color3.fromRGB(88, 94, 114),
+			OutdoorAmbient = Color3.fromRGB(118, 124, 144),
+			ColorShift_Top = Color3.fromRGB(255, 244, 220),
+			ColorShift_Bottom = Color3.new(0, 0, 0),
+			EnvironmentDiffuseScale = 0.6,
+			EnvironmentSpecularScale = 1,
+			ShadowSoftness = 0.2, -- crisper
+			ExposureCompensation = -0.25,
+		},
+		Atmosphere = {
+			Density = 0.2,
+			Offset = 0.05,
+			Color = Color3.fromRGB(200, 220, 242), -- clean blue haze
+			Decay = Color3.fromRGB(160, 196, 232),
+			Glare = 0.1,
+			Haze = 0.8,
+		},
+		Sky = { SunAngularSize = 11 },
+		Bloom = { Intensity = 0.45, Size = 26, Threshold = 1.7 },
+		ColorCorrection = { Brightness = 0, Contrast = 0.18, Saturation = 0.2, TintColor = Color3.new(1, 1, 1) },
+		SunRays = { Intensity = 0.08, Spread = 0.6 },
+		Clouds = { Cover = 0.45, Density = 0.5, Color = Color3.new(1, 1, 1) },
+		Water = {
+			Color = Color3.fromRGB(0, 132, 188), -- bright aqua (Syed disliked an earlier green-teal)
+			Transparency = 0.5,
+			Reflectance = 0.4,
+			WaveSize = 0.15,
+			WaveSpeed = 12,
+		},
+		Colors = {
+			SandWall = Color3.fromRGB(220, 186, 130),
+			SandWallGrid = Color3.fromRGB(150, 118, 78),
+			WallSeam = Color3.fromRGB(146, 114, 74),
+			WallCap = Color3.fromRGB(240, 226, 196),
+			PoolTile = Color3.fromRGB(16, 100, 172),
+			PoolTileTint = Color3.fromRGB(112, 170, 228),
+			PoolStripe = Color3.fromRGB(150, 232, 255),
+			Tread = Color3.fromRGB(186, 170, 150),
+			Riser = Color3.fromRGB(160, 142, 120),
+			Aisle = Color3.fromRGB(198, 186, 168),
+			Wall = Color3.fromRGB(150, 140, 130),
+			Roof = Color3.fromRGB(236, 232, 226),
+			Overhang = Color3.fromRGB(170, 164, 156),
+		},
+		Materials = {
+			PoolStripe = Enum.Material.Neon,
+		},
+		WallReflectance = 0.02,
+		WallGridTransparency = 1,
+		GlassTransparency = 0.92,
+		GlassReflectance = 0.14,
+		CrowdTint = Color3.fromRGB(212, 212, 220),
+		Seams = true,
+		WallCap = true,
+		Overhang = 26,
+	},
+} :: { [string]: Look }
+
+-- The extra parts a look may add (ArenaBuilder; all visual only, no collision, no shadows except
+-- the overhang). Seam rings and the cap are hidden on Low, the up-and-down seams on Low and Medium.
+Config.LookExtras = {
+	SeamWidth = 0.3,
+	SeamThin = 0.1, -- part thickness; half of it stands proud of the wall
+	SeamTransparency = 0, -- opaque: hundreds of see-through parts would cost sorting on phones
+	SeamRingSteps = { 3, 6, 8 }, -- wall steps (of Config.Arena.WallSteps) that get a seam ring; 8 = top of the curve
+	SeamStraightSpacing = 20.5, -- studs between up-and-down seams on the straight sides
+	SeamCornerEvery = 2, -- up-and-down seam at every Nth corner segment line (of Config.Arena.CornerSegments)
+	SeamRingMinQuality = 2,
+	SeamUpMinQuality = 3, -- ~400 thin parts, in place of the High-only grid texture
+	CapHeight = 0.7,
+	CapProud = 0.35, -- studs the cap stands out from the wall face
+	ShadeLineHeight = 0.6, -- soft dark line under the front chevron strip (a fake contact shadow)
+	ShadeLineTransparency = 0.55,
+	ShadeLineColor = Color3.fromRGB(70, 56, 40),
+	OverhangThickness = 1.2,
+	OverhangLipHeight = 2.2,
+	OverhangScreenGap = 34, -- half-width of the gap left in the overhang in front of the jumbotron (sight line from the pool)
+}
+
 -- Bonk visuals (Juice; the rules are Config.Bonk, package P4)
 Config.BonkFx = {
 	ShakeNear = 40, -- studs: camera shake when the bonk is this close

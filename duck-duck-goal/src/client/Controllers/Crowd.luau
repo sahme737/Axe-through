@@ -28,6 +28,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local MeshKit = require(Shared:WaitForChild("MeshKit"))
 local Net = require(Shared:WaitForChild("Net"))
+local StadiumLook = require(Shared:WaitForChild("StadiumLook"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Players = game:GetService("Players")
@@ -348,6 +349,7 @@ local function buildCrowd()
 				t.StudsPerTileU = tileU
 				t.StudsPerTileV = tileV
 				t.OffsetStudsU = rng:NextNumber(0, tileU)
+				t.Color3 = StadiumLook.get().CrowdTint -- white in the default look
 				t.Parent = strip
 				add(strip, rng, r)
 			elseif tier1 then
@@ -798,6 +800,18 @@ function Crowd.start()
 			applyArenaDetail(arena)
 			for _, g in goalFx do
 				applyGoalTier(g)
+			end
+		end)
+		-- Studio only: the stadium look was switched; retint the crowd strips
+		StadiumLook.changed(function()
+			local folder = crowdFolder
+			if folder then
+				local tint = StadiumLook.get().CrowdTint
+				for _, d in folder:GetDescendants() do
+					if d:IsA("Texture") and d.Name == "Fans" then
+						d.Color3 = tint
+					end
+				end
 			end
 		end)
 	end)
