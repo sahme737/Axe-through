@@ -1,5 +1,5 @@
 --!strict
--- Every tunable number and colour for Duck Duck Goal lives here (game designer owns it).
+-- Every tunable number and colour for Duckball lives here (game designer owns it).
 -- Units are studs and seconds. 1 stud/s is about 1 km/h, so speeds read straight as km/h.
 
 local Config = {}
@@ -100,7 +100,8 @@ Config.Goal = {
 	GlitterRings = 8, -- orbiting glitter emitters spread over the inner surface
 	GlitterRate = 35, -- per ring
 	-- (how many of these run, and how fast, depends on the graphics tier: Config.Quality)
-	WaterRate = 40, -- per suction water stream (3 in front of the mouth, spiralling in)
+	WaterRate = 400, -- per suction water stream (3 in front of the mouth, spiralling in); was 40, Syed wants a jetstream (400 is the engine cap)
+	WaterSize = { 1.7, 0.6 }, -- suction droplet streak size, start and end (was 0.55, 0.15)
 	SparkSpin = 90, -- degrees per second the spark emitters orbit the funnel axis (client)
 	SparkleScroll = 6, -- studs per second the sparkle texture on the inner skin flows inward
 	SparkleSegments = 12, -- inner skin pieces carrying the sparkle texture
@@ -113,6 +114,44 @@ Config.Goal = {
 	CageStruts = 6,
 	CageTube = 0.25,
 	BaseRadius = 9, -- orange ring on the curved wall under the funnel
+	InnerLighten = 0.14, -- inner skin colour blended this far toward white, so the funnel stands out
+	-- water rings flowing into the throat (client, Crowd; mesh GoalWaveRing), and the foam streak
+	-- texture (Config.Textures.GoalFoam) that scrolls inward over the inner skin
+	Waves = {
+		Count = 10,
+		Speed = 9, -- studs per second along the axis
+		Reach = 0.92, -- fraction of Depth the rings travel before they vanish
+		Inset = 0.25, -- studs inside the inner skin
+		Spin = 0.6, -- radians per second (the ring's wavy edge turns)
+		Wobble = 0.03, -- radians of tilt wobble
+		MinTransparency = 0.08,
+		ColorRed = Color3.fromRGB(255, 236, 200),
+		ColorBlue = Color3.fromRGB(220, 240, 255),
+	},
+	FoamScroll = 14, -- studs per second the foam streaks flow inward
+	FoamTransparency = 0.15,
+	-- Syed (Dec 10): the suction must read strongly, like water rushing into a drain. Streams of
+	-- scrolling foam-water (Beams, client, Crowd) pour over the whole lip and spiral down to the
+	-- throat, and a sheet of water is pulled up off the pool surface into the lower lip.
+	Inflow = {
+		-- Syed (Dec 10, 5 PM): "need a lot more water ... like a jetstream", so the streams overlap into
+		-- solid sheets (then "maybe 5x more": counts x2, widths x1.6, near-opaque body): each stream is a translucent water body plus foam scrolling on top of it
+		Inner = 110, -- streams around the lip down the inside of the funnel (kept wholly inside it)
+		Outer = 0, -- streams pulled up off the pool surface into the lower lip (off: Syed wants the water strictly inside the goal)
+		Spiral = 0.6, -- radians each inner stream turns on its way down (a whirlpool twist)
+		Speed = 2.4, -- texture tiles per second (the water's flow speed)
+		TileLength = 8, -- studs per texture tile
+		InnerWidth = { 7, 4.5 }, -- at the lip, at the throat
+		OuterWidth = { 20, 12 }, -- on the pool, at the lip
+		OuterReach = { 6, 20 }, -- studs out from the lip where the outer streams start (nearest, farthest)
+		OuterSpread = 42, -- studs wide across the pool in front of the goal
+		Transparency = 0, -- foam layer (the foam texture's own alpha does the rest)
+		LightEmission = 0.3,
+		Color = Color3.fromRGB(240, 252, 255),
+		BodyTransparency = 0.08, -- solid water layer under the foam
+		BodyColor = Color3.fromRGB(120, 205, 240),
+		TierShare = { 0.1, 0.35, 1 }, -- share of the streams shown on Low, Medium, High (Quality.level); Low kept light for phones
+	},
 }
 
 -- wave 2 (P4): a defender of a goal who touches the ball within SuctionGraceRadius of its mouth
@@ -213,7 +252,8 @@ Config.Duck = {
 	BoostAccel = 190,
 	BoostTopSpeed = 82,
 	BoostDrain = 33, -- per second (100 lasts about 3 s)
-	BoostRegen = 14, -- per second, after RegenDelay
+	BoostRegen = 20, -- per second, after RegenDelay (was 14: the tank was empty 72% of the time)
+	KickoffBoost = 50, -- boost every duck holds at a kickoff (was 33)
 	BoostRegenDelay = 0.6,
 	BoostMax = 100,
 	JumpSpeed = 46,
@@ -221,6 +261,12 @@ Config.Duck = {
 	-- along the stick (or the way the duck faces), never past JumpMaxFlat sideways speed
 	JumpForward = 20,
 	JumpMaxFlat = 44, -- just above SwimSpeed, so hopping isn't a free speed mode
+	-- jump timing (feel pass): a press that can't jump yet (still under from a landing, dash already
+	-- used in the air) is remembered for JumpBuffer seconds and fires the moment it can; and a duck
+	-- that just left the water without jumping (bobbed up, nudged by the ball) can still jump for
+	-- JumpCoyote seconds. Players only (bots press when they mean it).
+	JumpBuffer = 0.18,
+	JumpCoyote = 0.12,
 	DodgeSpeed = 34, -- second jump in the air: a burst toward the stick direction
 	DodgeLift = 12,
 	DodgeWindow = 1.5, -- seconds after leaving the water when the dodge is allowed
@@ -261,8 +307,8 @@ Config.Duck.AntiCheat = {
 	VictimClampFactor = 1,
 	-- position jumps: moving further than MaxSpeed x JumpFactor x time (+ JumpSlack studs) over a
 	-- half-second window is a teleport (rescue)
-	JumpFactor = 1.5,
-	JumpSlack = 4,
+	JumpFactor = 1.25, -- (was 1.5: 180 studs/s passed, over twice a legal boost)
+	JumpSlack = 15, -- (was 4; raised with the tighter JumpFactor so a half-second packet stall while boosting isn't a rescue)
 	-- boost meter: horizontal speed over SwimSpeed x BoostSpeedFactor for longer than BoostViolationTime
 	-- while the server's meter isn't being used (empty, or not boosting) is a strike (calm).
 	-- StrikesToRescue strikes within StrikeMemory seconds is a rescue.
@@ -278,6 +324,10 @@ Config.Duck.AntiCheat = {
 	WallGrace = 1.5, -- after being out of the pool (on the wall or deck)
 	AirMax = 2.6, -- an airborne duck is exempt this long after takeoff (or its last boost): leaps, bursts, dodges
 	LandGrace = 1, -- after landing from the air
+	-- the exemptions above are a budget: at most ExemptBudget seconds of fast travel on them alone
+	-- (no boost meter in use); it drains back at ExemptDecay per second. 0 switches the budget off.
+	ExemptBudget = 6,
+	ExemptDecay = 1,
 	-- height: higher than HeightLimit studs above the water, not standing on anything, not falling,
 	-- and no boost for HeightBoostGrace seconds, for HeightTime seconds: rescue
 	HeightLimit = 48, -- ~1.3 x the highest dive burst + dodge without boost
@@ -298,8 +348,8 @@ Config.Duck.AirAssist = {
 	Enabled = true,
 	Lead = 0.25,
 	Range = 60,
-	Cone = 35,
-	Strength = 0.6,
+	Cone = 50, -- was 35: a high ball fell outside the cone, which is when help matters most
+	Strength = 0.75, -- was 0.6
 	MaxPitch = 55,
 }
 
@@ -320,7 +370,11 @@ Config.Duck.Wall = {
 
 Config.Ball = {
 	Radius = 5.5,
-	Density = 0.06,
+	-- (was 0.06: the ball outweighed the duck, so every hit stopped the duck dead (it kept about a
+	-- sixth of its speed). At 0.02 the duck keeps over half its speed and swims through its hits and
+	-- pushes, as in the game Syed compared ours with. The ball's own flight is unchanged: every force
+	-- on it scales with its mass.)
+	Density = 0.02,
 	Friction = 0.25,
 	Elasticity = 0.72,
 	FloatFraction = 0.22,
@@ -330,8 +384,11 @@ Config.Ball = {
 	MaxSpeed = 170,
 	SpawnHeight = 18,
 	-- Extra kick on contact, on top of normal physics, so hits feel punchy.
-	HitMultiplier = 0.7, -- was 0.55 (Syed: the ball felt slow to respond)
-	HitLift = 0.18,
+	-- (0.9 in review 2, 0.7 and 0.55 before. Down to 0.6 with the lighter ball: the physical bounce
+	-- off the duck now gives the ball about 1.05x the duck's speed on its own, was 0.65x, so the total
+	-- is a little stronger than before, not a cannon)
+	HitMultiplier = 0.6,
+	HitLift = 0.32, -- was 0.25, 0.18 before: hits loft the ball more (the compared game's kickoff hit sends it high)
 	HitMinSpeed = 3,
 	-- dribbling: a duck swimming into the ball slower than HitMinSpeed relative to it still carries
 	-- it, so the ball rolls ahead at DribbleCarry x the duck's speed toward it instead of stalling
@@ -340,7 +397,7 @@ Config.Ball = {
 	HitCooldown = 0.15,
 	TouchRange = 0.8, -- added to the two radii
 	MaxHitSpeed = 100, -- relative speed used for the extra kick is capped here (anti-exploit)
-	StuckTime = 8, -- seconds nearly still before the ball is dropped at the centre again
+	StuckTime = 4, -- (was 8) seconds nearly still before the ball is dropped at the centre again
 }
 
 -- wave 2 (P4): client-detected hits. The owner's client spots its own duck touching the ball and sends
@@ -356,8 +413,47 @@ Config.Ball.ClientHit = {
 	MaxPerSecond = 12,
 	DedupeWindow = 0.35,
 	ContactSlack = 1, -- claimed ball to claimed duck: within the two radii + TouchRange + this
-	MinDirectionDot = 0.3, -- claimed contact direction vs the server's duck-to-ball direction
+	MinDirectionDot = 0.4, -- (was 0.3) claimed contact direction vs the server's duck-to-ball direction
+	-- hard hits (relative speed HardHit or more) are a token bucket per player: HardBurst in a row,
+	-- refilling at HardPerSecond. A real duck can't ram the ball harder than that; a forged stream of
+	-- claims could (about 6 kicks a second before).
+	HardHit = 40,
+	HardBurst = 3,
+	HardPerSecond = 1.5,
 	LocalResponse = true, -- the hitter's client pushes its copy of the ball at once (the server's answer follows)
+}
+
+-- Feel pass (Syed, Dec 10: "their ball push and jump timing was incredibly smooth compared to ours").
+-- The ball used to live on the server only, so every push and hit a player made showed up a round
+-- trip later and their duck bumped into a ball that hadn't moved yet. Now the server hands the ball's
+-- simulation (network ownership) to a player: that client runs the ball's forces (BallPhysics) and
+-- its own duck's hits and pushes directly, so they are instant. The server still decides touch
+-- credit and goals, applies everyone else's touches through the owner (BallKick), and watches the
+-- ball (Ball.luau watchOwned). Enabled = false puts the ball back on the server.
+Config.Ball.Ownership = {
+	Enabled = true,
+	SoloAlways = true, -- one player in the match (vs bots, tutorial): they hold the ball all match
+	-- several players: the nearest inside Radius holds it, until past Release or someone else is
+	-- Margin studs nearer (after MinHold seconds, so it doesn't flip in a scrum)
+	Radius = 50,
+	Release = 70,
+	Margin = 8,
+	MinHold = 0.5,
+	MaxPing = 0.25, -- seconds; a laggier player never holds the ball (everyone else would see it late)
+	Check = 0.1, -- seconds between ownership decisions
+	-- sanity checks on a client-held ball; a failure hands it back to the server for Penalty seconds
+	SettleTime = 0.3, -- no checks this long after a handover
+	SpeedSlack = 1.15, -- x Ball.MaxSpeed
+	JumpWindow = 0.25, -- teleport check: furthest move in this window is MaxSpeed x JumpFactor x time + JumpSlack
+	JumpFactor = 1.5,
+	JumpSlack = 12,
+	SpeedFrames = 3, -- frames in a row over the speed cap before it counts
+	GainWindow = 0.2, -- speed gained between two samples this far apart: over GainLimit + GainPerSecond x time...
+	GainLimit = 45,
+	GainPerSecond = 300, -- (gravity is 100, buoyancy pushes a sunk ball up at up to 3x that)
+	GainReach = 14, -- ...with no duck within this of the ball's surface (and off strips, away from goals)
+	Penalty = 20, -- seconds; doubles with every failed check, up to PenaltyMax
+	PenaltyMax = 600,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -368,7 +464,21 @@ Config.Match = {
 	Length = 180, -- seconds
 	CountdownTime = 3,
 	GoalCelebration = 4, -- goal banner up to the white flash (the flash is the cut into the replay)
-	ReplayTime = 10, -- longest the goal replay may run (Config.Replay); ends early once every
+	-- when the scorer's celebration cutscene follows (Config.Cutscene), the banner is this short and
+	-- the cutscene plays between it and the replay
+	GoalBanner = 1.6,
+	-- skipping the celebration or the replay needs MORE than this share of the people who saw the goal
+	-- (solo: 1 press; 2 people: both; 3: 2; 4: 3; 6: 4). Watching the replay to the end is a vote too.
+	SkipShare = 0.5,
+	-- one press skips the celebration AND the replay that follows it (a press during the celebration
+	-- is a replay vote too), so a goal costs one tap instead of two
+	SkipBoth = true,
+	OvertimeMax = 120, -- seconds of golden-goal overtime before the match ends as a draw (0 = no limit)
+	FreshRejoinGap = 20, -- seconds out of the match before rejoining a bots-only match earns a fresh kickoff again
+	-- a bot's goal against a team with a human gets no celebration cutscene when the bot's own team
+	-- has no human to enjoy it (banner and replay only): a kid never sits through a bot's party
+	RivalBotCutscene = false,
+	ReplayTime = 7, -- (was 10; review 2: every goal stopped play for about 20 s) longest the goal replay may run (Config.Replay); ends early once every
 	-- player has skipped or finished it. The clock is stopped and the ducks wait on their kickoff spots.
 	ResultsTime = 25, -- wave 2: banner, Play of the Game, podium and awards (ends early once every
 	-- human has voted PLAY AGAIN: Match.votePlayAgain)
@@ -401,7 +511,7 @@ Config.Replay = {
 	Enabled = true,
 	SampleRate = 30, -- recorded frames per second
 	BufferSeconds = 9, -- how much play the recorder keeps
-	Before = 4.5, -- play shown before the goal (trimmed from the start if it would not fit)
+	Before = 3, -- (was 4.5) play shown before the goal (trimmed from the start if it would not fit)
 	After = 0.6, -- play shown after the goal, at least Config.Goal.SwallowTime + AfterSwallow
 	AfterSwallow = 0.35, -- ...so the ball is seen all the way down the throat
 	MinSeconds = 1.2, -- with less recorded than this (just joined) there is no replay
@@ -647,6 +757,8 @@ Config.Hud = {
 	TouchMinTextSize = 20,
 	ScaleMin = 0.5, -- HUD UIScale range (1280x720 = 1)
 	ScaleMax = 1.4,
+	SlideJump = true, -- touch: the thumb holding BOOST can slide onto JUMP (boost stays on, one jump per slide)
+	SwipeDiveFreeCam = false, -- touch: the swipe-down dive works in ball cam only (in free cam the drag looks down)
 	ChipText = "LOCAL MATCH", -- fallback chip text when the match mode is unknown (the trailer's words)
 	-- the chip under the score names the mode (Match Kind / Difficulty attributes); OVERTIME overrides
 	ModeChips = {
@@ -688,9 +800,9 @@ Config.Hud = {
 	-- ClientInfo (analytics only): a touch device whose shorter screen side is at least this many
 	-- pixels reports "Tablet", otherwise "Phone"
 	TabletMinShortSide = 600,
-	LogoImage = "", -- Syed's logo PNG (rbxassetid) once uploaded; text placeholder until then
+	LogoImage = "rbxassetid://82491409763030", -- Syed's splash logo (assets/logo/duckball_logo.png, 1024x383) as rbxassetid://...; used on the home screen, HUD and (copy the id) LoadingCard. Text logo until set
 	LogoSize = Vector2.new(213, 127), -- trailer logo box
-	LogoTouchScale = 0.72, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
+	LogoTouchScale = 0.85, -- smaller on phones/tablets, where it sits beside Roblox's menu buttons
 	FlashLead = 0.15, -- the goal's white flash starts this long before the kickoff cut
 	Navy = Color3.fromRGB(46, 51, 82), -- #2E3352
 	NavyTransparency = 0.12,
@@ -785,7 +897,7 @@ Config.Hud = {
 		JumpCenter = Vector2.new(268, 84),
 		JumpSize = 104,
 		JumpHit = 1.2,
-		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works too); above the
+		-- DIVE: hold to dive, let go to burst out (the swipe-down gesture still works in ball cam); above the
 		-- gap between BOOST and JUMP, clear of both
 		DiveCenter = Vector2.new(196, 246),
 		DiveSize = 92,
@@ -1020,6 +1132,7 @@ Config.Effects = {
 		Ducks = true,
 		DuckColors = { Blue = Color3.fromRGB(70, 150, 255), Red = Color3.fromRGB(255, 80, 96) },
 		DuckTransparency = 0.35,
+		OthersMinTier = 2, -- graphics tier (1 Low .. 3 High) from which the other ducks keep their outline; below it only your own duck and the ball
 	},
 	-- goal: chevron banner panels (CollectionService tag "ChevronPanel") flash white (spec 5.3)
 	ChevronFlash = {
@@ -1056,6 +1169,15 @@ Config.Quality = {
 	SavedLowMax = 3, -- saved graphics level 1..3 = Low
 	SavedMediumMax = 6, -- 4..6 = Medium, 7..10 = High
 	TouchMax = 2, -- touch devices (Input.Touch) never go above Medium; Low comes only from the saved level or the probe
+	-- after the probe the tier keeps adapting (Quality.monitor): see the comment there
+	Monitor = {
+		Enabled = true,
+		Window = 4, -- seconds averaged per window
+		DropWindows = 2, -- slow windows in a row before the tier drops
+		RecoverWindows = 8, -- smooth windows in a row before it rises again
+		RecoverFrameTime = 1 / 56, -- "smooth": the average frame is faster than this
+		RelapseSeconds = 90, -- dropping again this soon after a recovery keeps the tier down for the session
+	},
 	ProbeDelay = 4, -- seconds after the arena appears before the probe starts (loading hitches)
 	ProbeSeconds = 3, -- frames averaged over this long
 	MediumFrameTime = 1 / 48, -- average frame slower than this: at most Medium
@@ -1183,6 +1305,8 @@ Config.Water = {
 		DiveBubbles = 24,
 		-- burst out of a deep dive (trailer 2.8 s, clip2 0:29): a white column round the duck
 		BurstMinDepth = 5, -- deepest point of the dive, studs below the surface
+		SoundGap = 0.08, -- seconds between splash sounds (Splash / BigSplash), whoever splashed
+		BigSoundPower = 1.5, -- a splash this strong (or the ball landing) plays BigSplash, weaker ones Splash
 		BurstColumn = 34,
 		BurstColumnSpeed = NumberRange.new(50, 80),
 		BurstPower = 2.2, -- crown splash power on top of the column
@@ -1232,12 +1356,12 @@ Config.Meshes = {
 		DuckBody = "106050592590179",
 		DuckWings = "71601388632677",
 		DuckBeak = "125188108183319",
-		DuckEyeWhites = "105858579735721",
-		DuckPupils = "126775921581045",
-		DuckEyeShine = "84326520375345",
+		DuckEyeWhites = "87008212453594",
+		DuckPupils = "92949501093309",
+		DuckEyeShine = "118542328368131",
 		HatMohawk = "134584884147456",
-		HatGogglesStrap = "110871820575604",
-		HatGogglesLenses = "78269797768324",
+		HatGogglesStrap = "88204876330112",
+		HatGogglesLenses = "94714500542487",
 		HatPirate = "92911044288095",
 		HatPirateSkull = "104794022817622",
 		BallPanelA = "103612179617643",
@@ -1255,7 +1379,52 @@ Config.Meshes = {
 		FloodlightHead = "82250524542999",
 		FloodlightLamps = "131033069765219",
 		CrowdDuck = "72799835132580",
+		-- v3 vinyl ball (tools/meshgen v3, UV-mapped), imported on Teamz3808. The v3 duck pieces are
+		-- left empty on purpose: Syed preferred the original duck (2026-12-10), so ducks stay v2. Their
+		-- uploads still exist on Teamz3808 if a new face is ever chosen.
+		Duck3Body = "",
+		Duck3Wings = "",
+		Duck3BeakUpper = "",
+		Duck3BeakLower = "",
+		Duck3Mouth = "",
+		Duck3EyeWhites = "",
+		Duck3Iris = "",
+		Duck3Pupils = "",
+		Duck3EyeShine = "",
+		Hat3Mohawk = "",
+		Hat3GogglesStrap = "",
+		Hat3GogglesLenses = "",
+		Ball3PanelA = "140638030503111",
+		Ball3PanelB = "101050761504593",
+		Ball3PanelC = "78121848502401",
+		Ball3PanelWhite = "102587622321265",
+		Ball3Cap = "101378265733019",
+		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
 	} :: { [string]: string },
+	-- Which PBR look (a SurfaceAppearance in src/shared/Looks, holding the assets/textures/pbr map ids)
+	-- each v3 MeshPart wears. Looks are built by Rojo, because a script can't set a SurfaceAppearance's
+	-- maps and AssetService:CreateSurfaceAppearanceAsync only takes EditableImages. AlphaMode Overlay
+	-- lets the part colour (team / shop colour) show through the colour map's alpha.
+	Pbr = {
+		Duck3Body = "Duck3Body",
+		Ball3PanelA = "Ball3",
+		Ball3PanelB = "Ball3",
+		Ball3PanelC = "Ball3",
+		Ball3PanelWhite = "Ball3",
+		Ball3Cap = "Ball3",
+	} :: { [string]: string },
+}
+
+-- v3 glossy rubber duck (DuckModel meshDuck3): colours of the plain-material pieces, and where the
+-- face glyph panels sit (must match tools/meshgen v3 eye and beak positions).
+Config.Duck3 = {
+	Sclera = Color3.fromRGB(250, 250, 248),
+	Iris = Color3.fromRGB(150, 182, 205), -- light blue-grey, like Syed's original
+	Mouth = Color3.fromRGB(150, 50, 28), -- inside the open beak
+	Mohawk = Color3.fromRGB(196, 150, 238), -- pastel purple
+	GogglesRim = Color3.fromRGB(246, 150, 190), -- pink rubber rim and strap
+	GogglesLens = Color3.fromRGB(220, 240, 255),
+	Face = { EyeX = 0.40, EyeY = 1.89, FrontZ = -1.95, BeakZ = -2.47 },
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1265,6 +1434,7 @@ Config.Meshes = {
 ----------------------------------------------------------------------------------------------------
 Config.Textures = {
 	Bubble = "110948753872078", -- assets/textures/bubble.png
+	GoalFoam = "70388592864611", -- assets/textures/pbr/GoalFoam_Color.png (foam streaks flowing into the funnel)
 	ChevronOverlay = "98037025343938", -- assets/textures/chevron_overlay.png
 	CrowdRow = "101839248602044", -- assets/textures/crowd_row.png (old flat crowd, fallback only)
 	CrowdRowA = "92328749742775", -- assets/textures/crowd_row_a.png (lower tier)
@@ -1290,35 +1460,39 @@ function Config.texture(name: string, fallback: string): string
 	return if n then "rbxassetid://" .. n else fallback
 end
 
+-- A slot: Id is the one sound (or the first variant); Ids, when set, lists variants played at random.
+-- Ids are Syed's picks (docs/SOUNDS.md); an empty Id stays silent.
+export type SoundEntry = { Id: string, Volume: number, Ids: { string }? }
+
 Config.Sounds = {
-	Splash = { Id = "", Volume = 0.6 },
-	BigSplash = { Id = "", Volume = 0.8 },
-	BallHit = { Id = "", Volume = 0.7 },
-	BallHitHard = { Id = "", Volume = 0.9 },
-	Boost = { Id = "", Volume = 0.4 }, -- looped while boosting
-	Jump = { Id = "", Volume = 0.5 },
-	Quack = { Id = "", Volume = 0.6 },
-	CrowdGasp = { Id = "", Volume = 0.8 }, -- near miss ("OOOH!")
-	Trick = { Id = "", Volume = 0.6 }, -- our own trick callout
-	Bonk = { Id = "", Volume = 0.5 }, -- hard duck-on-duck bump
-	Emote = { Id = "", Volume = 0.5 }, -- emote / quick-chat pop
-	Goal = { Id = "", Volume = 1 },
-	CrowdLoop = { Id = "", Volume = 0.35 }, -- looped
-	CrowdCheer = { Id = "", Volume = 0.9 },
-	Countdown = { Id = "", Volume = 0.7 },
-	Whistle = { Id = "", Volume = 0.8 },
-	Horn = { Id = "", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
-	Underwater = { Id = "", Volume = 0.5 }, -- looped while the camera is under water
-	DunkConfetti = { Id = "", Volume = 0.9 }, -- cannon pops
-	DunkBubbles = { Id = "", Volume = 0.9 }, -- big bubble pop
-	DunkFireworks = { Id = "", Volume = 0.9 }, -- rocket bursts
-	ChestOpen = { Id = "", Volume = 0.8 },
-	TutorialStep = { Id = "", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
-	TutorialFinish = { Id = "", Volume = 0.9 }, -- tutorial: finished
-	UiClick = { Id = "", Volume = 0.5 }, -- home screen buttons
-	UiSwoosh = { Id = "", Volume = 0.4 }, -- a home menu screen slides in
-	UiInvite = { Id = "", Volume = 0.7 }, -- a squad invite arrives
-	Purchase = { Id = "", Volume = 0.7 },
+	Splash = { Id = "9117946641", Ids = { "9117946641", "9117947974" }, Volume = 0.6 },
+	BigSplash = { Id = "9117940443", Ids = { "9117940443", "9117942767" }, Volume = 0.8 },
+	BallHit = { Id = "9119319842", Volume = 0.7 },
+	BallHitHard = { Id = "4458219865", Volume = 0.9 },
+	Boost = { Id = "9120591369", Volume = 0.4 }, -- looped while boosting
+	Jump = { Id = "117021636310112", Volume = 0.5 },
+	Quack = { Id = "99644023500630", Volume = 0.6 },
+	CrowdGasp = { Id = "112505990385783", Volume = 0.8 }, -- near miss ("OOOH!")
+	Trick = { Id = "1839997929", Volume = 0.6 }, -- our own trick callout
+	Bonk = { Id = "83468484649065", Volume = 0.5 }, -- hard duck-on-duck bump
+	Emote = { Id = "72264591133889", Volume = 0.5 }, -- emote / quick-chat pop
+	Goal = { Id = "77661182776010", Volume = 1 },
+	CrowdLoop = { Id = "92992847410436", Volume = 0.35 }, -- looped
+	CrowdCheer = { Id = "122540217912958", Ids = { "122540217912958", "82729512768591", "95167383414860" }, Volume = 0.9 },
+	Countdown = { Id = "118321728499028", Volume = 0.7 },
+	Whistle = { Id = "9118115021", Volume = 0.8 },
+	Horn = { Id = "711198008", Volume = 0.9 }, -- stadium air horn on GO and at full time (falls back to Whistle)
+	Underwater = { Id = "9126147241", Volume = 0.5 }, -- looped while the camera is under water
+	DunkConfetti = { Id = "119895178119003", Volume = 0.9 }, -- cannon pops
+	DunkBubbles = { Id = "109359226723492", Volume = 0.9 }, -- big bubble pop
+	DunkFireworks = { Id = "108875729772405", Volume = 0.9 }, -- rocket bursts
+	ChestOpen = { Id = "101084698363197", Volume = 0.8 },
+	TutorialStep = { Id = "18448089848", Volume = 0.7 }, -- tutorial: a step done ("Nice!")
+	TutorialFinish = { Id = "81614326929268", Volume = 0.9 }, -- tutorial: finished
+	UiClick = { Id = "117649901456711", Volume = 0.5 }, -- home screen buttons
+	UiSwoosh = { Id = "134487107455539", Volume = 0.4 }, -- a home menu screen slides in
+	UiInvite = { Id = "103324063373698", Volume = 0.7 }, -- a squad invite arrives
+	Purchase = { Id = "90531793028786", Volume = 0.7 },
 	-- wave 2 (docs/SPEC_WAVE2.md); all silent until Syed approves an id
 	Squeak = { Id = "", Volume = 0.6 }, -- rubber-duck squeak on every ball hit and bump (signature sound)
 	DiveIn = { Id = "", Volume = 0.6 }, -- a duck dives under
@@ -1343,8 +1517,14 @@ Config.Sounds = {
 	GoldenStart = { Id = "", Volume = 0.9 }, -- a Golden Ball event starts
 	Crown = { Id = "", Volume = 0.7 }, -- you take the server crown
 	RankUp = { Id = "", Volume = 0.9 }, -- you go up a ranked tier
-}
-Config.Music = { Id = "", Volume = 0.3 }
+	-- goal celebration cutscenes (Config.Cutscene)
+	CelebShout = { Id = "99493921142707", Volume = 1 }, -- the long "QUACKUUU!" shout as the Quackuuu! duck lands
+	CelebQuack = { Id = "6239232266", Volume = 0.9 }, -- a loud honking QUACK (each beat of Quack Attack, layered per duck)
+	CelebGeyser = { Id = "9120558177", Volume = 0.9 }, -- a geyser roaring up (Geyser Launch)
+	CelebWhoosh = { Id = "9125648149", Volume = 0.7 }, -- a fast spin/launch whoosh (the leap, the geyser launch)
+} :: { [string]: SoundEntry }
+-- background music: the tracks take turns, one per match
+Config.Music = { Id = "106305358189075", Ids = { "106305358189075", "85489731488738" }, Volume = 0.3 } :: SoundEntry
 
 -- Shop and cosmetics (docs/PLAN_SHOP.md). Everything here is looks only: nothing changes speed,
 -- boost, jump, dive, ball power or the duck's collision sphere. Prices are in Bread (earned in
@@ -1352,7 +1532,7 @@ Config.Music = { Id = "", Volume = 0.3 }
 -- account; the shop shows "Coming soon" for anything at 0.
 export type ShopItem = {
 	Id: string,
-	Kind: string, -- "Hat" | "Color" | "Trail" | "Dunk"
+	Kind: string, -- "Hat" | "Color" | "Trail" | "Dunk" | "Celebration"
 	Name: string,
 	Price: number, -- Bread; 0 = free for everyone
 	Icon: string, -- emoji shown on the shop card
@@ -1402,27 +1582,33 @@ Config.Shop = {
 		BotDifficultyScale = { Easy = 0.7, Medium = 0.7, Hard = 1 } :: { [string]: number },
 	},
 	Chest = {
-		ItemChance = 0.25, -- else Bread
+		ItemChance = 0.12, -- else Bread (was 0.25: the chest gave away its 12 items, 46% of the shop, in about 41 matches)
+		ItemTouches = 3, -- ball touches this match needed for an item (fewer: coins); the guaranteed first chest is exempt
 		BreadMin = 20,
 		BreadMax = 60,
 		GuaranteedFirst = true, -- a player's first chest is always an item (Flags.FirstChestDone)
 	},
 	Vip = {
-		PassId = 0, -- game pass id (Syed creates it: 299 R$)
+		PassId = 2117779172, -- "VIP Duck" game pass, 299 R$ (Teamz3808, universe 10783891133)
 		Price = 299, -- shown on the card only; Roblox charges what the pass is set to
 		BreadMultiplier = 1.5,
 		ColorId = "Gold", -- equipped automatically when the pass is bought
 		TagColor = Color3.fromRGB(255, 205, 60),
 	},
 	Bundles = {
-		{ ProductId = 0, Robux = 80, Bread = 500, Name = "Coin Pouch" },
-		{ ProductId = 0, Robux = 200, Bread = 1400, Name = "Coin Bucket" },
-		{ ProductId = 0, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
-		{ ProductId = 0, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
+		{ ProductId = 3742593787, Robux = 80, Bread = 500, Name = "Coin Pouch" },
+		{ ProductId = 3742594004, Robux = 200, Bread = 1400, Name = "Coin Bucket" },
+		{ ProductId = 3742594150, Robux = 450, Bread = 3500, Name = "Coin Barrel" },
+		{ ProductId = 3742594252, Robux = 1000, Bread = 8500, Name = "Coin Fountain" },
 	} :: { { ProductId: number, Robux: number, Bread: number, Name: string } },
+	-- Starter Pack: a developer product with FIXED contents (never random): the Items below plus Bread.
+	-- Hidden while ProductId is 0 (Syed creates the product on Roblox, then the id goes here). Shown
+	-- first in the coins tab until the player owns every item in it. Robux is only the fallback
+	-- shown until the live price loads.
+	StarterPack = { ProductId = 0, Robux = 99, Bread = 500, Name = "Starter Pack", Items = { "Fire", "Confetti" } } :: { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? },
 	-- Tag (name-tag style, wave 2) is equipped like the others but isn't part of the duck's look
-	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain" } :: { [string]: string },
-	Kinds = { "Hat", "Color", "Trail", "Dunk" },
+	Defaults = { Hat = "None", Color = "Classic", Trail = "NoTrail", Dunk = "NoDunk", Tag = "TagPlain", Celebration = "Quackuuu" } :: { [string]: string },
+	Kinds = { "Hat", "Color", "Trail", "Dunk", "Celebration" },
 	Items = {
 		-- hats
 		{ Id = "None", Kind = "Hat", Name = "No Hat", Price = 0, Icon = "🦆" },
@@ -1495,6 +1681,10 @@ Config.Shop = {
 		{ Id = "Confetti", Kind = "Dunk", Name = "Confetti Cannon", Price = 1000, Icon = "🎉", Blurb = "Two cannons blast confetti across the pool" },
 		{ Id = "BubbleBurst", Kind = "Dunk", Name = "Bubble Burst", Price = 1500, Icon = "🫧", Blurb = "A giant bubble swells and pops into hundreds" },
 		{ Id = "Fireworks", Kind = "Dunk", Name = "Fireworks", Price = 2500, Icon = "🎆", Blurb = "Rockets burst into colour under the dome" },
+		-- goal celebrations (a cutscene everyone watches after you score; Config.Cutscene). Free for now
+		{ Id = "Quackuuu", Kind = "Celebration", Name = "Quackuuu!", Price = 0, Icon = "🌀", Blurb = "Leap, spin, SPLASH, and shout it to the dome" },
+		{ Id = "QuackAttack", Kind = "Celebration", Name = "Quack Attack", Price = 0, Icon = "📣", Blurb = "Your whole team quacks the other team into the water" },
+		{ Id = "Geyser", Kind = "Celebration", Name = "Geyser Launch", Price = 0, Icon = "⛲", Blurb = "A geyser blasts you sky-high for a belly flop" },
 		-- earned duck collection (wave 2): granted by milestones (Config.Progression.Collection)
 		{ Id = "PondPal", Kind = "Color", Name = "Pond Pal", Price = 0, Earned = true, Icon = "🦆", Color = Color3.fromRGB(40, 190, 180) },
 		{ Id = "BathBomb", Kind = "Color", Name = "Bath Bomb", Price = 0, Earned = true, Icon = "🛁", Color = Color3.fromRGB(255, 120, 200), Sparkle = true },
@@ -1547,11 +1737,17 @@ Config.Celebrations = {
 	},
 	Fireworks = {
 		Rockets = 7,
-		Interval = 0.22,
+		Interval = 0.26, -- seconds between launches (randomised +-30%)
+		Spread = 16, -- studs either side of the goal the rockets launch from
 		Rise = { 45, 70 }, -- studs a rocket climbs
-		RiseTime = 0.75,
-		BurstCount = 120,
-		BurstSpeed = { 35, 55 },
+		RiseTime = 0.9,
+		BurstCount = 90, -- streaks in a shell (the willow glitter adds 60% more)
+		BurstSpeed = { 30, 36 }, -- narrow, so each shell bursts round
+		Drag = 1.3,
+		Gravity = 9,
+		Life = { 1.3, 1.8 },
+		CrackleAt = 0.9, -- seconds after the burst
+		CrackleCount = 60,
 		Colors = {
 			Color3.fromRGB(255, 80, 80),
 			Color3.fromRGB(255, 210, 60),
@@ -1561,6 +1757,90 @@ Config.Celebrations = {
 		},
 	},
 	PropellerSpin = 720, -- degrees per second
+}
+
+-- Goal celebration cutscenes (docs/PLAN_CELEBRATIONS.md, GoalCutscene controller). After the goal
+-- banner (Config.Match.GoalBanner) every client wipes into the scorer's celebration, staged on the
+-- water in front of the goal that was scored into with local clones of the ducks, then wipes into the
+-- goal replay. Distances are studs in stage space: the scorer at the origin facing out toward the
+-- pool (-Z), the goal behind (+Z), +X to the scorer's left as the camera sees it. Times are seconds of
+-- cutscene time (slow motion stretches them).
+Config.Cutscene = {
+	Enabled = true,
+	StageInset = 36, -- stage centre this far in from the end wall the goal is on
+	FloatY = 0.35, -- a floating duck's centre above the water
+	MateSpots = { Vector3.new(-8, 0, 5), Vector3.new(8, 0, 5) }, -- teammates behind and beside the scorer
+	FoeLine = 15, -- Quack Attack: the other team floats this far in front, facing back
+	FoeSpread = 7,
+	WipeWord = "CELEBRATE", -- on the chevron wipe into the cutscene
+	EndSlack = 0.4, -- the server's phase runs this much past Length (the wipe out, lag)
+	Letterbox = 0.085, -- bar height (share of the screen)
+	CardDelay = 0.35, -- title card (team tab, scorer, move name) slides in...
+	CardHold = 2.6, -- ...and stays this long
+	ShoutTextSize = 110, -- the big word at the climax (scaled with the screen)
+	TouchScale = 0.6, -- particle counts on touch devices
+	ShakeDecay = 4,
+	-- per celebration: Length (cutscene seconds), Shout (word slammed on screen) and ShoutAt,
+	-- SlowMo windows { At, Width, Speed } (playback speed dips to Speed around At), and Shots: camera
+	-- moves { T0, T1, From, To, Look, LookTo?, Fov, FovTo? } in stage space, eased; Look points are
+	-- relative to the scorer's live position when Track is set
+	Moves = {
+		Quackuuu = {
+			Length = 4.8,
+			Shout = "QUACKUUU!",
+			ShoutAt = 2.05,
+			SwimFrom = 9, -- starts this far back (toward the goal) and swims at the camera
+			LeapAt = 1.05, -- crouch before this, take off at it
+			LeapTime = 1.0, -- in the air
+			LeapHeight = 10,
+			Spins = 1, -- full turns in the air
+			ChestOut = 28, -- degrees the duck leans back for the shout
+			SlowMo = { { At = 1.55, Width = 0.5, Speed = 0.3 } },
+			Shots = {
+				{ T0 = 0, T1 = 1.05, From = Vector3.new(-9, 3, -22), To = Vector3.new(-5, 2.2, -16), Look = Vector3.new(0, 1.5, 0), Fov = 50, Track = true },
+				{ T0 = 1.05, T1 = 2.05, From = Vector3.new(6, 0.8, -13), To = Vector3.new(4, 1.2, -11), Look = Vector3.new(0, 3, 0), Fov = 62, Track = true },
+				{ T0 = 2.05, T1 = 4.8, From = Vector3.new(0, 1.2, -9), To = Vector3.new(-7, 2.6, -10.5), Look = Vector3.new(0, 2, 0), Fov = 58, FovTo = 46, Track = true },
+			},
+		},
+		QuackAttack = {
+			Length = 5.0,
+			Shout = "QUACK ATTACK!",
+			ShoutAt = 3.35,
+			Beats = { 1.2, 1.85, 2.5 }, -- a team quack on each beat...
+			MegaAt = 3.35, -- ...then the mega quack that blows them away
+			Flinch = 1.4, -- studs the other team slides back on each beat
+			BlowBack = 9,
+			SlowMo = { { At = 3.5, Width = 0.45, Speed = 0.35 } },
+			Shots = {
+				-- side-on stand-off, then a reverse from beside the other team so the quacking faces fill the
+				-- frame, then a wide side shot so the mega quack blows them away in full view
+				{ T0 = 0, T1 = 1.15, From = Vector3.new(-30, 6, -7.5), To = Vector3.new(-24, 4.5, -7.5), Look = Vector3.new(0, 1.5, -7.5), Fov = 52 },
+				{ T0 = 1.15, T1 = 3.2, From = Vector3.new(-13, 2.5, -15), To = Vector3.new(-11, 2.5, -13), Look = Vector3.new(0, 2, -2), Fov = 55 },
+				{ T0 = 3.2, T1 = 5.0, From = Vector3.new(-26, 9, -12), To = Vector3.new(-30, 11, -15), Look = Vector3.new(0, 1.5, -15), Fov = 60, FovTo = 56 },
+			},
+		},
+		Geyser = {
+			Length = 5.2,
+			Shout = "SPLASHDOWN!",
+			ShoutAt = 3.4,
+			BubbleFrom = 0.1, -- the water starts to boil...
+			SinkAt = 0.7, -- ...the scorer sinks...
+			LaunchAt = 1.1, -- ...and the geyser fires
+			Apex = 2.25, -- top of the flight (a flip around it)
+			LandAt = 3.4, -- belly flop
+			Height = 26, -- low enough that the camera can ride up beside the duck
+			ColumnRadius = 3.2,
+			MateRing = 9, -- teammates float round the scorer at this radius
+			SlowMo = { { At = 2.25, Width = 0.55, Speed = 0.3 } },
+			Shots = {
+				{ T0 = 0, T1 = 1.1, From = Vector3.new(-16, 4, -18), To = Vector3.new(-12, 3, -14), Look = Vector3.new(0, 0.5, 0), Fov = 54 },
+				-- rides up beside the duck (FollowY: share of the duck's height the camera climbs)
+				{ T0 = 1.1, T1 = 3.4, From = Vector3.new(-14, 1, -14), To = Vector3.new(-12, 1, -12), Look = Vector3.new(0, 0.5, 0), Fov = 55, Track = true, FollowY = 0.8 },
+				{ T0 = 3.4, T1 = 5.2, From = Vector3.new(0, 18, -14), To = Vector3.new(-4, 12, -11), Look = Vector3.new(0, 0, 0), Fov = 56, Track = true },
+			},
+		},
+	} :: { [string]: any },
+	BotPicks = { "Quackuuu", "QuackAttack", "Geyser" }, -- bots celebrate with a random one of these
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1769,7 +2049,7 @@ Config.Difficulty = {
 		Mistake = 0.4,
 		SpeedScale = 0.85, -- was 0.68 (wave 2)
 		BoostDistance = 70,
-		BoostMin = 45,
+		BoostMin = 70, -- was 45: SpeedScale only slows swimming, so Easy boosts less often instead (and never at kickoff: KickoffBoost is 50)
 		JumpReach = 6,
 		DunkRange = 30,
 		Lead = 0.4,
@@ -1818,7 +2098,10 @@ Config.Difficulty = {
 
 -- wave 2 (P4) kid add: when a team leads by Lead or more and the trailing team has a human, the
 -- leading team's bots quietly ease off (no UI)
-Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12 }
+Config.Difficulty.Ease = { Lead = 3, SpeedScale = 0.85, MistakeAdd = 0.12, BoostMin = 75 } -- BoostMin: eased bots boost less (SpeedScale doesn't slow a boost)
+-- Bots let a human teammate be the star: when roles are ranked (Bots.rankTeam) a human counts as this
+-- many studs closer to the ball, so the bots take the support and defence roles around them.
+Config.Difficulty.HumanFirst = 30
 -- how the Dives / Strips / AirBoost bots do it (Bots.luau)
 Config.Difficulty.Moves = {
 	DiveBallHeight = NumberRange.new(12, 34), -- ball this far above the bot...
@@ -1840,9 +2123,11 @@ Config.Session = {
 	StudioInPlace = true,
 	StudioAlwaysTutorial = false, -- true: every Studio join starts with the tutorial (testing)
 	TeleportRetries = 3,
+	TeleportWatchdog = 40, -- seconds after an accepted teleport before a player still here is unlocked again
 	TeleportRetryDelay = 2,
 	DefaultDifficulty = "Medium",
 	TeammateDifficulty = "Medium", -- bot teammates in bot and co-op games
+	NewPlayerTeammates = "Easy", -- ...while a NewPlayer is on the server (Medium mates scored most of a new kid's goals)
 	OnlineDifficulty = "Medium", -- bots filling an online match
 	SquadMax = 3, -- you plus two (one team)
 	InviteCooldown = 6, -- seconds between squad invites to the same player
@@ -1853,7 +2138,7 @@ Config.Session = {
 	DataWait = 25, -- seconds to wait for a saved profile before treating the player as new
 	LobbyRate = 12, -- lobby requests per player per LobbyWindow seconds
 	LobbyWindow = 5,
-	WelcomeAutoStart = 3, -- seconds the first-join welcome card waits before starting the tutorial
+	WelcomeAutoStart = 2, -- whole seconds (was 3: two welcome cards in a row cost 7 s) seconds the first-join welcome card waits before starting the tutorial
 	-- saves are released before a teleport; the arriving server retries a held lock every
 	-- FastLockRetry seconds for the first FastLockWindow seconds (then every LockRetry seconds)
 	TeleportReleaseWait = 6, -- most seconds a teleport waits for those saves
@@ -1908,9 +2193,15 @@ Config.Home = {
 		MainDiameter = 12,
 		SideDiameter = 10,
 		SideSpacing = 14,
+		SideTagGap = 5, -- studs: side podiums' name plates are SideSpacing minus this wide, so neighbours never touch
+		LineupTagWidth = 8, -- studs: every name plate on the 3-duck lineups (seen at an angle, wider ones met)
 		DuckScale = 2.4, -- ducks on the podiums, times the normal duck
 		DuckTurn = -28, -- degrees: ducks face a little to the side (a 3/4 view) rather than straight on
-		TagSize = Vector2.new(9, 1.7), -- name plate over a podium duck, in studs
+		TagSize = Vector2.new(11, 1.7), -- name plate over a podium duck, in studs
+		-- lights on the stage (kept soft: strong ones bleach the ducks under the game's bloom)
+		PodiumGlow = 0.25,
+		KeyLight = 1.0,
+		SignGlow = 1.1, -- a hovered sign's light
 		TagHeight = 4.6, -- name plate height above the podium top, times DuckScale
 		PodiumTop = Color3.fromRGB(255, 255, 255),
 		RimMain = Color3.fromRGB(255, 214, 60),
@@ -1926,19 +2217,60 @@ Config.Home = {
 		SkyBottom = Color3.fromRGB(150, 236, 255),
 		-- floating beach balls: offset from Origin, W = scale of the real ball
 		Balls = {
-			{ X = -34, Y = 14, Z = -30, W = 0.8 },
+			{ X = -58, Y = 14, Z = -20, W = 0.8 }, -- (out wide, off the Main and Co-op frames: at -34, 14, -30 it sat on the left duck's head on Co-op)
 			{ X = 30, Y = 20, Z = -40, W = 1 },
 			{ X = -60, Y = 26, Z = -10, W = 0.9 },
 			{ X = 56, Y = 9, Z = -14, W = 0.6 },
-			{ X = 4, Y = 30, Z = -60, W = 1.2 },
+			{ X = -30, Y = 32, Z = -60, W = 1.2 }, -- (left of the duck: centred, it bobbed onto the duck's head on PC)
 		} :: { { X: number, Y: number, Z: number, W: number } },
 		-- camera shots for each menu screen (Eye and Look are offsets from Origin; ducks face +Z)
 		Shots = {
-			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0) }, -- duck right of centre
-			Modes = { Eye = Vector3.new(0, 22, 54), Look = Vector3.new(0, 4, 0) }, -- wide and high, behind the cards
+			-- duck right of centre; FitTop = the top of the name plate over the duck (FitHalfWidth = half its width), kept below the level/quests panel when that panel
+			-- reaches over it: first slide sideways up to MaxPan studs (the duck moves right), then pull
+			-- back at most MaxBack studs (more made the duck vanish on phones); MaxTilt 0 = never aim up
+			Main = { Eye = Vector3.new(-7, 7.5, 30), Look = Vector3.new(-6.5, 5, 0), FitTop = Vector3.new(0, 15.2, 0), FitHalfWidth = 6.5, MaxTilt = 0, MaxPan = 11, MaxBack = 5 },
+			-- facing the four mode signs; FitWidth = half-width in studs kept in view at Look (narrow screens pull back)
+			Modes = { Eye = Vector3.new(0, 9.2, 31), Look = Vector3.new(0, 7.4, 4), FitWidth = 22.6 },
 			Difficulty = { Eye = Vector3.new(-13, 8, 40), Look = Vector3.new(-12, 5, 0) }, -- lineup on the right
 			Squad = { Eye = Vector3.new(12, 8, 40), Look = Vector3.new(11, 5, 0) }, -- lineup on the left
-		} :: { [string]: { Eye: Vector3, Look: Vector3 } },
+		} :: { [string]: { Eye: Vector3, Look: Vector3, FitWidth: number?, FitTop: Vector3?, FitHalfWidth: number?, MaxTilt: number?, MaxPan: number?, MaxBack: number? } },
+		-- the pool round the stage: a see-through water surface over the tiled floor
+		Water = {
+			Diameter = 122,
+			Y = 0.6, -- surface height above the floor
+			Color = Color3.fromRGB(40, 176, 236),
+			Transparency = 0.42,
+			Edge = Color3.fromRGB(255, 255, 255), -- the pool's rim
+		},
+		-- tiered duck crowd behind the stage (the back arc only; the camera never looks behind)
+		Stands = {
+			Radius = 63, -- front of the lowest row
+			Rows = 6, -- (fewer on low graphics)
+			RowDepth = 3.4,
+			RowRise = 2.8,
+			ArcFrom = 192, -- degrees round the stage (270 = straight behind the podium)
+			ArcTo = 348,
+			Segment = 9.2, -- studs per row piece
+			StudsPerTileU = 36.8, -- the 1024x128 crowd textures: 8 x the row height
+			Riser = Color3.fromRGB(24, 44, 110),
+			Rail = Color3.fromRGB(255, 214, 60),
+		},
+		-- the Modes screen's four signs standing in the water (the cards are drawn on them)
+		Signs = {
+			Size = Vector3.new(9, 13, 0.6), -- board, in studs (keep Canvas the same shape)
+			Canvas = Vector2.new(290, 420), -- card layout pixels on the board
+			Spacing = 11, -- centre to centre
+			Z = 6, -- in front of the podiums
+			Bottom = 1.2, -- board's lower edge above the floor
+			ArcBack = 0.2, -- outer signs sit this much further back per stud from the centre
+			HoverLift = 0.6,
+			HoverForward = 0.8,
+			PropUp = 3.25, -- the 3D prop sits over the card's picture, this far above the board's centre
+			PropForward = 2.2,
+			TopRoom = 1, -- studs above the board kept clear of the screen's title (short screens tilt up, then pull back)
+		},
+		Parallax = Vector2.new(1.6, 0.8), -- studs the camera leans with the mouse
+		MaxTilt = 5, -- studs a shot may raise its aim to keep its subject under the top panel (FitTop / signs)
 		CameraSmooth = 4, -- higher = the camera reaches each shot faster
 		FieldOfView = 50,
 		FocusRadius = 26, -- depth of field: sharp this far around the subject
@@ -1980,6 +2312,7 @@ Config.Home = {
 	-- ProgressUi (level bar, quests, streak, collection, weekly board, level-up / tier-up cards)
 	Progress = {
 		StripPos = Vector2.new(410, 20), -- the meta strip on the Main screen, right of the logo (x is a cap)
+		ChipRowMinHeight = 590, -- layout px: shorter screens (narrow phones) leave out the Golden Ball / champ chips
 		StripButtonHeight = 96, -- QUESTS / STREAK / DUCKS / BOARD height in layout px (~52 pt on a phone)
 		CounterRoom = 240, -- layout px kept free at the right for the shop counter
 		Bar = { Color3.fromRGB(120, 240, 140), Color3.fromRGB(40, 196, 120) },
@@ -2108,7 +2441,7 @@ export type TutorialStep = {
 }
 Config.Tutorial = {
 	Team = "Blue",
-	WelcomeTime = 4, -- welcome card before the first step
+	WelcomeTime = 2, -- (was 4) welcome card before the first step
 	StepPause = 1.4, -- "Nice!" between steps
 	HintAfter = 15, -- seconds on a step before its hint shows
 	BoostNeeded = 0.35, -- seconds of boosting needed on the way to the boost hoop
@@ -2119,7 +2452,8 @@ Config.Tutorial = {
 	ScoreBallStart = Vector3.new(80, 3, 0), -- score step: the ball starts here, on the way to the goal
 	-- the goal's suction grows the longer the score step takes (help level 0, 1, 2)
 	Suction = { 1.2, 1.8, 2.6 }, -- (base suction got stronger in the "easier scoring" pass)
-	HelpAfter = { 25, 50 }, -- seconds into the score step for help levels 1 and 2
+	StepTimeout = 40, -- a hoop or bump step counts as done after this long (a stuck or confused child still gets to the goal)
+	HelpAfter = { 12, 25 }, -- (was 25, 50) -- seconds into the score step for help levels 1 and 2
 	SetupDistance = 22, -- help level 2: the ball is set up this far in front of the goal mouth
 	BallLeash = 7, -- seconds the ball may sit far from the goal (help 1+) before it's put back
 	LeashDistance = 120,
@@ -2170,9 +2504,9 @@ Config.Tutorial = {
 			Id = "Score",
 			Kind = "Goal",
 			Title = "SCORE A GOAL!",
-			Keyboard = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Gamepad = "Push the ball to the RED goal, then jump under it to dunk it in",
-			Touch = "Push the ball to the RED goal, then jump under it to dunk it in",
+			Keyboard = "Push the ball into the RED goal",
+			Gamepad = "Push the ball into the RED goal",
+			Touch = "Push the ball into the RED goal",
 			Hint = "Get close to the goal: it sucks the ball in!",
 		},
 	} :: { TutorialStep },

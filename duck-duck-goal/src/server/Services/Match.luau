@@ -1,6 +1,6 @@
 --!strict
--- Match flow: teams and bot fill, kickoff countdown, clock, goals, goal replay, golden-goal overtime,
--- results.
+-- Match flow: teams and bot fill, kickoff countdown, clock, goals, the scorer's celebration cutscene,
+-- goal replay (both skippable by a majority vote), golden-goal overtime, results.
 -- State is published as attributes on ReplicatedStorage.Match for the HUD.
 -- Players get a duck only through Match.join (Session calls it when they press Play, or when they
 -- arrive in a bot game). The server's mode (Match.configure) decides teams and bot skill:
@@ -31,6 +31,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Ducks = require(script.Parent:WaitForChild("Ducks"))
 local Ball = require(script.Parent:WaitForChild("Ball"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
+local CutsceneTime = require(Shared:WaitForChild("CutsceneTime"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Analytics = require(script.Parent:WaitForChild("Analytics"))
@@ -77,6 +78,7 @@ local state: Configuration
 local goalRemote: RemoteEvent
 local feedRemote: RemoteEvent
 local endRemote: RemoteEvent
+local cutsceneRemote: RemoteEvent
 local potgRemote: RemoteEvent
 local awardsRemote: RemoteEvent
 local jumbotron: TextLabel?
@@ -90,6 +92,9 @@ local replayOpen = false
 local replayDone: { [Player]: boolean } = {}
 local replayWatchers: { [Player]: boolean } = {} -- players who had a duck when the goal went in
 local lastSkip: { [Player]: number } = {}
+-- celebration cutscene (between the goal banner and the replay): its own skip votes
+local cutOpen = false
+local cutDone: { [Player]: boolean } = {}
 local rng = Random.new()
 local mode = { Kind = "Online", Difficulty = Config.Session.OnlineDifficulty }
 local loopThread: thread? = nil
@@ -97,6 +102,7 @@ local running = false
 -- the first person joined a match that had been running without people: start the round again
 local freshRound = false
 local freshGiven: { [number]: boolean } = {} -- userIds already given a fresh round on this server
+local resultsVoters: { [Player]: boolean } = {} -- people in the match when the results opened
 local leftAt: { [Player]: number } = {} -- os.clock() a player last left the match (PlayAgain cooldown)
 -- wave 2 round bookkeeping
 type GoalRecord = { Id: number, Team: string, Scorer: Ducks.Duck?, ScorerName: string, Speed: number, Potg: number }
@@ -208,6 +214,16 @@ local function applyRankedSkills()
 	end
 end
 
+-- Bot teammates in a bots game: easier while a new player is here, so the kid scores the goals.
+local function teammateSkill(): string
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("NewPlayer") == true then
+			return Config.Session.NewPlayerTeammates
+		end
+	end
+	return Config.Session.TeammateDifficulty
+end
+
 local function spawnBot(team: string, slot: number): Ducks.Duck
 	local used = usedNames()
 	local name = "Duck"
@@ -223,7 +239,7 @@ local function spawnBot(team: string, slot: number): Ducks.Duck
 	-- skill preset for Bots.luau
 	local skill = Config.Session.OnlineDifficulty
 	if mode.Kind == "Bots" then
-		skill = if team == "Red" then mode.Difficulty else Config.Session.TeammateDifficulty
+		skill = if team == "Red" then mode.Difficulty else teammateSkill()
 	end
 	duck.Model:SetAttribute("Skill", skill)
 	if mode.Kind == "Ranked" then
@@ -377,9 +393,12 @@ function Match.join(player: Player): (boolean, string?)
 	end
 	local duck = Match.spawnPlayerDuck(player, team, slot)
 	-- (the replaced bot's touches stay its own: a removed duck gets no goal credit)
-	if running and wasEmpty and roundStarted() and not freshGiven[player.UserId] then
-		-- bots had the pool to themselves: the first person gets a fresh round (the loop restarts
-		-- it), once per player per server (leaving and rejoining doesn't wipe a losing score)
+	local away = os.clock() - (leftAt[player] or -math.huge)
+	if running and wasEmpty and roundStarted() and (not freshGiven[player.UserId] or away >= M.FreshRejoinGap) then
+		-- bots had the pool to themselves: a person joining gets a fresh round (the loop restarts
+		-- it) rather than a match that may be nearly over. Someone who left this server's match
+		-- less than FreshRejoinGap seconds ago doesn't (a quick leave-and-rejoin doesn't wipe a
+		-- losing score).
 		freshGiven[player.UserId] = true
 		freshRound = true
 	end
@@ -387,6 +406,15 @@ function Match.join(player: Player): (boolean, string?)
 		Ducks.unfreeze(duck)
 	end
 	applyRankedSkills()
+	if mode.Kind == "Bots" then
+		-- (on a reserved server the bots spawn before the player's NewPlayer attribute is known)
+		local mates = teammateSkill()
+		for _, d in Ducks.List do
+			if d.IsBot and d.Team ~= "Red" then
+				d.Model:SetAttribute("Skill", mates)
+			end
+		end
+	end
 	if running and liveState() and not freshRound then
 		startedRound(player)
 	end
@@ -398,6 +426,7 @@ end
 function Match.leave(player: Player)
 	replayDone[player] = nil
 	replayWatchers[player] = nil
+	cutDone[player] = nil
 	playAgainVotes[player] = nil
 	if mode.Kind == "Ranked" then
 		Ranked.abandon(player) -- left before the end: the up-front loss stands
@@ -428,6 +457,7 @@ local function onPlayerRemoving(player: Player)
 	lastSkip[player] = nil
 	firstTouchDone[player] = nil
 	leftAt[player] = nil
+	resultsVoters[player] = nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -575,7 +605,7 @@ local function onTouch(duck: Ducks.Duck, before: Vector3, after: Vector3)
 	end
 end
 
-local function awardGoal(goalSign: number)
+local function awardGoal(goalSign: number): (string?, Model?)
 	local root = Ball.Root
 	local speed = if root then root.AssemblyLinearVelocity.Magnitude else 0
 	local pos = if root then root.Position else Vector3.zero
@@ -622,6 +652,25 @@ local function awardGoal(goalSign: number)
 		addStat(assist.Duck, "Points", P.Assist)
 		feed(assist.Duck, "ASSIST", "", P.Assist)
 	end
+	-- the scorer's celebration cutscene (Config.Cutscene), announced just before the goal so every
+	-- client knows the banner is short and what to stage
+	local celebration: string? = nil
+	local scorerDuck = if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil
+	local party = scorerDuck ~= nil and (M.RivalBotCutscene or scorerDuck.Player ~= nil or humans(scoring) > 0)
+	if scorerDuck and party and Config.Cutscene.Enabled then
+		local id = scorerDuck.Model:GetAttribute("Celebration")
+		if type(id) == "string" and Config.Cutscene.Moves[id] ~= nil then
+			celebration = id
+			local mates: { Model } = {}
+			local foes: { Model } = {}
+			for _, d in Ducks.List do
+				if d ~= scorerDuck and d.Model.Parent then
+					table.insert(if d.Team == scoring then mates else foes, d.Model)
+				end
+			end
+			cutsceneRemote:FireAllClients(id, scorerDuck.Model, mates, foes, goalSign, scoring, M.GoalBanner)
+		end
+	end
 	nextGoalId += 1
 	local goalId = nextGoalId
 	goalRemote:FireAllClients(scoring, scorerName, assistName, math.floor(speed + 0.5), pos, goalId)
@@ -638,7 +687,6 @@ local function awardGoal(goalSign: number)
 		)
 	end
 	-- Play of the Game score (after Feel has credited this goal's tricks)
-	local scorerDuck = if scorer and scorer.Duck.Model.Parent then scorer.Duck else nil
 	local potg = speed
 	if scorerDuck then
 		local PG = AW.Potg
@@ -661,6 +709,7 @@ local function awardGoal(goalSign: number)
 		Speed = math.floor(speed + 0.5),
 		Potg = potg,
 	})
+	return celebration, if scorerDuck then scorerDuck.Model else nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -770,6 +819,11 @@ local function play(): string
 			local c = if type(clock) == "number" then clock else 0
 			if overtime then
 				state:SetAttribute("Clock", c + 1)
+				-- golden-goal overtime doesn't run for ever: after OvertimeMax it ends as a draw
+				if M.OvertimeMax > 0 and c + 1 >= M.OvertimeMax then
+					updateJumbotron()
+					return "time"
+				end
 			else
 				c = math.max(0, c - 1)
 				state:SetAttribute("Clock", c)
@@ -789,48 +843,109 @@ local function play(): string
 	end
 end
 
--- A client is done with the replay. Only counts while one is open, once per player per replay,
--- and requests faster than SkipCooldown are dropped. Arguments are ignored.
-local function onSkipReplay(player: Player)
+-- Skip votes. Only the people who had a duck when the goal went in vote (bots don't; anyone who
+-- joined after has nothing to watch). A phase ends once MORE than SkipShare of them are done:
+-- skipped, watched the replay to the end, or (replay phase only) set to skip automatically
+-- (AutoSkipReplay): the scorer's celebration is for everyone, so it never counts there.
+local function voteCount(done: { [Player]: boolean }): (number, number)
+	local autoYes = done == replayDone
+	local n, yes = 0, 0
+	for p in replayWatchers do
+		if p.Parent then
+			n += 1
+			if done[p] or (autoYes and p:GetAttribute("AutoSkipReplay") == true) then
+				yes += 1
+			end
+		end
+	end
+	local need = math.min(n, math.floor(n * M.SkipShare) + 1)
+	return yes, need
+end
+
+-- publishes the open phase's count for the HUD's skip pill; true when the majority is reached
+local function majority(done: { [Player]: boolean }): boolean
+	local yes, need = voteCount(done)
+	state:SetAttribute("SkipVotes", yes)
+	state:SetAttribute("SkipNeeded", need)
+	return yes >= need
+end
+
+-- A skip vote (or "done with the replay"). `phase` is "Celebrate" or "Replay" (anything else counts
+-- as "Replay"); a vote only counts for the phase that is open, once per player per phase, and
+-- requests faster than SkipCooldown are dropped.
+local function onSkipReplay(player: Player, phase: unknown)
 	local now = os.clock()
 	if now - (lastSkip[player] or -math.huge) < Config.Replay.SkipCooldown then
 		return
 	end
 	lastSkip[player] = now
-	if not replayOpen or replayDone[player] or not replayWatchers[player] then
+	if not replayWatchers[player] then
 		return
 	end
-	replayDone[player] = true
-end
-
--- True once every player who saw the goal is done (bots don't vote; players who joined after the
--- goal have nothing to replay).
-local function everyoneSkipped(): boolean
-	for p in replayWatchers do
-		if p.Parent and not replayDone[p] and p:GetAttribute("AutoSkipReplay") ~= true then
-			return false
+	if phase == "Celebrate" then
+		if cutOpen and not cutDone[player] then
+			cutDone[player] = true
+			if M.SkipBoth and replayOpen then
+				replayDone[player] = true
+			end
+			majority(cutDone)
+		end
+	elseif replayOpen and not replayDone[player] then
+		replayDone[player] = true
+		if state:GetAttribute("State") == "Replay" then
+			majority(replayDone)
 		end
 	end
-	return true
+end
+
+-- After the goal banner: every client plays the scorer's celebration (local clones, GoalCutscene).
+-- The match stays in State "Goal" with the Match attribute Cutscene set to the celebration's id; the
+-- phase ends after the move's Length or as soon as a majority skips.
+local function celebrate(id: string)
+	local move = Config.Cutscene.Moves[id]
+	if not move then
+		return
+	end
+	table.clear(cutDone)
+	cutOpen = true
+	state:SetAttribute("Cutscene", id)
+	majority(cutDone)
+	local length = CutsceneTime.realLength(move) + Config.Cutscene.EndSlack -- slow motion included
+	local start = os.clock()
+	while os.clock() - start < length do
+		task.wait(0.1)
+		if majority(cutDone) then
+			break
+		end
+	end
+	cutOpen = false
+	table.clear(cutDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
+	state:SetAttribute("Cutscene", "")
 end
 
 -- After the DUNCK banner and the white flash: clients play the goal replay. The ducks wait on their
 -- kickoff spots (the ball stays in the funnel) and the clock is stopped; the phase ends after
--- ReplayTime or as soon as every player is done with it.
+-- ReplayTime or as soon as a majority of the players is done with it.
 local function replay()
-	if Config.Replay.Enabled and M.ReplayTime > 0 then
+	-- (already skipped by a majority, e.g. SkipBoth presses during the celebration: no Replay phase)
+	if Config.Replay.Enabled and M.ReplayTime > 0 and not (M.SkipBoth and majority(replayDone)) then
+		majority(replayDone)
 		setState("Replay")
 		Ducks.placeAll()
 		local start = os.clock()
 		while os.clock() - start < M.ReplayTime do
 			task.wait(0.1)
-			if everyoneSkipped() then
+			if majority(replayDone) then
 				break
 			end
 		end
 	end
 	replayOpen = false
 	table.clear(replayDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
 	table.clear(replayWatchers)
 end
 
@@ -910,7 +1025,14 @@ local function results()
 	Ducks.freezeAll()
 	Ball.hold()
 	table.clear(playAgainVotes)
+	-- only the people in the match when it ended vote on PLAY AGAIN (someone who joins during the
+	-- results has no results screen and no button, and used to hold everyone until the timer ran out)
+	table.clear(resultsVoters)
+	for _, p in matchHumans() do
+		resultsVoters[p] = true
+	end
 	resultsOpen = true
+	state:SetAttribute("ResultsEndsAt", workspace:GetServerTimeNow() + M.ResultsTime)
 	setState("Results")
 	local winner = if score.Blue > score.Red then "Blue" elseif score.Red > score.Blue then "Red" else "Draw"
 	state:SetAttribute("Winner", winner)
@@ -993,7 +1115,7 @@ local function results()
 				row.Xp = r.Xp
 			end
 			if mode.Kind == "Ranked" then
-				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns)
+				local delta, tierUp = Ranked.matchFinished(p, won, margin, d == mvp, earns, winner == "Draw")
 				row.RankDelta = delta
 				row.RankTier = p:GetAttribute("RankTier")
 				row.TierUp = tierUp
@@ -1040,7 +1162,12 @@ function Match.votePlayAgain(player: Player)
 end
 
 local function everyoneVoted(): boolean
-	local humans = matchHumans()
+	local humans = {}
+	for _, p in matchHumans() do
+		if resultsVoters[p] then
+			table.insert(humans, p)
+		end
+	end
 	if #humans == 0 then
 		return false
 	end
@@ -1056,8 +1183,9 @@ function Match.matchId(): string
 	return roundId
 end
 
--- The whole goal sequence: hold the ball, DUNCK banner and celebration, then the goal replay (the
--- Replay phase, with its skip votes). Yields until it's over. The tutorial calls it too.
+-- The whole goal sequence: hold the ball, DUNCK banner, the scorer's celebration cutscene (when
+-- there is a scorer), then the goal replay (the Replay phase); both have skip votes. Yields until
+-- it's over. The tutorial calls it too.
 function Match.scoreGoal(sign: number)
 	-- (the ball is already being swallowed: Ball.OnGoal started it)
 	-- votes are open from the goal: a client may finish its replay just as the server's
@@ -1072,8 +1200,16 @@ function Match.scoreGoal(sign: number)
 	end
 	replayOpen = true
 	setState("Goal")
-	awardGoal(sign)
-	task.wait(M.GoalCelebration)
+	local celebration, scorerModel = awardGoal(sign)
+	if celebration then
+		task.wait(M.GoalBanner)
+		-- (a scorer who left during the banner has nothing to stage: straight to the replay)
+		if scorerModel and scorerModel.Parent then
+			celebrate(celebration)
+		end
+	else
+		task.wait(M.GoalCelebration)
+	end
 	replay()
 end
 
@@ -1135,7 +1271,8 @@ local function loop()
 					end
 				end
 			else
-				if score.Blue == score.Red then
+				-- time up: a tie goes to golden-goal overtime; overtime running out is a draw
+				if score.Blue == score.Red and state:GetAttribute("Overtime") ~= true then
 					state:SetAttribute("Overtime", true)
 					state:SetAttribute("Clock", 0)
 				else
@@ -1198,6 +1335,11 @@ function Match.stop()
 	resultsOpen = false
 	table.clear(replayDone)
 	table.clear(replayWatchers)
+	cutOpen = false
+	table.clear(cutDone)
+	state:SetAttribute("SkipVotes", 0)
+	state:SetAttribute("SkipNeeded", 0)
+	state:SetAttribute("Cutscene", "")
 	table.clear(touches)
 	table.clear(playAgainVotes)
 	state:SetAttribute("Buzzer", false)
@@ -1241,6 +1383,9 @@ function Match.start(arena: Folder)
 	state:SetAttribute("TeamSize", M.TeamSize)
 	state:SetAttribute("Kind", mode.Kind)
 	state:SetAttribute("Difficulty", mode.Difficulty)
+	state:SetAttribute("Cutscene", "") -- the celebration cutscene playing (Config.Cutscene.Moves id)
+	state:SetAttribute("SkipVotes", 0) -- skip votes in the open celebration/replay phase...
+	state:SetAttribute("SkipNeeded", 0) -- ...and how many it takes (a majority)
 	state:SetAttribute("Buzzer", false)
 	state:SetAttribute("Golden", false)
 	state:SetAttribute("Mood", "Day")
@@ -1249,6 +1394,7 @@ function Match.start(arena: Folder)
 	goalRemote = Net.get(Net.ToClient.Goal)
 	feedRemote = Net.get(Net.ToClient.Feed)
 	endRemote = Net.get(Net.ToClient.MatchEnd)
+	cutsceneRemote = Net.get(Net.ToClient.Cutscene)
 	potgRemote = Net.get(Net.Meta.PlayOfGame)
 	awardsRemote = Net.get(Net.Meta.Awards)
 	Net.get(Net.ToServer.SkipReplay).OnServerEvent:Connect(onSkipReplay)

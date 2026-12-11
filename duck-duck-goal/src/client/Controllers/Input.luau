@@ -125,16 +125,42 @@ end
 -- Touch controls
 ----------------------------------------------------------------------------------------------------
 
+-- Slide to jump (Config.Hud.SlideJump): the thumb holding BOOST can slide onto JUMP without letting
+-- go; boost stays held and each entry onto the JUMP disc queues one jump (so boost + jump and the
+-- air dash work with two thumbs: one on the stick, one on the buttons).
+local boostTouch: InputObject? = nil
+local boostOverJump = false
+local jumpButton: GuiButton? = nil
+
+local function slideJump(io: InputObject)
+	local jb = jumpButton
+	if io ~= boostTouch or not jb or not Config.Hud.SlideJump or not jb.Visible then
+		return
+	end
+	-- a touch position is measured from under the top inset, like a gui that doesn't ignore it
+	local p = Vector2.new(io.Position.X, io.Position.Y)
+	local screen = jb:FindFirstAncestorOfClass("ScreenGui")
+	if screen and screen.IgnoreGuiInset then
+		p += GuiService:GetGuiInset()
+	end
+	local pos, size = jb.AbsolutePosition, jb.AbsoluteSize
+	local over = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
+	if over and not boostOverJump then
+		Input.JumpQueued = true
+	end
+	boostOverJump = over
+end
+
 -- Held while the finger that pressed it stays down, even if it slides off the button.
 -- `pressed` gets the visual state; `set` the input state. Returns a function that releases it.
-local function holdButton(b: GuiButton, set: (boolean) -> (), pressed: (boolean) -> ()): () -> ()
+local function holdButton(b: GuiButton, set: (boolean, InputObject?) -> (), pressed: (boolean) -> ()): () -> ()
 	local holding: InputObject? = nil
 	local function release()
 		if holding == nil then
 			return
 		end
 		holding = nil
-		set(false)
+		set(false, nil)
 		pressed(false)
 		refresh()
 	end
@@ -146,7 +172,7 @@ local function holdButton(b: GuiButton, set: (boolean) -> (), pressed: (boolean)
 		end
 		if io.UserInputType == Enum.UserInputType.Touch and holding == nil then
 			holding = io
-			set(true)
+			set(true, io)
 			pressed(true)
 			refresh()
 		end
@@ -167,15 +193,18 @@ end
 -- The HUD's boost dial: holding it boosts.
 function Input.bindBoostButton(b: GuiButton, pressed: (boolean) -> ())
 	releaseBoost()
-	releaseBoost = holdButton(b, function(on: boolean)
+	releaseBoost = holdButton(b, function(on: boolean, io: InputObject?)
 		touchBoost = on
+		boostTouch = if on then io else nil
+		boostOverJump = false
 	end, pressed)
 end
 
 -- The HUD's JUMP disc: each press queues a jump (a second press in the air dodges).
 function Input.bindJumpButton(b: GuiButton, pressed: (boolean) -> ())
 	releaseJump()
-	releaseJump = holdButton(b, function(on: boolean)
+	jumpButton = b
+	releaseJump = holdButton(b, function(on: boolean, _io: InputObject?)
 		if on then
 			Input.JumpQueued = true
 		end
@@ -185,7 +214,7 @@ end
 -- The HUD's DIVE disc: held = diving, let go = burst out.
 function Input.bindDiveButton(b: GuiButton, pressed: (boolean) -> ())
 	releaseDive()
-	releaseDive = holdButton(b, function(on: boolean)
+	releaseDive = holdButton(b, function(on: boolean, _io: InputObject?)
 		buttonDive = on
 	end, pressed)
 end
@@ -287,10 +316,15 @@ local function buildTouch()
 			knob.Position = UDim2.new(0.5, clamped.X, 0.5, clamped.Y)
 			touchMove = Vector2.new(clamped.X / r, -clamped.Y / r)
 			refresh()
+		elseif io == boostTouch then
+			slideJump(io)
 		elseif io == lookTouch then
-			-- a quick downward swipe starts a dive that lasts while the finger stays down
+			-- a quick downward swipe starts a dive that lasts while the finger stays down. Only in
+			-- ball cam (unless SwipeDiveFreeCam): in free cam the same drag looks down, and the
+			-- DIVE button is there.
 			local d = p - lookStart
-			if not touchDive and d.Y > 45 and d.Y > math.abs(d.X) * 1.3 then
+			local swipeOk = Input.BallCam or Config.Hud.SwipeDiveFreeCam
+			if swipeOk and not touchDive and d.Y > 45 and d.Y > math.abs(d.X) * 1.3 then
 				touchDive = true
 				refresh()
 			end

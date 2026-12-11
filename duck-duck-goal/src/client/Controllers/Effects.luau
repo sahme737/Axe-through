@@ -19,6 +19,7 @@ local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local TextFx = require(Shared:WaitForChild("TextFx"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local player = Players.LocalPlayer
 local E = Config.Effects
@@ -558,6 +559,22 @@ local function outline(adornee: Instance, color: Color3, transparency: number): 
 	return h
 end
 
+-- Outlines by graphics tier (Config.Effects.Outline.OthersMinTier): below that tier only our own duck
+-- and the ball keep theirs (a Highlight is a full-screen pass each; a weak phone can't afford seven).
+local function refreshOutlines()
+	local others = Quality.level() >= E.Outline.OthersMinTier
+	for model, t in tracked do
+		if t.Outline then
+			t.Outline.Enabled = others or model:GetAttribute("OwnerUserId") == player.UserId
+		end
+	end
+	-- sun rays are a full-screen pass too: off on Low
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if rays then
+		rays.Enabled = Quality.level() > 1
+	end
+end
+
 local function untrack(model: Model)
 	local t = tracked[model]
 	if t then
@@ -605,6 +622,7 @@ local function track(model: Model)
 	model.Destroying:Connect(function()
 		untrack(model)
 	end)
+	refreshOutlines()
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -643,7 +661,9 @@ local function buildUnderwater()
 	motes.Rate = M.Rate * Quality.scale()
 	Quality.changed(function(tier)
 		motes.Rate = M.Rate * tier.Particles
+		refreshOutlines()
 	end)
+	refreshOutlines()
 	motes.Enabled = false
 	motes.Parent = motePart
 
@@ -790,6 +810,7 @@ function Effects.start()
 		if under ~= wasUnder then
 			wasUnder = under
 			underwaterCC.Enabled = under
+			Audio.setLoop("Underwater", under)
 			local blur = underwaterBlur
 			if blur then
 				blur.Enabled = under

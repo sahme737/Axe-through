@@ -8,6 +8,9 @@ local MeshKit = require(Shared:WaitForChild("MeshKit"))
 
 local BallModel = {}
 
+-- the v3 pieces, for MeshKit.preload
+BallModel.Meshes = { "Ball3PanelA", "Ball3PanelB", "Ball3PanelC", "Ball3PanelWhite", "Ball3Cap" }
+
 local function weldTo(root: BasePart, p: BasePart)
 	local w = Instance.new("WeldConstraint")
 	w.Part0 = root
@@ -36,6 +39,20 @@ function BallModel.build(panelSet: number): (Model, Part)
 	model.PrimaryPart = root
 
 	local colors = Config.Colors.BallPanels[panelSet] or Config.Colors.BallPanels[1]
+	if MeshKit.ready(table.unpack(BallModel.Meshes)) then
+		-- v3 glossy vinyl: the same five pieces, UV-mapped and wearing the Ball3 PBR maps (seams,
+		-- logo, shine) over their part colour
+		root.Transparency = 1
+		local white = Color3.fromRGB(250, 250, 246)
+		for i, name in { "Ball3PanelA", "Ball3PanelB", "Ball3PanelC" } do
+			local gore = MeshKit.welded(model, root, name, colors[i] or white)
+			gore.Reflectance = 0
+			gore:SetAttribute("PanelIndex", i)
+		end
+		MeshKit.welded(model, root, "Ball3PanelWhite", white).Reflectance = 0
+		MeshKit.welded(model, root, "Ball3Cap", white).Reflectance = 0
+		return model, root
+	end
 	if MeshKit.has("BallPanelA", "BallPanelB", "BallPanelC", "BallPanelWhite", "BallCap") then
 		-- smooth gores: colour and white alternate around the ball; the root itself is hidden
 		root.Transparency = 1

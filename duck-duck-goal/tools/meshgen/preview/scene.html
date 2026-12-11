@@ -35,22 +35,25 @@ world.add(new THREE.HemisphereLight(0xcfe9ff, 0xd8b88a, 0.9));
 
 // --- loading ----------------------------------------------------------------
 function parseObj(text) {
-  const v = [], n = [], pos = [], nor = [];
+  const v = [], n = [], tc = [], pos = [], nor = [], uv = [];
   for (const line of text.split('\n')) {
     const t = line.trim().split(/\s+/);
     if (t[0] === 'v') v.push(t.slice(1, 4).map(Number));
     else if (t[0] === 'vn') n.push(t.slice(1, 4).map(Number));
+    else if (t[0] === 'vt') tc.push(t.slice(1, 3).map(Number));
     else if (t[0] === 'f') {
       for (const tok of t.slice(1, 4)) {
-        const [vi, , ni] = tok.split('/');
+        const [vi, ti, ni] = tok.split('/');
         pos.push(...v[+vi - 1]);
         nor.push(...n[+ni - 1]);
+        if (ti) uv.push(...tc[+ti - 1]);
       }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
 const manifest = await (await fetch('/meshes/manifest.json')).json();
@@ -72,6 +75,83 @@ function piece(name, color, opts) {
   return m;
 }
 const darker = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
+
+// --- v3: PBR maps (Roblox SurfaceAppearance, AlphaMode Overlay) ----------------
+const texLoader = new THREE.TextureLoader();
+async function loadTex(name, srgb) {
+  try {
+    const t = await texLoader.loadAsync('/textures/pbr/' + name + '.png');
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 8;
+    return t;
+  } catch { return null; }
+}
+const PBR = {};
+for (const set of ['Duck3Body', 'Ball3']) {
+  PBR[set] = {
+    color: await loadTex(set + '_Color', true), normal: await loadTex(set + '_Normal', false),
+    rough: await loadTex(set + '_Roughness', false),
+  };
+}
+// Overlay: albedo = mix(part colour, map.rgb, map.a), like SurfaceAppearance AlphaMode.Overlay
+function pbrMat(color, set, opts = {}) {
+  const p = PBR[set];
+  const m = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(color), roughness: 1.0, metalness: 0,
+    clearcoat: opts.coat ?? 0.55, clearcoatRoughness: 0.12,
+    normalMap: p.normal, roughnessMap: p.rough, map: p.color,
+  });
+  if (!p.rough) m.roughness = 0.28;
+  if (p.color) {
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
+        'vec4 texelColor = texture2D( map, vMapUv ); diffuseColor.rgb = mix( diffuseColor.rgb, texelColor.rgb, texelColor.a );');
+    };
+  }
+  return m;
+}
+function plain(color, rough = 0.25, opts = {}) {
+  return new THREE.MeshPhysicalMaterial({ color: new THREE.Color(color), roughness: rough, metalness: 0,
+    clearcoat: opts.coat ?? 0.5, clearcoatRoughness: 0.1, transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1,
+    transmission: opts.transmission ?? 0, ior: 1.45, thickness: 0.05,
+    emissive: new THREE.Color(opts.emissive ?? 0x000000), emissiveIntensity: opts.ei ?? 1 });
+}
+function mesh3(name, material) {
+  const m = new THREE.Mesh(geo[name], material);
+  m.castShadow = true; m.receiveShadow = true; return m;
+}
+// matches Config.Duck3
+const D3 = { sclera: 0xfafaf8, iris: 0x96b6cd, mouth: 0x962f1c, mohawk: 0xc496ee, rim: 0xf696be, lens: 0xdcf0ff, beak: 0xff8c1e };
+function duck3(body, hats = []) {
+  const g = new THREE.Group();
+  g.add(mesh3('Duck3Body', pbrMat(body, 'Duck3Body')));
+  g.add(mesh3('Duck3Wings', pbrMat(body, 'Duck3Body')));
+  g.add(mesh3('Duck3BeakUpper', plain(D3.beak, 0.27)));
+  g.add(mesh3('Duck3BeakLower', plain(new THREE.Color(D3.beak).multiplyScalar(0.92), 0.27)));
+  g.add(mesh3('Duck3Mouth', plain(D3.mouth, 0.4, { coat: 0.2 })));
+  g.add(mesh3('Duck3EyeWhites', plain(D3.sclera, 0.12, { coat: 1 })));
+  g.add(mesh3('Duck3Iris', plain(D3.iris, 0.15, { coat: 1 })));
+  g.add(mesh3('Duck3Pupils', plain(0x0c0c10, 0.1, { coat: 1 })));
+  g.add(mesh3('Duck3EyeShine', plain(0xffffff, 0.1, { emissive: 0xffffff, ei: 1.0 })));
+  for (const h of hats) {
+    if (h === 'Mohawk') g.add(mesh3('Hat3Mohawk', plain(D3.mohawk, 0.3)));
+    if (h === 'Goggles') {
+      g.add(mesh3('Hat3GogglesStrap', plain(D3.rim, 0.32)));
+      const l = mesh3('Hat3GogglesLenses', plain(D3.lens, 0.04, { opacity: 0.28, coat: 1 }));
+      l.castShadow = false; g.add(l);
+    }
+  }
+  return g;
+}
+function ball3(cols) {
+  const g = new THREE.Group();
+  g.add(mesh3('Ball3PanelA', pbrMat(cols[0], 'Ball3', { coat: 0.8 })));
+  g.add(mesh3('Ball3PanelB', pbrMat(cols[1], 'Ball3', { coat: 0.8 })));
+  g.add(mesh3('Ball3PanelC', pbrMat(cols[2], 'Ball3', { coat: 0.8 })));
+  g.add(mesh3('Ball3PanelWhite', pbrMat(0xfaf8f2, 'Ball3', { coat: 0.8 })));
+  g.add(mesh3('Ball3Cap', pbrMat(0xfaf8f2, 'Ball3', { coat: 0.8 })));
+  return g;
+}
 
 // --- models -----------------------------------------------------------------
 function duck(body, hats = []) {
@@ -135,7 +215,68 @@ function add(obj, x = 0, y = 0, z = 0, ry = 0, rx = 0) {
 }
 
 const GREEN = 0xd6ec3c, YELLOW = 0xffd628, RED = 0xf64646, PURPLE = 0xd65cdc, ORANGE = 0xff9628;
+const TEAM_RED = 0xff4848;
+function pickDuck(v, body, hats) { return v === 3 ? duck3(body, hats) : duck(body, hats); }
+function pickBall(v, cols) { return v === 3 ? ball3(cols) : ball(cols); }
+const BALL_STD = [0xf03232, 0xffce28, 0x285ae6];
+function compare(v) {
+  return {
+    hero() { water(-0.7); add(pickDuck(v, YELLOW, ['Mohawk', 'Goggles']), 0, 0, 0, -0.75); look(-1.2, 2.6, -7.4, -0.1, 1.15, 0, 36); },
+    side() { water(-0.7); add(pickDuck(v, YELLOW, []), 0, 0, 0, 0); look(9, 1.6, 0, 0, 0.9, 0, 36); },
+    red() { water(-0.7); add(pickDuck(v, TEAM_RED, []), 0, 0, 0, 0.55); look(1.2, 2.4, -7.6, 0, 1.0, 0, 36); },
+    back() { water(-0.7); add(pickDuck(v, YELLOW, ['Mohawk']), 0, 0, 0, 0); look(-4.5, 3.4, 7.5, 0, 1.0, 0, 36); },
+    ball() { water(-6.5); add(pickBall(v, BALL_STD), 0, 0, 0, Math.PI + 0.3, 0.3); look(0, 4, -17, 0, 0, 0, 40); },
+    face() { water(-0.7); add(pickDuck(v, YELLOW, []), 0, 0, 0, -0.35); look(0, 2.2, -6.2, 0, 1.45, -1, 30); },
+    facegog() { water(-0.7); add(pickDuck(v, YELLOW, ['Goggles']), 0, 0, 0, 0.25); look(0, 2.4, -6.6, 0, 1.55, -1, 30); },
+  };
+}
+const FOAM = await loadTex('GoalFoam_Color', true);
+// goal with inward-pull waves: GoalWaveRing copies along the funnel + scrolling foam on the inner wall
+function goalWaves(red = true, nrings = 6) {
+  const g = new THREE.Group();
+  const outer = red ? 0xff6c24 : 0x4696ff;
+  const inner = red ? 0xff5a2c : 0x3c82ff; // inner a touch lighter than v2
+  g.add(piece('GoalShell', outer));
+  g.add(piece('GoalRim', outer));
+  g.add(piece('GoalInner', inner, { emissive: inner, ei: 0.55 }));
+  g.add(piece('GoalRings', red ? 0xffa060 : 0x9cc4ff, { emissive: red ? 0xff8040 : 0x80b0ff, ei: 0.7 }));
+  g.add(piece('GoalBack', darker(inner, 0.7), { emissive: inner, ei: 0.3 }));
+  // foam overlay: cylindrical UVs on a copy of the inner wall
+  const fg = geo.GoalInner.clone();
+  const pos = fg.attributes.position, uv = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    uv.push((Math.atan2(y, x) / (2 * Math.PI) + 0.5) * 6, -z / 16 * 2.2);
+  }
+  fg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  FOAM.wrapS = FOAM.wrapT = THREE.RepeatWrapping;
+  const fm = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: FOAM, transparent: true, opacity: 0.6, roughness: 0.4,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, emissive: 0xffe0c8, emissiveIntensity: 0.25, emissiveMap: FOAM }));
+  g.add(fm);
+  // rings sliding inward: radius follows the funnel (models.py goal_r), fading as they go deeper
+  const goalR = (d) => 14 + (6.5 - 14) * Math.min(Math.max(d / 16, 0), 1);
+  for (let k = 0; k < nrings; k++) {
+    const d = 1.6 + k * 2.3;
+    const R = goalR(d) - 0.33;
+    const m = new THREE.Mesh(geo.GoalWaveRing, new THREE.MeshStandardMaterial({ color: 0xfff4e2, emissive: 0xfff0dc, emissiveIntensity: 0.55,
+      transparent: true, opacity: 0.85 - k * 0.09, roughness: 0.3, depthWrite: false }));
+    m.scale.setScalar(R);
+    m.position.set(0, 0, -d);
+    g.add(m);
+  }
+  return g;
+}
 const S = {
+  goal_before() {
+    water(-14);
+    add(goal(true), 0, 0, 0, 0, -0.61);
+    look(20, 16, 42, 0, -3, -6, 45);
+  },
+  goal_after() {
+    water(-14);
+    add(goalWaves(true), 0, 0, 0, 0, -0.61);
+    look(20, 16, 42, 0, -3, -6, 45);
+  },
   hero() {
     water(-0.7);
     add(ball([0xf03232, 0xffce28, 0x285ae6]), 1, 3.8, 10, 0.6, 0.3);
@@ -145,6 +286,7 @@ const S = {
     look(0, 3.2, -11, 0.3, 1.6, 2, 45);
   },
   duck_front() { water(-0.7); add(duck(GREEN, ['Mohawk', 'Goggles']), 0, 0, 0, 0); look(0, 2.2, -8.5, 0, 1.0, 0, 38); },
+  face() { water(-0.7); add(duck(YELLOW), 0, 0, 0, -0.45); look(0, 2.6, -8.2, 0, 1.25, 0, 32); },
   duck_side() { water(-0.7); add(duck(YELLOW), 0, 0, 0, 0); look(9, 1.6, 0, 0, 0.9, 0, 38); },
   duck_back() { water(-0.7); add(duck(GREEN, ['Mohawk', 'Goggles']), 0, 0, 0, 0); look(-4, 3.2, 8, 0, 1.0, 0, 38); },
   duck_rear34() { water(-0.7); add(duck(YELLOW, ['Pirate']), 0, 0, 0, 0); look(6, 3.5, 6.5, 0, 0.9, 0, 34); },
@@ -209,7 +351,8 @@ const S = {
     look(0, 5, -24, 0, 3, 0, 50);
   },
 };
-S[scene]();
+if (scene.startsWith('v2_') || scene.startsWith('v3_')) compare(+scene[1])[scene.slice(3)]();
+else S[scene]();
 renderer.render(world, camera);
 window.done = true;
 </script></body></html>

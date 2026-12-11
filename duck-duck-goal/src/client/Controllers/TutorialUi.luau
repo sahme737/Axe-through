@@ -497,7 +497,10 @@ local function refreshStep()
 	local active = mine()
 	-- a goal replay in the tutorial gets the whole screen (REPLAY badge, tap to skip)
 	local match = ReplicatedStorage:FindFirstChild("Match")
-	gui.Enabled = active and not (match ~= nil and match:GetAttribute("State") == "Replay")
+	local cut = if match then match:GetAttribute("Cutscene") else nil
+	gui.Enabled = active
+		and not (match ~= nil and match:GetAttribute("State") == "Replay")
+		and not (type(cut) == "string" and cut ~= "") -- nor the goal celebration
 	if active ~= wasActive then
 		wasActive = active
 		setScorePillHidden(active)
@@ -776,9 +779,12 @@ function TutorialUi.start()
 	task.spawn(function()
 		local match = ReplicatedStorage:WaitForChild("Match", 30)
 		if match then
-			match:GetAttributeChangedSignal("State"):Connect(function()
-				gui.Enabled = mine() and match:GetAttribute("State") ~= "Replay"
-			end)
+			local function refresh()
+				local cut = match:GetAttribute("Cutscene")
+				gui.Enabled = mine() and match:GetAttribute("State") ~= "Replay" and not (type(cut) == "string" and cut ~= "")
+			end
+			match:GetAttributeChangedSignal("State"):Connect(refresh)
+			match:GetAttributeChangedSignal("Cutscene"):Connect(refresh)
 		end
 	end)
 	info:GetAttributeChangedSignal("Hint"):Connect(refreshHint)

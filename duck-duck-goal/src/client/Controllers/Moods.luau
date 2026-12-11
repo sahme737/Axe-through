@@ -202,6 +202,7 @@ end
 local goldBall: Model? = nil
 local goldSaved: { [BasePart]: { Color3 | Enum.Material | number } } = {}
 local goldSparkles: ParticleEmitter? = nil
+local goldLooks: { [SurfaceAppearance]: BasePart } = {} -- PBR looks lifted off while gilded
 
 local function ungild()
 	for p, v in goldSaved do
@@ -212,6 +213,14 @@ local function ungild()
 		end
 	end
 	table.clear(goldSaved)
+	for look, p in goldLooks do
+		if p.Parent then
+			look.Parent = p
+		else
+			look:Destroy()
+		end
+	end
+	table.clear(goldLooks)
 	local s = goldSparkles
 	if s then
 		s:Destroy()
@@ -233,6 +242,12 @@ local function gild(ball: Model)
 			p.Color = G.Color
 			p.Material = G.Material
 			p.Reflectance = G.Reflectance
+			-- a PBR SurfaceAppearance (v3 ball) would hide the metal; lift it off until ungild
+			local look = p:FindFirstChildOfClass("SurfaceAppearance")
+			if look then
+				goldLooks[look] = p
+				look.Parent = nil
+			end
 		end
 	end
 	local root = ball:FindFirstChild("Root")

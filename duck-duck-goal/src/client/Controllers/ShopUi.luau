@@ -21,6 +21,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local DuckModel = require(Shared:WaitForChild("DuckModel"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Celebrations = require(script.Parent:WaitForChild("Celebrations"))
+local GoalCutscene = require(script.Parent:WaitForChild("GoalCutscene"))
 local Input = require(script.Parent:WaitForChild("Input"))
 
 local S = Config.Shop
@@ -43,6 +44,7 @@ local TABS = {
 	{ Key = "Color", Label = "COLOURS" },
 	{ Key = "Trail", Label = "TRAILS" },
 	{ Key = "Dunk", Label = "DUNKS" },
+	{ Key = "Celebration", Label = "CELEBRATE" }, -- goal celebration cutscenes (GoalCutscene)
 	{ Key = "Bread", Label = (Config.Shop :: any).CurrencyShort or "COINS" },
 	{ Key = "Vip", Label = "VIP" },
 }
@@ -135,6 +137,28 @@ end
 
 -- Robux purchases wait until the player's saved data has loaded and can be saved, so a bundle is
 -- never charged into a profile that can't keep it.
+-- Robux prices come from Roblox, not from Config: regional pricing charges some players a different
+-- amount than the number typed here. `apply` runs at once with the cached or fallback price, and
+-- again when the live one arrives.
+local livePrices: { [string]: number } = {}
+local function livePrice(id: number, infoType: Enum.InfoType, fallback: number, apply: (number) -> ())
+	local key = infoType.Name .. tostring(id)
+	apply(livePrices[key] or fallback)
+	if livePrices[key] ~= nil or id <= 0 then
+		return
+	end
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(id, infoType)
+		end)
+		local price = if ok and type(info) == "table" then (info :: any).PriceInRobux else nil
+		if type(price) == "number" and price > 0 then
+			livePrices[key] = price
+			apply(price)
+		end
+	end)
+end
+
 local function robuxReady(): boolean
 	local w = player:GetAttribute("DataWarning")
 	return player:GetAttribute("DataReady") == true and not (type(w) == "string" and w ~= "")
@@ -317,7 +341,7 @@ local function refreshAction()
 	actionButton.Text = text
 	actionButton.BackgroundColor3 = color
 	actionButton.Visible = true
-	tryButton.Visible = item.Kind == "Dunk" and item.Price > 0
+	tryButton.Visible = (item.Kind == "Dunk" and item.Price > 0) or item.Kind == "Celebration"
 end
 
 local refreshGrid: () -> ()
@@ -365,7 +389,7 @@ local function itemCard(item: Catalog.Item, order: number)
 	end)
 end
 
-local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: number, Name: string }, order: number)
+local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: number, Name: string, Items: { string }? }, order: number)
 	local card = Instance.new("TextButton")
 	card.LayoutOrder = order
 	card.Text = ""
@@ -374,21 +398,38 @@ local function bundleCard(bundle: { ProductId: number, Robux: number, Bread: num
 	card.Parent = grid
 	corner(card, 14)
 	stroke(card, GOLD, 1.5, 0.4)
-	local icon = label(card, string.rep(CURRENCY_ICON, math.min(order, 4)), BOLD, 30, WHITE)
+	-- (the Starter Pack shows what's inside: its items' icons, and their names instead of the pack name)
+	local packIcons, packNames = "", {}
+	for _, id in bundle.Items or {} do
+		local it = Catalog.get(id)
+		if it then
+			packIcons ..= it.Icon
+			table.insert(packNames, it.Name)
+		end
+	end
+	local icon = label(card, if packIcons ~= "" then packIcons else string.rep(CURRENCY_ICON, math.min(math.max(order, 1), 4)), BOLD, 30, WHITE)
 	icon.Size = UDim2.new(1, 0, 0, 44)
 	icon.Position = UDim2.fromOffset(0, 8)
 	icon.TextScaled = true
 	local amount = label(card, fmt(bundle.Bread), HEAVY, 22, GOLD)
 	amount.Size = UDim2.new(1, 0, 0, 26)
 	amount.Position = UDim2.fromOffset(0, 54)
-	local name = label(card, bundle.Name, MEDIUM, 16, WHITE)
+	local name = label(card, if #packNames > 0 then table.concat(packNames, " + ") else bundle.Name, MEDIUM, 16, WHITE)
+	name.TextScaled = #packNames > 0
 	name.Size = UDim2.new(1, 0, 0, 20)
 	name.Position = UDim2.fromOffset(0, 80)
 	local exists = bundle.ProductId > 0
 	local ready = exists and robuxReady()
 	local tag = frame(card, UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 1, -34), if ready then GREEN else GREY)
 	corner(tag, 8)
-	label(tag, if ready then "R$ " .. tostring(bundle.Robux) elseif exists then "Loading..." else "Coming soon", HEAVY, 16, WHITE)
+	local priceLabel = label(tag, if exists then "Loading..." else "Coming soon", HEAVY, 16, WHITE)
+	if ready then
+		livePrice(bundle.ProductId, Enum.InfoType.Product, bundle.Robux, function(price: number)
+			if priceLabel.Parent then
+				priceLabel.Text = "R$ " .. tostring(price)
+			end
+		end)
+	end
 	card.Activated:Connect(function()
 		if ready and robuxReady() then
 			MarketplaceService:PromptProductPurchase(player, bundle.ProductId)
@@ -424,8 +465,15 @@ local function vipCard()
 	note.Position = UDim2.fromOffset(20, 196)
 	note.TextWrapped = true
 	local passId = S.Vip.PassId
-	local text = if isVip() then "YOU'RE VIP ✓" elseif passId > 0 then "GET VIP   R$ " .. tostring(S.Vip.Price) else "Coming soon"
+	local text = if isVip() then "YOU'RE VIP ✓" elseif passId > 0 then "GET VIP" else "Coming soon"
 	local b = button(card, text, UDim2.new(1, -40, 0, 54), UDim2.new(0, 20, 1, -70), if isVip() then GREEN elseif passId > 0 then GOLD else GREY)
+	if not isVip() and passId > 0 then
+		livePrice(passId, Enum.InfoType.GamePass, S.Vip.Price, function(price: number)
+			if b.Parent then
+				b.Text = "GET VIP   R$ " .. tostring(price)
+			end
+		end)
+	end
 	b.TextColor3 = if isVip() or passId <= 0 then WHITE else NAVY
 	b.Activated:Connect(function()
 		if not isVip() and passId > 0 then
@@ -449,6 +497,20 @@ refreshGrid = function()
 		layout.CellSize = if currentTab == "Vip" then UDim2.new(1, -12, 0, 330) else UDim2.fromOffset(112, 140)
 	end
 	if currentTab == "Bread" then
+		-- the Starter Pack first, until every item in it is owned (hidden while it has no product id)
+		local pack = S.StarterPack
+		if pack.ProductId > 0 then
+			local have = Catalog.parseOwned(player:GetAttribute("Owned"))
+			local missing = false
+			for _, id in pack.Items do
+				if not have[id] then
+					missing = true
+				end
+			end
+			if missing then
+				bundleCard(pack, 0)
+			end
+		end
 		for i, b in S.Bundles do
 			bundleCard(b, i)
 		end
@@ -519,6 +581,17 @@ end
 -- shows a dunk explosion in front of the camera so a player can see it before buying
 local function tryDunk()
 	local item = selected
+	if item and item.Kind == "Celebration" then
+		-- the whole cutscene on a stand-in duck in your colours (home screen only: in a match it
+		-- would take the camera and fight the goal replay)
+		if player:GetAttribute("InMatch") ~= false then
+			showToast("Try celebrations from the home screen. You'll see yours when you score!", false)
+			return
+		end
+		openShop(false)
+		GoalCutscene.preview(item.Id)
+		return
+	end
 	if not item or item.Kind ~= "Dunk" then
 		return
 	end
@@ -564,7 +637,7 @@ local function buildPanel()
 	local tabs = frame(panel, UDim2.new(1, -310, 0, 40), UDim2.fromOffset(290, 66), nil, 1)
 	tabsFrame = tabs
 	tabGrid = Instance.new("UIGridLayout")
-	tabGrid.CellSize = UDim2.new(1 / 6, -5, 0, 40)
+	tabGrid.CellSize = UDim2.new(1 / #TABS, -5, 0, 40)
 	tabGrid.CellPadding = UDim2.fromOffset(6, 6)
 	tabGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	tabGrid.Parent = tabs
@@ -649,8 +722,8 @@ local function layoutPanel(width: number, height: number)
 	local leftW = if width < 760 then 200 else 250
 	local gridX = 20 + leftW + 20
 	local tabsW = width - gridX - 20
-	local cols = if tabsW >= 470 then 6 else 3
-	local rows = 6 // cols
+	local cols = if tabsW >= 560 then #TABS else 4
+	local rows = math.ceil(#TABS / cols)
 	local tabsH = rows * 40 + (rows - 1) * 6
 	tabGrid.CellSize = UDim2.new(1 / cols, -5, 0, 40)
 	tabsFrame.Position = UDim2.fromOffset(gridX, 66)
@@ -875,7 +948,7 @@ function ShopUi.start()
 			refreshGrid()
 		end
 	end
-	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "DataReady", "DataWarning" } do
+	for _, attr in { "Bread", "Owned", "Vip", "EquipHat", "EquipColor", "EquipTrail", "EquipDunk", "EquipCelebration", "DataReady", "DataWarning" } do
 		player:GetAttributeChangedSignal(attr):Connect(onData)
 	end
 	refreshCounter()

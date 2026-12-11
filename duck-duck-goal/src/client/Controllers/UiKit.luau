@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Logo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Logo"))
 local TextFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TextFx"))
 local Input = require(script.Parent:WaitForChild("Input"))
 
@@ -94,31 +95,27 @@ function UiKit.fit(l: TextLabel | TextButton, size: number)
 	c.Parent = l
 end
 
--- The "Quack League" logo in the trailer's colours (text placeholder until a logo image exists).
+-- The Duckball logo (src/shared/Logo.luau): a beach-ball badge with stacked 3D "DUCK" / "BALL".
 function UiKit.logo(parent: Instance, scale: number): Frame
-	local holder = UiKit.frame(parent, UDim2.fromOffset(330 * scale, 190 * scale), UDim2.new(), nil, nil, 1)
+	local holder = UiKit.frame(parent, UDim2.fromOffset(Logo.Width * scale, Logo.Height * scale), UDim2.new(), nil, nil, 1)
 	holder.Name = "Logo"
-	local function word(text: string, size: number, h: number, y: number, x: number, top: Color3, bottom: Color3, outline: number)
-		local mint = Color3.fromRGB(120, 240, 200)
-		local glow = UiKit.label(holder, text, UiKit.LOGO, size * scale, mint)
-		glow.Size = UDim2.new(1, 0, 0, h * scale)
-		glow.Position = UDim2.fromOffset(x * scale, y * scale)
-		glow.TextXAlignment = Enum.TextXAlignment.Left
-		glow.TextWrapped = false
-		glow.Rotation = -5
-		UiKit.stroke(glow, mint, (outline + 4) * scale, 0.35)
-		local l = UiKit.label(holder, text, UiKit.LOGO, size * scale, UiKit.WHITE)
-		l.Size = UDim2.new(1, 0, 0, h * scale)
-		l.Position = UDim2.fromOffset(x * scale, y * scale)
-		l.TextXAlignment = Enum.TextXAlignment.Left
-		l.TextWrapped = false
-		l.Rotation = -5
-		l.ZIndex = 2
-		UiKit.stroke(l, Color3.fromRGB(52, 26, 66), outline * scale)
-		UiKit.gradient(l, top, bottom)
+	local image = Config.Hud.LogoImage
+	if image ~= "" then
+		-- Syed's logo art, fitted to the box (wide art: it sits at the top, full width)
+		local img = Instance.new("ImageLabel")
+		img.Name = "LogoImage"
+		img.BackgroundTransparency = 1
+		img.Image = image
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = UDim2.fromScale(1, 1)
+		img.Parent = holder
+		local ratio = Instance.new("UIAspectRatioConstraint")
+		ratio.AspectRatio = 1024 / 383
+		ratio.DominantAxis = Enum.DominantAxis.Width
+		ratio.Parent = img
+	else
+		Logo.build(holder, scale, true)
 	end
-	word("Quack", 60, 66, 6, 34, Color3.fromRGB(255, 236, 178), Color3.fromRGB(255, 150, 54), 5)
-	word("LEAGUE", 96, 104, 64, 8, Color3.fromRGB(176, 255, 120), Color3.fromRGB(36, 206, 186), 7)
 	return holder
 end
 

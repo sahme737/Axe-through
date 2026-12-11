@@ -62,8 +62,125 @@ type GoalFx = {
 	Emitters: { { Emitter: ParticleEmitter, Kind: string, Index: number, Base: number } },
 	Light: PointLight?,
 	On: boolean,
+	Frame: CFrame, -- Geo.goalFrame: mouth centre, LookVector into the funnel
+	Rings: { BasePart }, -- the inward-flowing water rings (client only)
+	RingMeshes: { SpecialMesh? },
+	Beams: { Beam }, -- the inflow water streams (client only)
 }
 local goalFx: { GoalFx } = {}
+
+-- Inflow water: Beams of scrolling foam-water that pour over the lip and spiral down to the throat,
+-- plus a sheet pulled up off the pool surface into the lower lip (Config.Goal.Inflow).
+local function buildInflow(goal: Instance, g: GoalFx, sign: number)
+	local I = Config.Goal.Inflow
+	local tex = Config.texture("GoalFoam", "")
+	if tex == "" then
+		return
+	end
+	local G = Config.Goal
+	local f = g.Frame
+	local anchor = Instance.new("Part")
+	anchor.Name = "InflowAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one * 0.2
+	anchor.CFrame = f
+	anchor.Parent = goal
+	local transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, I.Transparency),
+		NumberSequenceKeypoint.new(0.8, I.Transparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local body = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.12, I.BodyTransparency),
+		NumberSequenceKeypoint.new(0.85, I.BodyTransparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local function stream(p0: Vector3, p1: Vector3, w0: number, w1: number)
+		local a0 = Instance.new("Attachment")
+		a0.Position = p0
+		a0.Parent = anchor
+		local a1 = Instance.new("Attachment")
+		a1.Position = p1
+		a1.Parent = anchor
+		-- the water body: an untextured ribbon (solid colour), a little wider than the foam
+		local w = Instance.new("Beam")
+		w.Name = "InflowBody"
+		w.Attachment0 = a0
+		w.Attachment1 = a1
+		w.Width0 = w0 * 1.15
+		w.Width1 = w1 * 1.15
+		w.FaceCamera = true
+		w.Segments = 1
+		w.Color = ColorSequence.new(I.BodyColor)
+		w.Transparency = body
+		w.LightEmission = 0.1
+		w.LightInfluence = 0.8
+		w.Enabled = false
+		w.Parent = anchor
+		table.insert(g.Beams, w)
+		local b = Instance.new("Beam")
+		b.Name = "Inflow"
+		b.Attachment0 = a0
+		b.Attachment1 = a1
+		b.Texture = tex
+		b.TextureMode = Enum.TextureMode.Wrap
+		b.TextureLength = I.TileLength
+		b.TextureSpeed = I.Speed
+		b.Width0 = w0
+		b.Width1 = w1
+		b.FaceCamera = true
+		b.Segments = 1
+		b.Color = ColorSequence.new(I.Color)
+		b.Transparency = transparency
+		b.LightEmission = I.LightEmission
+		b.LightInfluence = 0.6
+		b.Enabled = false
+		b.Parent = anchor
+		table.insert(g.Beams, b)
+	end
+	-- down the inside: a cone's straight lines from the lip to the throat, twisted a little
+	-- a FaceCamera ribbon reaches half its width either side of its line, so the lines sit that far
+	-- in from the skin: the streams stay strictly inside the funnel from every angle
+	local nIn = math.max(1, I.Inner)
+	local startDepth = 0.8
+	local rIn = Geo.goalRadiusAt(startDepth) - I.InnerWidth[1] * 1.15 / 2 - 0.4 -- 1.15: the water body is wider
+	local rOut = math.max(0.5, Geo.goalRadiusAt(G.Depth * 0.95) - I.InnerWidth[2] * 1.15 / 2 - 0.4)
+	for i = 1, nIn do
+		local a = (i - 1) / nIn * math.pi * 2
+		local b = a + I.Spiral
+		stream(
+			Vector3.new(math.cos(a) * rIn, math.sin(a) * rIn, -startDepth),
+			Vector3.new(math.cos(b) * rOut, math.sin(b) * rOut, -G.Depth * 0.95),
+			I.InnerWidth[1],
+			I.InnerWidth[2]
+		)
+	end
+	-- up off the pool: start on the water in front of the goal, end just inside the lower lip
+	local waterY = f.Position.Y - G.MouthHeight + 0.35
+	local inward = Vector3.new(-sign, 0, 0)
+	local nOut = I.Outer
+	local rng = Random.new(sign > 0 and 7 or 11)
+	local lipWorld = f:PointToWorldSpace(Vector3.new(0, -G.MouthRadius, 0))
+	for i = 1, nOut do
+		local t = if nOut == 1 then 0.5 else (i - 1) / (nOut - 1)
+		local side = (t - 0.5) * I.OuterSpread
+		local reach = I.OuterReach[1] + (I.OuterReach[2] - I.OuterReach[1]) * rng:NextNumber()
+		-- RightVector is local +X, so the start and the end angle agree on both goals
+		local onLip = lipWorld + f.RightVector * side
+		local startWorld = Vector3.new(onLip.X, waterY, onLip.Z) + inward * reach
+		local ang = math.rad(270) + (t - 0.5) * math.rad(100)
+		-- end just above and in front of the lip, so the sheet rises over it; the inner streams
+		-- carry the water on down
+		local endLocal = Vector3.new(math.cos(ang) * (G.MouthRadius - 1.5), math.sin(ang) * (G.MouthRadius - 1.5), 0.5)
+		stream(f:PointToObjectSpace(startWorld), endLocal, I.OuterWidth[1], I.OuterWidth[2])
+	end
+end
 
 -- server detail hidden at the current tier: instance -> its parent
 local hidden: { [Instance]: Instance } = {}
@@ -240,7 +357,7 @@ local function buildCrowd()
 					if rng:NextNumber() > 0.1 then
 						local pos = p0 + dir * ((i + 0.5 + rng:NextNumber(-0.15, 0.15)) * len / count)
 						local colour = pickColour(rng)
-						local fan: Part
+						local fan: BasePart
 						if useDuckMesh then
 							local origin = CFrame.lookAt(pos + Vector3.new(0, 1, 0), pos + Vector3.new(0, 1, 0) - n)
 							fan = MeshKit.piece("CrowdDuck", origin, colour)
@@ -318,6 +435,17 @@ local function applyGoalTier(g: GoalFx)
 	if light then
 		light.Enabled = g.On and tier.GoalLight
 	end
+	-- inflow streams: a share of them by tier, evenly spread, none while the goal is off
+	local share = Config.Goal.Inflow.TierShare[Quality.level()] or 1
+	-- beams come in pairs (water body + foam): keep or drop a pair together
+	local total = math.max(1, #g.Beams // 2)
+	local wanted = math.max(1, math.floor(total * share + 0.5))
+	for i, b in g.Beams do
+		local on = g.On and keep((i - 1) // 2, wanted, total)
+		if b.Enabled ~= on then
+			b.Enabled = on
+		end
+	end
 end
 
 -- Goals near the camera or in front of it run their emitters; none run in the home menu.
@@ -364,7 +492,34 @@ local function findAnimated(arena: Instance)
 			if not mouth or not mouth:IsA("BasePart") then
 				continue
 			end
-			local g: GoalFx = { Mouth = mouth, Swirls = {}, Emitters = {}, Light = nil, On = false }
+			local sign = if goal.Name == "RedGoal" then 1 else -1
+			local g: GoalFx = {
+				Mouth = mouth,
+				Swirls = {},
+				Emitters = {},
+				Light = nil,
+				On = false,
+				Frame = Geo.goalFrame(sign),
+				Rings = {},
+				RingMeshes = {},
+				Beams = {},
+			}
+			buildInflow(goal, g, sign)
+			-- water rings that slide down the funnel into the throat, like a wave pulling inward
+			local W = Config.Goal.Waves
+			if W.Count > 0 and MeshKit.has("GoalWaveRing") then
+				local hot = if sign > 0 then W.ColorRed else W.ColorBlue
+				for i = 1, W.Count do
+					local ring = MeshKit.piece("GoalWaveRing", g.Frame, hot, Enum.Material.Neon)
+					ring.Name = "WaveRing"
+					ring.Anchored = true
+					ring.CastShadow = false
+					ring.Transparency = 1
+					ring.Parent = goal
+					table.insert(g.Rings, ring)
+					g.RingMeshes[i] = ring:FindFirstChildOfClass("SpecialMesh")
+				end
+			end
 			for _, d in mouth:GetDescendants() do
 				if d:IsA("PointLight") then
 					g.Light = d
@@ -396,7 +551,7 @@ local function findAnimated(arena: Instance)
 			table.insert(goalFx, g)
 		end
 		for _, d in goals:GetDescendants() do
-			if d:IsA("Texture") and d.Name == "Sparkle" then
+			if d:IsA("Texture") and (d.Name == "Sparkle" or d.Name == "Foam") then
 				table.insert(sparkleSheets, d)
 				table.insert(sparkleSpeeds, numAttr(d, "Scroll", 0))
 			end
@@ -599,6 +754,25 @@ function Crowd.start()
 	task.spawn(function()
 		local arena = Workspace:WaitForChild("Arena")
 		buildCrowd()
+		-- the arena replicates over several frames: wait until every part the server built
+		-- (its PartCount attribute) has arrived, so the goals, flags and swirls exist before we
+		-- dress them (without this the goal water and sparks could silently never be built)
+		local want = arena:GetAttribute("PartCount")
+		if typeof(want) == "number" then
+			local t0 = os.clock()
+			while os.clock() - t0 < 20 do
+				local have = 0
+				for _, d in arena:GetDescendants() do
+					if d:IsA("BasePart") then
+						have += 1
+					end
+				end
+				if have >= want then
+					break
+				end
+				task.wait(0.25)
+			end
+		end
 		findAnimated(arena)
 		-- the arena streams in over the first seconds: sweep once everything has loaded, and hide
 		-- any tagged detail that arrives after that as it comes
@@ -683,10 +857,43 @@ function Crowd.start()
 				sw.Att.CFrame = CFrame.lookAt(pos, Vector3.new(0, 0, -sw.AimDepth) + tangent)
 			end
 		end
+		-- water rings flow inward: each slides from the lip to the throat, shrinking with the funnel,
+		-- fading in at the lip and out at the throat, with a slight wobble
+		local W = Config.Goal.Waves
+		for _, g in goalFx do
+			local n = #g.Rings
+			if n == 0 then
+				continue
+			end
+			if not g.On then
+				if g.Rings[1].Transparency < 1 then
+					for _, ring in g.Rings do
+						ring.Transparency = 1
+					end
+				end
+				continue
+			end
+			local f = g.Frame
+			local depth = Config.Goal.Depth * W.Reach
+			for i, ring in g.Rings do
+				local u = (now * W.Speed / depth + (i - 1) / n) % 1
+				local d = u * depth
+				local r = Geo.goalRadiusAt(d) - W.Inset
+				local wob = math.sin(now * 2.3 + i * 1.7) * W.Wobble
+				ring.CFrame = f * CFrame.new(0, 0, -d) * CFrame.Angles(wob, wob * 0.6, now * W.Spin + i)
+				local mesh = g.RingMeshes[i]
+				if mesh then
+					mesh.Scale = Vector3.new(r, r, 1)
+				else
+					ring.Size = Vector3.new(2 * r, 2 * r, ring.Size.Z)
+				end
+				ring.Transparency = W.MinTransparency + (1 - W.MinTransparency) * (1 - math.sin(math.pi * u) ^ 0.6)
+			end
+		end
 		-- the sparkle sheets on the inner skin flow inward
 		for i, t in sparkleSheets do
 			if t.Parent then
-				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % 30
+				t.OffsetStudsV = (t.OffsetStudsV + sparkleSpeeds[i] * dt) % t.StudsPerTileV
 			end
 		end
 	end)

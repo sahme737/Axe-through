@@ -21,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local DuckControl = require(script.Parent:WaitForChild("DuckControl"))
 local Crowd = require(script.Parent:WaitForChild("Crowd"))
@@ -520,7 +521,7 @@ function Juice.start()
 	RunService:BindToRenderStep("DuckJuice", Enum.RenderPriority.Camera.Value + 2, onRender)
 	RunService.Heartbeat:Connect(checkBumps)
 
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(pos: Vector3, speed: number, power: number?, who: Instance?)
+	BallFx.connect(function(pos: Vector3, speed: number, power: number?, who: Instance?)
 		if type(speed) ~= "number" or typeof(pos) ~= "Vector3" or replaying() then
 			return
 		end

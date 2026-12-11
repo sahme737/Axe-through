@@ -4,17 +4,19 @@
 -- its model origin (a MeshPart pivots at its bounds centre, so place it at origin * CFrame.new(Center)).
 -- Origins: Duck* and Hat* = duck collision sphere centre (faces -Z); Ball* = ball centre;
 -- Goal* = funnel mouth centre (Geo.goalFrame, -Z into the funnel); stadium props = their centre.
+-- v3 pieces (Duck3*, Hat3*, Ball3*) carry UVs for the SurfaceAppearance maps in assets/textures/pbr;
+-- GoalWaveRing is a unit ring (radius 1) centred on its own origin, facing -Z.
 export type Piece = { Size: Vector3, Center: Vector3, Tris: number }
 local MeshData: { [string]: Piece } = {
 	DuckBody = { Size = Vector3.new(2.933, 3.651, 4.072), Center = Vector3.new(0.0, 0.699, 0.114), Tris = 2438 },
 	DuckWings = { Size = Vector3.new(3.087, 1.274, 2.055), Center = Vector3.new(0.0, 0.197, 0.424), Tris = 936 },
 	DuckBeak = { Size = Vector3.new(1.195, 0.6, 1.104), Center = Vector3.new(0.0, 1.25, -1.902), Tris = 744 },
-	DuckEyeWhites = { Size = Vector3.new(1.426, 0.552, 0.392), Center = Vector3.new(0.0, 1.853, -1.681), Tris = 360 },
-	DuckPupils = { Size = Vector3.new(1.156, 0.258, 0.184), Center = Vector3.new(0.0, 1.878, -1.839), Tris = 360 },
-	DuckEyeShine = { Size = Vector3.new(1.044, 0.077, 0.077), Center = Vector3.new(-0.045, 1.955, -1.89), Tris = 40 },
+	DuckEyeWhites = { Size = Vector3.new(1.295, 0.749, 0.474), Center = Vector3.new(0.0, 1.923, -1.728), Tris = 2112 },
+	DuckPupils = { Size = Vector3.new(0.976, 0.397, 0.222), Center = Vector3.new(0.0, 1.931, -1.893), Tris = 1520 },
+	DuckEyeShine = { Size = Vector3.new(0.758, 0.077, 0.077), Center = Vector3.new(-0.045, 2.011, -1.946), Tris = 40 },
 	HatMohawk = { Size = Vector3.new(0.449, 1.735, 2.582), Center = Vector3.new(0.0, 2.606, -0.69), Tris = 1608 },
-	HatGogglesStrap = { Size = Vector3.new(2.074, 0.751, 2.179), Center = Vector3.new(0.0, 1.881, -0.952), Tris = 2356 },
-	HatGogglesLenses = { Size = Vector3.new(1.645, 0.553, 0.432), Center = Vector3.new(0.0, 1.884, -1.762), Tris = 640 },
+	HatGogglesStrap = { Size = Vector3.new(2.074, 0.73, 2.195), Center = Vector3.new(0.0, 1.957, -0.96), Tris = 2356 },
+	HatGogglesLenses = { Size = Vector3.new(1.301, 0.539, 0.389), Center = Vector3.new(0.0, 1.961, -1.813), Tris = 640 },
 	HatPirate = { Size = Vector3.new(3.149, 1.464, 2.878), Center = Vector3.new(0.0, 2.697, -0.549), Tris = 2560 },
 	HatPirateSkull = { Size = Vector3.new(0.563, 0.367, 0.181), Center = Vector3.new(0.0, 2.941, -1.991), Tris = 960 },
 	BallPanelA = { Size = Vector3.new(5.5, 11.0, 4.763), Center = Vector3.new(2.75, 0.0, 2.382), Tris = 560 },
@@ -32,6 +34,24 @@ local MeshData: { [string]: Piece } = {
 	FloodlightHead = { Size = Vector3.new(16.0, 9.0, 2.5), Center = Vector3.new(0.0, 0.0, 0.65), Tris = 408 },
 	FloodlightLamps = { Size = Vector3.new(14.5, 7.9, 0.5), Center = Vector3.new(0.0, 0.0, -0.6), Tris = 1620 },
 	CrowdDuck = { Size = Vector3.new(1.6, 1.928, 1.741), Center = Vector3.new(0.0, -0.064, 0.071), Tris = 80 },
+	Duck3Body = { Size = Vector3.new(3.016, 3.742, 4.07), Center = Vector3.new(0.0, 0.658, 0.062), Tris = 9632 },
+	Duck3Wings = { Size = Vector3.new(3.23, 1.333, 1.99), Center = Vector3.new(0.0, 0.484, 0.39), Tris = 2912 },
+	Duck3BeakUpper = { Size = Vector3.new(1.194, 0.443, 1.179), Center = Vector3.new(0.0, 1.438, -1.913), Tris = 2012 },
+	Duck3BeakLower = { Size = Vector3.new(0.94, 0.466, 0.979), Center = Vector3.new(0.0, 1.007, -1.85), Tris = 2824 },
+	Duck3Mouth = { Size = Vector3.new(0.837, 0.398, 0.836), Center = Vector3.new(0.0, 1.17, -1.78), Tris = 980 },
+	Duck3EyeWhites = { Size = Vector3.new(1.277, 0.6, 0.6), Center = Vector3.new(0.0, 1.879, -1.632), Tris = 2560 },
+	Duck3Iris = { Size = Vector3.new(1.145, 0.37, 0.141), Center = Vector3.new(0.0, 1.889, -1.869), Tris = 1600 },
+	Duck3Pupils = { Size = Vector3.new(0.987, 0.185, 0.07), Center = Vector3.new(0.0, 1.891, -1.913), Tris = 768 },
+	Duck3EyeShine = { Size = Vector3.new(0.917, 0.083, 0.054), Center = Vector3.new(0.0, 2.012, -1.913), Tris = 360 },
+	Hat3Mohawk = { Size = Vector3.new(0.556, 1.768, 2.644), Center = Vector3.new(0.0, 2.527, -0.799), Tris = 3780 },
+	Hat3GogglesStrap = { Size = Vector3.new(2.12, 1.048, 2.295), Center = Vector3.new(0.0, 1.977, -0.989), Tris = 3456 },
+	Hat3GogglesLenses = { Size = Vector3.new(1.679, 0.808, 0.476), Center = Vector3.new(0.0, 2.005, -1.854), Tris = 1728 },
+	Ball3PanelA = { Size = Vector3.new(5.5, 11.0, 4.763), Center = Vector3.new(2.75, 0.0, 2.382), Tris = 860 },
+	Ball3PanelB = { Size = Vector3.new(5.5, 11.0, 4.763), Center = Vector3.new(-2.75, 0.0, 2.382), Tris = 860 },
+	Ball3PanelC = { Size = Vector3.new(5.5, 11.0, 5.5), Center = Vector3.new(0.0, 0.0, -2.75), Tris = 860 },
+	Ball3PanelWhite = { Size = Vector3.new(11.0, 11.0, 10.263), Center = Vector3.new(0.0, 0.0, 0.368), Tris = 2580 },
+	Ball3Cap = { Size = Vector3.new(2.58, 11.11, 2.58), Center = Vector3.new(0.0, 0.0, 0.0), Tris = 1920 },
+	GoalWaveRing = { Size = Vector3.new(2.028, 2.025, 0.012), Center = Vector3.new(0.002, -0.001, 0.0), Tris = 1920 },
 }
 
 return MeshData

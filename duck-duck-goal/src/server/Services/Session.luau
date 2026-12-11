@@ -43,6 +43,7 @@ local requests: { [Player]: { Count: number, Since: number } } = {}
 local squadOf: { [Player]: Player } = {} -- member (or leader) -> leader
 local invites: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> time sent
 local teleporting: { [Player]: boolean } = {}
+local teleportStamp: { [Player]: number } = {} -- os.clock() of each player's latest accepted teleport (watchdog)
 local declined: { [Player]: { [number]: number } } = {} -- invitee -> leader userId -> blocked until
 local lastLeave: { [Player]: number } = {}
 local inviteLog: { [Player]: { Count: number, Since: number } } = {} -- leader -> invites this minute
@@ -62,7 +63,9 @@ local function setKind(kind: string, difficulty: string?)
 end
 
 local function tutorialDone(player: Player): boolean
-	return player:GetAttribute("TutorialDone") == true
+	-- (TutorialAssumed: the profile never loaded here, so "done" was only assumed; the next server
+	-- must read the real flag instead of saving the guess)
+	return player:GetAttribute("TutorialDone") == true and player:GetAttribute("TutorialAssumed") ~= true
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -399,6 +402,23 @@ local function teleport(players: { Player }, options: TeleportOptions): boolean
 			TeleportService:TeleportAsync(game.PlaceId, here, options)
 		end)
 		if ok then
+			-- watchdog: a teleport that was accepted but never took the player away (no
+			-- TeleportInitFailed either) would leave Play and Home locked until they rejoined
+			local stamp = os.clock()
+			for _, p in here do
+				teleportStamp[p] = stamp
+			end
+			task.delay(S.TeleportWatchdog, function()
+				for _, p in here do
+					-- (only this teleport's own lock: a retry has a newer stamp)
+					if p.Parent and teleporting[p] and teleportStamp[p] == stamp then
+						teleporting[p] = nil
+						PlayerData.teleportFailed(p)
+						notice:FireClient(p, "TeleportFailed", nil, nil)
+						toast(p, "Couldn't travel there. Please try again.")
+					end
+				end
+			end)
 			return true
 		end
 		warn("[Session] teleport failed (attempt " .. attempt .. "):", err)
@@ -736,7 +756,11 @@ local function onPlayerAdded(player: Player)
 	if not player.Parent then
 		return
 	end
-	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone
+	-- (a profile that still hasn't loaded after DataWait says nothing about the tutorial: don't send a
+	-- returning player through it again; a real new player can start it from the home screen)
+	local assumed = not PlayerData.isLoaded(player)
+	player:SetAttribute("TutorialAssumed", assumed) -- (kept out of teleport data: see tutorialDone)
+	local done = PlayerData.getFlag(player, FLAG) == true or join.TutorialDone or assumed
 	if done and PlayerData.getFlag(player, FLAG) ~= true then
 		PlayerData.setFlag(player, FLAG, true)
 	end
@@ -790,6 +814,7 @@ local function onPlayerRemoving(player: Player)
 	inviteLog[player] = nil
 	requests[player] = nil
 	teleporting[player] = nil
+	teleportStamp[player] = nil
 	Tutorial.playerLeft(player)
 end
 

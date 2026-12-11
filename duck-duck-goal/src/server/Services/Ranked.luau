@@ -88,7 +88,7 @@ function Ranked.matchStarted(player: Player)
 	PlayerData.changed(player)
 end
 
-function Ranked.matchFinished(player: Player, won: boolean, margin: number, mvp: boolean, counted: boolean): (number, boolean)
+function Ranked.matchFinished(player: Player, won: boolean, margin: number, mvp: boolean, counted: boolean, draw: boolean?): (number, boolean)
 	local profile = PlayerData.get(player)
 	if not profile then
 		return 0, false
@@ -109,7 +109,8 @@ function Ranked.matchFinished(player: Player, won: boolean, margin: number, mvp:
 	if won then
 		delta = R.Win + math.min(math.max(margin, 0) * R.PerMargin, R.MaxMargin) + (if mvp then R.Mvp else 0)
 	else
-		delta = if rk.Played <= R.Placements then 0 else R.Loss
+		-- (a draw, when golden-goal overtime runs out, costs nothing)
+		delta = if draw or rk.Played <= R.Placements then 0 else R.Loss
 	end
 	local oldTier = math.max(Ranked.tierIndex(before), rk.Best)
 	rk.Points = math.max(floorPoints(profile), before + delta)

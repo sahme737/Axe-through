@@ -31,6 +31,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local GoalCutscene = require(script.Parent:WaitForChild("GoalCutscene"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -207,6 +208,8 @@ local pendingClipInfo: { Pos: Vector3, Sign: number, Time: number, Info: Overlay
 local lastCelebrate: { any }? = nil
 local lastCelebrateAt = -math.huge
 local goalToken = 0
+local awaitToken = -1 -- a celebration cutscene plays first: start on the server's Replay phase for this goal
+local skipVoted = false -- this player voted to skip; the replay plays on until a majority has
 local playToken = 0
 local goalPos = Vector3.zero
 local goalSign = 1
@@ -664,8 +667,33 @@ local function requestExit()
 	end)
 end
 
+-- Skip: a vote. Solo, or when this vote makes the majority (Config.Match.SkipShare, counted by the
+-- server and published on the Match), leave at once under the wipe; otherwise the replay plays on,
+-- the pill shows the count, and the server ends it for everyone once the majority is reached.
 function Replay.skip()
-	requestExit()
+	if not playing or exiting then
+		return
+	end
+	if clipMode then
+		-- a Play of the Game clip is this player's own: no vote
+		requestExit()
+		return
+	end
+	local match = ReplicatedStorage:FindFirstChild("Match")
+	local yes = if match then match:GetAttribute("SkipVotes") else nil
+	local need = if match then match:GetAttribute("SkipNeeded") else nil
+	local y = if type(yes) == "number" then yes else 0
+	local n = if type(need) == "number" then need else 1
+	if skipVoted then
+		return
+	end
+	if n <= 1 or y + 1 >= n then
+		requestExit()
+		return
+	end
+	skipVoted = true
+	skipRemote:FireServer("Replay")
+	Hud.setSkipVoted(true)
 end
 
 -- True while a replay or a Play of the Game clip is on screen (a skip ends it after its wipe).
@@ -1173,6 +1201,7 @@ local function begin(): boolean
 		dof = d
 	end
 
+	skipVoted = false
 	CameraRig.suspend()
 	if clipMode then
 		Hud.setClip(true)
@@ -1300,6 +1329,13 @@ local function onGoal(team: string, scorer: string, assist: string, speed: numbe
 	-- keep this goal's recording for Play of the Game once it freezes
 	pendingClipId = if type(goalId) == "number" then goalId else nil
 	pendingClipInfo = { Pos = goalPos, Sign = goalSign, Time = goalTime, Info = table.clone(goalInfo) }
+	Overlay.setWord(W.Word)
+	if GoalCutscene.isPending() then
+		-- the scorer's celebration plays first (GoalCutscene); the replay starts on the server's
+		-- Replay phase, under the wipe out of the celebration
+		awaitToken = token
+		return
+	end
 	if Players.LocalPlayer:GetAttribute("AutoSkipReplay") == true then
 		-- no wipe, no replay: the pill shows at the cut (start)
 		task.delay(Config.Match.GoalCelebration, function()
@@ -1359,6 +1395,24 @@ function Replay.start()
 		-- a new match: last match's clips go
 		if st == "Countdown" and (prevState == "Results" or prevState == "Waiting" or prevState == nil) then
 			table.clear(clips)
+		end
+		if st == "Replay" and awaitToken == goalToken and not playing then
+			-- after the celebration: wipe out of it and into the replay
+			awaitToken = -1
+			local token = goalToken
+			Overlay.setWord(W.Word)
+			local function go()
+				GoalCutscene.stop()
+				if token == goalToken then
+					start()
+				end
+			end
+			if W.Enabled and R.Enabled and Config.Match.ReplayTime > 0 then
+				Overlay.wipe(go)
+			else
+				go()
+			end
+			return
 		end
 		if st ~= "Goal" and st ~= "Replay" then
 			Overlay.hidePill()

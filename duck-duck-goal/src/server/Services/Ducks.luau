@@ -35,6 +35,8 @@ export type Duck = {
 	BoostToggles: number,
 	LastPos: Vector3?,
 	CheckTime: number,
+	ObservedVel: Vector3?, -- velocity measured by the server from position over the last half-second window
+	ExemptFast: number, -- seconds fast on exemptions alone, without the boost meter (decays)
 	-- anti-cheat bookkeeping (Config.Duck.AntiCheat)
 	OverTime: number, -- seconds over the sustained speed limit (decays)
 	PrevSpeed: number, -- last frame's speed
@@ -119,13 +121,22 @@ local function setOwner(duck: Duck)
 end
 
 -- What a duck wears (Shop builds it from the player's equipped items). Looks only.
-export type Look = { Color: Color3, ColorId: string, Finish: DuckModel.Finish?, Hat: string, Trail: string, Dunk: string }
+export type Look = {
+	Color: Color3,
+	ColorId: string,
+	Finish: DuckModel.Finish?,
+	Hat: string,
+	Trail: string,
+	Dunk: string,
+	Celebration: string, -- goal celebration cutscene id (Config.Cutscene.Moves)
+}
 
 local function setLookAttributes(model: Model, look: Look)
 	model:SetAttribute("Hat", look.Hat)
 	model:SetAttribute("ColorId", look.ColorId)
 	model:SetAttribute("Trail", look.Trail)
 	model:SetAttribute("Dunk", look.Dunk)
+	model:SetAttribute("Celebration", look.Celebration)
 end
 
 -- The name other players see in the feed and goal captions: bots are always labelled.
@@ -188,6 +199,8 @@ function Ducks.spawn(team: string, name: string, slot: number, player: Player?, 
 		BoostToggles = 0,
 		LastPos = nil,
 		CheckTime = 0,
+		ObservedVel = nil,
+		ExemptFast = 0,
 		OverTime = 0,
 		PrevSpeed = 0,
 		HitUntil = 0,
@@ -267,9 +280,9 @@ function Ducks.placeAll()
 		duck.Frozen = true
 		duck.SpinUntil = 0
 		duck.Model:SetAttribute("Frozen", true)
-		duck.Boost = 33
+		duck.Boost = Config.Duck.KickoffBoost
 		duck.Boosting = false
-		duck.Model:SetAttribute("Boost", 35) -- Boost is shown in steps (BoostAttributeStep)
+		duck.Model:SetAttribute("Boost", Config.Duck.KickoffBoost) -- Boost is shown in steps (BoostAttributeStep)
 		duck.Model:SetAttribute("Boosting", false)
 	end
 end
@@ -393,7 +406,10 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 	if not last then
 		duck.LastPos = pos
 		duck.CheckTime = now
+		duck.ObservedVel = nil
 	elseif now - duck.CheckTime >= 0.5 then
+		-- (the velocity the client reports is its own word; where the duck actually went is not)
+		duck.ObservedVel = (pos - last) / (now - duck.CheckTime)
 		local jumped = (pos - last).Magnitude > D.MaxSpeed * AC.JumpFactor * (now - duck.CheckTime) + AC.JumpSlack
 		duck.LastPos = pos
 		duck.CheckTime = now
@@ -453,9 +469,24 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 	local airExempt = duck.AirSince ~= nil and now - (duck.AirSince :: number) < AC.AirMax
 
 	-- boost meter: fast without the meter in use
+	-- (the faster of the reported speed and the speed measured from where the duck went)
+	local obs = duck.ObservedVel
 	local h = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	if obs then
+		h = math.max(h, Vector3.new(obs.X, 0, obs.Z).Magnitude)
+	end
 	local meterUsed = using or now - duck.LastBoost < AC.BoostTail
-	local exempt = meterUsed or hit or airExempt or now < duck.GraceUntil
+	-- exemptions are a budget: hopping, hugging the wall or nudging the ball can't keep the meter
+	-- check off for good (ExemptBudget seconds of fast travel on exemptions alone, decaying)
+	local free = hit or airExempt or now < duck.GraceUntil
+	-- (air time isn't charged: a dive burst or a leap is fast for its whole flight by design, and
+	-- AirMax already bounds each one; the budget is for the wall, strip, landing and contact graces)
+	if free and not airExempt and not meterUsed and h > BOOST_SPEED then
+		duck.ExemptFast = math.min(AC.ExemptBudget + 1, duck.ExemptFast + dt)
+	else
+		duck.ExemptFast = math.max(0, duck.ExemptFast - dt * AC.ExemptDecay)
+	end
+	local exempt = meterUsed or (free and (AC.ExemptBudget <= 0 or duck.ExemptFast < AC.ExemptBudget))
 	if h > BOOST_SPEED and not exempt then
 		duck.ViolationTime += dt
 		if duck.ViolationTime > AC.BoostViolationTime then
@@ -469,7 +500,9 @@ local function checkPlayerDuck(duck: Duck, pos: Vector3, dt: number, now: number
 
 	-- height: hovering high up with no boost and nothing under it
 	local high = pos.Y - Geo.WaterY > AC.HeightLimit
-	if high and not grounded and not hit and vel.Y > -2 and now - duck.LastBoost > AC.HeightBoostGrace then
+	-- (not falling by either the reported or the measured vertical speed)
+	local vy = if obs then math.max(vel.Y, obs.Y) else vel.Y
+	if high and not grounded and not hit and vy > -2 and now - duck.LastBoost > AC.HeightBoostGrace then
 		duck.HighTime += dt
 		if duck.HighTime > AC.HeightTime then
 			rescue(duck)
@@ -534,6 +567,7 @@ local function onHeartbeat(dt: number)
 			end
 		else
 			duck.LastPos = nil
+			duck.ObservedVel = nil
 			duck.ActivePos = nil
 			duck.AirSince = nil
 			duck.OverTime = 0

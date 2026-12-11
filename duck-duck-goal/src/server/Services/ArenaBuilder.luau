@@ -735,7 +735,7 @@ local function buildGoal(folder: Folder, sign: number)
 	cap.CustomPhysicalProperties = PhysicalProperties.new(1, 0.6, 0, 1, 100)
 	if useMesh then
 		cap.Transparency = 1
-		local function piece(name: string, color: Color3, material: Enum.Material?): Part
+		local function piece(name: string, color: Color3, material: Enum.Material?): BasePart
 			local p = MeshKit.piece(name, cf, color, material)
 			p.Anchored = true
 			p.Parent = goal
@@ -743,7 +743,7 @@ local function buildGoal(folder: Folder, sign: number)
 		end
 		piece("GoalShell", outerColor).Reflectance = G.ShellReflectance
 		piece("GoalRim", outerColor).Reflectance = G.ShellReflectance
-		local inner = piece("GoalInner", innerColor, Enum.Material.Neon)
+		local inner = piece("GoalInner", innerColor:Lerp(Color3.new(1, 1, 1), G.InnerLighten), Enum.Material.Neon)
 		inner.CastShadow = false
 		inner.Transparency = G.InnerTransparency
 		piece("GoalRings", innerColor:Lerp(Color3.new(1, 1, 0.8), 0.35), Enum.Material.Neon).CastShadow = false
@@ -873,6 +873,12 @@ local function buildGoal(folder: Folder, sign: number)
 			decor(sheet)
 			local t = texture(sheet, "Sparkle", SPARKLES, Enum.NormalId.Front, 3, 3, hot, 0.1)
 			t:SetAttribute("Scroll", G.SparkleScroll)
+			local foamId = Config.texture("GoalFoam", "")
+			if foamId ~= "" then
+				-- lighter foam streaks pulled inward over the orange (the client scrolls them)
+				local foam = texture(sheet, "Foam", foamId, Enum.NormalId.Front, 8, 8, white, G.FoamTransparency)
+				foam:SetAttribute("Scroll", G.FoamScroll)
+			end
 		end
 	end
 	-- ... and emitters the client orbits round the axis, so sparks spiral down into the throat
@@ -904,13 +910,14 @@ local function buildGoal(folder: Folder, sign: number)
 		local pe = emitter(att, SPARKLES, white, hot, 0.22, 0, G.GlitterRate, NumberRange.new(0.5, 0.9), NumberRange.new(1, 3), 60, 1)
 		pe.Drag = 2
 	end
-	-- suction: water streaks pulled in from in front of the mouth and over the rim
+	-- suction: water streaks swirling down from just inside the lip
 	local droplet = Config.texture("DropletStreak", SPARKLES)
 	for k = 0, 2 do
 		local phase = k / 3 * math.pi * 2 + 0.5
-		local att = swirl(emitterPart, G.MouthRadius * 1.15, -4, phase, 0.8, depth * 0.7, 0.5)
+		-- inside the mouth (Syed: the water must run strictly inside the goal)
+		local att = swirl(emitterPart, G.MouthRadius * 0.7, 1.5, phase, 0.8, depth * 0.7, 0.5)
 		att:SetAttribute("Suction", k)
-		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), 0.55, 0.15, G.WaterRate, NumberRange.new(0.8, 1.2), NumberRange.new(11, 15), 18, 0.3)
+		local pe = emitter(att, droplet, Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 230, 245), G.WaterSize[1], G.WaterSize[2], G.WaterRate, NumberRange.new(0.8, 1.0), NumberRange.new(11, 15), 12, 0.3)
 		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	end
@@ -1131,7 +1138,7 @@ local function buildTowers(folder: Folder)
 	label.TextScaled = true
 	label.TextColor3 = WHITE
 	label.RichText = true
-	label.Text = "QUACK LEAGUE!"
+	label.Text = "DUCKBALL"
 	label.Parent = gui
 	local legH = screenPos.Y - size.Y / 2 - (topY + S.RoofHeight)
 	decor(part(towers, "JumbotronLeg", Vector3.new(3, legH + 2, 3), CFrame.new(screenPos - Vector3.new(0, size.Y / 2 + legH / 2, -1)), Color3.fromRGB(200, 202, 210), Enum.Material.Metal))

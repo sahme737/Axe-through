@@ -7,7 +7,7 @@
 --   Conceded  a surprised O beak for ConcededTime (never sad)
 --   Results   Expressions.setPose(model, "Happy" | "Grin" | "Neutral") for podium ducks
 -- Squash and stretch on jumps, landings and hard hits. Every scale and pupil move is a SpecialMesh
--- Scale/Offset change (no welds, no physics). Low quality: blinks and boost brows only. Far ducks
+-- Scale/Offset change (no physics); a v3 MeshPart body squashes through Size and Position instead. Low quality: blinks and boost brows only. Far ducks
 -- and the home menu do no work. Stars come from a small pool of BillboardGuis made once.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("ArenaGeometry"))
 local Net = require(Shared:WaitForChild("Net"))
+local BallFx = require(script.Parent:WaitForChild("BallFx"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local X = Config.Expressions
@@ -26,9 +27,13 @@ local STAR_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 local Expressions = {}
 
 type MeshEntry = { Mesh: SpecialMesh, Base: Vector3, Rel: CFrame, Eye: boolean, Pupil: boolean, Part: BasePart }
+-- v3 body: a real MeshPart (PBR), squashed through Size and moved through Position, which on a
+-- WeldConstraint part moves only that part and updates the weld
+type BodyEntry = { Part: MeshPart, Size: Vector3, Rel: CFrame }
 type Glyph = { Gui: SurfaceGui, Label: TextLabel }
 type Face = {
 	Meshes: { MeshEntry },
+	Bodies: { BodyEntry },
 	Pupils: { BasePart },
 	Brows: { BasePart },
 	Glyphs: { Glyph },
@@ -71,6 +76,7 @@ end
 local function collect(model: Model, root: BasePart): Face
 	local face: Face = {
 		Meshes = {},
+		Bodies = {},
 		Pupils = {},
 		Brows = {},
 		Glyphs = {},
@@ -94,6 +100,14 @@ local function collect(model: Model, root: BasePart): Face
 				Eye = isEye,
 				Pupil = isPupil,
 				Part = p,
+			})
+		elseif p:IsA("MeshPart") then
+			local restSize = p:GetAttribute("RestSize")
+			local restRel = p:GetAttribute("RestRel")
+			table.insert(face.Bodies, {
+				Part = p,
+				Size = if typeof(restSize) == "Vector3" then restSize else p.Size,
+				Rel = if typeof(restRel) == "CFrame" then restRel else root.CFrame:ToObjectSpace(p.CFrame),
 			})
 		end
 		if isPupil then
@@ -166,6 +180,24 @@ local function applyMeshes(d: Duck, squash: number, blink: number, pupilsOnly: b
 			offset += Vector3.new(math.clamp(l.X, -1, 1), math.clamp(l.Y, -1, 1), 0) * X.LookMax
 		end
 		e.Mesh.Offset = offset
+	end
+	if pupilsOnly then
+		return
+	end
+	local rootCf = d.Root.CFrame
+	for _, b in d.Face.Bodies do
+		if not b.Part.Parent then
+			continue
+		end
+		b.Part.Size = Vector3.new(b.Size.X * sx, b.Size.Y * squash, b.Size.Z * sx)
+		if b.Part.Anchored then
+			-- Social (emote / recoil) is moving the pieces; write again once it lets go
+			d.Applied[1] = -1
+			continue
+		end
+		local c = b.Rel.Position
+		local delta = Vector3.new(c.X * (sx - 1), (c.Y - pivot) * (squash - 1), c.Z * (sx - 1))
+		b.Part.Position = rootCf:PointToWorldSpace(c + delta)
 	end
 end
 
@@ -340,6 +372,9 @@ local function update(dt: number)
 	end
 	local spin = math.rad(X.SpiralSpin) * dt
 	local S = X.Stars
+	-- a goal celebration cutscene hides the live ducks behind copies; their ^/@ glyph guis ignore
+	-- LocalTransparencyModifier, so put every live face back to neutral while it plays
+	local cutscene = Workspace:FindFirstChild("GoalCutscene") ~= nil
 	for model, d in ducks do
 		if not model:IsDescendantOf(Workspace) then
 			untrack(model)
@@ -347,7 +382,18 @@ local function update(dt: number)
 		end
 		local root = d.Root
 		local pos = root.Position
-		if (pos - camPos).Magnitude > X.MaxDistance then
+		if cutscene or (pos - camPos).Magnitude > X.MaxDistance then
+			-- out of range the face stops updating and the ^/@ glyph gui hides (its MaxDistance), so a
+			-- happy, bonked or mid-blink face would freeze with its pupils hidden: blank white eyes.
+			-- Put it back to neutral once before leaving it.
+			if d.Face.ShowGlyph ~= "" or d.Stars or d.Applied[1] ~= 1 or d.Applied[2] ~= 1 then
+				showFace(d.Face, "", false, false)
+				releaseStars(d)
+				d.Applied[1], d.Applied[2] = 1, 1
+				applyMeshes(d, 1, 1, false)
+				d.BlinkUntil = 0
+				d.Look = Vector3.zero
+			end
 			continue
 		end
 		-- blinks
@@ -468,7 +514,7 @@ function Expressions.start()
 			end
 		end
 	end)
-	Net.get(Net.ToClient.BallHit).OnClientEvent:Connect(function(_pos: unknown, _speed: unknown, power: unknown, who: unknown)
+	BallFx.connect(function(_pos: unknown, _speed: unknown, power: unknown, who: unknown)
 		if typeof(who) == "Instance" and who:IsA("Model") and type(power) == "number" and power >= X.Hit.MinPower then
 			Expressions.squash(who, X.Hit.Scale, X.Hit.Time)
 		end
