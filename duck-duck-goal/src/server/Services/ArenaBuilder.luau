@@ -14,6 +14,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsService = game:GetService("PhysicsService")
 local Workspace = game:GetService("Workspace")
 local AssetService = game:GetService("AssetService")
+local MaterialService = game:GetService("MaterialService")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -677,11 +679,13 @@ local function buildGoal(folder: Folder, sign: number)
 
 	local cf = Geo.goalFrame(sign)
 	-- smooth mesh funnel once imported; collision stays part-built (hidden)
-	local useMesh = MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalRings", "GoalBack")
+	local useMesh = MeshKit.has(table.unpack(MeshKit.GoalFunnel))
 	-- goal whirlpool (Config.Goal.Whirlpool, client GoalWater) once its assets are uploaded: the
 	-- client lines the funnel with spinning water shells, so the old water dressing below (ring
-	-- bands, sparkle and foam sheets, spark / glitter / suction emitters) is not built at all
-	local whirl = useMesh and MeshKit.whirlpool()
+	-- bands, sparkle and foam sheets, spark / glitter / suction emitters) is not built at all.
+	-- MeshKit.whirlpool is the one predicate the server and the clients share (it includes the
+	-- funnel meshes above, so whirl implies useMesh)
+	local whirl = MeshKit.whirlpool()
 	local W = G.Whirlpool
 	local look, right, up = cf.LookVector, cf.RightVector, cf.UpVector
 	local mouth, depth = cf.Position, G.Depth
@@ -1556,13 +1560,36 @@ local function applyMountains(arena: Instance, look: Config.Look)
 	end)
 end
 
+-- True when the named MaterialVariant exists in MaterialService with a colour map. A script cannot
+-- set a variant's maps (Rojo builds them from default.project.json), so Config.Textures.SandstoneColor
+-- can be filled while the variant is still empty; an empty variant would draw the wall untextured.
+-- If the map cannot be read here, the answer is false (plain wall) and a warning says so once.
+local variantChecked: { [string]: boolean } = {}
+local function variantReady(name: string): boolean
+	local known = variantChecked[name]
+	if known ~= nil then
+		return known
+	end
+	local variant = MaterialService:FindFirstChild(name)
+	local ready = false
+	if variant and variant:IsA("MaterialVariant") then
+		local ok, map = pcall(function(): string
+			return variant.ColorMap
+		end)
+		if ok then
+			ready = map ~= ""
+		else
+			warn("ArenaBuilder: cannot read MaterialVariant " .. name .. ".ColorMap; the wall keeps its plain material")
+		end
+	end
+	variantChecked[name] = ready
+	return ready
+end
+
 -- Colours, materials and extra parts of a look (no lighting or water).
 local function paintLook(arena: Instance, look: Config.Look)
-	local list = paintedParts
-	if not list then
-		list = indexPaint(arena)
-		paintedParts = list
-	end
+	local list: { Painted } = paintedParts or indexPaint(arena)
+	paintedParts = list
 	for _, item in list do
 		local p = item.Part
 		p.Color = lookColour(look, item.Key)
@@ -1570,7 +1597,9 @@ local function paintLook(arena: Instance, look: Config.Look)
 		if item.Key == "SandWall" then
 			p.Reflectance = look.WallReflectance
 			-- the PBR sandstone (MaterialService.Sandstone, built by Rojo) once its maps are uploaded
-			p.MaterialVariant = if look.WallVariant ~= "" and Config.texture("SandstoneColor", "") ~= "" then look.WallVariant else ""
+			-- (Config.Textures.SandstoneColor filled AND the variant's own maps pasted into
+			-- default.project.json: with either missing the wall keeps its plain material)
+			p.MaterialVariant = if look.WallVariant ~= "" and Config.texture("SandstoneColor", "") ~= "" and variantReady(look.WallVariant) then look.WallVariant else ""
 		elseif item.Key == "Glass" then
 			p.Transparency = look.GlassTransparency
 			p.Reflectance = look.GlassReflectance
@@ -1613,14 +1642,15 @@ end
 -- Studio only: the Workspace attribute "Look" switches looks live. A client that changes it in
 -- its own view asks over the SetLook remote; live servers ignore that remote.
 local function watchLook(arena: Folder)
+	-- live servers never connect the handler: the remote exists there but nothing listens
+	if not RunService:IsStudio() then
+		return
+	end
 	Net.get(Net.Meta.SetLook).OnServerEvent:Connect(function(_player: Player, name: unknown)
-		if StadiumLook.isStudio() and StadiumLook.valid(name) then
+		if StadiumLook.valid(name) then
 			Workspace:SetAttribute(StadiumLook.Attribute, name :: string)
 		end
 	end)
-	if not StadiumLook.isStudio() then
-		return
-	end
 	Workspace:SetAttribute(StadiumLook.Attribute, StadiumLook.name()) -- shows up in the Properties panel
 	StadiumLook.changed(function()
 		ArenaBuilder.applyLook(arena, StadiumLook.get())

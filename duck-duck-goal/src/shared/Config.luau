@@ -164,8 +164,8 @@ Config.Goal.SuctionGrace = 0.6
 -- SPIN about the funnel axis (the spiral textures then read as water running inward), plus a modest
 -- inward spray. It replaces the old goal water (Config.Goal.Inflow streams, Waves rings, the foam and
 -- sparkle sheets, the spark / glitter / suction emitters) as soon as its four meshes
--- (Config.Meshes.Ids) and its looks (src/shared/Looks/Goal*.model.json map ids) are uploaded; until
--- then the old goal FX stay exactly as they were. Meshes: tools/meshgen/goalwater.py; textures:
+-- (Config.Meshes.Ids) and its looks (src/shared/Looks/Goal*.model.json map ids, then LooksUploaded =
+-- true below) are in; until then the old goal FX stay exactly as they were. Meshes: tools/meshgen/goalwater.py; textures:
 -- tools/blender/goal/game_textures.py. One texture set serves both teams: the maps are white / grey
 -- and the part colours below tint them.
 export type WhirlpoolLayer = {
@@ -182,7 +182,15 @@ export type WhirlpoolTier = {
 Config.Goal.Whirlpool = {
 	Enabled = true, -- false = keep the old goal FX even with the assets uploaded
 	Meshes = { "GoalWaterBody", "GoalFoamArms", "GoalLipFoam", "GoalThroat" },
-	Looks = { "GoalWaterBody", "GoalFoamArms", "GoalLipFoam", "GoalThroat", "GoalWaterLow" },
+	-- Set true by hand once the map ids are pasted into ALL five looks: src/shared/Looks/
+	-- GoalWaterBody, GoalWaterLow, GoalFoamArms, GoalLipFoam and GoalThroat .model.json. While it is
+	-- false the old goal FX stay, even with the four mesh ids filled in (so pasting only the mesh ids
+	-- can never show untextured shells). A script never reads a look's maps to find this out.
+	LooksUploaded = false,
+	-- the meshes could not be loaded in time (a slow phone): GoalWater tries again after RetryEvery
+	-- seconds, doubling up to RetryMax, and builds the water as soon as they are in
+	RetryEvery = 5,
+	RetryMax = 60,
 	-- +1 or -1: which way the shells turn. The water must travel INTO the throat; if it climbs out
 	-- in Studio (a mirrored import), flip this
 	Direction = 1,
@@ -1415,7 +1423,8 @@ Config.Meshes = {
 		Ball3Cap = "101378265733019",
 		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
 		-- goal whirlpool shells (Config.Goal.Whirlpool; assets/meshes/GoalWhirlpool.obj holds all four).
-		-- Empty = the old goal FX stay. Fill all four, and the map ids in src/shared/Looks/Goal*.model.json
+		-- Empty = the old goal FX stay. Fill all four, paste the map ids into src/shared/Looks/Goal*.model.json
+		-- and then set Config.Goal.Whirlpool.LooksUploaded = true
 		GoalWaterBody = "",
 		GoalFoamArms = "",
 		GoalLipFoam = "",

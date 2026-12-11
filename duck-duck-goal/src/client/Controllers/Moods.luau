@@ -65,23 +65,35 @@ local function wanted(match: Instance): string
 	return "Day"
 end
 
-local function collectAccents(arena: Instance)
+-- The rib strips' resting colour under the active look: what ArenaBuilder paints them (the look's
+-- RibStrip colour, else the rib colour dimmed by RibStripDim).
+local function ribRestColour(): Color3
+	local look = StadiumLook.get()
+	return look.Colors.RibStrip or Config.Colors.Rib:Lerp(Color3.new(0, 0, 0), Config.Stadium.RibStripDim)
+end
+
+-- Finds the accent parts and lights. Base values (rib strip colour, goal light brightness) are read
+-- off the instances, which must show no accent then; with fromLook they come from the active look
+-- and Config instead: after a live look switch the instances may still wear our own accent or the
+-- old look's colour.
+local function collectAccents(arena: Instance, fromLook: boolean?)
 	table.clear(ribs)
 	table.clear(ribBase)
 	table.clear(goalLights)
 	table.clear(goalLightBase)
 	local lamps: { BasePart } = {}
+	local rest = ribRestColour()
 	for _, d in arena:GetDescendants() do
 		if d:IsA("BasePart") then
 			if d.Name == "RibStrip" then
 				table.insert(ribs, d)
-				table.insert(ribBase, d.Color)
+				table.insert(ribBase, if fromLook then rest else d.Color)
 			elseif d.Name == "FloodlightLamps" then
 				table.insert(lamps, d)
 			end
 		elseif d:IsA("PointLight") and d.Name == "GoalLight" then
 			table.insert(goalLights, d)
-			table.insert(goalLightBase, d.Brightness)
+			table.insert(goalLightBase, if fromLook then Config.Goal.LightBrightness else d.Brightness)
 		end
 	end
 	-- floodlight spots: a few local lights, made once, off until Night on Medium and High
@@ -121,7 +133,7 @@ end
 
 local function applyAccent(a: number)
 	accent = a
-	local full = Config.Colors.Rib
+	local full = StadiumLook.color(StadiumLook.get(), "Rib") -- the active look's rib colour
 	local k = math.clamp(a * M.RibBoost, 0, 1)
 	for i, p in ribs do
 		p.Color = ribBase[i]:Lerp(full, k)
@@ -183,7 +195,7 @@ local function apply(name: string, instant: boolean)
 	current = name
 	-- Day is the active stadium look's own lighting (Config.Looks); with the default look that is
 	-- M.Presets.Day unchanged
-	local P = if name == "Day" then StadiumLook.dayPreset() else M.Presets[name]
+	local P: { [string]: any }? = if name == "Day" then StadiumLook.dayPreset() else (M.Presets :: { [string]: any })[name]
 	if not P then
 		return
 	end
@@ -347,10 +359,11 @@ function Moods.start()
 		StadiumLook.changed(function(name: string)
 			Net.get(Net.Meta.SetLook):FireServer(name)
 			local function again()
-				-- the server repainted the rib strips: read their base colours again, accent off
+				-- the server repaints the rib strips for the new look. Base values are taken from
+				-- the look (not read off the parts, and without first writing the old base colours
+				-- back over the server's new ones), then the accent goes back on top
 				local a = accent
-				applyAccent(0)
-				collectAccents(arena)
+				collectAccents(arena, true)
 				applyAccent(a)
 				current = ""
 				apply(wanted(match), true)

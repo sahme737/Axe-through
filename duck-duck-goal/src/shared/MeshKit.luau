@@ -49,7 +49,7 @@ function MeshKit.preload(names: { string }, timeout: number?)
 		pending += 1
 		task.spawn(function()
 			-- everything in one pcall so `pending` always drops, even if a step throws
-			local ok, err = pcall(function()
+			local ok, err = pcall(function(): string?
 				local okMesh, mp = pcall(function()
 					return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. id(name)), {
 						CollisionFidelity = Enum.CollisionFidelity.Box,
@@ -58,7 +58,8 @@ function MeshKit.preload(names: { string }, timeout: number?)
 				end)
 				if not okMesh or not mp then
 					warn("MeshKit: CreateMeshPartAsync failed for " .. name .. ": " .. tostring(mp))
-					return
+					tried[name] = false -- a later preload may try this piece again
+					return nil
 				end
 				local lookName = Config.Meshes.Pbr[name]
 				local folder = Shared:FindFirstChild("Looks")
@@ -69,9 +70,11 @@ function MeshKit.preload(names: { string }, timeout: number?)
 					warn("MeshKit: no look " .. lookName .. " in Shared.Looks for " .. name)
 				end
 				templates[name] = mp
+				return nil
 			end)
 			if not ok then
 				warn("MeshKit: preload failed for " .. name .. ": " .. tostring(err))
+				tried[name] = false
 			end
 			pending -= 1
 		end)
@@ -86,28 +89,6 @@ end
 function MeshKit.ready(...: string): boolean
 	for _, name in { ... } do
 		if not templates[name] then
-			return false
-		end
-	end
-	return true
-end
-
--- True when every named look exists in Shared.Looks with its colour map id filled in (the ids are
--- pasted into src/shared/Looks/*.model.json after the upload; an empty one means "not uploaded yet").
-function MeshKit.hasLooks(...: string): boolean
-	local folder = Shared:FindFirstChild("Looks")
-	if not folder then
-		return false
-	end
-	for _, name in { ... } do
-		local look = folder:FindFirstChild(name)
-		if not look or not look:IsA("SurfaceAppearance") then
-			return false
-		end
-		local ok, map = pcall(function(): string
-			return look.ColorMap
-		end)
-		if ok and map == "" then
 			return false
 		end
 	end
@@ -130,15 +111,20 @@ function MeshKit.wear(part: BasePart, lookName: string): boolean
 	return true
 end
 
+-- The funnel's own mesh pieces (ArenaBuilder draws the smooth funnel once all five have ids).
+MeshKit.GoalFunnel = { "GoalShell", "GoalRim", "GoalInner", "GoalRings", "GoalBack" }
+
 -- True when the goal whirlpool (Config.Goal.Whirlpool) is switched on and all of its assets are
--- uploaded: its four meshes, its looks, and the funnel meshes it lines. The server (ArenaBuilder)
--- and the client (GoalWater) both decide by this, so they agree on which goal FX get built.
+-- uploaded: the funnel meshes it lines, its four meshes (ids in Config.Meshes.Ids) and its maps
+-- (Whirlpool.LooksUploaded, set by hand once the map ids are pasted into the Looks model files: a
+-- look's maps are never read from a script). The ONE predicate for the server (ArenaBuilder) and
+-- the clients (Crowd, GoalWater), so they always agree on which goal FX get built.
 function MeshKit.whirlpool(): boolean
 	local W = Config.Goal.Whirlpool
 	return W.Enabled
-		and MeshKit.has("GoalShell", "GoalRim", "GoalInner", "GoalBack")
+		and W.LooksUploaded
+		and MeshKit.has(table.unpack(MeshKit.GoalFunnel))
 		and MeshKit.has(table.unpack(W.Meshes))
-		and MeshKit.hasLooks(table.unpack(W.Looks))
 end
 
 -- A visual-only part showing mesh `name`, placed at origin * Center (the mesh's bounds centre).

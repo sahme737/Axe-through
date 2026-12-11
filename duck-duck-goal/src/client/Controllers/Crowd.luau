@@ -241,9 +241,8 @@ end
 
 -- Seating sections of about `length` studs along each outline piece, with aisle gaps (like
 -- Geo.sections, which uses Config.Arena.SectionLength).
-type Section = { Piece: number, F0: number, F1: number }
-local function sectionsOf(length: number): { Section }
-	local list: { Section } = {}
+local function sectionsOf(length: number): { Geo.Section }
+	local list: { Geo.Section } = {}
 	local topOffset = Geo.standTop()
 	local midOffset = (Geo.StandOffset + topOffset) / 2
 	for piece = 1, 8 do
@@ -419,6 +418,17 @@ local function buildCrowd()
 	end
 	pickCheerers()
 	folder.Parent = Workspace
+end
+
+-- Drops hidden entries whose home is gone (the server destroyed those parts, e.g. the old look's
+-- wall seams on a live look switch), so the table does not keep dead instances alive.
+local function pruneHidden()
+	for inst, parent in hidden do
+		if not parent:IsDescendantOf(Workspace) then
+			hidden[inst] = nil
+			inst:Destroy()
+		end
+	end
 end
 
 -- Hide (or bring back) server detail by its MinQuality attribute.
@@ -852,6 +862,10 @@ function Crowd.start()
 		-- Studio only: the stadium look was switched; rebuild the crowd in its strips and tint
 		StadiumLook.changed(function()
 			buildCrowd()
+			-- the server destroys the old look's extra parts (wall seams and so on): forget the ones
+			-- we were holding hidden, now and again once the server's repaint has arrived
+			pruneHidden()
+			task.delay(1, pruneHidden)
 		end)
 	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function()
