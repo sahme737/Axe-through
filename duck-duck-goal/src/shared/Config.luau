@@ -227,6 +227,14 @@ Config.Stadium = {
 	CityDistance = NumberRange.new(175, 245),
 	CityHeight = NumberRange.new(30, 90),
 	Jumbotron = Vector2.new(40, 18),
+	-- the mountain ring mesh (Config.Meshes.Ids.MountainRing) is authored at 1/10 scale
+	MountainRingScale = 10,
+	MountainRingColor = Color3.fromRGB(255, 255, 255), -- multiplies its colour map
+	MountainRingFallbackColor = Color3.fromRGB(168, 151, 136), -- when the colour map is not uploaded
+	-- new crowd strips (Config.Textures.CrowdDucks*): sections this close to an end (share of
+	-- HalfLength from the middle) wear that end's team strip, this often
+	CrowdTeamFrom = 0.55,
+	CrowdTeamShare = 0.75,
 }
 
 ----------------------------------------------------------------------------------------------------
@@ -1127,6 +1135,10 @@ Config.Quality = {
 			Rockets = 3,
 			FlashLights = false, -- PointLight flashes in dunk explosions
 			MenuDof = false,
+			Bloom = false, -- post effects (Moods): none on Low
+			SunRays = false,
+			DuckOutlines = false, -- Highlight outlines on ducks (Effects); the ball keeps its outline on every tier
+			HitFlash = false, -- the ball's white Highlight flash on a hit (Juice)
 		},
 		{ -- Medium (the most a touch device gets, TouchMax: phones and tablets; older PCs)
 			Name = "Medium",
@@ -1149,6 +1161,10 @@ Config.Quality = {
 			Rockets = 5,
 			FlashLights = true,
 			MenuDof = true,
+			Bloom = true,
+			SunRays = false, -- a full-screen pass phones can do without
+			DuckOutlines = true,
+			HitFlash = true,
 		},
 		{ -- High
 			Name = "High",
@@ -1171,6 +1187,10 @@ Config.Quality = {
 			Rockets = 7,
 			FlashLights = true,
 			MenuDof = true,
+			Bloom = true,
+			SunRays = true,
+			DuckOutlines = true,
+			HitFlash = true,
 		},
 	},
 	-- goal emitters only run for a goal near the camera or in front of it, never in the home menu
@@ -1323,6 +1343,9 @@ Config.Meshes = {
 		Ball3PanelWhite = "102587622321265",
 		Ball3Cap = "101378265733019",
 		GoalWaveRing = "133559774962147", -- unit ring for the inward-flowing goal water (Crowd)
+		-- assets/meshes/MountainRing.obj (tools/blender/env/mountains.py): the desert mountain ring.
+		-- Loaded by ArenaBuilder itself (not MeshKit); empty = the wedge mountains and hills stay.
+		MountainRing = "",
 	} :: { [string]: string },
 	-- Which PBR look (a SurfaceAppearance in src/shared/Looks, holding the assets/textures/pbr map ids)
 	-- each v3 MeshPart wears. Looks are built by Rojo, because a script can't set a SurfaceAppearance's
@@ -1375,6 +1398,25 @@ Config.Textures = {
 	SplashSheet4x4 = "136871338346863", -- assets/textures/splash_sheet_4x4.png
 	SprayMist = "85387299513650", -- assets/textures/spray_mist.png
 	UiRing = "103272283321681", -- assets/textures/ui_ring.png
+	-- Environment pass 2 (tools/blender/env). All empty until Syed approves the uploads; each one
+	-- falls back to today's look while empty (default sky, wedge mountains, tinted pool_tile.png,
+	-- Concrete wall, crowd_row_a/b strips).
+	SkyBk = "", -- assets/textures/sky/sky_bk.png  (the skybox is used only when all six are filled)
+	SkyDn = "", -- assets/textures/sky/sky_dn.png
+	SkyFt = "", -- assets/textures/sky/sky_ft.png
+	SkyLf = "", -- assets/textures/sky/sky_lf.png
+	SkyRt = "", -- assets/textures/sky/sky_rt.png
+	SkyUp = "", -- assets/textures/sky/sky_up.png
+	MountainRing = "", -- assets/textures/mountain_ring.png (colour map of Config.Meshes.Ids.MountainRing)
+	PoolTileTeal = "", -- assets/textures/pool_tile_teal.png (teal floor tiles with soft caustics)
+	-- assets/textures/pbr/Sandstone_Color.png: put the id here AND the three Sandstone map ids in
+	-- default.project.json (MaterialService.Sandstone); a script cannot set a MaterialVariant's maps
+	SandstoneColor = "",
+	CrowdDucksA = "", -- assets/textures/crowd_ducks_a.png (rendered from the game's duck mesh; lower tier)
+	CrowdDucksB = "", -- assets/textures/crowd_ducks_b.png
+	CrowdDucksFar = "", -- assets/textures/crowd_ducks_far.png (two ranks; upper tier)
+	CrowdDucksRed = "", -- assets/textures/crowd_ducks_red.png (team section behind the red goal)
+	CrowdDucksBlue = "", -- assets/textures/crowd_ducks_blue.png
 } :: { [string]: string }
 
 function Config.texture(name: string, fallback: string): string
@@ -1930,10 +1972,9 @@ Config.Moods = {
 -- grade of the arena: Lighting, its post effects, Atmosphere, Sky, the clouds, the terrain water and
 -- the environment colours / materials, plus a few cheap extra parts (wall seams, wall cap, roof
 -- overhang). Config.Look picks the one every server starts with.
---   "Current" is exactly the game as shipped: default.project.json's Lighting, Config.Colors,
---   Config.Water, Config.Stadium. When it is selected at startup nothing is applied at all, so the
---   game is unchanged. Its values here are only used to switch BACK to it live in Studio; keep
---   them equal to default.project.json.
+--   "Current" is the old look: default.project.json's Lighting, Config.Colors, Config.Water,
+--   Config.Stadium. When it is selected at startup nothing is applied at all. Its values here are
+--   used to switch BACK to it live in Studio; keep them equal to default.project.json.
 --   "Trailer" grades toward the Unreal trailer (previews/pro/env/AUDIT.md has the reasoning).
 --   "Vivid" is a punchier Roblox-native take with the same exposure and shadow fixes.
 -- In Studio only, the look can be switched live for screenshots:
@@ -1961,9 +2002,18 @@ export type Look = {
 	Seams: boolean, -- panel seam lines on the sand wall (thin parts; none on Low)
 	WallCap: boolean, -- pale cap along the top of the sand wall, and a soft dark line under the chevron strip
 	Overhang: number, -- studs the roof canopy is extended inward so it shades the upper rows (0 = none)
+	-- pass 2: each of these only does something once its assets are uploaded (Config.Textures / Config.Meshes.Ids)
+	Skybox: boolean, -- the painted skybox (Config.Textures.Sky*) in the Day mood; it replaces the moving clouds
+	MountainMesh: boolean, -- the mountain ring mesh instead of the wedge mountains and hills
+	PoolTileTexture: string, -- Config.Textures key for the pool floor and walls ("" = pool_tile.png with the PoolTileTint)
+	PoolTileStuds: number, -- studs per tile of that texture
+	WallVariant: string, -- MaterialVariant name (MaterialService) for the sand wall ("" = plain material)
+	NewCrowd: boolean, -- the rendered crowd strips (Config.Textures.CrowdDucks*), with team sections
+	CrowdTintBack: Color3, -- crowd tint at the very top row (rows blend from CrowdTint to this: shade under the roof)
+	RibHaloTransparency: number, -- the wide glow round the dome ribs
 }
 
-Config.Look = "Current"
+Config.Look = "Trailer" -- Syed picked it from Studio screenshots (2026-12-11)
 
 Config.Looks = {
 	Current = {
@@ -2003,6 +2053,14 @@ Config.Looks = {
 		Seams = false,
 		WallCap = false,
 		Overhang = 0,
+		Skybox = false,
+		MountainMesh = false,
+		PoolTileTexture = "",
+		PoolTileStuds = 16,
+		WallVariant = "",
+		NewCrowd = false,
+		CrowdTintBack = Color3.new(1, 1, 1),
+		RibHaloTransparency = Config.Stadium.RibHaloTransparency,
 	},
 
 	-- Toward the trailer: lower exposure, a warm key over cool fill so shadows read, haze for depth
@@ -2020,7 +2078,7 @@ Config.Looks = {
 			EnvironmentDiffuseScale = 0.5,
 			EnvironmentSpecularScale = 0.8, -- more sky in the water, glass and rubber highlights
 			ShadowSoftness = 0.4,
-			ExposureCompensation = -0.3,
+			ExposureCompensation = -0.12, -- pass 2: +0.18 after the first Studio screenshots (A read a bit dim)
 		},
 		Atmosphere = {
 			Density = 0.3, -- the far stand (250-300 studs) and the mountains sit in warm haze
@@ -2031,8 +2089,8 @@ Config.Looks = {
 			Haze = 1.4,
 		},
 		Sky = { SunAngularSize = 9 },
-		Bloom = { Intensity = 0.25, Size = 24, Threshold = 2.2 }, -- only the neon ribs and sun glitter bloom
-		ColorCorrection = { Brightness = 0, Contrast = 0.1, Saturation = 0.04, TintColor = Color3.fromRGB(255, 249, 238) },
+		Bloom = { Intensity = 0.16, Size = 24, Threshold = 2.4 }, -- only the hottest neon and sun glitter bloom (pass 2: calmer, the ribs dominated)
+		ColorCorrection = { Brightness = 0, Contrast = 0.1, Saturation = 0.1, TintColor = Color3.fromRGB(255, 249, 238) }, -- pass 2: saturation 0.04 -> 0.1 (the crowd went grey)
 		SunRays = { Intensity = 0.04, Spread = 0.6 },
 		Clouds = { Cover = 0.68, Density = 0.72, Color = Color3.fromRGB(214, 216, 222) }, -- moody, partly cloudy
 		Water = {
@@ -2043,7 +2101,7 @@ Config.Looks = {
 			WaveSpeed = 10,
 		},
 		Colors = {
-			SandWall = Color3.fromRGB(192, 166, 128),
+			SandWall = Color3.fromRGB(184, 159, 123), -- pass 2: a touch darker so the wall stays mid cream at the higher exposure
 			SandWallGrid = Color3.fromRGB(128, 104, 76),
 			WallSeam = Color3.fromRGB(120, 98, 72),
 			WallCap = Color3.fromRGB(214, 198, 170),
@@ -2051,14 +2109,18 @@ Config.Looks = {
 			PoolTile = Color3.fromRGB(20, 98, 96),
 			PoolTileTint = Color3.fromRGB(120, 196, 184),
 			PoolStripe = Color3.fromRGB(130, 230, 222),
-			Tread = Color3.fromRGB(176, 160, 134),
-			Riser = Color3.fromRGB(150, 134, 108),
-			Aisle = Color3.fromRGB(186, 172, 148),
-			Wall = Color3.fromRGB(158, 142, 118),
+			-- pass 2: stands a step lighter and warmer again (they had gone dark and grey)
+			Tread = Color3.fromRGB(194, 174, 138),
+			Riser = Color3.fromRGB(168, 146, 110),
+			Aisle = Color3.fromRGB(202, 186, 154),
+			Wall = Color3.fromRGB(174, 152, 120),
 			Roof = Color3.fromRGB(208, 200, 186),
 			Overhang = Color3.fromRGB(150, 140, 124),
 			Sand = Color3.fromRGB(196, 174, 138),
-			Rib = Color3.fromRGB(160, 236, 246), -- a little more cyan, less white-hot
+			-- pass 2: Neon glows by how bright its colour is, so darker cyan = a calmer glow
+			Rib = Color3.fromRGB(104, 190, 208), -- dome rib cores
+			RibHalo = Color3.fromRGB(50, 170, 184),
+			RibStrip = Color3.fromRGB(66, 122, 134), -- the strips lying on the sand wall and pool floor
 		},
 		Materials = {
 			SandWall = Enum.Material.Concrete, -- fine grain instead of flat plastic (physics is CustomPhysicalProperties, unchanged)
@@ -2071,10 +2133,18 @@ Config.Looks = {
 		WallGridTransparency = 1,
 		GlassTransparency = 0.9,
 		GlassReflectance = 0.16,
-		CrowdTint = Color3.fromRGB(196, 188, 180),
+		CrowdTint = Color3.fromRGB(232, 222, 206), -- shaded but still warm and colourful (pass 2: was 196, 188, 180, too grey)
 		Seams = true,
 		WallCap = true,
 		Overhang = 26,
+		Skybox = true,
+		MountainMesh = true,
+		PoolTileTexture = "PoolTileTeal",
+		PoolTileStuds = 32, -- 4 x 4 tiles per image: 8-stud tiles, as before
+		WallVariant = "Sandstone",
+		NewCrowd = true,
+		CrowdTintBack = Color3.fromRGB(178, 166, 154), -- top rows, under the roof overhang
+		RibHaloTransparency = 0.9, -- pass 2: the ribs dominated the frame
 	},
 
 	-- Punchy and clean, like the top Roblox sports games: saturated, crisp shadows, bright aqua
@@ -2139,6 +2209,14 @@ Config.Looks = {
 		Seams = true,
 		WallCap = true,
 		Overhang = 26,
+		Skybox = false,
+		MountainMesh = true,
+		PoolTileTexture = "",
+		PoolTileStuds = 16,
+		WallVariant = "",
+		NewCrowd = true,
+		CrowdTintBack = Color3.fromRGB(180, 180, 192),
+		RibHaloTransparency = Config.Stadium.RibHaloTransparency,
 	},
 } :: { [string]: Look }
 

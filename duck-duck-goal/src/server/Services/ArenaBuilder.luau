@@ -13,6 +13,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PhysicsService = game:GetService("PhysicsService")
 local Workspace = game:GetService("Workspace")
+local AssetService = game:GetService("AssetService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -1248,6 +1249,8 @@ local PAINT: { [string]: string } = {
 	["Stands/Back"] = "Wall",
 	["Stands/Roof"] = "Roof",
 	["Dome/Rib"] = "Rib",
+	["Dome/RibHalo"] = "RibHalo",
+	["RibStrips/RibStrip"] = "RibStrip",
 	["Scenery/Desert"] = "Sand",
 }
 -- Texture name -> Config.Colors key (its Color3)
@@ -1258,7 +1261,7 @@ local PAINT_TEXTURES: { [string]: string } = {
 local TREAD_ALT = 0.35 -- every other seat row is the tread colour blended this far to the riser colour (buildStands)
 
 type Painted = { Part: BasePart, Key: string, Material: Enum.Material }
-type PaintedTexture = { Texture: Texture, Key: string }
+type PaintedTexture = { Texture: Texture, Key: string, Id: string, Studs: number }
 local paintedParts: { Painted }? = nil
 local paintedTextures: { PaintedTexture } = {}
 
@@ -1283,7 +1286,7 @@ local function indexPaint(arena: Instance): { Painted }
 		elseif d:IsA("Texture") then
 			local key = PAINT_TEXTURES[d.Name]
 			if key then
-				table.insert(paintedTextures, { Texture = d, Key = key })
+				table.insert(paintedTextures, { Texture = d, Key = key, Id = d.Texture, Studs = d.StudsPerTileU })
 			end
 		end
 	end
@@ -1293,6 +1296,9 @@ end
 local function lookColour(look: Config.Look, key: string): Color3
 	if key == "TreadAlt" then
 		return StadiumLook.color(look, "Tread"):Lerp(StadiumLook.color(look, "Riser"), TREAD_ALT)
+	elseif key == "RibStrip" then
+		-- as built: the rib colour dimmed (buildRibs), unless the look names its own
+		return look.Colors.RibStrip or C.Rib:Lerp(Color3.new(0, 0, 0), S.RibStripDim)
 	end
 	return StadiumLook.color(look, key)
 end
@@ -1429,6 +1435,96 @@ local function buildLookExtras(arena: Instance, look: Config.Look)
 	extras.Parent = stadium
 end
 
+-- Clients wait for this many arena parts before dressing the goals (Crowd): keep it true whenever
+-- a look adds or removes parts.
+local function countParts(arena: Instance)
+	local count = 0
+	for _, d in arena:GetDescendants() do
+		if d:IsA("BasePart") then
+			count += 1
+		end
+	end
+	arena:SetAttribute("PartCount", count)
+end
+
+-- The mountain ring mesh (Config.Meshes.Ids.MountainRing, tools/blender/env/mountains.py) in place
+-- of the wedge mountains and hills, for looks that ask for it and once the mesh is uploaded. The
+-- mesh loads in the background; the wedges stay until it is in, and come back if a look without
+-- it is switched to.
+local mountainRing: MeshPart? = nil
+local mountainLoading = false
+local wedgeHomes: { [Instance]: Instance } = {}
+
+local function showWedges(scenery: Instance, shown: boolean)
+	if shown then
+		for folder, parent in wedgeHomes do
+			folder.Parent = parent
+		end
+		table.clear(wedgeHomes)
+	else
+		for _, name in { "Mountains", "Hills" } do
+			local folder = scenery:FindFirstChild(name)
+			if folder then
+				wedgeHomes[folder] = scenery
+				folder.Parent = nil
+			end
+		end
+	end
+end
+
+local function applyMountains(arena: Instance, look: Config.Look)
+	local scenery = arena:FindFirstChild("Scenery")
+	local id = string.match(Config.Meshes.Ids.MountainRing or "", "%d+")
+	if not scenery then
+		return
+	end
+	local want = look.MountainMesh and id ~= nil
+	local ring = mountainRing
+	if ring then
+		ring.Parent = if want then scenery else nil
+		showWedges(scenery, not want)
+		return
+	end
+	if not want or mountainLoading then
+		return
+	end
+	mountainLoading = true
+	task.spawn(function()
+		local ok, result = pcall(function()
+			return AssetService:CreateMeshPartAsync(Content.fromUri("rbxassetid://" .. (id :: string)), {
+				CollisionFidelity = Enum.CollisionFidelity.Box,
+				RenderFidelity = Enum.RenderFidelity.Automatic,
+			})
+		end)
+		mountainLoading = false
+		if not ok or typeof(result) ~= "Instance" then
+			warn("ArenaBuilder: mountain ring mesh failed to load: " .. tostring(result))
+			return
+		end
+		local mp = result :: MeshPart
+		local size = mp.MeshSize * S.MountainRingScale
+		local map = Config.texture("MountainRing", "")
+		mp.Name = "MountainRing"
+		mp.Anchored = true
+		mp.Size = size
+		-- the mesh sits on y = 0 and a MeshPart pivots at its bounds centre: stand it on the desert floor
+		mp.CFrame = CFrame.new(A.Origin.X, Geo.FloorY - 2 + size.Y / 2, A.Origin.Z)
+		mp.TextureID = map
+		mp.Color = if map ~= "" then S.MountainRingColor else S.MountainRingFallbackColor
+		mp.Material = Enum.Material.SmoothPlastic
+		mp.CastShadow = false
+		mp.CollisionGroup = Config.CollisionGroups.Arena
+		decor(mp)
+		mountainRing = mp
+		-- the look may have changed while the mesh was loading
+		if StadiumLook.get().MountainMesh then
+			mp.Parent = scenery
+			showWedges(scenery, false)
+			countParts(arena)
+		end
+	end)
+end
+
 -- Colours, materials and extra parts of a look (no lighting or water).
 local function paintLook(arena: Instance, look: Config.Look)
 	local list = paintedParts
@@ -1442,28 +1538,35 @@ local function paintLook(arena: Instance, look: Config.Look)
 		p.Material = look.Materials[item.Key] or item.Material
 		if item.Key == "SandWall" then
 			p.Reflectance = look.WallReflectance
+			-- the PBR sandstone (MaterialService.Sandstone, built by Rojo) once its maps are uploaded
+			p.MaterialVariant = if look.WallVariant ~= "" and Config.texture("SandstoneColor", "") ~= "" then look.WallVariant else ""
 		elseif item.Key == "Glass" then
 			p.Transparency = look.GlassTransparency
 			p.Reflectance = look.GlassReflectance
+		elseif item.Key == "RibHalo" then
+			p.Transparency = look.RibHaloTransparency
 		end
 	end
+	local poolTile = if look.PoolTileTexture ~= "" then Config.texture(look.PoolTileTexture, "") else ""
 	for _, item in paintedTextures do
-		item.Texture.Color3 = lookColour(look, item.Key)
+		local tex = item.Texture
+		tex.Color3 = lookColour(look, item.Key)
 		if item.Key == "SandWallGrid" then
-			item.Texture.Transparency = look.WallGridTransparency
+			tex.Transparency = look.WallGridTransparency
+		elseif item.Key == "PoolTileTint" then
+			-- the look's own floor texture (already the right colour, so no tint), else the built one
+			if poolTile ~= "" then
+				tex.Texture = poolTile
+				tex.StudsPerTileU, tex.StudsPerTileV = look.PoolTileStuds, look.PoolTileStuds
+				tex.Color3 = Color3.new(1, 1, 1)
+			else
+				tex.Texture = item.Id
+				tex.StudsPerTileU, tex.StudsPerTileV = item.Studs, item.Studs
+			end
 		end
 	end
 	buildLookExtras(arena, look)
-end
-
-local function countParts(arena: Instance)
-	local count = 0
-	for _, d in arena:GetDescendants() do
-		if d:IsA("BasePart") then
-			count += 1
-		end
-	end
-	arena:SetAttribute("PartCount", count)
+	applyMountains(arena, look)
 end
 
 -- Puts a whole look on the built arena: colours, materials, extras, terrain water, clouds and

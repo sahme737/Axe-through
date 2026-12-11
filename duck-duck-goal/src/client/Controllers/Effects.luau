@@ -559,6 +559,14 @@ local function outline(adornee: Instance, color: Color3, transparency: number): 
 	return h
 end
 
+-- Duck outlines are a Highlight each (a full-screen pass per frame): off on the Low tier
+-- (Config.Quality DuckOutlines). The ball keeps its outline everywhere.
+local function duckOutline(adornee: Instance, color: Color3, transparency: number): Highlight
+	local h = outline(adornee, color, transparency)
+	h.Enabled = Quality.get().DuckOutlines
+	return h
+end
+
 local function untrack(model: Model)
 	local t = tracked[model]
 	if t then
@@ -597,7 +605,7 @@ local function track(model: Model)
 	tracked[model] = {
 		Model = model,
 		Root = root,
-		Outline = if O.Ducks then outline(model, if team and outlines[team] then outlines[team] else Color3.new(1, 1, 1), O.DuckTransparency) else nil,
+		Outline = if O.Ducks then duckOutline(model, if team and outlines[team] then outlines[team] else Color3.new(1, 1, 1), O.DuckTransparency) else nil,
 		Ring = ring,
 		RingGui = ring:FindFirstChildOfClass("SurfaceGui"),
 		RingOn = true,
@@ -725,6 +733,13 @@ end
 ----------------------------------------------------------------------------------------------------
 
 function Effects.start()
+	Quality.changed(function(tier)
+		for _, t in tracked do
+			if t.Outline then
+				t.Outline.Enabled = tier.DuckOutlines
+			end
+		end
+	end)
 	-- wave 2 VFX controllers (P3) start here so the client entry point stays untouched
 	for _, name in { "ComicWords", "Expressions", "Moods" } do
 		local mod = script.Parent:FindFirstChild(name)

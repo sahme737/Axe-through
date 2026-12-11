@@ -270,6 +270,22 @@ type Skin = { Id: string, TileU: number }
 -- The crowd textures in use: the near set (lower tier) and the far set (upper tier).
 local function crowdSkins(): ({ Skin }, { Skin })
 	local near: { Skin } = {}
+	-- the rendered strips (Config.Textures.CrowdDucks*) for looks that ask for them, once uploaded
+	local set = if StadiumLook.get().NewCrowd and Config.texture("CrowdDucksA", "") ~= "" then "CrowdDucks" else "CrowdRow"
+	if set == "CrowdDucks" then
+		local far: { Skin } = {}
+		for _, key in { "CrowdDucksA", "CrowdDucksB" } do
+			local id = Config.texture(key, "")
+			if id ~= "" then
+				table.insert(near, { Id = id, TileU = S.CrowdStudsPerTileU })
+			end
+		end
+		local farId = Config.texture("CrowdDucksFar", "")
+		if farId ~= "" then
+			table.insert(far, { Id = farId, TileU = S.CrowdStudsPerTileU })
+		end
+		return near, if #far > 0 then far else near
+	end
 	for _, key in { "CrowdRowA", "CrowdRowB" } do
 		local id = Config.texture(key, "")
 		if id ~= "" then
@@ -305,6 +321,13 @@ local function buildCrowd()
 	local tier = Quality.get()
 	local rng = Random.new(7)
 	local nearSkins, farSkins = crowdSkins()
+	local look = StadiumLook.get()
+	local newCrowd = look.NewCrowd and Config.texture("CrowdDucksA", "") ~= ""
+	local function teamSkinOf(key: string): Skin?
+		local id = if newCrowd then Config.texture(key, "") else ""
+		return if id ~= "" then { Id = id, TileU = S.CrowdStudsPerTileU } else nil
+	end
+	local redSkin, blueSkin = teamSkinOf("CrowdDucksRed"), teamSkinOf("CrowdDucksBlue")
 	local useStrips = #nearSkins > 0
 	local useDuckMesh = MeshKit.has("CrowdDuck")
 	local spacing = if Quality.level() < 3 then S.FanSpacingTouch else S.FanSpacing
@@ -338,6 +361,12 @@ local function buildCrowd()
 			if useStrips then
 				local skins = if r >= S.CrowdFarFromRow then farSkins else nearSkins
 				local skin = skins[rng:NextInteger(1, #skins)]
+				-- lower-tier sections toward an end wear that end's team colours (new strips only)
+				local endShare = (mid.X - A.Origin.X) / A.HalfLength
+				local teamSkin = if r >= S.CrowdFarFromRow then nil elseif endShare > S.CrowdTeamFrom then redSkin elseif endShare < -S.CrowdTeamFrom then blueSkin else nil
+				if teamSkin and rng:NextNumber() < S.CrowdTeamShare then
+					skin = teamSkin
+				end
 				local c = mid + Vector3.new(0, stripH / 2, 0)
 				local strip = block(folder, "CrowdStrip", Vector3.new(len, stripH, 0.1), CFrame.lookAt(c, c - n), Color3.new(1, 1, 1))
 				strip.Transparency = 1
@@ -349,7 +378,8 @@ local function buildCrowd()
 				t.StudsPerTileU = tileU
 				t.StudsPerTileV = tileV
 				t.OffsetStudsU = rng:NextNumber(0, tileU)
-				t.Color3 = StadiumLook.get().CrowdTint -- white in the default look
+				-- the look's tint, deepening toward the top rows (shade under the roof); white in the old look
+				t.Color3 = look.CrowdTint:Lerp(look.CrowdTintBack, r / math.max(1, 2 * A.StandRows - 1))
 				t.Parent = strip
 				add(strip, rng, r)
 			elseif tier1 then
@@ -802,17 +832,9 @@ function Crowd.start()
 				applyGoalTier(g)
 			end
 		end)
-		-- Studio only: the stadium look was switched; retint the crowd strips
+		-- Studio only: the stadium look was switched; rebuild the crowd in its strips and tint
 		StadiumLook.changed(function()
-			local folder = crowdFolder
-			if folder then
-				local tint = StadiumLook.get().CrowdTint
-				for _, d in folder:GetDescendants() do
-					if d:IsA("Texture") and d.Name == "Fans" then
-						d.Color3 = tint
-					end
-				end
-			end
+			buildCrowd()
 		end)
 	end)
 	Net.get(Net.ToClient.Goal).OnClientEvent:Connect(function()

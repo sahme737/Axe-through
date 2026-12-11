@@ -132,6 +132,20 @@
       "$properties": {
         "RespectFilteringEnabled": true
       }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "Sandstone": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Concrete",
+          "StudsPerTile": 24,
+          "MaterialPattern": "Organic",
+          "ColorMap": "",
+          "NormalMap": "",
+          "RoughnessMap": ""
+        }
+      }
     }
   }
 }

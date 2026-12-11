@@ -136,6 +136,20 @@ local function applyAccent(a: number)
 	end
 end
 
+-- Post effects by graphics tier (Config.Quality): no Bloom on Low, SunRays on High only. The
+-- ColorCorrection grade stays on every tier (it is the look, and it is cheap).
+local function applyPostTier()
+	local tier = Quality.get()
+	local bloom = Lighting:FindFirstChild("Bloom")
+	if bloom and bloom:IsA("BloomEffect") then
+		bloom.Enabled = tier.Bloom
+	end
+	local rays = Lighting:FindFirstChild("SunRays")
+	if rays and rays:IsA("SunRaysEffect") then
+		rays.Enabled = tier.SunRays
+	end
+end
+
 local function tweenAccent(to: number, time: number)
 	accentFrom, accentTo, accentStart = accent, to, os.clock()
 	if accentConn then
@@ -197,6 +211,8 @@ local function apply(name: string, instant: boolean)
 		Intensity = P.BloomIntensity,
 		Threshold = P.BloomThreshold,
 	}, info)
+	-- the look's painted skybox is a daytime sky: Sunset and Night get Roblox's sky and clouds back
+	StadiumLook.applySky(StadiumLook.get(), name == "Day")
 	tweenAccent(P.Accent or 0, time)
 end
 
@@ -320,8 +336,10 @@ function Moods.start()
 		player:GetAttributeChangedSignal("NewPlayer"):Connect(refresh)
 		player:GetAttributeChangedSignal("MatchesPlayed"):Connect(refresh)
 		player:GetAttributeChangedSignal("Level"):Connect(refresh)
+		applyPostTier()
 		Quality.changed(function()
 			applyAccent(accent)
+			applyPostTier()
 		end)
 		-- Studio only: the stadium look was switched (Workspace attribute "Look"). Tell the server
 		-- (it repaints the arena and sets Lighting for everyone), then put the mood back on top,
@@ -329,6 +347,11 @@ function Moods.start()
 		StadiumLook.changed(function(name: string)
 			Net.get(Net.Meta.SetLook):FireServer(name)
 			local function again()
+				-- the server repainted the rib strips: read their base colours again, accent off
+				local a = accent
+				applyAccent(0)
+				collectAccents(arena)
+				applyAccent(a)
 				current = ""
 				apply(wanted(match), true)
 			end

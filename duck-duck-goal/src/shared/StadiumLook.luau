@@ -95,11 +95,59 @@ local function setAll(inst: Instance?, props: { [string]: any })
 	end
 end
 
+local SKY_FACES = { "Bk", "Dn", "Ft", "Lf", "Rt", "Up" }
+-- The sky textures the place started with (Roblox's own), remembered the first time the sky is
+-- touched, for when the painted skybox is not shown.
+local startSky: { [string]: string }? = nil
+
+-- True when the look wants the painted skybox and all six faces are uploaded (Config.Textures.Sky*).
+function StadiumLook.hasSkybox(look: Config.Look): boolean
+	if not look.Skybox then
+		return false
+	end
+	for _, face in SKY_FACES do
+		if Config.texture("Sky" .. face, "") == "" then
+			return false
+		end
+	end
+	return true
+end
+
+-- The sky for the look. The painted skybox is a daytime sky, so it shows only while `day` is true
+-- (Moods passes false for Sunset and Night); it replaces the moving clouds, which would double up
+-- with the painted ones. Otherwise Roblox's default sky and the clouds are put back.
+function StadiumLook.applySky(look: Config.Look, day: boolean)
+	local painted = day and StadiumLook.hasSkybox(look)
+	local sky = Lighting:FindFirstChild("Sky")
+	if sky and sky:IsA("Sky") then
+		local start = startSky
+		if not start then
+			start = {}
+			for _, face in SKY_FACES do
+				start[face] = (sky :: any)["Skybox" .. face]
+			end
+			startSky = start
+		end
+		for _, face in SKY_FACES do
+			local id = if painted then Config.texture("Sky" .. face, "") else start[face]
+			local prop = "Skybox" .. face
+			if (sky :: any)[prop] ~= id then
+				(sky :: any)[prop] = id
+			end
+		end
+	end
+	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if clouds then
+		clouds.Enabled = not painted
+	end
+end
+
 -- Lighting, its Atmosphere, Sky and post effects (the instances default.project.json makes, by name).
 function StadiumLook.applyLighting(look: Config.Look)
 	setAll(Lighting, look.Lighting)
 	setAll(Lighting:FindFirstChild("Atmosphere"), look.Atmosphere)
 	setAll(Lighting:FindFirstChild("Sky"), look.Sky)
+	StadiumLook.applySky(look, true)
 	setAll(Lighting:FindFirstChild("Bloom"), look.Bloom)
 	setAll(Lighting:FindFirstChild("ColorCorrection"), look.ColorCorrection)
 	setAll(Lighting:FindFirstChild("SunRays"), look.SunRays)
