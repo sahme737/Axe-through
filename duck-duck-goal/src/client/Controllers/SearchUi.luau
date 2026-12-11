@@ -144,6 +144,8 @@ function SearchUi.start()
 		if st == "Searching" and mine then
 			wasSearching = true
 			title.Text = O.Text.Searching
+			panel.Size = UDim2.fromOffset(500, 210)
+			line.Visible = true
 			count.Visible = true
 			bar.Visible = true
 			dots.Visible = true
@@ -178,6 +180,10 @@ function SearchUi.start()
 			UiKit.fit(title, 40)
 			count.Visible = false
 			bar.Visible = false
+			line.Visible = false
+			dots.Visible = false
+			-- just the title strip, so the big 3-2-1 never overlaps the panel
+			panel.Size = UDim2.fromOffset(500, 76)
 			paint()
 			local mineToken = token
 			task.delay(1.6, function()

@@ -604,9 +604,10 @@ local function sizePills(parent: Instance, x: number, y: number): { TextButton }
 		scale.Parent = pill
 		local function paint()
 			local on = selectedSize == n
-			pill.BackgroundTransparency = if on then 0 else 0.55
-			rim.Transparency = if on then 0 else 1
-			l.TextTransparency = if on then 0 else 0.25
+			-- (unpicked pills stay readable over the bright stage)
+			pill.BackgroundTransparency = if on then 0 else 0.3
+			rim.Transparency = if on then 0 else 0.7
+			l.TextTransparency = 0
 			TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = if on then 1.06 else 1 }):Play()
 		end
 		table.insert(refreshChips, paint)

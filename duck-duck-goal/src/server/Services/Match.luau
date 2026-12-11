@@ -1234,6 +1234,11 @@ end
 -- A matchmade online match's first round: wait for the first person, then up to SearchTime seconds
 -- (State "Searching", SearchEnds = server time it ends) for more, then bots fill the empty spots.
 local function searchForPlayers()
+	-- a fresh scoreboard while people gather (not the last match's clock and score)
+	score.Blue, score.Red = 0, 0
+	state:SetAttribute("Overtime", false)
+	state:SetAttribute("Clock", M.Length)
+	publishScore()
 	setState("Waiting")
 	while not anyHuman() do
 		task.wait(0.25)

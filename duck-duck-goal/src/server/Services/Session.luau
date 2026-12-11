@@ -375,7 +375,8 @@ local function switchInPlace(kind: string, difficulty: string?, players: { Playe
 	Match.stop()
 	setKind(kind, difficulty, size, search)
 	for _, p in players do
-		notice:FireClient(p, "Arrived", kind, nil)
+		-- (the loading card's line: an online match is "Finding players", not "Heading back home")
+		notice:FireClient(p, "Arrived", if kind == "Online" then "OnlineMatch" else kind, nil)
 	end
 	if kind == "Tutorial" then
 		local p = players[1]
