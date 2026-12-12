@@ -572,7 +572,7 @@ export type MonsterDef = { Name: string, Boss: string, Model: string }
 
 Config.Monsters = {
 	BossZones = { 3, 6, 9, 12 }, -- a gate boss at the end of each; the gate after it opens per player
-	BossHpPlants = { [3] = 45, [6] = 75, [9] = 95, [12] = 115 } :: { [number]: number }, -- default 50
+	BossHpPlants = { [3] = 60, [6] = 95, [9] = 120, [12] = 140 } :: { [number]: number }, -- default 50
 	BossRewardPlants = 150, -- Wins and XP worth this many plants of the zone
 	BossRespawn = 90, -- seconds after a boss is beaten (others still need it to open their gate)
 	BossHealDelay = 15, -- seconds without a hit before an abandoned boss heals

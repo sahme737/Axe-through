@@ -82,6 +82,13 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - THROW button (F / gamepad X): axes boomerang at the nearest monster, chopping the path.
 - Six fight sound slots are empty until Syed picks them by ear.
 
+## Done (punchy boss fights, Brawl Stars style, see docs/PLAN_BOSS.md)
+- Hitting a monster counts as chopping: the speed chain keeps climbing in the boss den.
+- Three phases: the boss falls at 66% and 33%, then roars up angry (thorns) and finally enraged (fastest).
+- Power orbs pop up around the boss: run over one for 5 s of GIANT axes (x2 damage, wider ring).
+- Fight timer on the boss bar; the finish freezes for a K.O., sprays loot and grades the time S/A/B/C with bonus Wins.
+- Boss HP raised for ~20-30 s fights (zone 3: 60 plants). Four sound slots (Orb, Roar, BossFinish, GradeS) await Syed's picks.
+
 ## Next
 
 - Syed: playtest packages 1 and 2 in Studio (list in the pull request), pick the eleven new sounds by ear, confirm the HUD and greenhouse layouts from the mockups.

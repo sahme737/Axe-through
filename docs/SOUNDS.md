@@ -92,6 +92,10 @@ Claude filled every slot by title and length without hearing them; Syed played t
 | `Charge` (fight pack, empty) | A boss charges | A stampede rumble or a running whoosh | 0.5 to 1.2 s | `charge`, `stampede`, `rush whoosh` |
 | `Thorns` (fight pack, empty) | Thorn balls land | A few soft, bouncy thumps | 0.3 to 0.8 s | `bouncy thud`, `plop`, `cartoon land` |
 | `WeakHit` (fight pack, empty) | Your axes hit the weak spot | A bright, punchy "bonk" with sparkle | under 0.5 s | `critical`, `bonk sparkle`, `power hit` |
+| `Orb` (boss fights, empty) | You grab a power orb (GIANT axes) | A rising magic power-up zap | 0.4 to 1 s | `power up`, `magic charge`, `level up zap` |
+| `Roar` (boss fights, empty) | A boss gets up into a new phase | A cartoon monster roar, big but not scary | 0.8 to 1.5 s | `cartoon roar`, `monster growl`, `angry plant` |
+| `BossFinish` (boss fights, empty) | The slow-mo last hit on a boss | A big impact boom with a whoosh | 0.6 to 1.5 s | `knockout`, `big impact`, `final hit` |
+| `GradeS` (boss fights, empty) | The time grade stamps on the card | A stamp thump plus a sparkle ding | under 1 s | `stamp`, `rank up`, `achievement` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes
