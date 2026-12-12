@@ -15,16 +15,18 @@ Asked by Syed on 2026-12-12. His words: the boss fight "feels very extremely lac
 | 1 | Power kept | A ring hit on a monster counts as chopping. The chain keeps climbing one step every 0.6 s, from x1 to x5 in about 6 s. | `Fight.Power.StepEvery` |
 | 2 | Three phases | The boss falls over at 66% and 33% (3 s down, x2 damage, weak spot, Wins burst). When it gets up it roars, pushing nearby players back without damage. Phase 2 is angry: red, faster, thorn balls. Phase 3 is enraged: purple, fastest, 7 thorn balls. | `Fight.Stagger.At`, `Fight.Boss.Roar*`, `Enraged*`, `Thorns.EnragedCount` |
 | 3 | Power orbs | Glowing blue orbs pop up 7-15 studs from the boss every 5 s while it is being fought: at most 3, plus 2 on every fall, each lasting 9 s. Running over one gives 5 s of GIANT axes: x2 ring damage, a ring 4 studs wider, and axes 1.8x bigger. | `Fight.Orb` |
-| 5 | Big finish | The fight clock starts on the first hit and shows on the boss bar. The last hit plays a hit pause, slow-mo debris, a camera punch and a "K.O.!" banner, then a loot fountain and fireworks. A card then shows the time, the grade (S up to 20 s, A up to 30 s, B up to 45 s, otherwise C) and bonus Wins (80 / 40 / 15 / 0 plants of the zone). | `Fight.Grade` |
+| 5 | Big finish | The fight clock starts on the first hit and shows on the boss bar. The last hit plays a hit pause, slow-mo debris, a camera punch and a "K.O.!" banner, then a loot fountain and fireworks. A card then shows the time, the grade (S up to 22 s, A up to 30 s, B up to 45 s, otherwise C) and bonus Wins (80 / 40 / 15 / 0 plants of the zone). | `Fight.Grade` |
 | - | Shorter, harder-hitting HP | Boss HP is now 60 / 95 / 120 / 140 plants (zones 3 / 6 / 9 / 12). Fights run 20-30 s once the power, the falls and the orbs come in. | `Monsters.BossHpPlants` |
 
 **Pacing check.** This is a small simulation with an Iron Axe and 3 axes against the zone 3 boss, grabbing an orb every 8 s. Uptime means the share of the fight the ring is touching the boss.
 
 | Uptime | Fight time |
 |---|---|
-| 50% | 30 s |
-| 70% | 21 s |
-| 90% | 16 s |
+| 50% | 32 s |
+| 70% | 24 s |
+| 90% | 22 s |
+
+Each phase fights for at least 5 s after its roar (`Fight.Stagger.MinPhaseSeconds`), so one hit can't skip a phase. That makes 22 s about the fastest solo time with this gear: an S needs better axes or a friend.
 
 ## Roll call
 

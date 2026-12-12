@@ -419,7 +419,7 @@ Config.Fight = {
 	},
 	-- the finish: fight time from the first hit to the last, graded, with a bonus
 	Grade = {
-		{ Name = "S", Seconds = 20, BonusPlants = 80 },
+		{ Name = "S", Seconds = 22, BonusPlants = 80 },
 		{ Name = "A", Seconds = 30, BonusPlants = 40 },
 		{ Name = "B", Seconds = 45, BonusPlants = 15 },
 		{ Name = "C", Seconds = math.huge, BonusPlants = 0 },
