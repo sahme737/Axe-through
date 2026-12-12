@@ -561,7 +561,7 @@ local function buildGreenhouse(map: Folder)
 	makePart({ Name = "AwningBeam", Size = Vector3.new(0.5, 0.5, span * 2 + 0.6), CFrame = CFrame.new(back + reach, wallH + rise, c.Z), Color = WHITE }, house)
 
 	-- the sign over the wall, facing the path (+X)
-	local board = makePart({ Name = "Sign", Size = Vector3.new(0.5, 3.4, 15), CFrame = CFrame.new(back + reach + 0.3, wallH + rise + 2.2, c.Z), Color = Color3.fromRGB(88, 170, 96) }, house)
+	local board = makePart({ Name = "Sign", Size = Vector3.new(0.5, 3.4, 15), CFrame = CFrame.new(back + reach + 0.3, wallH + rise + 1.9, c.Z), Color = Color3.fromRGB(88, 170, 96) }, house)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Right -- +X
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud

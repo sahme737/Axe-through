@@ -168,6 +168,7 @@ type PotView = {
 	Bud: BasePart,
 	Crown: BasePart,
 	Species: number, -- what is drawn now (0 = nothing)
+	Royal: boolean,
 	Growth: number, -- 0..1
 	Ready: boolean,
 	WasGrowing: boolean, -- seen growing this session, so "ready" is news
@@ -194,8 +195,8 @@ local function addPot(model: Instance)
 	anchor.CFrame = CFrame.new(top)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "PotLabel"
-	gui.Size = UDim2.fromScale(8.5, 2)
-	gui.StudsOffset = Vector3.new(0, 5.2, 0)
+	gui.Size = UDim2.fromScale(6, 1.7) -- narrower than the gap between pots, and every other one sits higher
+	gui.StudsOffset = Vector3.new(0, if slot % 2 == 0 then 6.6 else 4.9, 0)
 	gui.LightInfluence = 0
 	gui.MaxDistance = 60
 	gui.Adornee = anchor
@@ -211,6 +212,7 @@ local function addPot(model: Instance)
 		Bud = potPart("Bud", Enum.PartType.Ball, LEAF),
 		Crown = potPart("Crown", Enum.PartType.Cylinder, GOLD),
 		Species = 0,
+		Royal = false,
 		Growth = 0,
 		Ready = false,
 		WasGrowing = false,
@@ -254,9 +256,19 @@ local function refreshPots(): (boolean, boolean)
 	local seeds = seedCount()
 	local now = workspace:GetServerTimeNow()
 	local anyReady, canPlant = false, false
+	for slot, pot in pots do
+		if slot <= open then
+			if pot.Species > 0 then
+				anyReady = anyReady or pot.ReadyAt <= now
+			elseif seeds > 0 then
+				canPlant = true
+			end
+		end
+	end
 	for slot, v in potViews do
 		local pot = pots[slot]
 		local label = v.Label
+		v.Royal = v.Reveal == 0 and pot ~= nil and pot.Royal and slot <= open
 		if v.Reveal > 0 then
 			v.Species, v.Growth, v.Ready = v.Reveal, 1, true
 			label.Text = "✨ ✨ ✨"
@@ -272,8 +284,7 @@ local function refreshPots(): (boolean, boolean)
 			local wasReady = v.Ready
 			v.Ready = left <= 0
 			if v.Ready then
-				anyReady = true
-				label.Text = "🎉 READY! Step here"
+				label.Text = "🎉 READY!"
 				label.TextColor3 = GOLD
 				if not wasReady and v.WasGrowing then
 					-- finished while we were playing
@@ -291,11 +302,10 @@ local function refreshPots(): (boolean, boolean)
 		else
 			v.Species, v.Ready, v.WasGrowing = 0, false, false
 			if seeds > 0 then
-				canPlant = true
-				label.Text = "🌱 Step here to plant"
+				label.Text = "🌱 Plant here"
 				label.TextColor3 = GREEN
 			else
-				label.Text = "Empty pot"
+				label.Text = "Empty"
 				label.TextColor3 = Color3.fromRGB(200, 200, 210)
 			end
 		end
@@ -304,10 +314,11 @@ local function refreshPots(): (boolean, boolean)
 end
 
 local function animatePots(now: number)
-	local pots = readPots()
 	for slot, v in potViews do
-		local pot = pots[slot]
-		local royal = v.Reveal == 0 and pot ~= nil and pot.Royal
+		if v.Species == 0 and v.Bud.Transparency == 1 then
+			continue -- empty and already hidden
+		end
+		local royal = v.Royal
 		local wiggle = 0
 		if v.Reveal > 0 then
 			wiggle = math.sin(now * 38) * 0.32 -- about to pop
@@ -384,7 +395,7 @@ end
 ----------------------------------------------------------------------
 -- The buddy: one pal trots after every player who has one
 ----------------------------------------------------------------------
-type Follower = { Model: Model, Key: string, Pos: Vector3, Face: Vector3, Phase: number, Moving: number }
+type Follower = { Model: Model, Key: string, Pos: Vector3, Face: Vector3, Phase: number, Moving: number, Ground: number }
 
 local followers: { [Player]: Follower } = {}
 
@@ -412,7 +423,12 @@ local function updateFollowers(dt: number, now: number)
 		local flat = Vector3.new(look.X, 0, look.Z)
 		flat = if flat.Magnitude > 1e-3 then flat.Unit else -Vector3.zAxis
 		local right = Vector3.new(-flat.Z, 0, flat.X)
-		local ground = root.Position.Y - humanoid.HipHeight - root.Size.Y / 2
+		-- the pal stays on the ground while its owner jumps or flies: the floor height is
+		-- only read while the owner stands on something (R6 has no HipHeight: use the legs)
+		local legs = if humanoid.RigType == Enum.HumanoidRigType.R6 then 2 else humanoid.HipHeight
+		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+		local known = followers[owner]
+		local ground = if grounded or not known then root.Position.Y - legs - root.Size.Y / 2 else known.Ground
 		local target = Vector3.new(root.Position.X, ground, root.Position.Z) - flat * C.FollowBehind + right * C.FollowSide
 
 		local f = followers[owner]
@@ -425,10 +441,11 @@ local function updateFollowers(dt: number, now: number)
 			local model = buildPal(species, rarity, CFrame.new(target), true)
 			addSparkles(model, rarity)
 			model.Parent = folder
-			local made: Follower = { Model = model, Key = key, Pos = target, Face = flat, Phase = 0, Moving = 0 }
+			local made: Follower = { Model = model, Key = key, Pos = target, Face = flat, Phase = 0, Moving = 0, Ground = ground }
 			followers[owner] = made
 			f = made
 		end
+		f.Ground = ground
 		if (target - f.Pos).Magnitude > C.TeleportDistance then
 			f.Pos = target
 		end
@@ -441,8 +458,8 @@ local function updateFollowers(dt: number, now: number)
 		local face = f.Face:Lerp(wantFace, math.min(1, dt * 10))
 		f.Face = if face.Magnitude > 1e-3 then face.Unit else flat
 		f.Phase += dt * C.HopsPerSecond * math.pi
-		local hop = math.abs(math.sin(f.Phase)) * C.HopHeight * f.Moving + math.sin(now * 3 + f.Phase) * 0.05 * (1 - f.Moving)
-		local at = f.Pos + Vector3.new(0, math.max(hop, 0), 0)
+		local hop = math.abs(math.sin(f.Phase)) * C.HopHeight * f.Moving + (math.sin(now * 3) * 0.05 + 0.05) * (1 - f.Moving)
+		local at = f.Pos + Vector3.new(0, hop, 0)
 		f.Model:PivotTo(CFrame.lookAt(at, at + f.Face) * CFrame.Angles(-0.16 * f.Moving, 0, 0))
 	end
 	for owner in followers do
@@ -470,6 +487,8 @@ local function buildBook(): (Frame, () -> ())
 	local bag = Ui.text(body, { Text = "", Size = UDim2.new(1, -14, 0, 24), Position = UDim2.fromOffset(4, 54), Color = GREEN, Stroke = 2, ZIndex = 12 })
 	local cells: { Cell } = {}
 	local top = 84
+	local hintUntil = 0
+	local refreshRef: () -> () = function() end
 
 	for s = 1, species do
 		local def = Config.Monsters.Roster[s]
@@ -508,17 +527,23 @@ local function buildBook(): (Frame, () -> ())
 					-- tapping your buddy again sends it home
 					Net.get(Net.ToServer.EquipPal):FireServer(if equippedKey(player) == cell.Key then "" else cell.Key)
 				else
-					Hud.banner("Not found yet!", C.Rarities[cell.Rarity].Color, 36, "Hatch " .. def.Name .. " seeds to find it")
+					-- banners sit behind an open panel, so the hint goes in the book itself
+					hintUntil = os.clock() + 2.5
+					status.Text = string.format("Not found yet! Hatch %s seeds to find it", def.Name)
+					task.delay(2.6, function()
+						if os.clock() >= hintUntil then
+							refreshRef()
+						end
+					end)
 				end
 			end)
 		end
 	end
-	-- spacer so the last row clears the bottom edge
-	local spacer = Instance.new("Frame")
-	spacer.BackgroundTransparency = 1
-	spacer.Size = UDim2.fromOffset(1, 1)
-	spacer.Position = UDim2.fromOffset(0, top + species * ROW_H)
-	spacer.Parent = body
+	-- a fixed canvas: automatic sizing can come up short under the HUD's UIScale
+	if body:IsA("ScrollingFrame") then
+		body.AutomaticCanvasSize = Enum.AutomaticSize.None
+		body.CanvasSize = UDim2.fromOffset(0, top + species * ROW_H + 6)
+	end
 
 	local function draw(cell: Cell, known: boolean)
 		local shown = if known then "known" else "unknown"
@@ -540,7 +565,9 @@ local function buildBook(): (Frame, () -> ())
 	local function refresh()
 		local owned, entries = readPals(player)
 		local equipped = equippedKey(player)
-		status.Text = string.format("📖 %d/%d pals   ✨ XP +%d%%", entries, total, math.floor(entries * C.BookXpBonus * 100 + 0.5))
+		if os.clock() >= hintUntil then
+			status.Text = string.format("📖 %d/%d pals   ✨ XP +%d%%", entries, total, math.floor(entries * C.BookXpBonus * 100 + 0.5))
+		end
 		local species2, rarity2 = Formulas.palParse(equipped)
 		if species2 and rarity2 then
 			buddy.Text = string.format("🐾 Buddy: %s  (Wins +%d%%)", Formulas.palName(species2, rarity2), math.floor(C.Rarities[rarity2].WinsBonus * 100 + 0.5))
@@ -556,7 +583,6 @@ local function buildBook(): (Frame, () -> ())
 		end
 		for _, cell in cells do
 			local count = owned[cell.Key]
-			draw(cell, count ~= nil)
 			cell.Name.Text = if count then C.Rarities[cell.Rarity].Name else "???"
 			cell.Count.Text = if count and count > 1 then "x" .. count else ""
 			local isBuddy = equipped == cell.Key
@@ -565,7 +591,38 @@ local function buildBook(): (Frame, () -> ())
 			cell.Button.BackgroundColor3 = if isBuddy then Color3.fromRGB(60, 110, 70) else P.UiCard
 		end
 	end
-	panel:GetPropertyChangedSignal("Visible"):Connect(refresh)
+	refreshRef = refresh
+	-- the little models are built a row at a time while the book is open, so opening
+	-- it never stalls a phone; after that only a changed entry is rebuilt
+	local building = false
+	local function buildModels()
+		if building then
+			return
+		end
+		building = true
+		for i, cell in cells do
+			if not panel.Visible then
+				break
+			end
+			local before = cell.Shown
+			draw(cell, readPals(player)[cell.Key] ~= nil)
+			if cell.Shown ~= before and i % #C.Rarities == 0 then
+				task.wait()
+			end
+		end
+		building = false
+	end
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		refresh()
+		if panel.Visible then
+			task.spawn(buildModels)
+		end
+	end)
+	player:GetAttributeChangedSignal("Pals"):Connect(function()
+		if panel.Visible then
+			task.spawn(buildModels)
+		end
+	end)
 	return panel, refresh
 end
 

@@ -118,7 +118,14 @@ local function plant(player: Player, s: PlayerData.Session, slot: number)
 	if not seed or not pot then
 		return
 	end
-	local grow = Formulas.palGrow(seed.Species, seed.Royal, p.PalsHatched == 0)
+	-- only the very first seed is quick: nothing hatched yet and nothing else growing
+	local first = p.PalsHatched == 0 and not seed.Royal
+	for _, other in p.Pots do
+		if other.Species > 0 then
+			first = false
+		end
+	end
+	local grow = Formulas.palGrow(seed.Species, seed.Royal, first)
 	pot.Species, pot.Royal, pot.Grow, pot.ReadyAt = seed.Species, seed.Royal, grow, os.time() + grow
 	s.Dirty = true
 	fire(player, "planted", slot, seed.Species, seed.Royal)
@@ -149,9 +156,10 @@ local function harvest(player: Player, s: PlayerData.Session, slot: number, now:
 		PlayerData.addWins(player, dupWins, true)
 		Analytics.source(player, dupWins, p.Wins, Enum.AnalyticsEconomyTransactionType.Gameplay.Name, "PalDuplicate")
 	end
-	-- the best pal so far walks with you unless you picked another of the same or a better rarity
+	-- the first pal walks with you, and a rarer one takes over from a buddy you have.
+	-- A player who sent their buddy home keeps it that way.
 	local _, equippedRarity = Formulas.palParse(p.EquippedPal)
-	if rarity > (equippedRarity or 0) then
+	if (p.PalsHatched == 1 and p.EquippedPal == "") or (equippedRarity ~= nil and rarity > equippedRarity) then
 		p.EquippedPal = key
 	end
 	s.Dirty = true
@@ -228,7 +236,7 @@ function Pals.start()
 			task.wait(0.2)
 			local now = os.clock()
 			PlayerData.forEach(function(player, s)
-				if now < (nextAction[player] or 0) or World.Flying[player] then
+				if s.Released or player.Parent == nil or now < (nextAction[player] or 0) or World.Flying[player] then
 					return
 				end
 				local char = player.Character
@@ -244,7 +252,12 @@ function Pals.start()
 				for slot, at in potPos do
 					local dx, dz = pos.X - at.X, pos.Z - at.Z
 					if dx * dx + dz * dz <= reach then
-						stepOn(player, s, slot, now)
+						-- one bad pot must not stop the loop for the whole server
+						local ok, err = pcall(stepOn, player, s, slot, now)
+						if not ok then
+							nextAction[player] = now + 2
+							warn("[Pals] pot step failed:", err)
+						end
 						break
 					end
 				end

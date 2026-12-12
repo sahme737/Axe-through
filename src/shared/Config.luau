@@ -454,7 +454,7 @@ Config.Pals = {
 	PotHeight = 1.6,
 	StepRadius = 3.2, -- standing this close to a pot plants a seed or picks the pal
 	ActionGap = 0.5, -- seconds between two pot actions of one player
-	HarvestGap = 2, -- seconds after a hatch before the same player plants again
+	HarvestGap = 3.2, -- seconds after a hatch before the same player plants again (the reveal takes 3)
 	LockedToastEvery = 4,
 	-- the buddy that follows you (client visuals)
 	FollowBehind = 3.2,

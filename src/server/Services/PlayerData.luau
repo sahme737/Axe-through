@@ -299,15 +299,18 @@ local function reconcile(raw: any): Profile
 			local readyAt = type(saved) == "table" and whole(saved.ReadyAt, 0, 1e11)
 			local grow = type(saved) == "table" and whole(saved.Grow, 1, 1e6)
 			if sp and readyAt and grow then
-				pot.Species, pot.Royal, pot.ReadyAt, pot.Grow = sp, saved.Royal == true, readyAt, grow
+				-- never further away than a fresh planting, so a bad value can't jam the pot
+				pot.Species, pot.Royal, pot.ReadyAt, pot.Grow = sp, saved.Royal == true, math.min(readyAt, os.time() + grow), grow
 			end
 		end
 	end
 	if type(raw.Pals) == "table" then
 		for key, count in raw.Pals do
 			local n = whole(count, 1, 1e9)
-			if n and Formulas.palParse(key) ~= nil then
-				p.Pals[key] = n
+			local sp, rarity = Formulas.palParse(key)
+			if n and sp and rarity then
+				local clean = Formulas.palKey(sp, rarity) -- "03_2" and "3_2" are the same pal
+				p.Pals[clean] = math.min((p.Pals[clean] or 0) + n, 1e9)
 			end
 		end
 	end
