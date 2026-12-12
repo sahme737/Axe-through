@@ -753,7 +753,7 @@ Config.Sounds = {
 	Overkill = { Id = "rbxassetid://9116385087", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
 	Launch = { Id = "rbxassetid://9119900977", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
 	Land = { Id = "rbxassetid://12222054", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
-	-- package 2, Plant Pals (empty until Syed picks them by ear)
+	-- package 2, Plant Pals (picked by ear 2026-12-12)
 	Seed = { Id = "rbxassetid://9117834431", Volume = 0.5, PitchMin = 1, PitchMax = 1.15 }, -- a seed found
 	Plant = { Id = "rbxassetid://9125539811", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- a seed goes in a pot
 	PalReady = { Id = "rbxassetid://9126073001", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
