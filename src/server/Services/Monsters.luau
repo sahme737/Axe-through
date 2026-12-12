@@ -555,7 +555,7 @@ local function stagger(m: Monster, now: number)
 	end
 	-- everyone else fighting in the zone still gets the "hit its back" cue
 	for _, f in fighters do
-		if f.Zone == m.Zone and not told[f.Player] then
+		if f.Zone == m.Zone and not told[f.Player] and Formulas.canHurtMonster(m.Zone, f.Axe, f.Level) then
 			remote():FireClient(f.Player, "stagger", m.Name, fxPos, 0)
 		end
 	end
@@ -1028,7 +1028,7 @@ local function stepOrbs(m: Monster, now: number, dt: number)
 		for _, f in fighters do
 			-- no pickups while movement-locked, or by a jump from far off since the last tick
 			local prev = prevFighterPos[f.Player]
-			if prev and Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude > Config.Speed.MaxWalk * dt + O.PickupSlack then
+			if prev and Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude > Config.Speed.MaxWalk * Config.Passes.FastWalk.WalkMult * dt + O.PickupSlack then
 				orbBlockedUntil[f.Player] = now + O.JumpBlockSeconds
 			end
 			local fair = (orbBlockedUntil[f.Player] or 0) <= now
