@@ -374,6 +374,7 @@ local function watch(root: BasePart)
 		end
 	end
 	root:GetAttributeChangedSignal("Orbs"):Connect(refreshOrbs)
+	refreshOrbs() -- orbs already on the ground when this view is built
 	for _, attrName in { "StaggerUntil", "DizzyUntil", "Charging", "Angry", "Enraged", "Phase", "RoarUntil", "FightStart" } do
 		root:GetAttributeChangedSignal(attrName):Connect(refreshFight)
 	end
@@ -478,7 +479,7 @@ local FB = Config.Fight.Boss
 
 bossWindup = function(v: View): number
 	local base = if v.Attack == "Charge" then FB.Charge.Windup elseif v.Attack == "Thorns" then FB.Thorns.Windup else Config.Combat.BossWindup
-	return base * (if v.Angry then FB.AngryWindupMult else 1)
+	return base * (if v.Enraged then FB.EnragedWindupMult elseif v.Angry then FB.AngryWindupMult else 1)
 end
 
 local function flatBox(name: string, color: Color3): Part

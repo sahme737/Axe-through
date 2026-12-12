@@ -256,7 +256,7 @@ local function finishCard(name: string, grade: string, seconds: number, wins: nu
 	local card = Instance.new("Frame")
 	card.Name = "BossFinish"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.new(0.5, 0, 0.5, 90) -- under the banners, between the thumb buttons
+	card.Position = UDim2.new(0.5, 0, 0.5, 118) -- under the banners, between the thumb buttons
 	card.Size = UDim2.fromOffset(380, 230)
 	card.BackgroundColor3 = P.UiPanelDark
 	card.BackgroundTransparency = 0.15
@@ -268,7 +268,8 @@ local function finishCard(name: string, grade: string, seconds: number, wins: nu
 	scale.Parent = card
 	Ui.text(card, { Text = "BOSS DEFEATED!", Size = UDim2.new(1, -24, 0, 40), Position = UDim2.fromOffset(12, 10), Color = P.UiYellow,
 		Stroke = 3, TextSize = 34, ZIndex = 21 })
-	Ui.text(card, { Text = name, Size = UDim2.new(1, -24, 0, 28), Position = UDim2.fromOffset(12, 50), Stroke = 2, TextSize = 22, ZIndex = 21 })
+	local nameLine = Ui.text(card, { Text = name, Size = UDim2.new(1, -24, 0, 28), Position = UDim2.fromOffset(12, 50), Stroke = 2, TextSize = 22, ZIndex = 21 })
+	nameLine.TextTruncate = Enum.TextTruncate.AtEnd
 	-- the grade letter stamps in on the left
 	local letter = Ui.text(card, { Text = grade, Size = UDim2.fromOffset(120, 120), Position = UDim2.fromOffset(20, 86), Color = color,
 		Stroke = 4, TextSize = 110, ZIndex = 22 })
@@ -369,7 +370,7 @@ function Fight.start()
 		if kind == "stagger" then
 			local name, pos, wins = args[1], args[2], args[3]
 			if type(name) == "string" and typeof(pos) == "Vector3" then
-				Hud.banner("STAGGER! " .. name .. " is down!", P.UiYellow, 40, "Hit its back for x3! Grab the blue orbs!")
+				Hud.banner("STAGGER! " .. name .. " is down!", P.UiYellow, 40, "Hit its back for x3! Grab the blue orbs!", true)
 				CameraRig.shake(0.4, 0.25)
 				Audio.play("Stagger")
 				Effects.sparkle(pos, P.UiYellow, 30)
@@ -388,9 +389,9 @@ function Fight.start()
 			if type(name) == "string" and type(phase) == "number" and typeof(pos) == "Vector3" then
 				local final = type(phases) == "number" and phase >= phases
 				if final then
-					Hud.banner("FINAL PHASE!", Color3.fromRGB(255, 90, 200), 48, name .. " is ENRAGED! Watch the ground!")
+					Hud.banner("FINAL PHASE!", Color3.fromRGB(255, 90, 200), 48, name .. " is ENRAGED! Watch the ground!", true)
 				else
-					Hud.banner("PHASE " .. phase .. "!", Color3.fromRGB(255, 110, 80), 48, name .. " is angry! Thorn balls incoming!")
+					Hud.banner("PHASE " .. phase .. "!", Color3.fromRGB(255, 110, 80), 48, name .. " is angry! Thorn balls incoming!", true)
 				end
 				CameraRig.shake(0.8, 0.5)
 				CameraRig.punch(6)
@@ -400,7 +401,7 @@ function Fight.start()
 		elseif kind == "orb" then
 			local pos, seconds = args[1], args[2]
 			if typeof(pos) == "Vector3" and type(seconds) == "number" then
-				Hud.banner("GIANT AXES!", ORB_COLOR, 44, "x" .. Config.Fight.Orb.DamageMult .. " damage for " .. seconds .. " s")
+				Hud.banner("GIANT AXES!", ORB_COLOR, 44, "x" .. Config.Fight.Orb.DamageMult .. " damage for " .. seconds .. " s", true)
 				Effects.shockwave(ORB_COLOR, 22, 0.4)
 				Effects.sparkle(pos, ORB_COLOR, 24)
 				CameraRig.punch(5)

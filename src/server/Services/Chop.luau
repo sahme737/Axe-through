@@ -185,8 +185,13 @@ local function keepPower(player: Player, s: PlayerData.Session, now: number, dt:
 	if acc >= every then
 		local steps = math.floor(acc / every)
 		acc -= steps * every
+		local before = s.SpeedMult
 		s.SpeedMult = math.min(s.SpeedMult + Config.Speed.Step * steps, Config.Speed.Max)
-		Net.get(Net.ToClient.SpeedUp):FireClient(player, s.SpeedMult)
+		-- the "Speed xN!" banner only on whole numbers here, so it doesn't crowd out the
+		-- fight banners (the speed readout follows the SpeedMult attribute)
+		if math.floor(s.SpeedMult + 1e-6) > math.floor(before + 1e-6) then
+			Net.get(Net.ToClient.SpeedUp):FireClient(player, s.SpeedMult)
+		end
 	end
 	fightPower[player] = acc
 end
@@ -302,6 +307,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 end
 
 function Chop.start()
+	Monsters.isLocked = Chop.isLocked -- orb pickups honour the movement lock
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

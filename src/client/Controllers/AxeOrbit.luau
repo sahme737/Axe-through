@@ -214,10 +214,12 @@ local function step(dt: number)
 			scale *= Config.Fight.Orb.Scale
 		end
 		if not rig or rig.Count ~= count or rig.AxeIndex ~= axeIndex or rig.Skin ~= skin or rig.Scale ~= scale then
+			local keepPhase = if rig then rig.Phase else 0
 			if rig then
 				destroyRig(rig)
 			end
 			rig = buildRig(count, axeIndex, skin, scale)
+			rig.Phase = keepPhase -- no snap when the axes grow (GIANT) or change
 			rigs[player] = rig
 		end
 		local r = rig :: Rig
