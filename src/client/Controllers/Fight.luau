@@ -69,9 +69,22 @@ local function jumpButton(): GuiObject?
 	return if jump and jump:IsA("GuiObject") and jump.Visible then jump else nil
 end
 
+local placedByJump = false
 local function place()
 	local jump = jumpButton()
+	if not jump and UserInputService.TouchEnabled then
+		-- touch screen, jump button hidden or not built yet: keep the last spot next to
+		-- it, or a safe one well clear of where it sits (never the bottom-right corner)
+		if not placedByJump then
+			button.Size = UDim2.fromOffset(72, 72)
+			button.AnchorPoint = Vector2.new(0.5, 0.5)
+			button.Position = UDim2.new(1, -190, 1, -175)
+			keyHint.Visible = false
+		end
+		return
+	end
 	if jump then
+		placedByJump = true
 		local size = math.max(jump.AbsoluteSize.X, 64)
 		local centre = jump.AbsolutePosition + jump.AbsoluteSize / 2
 		button.Size = UDim2.fromOffset(size, size)
@@ -79,6 +92,11 @@ local function place()
 		-- up and to the left of the jump button, a thumb's reach away
 		button.Position = UDim2.fromOffset(centre.X - size * 1.15, centre.Y - size * 0.85)
 		keyHint.Visible = false
+		-- small buttons show the axe only (the label would be under the 22 px minimum)
+		local label = button:FindFirstChild("Label")
+		if label and label:IsA("TextLabel") then
+			label.Visible = size >= 90
+		end
 	else
 		local root = Hud.root()
 		local scale = root and root:FindFirstChildOfClass("UIScale")
@@ -200,7 +218,7 @@ function Fight.start()
 	end)
 	RunService.RenderStepped:Connect(update)
 
-	Net.get(Net.ToClient.Throw).OnClientEvent:Connect(function(thrower: Player, to: Vector3, fly: number, atMonster: boolean)
+	Net.get(Net.ToClient.Thrown).OnClientEvent:Connect(function(thrower: Player, to: Vector3, fly: number, atMonster: boolean)
 		if typeof(thrower) ~= "Instance" or not thrower:IsA("Player") or typeof(to) ~= "Vector3" or type(fly) ~= "number" then
 			return
 		end

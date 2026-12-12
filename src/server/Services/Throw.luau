@@ -48,7 +48,7 @@ local function onThrow(player: Player)
 	if not s or not root or not humanoid or humanoid.Health <= 0 then
 		return
 	end
-	if World.Flying[player] or Health.isBonked(player) then
+	if World.Flying[player] or Health.isBonked(player) or Chop.isLocked(player, now) then
 		return
 	end
 	local from = root.Position
@@ -68,11 +68,12 @@ local function onThrow(player: Player)
 		to = from + look * T.Free
 	end
 	Chop.Throwing[player] = now + T.FlySeconds * 2
-	Net.get(Net.ToClient.Throw):FireAllClients(player, to, T.FlySeconds, target ~= nil)
+	Net.get(Net.ToClient.Thrown):FireAllClients(player, to, T.FlySeconds, target ~= nil)
 
 	task.delay(T.FlySeconds, function()
 		local s2 = PlayerData.get(player)
-		if not player.Parent or not s2 then
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not player.Parent or not s2 or not hum or hum.Health <= 0 or Health.isBonked(player) then
 			return
 		end
 		local t = os.clock()

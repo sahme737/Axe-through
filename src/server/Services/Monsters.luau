@@ -443,13 +443,15 @@ local function stagger(m: Monster, now: number)
 	while m.StaggerIndex <= #steps and frac <= steps[m.StaggerIndex] do
 		m.StaggerIndex += 1
 	end
+	-- StaggerUntil goes out before AttackAt is cleared, so clients don't play the
+	-- cancelled attack as if it landed
+	m.StaggerUntil = now + F.Stagger.Seconds
+	m.Root:SetAttribute("StaggerUntil", stime(m.StaggerUntil))
 	m.Charging = false
 	m.Root:SetAttribute("Charging", nil)
 	cancelAttack(m)
 	m.DizzyUntil = 0
 	m.Root:SetAttribute("DizzyUntil", nil)
-	m.StaggerUntil = now + F.Stagger.Seconds
-	m.Root:SetAttribute("StaggerUntil", stime(m.StaggerUntil))
 	m.NextAttack = m.StaggerUntil + attackEvery(m) * 0.5
 	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight * 2, m.Pos.Z)
 	for player in m.Damage do
@@ -485,6 +487,14 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		end
 	end
 	damage *= mult
+	if m.Boss and now < m.StaggerUntil then
+		-- while it is down, it can't be knocked past its next stagger step: every
+		-- step gets its own fall (and the boss its turn to fight back)
+		local floorStep = F.Stagger.At[m.StaggerIndex]
+		if floorStep then
+			damage = math.min(damage, math.max(m.Hp - floorStep * m.MaxHp - 1e-6, 0))
+		end
+	end
 	local dealt = math.min(damage, m.Hp)
 	m.Hp -= damage
 	m.Damage[player] = (m.Damage[player] or 0) + dealt
@@ -504,7 +514,7 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 			m.Root:SetAttribute("Angry", true)
 		end
 		local nextStep = F.Stagger.At[m.StaggerIndex]
-		if nextStep and frac <= nextStep then
+		if nextStep and frac <= nextStep and now >= m.StaggerUntil + 0.5 then
 			stagger(m, now)
 		end
 	end
@@ -524,7 +534,9 @@ function Monsters.throwTarget(p: PlayerData.Profile, pos: Vector3, range: number
 	for _, m in Monsters.List do
 		if m.Alive and m.Zone == myZone then
 			local d = Vector3.new(m.Pos.X - pos.X, 0, m.Pos.Z - pos.Z).Magnitude - m.HitRadius
-			if d <= bestD then
+			-- no throwing at a boss from farther than it can fight back
+			local reach = if m.Boss then M.AggroRange * 2 - 2 - m.HitRadius else bestD
+			if d <= bestD and d <= reach then
 				bestD = d
 				best = m
 			end
@@ -716,6 +728,9 @@ local function pickAttack(m: Monster, dist: number): string
 	end
 	if m.Angry then
 		table.insert(options, { Name = "Thorns", Weight = 2.5 })
+	elseif dist > FB.Charge.Length * 0.8 then
+		-- someone hanging back out of charge reach (throwing from afar) gets thorns too
+		table.insert(options, { Name = "Thorns", Weight = 3 })
 	end
 	local total = 0
 	for _, o in options do

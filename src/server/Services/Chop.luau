@@ -148,6 +148,11 @@ function Chop.strike(player: Player, s: PlayerData.Session, points: { Vector3 },
 	return kills > 0
 end
 
+-- Locked out by the movement check (teleport / fly farming): no chopping, no throws.
+function Chop.isLocked(player: Player, now: number): boolean
+	return (blockedUntil[player] or 0) > now
+end
+
 -- The axe ring's damage per second for this player right now (no crit), and its reach.
 function Chop.ringDamage(player: Player, s: PlayerData.Session, now: number): (number, number)
 	local p = s.Profile

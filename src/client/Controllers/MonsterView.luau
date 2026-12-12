@@ -284,7 +284,7 @@ local function watch(root: BasePart)
 				end
 			end
 		else
-			if v.AttackAt > 0 and v.Boss and v.Alive then
+			if v.AttackAt > 0 and v.Boss and v.Alive and workspace:GetServerTimeNow() >= v.StaggerUntil then
 				local cam = workspace.CurrentCamera
 				local near = cam ~= nil and (cam.CFrame.Position - v.Cf.Position).Magnitude < 90
 				if v.Attack == "Thorns" then

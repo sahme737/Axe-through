@@ -43,7 +43,7 @@ Net.ToClient = {
 	-- | ("hatched", slot, species, rarity, isNew, dupWins, entries, potOpened: boolean)
 	Pal = "Pal",
 	Launch = "Launch", -- (from: Vector3, to: Vector3, seconds: number, arc: number, kind "Home" | "Out")
-	Throw = "Throw", -- (thrower: Player, to: Vector3, flySeconds: number, atMonster: boolean) to everyone
+	Thrown = "Thrown", -- (thrower: Player, to: Vector3, flySeconds: number, atMonster: boolean) to everyone
 }
 
 local FOLDER = "Remotes"
