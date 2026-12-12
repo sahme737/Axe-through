@@ -746,7 +746,7 @@ Config.Sounds = {
 	Bonk = { Id = "rbxassetid://9113438543", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
 	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
 	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
-	-- package 1 (empty until Syed picks them by ear)
+	-- package 1 (picked by ear 2026-12-12)
 	Gift = { Id = "rbxassetid://9126076118", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- opening a free gift
 	QuestDone = { Id = "rbxassetid://115778296381875", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a quest finished
 	FieldClear = { Id = "rbxassetid://3918093916", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a whole field cleared
