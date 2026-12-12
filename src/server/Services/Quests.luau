@@ -1,6 +1,6 @@
 --!strict
 -- Quick quests (docs/PLAN_FUN.md): every player always has Config.Quests.Slots small
--- goals. Other services report what happened (Quests.progress / Quests.reach); a
+-- goals. Other services report what happened (Quests.progress / Quests.reset); a
 -- finished quest is paid at once and replaced. Everything is decided here on the
 -- server; clients only read the "Quests" attribute and get a remote for the banner.
 local Players = game:GetService("Players")
@@ -146,37 +146,24 @@ function Quests.progress(player: Player, kind: string, amount: number, zone: num
 	end
 end
 
--- A running count of `kind` (the chop streak) went from `before` to `after`. The quest
--- is done when the count climbs past the goal while the quest is active: a streak that
--- was already past it when the quest arrived doesn't count, a fresh one has to be built.
--- Until then the quest shows the current count.
-function Quests.reach(player: Player, kind: string, before: number, after: number)
+-- A streak quest ("Combo") counts chops in a row since the quest arrived, so a player who
+-- was already on a long streak sees it move straight away. Chop calls this when the
+-- streak breaks: unfinished progress of `kind` goes back to 0.
+function Quests.reset(player: Player, kind: string)
 	local s = PlayerData.get(player)
 	if not s then
 		return
 	end
-	local p = s.Profile
-	local changed, done = false, false
-	for _, q in p.Quests do
-		if q.Kind == kind and q.Progress < q.Goal then
-			if before < q.Goal and after >= q.Goal then
-				q.Progress = q.Goal
-				changed = true
-				done = true
-			elseif after < q.Goal and q.Progress ~= math.floor(after) then
-				q.Progress = math.floor(after)
-				changed = true
-			end
+	local changed = false
+	for _, q in s.Profile.Quests do
+		if q.Kind == kind and q.Progress > 0 and q.Progress < q.Goal then
+			q.Progress = 0
+			changed = true
 		end
 	end
-	if not changed then
-		return
-	end
-	s.Dirty = true
-	if done then
-		settle(player, s)
-	else
-		publish(player, p)
+	if changed then
+		s.Dirty = true
+		publish(player, s.Profile)
 	end
 end
 
@@ -189,6 +176,12 @@ function Quests.start()
 		if s then
 			-- a saved quest that was already at its goal (the server closed mid-reward) is paid now
 			settle(player, s)
+			-- a streak never survives a rejoin
+			for _, q in s.Profile.Quests do
+				if q.Kind == "Combo" then
+					q.Progress = 0
+				end
+			end
 			fill(player, s, nil)
 			publishNow(player, s.Profile)
 			stale[player] = nil

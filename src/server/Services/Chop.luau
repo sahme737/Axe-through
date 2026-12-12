@@ -201,7 +201,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			Rewards.onCombo(player, s, before, s.Streak, topZone, now)
 			Rush.onKills(player, kills, goldenKills)
 			Quests.progress(player, "Chop", kills)
-			Quests.reach(player, "Combo", before, s.Streak)
+			Quests.progress(player, "Combo", kills)
 			if goldenKills > 0 then
 				Quests.progress(player, "Golden", goldenKills)
 			end
@@ -219,6 +219,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	if s.Streak > 0 and now - s.LastChop > Config.Speed.ResetAfter then
 		s.SpeedMult = minSpeed(s)
 		s.Streak = 0
+		Quests.reset(player, "Combo")
 		player:SetAttribute("Combo", 0)
 		changed = true
 	end

@@ -925,6 +925,9 @@ function Hud.start()
 		else
 			pendingLabel.Text = ""
 		end
+		-- the Golden Rush countdown shares this row: stay clear of it while it shows
+		local rush = workspace:GetAttribute("RushState")
+		pendingLabel.Size = UDim2.fromOffset(if rush == "soon" or rush == "live" then 336 else 440, 26)
 		levelText.Text = "Level " .. level
 		xpText.Text = Formulas.short(xp) .. "/" .. Formulas.short(need)
 		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
@@ -956,6 +959,7 @@ function Hud.start()
 			end
 		end)
 	end
+	workspace:GetAttributeChangedSignal("RushState"):Connect(refreshAll)
 	refreshAll()
 
 	-- server events

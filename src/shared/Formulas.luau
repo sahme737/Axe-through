@@ -278,14 +278,14 @@ function Formulas.questGoal(def: Config.QuestDef, tier: number): number
 	return def.Goals[math.clamp(tier, 1, #def.Goals)]
 end
 
--- "Chop 120 Lilac Thicket", "Reach a x50 combo" ...
+-- "Chop 120 Lilac Thicket", "Chop 50 in a row" ...
 function Formulas.questText(kind: string, goal: number, zone: number): string
 	if kind == "Chop" then
 		return string.format("Chop %d plants", goal)
 	elseif kind == "ChopZone" then
 		return string.format("Chop %d %s", goal, Formulas.zoneName(math.max(zone, 1)))
 	elseif kind == "Combo" then
-		return string.format("Reach a x%d combo", goal)
+		return string.format("Chop %d in a row", goal)
 	elseif kind == "Golden" then
 		return string.format("Chop %d golden plant%s", goal, if goal == 1 then "" else "s")
 	elseif kind == "Bank" then
