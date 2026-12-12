@@ -59,4 +59,4 @@ Chop out in the zones, beat monsters and clear fields for seeds, fly home on a l
 
 ## Layout
 
-The greenhouse stands on the west lawn, left of the spawn as you face the lane. The Pals button is the next free slot of the right-hand column, under Daily (and Store when it is on). Syed asked to see options before layout changes go live: mockups are in the project files (`Axe/previews/package2/`).
+The greenhouse stands on the west lawn, left of the spawn as you face the lane. The Pals button is the fourth button of the left-hand column, under Aura (the right-hand column is full: Daily, Store, the This Server board). Syed asked to see options before layout changes go live: mockups are in the project files (`Axe/previews/package2/`).

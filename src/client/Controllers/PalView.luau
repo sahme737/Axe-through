@@ -583,7 +583,7 @@ function PalView.start()
 	CollectionService:GetInstanceAddedSignal("PalPot"):Connect(addPot)
 
 	local panel, refreshBook = buildBook()
-	local btn, dot = Hud.rightButton("🌱", "Pals", Color3.fromRGB(170, 240, 120), Color3.fromRGB(60, 170, 70))
+	local btn, dot = Hud.leftButton("🌱", "Pals", Color3.fromRGB(170, 240, 120), Color3.fromRGB(60, 170, 70))
 	btn.Activated:Connect(function()
 		Hud.toggle(panel)
 	end)

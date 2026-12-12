@@ -601,13 +601,11 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	return btn, dot
 end
 
--- The next free slot of the right-hand column (Daily, then Store when it is on), for
--- buttons other controllers add (PalView).
-local nextRightY = 164
-function Hud.rightButton(icon: string, label: string, a: Color3, b: Color3): (TextButton, Frame)
-	local btn, dot = sideButton(Hud.root(), nextRightY, icon, label, a, b, true)
-	nextRightY += 100
-	return btn, dot
+-- The fourth slot of the left-hand column (under Rebirth, Trails, Aura; it ends at 476,
+-- above the thumbstick), for a button another controller adds (PalView). The right-hand
+-- column is full: Daily, Store, then the This Server board.
+function Hud.leftButton(icon: string, label: string, a: Color3, b: Color3): (TextButton, Frame)
+	return sideButton(Hud.root(), 388, icon, label, a, b)
 end
 
 local function anyAffordable(list: { Config.BoostDef }, ownedAttr: string): boolean
@@ -832,7 +830,6 @@ function Hud.start()
 	end)
 	if storeEnabled() then
 		local storeBtn = sideButton(root, 164, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
-		nextRightY = 264
 		local storeMenu = buildStoreMenu(root)
 		storeBtn.Activated:Connect(function()
 			toggleMenu(storeMenu)
