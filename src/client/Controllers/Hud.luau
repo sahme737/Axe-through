@@ -747,7 +747,7 @@ function Hud.start()
 		local from = (Vector2.new(sp.X, sp.Y) - root.AbsolutePosition) / s
 		for i = 1, J.FlyingCoins do
 			task.delay((i - 1) * 0.04, function()
-				local coin = Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(from.X - 18, from.Y - 18), Stroke = 0, ZIndex = 30 })
+				local coin = Ui.icon(root, "Trophy", UDim2.fromOffset(36, 36), UDim2.fromOffset(from.X - 18, from.Y - 18), 30)
 				local jitter = Vector2.new((math.random() - 0.5) * 120, (math.random() - 0.5) * 80)
 				local mid = from + jitter
 				local t1 = TweenService:Create(coin, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(mid.X - 18, mid.Y - 18) })
@@ -766,7 +766,10 @@ function Hud.start()
 	-- settings gear: toggles floating numbers
 	local gear = Instance.new("TextButton")
 	gear.BackgroundTransparency = 1
-	gear.Text = "⚙"
+	gear.Text = if Config.Icons.Gear ~= "" then "" else "⚙"
+	if Config.Icons.Gear ~= "" then
+		Ui.icon(gear, "Gear", UDim2.fromScale(1, 1))
+	end
 	gear.TextScaled = true
 	gear.Font = Config.Ui.Font
 	gear.TextColor3 = Color3.fromRGB(220, 230, 255)

@@ -91,7 +91,13 @@ local function buildGift(root: Frame)
 	btn.Name = "GiftPill"
 	btn.AnchorPoint = Vector2.new(0.5, 0.5) -- the ready bob grows from the middle, clear of the line below
 	btn.Position = UDim2.fromOffset(292 + 61, 12 + 22)
-	local label = Ui.text(btn, { Text = "🎁", Size = UDim2.new(1, -10, 0, 30), Position = UDim2.fromOffset(5, 7), Stroke = 2.5 })
+	-- with the 3D picture uploaded (Config.Icons.Gift) it sits on the left and the text loses its emoji
+	local pictured = Config.Icons.Gift ~= ""
+	local prefix = if pictured then "" else "🎁 "
+	if pictured then
+		Ui.icon(btn, "Gift", UDim2.fromOffset(36, 36), UDim2.fromOffset(4, 4))
+	end
+	local label = Ui.text(btn, { Text = "", Size = UDim2.new(1, if pictured then -46 else -10, 0, 30), Position = UDim2.fromOffset(if pictured then 41 else 5, 7), Stroke = 2.5 })
 	local scale = Instance.new("UIScale")
 	scale.Parent = btn
 	local ready = false
@@ -120,7 +126,7 @@ local function buildGift(root: Frame)
 				Audio.play("Reward")
 			end
 		end
-		label.Text = if now then "🎁 OPEN!" elseif left == math.huge then "🎁" else "🎁 " .. Formulas.clock(left)
+		label.Text = if now then prefix .. "OPEN!" elseif left == math.huge then prefix else prefix .. Formulas.clock(left)
 	end
 
 	btn.Activated:Connect(function()
@@ -184,8 +190,14 @@ local function buildQuests(root: Frame)
 	trackFill.Parent = btn
 	Ui.corner(trackFill, 12)
 	-- two rows, so a long quest name keeps its full height: the goal, then the count
-	local trackText = Ui.text(btn, { Text = "📋 Quests", Size = UDim2.new(1, -16, 0, 25), Position = UDim2.fromOffset(8, 2), Stroke = 2.5, ZIndex = 2 })
-	local trackCount = Ui.text(btn, { Text = "", Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 27), Color = STAR_COLOR, Stroke = 2.5, ZIndex = 2 })
+	local pictured = Config.Icons.Quests ~= ""
+	local prefix = if pictured then "" else "📋 "
+	local inset = if pictured then 50 else 8
+	if pictured then
+		Ui.icon(btn, "Quests", UDim2.fromOffset(42, 42), UDim2.fromOffset(5, 5), 2)
+	end
+	local trackText = Ui.text(btn, { Text = prefix .. "Quests", Size = UDim2.new(1, -inset - 8, 0, 25), Position = UDim2.fromOffset(inset, 2), Stroke = 2.5, ZIndex = 2 })
+	local trackCount = Ui.text(btn, { Text = "", Size = UDim2.new(1, -inset - 8, 0, 22), Position = UDim2.fromOffset(inset, 27), Color = STAR_COLOR, Stroke = 2.5, ZIndex = 2 })
 
 	-- panel: all quests, what they pay, the chest streak and the field stars
 	local slots = Config.Quests.Slots
@@ -224,11 +236,11 @@ local function buildQuests(root: Frame)
 			end
 		end
 		if best then
-			trackText.Text = "📋 " .. Formulas.questText(best.Kind, best.Goal, best.Zone)
+			trackText.Text = prefix .. Formulas.questText(best.Kind, best.Goal, best.Zone)
 			trackCount.Text = Formulas.short(best.Progress) .. "/" .. Formulas.short(best.Goal)
 			TweenService:Create(trackFill, TweenInfo.new(0.2), { Size = UDim2.fromScale(math.clamp(best.Progress / best.Goal, 0, 1), 1) }):Play()
 		else
-			trackText.Text = "📋 Quests"
+			trackText.Text = prefix .. "Quests"
 			trackCount.Text = ""
 			trackFill.Size = UDim2.fromScale(0, 1)
 		end
