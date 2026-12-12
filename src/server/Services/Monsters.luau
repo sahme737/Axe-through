@@ -100,6 +100,11 @@ local lastGateToast: { [Player]: number } = {}
 local wakeCount: { [number]: number } = {}
 local bossByZone: { [number]: Monster } = {}
 
+type Target = { Player: Player, Pos: Vector3 }
+type Fighter = { Player: Player, Pos: Vector3, Zone: number, Axe: number, Level: number, Hittable: boolean }
+-- Every player's position and zone, gathered once per tick (cheap for many monsters).
+local fighters: { Fighter } = {}
+
 local function remote(): RemoteEvent
 	return Net.get(Net.ToClient.Monster)
 end
@@ -526,22 +531,32 @@ local function stagger(m: Monster, now: number)
 	-- the orbs and the Wins burst come once per fall per fight (a heal that undoes a
 	-- fall doesn't pay twice)
 	local firstTime = m.StaggerIndex > m.RewardedIndex
-	if not firstTime then
-		return
-	end
-	m.RewardedIndex = m.StaggerIndex
-	for _ = 1, F.Orb.OnStagger do
-		spawnOrb(m, now, true)
+	if firstTime then
+		m.RewardedIndex = m.StaggerIndex
+		for _ = 1, F.Orb.OnStagger do
+			spawnOrb(m, now, true)
+		end
 	end
 	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight * 2, m.Pos.Z)
+	local told: { [Player]: boolean } = {}
 	for player, dmg in m.Damage do
 		local s = PlayerData.get(player)
-		if s and player.Parent and dmg > 0 then
-			local wins = Formulas.zoneWins(m.Zone) * F.Stagger.RewardPlants * Rewards.winsMult(player, s, now)
-			s.PendingWins += wins
-			PlayerData.addXp(player, Formulas.zoneXp(m.Zone) * F.Stagger.RewardPlants * Rewards.xpMult(s))
+		if s and player.Parent then
+			told[player] = true
+			local wins = 0
+			if firstTime and dmg > 0 then
+				wins = Formulas.zoneWins(m.Zone) * F.Stagger.RewardPlants * Rewards.winsMult(player, s, now)
+				s.PendingWins += wins
+				PlayerData.addXp(player, Formulas.zoneXp(m.Zone) * F.Stagger.RewardPlants * Rewards.xpMult(s))
+				PlayerData.sync(player)
+			end
 			remote():FireClient(player, "stagger", m.Name, fxPos, wins)
-			PlayerData.sync(player)
+		end
+	end
+	-- everyone else fighting in the zone still gets the "hit its back" cue
+	for _, f in fighters do
+		if f.Zone == m.Zone and not told[f.Player] then
+			remote():FireClient(f.Player, "stagger", m.Name, fxPos, 0)
 		end
 	end
 end
@@ -586,12 +601,15 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		if stepHp and not holding then
 			newHp = math.max(newHp, stepHp)
 		elseif holding then
-			newHp = math.max(newHp, math.min(before, (stepHp or 0) + margin))
+			-- a sliver of the bar stays, so it reads as "tough", not as stuck at zero
+			newHp = math.max(newHp, math.min(before, (stepHp or 0) + math.max(F.Stagger.HoldFloor * m.MaxHp, margin)))
 		end
 	end
 	local dealt = math.max(before - math.max(newHp, 0), 0)
 	m.Hp = newHp
-	m.Damage[player] = (m.Damage[player] or 0) + dealt
+	if dealt > 0 or not m.Boss then
+		m.Damage[player] = (m.Damage[player] or 0) + dealt
+	end
 	m.LastHit = now
 	if weak and now - (m.WeakToast[player] or -math.huge) >= 0.4 then
 		m.WeakToast[player] = now
@@ -688,11 +706,7 @@ end
 ----------------------------------------------------------------------
 -- Behaviour
 ----------------------------------------------------------------------
-type Target = { Player: Player, Pos: Vector3 }
-type Fighter = { Player: Player, Pos: Vector3, Zone: number, Axe: number, Level: number, Hittable: boolean }
 
--- Every player's position and zone, gathered once per tick (cheap for many monsters).
-local fighters: { Fighter } = {}
 
 local prevFighterPos: { [Player]: Vector3 } = {}
 local orbBlockedUntil: { [Player]: number } = {} -- jumped too far in one tick: no orb pickups for a moment
@@ -992,7 +1006,7 @@ spawnOrb = function(m: Monster, now: number, extra: boolean)
 	sendOrbs(m)
 end
 
-local function stepOrbs(m: Monster, now: number)
+local function stepOrbs(m: Monster, now: number, dt: number)
 	local O = F.Orb
 	local changed = false
 	for i = #m.Orbs, 1, -1 do
@@ -1014,7 +1028,7 @@ local function stepOrbs(m: Monster, now: number)
 		for _, f in fighters do
 			-- no pickups while movement-locked, or by a jump from far off since the last tick
 			local prev = prevFighterPos[f.Player]
-			if prev and Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude > O.PickupSlack then
+			if prev and Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude > Config.Speed.MaxWalk * dt + O.PickupSlack then
 				orbBlockedUntil[f.Player] = now + O.JumpBlockSeconds
 			end
 			local fair = (orbBlockedUntil[f.Player] or 0) <= now
@@ -1097,7 +1111,7 @@ local function bossStep(m: Monster, now: number, dt: number)
 		end
 		sendHp(m, m.Hp >= m.MaxHp)
 	end
-	stepOrbs(m, now)
+	stepOrbs(m, now, dt)
 	if m.Charging then
 		stepCharge(m, now, dt)
 		place(m)

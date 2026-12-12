@@ -360,6 +360,7 @@ Config.Fight = {
 		DamageMult = 2, -- every hit counts double while it is down
 		RewardPlants = 5, -- each helper gets Wins and XP worth this many plants of the zone
 		MinPhaseSeconds = 5, -- after the roar, every phase fights at least this long before the next fall
+		HoldFloor = 0.04, -- while a fall or a new phase holds, a hit leaves at least this much of the bar past the step
 		RollbackMargin = 0.1, -- an abandoned boss heals this far past a fall before that phase comes again
 	},
 	-- after a charge the boss is dizzy and shows a glowing weak spot on its back
@@ -410,7 +411,7 @@ Config.Fight = {
 		MinDistance = 7, -- studs from the boss
 		MaxDistance = 15,
 		PickupRadius = 4,
-		PickupSlack = 8, -- studs a player may move in one server tick and still pick one up
+		PickupSlack = 4, -- studs past a full-speed walk a player may move in one server tick and still pick one up
 		JumpBlockSeconds = 1.5, -- after a longer jump (teleport), no pickups for this long
 		OnStagger = 2, -- extra orbs when the boss falls over
 		Seconds = 5, -- how long GIANT axes last
