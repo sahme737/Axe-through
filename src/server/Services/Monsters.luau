@@ -487,7 +487,7 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		end
 	end
 	damage *= mult
-	if m.Boss and now < m.StaggerUntil then
+	if m.Boss and now < m.StaggerUntil + 0.5 then
 		-- while it is down, it can't be knocked past its next stagger step: every
 		-- step gets its own fall (and the boss its turn to fight back)
 		local floorStep = F.Stagger.At[m.StaggerIndex]
@@ -764,7 +764,14 @@ local function startAttack(m: Monster, kind: string, targets: { Target }, target
 		windup = windupFor(m, FB.Thorns.Windup)
 		local count = if m.Angry then FB.Thorns.AngryCount else FB.Thorns.Count
 		local spots: { Vector3 } = {}
-		for _, t in targets do
+		-- the farthest fighters first: thorns are the answer to hanging back
+		local order = table.clone(targets)
+		table.sort(order, function(x: Target, y: Target): boolean
+			local dx = Vector3.new(x.Pos.X - m.Pos.X, 0, x.Pos.Z - m.Pos.Z).Magnitude
+			local dy = Vector3.new(y.Pos.X - m.Pos.X, 0, y.Pos.Z - m.Pos.Z).Magnitude
+			return dx > dy
+		end)
+		for _, t in order do
 			if #spots >= count then
 				break
 			end
@@ -811,7 +818,7 @@ local function landAttack(m: Monster, now: number)
 		m.Root:SetAttribute("Charging", stime(now))
 	elseif kind == "Thorns" then
 		local r = FB.Thorns.Radius
-		local reach = attackRange(m) + FB.Thorns.Spread + r + 6
+		local reach = M.AggroRange * 2 + r + 4 -- anyone the boss could be fighting
 		for _, t in playersNear(m, reach) do
 			for _, spot in thorns do
 				local dx, dz = t.Pos.X - spot.X, t.Pos.Z - spot.Z

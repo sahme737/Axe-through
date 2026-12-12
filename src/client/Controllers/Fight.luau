@@ -80,6 +80,10 @@ local function place()
 			button.AnchorPoint = Vector2.new(0.5, 0.5)
 			button.Position = UDim2.new(1, -190, 1, -175)
 			keyHint.Visible = false
+			local label = button:FindFirstChild("Label")
+			if label and label:IsA("TextLabel") then
+				label.Visible = false
+			end
 		end
 		return
 	end
