@@ -68,6 +68,11 @@ Claude filled every slot by title and length without hearing them; Syed played t
 | `Overkill` (new in package 1, empty) | The first overkill shockwave (at most every 25 s) | A soft, round boom with air in it. Powerful but not scary. | 0.4 to 0.9 s | `shockwave`, `boom soft`, `power wave`, `cartoon explosion soft` |
 | `Launch` (new in package 1, empty) | Taking off from a launch pad | A springy "boing" into a rising whoosh. | 0.5 to 1.2 s | `launch`, `spring boing`, `cannon cartoon`, `whoosh up` |
 | `Land` (new in package 1, empty) | Landing from a launch | A soft thump with a little dust puff. | under 0.5 s | `land thump`, `soft landing`, `cartoon thud` |
+| `Seed` (new in package 2, empty) | A seed pops out of a monster or a cleared field | A tiny, bright "plip" or pop, like a pea shooting out. | under 0.4 s | `pop small`, `plip`, `seed`, `bubble pop cute` |
+| `Plant` (new in package 2, empty) | A seed goes into a greenhouse pot | A soft soil "pat" with a little sparkle. | under 0.6 s | `plant seed`, `dirt pat`, `soft thud sparkle` |
+| `PalReady` (new in package 2, empty) | A pot finishes growing | A gentle two-note chime, like a kitchen timer but cute. | 0.4 to 0.9 s | `ready chime`, `timer done`, `ding soft`, `notification cute` |
+| `Hatch` (new in package 2, empty) | A Common or Rare pal pops out | A cartoon "pop" into a happy squeak or giggle. | 0.5 to 1.2 s | `hatch`, `pop cute`, `creature happy`, `squeak` |
+| `HatchRare` (new in package 2, empty) | An Epic or Golden pal pops out (fireworks) | The big one: a pop into a short, sparkling fanfare. | 1 to 2 s | `rare reveal`, `legendary`, `fanfare sparkle`, `jackpot kids` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes

@@ -14,6 +14,7 @@ local Net = require(Shared.Net)
 local PlayerData = require(script.Parent.PlayerData)
 local Rewards = require(script.Parent.Rewards)
 local Analytics = require(script.Parent.Analytics)
+local Pals = require(script.Parent.Pals)
 
 local Gifts = {}
 
@@ -54,6 +55,9 @@ local function claim(player: Player)
 		local seconds = def.Seconds or 60
 		Rewards.giveBoost(player, def.Boost, seconds, Config.Gifts.BoostMult, now)
 		extra = string.format("%s %s for %ds!", Formulas.mult(Config.Gifts.BoostMult), if def.Boost == "PowerBoost" then "Power" else "Wins", seconds)
+	end
+	if def.Seed and Pals.giftSeed(player, s) then
+		extra = if extra == "" then "+ 🌱 a seed!" else extra .. "  + 🌱 seed"
 	end
 	Net.get(Net.ToClient.Gift):FireClient(player, index, wins, extra)
 	if def.Chest then

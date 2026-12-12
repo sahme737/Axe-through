@@ -351,18 +351,18 @@ Config.FieldClear = {
 
 -- Free gifts for time played this visit. Seconds after joining; after the last one a
 -- gift comes every RepeatEvery seconds. Wins are counted in plants of your best zone.
-export type GiftDef = { At: number, Plants: number, Boost: string?, Seconds: number?, Chest: boolean? }
+export type GiftDef = { At: number, Plants: number, Boost: string?, Seconds: number?, Chest: boolean?, Seed: boolean? }
 Config.Gifts = {
 	Schedule = {
-		{ At = 120, Plants = 60 },
+		{ At = 120, Plants = 60, Seed = true }, -- the first seed, so the greenhouse starts early
 		{ At = 300, Plants = 120, Boost = "PowerBoost", Seconds = 60 },
 		{ At = 600, Plants = 200, Chest = true },
-		{ At = 900, Plants = 300, Boost = "WinsBoost", Seconds = 90 },
+		{ At = 900, Plants = 300, Boost = "WinsBoost", Seconds = 90, Seed = true },
 		{ At = 1500, Plants = 500, Chest = true },
 		{ At = 2400, Plants = 1000, Boost = "PowerBoost", Seconds = 120 },
 	} :: { GiftDef },
 	RepeatEvery = 900,
-	Repeat = { At = 0, Plants = 400, Chest = true } :: GiftDef,
+	Repeat = { At = 0, Plants = 400, Chest = true, Seed = true } :: GiftDef,
 	BoostMult = 2,
 }
 
@@ -412,6 +412,58 @@ Config.Launch = {
 
 -- Rebirth Rush: a rebirth starts with a short power boost, so the re-climb feels fast.
 Config.RebirthRush = { Seconds = 60, Mult = 2 }
+
+----------------------------------------------------------------------
+-- Package 2, Plant Pals (docs/PLAN_PALS.md): monsters drop seeds, seeds grow in the hub
+-- greenhouse in real time (also while you are away), and hatch into a pal of a random
+-- rarity that follows you. One species per zone theme (Config.Monsters.Roster), four
+-- rarities each: the Pal Book. Seeds and pals are only ever earned by playing.
+----------------------------------------------------------------------
+export type PalRarity = { Name: string, Weight: number, RoyalWeight: number, WinsBonus: number, Scale: number, DupPlants: number, Color: Color3 }
+Config.Pals = {
+	-- Weight = chance out of the total for a normal seed, RoyalWeight for a boss's Royal seed.
+	-- WinsBonus = extra Wins while this pal is your buddy. DupPlants = Wins (in plants of your
+	-- best zone) paid when you hatch one you already have.
+	Rarities = {
+		{ Name = "Common", Weight = 68, RoyalWeight = 0, WinsBonus = 0.03, Scale = 0.36, DupPlants = 25, Color = rgb(220, 220, 230) },
+		{ Name = "Rare", Weight = 23, RoyalWeight = 70, WinsBonus = 0.06, Scale = 0.4, DupPlants = 60, Color = rgb(90, 180, 255) },
+		{ Name = "Epic", Weight = 8, RoyalWeight = 25, WinsBonus = 0.12, Scale = 0.44, DupPlants = 150, Color = rgb(200, 110, 255) },
+		{ Name = "Golden", Weight = 1, RoyalWeight = 5, WinsBonus = 0.25, Scale = 0.48, DupPlants = 500, Color = rgb(255, 205, 60) },
+	} :: { PalRarity },
+	PityHatches = 12, -- this many hatches in a row below Epic and the next one is Epic at least
+	PityRarity = 3,
+	BookXpBonus = 0.01, -- +1% XP for every Pal Book entry (species x rarity), for good
+	SeedBag = 12, -- seeds you can carry; more are not picked up
+	-- Pal Book entries needed to open each pot (the first three are open from the start)
+	PotEntries = { 0, 0, 0, 5, 14 },
+	-- growing time in seconds: the very first seed is quick so the reveal comes early
+	FirstGrow = 20,
+	BaseGrow = 90,
+	GrowPerSpecies = 20, -- later zones' seeds take longer (species 10: 290 s)
+	RoyalGrow = 900,
+	-- where seeds come from: chance per monster beaten (per player who helped), and every
+	-- field clear. A player who has never found a seed always gets one from a monster.
+	SeedChance = { WakeUp = 0.2, Minion = 0.4, Boss = 1 } :: { [string]: number },
+	FieldClearSeed = true,
+	-- greenhouse (west lawn of the hub): pots stand on an arc around Center, open to the path
+	Center = Vector3.new(-30, 0, 6),
+	ArcRadius = 11,
+	ArcFrom = 110, -- degrees; 180 = due west of Center
+	ArcTo = 250,
+	PotRadius = 1.5,
+	PotHeight = 1.6,
+	StepRadius = 3.2, -- standing this close to a pot plants a seed or picks the pal
+	ActionGap = 0.5, -- seconds between two pot actions of one player
+	HarvestGap = 2, -- seconds after a hatch before the same player plants again
+	LockedToastEvery = 4,
+	-- the buddy that follows you (client visuals)
+	FollowBehind = 3.2,
+	FollowSide = 2.4,
+	FollowSpeed = 9, -- how fast it catches up (1/s)
+	HopHeight = 0.7,
+	HopsPerSecond = 2.6,
+	TeleportDistance = 40, -- further than this and it pops next to you
+}
 
 ----------------------------------------------------------------------
 -- Plant monsters (docs/PLAN_MONSTERS.md). Cute living plants, three kinds:
@@ -675,6 +727,12 @@ Config.Sounds = {
 	Overkill = { Id = "", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
 	Launch = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
 	Land = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
+	-- package 2, Plant Pals (empty until Syed picks them by ear)
+	Seed = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.15 }, -- a seed found
+	Plant = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- a seed goes in a pot
+	PalReady = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
+	Hatch = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a pal pops out
+	HatchRare = { Id = "", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- an Epic or Golden pal pops out
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

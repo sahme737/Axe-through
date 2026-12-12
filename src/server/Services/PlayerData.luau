@@ -41,7 +41,18 @@ export type Profile = {
 	Quests: { Quest }, -- the active quick quests (Quests.luau fills and replaces them)
 	QuestsDone: number,
 	ZoneStars: { number }, -- zones whose whole field this player has cleared at least once
+	-- Version 5 (package 2, Plant Pals; Pals.luau owns the rules)
+	Seeds: { Seed }, -- the seed bag, oldest first
+	Pots: { Pot }, -- one per greenhouse pot; Species 0 = empty
+	Pals: { [string]: number }, -- Pal Book: "species_rarity" -> how many hatched
+	EquippedPal: string, -- the buddy that follows you, "" = none
+	PalPity: number, -- hatches in a row below the pity rarity
+	SeedsFound: number,
+	PalsHatched: number,
 }
+
+export type Seed = { Species: number, Royal: boolean }
+export type Pot = { Species: number, Royal: boolean, ReadyAt: number, Grow: number } -- ReadyAt: os.time()
 
 export type Quest = { Kind: string, Goal: number, Progress: number, Zone: number }
 
@@ -77,9 +88,17 @@ PlayerData.Loaded = loadedSignal.Event -- (player)
 local introSignal = Instance.new("BindableEvent")
 PlayerData.IntroFinished = introSignal.Event -- (player, skipped: boolean, second: number) for analytics
 
+local function emptyPots(): { Pot }
+	local pots = {}
+	for i = 1, Formulas.palPotCount() do
+		pots[i] = { Species = 0, Royal = false, ReadyAt = 0, Grow = 0 }
+	end
+	return pots
+end
+
 local function defaultProfile(): Profile
 	return {
-		Version = 4,
+		Version = 5,
 		Level = 1,
 		Xp = 0,
 		Wins = 0,
@@ -105,6 +124,13 @@ local function defaultProfile(): Profile
 		Quests = {},
 		QuestsDone = 0,
 		ZoneStars = {},
+		Seeds = {},
+		Pots = emptyPots(),
+		Pals = {},
+		EquippedPal = "",
+		PalPity = 0,
+		SeedsFound = 0,
+		PalsHatched = 0,
 	}
 end
 
@@ -253,6 +279,45 @@ local function reconcile(raw: any): Profile
 			end
 		end
 	end
+	-- Version 5 fields: Plant Pals. Anything that isn't a real species / rarity is dropped.
+	local species = Formulas.palSpeciesCount()
+	local function whole(v: any, min: number, max: number): number?
+		return if type(v) == "number" and v == v and v >= min and v <= max then math.floor(v) else nil
+	end
+	if type(raw.Seeds) == "table" then
+		for _, seed in raw.Seeds do
+			local sp = type(seed) == "table" and whole(seed.Species, 1, species)
+			if sp and #p.Seeds < Config.Pals.SeedBag then
+				table.insert(p.Seeds, { Species = sp, Royal = seed.Royal == true })
+			end
+		end
+	end
+	if type(raw.Pots) == "table" then
+		for i, pot in p.Pots do
+			local saved = raw.Pots[i]
+			local sp = type(saved) == "table" and whole(saved.Species, 1, species)
+			local readyAt = type(saved) == "table" and whole(saved.ReadyAt, 0, 1e11)
+			local grow = type(saved) == "table" and whole(saved.Grow, 1, 1e6)
+			if sp and readyAt and grow then
+				pot.Species, pot.Royal, pot.ReadyAt, pot.Grow = sp, saved.Royal == true, readyAt, grow
+			end
+		end
+	end
+	if type(raw.Pals) == "table" then
+		for key, count in raw.Pals do
+			local n = whole(count, 1, 1e9)
+			if n and Formulas.palParse(key) ~= nil then
+				p.Pals[key] = n
+			end
+		end
+	end
+	if type(raw.EquippedPal) == "string" and p.Pals[raw.EquippedPal] ~= nil then
+		p.EquippedPal = raw.EquippedPal
+	end
+	num("PalPity", 0, 1e6)
+	num("SeedsFound", 0, 1e9)
+	num("PalsHatched", 0, 1e9)
+	p.PalPity, p.SeedsFound, p.PalsHatched = math.floor(p.PalPity), math.floor(p.SeedsFound), math.floor(p.PalsHatched)
 	-- keep fields this server doesn't know (saved by a newer server during an update),
 	-- so an old server can't wipe them
 	for k, v in raw do
@@ -260,7 +325,7 @@ local function reconcile(raw: any): Profile
 			(p :: any)[k] = v
 		end
 	end
-	p.Version = math.max(4, if type(raw.Version) == "number" then raw.Version else 4)
+	p.Version = math.max(5, if type(raw.Version) == "number" then raw.Version else 5)
 	return p
 end
 
@@ -335,6 +400,24 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("IntroSeen", p.IntroSeen)
 	player:SetAttribute("ZoneStars", joinList(p.ZoneStars))
 	player:SetAttribute("QuestsDone", p.QuestsDone)
+	-- Plant Pals: "3,3r,5" (r = Royal) | "species:royal:readyAt:grow;..." | "3_2:1;..." | "3_2"
+	local seeds = table.create(#p.Seeds)
+	for i, seed in p.Seeds do
+		seeds[i] = tostring(seed.Species) .. (if seed.Royal then "r" else "")
+	end
+	player:SetAttribute("Seeds", table.concat(seeds, ","))
+	local pots = table.create(#p.Pots)
+	for i, pot in p.Pots do
+		pots[i] = string.format("%d:%d:%d:%d", pot.Species, if pot.Royal then 1 else 0, pot.ReadyAt, pot.Grow)
+	end
+	player:SetAttribute("Pots", table.concat(pots, ";"))
+	local pals = {}
+	for key, count in p.Pals do
+		table.insert(pals, key .. ":" .. count)
+	end
+	table.sort(pals)
+	player:SetAttribute("Pals", table.concat(pals, ";"))
+	player:SetAttribute("EquippedPal", p.EquippedPal)
 
 	-- player list (leaderstats)
 	local stats = player:FindFirstChild("leaderstats")
@@ -357,6 +440,15 @@ function PlayerData.sync(player: Player)
 	if rebValue then
 		rebValue.Value = p.Rebirths
 	end
+end
+
+-- Different pals in the Pal Book (species x rarity).
+function PlayerData.palEntries(p: Profile): number
+	local n = 0
+	for _ in p.Pals do
+		n += 1
+	end
+	return n
 end
 
 -- Axes in the ring: level milestones plus the +1 Axe pass.

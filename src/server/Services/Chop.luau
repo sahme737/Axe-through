@@ -124,7 +124,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			damage *= Config.Crit.Mult
 		end
 		local radius = Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
-		local xpMult = Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura) * (if s.Vip then Config.Passes.Vip.XpMult else 1)
+		local xpMult = Rewards.xpMult(s)
 		local winsMult = Rewards.winsMult(player, s, now)
 
 		local batch: { number } = {}

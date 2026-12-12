@@ -67,10 +67,18 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - Rebirth Rush, and a next-step line under the Wins counter.
 - Six new empty sound slots: Gift, QuestDone, FieldClear, Overkill, Launch, Land.
 
+## Done (package 2: Plant Pals, see docs/PLAN_PALS.md)
+
+- Seeds from monsters, field clears and free gifts; Royal seeds from bosses.
+- A greenhouse in the hub with five pots that grow in real time, also while you are away.
+- Hatch reveal with four rarities and a pity rule; the best pal follows you and adds Wins.
+- Pal Book: 40 entries, each +1% XP for good; entries open the fourth and fifth pot.
+- Five new empty sound slots: Seed, Plant, PalReady, Hatch, HatchRare.
+
 ## Next
 
-- Syed: playtest package 1 in Studio (list in the pull request), pick the six new sounds by ear, confirm the HUD layout from the mockups.
-- Package 2, Plant Pals: seeds from monsters grow in a hub greenhouse in real time and hatch with a rarity reveal into pals that follow you; Pal Book per zone. Earned only.
+- Syed: playtest packages 1 and 2 in Studio (list in the pull request), pick the eleven new sounds by ear, confirm the HUD and greenhouse layouts from the mockups.
+- Pals look their best once the monster meshes are uploaded (until then every species is the same round shape in its zone's colours).
 - Package 3: one trick per zone (bouncy shrooms, ice, chain-shatter crystals, hidden treasure).
 - Package 4: Giant Beanstalk co-op event, friend bonus, titles, shout-outs.
 

@@ -15,6 +15,7 @@ local World = require(script.Parent.World)
 local Rewards = require(script.Parent.Rewards)
 local Analytics = require(script.Parent.Analytics)
 local Quests = require(script.Parent.Quests)
+local Pals = require(script.Parent.Pals)
 
 local FieldClear = {}
 
@@ -40,6 +41,7 @@ local function pay(player: Player, s: PlayerData.Session, zone: number, now: num
 	Analytics.custom(player, if first then "FieldClearFirst" else "FieldClear", zone)
 	Net.get(Net.ToClient.FieldClear):FireClient(player, zone, wins, first, #p.ZoneStars)
 	Quests.progress(player, "FieldClear", 1)
+	Pals.onFieldClear(player, s, zone)
 	PlayerData.sync(player)
 end
 

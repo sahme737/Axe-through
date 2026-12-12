@@ -17,6 +17,7 @@ Net.ToServer = {
 	RequestAd = "RequestAd", -- () play the rewarded ad (server checks product id and cooldown)
 	IntroDone = "IntroDone", -- (skipped: boolean, second: number?) the first-join intro ended; only sets IntroSeen
 	ClaimGift = "ClaimGift", -- () open the free gift (the server checks the play time)
+	EquipPal = "EquipPal", -- (key: string) the pal that follows you, "" = none (must be in your Pal Book)
 }
 
 -- server -> client
@@ -36,6 +37,9 @@ Net.ToClient = {
 	Gift = "Gift", -- (index: number, wins: number, extra: string) a free gift was opened
 	Quest = "Quest", -- (text: string, wins: number, questsDone: number, chest: boolean) a quest was finished and paid
 	FieldClear = "FieldClear", -- (zone: number, wins: number, first: boolean, stars: number)
+	-- ("seed", species, royal, pos: Vector3?, first: boolean) | ("full") | ("planted", slot, species, royal)
+	-- | ("hatched", slot, species, rarity, isNew, dupWins, entries, potOpened: boolean)
+	Pal = "Pal",
 	Launch = "Launch", -- (from: Vector3, to: Vector3, seconds: number, arc: number, kind "Home" | "Out")
 }
 

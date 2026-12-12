@@ -69,6 +69,12 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
   - **Launch pads** (`Travel.luau`, `Config.Launch`): the pads in the world are only markers. Every 0.15 s the server checks who stands on one (positions from `Formulas.homePadPos` and `Config.Launch.HubPadPosition`), picks the landing spot from the player's own save, fires `Launch` so the client plays the arc, and puts the character at the landing spot when the time is up. `World.Flying` pauses chopping and the movement check, and `Health.shield` stops monster hits for the trip.
   - **Rebirth Rush** (`Config.RebirthRush`): a rebirth starts with a timed Power boost.
   - **Next-step line** under the Wins counter: the next axe and how close you are, or "ready! Head home".
+- **Plant Pals** (package 2, plan in `docs/PLAN_PALS.md`, numbers in `Config.Pals`):
+  - **Seeds** come from beaten monsters (`SeedChance` per kind; a boss seed is Royal), field clears and some free gifts (`GiftDef.Seed`). `Pals.giveSeed` puts one in `Profile.Seeds` (at most `SeedBag`). A seed's species is its zone's monster (`Formulas.palSpecies`).
+  - **Greenhouse** (`World.luau`): the pots are markers, like the launch pads. Every 0.2 s `Pals.luau` checks who stands within `StepRadius` of a pot (`Formulas.palPotPos`) and plants the oldest seed or hatches a grown one. `Profile.Pots[slot]` holds `Species`, `Royal`, `Grow` and `ReadyAt` (`os.time()`, so pots grow offline). Pots past the third open with Pal Book entries (`PotEntries`).
+  - **Hatching** rolls the rarity on the server: Common 68%, Rare 23%, Epic 8%, Golden 1%; a Royal seed is Rare 70%, Epic 25%, Golden 5%; after `PityHatches` hatches below Epic the next is Epic at least. `Profile.Pals["species_rarity"]` counts them. A new entry adds `BookXpBonus` XP for good (`Rewards.xpMult`); a repeat pays Wins.
+  - **Buddy**: `Profile.EquippedPal` follows the player and multiplies Wins (`Formulas.palWinsMult`, inside `Rewards.winsMult`). The `EquipPal` remote only accepts a pal the player owns.
+  - **Client** (`PalView.luau`): reads the `Seeds`, `Pots`, `Pals` and `EquippedPal` attributes and the `Pal` remote. It draws each player's own seedlings in the shared pots, the hatch reveal, one follower per player, and the Pal Book (a ViewportFrame per entry, built only while the book is open). Nothing here is sold.
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
 ## Things only you can switch on

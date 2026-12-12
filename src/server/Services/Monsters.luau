@@ -24,6 +24,7 @@ local Rewards = require(script.Parent.Rewards)
 local Badges = require(script.Parent.Badges)
 local Health = require(script.Parent.Health)
 local Quests = require(script.Parent.Quests)
+local Pals = require(script.Parent.Pals)
 
 local M = Config.Monsters
 local C = Config.Combat
@@ -63,11 +64,6 @@ local lastBlockedToast: { [Player]: number } = {}
 local lastGateToast: { [Player]: number } = {}
 local wakeCount: { [number]: number } = {}
 local bossByZone: { [number]: Monster } = {}
-
-local function boostMult(list: { Config.BoostDef }, index: number): number
-	local def = list[index]
-	return if def then def.Mult else 1
-end
 
 local function remote(): RemoteEvent
 	return Net.get(Net.ToClient.Monster)
@@ -333,10 +329,8 @@ local function defeat(m: Monster, now: number)
 		local s = PlayerData.get(player)
 		local mult = Formulas.monsterRewardMult(dmg, total, top, helpers)
 		if s and player.Parent and mult > 0 then
-			local p = s.Profile
 			local wins = Formulas.zoneWins(m.Zone) * plants * mult * Rewards.winsMult(player, s, now)
-			local xp = Formulas.zoneXp(m.Zone) * plants * mult * Formulas.rebirthMult(p.Rebirths) * boostMult(Config.Auras, p.EquippedAura)
-				* (if s.Vip then Config.Passes.Vip.XpMult else 1)
+			local xp = Formulas.zoneXp(m.Zone) * plants * mult * Rewards.xpMult(s)
 			s.PendingWins += wins
 			PlayerData.addXp(player, xp)
 			-- a guaranteed gem on top
@@ -351,6 +345,7 @@ local function defeat(m: Monster, now: number)
 			end
 			Quests.progress(player, "Monster", 1)
 			Quests.progress(player, "Gem", 1)
+			Pals.onMonster(player, s, m.Kind, m.Zone, fxPos)
 			PlayerData.sync(player)
 		end
 	end

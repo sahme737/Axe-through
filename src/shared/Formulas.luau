@@ -321,4 +321,88 @@ function Formulas.clock(seconds: number): string
 	return string.format("%d:%02d", s // 60, s % 60)
 end
 
+----------------------------------------------------------------------
+-- Package 2, Plant Pals (docs/PLAN_PALS.md)
+----------------------------------------------------------------------
+-- How many pal species there are: one per monster of the roster.
+function Formulas.palSpeciesCount(): number
+	return #Config.Monsters.Roster
+end
+
+-- The species a zone's seeds grow into (zones past the roster repeat it).
+function Formulas.palSpecies(zone: number): number
+	return ((math.max(zone, 1) - 1) % #Config.Monsters.Roster) + 1
+end
+
+-- Pals are kept by key "species_rarity", e.g. "3_2" = a Rare Wheatling.
+function Formulas.palKey(species: number, rarity: number): string
+	return string.format("%d_%d", species, rarity)
+end
+
+-- (species, rarity) of a key, or nil when it is not a real pal.
+function Formulas.palParse(key: any): (number?, number?)
+	if type(key) ~= "string" or #key > 8 then
+		return nil, nil
+	end
+	local a, b = string.match(key, "^(%d+)_(%d+)$")
+	local species, rarity = tonumber(a), tonumber(b)
+	if species and rarity and species >= 1 and species <= #Config.Monsters.Roster and rarity >= 1 and rarity <= #Config.Pals.Rarities then
+		return species, rarity
+	end
+	return nil, nil
+end
+
+-- "Rare Wheatling"
+function Formulas.palName(species: number, rarity: number): string
+	local def = Config.Monsters.Roster[species]
+	local r = Config.Pals.Rarities[rarity]
+	return (if r then r.Name else "?") .. " " .. (if def then def.Name else "Pal")
+end
+
+-- Wins multiplier from the buddy that follows you ("" = none).
+function Formulas.palWinsMult(equipped: string): number
+	local _, rarity = Formulas.palParse(equipped)
+	local r = rarity and Config.Pals.Rarities[rarity]
+	return 1 + (if r then r.WinsBonus else 0)
+end
+
+-- XP multiplier from the Pal Book (entries = different pals collected).
+function Formulas.palBookMult(entries: number): number
+	return 1 + Config.Pals.BookXpBonus * math.max(entries, 0)
+end
+
+-- Seconds a seed needs in a pot. `first` = the player's very first seed.
+function Formulas.palGrow(species: number, royal: boolean, first: boolean): number
+	local c = Config.Pals
+	if first then
+		return c.FirstGrow
+	elseif royal then
+		return c.RoyalGrow
+	end
+	return c.BaseGrow + c.GrowPerSpecies * math.max(species, 1)
+end
+
+function Formulas.palPotCount(): number
+	return #Config.Pals.PotEntries
+end
+
+-- Pots a player with this many Pal Book entries may use.
+function Formulas.palPotsOpen(entries: number): number
+	local open = 0
+	for _, need in Config.Pals.PotEntries do
+		if entries >= need then
+			open += 1
+		end
+	end
+	return open
+end
+
+-- Ground position of greenhouse pot `slot` (1-based), on an arc around the centre.
+function Formulas.palPotPos(slot: number): Vector3
+	local c = Config.Pals
+	local n = #c.PotEntries
+	local a = math.rad(c.ArcFrom + (c.ArcTo - c.ArcFrom) * (if n > 1 then (slot - 1) / (n - 1) else 0.5))
+	return c.Center + Vector3.new(math.cos(a) * c.ArcRadius, 0, math.sin(a) * c.ArcRadius)
+end
+
 return Formulas
