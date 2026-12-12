@@ -447,7 +447,7 @@ updateRing = function(v: View, untilHit: number, now: number)
 	local flat = CFrame.new(v.Cf.Position + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 	local sinceSlam = now - v.SlamAt
 	if untilHit > 0 then
-		local k = 1 - math.clamp(untilHit / Config.Combat.BossWindup, 0, 1)
+		local k = 1 - math.clamp(untilHit / bossWindup(v), 0, 1)
 		ring.Color = RING_RED
 		ring.Size = Vector3.new(0.12, r * 2, r * 2)
 		ring.CFrame = flat

@@ -80,6 +80,7 @@ export type Monster = {
 	OrbSeq: number,
 	FightStart: number, -- os.clock() of the first hit of this fight, 0 = no fight
 	PhaseLockUntil: number, -- the next fall can't come before this (each phase gets its turn)
+	RewardedIndex: number, -- falls up to this StaggerIndex have paid out (once per fight)
 }
 export type Orb = { Id: number, Pos: Vector3, Expires: number }
 
@@ -250,6 +251,7 @@ local function resetFight(m: Monster)
 	m.Orbs = {}
 	m.FightStart = 0
 	m.PhaseLockUntil = 0
+	m.RewardedIndex = 1
 	m.KnockVel = Vector3.zero
 	m.Root:SetAttribute("Orbs", nil)
 	m.Root:SetAttribute("Phase", nil)
@@ -335,6 +337,7 @@ local function create(zone: number, kind: string, pos: Vector3?): Monster
 		OrbSeq = 0,
 		FightStart = 0,
 		PhaseLockUntil = 0,
+		RewardedIndex = 1,
 	}
 	place(m)
 	root.Parent = folder
@@ -503,9 +506,8 @@ end
 -- The boss falls over: no attacks for a few seconds, double damage, weak spot, and a
 -- small Wins burst for everyone who helped.
 local function stagger(m: Monster, now: number)
-	local frac = m.Hp / m.MaxHp
 	local steps = F.Stagger.At
-	while m.StaggerIndex <= #steps and frac <= steps[m.StaggerIndex] do
+	while m.StaggerIndex <= #steps and m.Hp <= steps[m.StaggerIndex] * m.MaxHp do
 		m.StaggerIndex += 1
 	end
 	-- StaggerUntil goes out before AttackAt is cleared, so clients don't play the
@@ -521,13 +523,20 @@ local function stagger(m: Monster, now: number)
 	-- every fall starts the next phase; it roars into it when it gets up (bossStep)
 	m.Phase = math.min(m.StaggerIndex, #steps + 1)
 	m.Root:SetAttribute("Phase", m.Phase)
+	-- the orbs and the Wins burst come once per fall per fight (a heal that undoes a
+	-- fall doesn't pay twice)
+	local firstTime = m.StaggerIndex > m.RewardedIndex
+	if not firstTime then
+		return
+	end
+	m.RewardedIndex = m.StaggerIndex
 	for _ = 1, F.Orb.OnStagger do
 		spawnOrb(m, now, true)
 	end
 	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight * 2, m.Pos.Z)
-	for player in m.Damage do
+	for player, dmg in m.Damage do
 		local s = PlayerData.get(player)
-		if s and player.Parent then
+		if s and player.Parent and dmg > 0 then
 			local wins = Formulas.zoneWins(m.Zone) * F.Stagger.RewardPlants * Rewards.winsMult(player, s, now)
 			s.PendingWins += wins
 			PlayerData.addXp(player, Formulas.zoneXp(m.Zone) * F.Stagger.RewardPlants * Rewards.xpMult(s))
@@ -563,18 +572,25 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		m.Root:SetAttribute("FightStart", stime(now))
 	end
 	local holding = m.Boss and holdingStep(m, now)
+	local before = m.Hp
+	local newHp = before - damage
+	local floorStep = if m.Boss then F.Stagger.At[m.StaggerIndex] else nil
+	local stepHp = if floorStep then floorStep * m.MaxHp else nil
 	if m.Boss then
 		-- one hit never crosses more than the next step, and while it is down or still
-		-- in the phase it just roared into it can't be knocked past it at all: every
-		-- step gets its own fall, and every phase its turn to fight back
-		local floorStep = F.Stagger.At[m.StaggerIndex]
-		if floorStep then
-			local room = m.Hp - floorStep * m.MaxHp + (if holding then -1e-6 else 1e-6)
-			damage = math.min(damage, math.max(room, 0))
+		-- in the phase it just roared into it can't be knocked past it at all (nor
+		-- finished off before its last phase has had its turn): every step gets its own
+		-- fall, and every phase its turn to fight back. Compared in HP, with a relative
+		-- margin, so it holds for any boss size.
+		local margin = m.MaxHp * 1e-9
+		if stepHp and not holding then
+			newHp = math.max(newHp, stepHp)
+		elseif holding then
+			newHp = math.max(newHp, math.min(before, (stepHp or 0) + margin))
 		end
 	end
-	local dealt = math.min(damage, m.Hp)
-	m.Hp -= damage
+	local dealt = math.max(before - math.max(newHp, 0), 0)
+	m.Hp = newHp
 	m.Damage[player] = (m.Damage[player] or 0) + dealt
 	m.LastHit = now
 	if weak and now - (m.WeakToast[player] or -math.huge) >= 0.4 then
@@ -586,9 +602,7 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		return weak
 	end
 	if m.Boss then
-		local frac = m.Hp / m.MaxHp
-		local nextStep = F.Stagger.At[m.StaggerIndex]
-		if nextStep and frac <= nextStep and not holding then
+		if stepHp and m.Hp <= stepHp and not holding then
 			stagger(m, now)
 		end
 	end
@@ -681,6 +695,7 @@ type Fighter = { Player: Player, Pos: Vector3, Zone: number, Axe: number, Level:
 local fighters: { Fighter } = {}
 
 local prevFighterPos: { [Player]: Vector3 } = {}
+local orbBlockedUntil: { [Player]: number } = {} -- jumped too far in one tick: no orb pickups for a moment
 
 local function gatherFighters(now: number)
 	for _, f in fighters do
@@ -999,7 +1014,10 @@ local function stepOrbs(m: Monster, now: number)
 		for _, f in fighters do
 			-- no pickups while movement-locked, or by a jump from far off since the last tick
 			local prev = prevFighterPos[f.Player]
-			local fair = prev == nil or Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude <= O.PickupSlack
+			if prev and Vector3.new(f.Pos.X - prev.X, 0, f.Pos.Z - prev.Z).Magnitude > O.PickupSlack then
+				orbBlockedUntil[f.Player] = now + O.JumpBlockSeconds
+			end
+			local fair = (orbBlockedUntil[f.Player] or 0) <= now
 			if f.Zone == m.Zone and fair and Formulas.canHurtMonster(m.Zone, f.Axe, f.Level) and not Health.isBonked(f.Player)
 				and not Monsters.isLocked(f.Player, now) then
 				for i = #m.Orbs, 1, -1 do
@@ -1056,15 +1074,13 @@ end
 local function bossStep(m: Monster, now: number, dt: number)
 	-- an abandoned boss slowly heals, and forgets who hit it once it is full
 	if m.Hp < m.MaxHp and now - m.LastHit > M.BossHealDelay then
-		if m.FightStart > 0 then
-			-- walked away: the fight clock starts again on the next hit
-			m.FightStart = 0
-			m.Root:SetAttribute("FightStart", nil)
-		end
+		-- the fight clock keeps running until it is back to full (no restarting it
+		-- by walking off for a moment)
 		m.Hp = math.min(m.MaxHp, m.Hp + m.MaxHp * M.BossHealPerSecond * dt)
-		-- healed back past a fall: that phase comes again (calmer, its fall to come)
+		-- healed well back past a fall: that phase comes again (calmer, its fall to
+		-- come; it pays out only the first time)
 		local passed = F.Stagger.At[m.StaggerIndex - 1]
-		if passed and m.Hp / m.MaxHp > passed and now >= m.StaggerUntil then
+		if passed and m.Hp > (passed + F.Stagger.RollbackMargin) * m.MaxHp and now >= m.StaggerUntil then
 			m.StaggerIndex -= 1
 			m.Phase = m.StaggerIndex
 			m.PhaseShown = m.Phase
@@ -1236,6 +1252,7 @@ function Monsters.start()
 		lastGateToast[player] = nil
 		Monsters.Giant[player] = nil
 		prevFighterPos[player] = nil
+		orbBlockedUntil[player] = nil
 		for _, m in Monsters.List do
 			m.WeakToast[player] = nil
 			m.Damage[player] = nil -- a helper who leaves gets nothing; the rest still share
