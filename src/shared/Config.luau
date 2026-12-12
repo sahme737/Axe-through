@@ -51,6 +51,9 @@ Config.Orbit = {
 	HitPadding = 1.6, -- extra reach so the blade tips count
 	GrowPerLevel = 0.004, -- axes look bigger as you level (visual only; reach is unchanged)
 	MaxGrow = 0.5, -- at most +50% size
+	InnerRingAxes = 8, -- more axes than this: the first 8 make an inner ring, the rest an outer one
+	InnerRingScale = 0.62, -- inner ring radius as a share of the full radius
+	OuterSpin = -0.7, -- the outer ring turns the other way, a little slower
 }
 
 -- "Speed x1.4!" chain: chopping keeps adding speed, stopping resets it.
@@ -98,8 +101,10 @@ Config.Level = {
 	Growth = 1.6, -- Level 54 -> 3.3T, Level 55 -> 5.3T in the trailer
 }
 
--- The level at which you own axe #n. Trailer: Level 1 = 1 axe, next at 5; Level 55 = 6 axes, next at 80.
-Config.AxeMilestones = { 1, 5, 12, 22, 35, 55, 80, 110, 150, 200, 260, 330 }
+-- The level at which you own axe #n. The trailer's spacing (1, 5, 12, 22, 35, 55, 80) gave 3 axes in
+-- the first minute and then one in the next 20; these keep a new axe coming every 2 to 3 minutes
+-- for the first 15 (tools/pacing/sim.py). Axes past Orbit.InnerRingAxes fly in a second, outer ring.
+Config.AxeMilestones = { 1, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 43, 48, 54, 61, 69 }
 
 Config.Rebirth = {
 	PerRebirth = 0.8, -- multiplier = 1 + 0.8 * rebirths (x5.8 at 6, x6.6 at 7 in the trailer)
@@ -324,6 +329,242 @@ Config.ServerBoard = {
 }
 
 ----------------------------------------------------------------------
+-- Package 1, "never a dull minute" (docs/PLAN_FUN.md): overkill, field clears, a free
+-- gift timer, quick quests, launch pads home and back, and the Rebirth Rush.
+----------------------------------------------------------------------
+-- Overkill: plants you could break in a blink no longer need the ring to touch them. A
+-- shockwave reaches further out, so a new axe lets you flatten the zones behind you.
+Config.Overkill = {
+	Ticks = 2, -- a plant counts as overkill when one hit takes at least 1/Ticks of its full HP
+	ExtraRadius = 7, -- studs the shockwave reaches past the axe ring
+	BannerCooldown = 25, -- seconds between "OVERKILL!" banners
+}
+
+-- Fight pack (docs/PLAN_FIGHT.md): juicier, shorter monster fights, bosses that move
+-- and use three attacks you can dodge, and the THROW button.
+Config.Fight = {
+	HitMult = 1.6, -- monsters take this x the ring damage (fights ~40% shorter)
+	-- minions hop back a little when your axes hit them
+	MinionKnockSpeed = 9, -- studs/s, fades out fast
+	MinionKnockEvery = 0.5, -- seconds between knocks for one minion
+	-- Punchy boss fights (docs/PLAN_BOSS.md): hitting a monster counts as chopping, so
+	-- the speed chain keeps climbing in the plant-free den instead of resetting.
+	Power = {
+		StepEvery = 0.6, -- seconds of hitting a monster per Config.Speed.Step of speed
+	},
+	-- bosses fall over at these fractions of their health; each fall starts a new phase
+	-- (phase 2 at 66%: angry, adds thorn balls; phase 3 at 33%: enraged, fastest)
+	Stagger = {
+		At = { 0.66, 0.33 },
+		Seconds = 3,
+		DamageMult = 2, -- every hit counts double while it is down
+		RewardPlants = 5, -- each helper gets Wins and XP worth this many plants of the zone
+		MinPhaseSeconds = 5, -- after the roar, every phase fights at least this long before the next fall
+		HoldFloor = 0.04, -- while a fall or a new phase holds, a hit leaves at least this much of the bar past the step
+		RollbackMargin = 0.1, -- an abandoned boss heals this far past a fall before that phase comes again
+	},
+	-- after a charge the boss is dizzy and shows a glowing weak spot on its back
+	WeakSpot = {
+		Mult = 3, -- hits from behind (and thrown axes from behind) while it is dizzy or down
+		BehindDot = -0.2, -- the hit comes from behind when (facing . toward-attacker) is below this
+	},
+	Boss = {
+		Speed = 5, -- studs/s while it walks around its den
+		AngrySpeed = 8,
+		KeepDistance = 6,
+		RoamRadius = 16, -- from the den centre
+		AttackGap = 2.4, -- seconds between attacks
+		AngryGap = 1.5,
+		AngryWindupMult = 0.8, -- phase 2 and 3 wind-ups are this much shorter
+		-- phase 3 (enraged): even faster
+		EnragedSpeed = 10,
+		EnragedGap = 1.1,
+		EnragedWindupMult = 0.7,
+		-- getting up into a new phase: a roar that pushes everyone near it back (no damage)
+		RoarRadius = 14,
+		RoarKnockback = 26,
+		RoarSeconds = 1.2, -- it stands roaring this long before it fights again
+		Charge = {
+			Windup = 1.0,
+			Speed = 42, -- studs/s
+			Length = 26,
+			Width = 7, -- the arrow on the ground; you are hit inside it
+			Knockback = 34,
+			DizzySeconds = 2.6,
+			MinDistance = 8, -- only charges at someone at least this far away
+		},
+		Thorns = {
+			Windup = 1.3,
+			Count = 3,
+			AngryCount = 5,
+			EnragedCount = 7,
+			Radius = 4.5,
+			Spread = 9, -- extra balls land this far around the boss
+			DamageMult = 0.6, -- x the stomp damage
+		},
+	},
+	-- power orbs pop up around a boss during the fight: run over one for GIANT axes
+	Orb = {
+		Every = 5, -- seconds between orbs while someone is fighting it
+		Max = 3, -- orbs on the ground at once
+		Lifetime = 9, -- seconds before an orb fizzles out
+		MinDistance = 7, -- studs from the boss
+		MaxDistance = 15,
+		PickupRadius = 4,
+		PickupSlack = 4, -- studs past a full-speed walk a player may move in one server tick and still pick one up
+		JumpBlockSeconds = 1.5, -- after a longer jump (teleport), no pickups for this long
+		OnStagger = 2, -- extra orbs when the boss falls over
+		Seconds = 5, -- how long GIANT axes last
+		MaxStack = 2, -- grabbing more orbs stacks GIANT up to this many x Seconds ahead
+		DamageMult = 2, -- ring damage while giant (plants and monsters)
+		ExtraRadius = 4, -- studs added to the ring's reach (a boss is still only hit from inside its stomp ring)
+		Scale = 1.8, -- the axes look this much bigger (client)
+	},
+	-- the finish: fight time from the first hit to the last, graded, with a bonus
+	Grade = {
+		{ Name = "S", Seconds = 22, BonusPlants = 80 },
+		{ Name = "A", Seconds = 30, BonusPlants = 40 },
+		{ Name = "B", Seconds = 45, BonusPlants = 15 },
+		{ Name = "C", Seconds = math.huge, BonusPlants = 0 },
+	} :: { { Name: string, Seconds: number, BonusPlants: number } },
+	Throw = {
+		Cooldown = 4, -- seconds
+		Range = 44, -- studs to the target
+		FlySeconds = 0.35, -- each way
+		MonsterSeconds = 1.6, -- a thrown hit = this many seconds of the ring's damage
+		PlantSeconds = 0.6, -- plants along the path take this many seconds of ring damage
+		PathRadius = 4, -- studs either side of the flight path
+		PathStep = 3,
+		Free = 26, -- with no monster near, the axes fly this far ahead
+	},
+}
+
+-- Field clear: break every plant of a zone before the first ones grow back.
+Config.FieldClear = {
+	Window = 40, -- seconds a player's chops in one zone count toward the same clear
+	MinShare = 0.2, -- of the zone's plants a player must have chopped to be paid
+	Cooldown = 90, -- seconds before the same player is paid for the same zone again
+	RewardPlants = 60, -- Wins and XP worth this many plants of that zone
+	FirstRewardPlants = 300, -- the first time ever in a zone: a star, and this instead
+}
+
+-- Free gifts for time played this visit. Seconds after joining; after the last one a
+-- gift comes every RepeatEvery seconds. Wins are counted in plants of your best zone.
+export type GiftDef = { At: number, Plants: number, Boost: string?, Seconds: number?, Chest: boolean?, Seed: boolean? }
+Config.Gifts = {
+	Schedule = {
+		{ At = 120, Plants = 60, Seed = true }, -- the first seed, so the greenhouse starts early
+		{ At = 300, Plants = 120, Boost = "PowerBoost", Seconds = 60 },
+		{ At = 600, Plants = 200, Chest = true },
+		{ At = 900, Plants = 300, Boost = "WinsBoost", Seconds = 90, Seed = true },
+		{ At = 1500, Plants = 500, Chest = true },
+		{ At = 2400, Plants = 1000, Boost = "PowerBoost", Seconds = 120 },
+	} :: { GiftDef },
+	RepeatEvery = 900,
+	Repeat = { At = 0, Plants = 400, Chest = true, Seed = true } :: GiftDef,
+	BoostMult = 2,
+}
+
+-- Quick quests: three at a time, paid the moment they are done, then replaced.
+-- Goals holds one goal per tier; a player's tier rises every TierEvery quests done.
+-- MinZone = the best zone a player needs before this kind is offered.
+export type QuestDef = { Kind: string, Goals: { number }, RewardPlants: number, MinZone: number }
+Config.Quests = {
+	Slots = 3,
+	TierEvery = 6,
+	ChestEvery = 5, -- every 5th quest done also opens a chest
+	BankMinPlants = 20, -- a trip home counts for "Bank" only with Wins worth this many plants of your best zone
+	Kinds = {
+		{ Kind = "Chop", Goals = { 100, 200, 350, 500 }, RewardPlants = 40, MinZone = 1 }, -- any plants
+		{ Kind = "ChopZone", Goals = { 60, 120, 200, 300 }, RewardPlants = 50, MinZone = 2 }, -- plants of your best zone
+		{ Kind = "Combo", Goals = { 25, 50, 100, 200 }, RewardPlants = 40, MinZone = 1 }, -- reach a chop streak
+		{ Kind = "Golden", Goals = { 2, 3, 5, 8 }, RewardPlants = 50, MinZone = 1 },
+		{ Kind = "Bank", Goals = { 2, 3, 4, 5 }, RewardPlants = 30, MinZone = 1 }, -- trips home with Wins
+		{ Kind = "Monster", Goals = { 1, 2, 3, 5 }, RewardPlants = 70, MinZone = 3 },
+		{ Kind = "Gem", Goals = { 2, 4, 6, 8 }, RewardPlants = 40, MinZone = 1 },
+		{ Kind = "FieldClear", Goals = { 1, 1, 2, 3 }, RewardPlants = 80, MinZone = 3 },
+	} :: { QuestDef },
+}
+
+-- Launch pads: step on HOME in any gate strip to fly back to the hub; step on the hub's
+-- pad to fly out to your best zone. The server decides where you land.
+Config.Launch = {
+	PadSize = Vector3.new(8, 0.4, 3.6),
+	HubPadSize = Vector3.new(9, 0.4, 9),
+	HubPadPosition = Vector3.new(17, 0.2, 40),
+	HubLanding = Vector3.new(0, 3.5, 34),
+	PadX = 21, -- lane pads sit near the right kerb of each gate strip
+	PadFromZoneEnd = 2.4, -- studs into the gate strip (in front of a boss gate wall)
+	LandBeforeZone = 2.6, -- the pad out drops you this far before your best zone's first row
+	Speed = 150, -- studs per second of flight
+	MinTime = 1.6,
+	MaxTime = 3.2,
+	ArcPerStud = 0.12, -- arc height per stud flown...
+	MinArc = 16,
+	MaxArc = 60, -- ...between these
+	Cooldown = 2, -- seconds after landing before a pad takes you again
+	LandGrace = 0.6, -- seconds after landing before chopping and the movement check resume (lag)
+	TouchHeight = 6, -- a player this far above a pad still counts as standing on it
+	HomeColor = rgb(255, 150, 60),
+	OutColor = rgb(80, 200, 255),
+}
+
+-- Rebirth Rush: a rebirth starts with a short power boost, so the re-climb feels fast.
+Config.RebirthRush = { Seconds = 60, Mult = 2 }
+
+----------------------------------------------------------------------
+-- Package 2, Plant Pals (docs/PLAN_PALS.md): monsters drop seeds, seeds grow in the hub
+-- greenhouse in real time (also while you are away), and hatch into a pal of a random
+-- rarity that follows you. One species per zone theme (Config.Monsters.Roster), four
+-- rarities each: the Pal Book. Seeds and pals are only ever earned by playing.
+----------------------------------------------------------------------
+export type PalRarity = { Name: string, Weight: number, RoyalWeight: number, WinsBonus: number, Scale: number, DupPlants: number, Color: Color3 }
+Config.Pals = {
+	-- Weight = chance out of the total for a normal seed, RoyalWeight for a boss's Royal seed.
+	-- WinsBonus = extra Wins while this pal is your buddy. DupPlants = Wins (in plants of your
+	-- best zone) paid when you hatch one you already have.
+	Rarities = {
+		{ Name = "Common", Weight = 68, RoyalWeight = 0, WinsBonus = 0.03, Scale = 0.36, DupPlants = 25, Color = rgb(220, 220, 230) },
+		{ Name = "Rare", Weight = 23, RoyalWeight = 70, WinsBonus = 0.06, Scale = 0.4, DupPlants = 60, Color = rgb(90, 180, 255) },
+		{ Name = "Epic", Weight = 8, RoyalWeight = 25, WinsBonus = 0.12, Scale = 0.44, DupPlants = 150, Color = rgb(200, 110, 255) },
+		{ Name = "Golden", Weight = 1, RoyalWeight = 5, WinsBonus = 0.25, Scale = 0.48, DupPlants = 500, Color = rgb(255, 205, 60) },
+	} :: { PalRarity },
+	PityHatches = 12, -- this many hatches in a row below Epic and the next one is Epic at least
+	PityRarity = 3,
+	BookXpBonus = 0.01, -- +1% XP for every Pal Book entry (species x rarity), for good
+	SeedBag = 12, -- seeds you can carry; more are not picked up
+	-- Pal Book entries needed to open each pot (the first three are open from the start)
+	PotEntries = { 0, 0, 0, 5, 14 },
+	-- growing time in seconds: the very first seed is quick so the reveal comes early
+	FirstGrow = 20,
+	BaseGrow = 90,
+	GrowPerSpecies = 20, -- later zones' seeds take longer (species 10: 290 s)
+	RoyalGrow = 900,
+	-- where seeds come from: chance per monster beaten (per player who helped), and every
+	-- field clear. A player who has never found a seed always gets one from a monster.
+	SeedChance = { WakeUp = 0.2, Minion = 0.4, Boss = 1 } :: { [string]: number },
+	FieldClearSeed = true,
+	-- greenhouse (west lawn of the hub): pots stand on an arc around Center, open to the path
+	Center = Vector3.new(-30, 0, 6),
+	ArcRadius = 11,
+	ArcFrom = 110, -- degrees; 180 = due west of Center
+	ArcTo = 250,
+	PotRadius = 1.5,
+	PotHeight = 1.6,
+	StepRadius = 3.2, -- standing this close to a pot plants a seed or picks the pal
+	ActionGap = 0.5, -- seconds between two pot actions of one player
+	HarvestGap = 3.2, -- seconds after a hatch before the same player plants again (the reveal takes 3)
+	LockedToastEvery = 4,
+	-- the buddy that follows you (client visuals)
+	FollowBehind = 3.2,
+	FollowSide = 2.4,
+	FollowSpeed = 9, -- how fast it catches up (1/s)
+	HopHeight = 0.7,
+	HopsPerSecond = 2.6,
+	TeleportDistance = 40, -- further than this and it pops next to you
+}
+
+----------------------------------------------------------------------
 -- Plant monsters (docs/PLAN_MONSTERS.md). Cute living plants, three kinds:
 --   * BOSS GATES: a big boss guards the far end of zones 3, 6, 9 and 12. Beat it
 --     (or help beat it) to open the gate to the next zone, for good.
@@ -337,7 +578,7 @@ export type MonsterDef = { Name: string, Boss: string, Model: string }
 
 Config.Monsters = {
 	BossZones = { 3, 6, 9, 12 }, -- a gate boss at the end of each; the gate after it opens per player
-	BossHpPlants = { [3] = 20, [6] = 35, [9] = 45, [12] = 55 } :: { [number]: number }, -- default 50
+	BossHpPlants = { [3] = 60, [6] = 95, [9] = 120, [12] = 140 } :: { [number]: number }, -- default 50
 	BossRewardPlants = 150, -- Wins and XP worth this many plants of the zone
 	BossRespawn = 90, -- seconds after a boss is beaten (others still need it to open their gate)
 	BossHealDelay = 15, -- seconds without a hit before an abandoned boss heals
@@ -453,6 +694,32 @@ Config.Combat = {
 	BonkDelay = 1.6, -- seconds of dizzy stars before popping back
 	SpawnShield = 3, -- seconds nobody can hit you after popping back
 }
+
+----------------------------------------------------------------------
+-- HUD icons: rendered 3D pictures (tools/blender/icons, previews in the project files)
+-- that replace the emoji on the buttons. Upload the chosen set's PNGs as Images, then
+-- paste each "rbxassetid://..." here. Empty = the emoji named in IconEmoji is shown.
+----------------------------------------------------------------------
+Config.Icons = {
+	Trophy = "rbxassetid://79679011384647",
+	Rebirth = "rbxassetid://125066290903673",
+	Trail = "rbxassetid://99998048188579",
+	Aura = "rbxassetid://86571763133473",
+	Pals = "rbxassetid://93683269797516",
+	Gift = "rbxassetid://91376273956513",
+	Gem = "rbxassetid://81894586986856",
+	Quests = "rbxassetid://120118382273322",
+	Gear = "rbxassetid://131683077853112",
+	Star = "rbxassetid://108724578484273",
+	Lock = "rbxassetid://77725626097464",
+	Seed = "rbxassetid://108408648478989",
+	Axe = "rbxassetid://140679522563125",
+	Crown = "rbxassetid://75248964915949",
+} :: { [string]: string }
+Config.IconEmoji = {
+	Trophy = "🏆", Rebirth = "🔄", Trail = "💨", Aura = "✨", Pals = "🌱", Gift = "🎁", Gem = "💎",
+	Quests = "📋", Gear = "⚙", Star = "⭐", Lock = "🔒", Seed = "🌱", Axe = "🪓", Crown = "👑",
+} :: { [string]: string }
 
 ----------------------------------------------------------------------
 -- 3D models (milestone 3). Generated by tools/meshgen; import
@@ -578,6 +845,31 @@ Config.Sounds = {
 	Bonk = { Id = "rbxassetid://9113438543", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
 	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
 	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
+	-- package 1 (picked by ear 2026-12-12)
+	Gift = { Id = "rbxassetid://9126076118", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- opening a free gift
+	QuestDone = { Id = "rbxassetid://115778296381875", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a quest finished
+	FieldClear = { Id = "rbxassetid://3918093916", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a whole field cleared
+	Overkill = { Id = "rbxassetid://9116385087", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
+	Launch = { Id = "rbxassetid://9119900977", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
+	Land = { Id = "rbxassetid://12222054", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
+	-- package 2, Plant Pals (picked by ear 2026-12-12)
+	Seed = { Id = "rbxassetid://9117834431", Volume = 0.5, PitchMin = 1, PitchMax = 1.15 }, -- a seed found
+	Plant = { Id = "rbxassetid://9125539811", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- a seed goes in a pot
+	PalReady = { Id = "rbxassetid://9126073001", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
+	Hatch = { Id = "rbxassetid://9125994785", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a pal pops out
+	HatchRare = { Id = "rbxassetid://9119220836", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- an Epic or Golden pal pops out
+	-- fight pack (empty until Syed picks them by ear)
+	Throw = { Id = "", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- axes thrown
+	Catch = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1.1 }, -- axes back in the ring
+	Stagger = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a boss falls over dizzy
+	Charge = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a boss charges
+	Thorns = { Id = "", Volume = 0.5, PitchMin = 0.9, PitchMax = 1.1 }, -- thorn balls land
+	WeakHit = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.2 }, -- your axes hit a weak spot
+	-- punchy boss fights (docs/PLAN_BOSS.md): empty until Syed picks them by ear
+	Orb = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1.1 }, -- you grab a power orb (GIANT axes)
+	Roar = { Id = "", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- a boss gets up into a new phase
+	BossFinish = { Id = "", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- the slow-mo last hit on a boss
+	GradeS = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- the time grade stamps on screen
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

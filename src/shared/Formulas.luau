@@ -219,4 +219,190 @@ function Formulas.monsterRewardMult(damage: number, total: number, top: number, 
 	return base * team
 end
 
+----------------------------------------------------------------------
+-- Package 1: rings, quests, gifts and launch pads (docs/PLAN_FUN.md)
+----------------------------------------------------------------------
+-- How many axes fly in the inner and the outer ring.
+function Formulas.ringSplit(count: number): (number, number)
+	local inner = Config.Orbit.InnerRingAxes
+	if count <= inner then
+		return count, 0
+	end
+	return inner, count - inner
+end
+
+function Formulas.zoneStartZ(zone: number): number
+	local W = Config.World
+	return W.LaneStartZ + (zone - 1) * (W.ZoneLength + W.GateLength)
+end
+
+-- Centre of the HOME pad in the gate strip after `zone`.
+function Formulas.homePadPos(zone: number): Vector3
+	local L = Config.Launch
+	return Vector3.new(L.PadX, 0.2, Formulas.zoneStartZ(zone) + Config.World.ZoneLength + L.PadFromZoneEnd)
+end
+
+-- Where the hub's pad drops a player whose best zone is `zone` (just before its first row).
+function Formulas.launchLanding(zone: number): Vector3
+	local z = math.clamp(math.floor(zone), 1, Config.Zones.Count)
+	return Vector3.new(0, 3.5, Formulas.zoneStartZ(z) - Config.Launch.LandBeforeZone)
+end
+
+-- Flight time and arc height for a launch between two points.
+function Formulas.flight(from: Vector3, to: Vector3): (number, number)
+	local L = Config.Launch
+	local dist = (Vector3.new(to.X, 0, to.Z) - Vector3.new(from.X, 0, from.Z)).Magnitude
+	return math.clamp(dist / L.Speed, L.MinTime, L.MaxTime), math.clamp(dist * L.ArcPerStud, L.MinArc, L.MaxArc)
+end
+
+-- Point on the flight arc at progress a (0..1).
+function Formulas.flightPoint(from: Vector3, to: Vector3, arc: number, a: number): Vector3
+	local t = math.clamp(a, 0, 1)
+	return from:Lerp(to, t) + Vector3.new(0, 4 * arc * t * (1 - t), 0)
+end
+
+function Formulas.questTier(questsDone: number): number
+	return math.floor(math.max(questsDone, 0) / Config.Quests.TierEvery) + 1
+end
+
+function Formulas.questDef(kind: string): Config.QuestDef?
+	for _, def in Config.Quests.Kinds do
+		if def.Kind == kind then
+			return def
+		end
+	end
+	return nil
+end
+
+function Formulas.questGoal(def: Config.QuestDef, tier: number): number
+	return def.Goals[math.clamp(tier, 1, #def.Goals)]
+end
+
+-- "Chop 120 Lilac Thicket", "Chop 50 in a row" ...
+function Formulas.questText(kind: string, goal: number, zone: number): string
+	if kind == "Chop" then
+		return string.format("Chop %d plants", goal)
+	elseif kind == "ChopZone" then
+		return string.format("Chop %d %s", goal, Formulas.zoneName(math.max(zone, 1)))
+	elseif kind == "Combo" then
+		return string.format("Chop %d in a row", goal)
+	elseif kind == "Golden" then
+		return string.format("Chop %d golden plant%s", goal, if goal == 1 then "" else "s")
+	elseif kind == "Bank" then
+		return string.format("Bank Wins %d times", goal)
+	elseif kind == "Monster" then
+		return string.format("Beat %d plant monster%s", goal, if goal == 1 then "" else "s")
+	elseif kind == "Gem" then
+		return string.format("Find %d gem%s", goal, if goal == 1 then "" else "s")
+	elseif kind == "FieldClear" then
+		return if goal == 1 then "Clear a whole field" else string.format("Clear %d whole fields", goal)
+	end
+	return "Quest"
+end
+
+-- Seconds of play at which gift number `index` (1-based) opens.
+function Formulas.giftAt(index: number): number
+	local g = Config.Gifts
+	local n = #g.Schedule
+	if index <= n then
+		return g.Schedule[index].At
+	end
+	return g.Schedule[n].At + (index - n) * g.RepeatEvery
+end
+
+function Formulas.giftDef(index: number): Config.GiftDef
+	local g = Config.Gifts
+	return g.Schedule[index] or g.Repeat
+end
+
+-- "1:05" from seconds
+function Formulas.clock(seconds: number): string
+	local s = math.max(0, math.ceil(seconds))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+----------------------------------------------------------------------
+-- Package 2, Plant Pals (docs/PLAN_PALS.md)
+----------------------------------------------------------------------
+-- How many pal species there are: one per monster of the roster.
+function Formulas.palSpeciesCount(): number
+	return #Config.Monsters.Roster
+end
+
+-- The species a zone's seeds grow into (zones past the roster repeat it).
+function Formulas.palSpecies(zone: number): number
+	return ((math.max(zone, 1) - 1) % #Config.Monsters.Roster) + 1
+end
+
+-- Pals are kept by key "species_rarity", e.g. "3_2" = a Rare Wheatling.
+function Formulas.palKey(species: number, rarity: number): string
+	return string.format("%d_%d", species, rarity)
+end
+
+-- (species, rarity) of a key, or nil when it is not a real pal.
+function Formulas.palParse(key: any): (number?, number?)
+	if type(key) ~= "string" or #key > 8 then
+		return nil, nil
+	end
+	local a, b = string.match(key, "^(%d+)_(%d+)$")
+	local species, rarity = tonumber(a), tonumber(b)
+	if species and rarity and species >= 1 and species <= #Config.Monsters.Roster and rarity >= 1 and rarity <= #Config.Pals.Rarities then
+		return species, rarity
+	end
+	return nil, nil
+end
+
+-- "Rare Wheatling"
+function Formulas.palName(species: number, rarity: number): string
+	local def = Config.Monsters.Roster[species]
+	local r = Config.Pals.Rarities[rarity]
+	return (if r then r.Name else "?") .. " " .. (if def then def.Name else "Pal")
+end
+
+-- Wins multiplier from the buddy that follows you ("" = none).
+function Formulas.palWinsMult(equipped: string): number
+	local _, rarity = Formulas.palParse(equipped)
+	local r = rarity and Config.Pals.Rarities[rarity]
+	return 1 + (if r then r.WinsBonus else 0)
+end
+
+-- XP multiplier from the Pal Book (entries = different pals collected).
+function Formulas.palBookMult(entries: number): number
+	return 1 + Config.Pals.BookXpBonus * math.max(entries, 0)
+end
+
+-- Seconds a seed needs in a pot. `first` = the player's very first seed.
+function Formulas.palGrow(species: number, royal: boolean, first: boolean): number
+	local c = Config.Pals
+	if first then
+		return c.FirstGrow
+	elseif royal then
+		return c.RoyalGrow
+	end
+	return c.BaseGrow + c.GrowPerSpecies * math.max(species, 1)
+end
+
+function Formulas.palPotCount(): number
+	return #Config.Pals.PotEntries
+end
+
+-- Pots a player with this many Pal Book entries may use.
+function Formulas.palPotsOpen(entries: number): number
+	local open = 0
+	for _, need in Config.Pals.PotEntries do
+		if entries >= need then
+			open += 1
+		end
+	end
+	return open
+end
+
+-- Ground position of greenhouse pot `slot` (1-based), on an arc around the centre.
+function Formulas.palPotPos(slot: number): Vector3
+	local c = Config.Pals
+	local n = #c.PotEntries
+	local a = math.rad(c.ArcFrom + (c.ArcTo - c.ArcFrom) * (if n > 1 then (slot - 1) / (n - 1) else 0.5))
+	return c.Center + Vector3.new(math.cos(a) * c.ArcRadius, 0, math.sin(a) * c.ArcRadius)
+end
+
 return Formulas

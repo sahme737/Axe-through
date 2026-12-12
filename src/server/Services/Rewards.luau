@@ -36,14 +36,14 @@ function Rewards.powerMult(player: Player, now: number): number
 end
 
 -- Every Wins multiplier for chopping: the 2x Wins pass, a chest boost, a bought or
--- ad boost (saved, so it survives a rejoin) and the Premium bonus.
+-- ad boost (saved, so it survives a rejoin), the Premium bonus and the pal that follows you.
 function Rewards.winsMult(player: Player, s: PlayerData.Session, now: number): number
 	local pass = if s.DoubleWins then Config.Passes.DoubleWins.Mult else 1
 	local b = boosts[player]
 	local boost = if b and b.WinsUntil > now then b.WinsMult else 1
 	local paid = if s.Profile.BoostUntil > os.time() then Config.Products.BoostMult else 1
 	local premium = if s.Premium then Config.Premium.WinsMult else 1
-	return pass * boost * paid * premium
+	return pass * boost * paid * premium * Formulas.palWinsMult(s.Profile.EquippedPal)
 end
 
 function Rewards.rollCrit(): boolean
@@ -64,6 +64,22 @@ local function giveBoost(player: Player, kind: string, seconds: number, mult: nu
 		player:SetAttribute("WinsBoostEnds", serverNow + (b.WinsUntil - now))
 	end
 end
+
+Rewards.giveBoost = giveBoost
+
+-- Every XP multiplier a player carries: rebirths, the equipped aura, VIP and the Pal Book.
+function Rewards.xpMult(s: PlayerData.Session): number
+	local p = s.Profile
+	local aura = Config.Auras[p.EquippedAura]
+	return Formulas.rebirthMult(p.Rebirths)
+		* (if aura then aura.Mult else 1)
+		* (if s.Vip then Config.Passes.Vip.XpMult else 1)
+		* Formulas.palBookMult(PlayerData.palEntries(p))
+end
+
+-- Gem drops are counted by the quests (set by Quests.start; Rewards can't require Quests,
+-- which needs Rewards for its chests).
+Rewards.onGem = nil :: ((Player) -> ())?
 
 local function pickChestReward(): Config.ChestReward
 	local list = Config.Drops.ChestRewards
@@ -143,6 +159,9 @@ function Rewards.onKill(player: Player, s: PlayerData.Session, zone: number, pos
 		local amount = Formulas.zoneWins(zone) * d.GemPlants * Rewards.winsMult(player, s, now)
 		s.PendingWins += amount
 		Net.get(Net.ToClient.Drop):FireClient(player, "gem", pos, amount)
+		if Rewards.onGem then
+			Rewards.onGem(player)
+		end
 		return true
 	end
 	return false

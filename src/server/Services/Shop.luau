@@ -13,6 +13,7 @@ local World = require(script.Parent.World)
 local Cosmetics = require(script.Parent.Cosmetics)
 local Analytics = require(script.Parent.Analytics)
 local Badges = require(script.Parent.Badges)
+local Rewards = require(script.Parent.Rewards)
 
 local Shop = {}
 
@@ -186,6 +187,10 @@ local function rebirth(player: Player)
 	if not s then
 		return
 	end
+	if World.Flying[player] then
+		toast(player, "Land first, then Rebirth!", "bad") -- mid launch-pad flight
+		return
+	end
 	local p = s.Profile
 	local need = Formulas.rebirthLevel(p.Rebirths)
 	if p.Level < need then
@@ -208,7 +213,11 @@ local function rebirth(player: Player)
 		World.markMoved(player, dest)
 		char:PivotTo(CFrame.new(dest))
 	end
+	-- Rebirth Rush: a short power boost so the climb back up is the fast, fun part
+	local rush = Config.RebirthRush
+	Rewards.giveBoost(player, "PowerBoost", rush.Seconds, rush.Mult, os.clock())
 	toast(player, "Rebirth " .. p.Rebirths .. "! Power " .. Formulas.mult(Formulas.rebirthMult(p.Rebirths)), "rebirth")
+	toast(player, string.format("Rebirth Rush! %s Power for %ds", Formulas.mult(rush.Mult), rush.Seconds), "good")
 end
 
 function Shop.start()

@@ -32,6 +32,9 @@ local World = {}
 World.Plants = {} :: { Plant }
 World.ShopPads = {} :: { [BasePart]: number }
 World.ZonePlants = {} :: { { Plant } }
+World.ZoneAlive = {} :: { number } -- plants standing in each zone (field clears)
+-- Players in a launch pad flight, until os.clock() (Travel.luau). Chop skips them.
+World.Flying = {} :: { [Player]: number }
 
 local CELL = Config.Server.GridCell
 local grid: { [number]: { Plant } } = {}
@@ -299,6 +302,67 @@ local function sign(parent: Instance, pos: Vector3, title: string, hpText: strin
 	label("⇓⇓⇓", 0.68, 0.3, P.UiText)
 end
 
+-- A launch pad: a glowing plate with a light column and a floating label. Purely a
+-- marker; Travel.luau decides who is standing on it from positions (Formulas.homePadPos,
+-- Config.Launch.HubPadPosition), so nothing here can be touched or moved to cheat.
+-- kind "Home" flies to the hub; "Out" (the hub's pad) flies to the player's best zone,
+-- and each client writes its own zone on that label (Travel controller).
+local function launchPad(parent: Instance, pos: Vector3, size: Vector3, color: Color3, kind: string, text: string)
+	local model = Instance.new("Model")
+	model.Name = "LaunchPad" .. kind
+	local base = makePart({ Name = "Base", Size = Vector3.new(size.X, size.Y, size.Z), CFrame = CFrame.new(pos.X, size.Y / 2 + 0.02, pos.Z),
+		Color = Models.shade(color, 0.45), Collide = false, Shadow = false }, model)
+	local glow = makePart({ Name = "Glow", Size = Vector3.new(size.X - 0.9, 0.12, size.Z - 0.9), CFrame = CFrame.new(pos.X, size.Y + 0.06, pos.Z),
+		Color = color, Material = Enum.Material.Neon, Shadow = false }, model)
+	-- chevrons pointing the way you will fly (home pads: back to the hub, -Z)
+	local dir = if kind == "Home" then -1 else 1
+	for i = -1, 1 do
+		local chevron = makePart({ Name = "Chevron", Size = Vector3.new(math.min(size.X * 0.5, 4), 0.14, 0.45),
+			CFrame = CFrame.new(pos.X, size.Y + 0.14, pos.Z + i * math.min(size.Z * 0.28, 1.6) * dir), Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, Shadow = false }, model)
+		chevron.Transparency = 0.15 + (i + 1) * 0.25
+	end
+	-- a soft light column so the pad can be found from across a zone
+	local column = makePart({ Name = "Column", Shape = Enum.PartType.Cylinder, Size = Vector3.new(26, math.min(size.X, size.Z) * 0.8, math.min(size.X, size.Z) * 0.8),
+		CFrame = CFrame.new(pos.X, 13, pos.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = color, Material = Enum.Material.Neon, Shadow = false }, model)
+	column.Transparency = 0.82
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Lifetime = NumberRange.new(1, 1.6)
+	sparks.Rate = 10
+	sparks.Speed = NumberRange.new(6, 9)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.SpreadAngle = Vector2.new(8, 8)
+	sparks.LightEmission = 0.8
+	sparks.Parent = glow
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Sign"
+	gui.Size = UDim2.fromScale(11, 3.2)
+	gui.StudsOffset = Vector3.new(0, 7.5, 0)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 150
+	gui.Adornee = base
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Config.Ui.Font
+	label.Text = text
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = P.UiStroke
+	stroke.Parent = label
+	label.Parent = gui
+	gui.Parent = base
+	model.PrimaryPart = base
+	model:SetAttribute("Kind", kind)
+	CollectionService:AddTag(model, "LaunchPad")
+	model.Parent = parent
+end
+
 ----------------------------------------------------------------------
 -- Build
 ----------------------------------------------------------------------
@@ -349,6 +413,14 @@ local function buildHorizon(map: Folder)
 	end
 end
 
+-- True when a lawn decoration at (x, z) would stand in the greenhouse.
+local function inGreenhouse(x: number, z: number): boolean
+	local C = Config.Pals
+	local r = C.ArcRadius + 9
+	local dx, dz = x - (C.Center.X - 3), z - C.Center.Z
+	return dx * dx + dz * dz < r * r
+end
+
 local function buildHub(map: Folder)
 	local hub = Instance.new("Folder")
 	hub.Name = "Hub"
@@ -394,6 +466,9 @@ local function buildHub(map: Folder)
 		decal:Destroy()
 	end
 
+	-- the pad that flies you out to your best zone
+	launchPad(hub, Config.Launch.HubPadPosition, Config.Launch.HubPadSize, Config.Launch.OutColor, "Out", "🚀 ZONE 1")
+
 	-- flowers and grass tufts on the lawn (kept off the paths)
 	local deco = Instance.new("Folder")
 	deco.Name = "Decor"
@@ -402,7 +477,7 @@ local function buildHub(map: Folder)
 	while placed < 70 do
 		local x = rng:NextNumber(-hx + 4, hx - 4)
 		local z = rng:NextNumber(-24, hz - 4)
-		if math.abs(x) > 10 then
+		if math.abs(x) > 10 and not inGreenhouse(x, z) then
 			local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
 			if placed % 3 == 0 then
 				Models.buildFlower(cf, P.Flower, deco)
@@ -418,7 +493,7 @@ local function buildHub(map: Folder)
 	for _ = 1, Config.Scatter.HubRocks do
 		local x = hrng:NextNumber(-hx + 5, hx - 5)
 		local z = hrng:NextNumber(-20, hz - 6)
-		if math.abs(x) > 11 then
+		if math.abs(x) > 11 and not inGreenhouse(x, z) then
 			if not Models.buildRock(CFrame.new(x, 0, z) * CFrame.Angles(0, hrng:NextNumber(0, 6.28), 0), hrng:NextNumber(0.7, 1.6), P.StoneLight, deco) then
 				break
 			end
@@ -441,6 +516,92 @@ local function buildHub(map: Folder)
 		end
 		local leaf = if rng:NextNumber() < 0.15 then P.PurpleLeaf else lerpColor(P.TreeLeaf, P.TreeLeafDark)
 		Models.buildTree(CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), leaf, rng:NextNumber(0.9, 1.4), trees)
+	end
+end
+
+-- Plant Pals greenhouse on the west lawn (Config.Pals): a paved floor, a glass back wall
+-- with an awning, and the pots. Like the launch pads, the pots are only markers: Pals.luau
+-- decides who stands at one from positions, and every client draws its own seedlings in
+-- them (PalView), so two players can use the same pot at once.
+local function buildGreenhouse(map: Folder)
+	local C = Config.Pals
+	local house = Instance.new("Folder")
+	house.Name = "Greenhouse"
+	house.Parent = map
+	local c = C.Center
+	local back = c.X - C.ArcRadius - 6 -- X of the glass wall, behind the pots
+	local span = C.ArcRadius + 3 -- span the wall's length along Z
+	local WHITE = Color3.fromRGB(245, 245, 240)
+	local GLASS = Color3.fromRGB(190, 235, 255)
+	local POT = Color3.fromRGB(200, 108, 66)
+	local SOIL = Color3.fromRGB(92, 62, 44)
+
+	-- paved floor
+	makePart({ Name = "Floor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, (C.ArcRadius + 5) * 2, (C.ArcRadius + 5) * 2),
+		CFrame = CFrame.new(c.X - 3, 0.1, c.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = P.Path, Shadow = false }, house)
+	makePart({ Name = "FloorRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, (C.ArcRadius + 6) * 2, (C.ArcRadius + 6) * 2),
+		CFrame = CFrame.new(c.X - 3, 0.08, c.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = P.PathGrout, Shadow = false }, house)
+
+	-- glass back wall: white posts, a top rail and one pane
+	local wallH = 8
+	for i = 0, 4 do
+		makePart({ Name = "Post", Size = Vector3.new(0.6, wallH, 0.6), CFrame = CFrame.new(back, wallH / 2, c.Z - span + i * span / 2), Color = WHITE, Collide = true }, house)
+	end
+	makePart({ Name = "Rail", Size = Vector3.new(0.7, 0.6, span * 2 + 0.6), CFrame = CFrame.new(back, wallH, c.Z), Color = WHITE }, house)
+	makePart({ Name = "Sill", Size = Vector3.new(0.9, 1, span * 2 + 0.6), CFrame = CFrame.new(back, 0.5, c.Z), Color = WHITE, Collide = true }, house)
+	local pane = makePart({ Name = "Glass", Size = Vector3.new(0.25, wallH - 1, span * 2), CFrame = CFrame.new(back, wallH / 2 + 0.5, c.Z), Color = GLASS,
+		Material = Enum.Material.Glass, Collide = true, Shadow = false }, house)
+	pane.Transparency = 0.55
+	-- awning: a glass pane tilted up and forward from the top rail, with a white front beam
+	local reach, rise = 4.6, 2.6
+	local awning = makePart({ Name = "Awning", Size = Vector3.new(0.25, math.sqrt(reach * reach + rise * rise), span * 2),
+		CFrame = CFrame.new(back + reach / 2, wallH + rise / 2, c.Z) * CFrame.Angles(0, 0, -math.atan2(reach, rise)), Color = GLASS,
+		Material = Enum.Material.Glass, Shadow = false }, house)
+	awning.Transparency = 0.6
+	makePart({ Name = "AwningBeam", Size = Vector3.new(0.5, 0.5, span * 2 + 0.6), CFrame = CFrame.new(back + reach, wallH + rise, c.Z), Color = WHITE }, house)
+
+	-- the sign over the wall, facing the path (+X)
+	local board = makePart({ Name = "Sign", Size = Vector3.new(0.5, 3.4, 15), CFrame = CFrame.new(back + reach + 0.3, wallH + rise + 1.9, c.Z), Color = Color3.fromRGB(88, 170, 96) }, house)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Right -- +X
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0
+	gui.MaxDistance = 220
+	gui.Parent = board
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.fromScale(1, 1)
+	title.Font = Config.Ui.Font
+	title.Text = "🌱 PLANT PALS"
+	title.TextScaled = true
+	title.TextColor3 = P.UiText
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 4
+	stroke.Color = P.UiStroke
+	stroke.Parent = title
+	title.Parent = gui
+
+	-- the pots: terracotta tub, rim and soil; the client grows things on the soil
+	for slot = 1, Formulas.palPotCount() do
+		local at = Formulas.palPotPos(slot)
+		local pot = Instance.new("Model")
+		pot.Name = "PalPot" .. slot
+		local r, h = C.PotRadius, C.PotHeight
+		local tub = makePart({ Name = "Tub", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, r * 2, r * 2),
+			CFrame = CFrame.new(at.X, h / 2, at.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = POT, Collide = true }, pot)
+		makePart({ Name = "Rim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, r * 2 + 0.5, r * 2 + 0.5),
+			CFrame = CFrame.new(at.X, h - 0.1, at.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = Models.shade(POT, 1.12), Collide = true }, pot)
+		makePart({ Name = "Soil", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, r * 2 - 0.3, r * 2 - 0.3),
+			CFrame = CFrame.new(at.X, h + 0.12, at.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = SOIL, Shadow = false }, pot)
+		-- a ring on the floor showing where to stand
+		local ring = makePart({ Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, C.StepRadius * 2, C.StepRadius * 2),
+			CFrame = CFrame.new(at.X, 0.24, at.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(150, 230, 120), Shadow = false }, pot)
+		ring.Transparency = 0.55
+		pot.PrimaryPart = tub
+		pot:SetAttribute("Slot", slot)
+		CollectionService:AddTag(pot, "PalPot")
+		pot.Parent = house
 	end
 end
 
@@ -528,6 +689,11 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 			CollectionService:AddTag(wall, "BossGate")
 		end
 
+		-- HOME launch pad in the gate strip after this zone (Travel.luau flies you to the hub)
+		if k < Config.Zones.Count then
+			launchPad(zFolder, Formulas.homePadPos(k), Config.Launch.PadSize, Config.Launch.HomeColor, "Home", "🏠 HOME")
+		end
+
 		-- trees outside the lane, tinted toward the zone theme
 		for i = 0, math.floor(span / 14) do
 			for _, sx in { -1, 1 } do
@@ -560,6 +726,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 		-- plant field
 		local zonePlants: { Plant } = {}
 		World.ZonePlants[k] = zonePlants
+		World.ZoneAlive[k] = 0
 		local pFolder = Instance.new("Folder")
 		pFolder.Name = zFolder.Name
 		pFolder.Parent = plantsFolder
@@ -595,6 +762,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 				}
 				table.insert(World.Plants, plant)
 				table.insert(zonePlants, plant)
+				World.ZoneAlive[k] += 1
 				addToGrid(plant)
 			end
 		end
@@ -680,6 +848,7 @@ end
 
 function World.kill(plant: Plant)
 	plant.Alive = false
+	World.ZoneAlive[plant.Zone] -= 1
 	plant.Body.CanCollide = false
 	plant.Model:SetAttribute("Alive", false)
 	plant.Model:SetAttribute("Hp", nil)
@@ -721,6 +890,7 @@ function World.respawn(plant: Plant)
 	end
 	plant.Hp = plant.MaxHp
 	plant.Alive = true
+	World.ZoneAlive[plant.Zone] += 1
 	plant.HpSentAt = 0
 	plant.Body.CanCollide = true
 	plant.Model:SetAttribute("Alive", true)
@@ -740,6 +910,7 @@ function World.build()
 	buildHorizon(map)
 	buildHub(map)
 	buildShop(map)
+	buildGreenhouse(map)
 	buildLane(map, plantsFolder)
 
 	map.Parent = workspace

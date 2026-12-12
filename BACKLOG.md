@@ -57,7 +57,44 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - Client-only actors (avatar clone with its own axe ring, buddies, the zone-3 boss); real plants pop locally and come back. Caption cards, flashes, shakes, FOV punches, speed lines, confetti, and a Skip button from second 1. Lite mode on slow devices.
 - Every way it ends restores the camera, controls, HUD, CoreGui, character, monsters, plants and music. `Profile.IntroSeen` and the `IntroDone` remote (sets the flag only, rate-limited), plus `IntroDone` / `IntroSkipped` analytics.
 
+## Done (package 1: never a dull minute, see docs/PLAN_FUN.md)
+
+- Review of why the fun stopped after 2 minutes, with a pacing simulation (`tools/pacing/sim.py`).
+- A new axe every 2 to 3 minutes (16 at most), with a second, outer ring past 8 axes.
+- Overkill shockwave, field clears with a star per zone, rank tags over heads.
+- Free gift timer, three quick quests at a time with a chest every 5th.
+- Launch pads home from every gate strip and out to your best zone.
+- Rebirth Rush, and a next-step line under the Wins counter.
+- Six new empty sound slots: Gift, QuestDone, FieldClear, Overkill, Launch, Land.
+
+## Done (package 2: Plant Pals, see docs/PLAN_PALS.md)
+
+- Seeds from monsters, field clears and free gifts; Royal seeds from bosses.
+- A greenhouse in the hub with five pots that grow in real time, also while you are away.
+- Hatch reveal with four rarities and a pity rule; the best pal follows you and adds Wins.
+- Pal Book: 40 entries, each +1% XP for good; entries open the fourth and fifth pot.
+- Five new empty sound slots: Seed, Plant, PalReady, Hatch, HatchRare.
+
+## Done (fight pack: Axe Throw + Boss Brawl, see docs/PLAN_FIGHT.md)
+- Monster fights ~40% shorter; hits squash and knock monsters back with debris.
+- Bosses stagger at 75/50/25% (down 3 s, double damage, Wins burst for helpers).
+- Bosses roam their den with Stomp (jump), Charge (step aside, dizzy after) and Thorn balls (when angry at half health); weak spot on the back x3.
+- THROW button (F / gamepad X): axes boomerang at the nearest monster, chopping the path.
+- Six fight sound slots are empty until Syed picks them by ear.
+
+## Done (punchy boss fights, Brawl Stars style, see docs/PLAN_BOSS.md)
+- Hitting a monster counts as chopping: the speed chain keeps climbing in the boss den.
+- Three phases: the boss falls at 66% and 33%, then roars up angry (thorns) and finally enraged (fastest).
+- Power orbs pop up around the boss: run over one for 5 s of GIANT axes (x2 damage, wider ring).
+- Fight timer on the boss bar; the finish freezes for a K.O., sprays loot and grades the time S/A/B/C with bonus Wins.
+- Boss HP raised for ~20-30 s fights (zone 3: 60 plants). Four sound slots (Orb, Roar, BossFinish, GradeS) await Syed's picks.
+
 ## Next
+
+- Syed: playtest packages 1 and 2 in Studio (list in the pull request), pick the eleven new sounds by ear, confirm the HUD and greenhouse layouts from the mockups.
+- Pals look their best once the monster meshes are uploaded (until then every species is the same round shape in its zone's colours).
+- Package 3: one trick per zone (bouncy shrooms, ice, chain-shatter crystals, hidden treasure).
+- Package 4: Giant Beanstalk co-op event, friend bonus, titles, shout-outs.
 
 - Playtest the intro in Studio: cuts on the music's hits, the hand-off to the normal camera, Skip at 1 s, 10 s and 27 s, a reset mid-intro, the phone emulator (Skip clear of the top bar, captions readable), and with API access that it plays only once.
 - Maybe later: a "Watch intro" button (the HUD has no settings menu yet; the gear only cycles numbers and shake).

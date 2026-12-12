@@ -71,6 +71,14 @@ function Health.canBeHit(player: Player, now: number): boolean
 	return s ~= nil and not s.Bonked and now >= s.ShieldUntil
 end
 
+-- Nothing can hit this player for `seconds` (launch pad flights).
+function Health.shield(player: Player, seconds: number)
+	local s = states[player]
+	if s then
+		s.ShieldUntil = math.max(s.ShieldUntil, os.clock() + seconds)
+	end
+end
+
 function Health.isBonked(player: Player): boolean
 	local s = states[player]
 	return s ~= nil and s.Bonked

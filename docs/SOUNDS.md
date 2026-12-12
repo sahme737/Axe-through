@@ -30,6 +30,19 @@ Chosen in the sound picker place (`tools/soundpicker`: build it with `rojo build
 | Bonk | 9113438543 | Bike horn squeeze (PSE) |
 | Bonked | 9120297827 | Spin swish (PSE) |
 | Heal | 9116421827 | Cartoon shimmer (PSE) |
+| Gift | 9126076118 | Sparkle burst ding (PSE) |
+| QuestDone | 115778296381875 | Syed's own pick |
+| FieldClear | 3918093916 | Syed's own pick |
+| Overkill | 9116385087 | Magic Burst 5 (PSE) |
+| Launch | 9119900977 | Cartoon synth whoosh (PSE) |
+| Land | 12222054 | Classic Roblox kerplunk |
+| Seed | 9117834431 | Pop Airy 15 (PSE) |
+| Plant | 9125539811 | Falling tinkle beeps (PSE) |
+| PalReady | 9126073001 | Gentle bell ding (PSE) |
+| Hatch | 9125994785 | Squeaky toy (PSE) |
+| HatchRare | 9119220836 | Slot Machine 3, jackpot (PSE) |
+
+Round 2 (2026-12-12): the 11 package 1 and 2 slots above, picked by Syed from the round 2 picker (`tools/soundpicker/round2.project.json`) and two ids of his own.
 
 ## Rejected first picks (2026-12-08)
 
@@ -62,6 +75,27 @@ Claude filled every slot by title and length without hearing them; Syed played t
 | `Combo` (new in milestone 3) | Combo milestone banner ("NICE!", "GREAT!") | A quick rising "ding-ding-ding", like a combo meter filling. | 0.4 to 1 s | `combo`, `streak`, `bonus ding`, `arcade bonus` |
 | `RushStart` (new in milestone 3) | Golden Rush begins | An exciting race start: horn, whistle or "3-2-1-go" fanfare. | 0.8 to 2 s | `race start`, `whistle start`, `fanfare go`, `event start` |
 | `RushEnd` (new in milestone 3) | Golden Rush results podium | A victory fanfare that still sounds fine if you didn't win. | 1 to 2.5 s | `victory fanfare`, `results`, `winner jingle`, `game over happy` |
+| `Gift` (new in package 1, empty) | Opening the free gift | A present popping open: ribbon swish plus a happy sparkle. | 0.5 to 1.2 s | `gift open`, `present`, `surprise`, `party pop` |
+| `QuestDone` (new in package 1, empty) | A quest finishes | A quick "ta-da" tick-off, shorter than LevelUp. | 0.4 to 1 s | `quest complete`, `task done`, `checkmark`, `success short` |
+| `FieldClear` (new in package 1, empty) | A whole field is cleared | A big sweep and cheer: whoosh into a bright fanfare. | 1 to 2 s | `stage clear`, `level complete`, `victory short`, `clear fanfare` |
+| `Overkill` (new in package 1, empty) | The first overkill shockwave (at most every 25 s) | A soft, round boom with air in it. Powerful but not scary. | 0.4 to 0.9 s | `shockwave`, `boom soft`, `power wave`, `cartoon explosion soft` |
+| `Launch` (new in package 1, empty) | Taking off from a launch pad | A springy "boing" into a rising whoosh. | 0.5 to 1.2 s | `launch`, `spring boing`, `cannon cartoon`, `whoosh up` |
+| `Land` (new in package 1, empty) | Landing from a launch | A soft thump with a little dust puff. | under 0.5 s | `land thump`, `soft landing`, `cartoon thud` |
+| `Seed` (new in package 2, empty) | A seed pops out of a monster or a cleared field | A tiny, bright "plip" or pop, like a pea shooting out. | under 0.4 s | `pop small`, `plip`, `seed`, `bubble pop cute` |
+| `Plant` (new in package 2, empty) | A seed goes into a greenhouse pot | A soft soil "pat" with a little sparkle. | under 0.6 s | `plant seed`, `dirt pat`, `soft thud sparkle` |
+| `PalReady` (new in package 2, empty) | A pot finishes growing | A gentle two-note chime, like a kitchen timer but cute. | 0.4 to 0.9 s | `ready chime`, `timer done`, `ding soft`, `notification cute` |
+| `Hatch` (new in package 2, empty) | A Common or Rare pal pops out | A cartoon "pop" into a happy squeak or giggle. | 0.5 to 1.2 s | `hatch`, `pop cute`, `creature happy`, `squeak` |
+| `HatchRare` (new in package 2, empty) | An Epic or Golden pal pops out (fireworks) | The big one: a pop into a short, sparkling fanfare. | 1 to 2 s | `rare reveal`, `legendary`, `fanfare sparkle`, `jackpot kids` |
+| `Throw` (fight pack, empty) | Your axes fly off on a THROW | A spinning whoosh, like a boomerang leaving | 0.3 to 0.7 s | `boomerang`, `whoosh spin`, `throw swish` |
+| `Catch` (fight pack, empty) | The axes come back | A light metallic clink or catch | under 0.4 s | `catch`, `clink`, `metal tick` |
+| `Stagger` (fight pack, empty) | A boss falls over dizzy | A cartoon fall thud into dizzy birdies | 0.8 to 1.5 s | `dizzy`, `cartoon fall`, `stars spin` |
+| `Charge` (fight pack, empty) | A boss charges | A stampede rumble or a running whoosh | 0.5 to 1.2 s | `charge`, `stampede`, `rush whoosh` |
+| `Thorns` (fight pack, empty) | Thorn balls land | A few soft, bouncy thumps | 0.3 to 0.8 s | `bouncy thud`, `plop`, `cartoon land` |
+| `WeakHit` (fight pack, empty) | Your axes hit the weak spot | A bright, punchy "bonk" with sparkle | under 0.5 s | `critical`, `bonk sparkle`, `power hit` |
+| `Orb` (boss fights, empty) | You grab a power orb (GIANT axes) | A rising magic power-up zap | 0.4 to 1 s | `power up`, `magic charge`, `level up zap` |
+| `Roar` (boss fights, empty) | A boss gets up into a new phase | A cartoon monster roar, big but not scary | 0.8 to 1.5 s | `cartoon roar`, `monster growl`, `angry plant` |
+| `BossFinish` (boss fights, empty) | The slow-mo last hit on a boss | A big impact boom with a whoosh | 0.6 to 1.5 s | `knockout`, `big impact`, `final hit` |
+| `GradeS` (boss fights, empty) | The time grade stamps on the card | A stamp thump plus a sparkle ding | under 1 s | `stamp`, `rank up`, `achievement` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes

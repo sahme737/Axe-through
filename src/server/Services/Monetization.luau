@@ -15,6 +15,7 @@ local Net = require(Shared.Net)
 
 local PlayerData = require(script.Parent.PlayerData)
 local Analytics = require(script.Parent.Analytics)
+local Quests = require(script.Parent.Quests)
 
 local Monetization = {}
 
@@ -297,6 +298,12 @@ function Monetization.start()
 						Net.get(Net.ToClient.Toast):FireClient(player, "Auto +" .. Formulas.short(amount) .. " Wins", "auto")
 						Analytics.banked(player, amount, s.Profile.Wins)
 						Analytics.step(player, "FirstBank")
+						-- a "bring Wins home" quest given before the pass was bought still moves
+						-- (same minimum haul as walking it home)
+						local best = math.clamp(s.Profile.BestZone, 1, Config.Zones.Count)
+						if amount >= Formulas.zoneWins(best) * Config.Quests.BankMinPlants then
+							Quests.progress(player, "Bank", 1)
+						end
 						PlayerData.sync(player)
 					end
 				end

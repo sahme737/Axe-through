@@ -131,6 +131,24 @@ function Effects.levelUp()
 	Effects.sparkle(root.Position, Config.Palette.UiYellow, 45)
 end
 
+-- A flat ring racing outward from the player's feet (overkill shockwave, field clear).
+function Effects.shockwave(color: Color3, diameter: number, seconds: number?)
+	local char = Players.LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local feet = root.Position - Vector3.new(0, 2.8, 0)
+	local ring = Models.makePart({ Name = "Shockwave", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 4, 4),
+		CFrame = CFrame.new(feet) * CFrame.Angles(0, 0, math.pi / 2), Color = color, Material = Enum.Material.Neon, Shadow = false }, folder)
+	ring.Transparency = 0.45
+	local life = seconds or 0.35
+	TweenService:Create(ring, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.2, diameter, diameter), Transparency = 1 }):Play()
+	task.delay(life + 0.05, function()
+		ring:Destroy()
+	end)
+end
+
 -- Mega-chop slow motion: debris moves at `scale` speed for a moment.
 local slowScale = 1
 local slowUntil = 0
@@ -180,32 +198,41 @@ local function update(dt: number)
 	end
 end
 
--- Server batch: { x, y, z, zone, xp, flags, ... }; flags: 1 = crit, 2 = golden.
--- Returns whether the batch had a crit and whether it had a golden plant.
+-- Server batch: { x, y, z, zone, xp, flags, ... }; flags: 1 = crit, 2 = golden, 4 = overkill.
+-- Returns whether the batch had a crit, a golden plant and an overkill (shockwave) break.
 local CRIT_COLOR = Color3.fromRGB(255, 120, 40)
-function Effects.onChopped(batch: { number }): (boolean, boolean)
+function Effects.onChopped(batch: { number }): (boolean, boolean, boolean)
 	local axeIndex = Players.LocalPlayer:GetAttribute("EquippedAxe")
 	local axe = Config.Axes[if type(axeIndex) == "number" then axeIndex else 1] or Config.Axes[1]
 	local gold = Config.Golden.Color
 	local shown = 0
-	local anyCrit, anyGolden = false, false
+	local anyCrit, anyGolden, anyOverkill = false, false, false
 	for i = 1, #batch - 5, 6 do
 		local pos = Vector3.new(batch[i], batch[i + 1], batch[i + 2])
 		local theme = Formulas.zoneTheme(batch[i + 3])
 		local flags = batch[i + 5]
 		local crit = flags % 2 == 1
-		local golden = flags >= 2
+		local golden = (flags // 2) % 2 == 1
+		local overkill = flags >= 4
+		anyOverkill = anyOverkill or overkill
 		anyCrit = anyCrit or crit
 		anyGolden = anyGolden or golden
 		if golden then
 			Effects.burst(pos, gold, Color3.new(1, 1, 1), 14)
 			Effects.sparkle(pos, gold, 24)
 			Effects.number(pos, "+" .. Formulas.short(batch[i + 4]), gold, "⭐ ", true) -- shown even past the per-batch cap (still obeys Numbers OFF)
-		elseif crit then
+		elseif crit and not overkill then
 			Effects.burst(pos, theme.Main, CRIT_COLOR, 11)
 			Effects.sparkle(pos, CRIT_COLOR, 8)
 			if shown < 4 then
 				Effects.number(pos, "CRIT! +" .. Formulas.short(batch[i + 4]), CRIT_COLOR, "💥 ", true)
+				shown += 1
+			end
+		elseif overkill then
+			-- dozens can break in one tick: fewer chunks each, flung higher, numbers kept rare
+			Effects.burst(pos + Vector3.new(0, 1.5, 0), theme.Main, theme.Accent, 4)
+			if shown < 2 then
+				Effects.number(pos, "+" .. Formulas.short(batch[i + 4]))
 				shown += 1
 			end
 		else
@@ -217,7 +244,7 @@ function Effects.onChopped(batch: { number }): (boolean, boolean)
 			end
 		end
 	end
-	return anyCrit, anyGolden
+	return anyCrit, anyGolden, anyOverkill
 end
 
 -- soft glow disc under the player's feet (the trailer's blue/green ring)

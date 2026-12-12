@@ -52,18 +52,29 @@ end
 ----------------------------------------------------------------------
 local bannerStack: Frame
 
-local function banner(text: string, color: Color3, height: number, sub: string?)
-	-- keep the middle of the screen readable: drop the oldest when too many stack up
+local function banner(text: string, color: Color3, height: number, sub: string?, keep: boolean?)
+	-- keep the middle of the screen readable: drop the oldest when too many stack up.
+	-- A `keep` banner (a rare headline like FIELD CLEARED) is never the one dropped.
 	local live: { Instance } = {}
+	local kept = 0
 	for _, child in bannerStack:GetChildren() do
 		if child:IsA("Frame") then
-			table.insert(live, child)
+			if child:GetAttribute("Keep") then
+				kept += 1
+			else
+				table.insert(live, child)
+			end
 		end
 	end
-	for i = 1, #live - (Config.Ui.MaxBanners - 1) do
-		live[i]:Destroy()
+	for i = 1, #live + kept - (Config.Ui.MaxBanners - 1) do
+		if live[i] then
+			live[i]:Destroy()
+		end
 	end
 	local holder = Instance.new("Frame")
+	if keep then
+		holder:SetAttribute("Keep", true)
+	end
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.new(1, 0, 0, height + (if sub then 22 else 0))
 	holder.Parent = bannerStack
@@ -90,8 +101,8 @@ local function banner(text: string, color: Color3, height: number, sub: string?)
 end
 
 -- Shared with the other HUD controllers (Juice, Race).
-function Hud.banner(text: string, color: Color3, height: number, sub: string?)
-	banner(text, color, height, sub)
+function Hud.banner(text: string, color: Color3, height: number, sub: string?, keep: boolean?)
+	banner(text, color, height, sub, keep)
 end
 
 local rootFrame: Frame? = nil
@@ -205,6 +216,16 @@ local function toggleMenu(menu: Frame)
 	local s = menu:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 	s.Parent = menu
 	Ui.pop(s :: UIScale)
+end
+
+-- Shared with the other HUD controllers (Goals): a menu panel in the house style, and
+-- the one-menu-at-a-time toggle.
+function Hud.panel(title: string, icon: string, subtitle: string, size: Vector2): (Frame, Frame)
+	return makePanel(Hud.root(), title, icon, subtitle, size)
+end
+
+function Hud.toggle(menu: Frame)
+	toggleMenu(menu)
 end
 
 local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef }, icon: string, effectText: string): Frame
@@ -559,18 +580,11 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	Ui.corner(btn, 10)
 	Ui.stroke(btn, 3, P.UiStroke, true)
 	Ui.gradient(btn, a, b, 90)
-	local ic = Instance.new("TextLabel")
-	ic.BackgroundTransparency = 1
-	ic.Size = UDim2.new(1, 0, 0.6, 0)
-	ic.Position = UDim2.fromScale(0, 0.04)
-	ic.Text = icon
-	ic.TextScaled = true
-	ic.Font = Config.Ui.Font
-	ic.Parent = btn
+	Ui.icon(btn, icon, UDim2.new(1, 0, 0.6, 0), UDim2.fromScale(0, 0.04))
 	Ui.text(btn, { Text = label, Size = UDim2.new(1, 4, 0.32, 0), Position = UDim2.new(0, -2, 0.64, 0), Stroke = 2 })
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromOffset(24, 24)
-	dot.Position = UDim2.new(1, -14, 0, -8)
+	dot.Position = UDim2.new(1, -22, 0, -4)
 	dot.BackgroundColor3 = P.UiRed
 	dot.Visible = false
 	dot.Parent = btn
@@ -578,6 +592,13 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	Ui.stroke(dot, 2, Color3.new(1, 1, 1), true)
 	Ui.text(dot, { Text = "!", Size = UDim2.fromScale(1, 1), Stroke = 1.5 })
 	return btn, dot
+end
+
+-- The fourth slot of the left-hand column (under Rebirth, Trails, Aura; it ends at 476,
+-- above the thumbstick), for a button another controller adds (PalView). The right-hand
+-- column is full: Daily, Store, then the This Server board.
+function Hud.leftButton(icon: string, label: string, a: Color3, b: Color3): (TextButton, Frame)
+	return sideButton(Hud.root(), 388, icon, label, a, b)
 end
 
 local function anyAffordable(list: { Config.BoostDef }, ownedAttr: string): boolean
@@ -701,7 +722,7 @@ function Hud.start()
 	rootFrame = root
 
 	-- top-left Wins
-	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
+	Ui.icon(root, "Trophy", UDim2.fromOffset(52, 52), UDim2.fromOffset(12, 10))
 	local winsLabel = Ui.text(root, { Text = "0", Size = UDim2.fromOffset(220, 44), Position = UDim2.fromOffset(70, 14), Align = Enum.TextXAlignment.Left })
 	local winsTween = Instance.new("NumberValue")
 	local shownWins = 0
@@ -726,7 +747,7 @@ function Hud.start()
 		local from = (Vector2.new(sp.X, sp.Y) - root.AbsolutePosition) / s
 		for i = 1, J.FlyingCoins do
 			task.delay((i - 1) * 0.04, function()
-				local coin = Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(from.X - 18, from.Y - 18), Stroke = 0, ZIndex = 30 })
+				local coin = Ui.icon(root, "Trophy", UDim2.fromOffset(36, 36), UDim2.fromOffset(from.X - 18, from.Y - 18), 30)
 				local jitter = Vector2.new((math.random() - 0.5) * 120, (math.random() - 0.5) * 80)
 				local mid = from + jitter
 				local t1 = TweenService:Create(coin, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(mid.X - 18, mid.Y - 18) })
@@ -739,13 +760,16 @@ function Hud.start()
 			end)
 		end
 	end
-	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(300, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
+	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(440, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
 		Color = P.UiYellow, Stroke = 2 })
 
 	-- settings gear: toggles floating numbers
 	local gear = Instance.new("TextButton")
 	gear.BackgroundTransparency = 1
-	gear.Text = "⚙"
+	gear.Text = if Config.Icons.Gear ~= "" then "" else Config.IconEmoji.Gear
+	if Config.Icons.Gear ~= "" then
+		Ui.icon(gear, "Gear", UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1))
+	end
 	gear.TextScaled = true
 	gear.Font = Config.Ui.Font
 	gear.TextColor3 = Color3.fromRGB(220, 230, 255)
@@ -768,9 +792,9 @@ function Hud.start()
 	end)
 
 	-- left buttons
-	local rebirthBtn, rebirthDot = sideButton(root, 88, "🔄", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
-	local trailsBtn, trailsDot = sideButton(root, 188, "💨", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
-	local auraBtn, auraDot = sideButton(root, 288, "✨", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
+	local rebirthBtn, rebirthDot = sideButton(root, 88, "Rebirth", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
+	local trailsBtn, trailsDot = sideButton(root, 188, "Trail", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
+	local auraBtn, auraDot = sideButton(root, 288, "Aura", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
 
 	local trailsMenu = buildBoostMenu(root, "Trail", Config.Trails, "💨", "Axe Power")
 	local auraMenu = buildBoostMenu(root, "Aura", Config.Auras, "✨", "XP")
@@ -786,7 +810,7 @@ function Hud.start()
 	end)
 
 	-- right side, under the gear: Daily reward and (only when ids are set) the Robux store
-	local dailyBtn, dailyDot = sideButton(root, 64, "🎁", "Daily", Color3.fromRGB(120, 255, 160), Color3.fromRGB(30, 170, 90), true)
+	local dailyBtn, dailyDot = sideButton(root, 64, "Gift", "Daily", Color3.fromRGB(120, 255, 160), Color3.fromRGB(30, 170, 90), true)
 	local dailyMenu = buildDailyMenu(root)
 	dailyBtn.Activated:Connect(function()
 		toggleMenu(dailyMenu)
@@ -801,7 +825,7 @@ function Hud.start()
 		end
 	end)
 	if storeEnabled() then
-		local storeBtn = sideButton(root, 164, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
+		local storeBtn = sideButton(root, 164, "Gem", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
 		local storeMenu = buildStoreMenu(root)
 		storeBtn.Activated:Connect(function()
 			toggleMenu(storeMenu)
@@ -883,7 +907,30 @@ function Hud.start()
 			end
 			shownWins = wins
 		end
-		pendingLabel.Text = if pending > 0 then "+" .. Formulas.short(pending) .. " Wins: return to claim" else ""
+		-- one line under the Wins counter that always says what to do next
+		local owned = ownedSet("OwnedAxes")
+		local nextAxeDef: Config.AxeDef? = nil
+		for i, def in Config.Axes do
+			if not owned[i] then
+				nextAxeDef = def
+				break
+			end
+		end
+		if nextAxeDef and wins + pending >= nextAxeDef.Cost then
+			pendingLabel.Text = "🪓 " .. nextAxeDef.Name .. " ready! Go home"
+			pendingLabel.TextColor3 = P.UiNextAxe
+		elseif pending > 0 then
+			pendingLabel.Text = "+" .. Formulas.short(pending) .. " Wins: return to claim"
+			pendingLabel.TextColor3 = P.UiYellow
+		elseif nextAxeDef then
+			pendingLabel.Text = string.format("Next: %s 🏆 %s/%s", nextAxeDef.Name, Formulas.short(wins), Formulas.short(nextAxeDef.Cost))
+			pendingLabel.TextColor3 = P.UiText
+		else
+			pendingLabel.Text = ""
+		end
+		-- the Golden Rush countdown shares this row: stay clear of it while it shows
+		local rush = workspace:GetAttribute("RushState")
+		pendingLabel.Size = UDim2.fromOffset(if rush == "soon" or rush == "live" then 336 else 440, 26)
 		levelText.Text = "Level " .. level
 		xpText.Text = Formulas.short(xp) .. "/" .. Formulas.short(need)
 		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
@@ -915,6 +962,7 @@ function Hud.start()
 			end
 		end)
 	end
+	workspace:GetAttributeChangedSignal("RushState"):Connect(refreshAll)
 	refreshAll()
 
 	-- server events
@@ -963,8 +1011,24 @@ function Hud.start()
 	end)
 	local lastMega = 0
 	local lastShake = 0
+	local lastWave = 0
+	local lastOverkill = -math.huge
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
-		local crit, golden = Effects.onChopped(batch)
+		local crit, golden, overkill = Effects.onChopped(batch)
+		if overkill then
+			-- the shockwave that flattens weak plants past the ring
+			local now = os.clock()
+			if now - lastWave >= 0.3 then
+				lastWave = now
+				local axes = attr("AxeCount", 1)
+				Effects.shockwave(P.FootGlow, (Formulas.orbitRadius(axes) + Config.Orbit.HitPadding + Config.Overkill.ExtraRadius) * 2)
+			end
+			if now - lastOverkill >= Config.Overkill.BannerCooldown then
+				lastOverkill = now
+				banner("OVERKILL!", Color3.fromRGB(120, 230, 255), 50, "Too strong for this zone")
+				Audio.play("Overkill")
+			end
+		end
 		-- the chop sound climbs in pitch as the combo grows
 		local combo = attr("Combo", 0)
 		Audio.play("Chop", 1 + J.ComboPitchMax * math.clamp(combo / J.ComboPitchAt, 0, 1))
