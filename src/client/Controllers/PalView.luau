@@ -125,8 +125,9 @@ local function buildPal(species: number, rarity: number, origin: CFrame, known: 
 					d.Color = GOLD
 					d.Reflectance = 0.25
 				elseif d.Name == "Accent" then
-					d.Color = Color3.fromRGB(255, 244, 190)
-					d.Material = Enum.Material.Neon
+					-- amber, not white: on some species the accent is the biggest piece
+					d.Color = Color3.fromRGB(255, 150, 30)
+					d.Reflectance = 0.15
 				end
 			end
 		end
