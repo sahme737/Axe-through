@@ -580,14 +580,7 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	Ui.corner(btn, 10)
 	Ui.stroke(btn, 3, P.UiStroke, true)
 	Ui.gradient(btn, a, b, 90)
-	local ic = Instance.new("TextLabel")
-	ic.BackgroundTransparency = 1
-	ic.Size = UDim2.new(1, 0, 0.6, 0)
-	ic.Position = UDim2.fromScale(0, 0.04)
-	ic.Text = icon
-	ic.TextScaled = true
-	ic.Font = Config.Ui.Font
-	ic.Parent = btn
+	Ui.icon(btn, icon, UDim2.new(1, 0, 0.6, 0), UDim2.fromScale(0, 0.04))
 	Ui.text(btn, { Text = label, Size = UDim2.new(1, 4, 0.32, 0), Position = UDim2.new(0, -2, 0.64, 0), Stroke = 2 })
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromOffset(24, 24)
@@ -729,7 +722,7 @@ function Hud.start()
 	rootFrame = root
 
 	-- top-left Wins
-	Ui.text(root, { Text = "🏆", Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 10), Stroke = 0 })
+	Ui.icon(root, "Trophy", UDim2.fromOffset(52, 52), UDim2.fromOffset(12, 10))
 	local winsLabel = Ui.text(root, { Text = "0", Size = UDim2.fromOffset(220, 44), Position = UDim2.fromOffset(70, 14), Align = Enum.TextXAlignment.Left })
 	local winsTween = Instance.new("NumberValue")
 	local shownWins = 0
@@ -796,9 +789,9 @@ function Hud.start()
 	end)
 
 	-- left buttons
-	local rebirthBtn, rebirthDot = sideButton(root, 88, "🔄", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
-	local trailsBtn, trailsDot = sideButton(root, 188, "💨", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
-	local auraBtn, auraDot = sideButton(root, 288, "✨", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
+	local rebirthBtn, rebirthDot = sideButton(root, 88, "Rebirth", "Rebirth", Color3.fromRGB(120, 200, 255), Color3.fromRGB(40, 110, 230))
+	local trailsBtn, trailsDot = sideButton(root, 188, "Trail", "Trails", Color3.fromRGB(190, 120, 255), Color3.fromRGB(100, 60, 220))
+	local auraBtn, auraDot = sideButton(root, 288, "Aura", "Aura", Color3.fromRGB(255, 210, 80), Color3.fromRGB(240, 140, 30))
 
 	local trailsMenu = buildBoostMenu(root, "Trail", Config.Trails, "💨", "Axe Power")
 	local auraMenu = buildBoostMenu(root, "Aura", Config.Auras, "✨", "XP")
@@ -814,7 +807,7 @@ function Hud.start()
 	end)
 
 	-- right side, under the gear: Daily reward and (only when ids are set) the Robux store
-	local dailyBtn, dailyDot = sideButton(root, 64, "🎁", "Daily", Color3.fromRGB(120, 255, 160), Color3.fromRGB(30, 170, 90), true)
+	local dailyBtn, dailyDot = sideButton(root, 64, "Gift", "Daily", Color3.fromRGB(120, 255, 160), Color3.fromRGB(30, 170, 90), true)
 	local dailyMenu = buildDailyMenu(root)
 	dailyBtn.Activated:Connect(function()
 		toggleMenu(dailyMenu)
@@ -829,7 +822,7 @@ function Hud.start()
 		end
 	end)
 	if storeEnabled() then
-		local storeBtn = sideButton(root, 164, "💎", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
+		local storeBtn = sideButton(root, 164, "Gem", "Store", Color3.fromRGB(255, 160, 220), Color3.fromRGB(220, 60, 160), true)
 		local storeMenu = buildStoreMenu(root)
 		storeBtn.Activated:Connect(function()
 			toggleMenu(storeMenu)

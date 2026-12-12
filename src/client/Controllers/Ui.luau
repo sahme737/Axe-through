@@ -69,6 +69,36 @@ function Ui.text(parent: Instance, props: TextProps): TextLabel
 	return t
 end
 
+-- A HUD icon by its Config.Icons name: the uploaded 3D picture when its id is set,
+-- otherwise the emoji. Returns the label so callers can place and tween it.
+function Ui.icon(parent: Instance, name: string, size: UDim2, position: UDim2?, zindex: number?): GuiObject
+	local id = Config.Icons[name]
+	if id and id ~= "" then
+		local image = Instance.new("ImageLabel")
+		image.Name = "Icon"
+		image.BackgroundTransparency = 1
+		image.Image = id
+		image.ScaleType = Enum.ScaleType.Fit
+		image.Size = size
+		image.Position = position or UDim2.new()
+		image.ZIndex = zindex or 1
+		image.Parent = parent
+		return image
+	end
+	local text = Instance.new("TextLabel")
+	text.Name = "Icon"
+	text.BackgroundTransparency = 1
+	text.Font = Config.Ui.Font
+	text.Text = Config.IconEmoji[name] or name
+	text.TextScaled = true
+	text.TextColor3 = P.UiText
+	text.Size = size
+	text.Position = position or UDim2.new()
+	text.ZIndex = zindex or 1
+	text.Parent = parent
+	return text
+end
+
 function Ui.button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2?): TextButton
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = true
