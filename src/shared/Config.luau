@@ -747,18 +747,18 @@ Config.Sounds = {
 	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
 	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
 	-- package 1 (empty until Syed picks them by ear)
-	Gift = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- opening a free gift
-	QuestDone = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a quest finished
-	FieldClear = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a whole field cleared
-	Overkill = { Id = "", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
-	Launch = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
-	Land = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
+	Gift = { Id = "rbxassetid://9126076118", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- opening a free gift
+	QuestDone = { Id = "rbxassetid://115778296381875", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a quest finished
+	FieldClear = { Id = "rbxassetid://3918093916", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a whole field cleared
+	Overkill = { Id = "rbxassetid://9116385087", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
+	Launch = { Id = "rbxassetid://9119900977", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
+	Land = { Id = "rbxassetid://12222054", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
 	-- package 2, Plant Pals (empty until Syed picks them by ear)
-	Seed = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.15 }, -- a seed found
-	Plant = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- a seed goes in a pot
-	PalReady = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
-	Hatch = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a pal pops out
-	HatchRare = { Id = "", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- an Epic or Golden pal pops out
+	Seed = { Id = "rbxassetid://9117834431", Volume = 0.5, PitchMin = 1, PitchMax = 1.15 }, -- a seed found
+	Plant = { Id = "rbxassetid://9125539811", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- a seed goes in a pot
+	PalReady = { Id = "rbxassetid://9126073001", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
+	Hatch = { Id = "rbxassetid://9125994785", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a pal pops out
+	HatchRare = { Id = "rbxassetid://9119220836", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- an Epic or Golden pal pops out
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

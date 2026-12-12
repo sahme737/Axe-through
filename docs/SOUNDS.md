@@ -30,6 +30,19 @@ Chosen in the sound picker place (`tools/soundpicker`: build it with `rojo build
 | Bonk | 9113438543 | Bike horn squeeze (PSE) |
 | Bonked | 9120297827 | Spin swish (PSE) |
 | Heal | 9116421827 | Cartoon shimmer (PSE) |
+| Gift | 9126076118 | Sparkle burst ding (PSE) |
+| QuestDone | 115778296381875 | Syed's own pick |
+| FieldClear | 3918093916 | Syed's own pick |
+| Overkill | 9116385087 | Magic Burst 5 (PSE) |
+| Launch | 9119900977 | Cartoon synth whoosh (PSE) |
+| Land | 12222054 | Classic Roblox kerplunk |
+| Seed | 9117834431 | Pop Airy 15 (PSE) |
+| Plant | 9125539811 | Falling tinkle beeps (PSE) |
+| PalReady | 9126073001 | Gentle bell ding (PSE) |
+| Hatch | 9125994785 | Squeaky toy (PSE) |
+| HatchRare | 9119220836 | Slot Machine 3, jackpot (PSE) |
+
+Round 2 (2026-12-12): the 11 package 1 and 2 slots above, picked by Syed from the round 2 picker (`tools/soundpicker/round2.project.json`) and two ids of his own.
 
 ## Rejected first picks (2026-12-08)
 
