@@ -188,6 +188,7 @@ local function step(dt: number)
 	table.clear(parts)
 	table.clear(cframes)
 	local t = os.clock()
+	local serverNow = workspace:GetServerTimeNow()
 	for _, player in Players:GetPlayers() do
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -206,6 +207,12 @@ local function step(dt: number)
 		local skin = if type(skinAttr) == "number" then skinAttr else 0
 		local levelAttr = player:GetAttribute("Level")
 		local scale = scaleFor(if type(levelAttr) == "number" then levelAttr else 1)
+		-- GIANT axes from a boss's power orb: bigger axes on a wider ring
+		local giantUntil = player:GetAttribute("GiantUntil")
+		local giant = type(giantUntil) == "number" and serverNow < giantUntil
+		if giant then
+			scale *= Config.Fight.Orb.Scale
+		end
 		if not rig or rig.Count ~= count or rig.AxeIndex ~= axeIndex or rig.Skin ~= skin or rig.Scale ~= scale then
 			if rig then
 				destroyRig(rig)
@@ -221,8 +228,9 @@ local function step(dt: number)
 		end
 		local centre = (root :: BasePart).Position + Vector3.new(0, Config.Orbit.Height, 0)
 		local slotCf = table.create(r.Count) :: { CFrame }
+		local radius = r.Radius + (if giant then Config.Fight.Orb.ExtraRadius else 0)
 		for slot = 1, r.Count do
-			slotCf[slot] = ringFrame(centre, r.Phase, slot, r.Count, r.Radius, t)
+			slotCf[slot] = ringFrame(centre, r.Phase, slot, r.Count, radius, t)
 		end
 		local th = throws[player]
 		if th and not throwFrames(th, slotCf, r.Count, t) then

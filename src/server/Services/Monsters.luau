@@ -70,10 +70,22 @@ export type Monster = {
 	KnockVel: Vector3,
 	KnockAt: number,
 	WeakToast: { [Player]: number },
+	-- punchy boss fights (docs/PLAN_BOSS.md): phases, roar, power orbs, fight timer
+	Phase: number, -- 1, 2 (angry) or 3 (enraged): one more per stagger
+	PhaseShown: number, -- the phase it has roared into
+	Enraged: boolean,
+	RoarUntil: number,
+	Orbs: { Orb },
+	NextOrb: number,
+	OrbSeq: number,
+	FightStart: number, -- os.clock() of the first hit of this fight, 0 = no fight
 }
+export type Orb = { Id: number, Pos: Vector3, Expires: number }
 
 local Monsters = {}
 Monsters.List = {} :: { Monster }
+-- os.clock() until which a player's axes are GIANT from a power orb (read by Chop)
+Monsters.Giant = {} :: { [Player]: number }
 
 local rng = Random.new()
 local folder: Folder
@@ -212,7 +224,7 @@ end
 
 local function attackEvery(m: Monster): number
 	if m.Boss then
-		return if m.Angry then FB.AngryGap else FB.AttackGap
+		return if m.Enraged then FB.EnragedGap elseif m.Angry then FB.AngryGap else FB.AttackGap
 	end
 	return C.MinionAttackEvery
 end
@@ -226,7 +238,18 @@ local function resetFight(m: Monster)
 	m.StaggerUntil = 0
 	m.StaggerIndex = 1
 	m.Angry = false
+	m.Enraged = false
+	m.Phase = 1
+	m.PhaseShown = 1
+	m.RoarUntil = 0
+	m.Orbs = {}
+	m.FightStart = 0
 	m.KnockVel = Vector3.zero
+	m.Root:SetAttribute("Orbs", nil)
+	m.Root:SetAttribute("Phase", nil)
+	m.Root:SetAttribute("Enraged", nil)
+	m.Root:SetAttribute("RoarUntil", nil)
+	m.Root:SetAttribute("FightStart", nil)
 	m.Root:SetAttribute("DizzyUntil", nil)
 	m.Root:SetAttribute("StaggerUntil", nil)
 	m.Root:SetAttribute("Angry", nil)
@@ -297,6 +320,14 @@ local function create(zone: number, kind: string, pos: Vector3?): Monster
 		KnockVel = Vector3.zero,
 		KnockAt = 0,
 		WeakToast = {},
+		Phase = 1,
+		PhaseShown = 1,
+		Enraged = false,
+		RoarUntil = 0,
+		Orbs = {},
+		NextOrb = 0,
+		OrbSeq = 0,
+		FightStart = 0,
 	}
 	place(m)
 	root.Parent = folder
@@ -360,9 +391,21 @@ end
 ----------------------------------------------------------------------
 -- Defeat and rewards
 ----------------------------------------------------------------------
+-- the finish: fight time (first hit to last) and its grade from Config.Fight.Grade
+local function gradeFor(seconds: number): (string, number)
+	for _, g in F.Grade do
+		if seconds <= g.Seconds then
+			return g.Name, g.BonusPlants
+		end
+	end
+	return "C", 0
+end
+
 local function defeat(m: Monster, now: number)
 	m.Alive = false
 	m.Root:SetAttribute("Alive", false) -- before clearing AttackAt, so clients don't play a stomp
+	local fightSeconds = if m.FightStart > 0 then now - m.FightStart else 0
+	local grade, bonusPlants = gradeFor(fightSeconds)
 	cancelAttack(m)
 	resetFight(m)
 	m.Root:SetAttribute("Hp", 0)
@@ -397,7 +440,14 @@ local function defeat(m: Monster, now: number)
 			local gem = Formulas.zoneWins(m.Zone) * Config.Drops.GemPlants * Rewards.winsMult(player, s, now)
 			s.PendingWins += gem
 			Net.get(Net.ToClient.Drop):FireClient(player, "gem", fxPos, gem)
-			remote():FireClient(player, "defeated", m.Name, m.Boss, wins + gem, xp, helpers, fxPos)
+			-- bosses: a bonus for a fast fight, shared out like the main reward
+			local bonus = 0
+			if m.Boss and bonusPlants > 0 then
+				bonus = Formulas.zoneWins(m.Zone) * bonusPlants * mult * Rewards.winsMult(player, s, now)
+				s.PendingWins += bonus
+			end
+			remote():FireClient(player, "defeated", m.Name, m.Boss, wins + gem + bonus, xp, helpers, fxPos,
+				if m.Boss then grade else nil, if m.Boss then fightSeconds else nil, bonus)
 			if m.Boss then
 				Rewards.openChest(player, s, m.Zone, fxPos, now)
 				Badges.award(player, M.Badge)
@@ -435,6 +485,9 @@ local function behind(m: Monster, from: Vector3): boolean
 	return look:Dot(to.Unit) < F.WeakSpot.BehindDot
 end
 
+-- power orbs (defined with the Boss Brawl code below, where the den helpers are)
+local spawnOrb: (m: Monster, now: number, extra: boolean) -> ()
+
 -- The boss falls over: no attacks for a few seconds, double damage, weak spot, and a
 -- small Wins burst for everyone who helped.
 local function stagger(m: Monster, now: number)
@@ -453,6 +506,12 @@ local function stagger(m: Monster, now: number)
 	m.DizzyUntil = 0
 	m.Root:SetAttribute("DizzyUntil", nil)
 	m.NextAttack = m.StaggerUntil + attackEvery(m) * 0.5
+	-- every fall starts the next phase; it roars into it when it gets up (bossStep)
+	m.Phase = math.min(m.StaggerIndex, #steps + 1)
+	m.Root:SetAttribute("Phase", m.Phase)
+	for _ = 1, F.Orb.OnStagger do
+		spawnOrb(m, now, true)
+	end
 	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight * 2, m.Pos.Z)
 	for player in m.Damage do
 		local s = PlayerData.get(player)
@@ -487,6 +546,10 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 		end
 	end
 	damage *= mult
+	if m.Boss and m.FightStart == 0 then
+		m.FightStart = now -- the fight clock starts on the first hit
+		m.Root:SetAttribute("FightStart", stime(now))
+	end
 	if m.Boss and now < m.StaggerUntil + 0.5 then
 		-- while it is down, it can't be knocked past its next stagger step: every
 		-- step gets its own fall (and the boss its turn to fight back)
@@ -509,10 +572,6 @@ local function applyDamage(m: Monster, player: Player, damage: number, from: Vec
 	end
 	if m.Boss then
 		local frac = m.Hp / m.MaxHp
-		if not m.Angry and frac <= FB.AngryAt then
-			m.Angry = true
-			m.Root:SetAttribute("Angry", true)
-		end
 		local nextStep = F.Stagger.At[m.StaggerIndex]
 		if nextStep and frac <= nextStep and now >= m.StaggerUntil + 0.5 then
 			stagger(m, now)
@@ -714,7 +773,7 @@ local function clampToDen(m: Monster, pos: Vector3, extra: number): Vector3
 end
 
 local function windupFor(m: Monster, base: number): number
-	return base * (if m.Angry then FB.AngryWindupMult else 1)
+	return base * (if m.Enraged then FB.EnragedWindupMult elseif m.Angry then FB.AngryWindupMult else 1)
 end
 
 local function pickAttack(m: Monster, dist: number): string
@@ -762,7 +821,7 @@ local function startAttack(m: Monster, kind: string, targets: { Target }, target
 		m.Root:SetAttribute("ChargeTo", m.ChargeTo)
 	elseif kind == "Thorns" then
 		windup = windupFor(m, FB.Thorns.Windup)
-		local count = if m.Angry then FB.Thorns.AngryCount else FB.Thorns.Count
+		local count = if m.Enraged then FB.Thorns.EnragedCount elseif m.Angry then FB.Thorns.AngryCount else FB.Thorns.Count
 		local spots: { Vector3 } = {}
 		-- the farthest fighters first: thorns are the answer to hanging back
 		local order = table.clone(targets)
@@ -864,6 +923,107 @@ local function stepCharge(m: Monster, now: number, dt: number)
 	end
 end
 
+----------------------------------------------------------------------
+-- Punchy boss fights (docs/PLAN_BOSS.md): power orbs and the roar into a new phase
+----------------------------------------------------------------------
+local function sendOrbs(m: Monster)
+	if #m.Orbs == 0 then
+		m.Root:SetAttribute("Orbs", nil)
+		return
+	end
+	local parts = table.create(#m.Orbs) :: { string }
+	for i, o in m.Orbs do
+		parts[i] = string.format("%d,%.1f,%.1f", o.Id, o.Pos.X, o.Pos.Z)
+	end
+	m.Root:SetAttribute("Orbs", table.concat(parts, ";"))
+end
+
+-- a new orb on the ground somewhere around the boss (extra: the stagger's bonus orbs
+-- may go past Max)
+spawnOrb = function(m: Monster, now: number, extra: boolean)
+	local O = F.Orb
+	if #m.Orbs >= (if extra then O.Max + O.OnStagger else O.Max) then
+		return
+	end
+	local a = rng:NextNumber(0, math.pi * 2)
+	local r = rng:NextNumber(O.MinDistance, O.MaxDistance)
+	local pos = clampToDen(m, m.Pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), 6)
+	m.OrbSeq += 1
+	table.insert(m.Orbs, { Id = m.OrbSeq, Pos = pos, Expires = now + O.Lifetime })
+	sendOrbs(m)
+end
+
+local function stepOrbs(m: Monster, now: number)
+	local O = F.Orb
+	local changed = false
+	for i = #m.Orbs, 1, -1 do
+		if now >= m.Orbs[i].Expires then
+			table.remove(m.Orbs, i)
+			changed = true
+		end
+	end
+	-- orbs only come while someone is fighting it
+	local fighting = m.FightStart > 0 and now - m.LastHit < 6
+	if not fighting then
+		m.NextOrb = now + O.Every * 0.5 -- the first one comes soon after the fight starts
+	elseif now >= m.NextOrb then
+		m.NextOrb = now + O.Every
+		spawnOrb(m, now, false)
+	end
+	if #m.Orbs > 0 then
+		local r2 = O.PickupRadius * O.PickupRadius
+		for _, f in fighters do
+			if f.Zone == m.Zone and Formulas.canHurtMonster(m.Zone, f.Axe, f.Level) and not Health.isBonked(f.Player) then
+				for i = #m.Orbs, 1, -1 do
+					local o = m.Orbs[i]
+					local dx, dz = f.Pos.X - o.Pos.X, f.Pos.Z - o.Pos.Z
+					if dx * dx + dz * dz <= r2 then
+						table.remove(m.Orbs, i)
+						changed = true
+						local untilT = math.max(Monsters.Giant[f.Player] or 0, now) + O.Seconds
+						Monsters.Giant[f.Player] = untilT
+						f.Player:SetAttribute("GiantUntil", stime(untilT))
+						remote():FireClient(f.Player, "orb", Vector3.new(o.Pos.X, 1.5, o.Pos.Z), O.Seconds)
+						break
+					end
+				end
+			end
+		end
+	end
+	if changed then
+		sendOrbs(m)
+	end
+end
+
+-- getting up into a new phase: it roars, everyone near is pushed back, and it is
+-- faster from now on (phase 2 angry, phase 3 enraged)
+local function roar(m: Monster, now: number)
+	m.PhaseShown = m.Phase
+	m.Angry = m.Phase >= 2
+	m.Enraged = m.Phase >= 3
+	m.Root:SetAttribute("Angry", if m.Angry then true else nil)
+	m.Root:SetAttribute("Enraged", if m.Enraged then true else nil)
+	m.RoarUntil = now + FB.RoarSeconds
+	m.Root:SetAttribute("RoarUntil", stime(m.RoarUntil))
+	m.NextAttack = m.RoarUntil + attackEvery(m) * 0.5
+	local told: { [Player]: boolean } = {}
+	for _, t in playersNear(m, FB.RoarRadius) do
+		Health.knockback(t.Player, m.Pos, FB.RoarKnockback)
+	end
+	local fxPos = Vector3.new(m.Pos.X, m.HalfHeight * 2, m.Pos.Z)
+	for _, f in fighters do
+		if f.Zone == m.Zone then
+			told[f.Player] = true
+			remote():FireClient(f.Player, "phase", m.Name, m.Phase, fxPos, #F.Stagger.At + 1)
+		end
+	end
+	for player in m.Damage do
+		if not told[player] and player.Parent then
+			remote():FireClient(player, "phase", m.Name, m.Phase, fxPos, #F.Stagger.At + 1)
+		end
+	end
+end
+
 local function bossStep(m: Monster, now: number, dt: number)
 	-- an abandoned boss slowly heals, and forgets who hit it once it is full
 	if m.Hp < m.MaxHp and now - m.LastHit > M.BossHealDelay then
@@ -874,6 +1034,7 @@ local function bossStep(m: Monster, now: number, dt: number)
 		end
 		sendHp(m, m.Hp >= m.MaxHp)
 	end
+	stepOrbs(m, now)
 	if m.Charging then
 		stepCharge(m, now, dt)
 		place(m)
@@ -881,6 +1042,13 @@ local function bossStep(m: Monster, now: number, dt: number)
 	end
 	if now < m.StaggerUntil or now < m.DizzyUntil then
 		place(m) -- down or dizzy: stands still, back open to hits
+		return
+	end
+	if m.PhaseShown < m.Phase then
+		roar(m, now)
+	end
+	if now < m.RoarUntil then
+		place(m)
 		return
 	end
 	if m.AttackLands > 0 then
@@ -916,7 +1084,7 @@ local function bossStep(m: Monster, now: number, dt: number)
 	end
 	goal = clampToDen(m, goal, 0)
 	local delta = goal - m.Pos
-	local speed = if m.Angry then FB.AngrySpeed else FB.Speed
+	local speed = if m.Enraged then FB.EnragedSpeed elseif m.Angry then FB.AngrySpeed else FB.Speed
 	if delta.Magnitude > 0.3 then
 		m.Pos += delta.Unit * math.min(delta.Magnitude, speed * dt)
 	end
@@ -1019,6 +1187,7 @@ function Monsters.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastBlockedToast[player] = nil
 		lastGateToast[player] = nil
+		Monsters.Giant[player] = nil
 		for _, m in Monsters.List do
 			m.Damage[player] = nil -- a helper who leaves gets nothing; the rest still share
 		end

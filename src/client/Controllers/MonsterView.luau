@@ -24,6 +24,7 @@ local MonsterView = {}
 local P = Config.Palette
 local player = Players.LocalPlayer
 local DRAW_DISTANCE = 220
+local ORB_COLOR = Color3.fromRGB(90, 230, 255) -- power orbs (punchy boss fights)
 
 type View = {
 	Root: BasePart,
@@ -70,6 +71,13 @@ type View = {
 	WeakGui: BillboardGui?,
 	DebrisAt: number,
 	Lean: number, -- eased tilt while down or dizzy
+	-- punchy boss fights (docs/PLAN_BOSS.md)
+	Enraged: boolean,
+	Phase3: number, -- the boss's fight phase (1-3) from its "Phase" attribute
+	RoarUntil: number, -- server time
+	FightStart: number, -- server time of the first hit, 0 = no fight
+	OrbSpots: { [number]: Vector3 },
+	OrbParts: { [number]: { Part } }, -- per orb: glowing ball, ground ring
 }
 
 local views: { [BasePart]: View } = {}
@@ -80,6 +88,8 @@ local updateArrow: (View, number) -> ()
 local updateThorns: (View, number) -> ()
 local updateStars: (View, boolean, number) -> ()
 local updateWeak: (View, boolean, number) -> ()
+local updateOrbs: (View, number, boolean) -> ()
+local clearOrbs: (View) -> ()
 local modelsFolder: Folder
 
 local function groundCf(root: BasePart): CFrame
@@ -197,6 +207,12 @@ local function watch(root: BasePart)
 		WeakGui = nil,
 		DebrisAt = 0,
 		Lean = 0,
+		Enraged = false,
+		Phase3 = 1,
+		RoarUntil = 0,
+		FightStart = 0,
+		OrbSpots = {},
+		OrbParts = {},
 	}
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -243,6 +259,7 @@ local function watch(root: BasePart)
 			if v.WeakGui then
 				v.WeakGui.Enabled = false
 			end
+			updateOrbs(v, os.clock(), false)
 		end
 	end
 	local function refreshHp()
@@ -317,8 +334,47 @@ local function watch(root: BasePart)
 		v.DizzyUntil = if type(dizzy) == "number" then dizzy else 0
 		v.Charging = root:GetAttribute("Charging") ~= nil
 		v.Angry = root:GetAttribute("Angry") == true
+		v.Enraged = root:GetAttribute("Enraged") == true
+		local phase = root:GetAttribute("Phase")
+		v.Phase3 = if type(phase) == "number" then phase else 1
+		local roarUntil = root:GetAttribute("RoarUntil")
+		v.RoarUntil = if type(roarUntil) == "number" then roarUntil else 0
+		local fightStart = root:GetAttribute("FightStart")
+		v.FightStart = if type(fightStart) == "number" then fightStart else 0
 	end
-	for _, attrName in { "StaggerUntil", "DizzyUntil", "Charging", "Angry" } do
+	local function refreshOrbs()
+		local seen: { [number]: boolean } = {}
+		local attr = root:GetAttribute("Orbs")
+		if type(attr) == "string" then
+			for entry in string.gmatch(attr, "[^;]+") do
+				local id, x, z = string.match(entry, "^(%d+),(-?[%d%.]+),(-?[%d%.]+)$")
+				local nid, nx, nz = tonumber(id), tonumber(x), tonumber(z)
+				if nid and nx and nz then
+					seen[nid] = true
+					v.OrbSpots[nid] = Vector3.new(nx, 0, nz)
+				end
+			end
+		end
+		for id, spot in v.OrbSpots do
+			if not seen[id] then
+				-- picked up or fizzled: a little pop where it was
+				v.OrbSpots[id] = nil
+				if v.Alive and not stageHidden then
+					Effects.sparkle(Vector3.new(spot.X, v.Cf.Position.Y + 1.5, spot.Z), ORB_COLOR, 8)
+				end
+			end
+		end
+		for id, list in v.OrbParts do
+			if not v.OrbSpots[id] then
+				for _, part in list do
+					part:Destroy()
+				end
+				v.OrbParts[id] = nil
+			end
+		end
+	end
+	root:GetAttributeChangedSignal("Orbs"):Connect(refreshOrbs)
+	for _, attrName in { "StaggerUntil", "DizzyUntil", "Charging", "Angry", "Enraged", "Phase", "RoarUntil", "FightStart" } do
 		root:GetAttributeChangedSignal(attrName):Connect(refreshFight)
 	end
 	refreshFight()
@@ -345,6 +401,7 @@ local function watch(root: BasePart)
 				part:Destroy()
 			end
 		end
+		clearOrbs(v)
 	end)
 	v.Gui.Enabled = false
 	setHidden(v, true)
@@ -416,6 +473,7 @@ end
 -- will land; dizzy stars and the glowing weak spot on the back
 ----------------------------------------------------------------------
 local ANGRY_RED = Color3.fromRGB(255, 60, 50)
+local ENRAGED_PURPLE = Color3.fromRGB(200, 40, 120)
 local FB = Config.Fight.Boss
 
 bossWindup = function(v: View): number
@@ -568,6 +626,57 @@ updateWeak = function(v: View, show: boolean, now: number)
 	end
 end
 
+-- Power orbs: glowing blue balls that bob over a ring on the ground. Run over one for
+-- GIANT axes (the server checks the pickup).
+updateOrbs = function(v: View, now: number, show: boolean)
+	if not show then
+		for _, list in v.OrbParts do
+			for _, part in list do
+				part.Transparency = 1
+			end
+		end
+		return
+	end
+	local y = v.Cf.Position.Y
+	local radius = Config.Fight.Orb.PickupRadius
+	for id, spot in v.OrbSpots do
+		local list = v.OrbParts[id]
+		if not list then
+			local ball = flatDisc("PowerOrb", ORB_COLOR)
+			ball.Shape = Enum.PartType.Ball
+			ball.Size = Vector3.one * 2.2
+			local light = Instance.new("PointLight")
+			light.Color = ORB_COLOR
+			light.Range = 10
+			light.Brightness = 2
+			light.Parent = ball
+			local ring = flatDisc("PowerOrbRing", ORB_COLOR)
+			ring.Size = Vector3.new(0.12, radius * 2, radius * 2)
+			list = { ball, ring }
+			v.OrbParts[id] = list
+			Effects.sparkle(Vector3.new(spot.X, y + 2, spot.Z), ORB_COLOR, 10)
+		end
+		local l = list :: { Part }
+		local bob = math.sin(now * 4 + id) * 0.4
+		local pulse = 1 + math.sin(now * 8 + id) * 0.12
+		l[1].Size = Vector3.one * 2.2 * pulse
+		l[1].CFrame = CFrame.new(spot.X, y + 2.2 + bob, spot.Z)
+		l[1].Transparency = 0.1
+		l[2].CFrame = CFrame.new(spot.X, y + 0.1, spot.Z) * CFrame.Angles(0, now * 2, math.pi / 2)
+		l[2].Transparency = 0.55
+	end
+end
+
+clearOrbs = function(v: View)
+	for _, list in v.OrbParts do
+		for _, part in list do
+			part:Destroy()
+		end
+	end
+	table.clear(v.OrbParts)
+	table.clear(v.OrbSpots)
+end
+
 ----------------------------------------------------------------------
 -- Per-frame animation
 ----------------------------------------------------------------------
@@ -599,6 +708,7 @@ local function animate(v: View, now: number, dt: number, camPos: Vector3)
 		if v.WeakGui then
 			v.WeakGui.Enabled = false
 		end
+		updateOrbs(v, now, false)
 		return
 	end
 	-- follow the server box smoothly
@@ -661,7 +771,15 @@ local function animate(v: View, now: number, dt: number, camPos: Vector3)
 	local tipGoal = if down then 0.55 elseif dizzy then 0.18 else 0
 	v.Lean += (tipGoal - v.Lean) * math.min(1, dt * 7)
 	local sway = if down or dizzy then math.sin(now * (if down then 3 else 6)) * (if down then 0.12 else 0.2) else 0
+	-- roaring into a new phase: puffs up and shakes
+	if v.Boss and serverNow < v.RoarUntil then
+		local left = v.RoarUntil - serverNow
+		local k = math.clamp(left / FB.RoarSeconds, 0, 1)
+		windup += math.sin((1 - k) * math.pi) * 1.2 * v.Scale
+		shake += math.sin(now * 70) * 0.08 * k
+	end
 	if v.Boss then
+		updateOrbs(v, now, v.Alive and not stageHidden)
 		updateStars(v, down or dizzy, now)
 		updateWeak(v, down or dizzy, now)
 		if v.Charging and now - v.DebrisAt > 0.1 then
@@ -679,13 +797,14 @@ local function animate(v: View, now: number, dt: number, camPos: Vector3)
 	-- when the state changes)
 	local flashing = sinceHit < 0.12
 	v.Flashing = flashing
-	local tint = if flashing then "flash" elseif v.Angry then "angry" else "base"
+	local tint = if flashing then "flash" elseif v.Enraged then "enraged" elseif v.Angry then "angry" else "base"
 	if tint ~= v.Tinted then
 		v.Tinted = tint
 		for part, color in v.Colors do
 			part.Color = if tint == "flash"
 				then color:Lerp(Color3.new(1, 1, 1), 0.55)
 				elseif tint == "angry" then color:Lerp(ANGRY_RED, 0.4)
+				elseif tint == "enraged" then color:Lerp(ENRAGED_PURPLE, 0.55)
 				else color
 		end
 	end
@@ -710,6 +829,7 @@ local bossBar: Frame
 local bossName: TextLabel
 local bossFill: Frame
 local bossInfo: TextLabel
+local bossTimer: TextLabel
 
 local function buildBossBar()
 	local root = Hud.root()
@@ -723,7 +843,11 @@ local function buildBossBar()
 	bossBar.Parent = root
 	Ui.corner(bossBar, 12)
 	Ui.stroke(bossBar, 3, nil, true)
-	bossName = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 4), Color = P.UiYellow, Stroke = 2.5, TextSize = 24 })
+	bossName = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -86, 0, 30), Position = UDim2.fromOffset(8, 4), Color = P.UiYellow, Stroke = 2.5, TextSize = 24 })
+	bossName.TextXAlignment = Enum.TextXAlignment.Left
+	-- the fight clock (the finish grades it)
+	bossTimer = Ui.text(bossBar, { Text = "", Size = UDim2.fromOffset(72, 30), Position = UDim2.new(1, -80, 0, 4), Stroke = 2, TextSize = 22 })
+	bossTimer.TextXAlignment = Enum.TextXAlignment.Right
 	local back = Instance.new("Frame")
 	back.Position = UDim2.fromOffset(10, 38)
 	back.Size = UDim2.new(1, -20, 0, 20)
@@ -737,6 +861,18 @@ local function buildBossBar()
 	bossFill.BorderSizePixel = 0
 	bossFill.Parent = back
 	Ui.corner(bossFill, 6)
+	-- a white notch at each phase step (where it falls over)
+	for _, at in Config.Fight.Stagger.At do
+		local mark = Instance.new("Frame")
+		mark.Name = "PhaseMark"
+		mark.AnchorPoint = Vector2.new(0.5, 0)
+		mark.Position = UDim2.fromScale(at, 0)
+		mark.Size = UDim2.new(0, 3, 1, 0)
+		mark.BackgroundColor3 = Color3.new(1, 1, 1)
+		mark.BorderSizePixel = 0
+		mark.ZIndex = 3
+		mark.Parent = back
+	end
 	-- fixed 22 px text that wraps to a second line instead of shrinking (phones)
 	bossInfo = Ui.text(bossBar, { Text = "", Size = UDim2.new(1, -16, 0, 52), Position = UDim2.fromOffset(8, 62), Stroke = 2, TextSize = 22 })
 	bossInfo.TextWrapped = true
@@ -766,9 +902,17 @@ local function updateBossBar(myPos: Vector3?)
 	local name = v.Root:GetAttribute("DisplayName")
 	bossName.Text = "👑 " .. (if type(name) == "string" then name else "Boss")
 	bossFill.Size = UDim2.fromScale(v.LastHp, 1)
+	bossFill.BackgroundColor3 = if v.Enraged then ENRAGED_PURPLE elseif v.Angry then ANGRY_RED else P.HpRed
+	if v.FightStart > 0 then
+		local secs = math.max(0, math.floor(workspace:GetServerTimeNow() - v.FightStart))
+		bossTimer.Text = string.format("⏱%d:%02d", secs // 60, secs % 60)
+	else
+		bossTimer.Text = ""
+	end
 	local helpers = v.Root:GetAttribute("Helpers")
 	local share = player:GetAttribute("BossShare")
-	local info = "👥 " .. tostring(if type(helpers) == "number" then helpers else 0)
+	local phases = #Config.Fight.Stagger.At + 1
+	local info = string.format("Phase %d/%d  👥 %d", v.Phase3, phases, if type(helpers) == "number" then helpers else 0)
 	if type(share) == "number" and share > 0 then
 		info ..= string.format("   ⚔ You %d%%", math.floor(share * 100 + 0.5))
 	end
@@ -922,7 +1066,8 @@ function MonsterView.start()
 			end
 		elseif kind == "defeated" then
 			local name, boss, wins, _xp, helpers, pos = args[1], args[2], args[3], args[4], args[5], args[6]
-			if type(name) == "string" and type(wins) == "number" then
+			-- a beaten boss gets the big finish instead (Fight.luau)
+			if type(name) == "string" and type(wins) == "number" and boss ~= true then
 				local sub = if type(helpers) == "number" and helpers > 1 then "Team of " .. helpers .. "!" else nil
 				Hud.banner("Beat " .. name .. "! +" .. Formulas.short(wins) .. " Wins", P.UiYellow, if boss then 46 else 34, sub)
 				Audio.play("MonsterBeaten")

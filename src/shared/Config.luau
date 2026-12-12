@@ -347,9 +347,15 @@ Config.Fight = {
 	-- minions hop back a little when your axes hit them
 	MinionKnockSpeed = 9, -- studs/s, fades out fast
 	MinionKnockEvery = 0.5, -- seconds between knocks for one minion
-	-- bosses fall over dizzy at these fractions of their health
+	-- Punchy boss fights (docs/PLAN_BOSS.md): hitting a monster counts as chopping, so
+	-- the speed chain keeps climbing in the plant-free den instead of resetting.
+	Power = {
+		StepEvery = 0.6, -- seconds of hitting a monster per Config.Speed.Step of speed
+	},
+	-- bosses fall over at these fractions of their health; each fall starts a new phase
+	-- (phase 2 at 66%: angry, adds thorn balls; phase 3 at 33%: enraged, fastest)
 	Stagger = {
-		At = { 0.75, 0.5, 0.25 },
+		At = { 0.66, 0.33 },
 		Seconds = 3,
 		DamageMult = 2, -- every hit counts double while it is down
 		RewardPlants = 5, -- each helper gets Wins and XP worth this many plants of the zone
@@ -366,8 +372,15 @@ Config.Fight = {
 		RoamRadius = 16, -- from the den centre
 		AttackGap = 2.4, -- seconds between attacks
 		AngryGap = 1.5,
-		AngryAt = 0.5, -- health fraction: turns red, faster, adds thorn balls
-		AngryWindupMult = 0.8,
+		AngryWindupMult = 0.8, -- phase 2 and 3 wind-ups are this much shorter
+		-- phase 3 (enraged): even faster
+		EnragedSpeed = 10,
+		EnragedGap = 1.1,
+		EnragedWindupMult = 0.7,
+		-- getting up into a new phase: a roar that pushes everyone near it back (no damage)
+		RoarRadius = 14,
+		RoarKnockback = 26,
+		RoarSeconds = 1.2, -- it stands roaring this long before it fights again
 		Charge = {
 			Windup = 1.0,
 			Speed = 42, -- studs/s
@@ -381,11 +394,33 @@ Config.Fight = {
 			Windup = 1.3,
 			Count = 3,
 			AngryCount = 5,
+			EnragedCount = 7,
 			Radius = 4.5,
 			Spread = 9, -- extra balls land this far around the boss
 			DamageMult = 0.6, -- x the stomp damage
 		},
 	},
+	-- power orbs pop up around a boss during the fight: run over one for GIANT axes
+	Orb = {
+		Every = 5, -- seconds between orbs while someone is fighting it
+		Max = 3, -- orbs on the ground at once
+		Lifetime = 9, -- seconds before an orb fizzles out
+		MinDistance = 7, -- studs from the boss
+		MaxDistance = 15,
+		PickupRadius = 4,
+		OnStagger = 2, -- extra orbs when the boss falls over
+		Seconds = 5, -- how long GIANT axes last
+		DamageMult = 2, -- ring damage while giant (plants and monsters)
+		ExtraRadius = 4, -- studs added to the ring's reach
+		Scale = 1.8, -- the axes look this much bigger (client)
+	},
+	-- the finish: fight time from the first hit to the last, graded, with a bonus
+	Grade = {
+		{ Name = "S", Seconds = 20, BonusPlants = 80 },
+		{ Name = "A", Seconds = 30, BonusPlants = 40 },
+		{ Name = "B", Seconds = 45, BonusPlants = 15 },
+		{ Name = "C", Seconds = math.huge, BonusPlants = 0 },
+	} :: { { Name: string, Seconds: number, BonusPlants: number } },
 	Throw = {
 		Cooldown = 4, -- seconds
 		Range = 44, -- studs to the target
@@ -537,7 +572,7 @@ export type MonsterDef = { Name: string, Boss: string, Model: string }
 
 Config.Monsters = {
 	BossZones = { 3, 6, 9, 12 }, -- a gate boss at the end of each; the gate after it opens per player
-	BossHpPlants = { [3] = 20, [6] = 35, [9] = 45, [12] = 55 } :: { [number]: number }, -- default 50
+	BossHpPlants = { [3] = 45, [6] = 75, [9] = 95, [12] = 115 } :: { [number]: number }, -- default 50
 	BossRewardPlants = 150, -- Wins and XP worth this many plants of the zone
 	BossRespawn = 90, -- seconds after a boss is beaten (others still need it to open their gate)
 	BossHealDelay = 15, -- seconds without a hit before an abandoned boss heals
@@ -824,6 +859,11 @@ Config.Sounds = {
 	Charge = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a boss charges
 	Thorns = { Id = "", Volume = 0.5, PitchMin = 0.9, PitchMax = 1.1 }, -- thorn balls land
 	WeakHit = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.2 }, -- your axes hit a weak spot
+	-- punchy boss fights (docs/PLAN_BOSS.md): empty until Syed picks them by ear
+	Orb = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1.1 }, -- you grab a power orb (GIANT axes)
+	Roar = { Id = "", Volume = 0.7, PitchMin = 0.9, PitchMax = 1 }, -- a boss gets up into a new phase
+	BossFinish = { Id = "", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- the slow-mo last hit on a boss
+	GradeS = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- the time grade stamps on screen
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

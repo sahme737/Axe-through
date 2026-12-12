@@ -27,6 +27,9 @@ Chop.Throwing = {} :: { [Player]: number }
 -- plants broken per zone in the current player tick (reused, cleared each tick)
 local zoneKills: { [number]: number } = {}
 
+-- seconds of monster hitting not yet turned into speed (Config.Fight.Power)
+local fightPower: { [Player]: number } = {}
+
 local lastPos: { [Player]: Vector3 } = {}
 local blockedUntil: { [Player]: number } = {}
 local lastViolation: { [Player]: number } = {}
@@ -160,7 +163,32 @@ function Chop.ringDamage(player: Player, s: PlayerData.Session, now: number): (n
 	local axeDef = Config.Axes[p.EquippedAxe] or Config.Axes[1]
 	local perHit = Formulas.hitDamage(axeDef.Power, boostMult(Config.Trails, p.EquippedTrail), p.Rebirths)
 	local perSecond = perHit * axes * Config.Orbit.RevsPerSecond * s.SpeedMult * Rewards.powerMult(player, now)
-	return perSecond, Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
+	local radius = Formulas.orbitRadius(axes) + Config.Orbit.HitPadding
+	-- GIANT axes from a boss's power orb
+	if (Monsters.Giant[player] or 0) > now then
+		perSecond *= Config.Fight.Orb.DamageMult
+		radius += Config.Fight.Orb.ExtraRadius
+	end
+	return perSecond, radius
+end
+
+-- Hitting a monster counts as chopping: the speed chain doesn't break in a plant-free
+-- boss den, and it keeps climbing one step per Config.Fight.Power.StepEvery seconds.
+local function keepPower(player: Player, s: PlayerData.Session, now: number, dt: number)
+	s.LastChop = now
+	if s.SpeedMult >= Config.Speed.Max then
+		fightPower[player] = 0
+		return
+	end
+	local acc = (fightPower[player] or 0) + dt
+	local every = Config.Fight.Power.StepEvery
+	if acc >= every then
+		local steps = math.floor(acc / every)
+		acc -= steps * every
+		s.SpeedMult = math.min(s.SpeedMult + Config.Speed.Step * steps, Config.Speed.Max)
+		Net.get(Net.ToClient.SpeedUp):FireClient(player, s.SpeedMult)
+	end
+	fightPower[player] = acc
 end
 
 local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt: number)
@@ -246,12 +274,16 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			changed = true
 		end
 		-- plant monsters in reach take the same damage (if the player meets the zone's gate)
-		Monsters.hit(player, p, pos, radius, damage, now)
+		if Monsters.hit(player, p, pos, radius, damage, now) then
+			keepPower(player, s, now, dt)
+			changed = true
+		end
 	end
 
-	-- the speed chain breaks when you stop chopping
+	-- the speed chain breaks when you stop chopping (or hitting monsters)
 	-- (also the combo: any streak resets, not only once the speed has gone up)
-	if s.Streak > 0 and now - s.LastChop > Config.Speed.ResetAfter then
+	if (s.Streak > 0 or s.SpeedMult > minSpeed(s)) and now - s.LastChop > Config.Speed.ResetAfter then
+		fightPower[player] = 0
 		s.SpeedMult = minSpeed(s)
 		s.Streak = 0
 		Quests.reset(player, "Combo")
@@ -289,6 +321,7 @@ function Chop.start()
 		blockedUntil[player] = nil
 		lastViolation[player] = nil
 		Chop.Throwing[player] = nil
+		fightPower[player] = nil
 	end)
 end
 
