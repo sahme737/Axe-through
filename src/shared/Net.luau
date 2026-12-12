@@ -18,6 +18,7 @@ Net.ToServer = {
 	IntroDone = "IntroDone", -- (skipped: boolean, second: number?) the first-join intro ended; only sets IntroSeen
 	ClaimGift = "ClaimGift", -- () open the free gift (the server checks the play time)
 	EquipPal = "EquipPal", -- (key: string) the pal that follows you, "" = none (must be in your Pal Book)
+	Throw = "Throw", -- () fling your axes at the nearest monster (the server picks it; cooldown)
 }
 
 -- server -> client
@@ -32,6 +33,7 @@ Net.ToClient = {
 	Combo = "Combo", -- (milestone: number, word: string, bonusWins: number)
 	-- ("woke", bossName, zoneName) | ("defeated", name, boss, wins, xp, helpers, pos) | ("blocked", gateText)
 	-- | ("bonked", seconds) | ("sap", pos, heal) | ("knock", velocity)
+	-- | ("stagger", bossName, pos, wins) | ("weak", pos, mult)
 	Monster = "Monster",
 	Rush = "Rush", -- ("warn", seconds) | ("start", seconds) | ("end", top: { {Name, Score} }, place: number, prize: number)
 	Gift = "Gift", -- (index: number, wins: number, extra: string) a free gift was opened
@@ -41,6 +43,7 @@ Net.ToClient = {
 	-- | ("hatched", slot, species, rarity, isNew, dupWins, entries, potOpened: boolean)
 	Pal = "Pal",
 	Launch = "Launch", -- (from: Vector3, to: Vector3, seconds: number, arc: number, kind "Home" | "Out")
+	Throw = "Throw", -- (thrower: Player, to: Vector3, flySeconds: number, atMonster: boolean) to everyone
 }
 
 local FOLDER = "Remotes"

@@ -86,6 +86,12 @@ Claude filled every slot by title and length without hearing them; Syed played t
 | `PalReady` (new in package 2, empty) | A pot finishes growing | A gentle two-note chime, like a kitchen timer but cute. | 0.4 to 0.9 s | `ready chime`, `timer done`, `ding soft`, `notification cute` |
 | `Hatch` (new in package 2, empty) | A Common or Rare pal pops out | A cartoon "pop" into a happy squeak or giggle. | 0.5 to 1.2 s | `hatch`, `pop cute`, `creature happy`, `squeak` |
 | `HatchRare` (new in package 2, empty) | An Epic or Golden pal pops out (fireworks) | The big one: a pop into a short, sparkling fanfare. | 1 to 2 s | `rare reveal`, `legendary`, `fanfare sparkle`, `jackpot kids` |
+| `Throw` (fight pack, empty) | Your axes fly off on a THROW | A spinning whoosh, like a boomerang leaving | 0.3 to 0.7 s | `boomerang`, `whoosh spin`, `throw swish` |
+| `Catch` (fight pack, empty) | The axes come back | A light metallic clink or catch | under 0.4 s | `catch`, `clink`, `metal tick` |
+| `Stagger` (fight pack, empty) | A boss falls over dizzy | A cartoon fall thud into dizzy birdies | 0.8 to 1.5 s | `dizzy`, `cartoon fall`, `stars spin` |
+| `Charge` (fight pack, empty) | A boss charges | A stampede rumble or a running whoosh | 0.5 to 1.2 s | `charge`, `stampede`, `rush whoosh` |
+| `Thorns` (fight pack, empty) | Thorn balls land | A few soft, bouncy thumps | 0.3 to 0.8 s | `bouncy thud`, `plop`, `cartoon land` |
+| `WeakHit` (fight pack, empty) | Your axes hit the weak spot | A bright, punchy "bonk" with sparkle | under 0.5 s | `critical`, `bonk sparkle`, `power hit` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes

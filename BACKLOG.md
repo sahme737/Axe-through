@@ -75,6 +75,13 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - Pal Book: 40 entries, each +1% XP for good; entries open the fourth and fifth pot.
 - Five new empty sound slots: Seed, Plant, PalReady, Hatch, HatchRare.
 
+## Done (fight pack: Axe Throw + Boss Brawl, see docs/PLAN_FIGHT.md)
+- Monster fights ~40% shorter; hits squash and knock monsters back with debris.
+- Bosses stagger at 75/50/25% (down 3 s, double damage, Wins burst for helpers).
+- Bosses roam their den with Stomp (jump), Charge (step aside, dizzy after) and Thorn balls (when angry at half health); weak spot on the back x3.
+- THROW button (F / gamepad X): axes boomerang at the nearest monster, chopping the path.
+- Six fight sound slots are empty until Syed picks them by ear.
+
 ## Next
 
 - Syed: playtest packages 1 and 2 in Studio (list in the pull request), pick the eleven new sounds by ear, confirm the HUD and greenhouse layouts from the mockups.

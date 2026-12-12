@@ -340,6 +340,64 @@ Config.Overkill = {
 	BannerCooldown = 25, -- seconds between "OVERKILL!" banners
 }
 
+-- Fight pack (docs/PLAN_FIGHT.md): juicier, shorter monster fights, bosses that move
+-- and use three attacks you can dodge, and the THROW button.
+Config.Fight = {
+	HitMult = 1.6, -- monsters take this x the ring damage (fights ~40% shorter)
+	-- minions hop back a little when your axes hit them
+	MinionKnockSpeed = 9, -- studs/s, fades out fast
+	MinionKnockEvery = 0.5, -- seconds between knocks for one minion
+	-- bosses fall over dizzy at these fractions of their health
+	Stagger = {
+		At = { 0.75, 0.5, 0.25 },
+		Seconds = 3,
+		DamageMult = 2, -- every hit counts double while it is down
+		RewardPlants = 5, -- each helper gets Wins and XP worth this many plants of the zone
+	},
+	-- after a charge the boss is dizzy and shows a glowing weak spot on its back
+	WeakSpot = {
+		Mult = 3, -- hits from behind (and thrown axes from behind) while it is dizzy or down
+		BehindDot = -0.2, -- the hit comes from behind when (facing . toward-attacker) is below this
+	},
+	Boss = {
+		Speed = 5, -- studs/s while it walks around its den
+		AngrySpeed = 8,
+		KeepDistance = 6,
+		RoamRadius = 16, -- from the den centre
+		AttackGap = 2.4, -- seconds between attacks
+		AngryGap = 1.5,
+		AngryAt = 0.5, -- health fraction: turns red, faster, adds thorn balls
+		AngryWindupMult = 0.8,
+		Charge = {
+			Windup = 1.0,
+			Speed = 42, -- studs/s
+			Length = 26,
+			Width = 7, -- the arrow on the ground; you are hit inside it
+			Knockback = 34,
+			DizzySeconds = 2.6,
+			MinDistance = 8, -- only charges at someone at least this far away
+		},
+		Thorns = {
+			Windup = 1.3,
+			Count = 3,
+			AngryCount = 5,
+			Radius = 4.5,
+			Spread = 9, -- extra balls land this far around the boss
+			DamageMult = 0.6, -- x the stomp damage
+		},
+	},
+	Throw = {
+		Cooldown = 4, -- seconds
+		Range = 44, -- studs to the target
+		FlySeconds = 0.35, -- each way
+		MonsterSeconds = 1.6, -- a thrown hit = this many seconds of the ring's damage
+		PlantSeconds = 0.6, -- plants along the path take this many seconds of ring damage
+		PathRadius = 4, -- studs either side of the flight path
+		PathStep = 3,
+		Free = 26, -- with no monster near, the axes fly this far ahead
+	},
+}
+
 -- Field clear: break every plant of a zone before the first ones grow back.
 Config.FieldClear = {
 	Window = 40, -- seconds a player's chops in one zone count toward the same clear
@@ -759,6 +817,13 @@ Config.Sounds = {
 	PalReady = { Id = "rbxassetid://9126073001", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- a pot finished growing
 	Hatch = { Id = "rbxassetid://9125994785", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a pal pops out
 	HatchRare = { Id = "rbxassetid://9119220836", Volume = 0.8, PitchMin = 1, PitchMax = 1 }, -- an Epic or Golden pal pops out
+	-- fight pack (empty until Syed picks them by ear)
+	Throw = { Id = "", Volume = 0.6, PitchMin = 0.95, PitchMax = 1.1 }, -- axes thrown
+	Catch = { Id = "", Volume = 0.4, PitchMin = 1, PitchMax = 1.1 }, -- axes back in the ring
+	Stagger = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a boss falls over dizzy
+	Charge = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a boss charges
+	Thorns = { Id = "", Volume = 0.5, PitchMin = 0.9, PitchMax = 1.1 }, -- thorn balls land
+	WeakHit = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1.2 }, -- your axes hit a weak spot
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

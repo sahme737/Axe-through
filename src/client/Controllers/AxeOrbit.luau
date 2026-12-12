@@ -25,6 +25,33 @@ type Rig = {
 }
 
 local rigs: { [Player]: Rig } = {}
+
+-- THROW: a player's axes fly out to a spot and come back like boomerangs
+type ThrowAnim = { To: Vector3, Start: number, Fly: number }
+local throws: { [Player]: ThrowAnim } = {}
+
+function AxeOrbit.throw(player: Player, to: Vector3, flySeconds: number)
+	throws[player] = { To = to, Start = os.clock(), Fly = math.max(flySeconds, 0.05) }
+end
+
+-- Moves the ring's slot frames along the throw: out to the target, a quick spin
+-- there, then back to the ring. Returns false once the axes are home.
+local function throwFrames(th: ThrowAnim, slotCf: { CFrame }, count: number, t: number): boolean
+	local e = t - th.Start
+	if e >= th.Fly * 2 then
+		return false
+	end
+	local k = if e < th.Fly then e / th.Fly else 1 - (e - th.Fly) / th.Fly -- 0 -> 1 -> 0
+	local eased = 1 - (1 - k) * (1 - k)
+	for slot = 1, count do
+		local home = slotCf[slot].Position
+		local a = (slot - 1) * (math.pi * 2 / count) + t * 9
+		local spot = th.To + Vector3.new(math.cos(a) * 1.8, 0.8 + math.sin(t * 10 + slot) * 0.3, math.sin(a) * 1.8)
+		local pos = home:Lerp(spot, eased) + Vector3.new(0, math.sin(k * math.pi) * 3, 0)
+		slotCf[slot] = CFrame.new(pos) * CFrame.Angles(0, t * 28 + slot, 0) * CFrame.Angles(math.rad(75), 0, 0)
+	end
+	return true
+end
 local folder: Folder
 local pausedUntil = 0 -- hit-pause for the local player's ring
 
@@ -197,6 +224,10 @@ local function step(dt: number)
 		for slot = 1, r.Count do
 			slotCf[slot] = ringFrame(centre, r.Phase, slot, r.Count, r.Radius, t)
 		end
+		local th = throws[player]
+		if th and not throwFrames(th, slotCf, r.Count, t) then
+			throws[player] = nil
+		end
 		for i, part in r.Parts do
 			table.insert(parts, part)
 			table.insert(cframes, slotCf[r.PartAxe[i]] * r.Offsets[i])
@@ -213,6 +244,7 @@ function AxeOrbit.start()
 	folder.Parent = workspace
 	RunService.RenderStepped:Connect(step)
 	Players.PlayerRemoving:Connect(function(player)
+		throws[player] = nil
 		local rig = rigs[player]
 		if rig then
 			destroyRig(rig)
