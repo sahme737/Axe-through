@@ -51,6 +51,9 @@ Config.Orbit = {
 	HitPadding = 1.6, -- extra reach so the blade tips count
 	GrowPerLevel = 0.004, -- axes look bigger as you level (visual only; reach is unchanged)
 	MaxGrow = 0.5, -- at most +50% size
+	InnerRingAxes = 8, -- more axes than this: the first 8 make an inner ring, the rest an outer one
+	InnerRingScale = 0.62, -- inner ring radius as a share of the full radius
+	OuterSpin = -0.7, -- the outer ring turns the other way, a little slower
 }
 
 -- "Speed x1.4!" chain: chopping keeps adding speed, stopping resets it.
@@ -98,8 +101,10 @@ Config.Level = {
 	Growth = 1.6, -- Level 54 -> 3.3T, Level 55 -> 5.3T in the trailer
 }
 
--- The level at which you own axe #n. Trailer: Level 1 = 1 axe, next at 5; Level 55 = 6 axes, next at 80.
-Config.AxeMilestones = { 1, 5, 12, 22, 35, 55, 80, 110, 150, 200, 260, 330 }
+-- The level at which you own axe #n. The trailer's spacing (1, 5, 12, 22, 35, 55, 80) gave 3 axes in
+-- the first minute and then one in the next 20; these keep a new axe coming every 2 to 3 minutes
+-- for the first 15 (tools/pacing/sim.py). Axes past Orbit.InnerRingAxes fly in a second, outer ring.
+Config.AxeMilestones = { 1, 3, 6, 10, 14, 18, 22, 26, 30, 34, 38, 43, 48, 54, 61, 69 }
 
 Config.Rebirth = {
 	PerRebirth = 0.8, -- multiplier = 1 + 0.8 * rebirths (x5.8 at 6, x6.6 at 7 in the trailer)
@@ -322,6 +327,90 @@ Config.ServerBoard = {
 	RefreshSeconds = 1,
 	CrownSeconds = 2,
 }
+
+----------------------------------------------------------------------
+-- Package 1, "never a dull minute" (docs/PLAN_FUN.md): overkill, field clears, a free
+-- gift timer, quick quests, launch pads home and back, and the Rebirth Rush.
+----------------------------------------------------------------------
+-- Overkill: plants you could break in a blink no longer need the ring to touch them. A
+-- shockwave reaches further out, so a new axe lets you flatten the zones behind you.
+Config.Overkill = {
+	Ticks = 2, -- a plant counts as overkill when one hit takes at least 1/Ticks of its full HP
+	ExtraRadius = 7, -- studs the shockwave reaches past the axe ring
+	BannerCooldown = 25, -- seconds between "OVERKILL!" banners
+}
+
+-- Field clear: break every plant of a zone before the first ones grow back.
+Config.FieldClear = {
+	Window = 40, -- seconds a player's chops in one zone count toward the same clear
+	MinShare = 0.2, -- of the zone's plants a player must have chopped to be paid
+	Cooldown = 90, -- seconds before the same player is paid for the same zone again
+	RewardPlants = 60, -- Wins and XP worth this many plants of that zone
+	FirstRewardPlants = 300, -- the first time ever in a zone: a star, and this instead
+}
+
+-- Free gifts for time played this visit. Seconds after joining; after the last one a
+-- gift comes every RepeatEvery seconds. Wins are counted in plants of your best zone.
+export type GiftDef = { At: number, Plants: number, Boost: string?, Seconds: number?, Chest: boolean? }
+Config.Gifts = {
+	Schedule = {
+		{ At = 120, Plants = 60 },
+		{ At = 300, Plants = 120, Boost = "PowerBoost", Seconds = 60 },
+		{ At = 600, Plants = 200, Chest = true },
+		{ At = 900, Plants = 300, Boost = "WinsBoost", Seconds = 90 },
+		{ At = 1500, Plants = 500, Chest = true },
+		{ At = 2400, Plants = 1000, Boost = "PowerBoost", Seconds = 120 },
+	} :: { GiftDef },
+	RepeatEvery = 900,
+	Repeat = { At = 0, Plants = 400, Chest = true } :: GiftDef,
+	BoostMult = 2,
+}
+
+-- Quick quests: three at a time, paid the moment they are done, then replaced.
+-- Goals holds one goal per tier; a player's tier rises every TierEvery quests done.
+-- MinZone = the best zone a player needs before this kind is offered.
+export type QuestDef = { Kind: string, Goals: { number }, RewardPlants: number, MinZone: number }
+Config.Quests = {
+	Slots = 3,
+	TierEvery = 6,
+	ChestEvery = 5, -- every 5th quest done also opens a chest
+	BankMinPlants = 20, -- a trip home counts for "Bank" only with Wins worth this many plants of your best zone
+	Kinds = {
+		{ Kind = "Chop", Goals = { 100, 200, 350, 500 }, RewardPlants = 40, MinZone = 1 }, -- any plants
+		{ Kind = "ChopZone", Goals = { 60, 120, 200, 300 }, RewardPlants = 50, MinZone = 2 }, -- plants of your best zone
+		{ Kind = "Combo", Goals = { 25, 50, 100, 200 }, RewardPlants = 40, MinZone = 1 }, -- reach a chop streak
+		{ Kind = "Golden", Goals = { 2, 3, 5, 8 }, RewardPlants = 50, MinZone = 1 },
+		{ Kind = "Bank", Goals = { 2, 3, 4, 5 }, RewardPlants = 30, MinZone = 1 }, -- trips home with Wins
+		{ Kind = "Monster", Goals = { 1, 2, 3, 5 }, RewardPlants = 70, MinZone = 3 },
+		{ Kind = "Gem", Goals = { 2, 4, 6, 8 }, RewardPlants = 40, MinZone = 1 },
+		{ Kind = "FieldClear", Goals = { 1, 1, 2, 3 }, RewardPlants = 80, MinZone = 3 },
+	} :: { QuestDef },
+}
+
+-- Launch pads: step on HOME in any gate strip to fly back to the hub; step on the hub's
+-- pad to fly out to your best zone. The server decides where you land.
+Config.Launch = {
+	PadSize = Vector3.new(8, 0.4, 3.6),
+	HubPadSize = Vector3.new(9, 0.4, 9),
+	HubPadPosition = Vector3.new(17, 0.2, 40),
+	HubLanding = Vector3.new(0, 3.5, 34),
+	PadX = 21, -- lane pads sit near the right kerb of each gate strip
+	PadFromZoneEnd = 2.4, -- studs into the gate strip (in front of a boss gate wall)
+	LandBeforeZone = 2.6, -- the pad out drops you this far before your best zone's first row
+	Speed = 150, -- studs per second of flight
+	MinTime = 1.6,
+	MaxTime = 3.2,
+	ArcPerStud = 0.12, -- arc height per stud flown...
+	MinArc = 16,
+	MaxArc = 60, -- ...between these
+	Cooldown = 2, -- seconds after landing before a pad takes you again
+	TouchHeight = 6, -- a player this far above a pad still counts as standing on it
+	HomeColor = rgb(255, 150, 60),
+	OutColor = rgb(80, 200, 255),
+}
+
+-- Rebirth Rush: a rebirth starts with a short power boost, so the re-climb feels fast.
+Config.RebirthRush = { Seconds = 60, Mult = 2 }
 
 ----------------------------------------------------------------------
 -- Plant monsters (docs/PLAN_MONSTERS.md). Cute living plants, three kinds:
@@ -578,6 +667,13 @@ Config.Sounds = {
 	Bonk = { Id = "rbxassetid://9113438543", Volume = 0.55, PitchMin = 0.95, PitchMax = 1.15 }, -- you get hit: boing / bonk
 	Bonked = { Id = "rbxassetid://9120297827", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- dizzy birds tweet
 	Heal = { Id = "rbxassetid://9116421827", Volume = 0.5, PitchMin = 1, PitchMax = 1.1 }, -- sap pickup sparkle
+	-- package 1 (empty until Syed picks them by ear)
+	Gift = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- opening a free gift
+	QuestDone = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- a quest finished
+	FieldClear = { Id = "", Volume = 0.7, PitchMin = 1, PitchMax = 1 }, -- a whole field cleared
+	Overkill = { Id = "", Volume = 0.5, PitchMin = 0.95, PitchMax = 1.1 }, -- shockwave boom
+	Launch = { Id = "", Volume = 0.6, PitchMin = 1, PitchMax = 1 }, -- launch pad whoosh
+	Land = { Id = "", Volume = 0.5, PitchMin = 1, PitchMax = 1 }, -- landing thump
 } :: { [string]: SoundDef }
 -- Background music plays these tracks in order, then starts over. One track = it loops.
 Config.Music = {

@@ -57,7 +57,22 @@ Tester: PASS on round 3. Rounds 1 and 2 failed and were fixed (HUD overlap, gate
 - Client-only actors (avatar clone with its own axe ring, buddies, the zone-3 boss); real plants pop locally and come back. Caption cards, flashes, shakes, FOV punches, speed lines, confetti, and a Skip button from second 1. Lite mode on slow devices.
 - Every way it ends restores the camera, controls, HUD, CoreGui, character, monsters, plants and music. `Profile.IntroSeen` and the `IntroDone` remote (sets the flag only, rate-limited), plus `IntroDone` / `IntroSkipped` analytics.
 
+## Done (package 1: never a dull minute, see docs/PLAN_FUN.md)
+
+- Review of why the fun stopped after 2 minutes, with a pacing simulation (`tools/pacing/sim.py`).
+- A new axe every 2 to 3 minutes (16 at most), with a second, outer ring past 8 axes.
+- Overkill shockwave, field clears with a star per zone, rank tags over heads.
+- Free gift timer, three quick quests at a time with a chest every 5th.
+- Launch pads home from every gate strip and out to your best zone.
+- Rebirth Rush, and a next-step line under the Wins counter.
+- Six new empty sound slots: Gift, QuestDone, FieldClear, Overkill, Launch, Land.
+
 ## Next
+
+- Syed: playtest package 1 in Studio (list in the pull request), pick the six new sounds by ear, confirm the HUD layout from the mockups.
+- Package 2, Plant Pals: seeds from monsters grow in a hub greenhouse in real time and hatch with a rarity reveal into pals that follow you; Pal Book per zone. Earned only.
+- Package 3: one trick per zone (bouncy shrooms, ice, chain-shatter crystals, hidden treasure).
+- Package 4: Giant Beanstalk co-op event, friend bonus, titles, shout-outs.
 
 - Playtest the intro in Studio: cuts on the music's hits, the hand-off to the normal camera, Skip at 1 s, 10 s and 27 s, a reset mid-intro, the phone emulator (Skip clear of the top bar, captions readable), and with API access that it plays only once.
 - Maybe later: a "Watch intro" button (the HUD has no settings menu yet; the gear only cycles numbers and shake).

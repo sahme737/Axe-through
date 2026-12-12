@@ -32,13 +32,16 @@ src/server/      init.server.luau boots: World (map + plant grid + golden plants
                  Leaderboards (global boards + leaderstats), Badges, Daily (daily reward),
                  Monetization (passes, Wins pack, receipts), Analytics (funnel + economy events),
                  Rewards (crits, gems, chests, boosts, combo bonuses), Rush (server board, crown, Golden Rush race),
-                 Monsters (plant monsters and bosses), Health (player health, healing, sap, Bonked)
+,
+                 Quests (quick quests), Gifts (free gift timer), FieldClear (whole-zone clears and stars),
+                 Travel (launch pads home and out)
 src/client/      init.client.luau boots: Hud (HUD, banners, menus, pad labels), Juice (combo counter, gems, chests,
                  boost timers), Race (server board, Golden Rush countdown and results), AxeOrbit (spinning axes),
                  Effects (chunks, sparkles, numbers), PlantView (hides chopped plants, HP bars),
                  Audio (Config.Sounds hooks), CameraRig (high-angle follow camera),
                  MonsterView (monster models, tags, stomp rings, boss bar), HealthView (health bar, Bonked, sap),
-                 Intro (first-join trailer director) with IntroActors (avatar clone, buddies, boss, trail, aura)
+                 Intro (first-join trailer director) with IntroActors (avatar clone, buddies, boss, trail, aura),
+                 Goals (gift pill, quest tracker and panel, field-clear banners, rank tags), Travel (launch pad flights)
 docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md (how to match the look), reference frames
 ```
 
@@ -57,6 +60,15 @@ docs/            VIDEO_BREAKDOWN.md (what the trailer shows), GRAPHICS_GUIDE.md 
 - **Monetization** (`Monetization.luau`, `docs/PLAN_M4.md`): passes are checked on join and on purchase and kept as session flags (`HasExtraAxe`, `HasVip`... attributes); products are granted only in `ProcessReceipt` after a save, with a receipt history so retries never double-grant; the ad reward arrives the same way. Premium members get `Config.Premium.WinsMult`. Nothing random is sold.
 - **Game feel** (`Config.Juice`): crits shake the camera and freeze your axe ring for a beat, golden plants shake harder, 8+ plants in one tick is a "MEGA CHOP!" with slow-mo debris and an FOV punch, banking flies trophies into a ticking Wins counter, rebirth fires fireworks, axes grow with level (visual only), and the chop sound rises with the combo.
 - **First-join intro** (`Intro.luau`, `IntroActors.luau`, `IntroMath.luau`, `Config.Intro`, plan and shot list in `docs/PLAN_INTRO.md`): the first time you join, a ~28 s fly-through of the real world plays, cut to the beat of "Pirate Battle (30)" (`Config.Music.Intro`; 141 BPM, first beat 1.09 s, so every moment is a beat number). It shows a clone of your avatar with its own spinning axes chopping real plants (they pop locally and come back), levelling up, banking at the hub, buying an axe, trails and auras, a team boss fight at the zone-3 gate, rebirth, then the "AXE THROUGH" title, and swoops down to exactly the view the normal camera starts with. While it plays, the HUD, CoreGui, controls, `CameraRig`, your real character and axe ring, the real monsters and the playlist (ducked by `Audio.duckMusic`) are paused or hidden. Skip (top-right, from second 1, or Space / Enter / gamepad B) and death end it the same way, and every one of those comes back. A slow first second turns on lite mode (fewer effects). The server keeps `Profile.IntroSeen` (saved; old saves with progress count as seen) and shows it as the `IntroSeen` attribute. The only remote, `IntroDone(skipped, second)`, can do nothing but set it to true (rate-limited, once), and it logs `IntroDone` / `IntroSkipped` analytics events. In Studio without API access, saves start fresh, so the intro plays on every run.
+- **Never a dull minute** (package 1, plan in `docs/PLAN_FUN.md`, numbers checked with `python3 tools/pacing/sim.py`):
+  - **Axes** arrive at `Config.AxeMilestones` (16 at most). Past `Config.Orbit.InnerRingAxes` the ring splits: 8 turn close in, the rest sweep the full radius the other way. The server's reach is the full radius either way.
+  - **Overkill** (`Config.Overkill`): a plant that one tick of your damage all but breaks from full health is also hit by a shockwave `ExtraRadius` studs past the ring (batch flag 4). Strong players flatten the zones behind them.
+  - **Field clears** (`FieldClear.luau`, `Config.FieldClear`): `World.ZoneAlive` counts standing plants per zone. When a zone hits 0, everyone who chopped at least `MinShare` of it inside `Window` seconds is paid (once per `Cooldown` per zone). The first clear of a zone pays more and adds it to `Profile.ZoneStars` (the `ZoneStars` attribute; shown as a star count over every player's head).
+  - **Free gifts** (`Gifts.luau`, `Config.Gifts`): timed from when the save loads, per visit. The client counts down to the `GiftReadyAt` attribute (server time) and fires `ClaimGift`; the server checks its own clock.
+  - **Quick quests** (`Quests.luau`, `Config.Quests`): `Profile.Quests` always holds `Slots` quests. Other services call `Quests.progress(player, kind, amount, zone?)` or `Quests.reach(player, kind, value)`; a finished quest is paid at once (Wins and XP in plants of your best zone), replaced by a kind you don't have, and every `ChestEvery`th opens a chest. Clients read the `Quests` attribute (`Kind:Goal:Progress:Zone;...`).
+  - **Launch pads** (`Travel.luau`, `Config.Launch`): the pads in the world are only markers. Every 0.15 s the server checks who stands on one (positions from `Formulas.homePadPos` and `Config.Launch.HubPadPosition`), picks the landing spot from the player's own save, fires `Launch` so the client plays the arc, and puts the character at the landing spot when the time is up. `World.Flying` pauses chopping and the movement check, and `Health.shield` stops monster hits for the trip.
+  - **Rebirth Rush** (`Config.RebirthRush`): a rebirth starts with a timed Power boost.
+  - **Next-step line** under the Wins counter: the next axe and how close you are, or "ready! Head home".
 - Tune anything in `src/shared/Config.luau`: zone count, HP growth, XP curve, axe/trail/aura prices, colours.
 
 ## Things only you can switch on
@@ -67,8 +79,8 @@ Everything below is wired in code but does nothing until you paste an id into `s
 - **Game passes**: create them on the Creator Dashboard and paste the ids into `Config.Passes` (DoubleWins, AutoCollect, ExtraAxe, Vip, FastWalk, TurboSpin) and `Config.AxeSkins[n].PassId` (cosmetic skins). The Store button appears once any id is set; an item with id 0 is hidden.
 - **Developer products**: `Config.Products` (WinsPack, WinsPackBig, WinsPackHuge, Boost15, Boost5). Boosts are saved (`BoostUntil`) so they survive a rejoin.
 - **Rewarded ad** (optional): set `Products.Boost5.Id`, then in Creator Hub > Monetization > Ads turn serving on and pick Boost5 as the reward. The Store then shows "Watch an ad" to eligible players (Roblox hides ads from under-13s). Roblox only allows ads in eligible experiences (see `docs/PLAN_M4.md`).
-- **Sounds**: see `docs/SOUNDS.md` for what each slot needs; all slots are filled with Syed's by-ear picks from the sound picker place (`tools/soundpicker`). Background music is a playlist (`Config.Music.Tracks`) played in order and repeated. The intro trailer's track is `Config.Music.Intro`. All of the intro's timings are beats on that track's grid, so a new track needs a new `Config.Intro.Music`.
-- **Publishing an update that changes the save format** (milestone 4 moved it to v3): publish with "Migrate To Latest Update" (or shut down old servers) so an old server can't save over new fields like a bought boost. From v3 on, unknown fields are kept, so later updates are safe.
+- **Sounds**: see `docs/SOUNDS.md` for what each slot needs; the slots up to milestone 5 are filled with Syed's by-ear picks from the sound picker place (`tools/soundpicker`). Package 1 added six empty slots (Gift, QuestDone, FieldClear, Overkill, Launch, Land) that stay silent until picked by ear. Background music is a playlist (`Config.Music.Tracks`) played in order and repeated. The intro trailer's track is `Config.Music.Intro`. All of the intro's timings are beats on that track's grid, so a new track needs a new `Config.Intro.Music`.
+- **Publishing an update that changes the save format** (milestone 4 moved it to v3, package 1 to v4 with quests and field stars): publish with "Migrate To Latest Update" (or shut down old servers) so an old server can't save over new fields like a bought boost. From v3 on, unknown fields are kept, so later updates are safe.
 - **Leaderboards and saving** need the place published with API Services enabled. Bump `Config.DataStoreName` before launch to start fresh.
 
 ## Not done yet

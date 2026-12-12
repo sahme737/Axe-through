@@ -32,6 +32,9 @@ local World = {}
 World.Plants = {} :: { Plant }
 World.ShopPads = {} :: { [BasePart]: number }
 World.ZonePlants = {} :: { { Plant } }
+World.ZoneAlive = {} :: { number } -- plants standing in each zone (field clears)
+-- Players in a launch pad flight, until os.clock() (Travel.luau). Chop skips them.
+World.Flying = {} :: { [Player]: number }
 
 local CELL = Config.Server.GridCell
 local grid: { [number]: { Plant } } = {}
@@ -299,6 +302,67 @@ local function sign(parent: Instance, pos: Vector3, title: string, hpText: strin
 	label("⇓⇓⇓", 0.68, 0.3, P.UiText)
 end
 
+-- A launch pad: a glowing plate with a light column and a floating label. Purely a
+-- marker; Travel.luau decides who is standing on it from positions (Formulas.homePadPos,
+-- Config.Launch.HubPadPosition), so nothing here can be touched or moved to cheat.
+-- kind "Home" flies to the hub; "Out" (the hub's pad) flies to the player's best zone,
+-- and each client writes its own zone on that label (Travel controller).
+local function launchPad(parent: Instance, pos: Vector3, size: Vector3, color: Color3, kind: string, text: string)
+	local model = Instance.new("Model")
+	model.Name = "LaunchPad" .. kind
+	local base = makePart({ Name = "Base", Size = Vector3.new(size.X, size.Y, size.Z), CFrame = CFrame.new(pos.X, size.Y / 2 + 0.02, pos.Z),
+		Color = Models.shade(color, 0.45), Collide = false, Shadow = false }, model)
+	local glow = makePart({ Name = "Glow", Size = Vector3.new(size.X - 0.9, 0.12, size.Z - 0.9), CFrame = CFrame.new(pos.X, size.Y + 0.06, pos.Z),
+		Color = color, Material = Enum.Material.Neon, Shadow = false }, model)
+	-- chevrons pointing the way you will fly (home pads: back to the hub, -Z)
+	local dir = if kind == "Home" then -1 else 1
+	for i = -1, 1 do
+		local chevron = makePart({ Name = "Chevron", Size = Vector3.new(math.min(size.X * 0.5, 4), 0.14, 0.45),
+			CFrame = CFrame.new(pos.X, size.Y + 0.14, pos.Z + i * math.min(size.Z * 0.28, 1.6) * dir), Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, Shadow = false }, model)
+		chevron.Transparency = 0.15 + (i + 1) * 0.25
+	end
+	-- a soft light column so the pad can be found from across a zone
+	local column = makePart({ Name = "Column", Shape = Enum.PartType.Cylinder, Size = Vector3.new(26, math.min(size.X, size.Z) * 0.8, math.min(size.X, size.Z) * 0.8),
+		CFrame = CFrame.new(pos.X, 13, pos.Z) * CFrame.Angles(0, 0, math.pi / 2), Color = color, Material = Enum.Material.Neon, Shadow = false }, model)
+	column.Transparency = 0.82
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Lifetime = NumberRange.new(1, 1.6)
+	sparks.Rate = 10
+	sparks.Speed = NumberRange.new(6, 9)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.SpreadAngle = Vector2.new(8, 8)
+	sparks.LightEmission = 0.8
+	sparks.Parent = glow
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Sign"
+	gui.Size = UDim2.fromScale(11, 3.2)
+	gui.StudsOffset = Vector3.new(0, 7.5, 0)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 150
+	gui.Adornee = base
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Config.Ui.Font
+	label.Text = text
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = P.UiStroke
+	stroke.Parent = label
+	label.Parent = gui
+	gui.Parent = base
+	model.PrimaryPart = base
+	model:SetAttribute("Kind", kind)
+	CollectionService:AddTag(model, "LaunchPad")
+	model.Parent = parent
+end
+
 ----------------------------------------------------------------------
 -- Build
 ----------------------------------------------------------------------
@@ -393,6 +457,9 @@ local function buildHub(map: Folder)
 	if decal then
 		decal:Destroy()
 	end
+
+	-- the pad that flies you out to your best zone
+	launchPad(hub, Config.Launch.HubPadPosition, Config.Launch.HubPadSize, Config.Launch.OutColor, "Out", "🚀 ZONE 1")
 
 	-- flowers and grass tufts on the lawn (kept off the paths)
 	local deco = Instance.new("Folder")
@@ -528,6 +595,11 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 			CollectionService:AddTag(wall, "BossGate")
 		end
 
+		-- HOME launch pad in the gate strip after this zone (Travel.luau flies you to the hub)
+		if k < Config.Zones.Count then
+			launchPad(zFolder, Formulas.homePadPos(k), Config.Launch.PadSize, Config.Launch.HomeColor, "Home", "🏠 HOME")
+		end
+
 		-- trees outside the lane, tinted toward the zone theme
 		for i = 0, math.floor(span / 14) do
 			for _, sx in { -1, 1 } do
@@ -560,6 +632,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 		-- plant field
 		local zonePlants: { Plant } = {}
 		World.ZonePlants[k] = zonePlants
+		World.ZoneAlive[k] = 0
 		local pFolder = Instance.new("Folder")
 		pFolder.Name = zFolder.Name
 		pFolder.Parent = plantsFolder
@@ -595,6 +668,7 @@ local function buildLane(map: Folder, plantsFolder: Folder)
 				}
 				table.insert(World.Plants, plant)
 				table.insert(zonePlants, plant)
+				World.ZoneAlive[k] += 1
 				addToGrid(plant)
 			end
 		end
@@ -680,6 +754,7 @@ end
 
 function World.kill(plant: Plant)
 	plant.Alive = false
+	World.ZoneAlive[plant.Zone] -= 1
 	plant.Body.CanCollide = false
 	plant.Model:SetAttribute("Alive", false)
 	plant.Model:SetAttribute("Hp", nil)
@@ -721,6 +796,7 @@ function World.respawn(plant: Plant)
 	end
 	plant.Hp = plant.MaxHp
 	plant.Alive = true
+	World.ZoneAlive[plant.Zone] += 1
 	plant.HpSentAt = 0
 	plant.Body.CanCollide = true
 	plant.Model:SetAttribute("Alive", true)

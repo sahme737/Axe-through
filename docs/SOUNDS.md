@@ -62,6 +62,12 @@ Claude filled every slot by title and length without hearing them; Syed played t
 | `Combo` (new in milestone 3) | Combo milestone banner ("NICE!", "GREAT!") | A quick rising "ding-ding-ding", like a combo meter filling. | 0.4 to 1 s | `combo`, `streak`, `bonus ding`, `arcade bonus` |
 | `RushStart` (new in milestone 3) | Golden Rush begins | An exciting race start: horn, whistle or "3-2-1-go" fanfare. | 0.8 to 2 s | `race start`, `whistle start`, `fanfare go`, `event start` |
 | `RushEnd` (new in milestone 3) | Golden Rush results podium | A victory fanfare that still sounds fine if you didn't win. | 1 to 2.5 s | `victory fanfare`, `results`, `winner jingle`, `game over happy` |
+| `Gift` (new in package 1, empty) | Opening the free gift | A present popping open: ribbon swish plus a happy sparkle. | 0.5 to 1.2 s | `gift open`, `present`, `surprise`, `party pop` |
+| `QuestDone` (new in package 1, empty) | A quest finishes | A quick "ta-da" tick-off, shorter than LevelUp. | 0.4 to 1 s | `quest complete`, `task done`, `checkmark`, `success short` |
+| `FieldClear` (new in package 1, empty) | A whole field is cleared | A big sweep and cheer: whoosh into a bright fanfare. | 1 to 2 s | `stage clear`, `level complete`, `victory short`, `clear fanfare` |
+| `Overkill` (new in package 1, empty) | The first overkill shockwave (at most every 25 s) | A soft, round boom with air in it. Powerful but not scary. | 0.4 to 0.9 s | `shockwave`, `boom soft`, `power wave`, `cartoon explosion soft` |
+| `Launch` (new in package 1, empty) | Taking off from a launch pad | A springy "boing" into a rising whoosh. | 0.5 to 1.2 s | `launch`, `spring boing`, `cannon cartoon`, `whoosh up` |
+| `Land` (new in package 1, empty) | Landing from a launch | A soft thump with a little dust puff. | under 0.5 s | `land thump`, `soft landing`, `cartoon thud` |
 | `Music` (`Config.Music`) | Looping background | An upbeat, light, loopable track: cheerful chiptune, bouncy pop or casual "simulator" music. Tempo around 110 to 130 BPM. No vocals, so it doesn't tire on long sessions. | 1.5 to 3 min loop | `upbeat casual`, `happy loop`, `simulator`, `chiptune happy`, `cartoon adventure`, `playful` |
 
 ## Volume notes

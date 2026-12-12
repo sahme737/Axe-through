@@ -37,7 +37,13 @@ export type Profile = {
 	BoostUntil: number, -- os.time() when a bought / ad 2x Wins boost ends, 0 = none
 	BossGates: { number }, -- boss zones whose gate this player has opened (plant monsters)
 	IntroSeen: boolean, -- watched or skipped the first-join intro trailer (no version bump: v3 keeps unknown fields)
+	-- Version 4 (package 1)
+	Quests: { Quest }, -- the active quick quests (Quests.luau fills and replaces them)
+	QuestsDone: number,
+	ZoneStars: { number }, -- zones whose whole field this player has cleared at least once
 }
+
+export type Quest = { Kind: string, Goal: number, Progress: number, Zone: number }
 
 export type Session = {
 	Profile: Profile,
@@ -58,6 +64,8 @@ export type Session = {
 	TurboSpin: boolean,
 	Premium: boolean,
 	OwnedSkins: { [number]: boolean },
+	JoinedAt: number, -- os.clock() when the profile loaded (free gift timer)
+	GiftIndex: number, -- the next free gift of this visit (1-based)
 }
 
 local PlayerData = {}
@@ -71,7 +79,7 @@ PlayerData.IntroFinished = introSignal.Event -- (player, skipped: boolean, secon
 
 local function defaultProfile(): Profile
 	return {
-		Version = 3,
+		Version = 4,
 		Level = 1,
 		Xp = 0,
 		Wins = 0,
@@ -94,6 +102,9 @@ local function defaultProfile(): Profile
 		BoostUntil = 0,
 		BossGates = {},
 		IntroSeen = false,
+		Quests = {},
+		QuestsDone = 0,
+		ZoneStars = {},
 	}
 end
 
@@ -216,6 +227,32 @@ local function reconcile(raw: any): Profile
 	if raw.IntroSeen == true or (raw.IntroSeen == nil and (p.TotalChopped > 0 or p.Rebirths > 0)) then
 		p.IntroSeen = true
 	end
+	-- Version 4 fields: quests are checked against Config (a removed kind is dropped and refilled)
+	num("QuestsDone", 0, 1e9)
+	p.QuestsDone = math.floor(p.QuestsDone)
+	list("ZoneStars", 1e4)
+	if type(raw.Quests) == "table" then
+		for _, q in raw.Quests do
+			if #p.Quests >= Config.Quests.Slots then
+				break
+			end
+			if
+				type(q) == "table"
+				and type(q.Kind) == "string"
+				and Formulas.questDef(q.Kind) ~= nil
+				and type(q.Goal) == "number"
+				and q.Goal == q.Goal
+				and q.Goal >= 1
+				and q.Goal <= 1e6
+				and type(q.Progress) == "number"
+				and q.Progress == q.Progress
+				and q.Progress >= 0
+			then
+				local zone = if type(q.Zone) == "number" and q.Zone == q.Zone then math.clamp(math.floor(q.Zone), 1, Config.Zones.Count) else 1
+				table.insert(p.Quests, { Kind = q.Kind, Goal = math.floor(q.Goal), Progress = math.min(math.floor(q.Progress), math.floor(q.Goal)), Zone = zone })
+			end
+		end
+	end
 	-- keep fields this server doesn't know (saved by a newer server during an update),
 	-- so an old server can't wipe them
 	for k, v in raw do
@@ -223,7 +260,7 @@ local function reconcile(raw: any): Profile
 			(p :: any)[k] = v
 		end
 	end
-	p.Version = math.max(3, if type(raw.Version) == "number" then raw.Version else 3)
+	p.Version = math.max(4, if type(raw.Version) == "number" then raw.Version else 4)
 	return p
 end
 
@@ -296,6 +333,8 @@ function PlayerData.sync(player: Player)
 	player:SetAttribute("EquippedSkin", if s.OwnedSkins[p.EquippedSkin] then p.EquippedSkin else 0)
 	player:SetAttribute("BoostEnds", p.BoostUntil) -- os.time(); clients compare with GetServerTimeNow()
 	player:SetAttribute("IntroSeen", p.IntroSeen)
+	player:SetAttribute("ZoneStars", joinList(p.ZoneStars))
+	player:SetAttribute("QuestsDone", p.QuestsDone)
 
 	-- player list (leaderstats)
 	local stats = player:FindFirstChild("leaderstats")
@@ -465,6 +504,8 @@ local function load(player: Player)
 		TurboSpin = false,
 		Premium = false,
 		OwnedSkins = {},
+		JoinedAt = os.clock(),
+		GiftIndex = 1,
 	}
 	PlayerData.sync(player)
 	player:SetAttribute("LoadStatus", nil)

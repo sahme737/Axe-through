@@ -65,6 +65,19 @@ local function giveBoost(player: Player, kind: string, seconds: number, mult: nu
 	end
 end
 
+Rewards.giveBoost = giveBoost
+
+-- Every XP multiplier a player carries: rebirths, the equipped aura and VIP.
+function Rewards.xpMult(s: PlayerData.Session): number
+	local p = s.Profile
+	local aura = Config.Auras[p.EquippedAura]
+	return Formulas.rebirthMult(p.Rebirths) * (if aura then aura.Mult else 1) * (if s.Vip then Config.Passes.Vip.XpMult else 1)
+end
+
+-- Gem drops are counted by the quests (set by Quests.start; Rewards can't require Quests,
+-- which needs Rewards for its chests).
+Rewards.onGem = nil :: ((Player) -> ())?
+
 local function pickChestReward(): Config.ChestReward
 	local list = Config.Drops.ChestRewards
 	local total = 0
@@ -143,6 +156,9 @@ function Rewards.onKill(player: Player, s: PlayerData.Session, zone: number, pos
 		local amount = Formulas.zoneWins(zone) * d.GemPlants * Rewards.winsMult(player, s, now)
 		s.PendingWins += amount
 		Net.get(Net.ToClient.Drop):FireClient(player, "gem", pos, amount)
+		if Rewards.onGem then
+			Rewards.onGem(player)
+		end
 		return true
 	end
 	return false

@@ -23,6 +23,7 @@ local World = require(script.Parent.World)
 local Rewards = require(script.Parent.Rewards)
 local Badges = require(script.Parent.Badges)
 local Health = require(script.Parent.Health)
+local Quests = require(script.Parent.Quests)
 
 local M = Config.Monsters
 local C = Config.Combat
@@ -348,6 +349,8 @@ local function defeat(m: Monster, now: number)
 				Badges.award(player, M.Badge)
 				openGate(player, s, m.Zone)
 			end
+			Quests.progress(player, "Monster", 1)
+			Quests.progress(player, "Gem", 1)
 			PlayerData.sync(player)
 		end
 	end

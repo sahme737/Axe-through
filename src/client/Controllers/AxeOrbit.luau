@@ -97,6 +97,20 @@ local function slotFrame(centre: Vector3, phase: number, slot: number, count: nu
 	return CFrame.lookAt(pos, Vector3.new(centre.X, pos.Y, centre.Z)) * CFrame.Angles(0, 0, math.rad(18))
 end
 
+-- With more than Orbit.InnerRingAxes axes the ring splits in two: the first ones turn
+-- close to the player, the rest sweep the full radius the other way (the server's reach
+-- is the full radius either way).
+local function ringFrame(centre: Vector3, phase: number, slot: number, count: number, radius: number, t: number): CFrame
+	local inner, outer = Formulas.ringSplit(count)
+	if outer == 0 then
+		return slotFrame(centre, phase, slot, count, radius, t)
+	end
+	if slot <= inner then
+		return slotFrame(centre, phase, slot, inner, radius * Config.Orbit.InnerRingScale, t)
+	end
+	return slotFrame(centre, phase * Config.Orbit.OuterSpin, slot - inner, outer, radius, t)
+end
+
 -- The intro trailer hides your own ring while it shows a clone of you with its own.
 local localHidden = false
 function AxeOrbit.setLocalHidden(on: boolean)
@@ -122,7 +136,7 @@ function AxeOrbit.makeRing(count: number, axeIndex: number, scale: number, paren
 		place = function(centre: Vector3, phase: number)
 			local t = os.clock()
 			for slot = 1, count do
-				slotCf[slot] = slotFrame(centre, phase, slot, count, rig.Radius, t)
+				slotCf[slot] = ringFrame(centre, phase, slot, count, rig.Radius, t)
 			end
 			table.clear(ringParts)
 			table.clear(ringCframes)
@@ -181,7 +195,7 @@ local function step(dt: number)
 		local centre = (root :: BasePart).Position + Vector3.new(0, Config.Orbit.Height, 0)
 		local slotCf = table.create(r.Count) :: { CFrame }
 		for slot = 1, r.Count do
-			slotCf[slot] = slotFrame(centre, r.Phase, slot, r.Count, r.Radius, t)
+			slotCf[slot] = ringFrame(centre, r.Phase, slot, r.Count, r.Radius, t)
 		end
 		for i, part in r.Parts do
 			table.insert(parts, part)

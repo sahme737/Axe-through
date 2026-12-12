@@ -207,6 +207,16 @@ local function toggleMenu(menu: Frame)
 	Ui.pop(s :: UIScale)
 end
 
+-- Shared with the other HUD controllers (Goals): a menu panel in the house style, and
+-- the one-menu-at-a-time toggle.
+function Hud.panel(title: string, icon: string, subtitle: string, size: Vector2): (Frame, Frame)
+	return makePanel(Hud.root(), title, icon, subtitle, size)
+end
+
+function Hud.toggle(menu: Frame)
+	toggleMenu(menu)
+end
+
 local function buildBoostMenu(root: Frame, kind: string, list: { Config.BoostDef }, icon: string, effectText: string): Frame
 	local panel, body = makePanel(root, kind .. "s", icon, kind .. "s boost your " .. effectText .. ". Buy them with Wins.", Vector2.new(540, math.min(420, 96 + math.ceil(#list / 3) * 140)))
 	local grid = Instance.new("UIGridLayout")
@@ -883,7 +893,27 @@ function Hud.start()
 			end
 			shownWins = wins
 		end
-		pendingLabel.Text = if pending > 0 then "+" .. Formulas.short(pending) .. " Wins: return to claim" else ""
+		-- one line under the Wins counter that always says what to do next
+		local owned = ownedSet("OwnedAxes")
+		local nextAxeDef: Config.AxeDef? = nil
+		for i, def in Config.Axes do
+			if not owned[i] then
+				nextAxeDef = def
+				break
+			end
+		end
+		if nextAxeDef and wins + pending >= nextAxeDef.Cost then
+			pendingLabel.Text = "🪓 " .. nextAxeDef.Name .. " ready! Head home"
+			pendingLabel.TextColor3 = P.UiNextAxe
+		elseif pending > 0 then
+			pendingLabel.Text = "+" .. Formulas.short(pending) .. " Wins: return to claim"
+			pendingLabel.TextColor3 = P.UiYellow
+		elseif nextAxeDef then
+			pendingLabel.Text = string.format("Next: %s 🏆 %s/%s", nextAxeDef.Name, Formulas.short(wins), Formulas.short(nextAxeDef.Cost))
+			pendingLabel.TextColor3 = P.UiText
+		else
+			pendingLabel.Text = ""
+		end
 		levelText.Text = "Level " .. level
 		xpText.Text = Formulas.short(xp) .. "/" .. Formulas.short(need)
 		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) }):Play()
@@ -963,8 +993,24 @@ function Hud.start()
 	end)
 	local lastMega = 0
 	local lastShake = 0
+	local lastWave = 0
+	local lastOverkill = -math.huge
 	Net.get(Net.ToClient.Chopped).OnClientEvent:Connect(function(batch: { number })
-		local crit, golden = Effects.onChopped(batch)
+		local crit, golden, overkill = Effects.onChopped(batch)
+		if overkill then
+			-- the shockwave that flattens weak plants past the ring
+			local now = os.clock()
+			if now - lastWave >= 0.3 then
+				lastWave = now
+				local axes = attr("AxeCount", 1)
+				Effects.shockwave(P.FootGlow, (Formulas.orbitRadius(axes) + Config.Orbit.HitPadding + Config.Overkill.ExtraRadius) * 2)
+			end
+			if now - lastOverkill >= Config.Overkill.BannerCooldown then
+				lastOverkill = now
+				banner("OVERKILL!", Color3.fromRGB(120, 230, 255), 50, "Too strong for this zone")
+				Audio.play("Overkill")
+			end
+		end
 		-- the chop sound climbs in pitch as the combo grows
 		local combo = attr("Combo", 0)
 		Audio.play("Chop", 1 + J.ComboPitchMax * math.clamp(combo / J.ComboPitchAt, 0, 1))
