@@ -182,7 +182,7 @@ local function buildQuests(root: Frame)
 	local btn = pill(root, UDim2.fromOffset(340, 52), QUEST_A, QUEST_B)
 	btn.Name = "QuestPill"
 	btn.AnchorPoint = Vector2.new(1, 0)
-	btn.Position = UDim2.new(1, -66, 0, 10)
+	btn.Position = UDim2.new(1, -76, 0, 4)
 	local trackFill = Instance.new("Frame")
 	trackFill.BackgroundColor3 = Color3.new(1, 1, 1)
 	trackFill.BackgroundTransparency = 0.55

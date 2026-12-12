@@ -584,7 +584,7 @@ local function sideButton(root: Frame, y: number, icon: string, label: string, a
 	Ui.text(btn, { Text = label, Size = UDim2.new(1, 4, 0.32, 0), Position = UDim2.new(0, -2, 0.64, 0), Stroke = 2 })
 	local dot = Instance.new("Frame")
 	dot.Size = UDim2.fromOffset(24, 24)
-	dot.Position = UDim2.new(1, -14, 0, -8)
+	dot.Position = UDim2.new(1, -22, 0, -4)
 	dot.BackgroundColor3 = P.UiRed
 	dot.Visible = false
 	dot.Parent = btn
@@ -766,9 +766,9 @@ function Hud.start()
 	-- settings gear: toggles floating numbers
 	local gear = Instance.new("TextButton")
 	gear.BackgroundTransparency = 1
-	gear.Text = if Config.Icons.Gear ~= "" then "" else "⚙"
+	gear.Text = if Config.Icons.Gear ~= "" then "" else Config.IconEmoji.Gear
 	if Config.Icons.Gear ~= "" then
-		Ui.icon(gear, "Gear", UDim2.fromScale(1, 1))
+		Ui.icon(gear, "Gear", UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1))
 	end
 	gear.TextScaled = true
 	gear.Font = Config.Ui.Font
