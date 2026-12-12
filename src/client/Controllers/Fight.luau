@@ -201,7 +201,7 @@ local function update()
 			glow.Thickness = 3 + (math.sin(os.clock() * 8) + 1) * 2
 			if not hinted then
 				hinted = true
-				Hud.banner(if jumpButton() then "Tap THROW to fling your axes!" else "Press F to THROW your axes!", P.UiYellow, 32)
+				Hud.banner(if UserInputService.TouchEnabled then "Tap THROW to fling your axes!" else "Press F to THROW your axes!", P.UiYellow, 32)
 			end
 		else
 			glow.Color = P.UiStroke
