@@ -20,8 +20,12 @@ local Quests = {}
 local Q = Config.Quests
 local rng = Random.new()
 
+-- players whose "Quests" attribute is out of date; sent once per frame (Quests.start),
+-- because one chop tick can move several quests
+local stale: { [Player]: boolean } = {}
+
 -- "Kind:Goal:Progress:Zone;..." for the HUD.
-local function publish(player: Player, p: PlayerData.Profile)
+local function publishNow(player: Player, p: PlayerData.Profile)
 	local parts = table.create(#p.Quests)
 	for i, q in p.Quests do
 		parts[i] = string.format("%s:%d:%d:%d", q.Kind, q.Goal, q.Progress, q.Zone)
@@ -29,11 +33,17 @@ local function publish(player: Player, p: PlayerData.Profile)
 	player:SetAttribute("Quests", table.concat(parts, ";"))
 end
 
+local function publish(player: Player, _p: PlayerData.Profile)
+	stale[player] = true
+end
+
 -- A new quest of a kind the player doesn't have now (and not `avoid`, the one just done).
-local function pick(p: PlayerData.Profile, avoid: string?): PlayerData.Quest?
+local function pick(s: PlayerData.Session, avoid: string?): PlayerData.Quest?
+	local p = s.Profile
 	local options: { Config.QuestDef } = {}
 	for _, def in Q.Kinds do
-		if def.MinZone <= p.BestZone and def.Kind ~= avoid then
+		-- Auto-Collect owners never walk Wins home, so they aren't asked to
+		if def.MinZone <= p.BestZone and def.Kind ~= avoid and not (def.Kind == "Bank" and s.AutoCollect) then
 			local active = false
 			for _, q in p.Quests do
 				if q.Kind == def.Kind then
@@ -53,10 +63,11 @@ local function pick(p: PlayerData.Profile, avoid: string?): PlayerData.Quest?
 	return { Kind = def.Kind, Goal = Formulas.questGoal(def, Formulas.questTier(p.QuestsDone)), Progress = 0, Zone = math.clamp(p.BestZone, 1, Config.Zones.Count) }
 end
 
-local function fill(player: Player, p: PlayerData.Profile, avoid: string?)
+local function fill(player: Player, s: PlayerData.Session, avoid: string?)
+	local p = s.Profile
 	local changed = false
 	while #p.Quests < Q.Slots do
-		local q = pick(p, avoid)
+		local q = pick(s, avoid)
 		if not q then
 			break
 		end
@@ -86,15 +97,15 @@ local function complete(player: Player, s: PlayerData.Session, slot: number)
 	local chest = p.QuestsDone % Q.ChestEvery == 0
 	Net.get(Net.ToClient.Quest):FireClient(player, Formulas.questText(q.Kind, q.Goal, q.Zone), wins, p.QuestsDone, chest)
 	if chest then
+		-- at the player, or at the spawn if the character isn't there (paid on load)
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			Rewards.openChest(player, s, zone, root.Position + Vector3.new(0, 1, 0), now)
-		end
+		local at = if root then root.Position else Config.World.SpawnPosition + Vector3.new(0, 3, 0)
+		Rewards.openChest(player, s, zone, at + Vector3.new(0, 1, 0), now)
 	end
 	table.remove(p.Quests, slot)
 	PlayerData.markDirty(player)
-	fill(player, p, q.Kind)
+	fill(player, s, q.Kind)
 	PlayerData.sync(player)
 end
 
@@ -135,8 +146,11 @@ function Quests.progress(player: Player, kind: string, amount: number, zone: num
 	end
 end
 
--- `kind` reached `value` (a chop streak): progress is the best value so far.
-function Quests.reach(player: Player, kind: string, value: number)
+-- A running count of `kind` (the chop streak) went from `before` to `after`. The quest
+-- is done when the count climbs past the goal while the quest is active: a streak that
+-- was already past it when the quest arrived doesn't count, a fresh one has to be built.
+-- Until then the quest shows the current count.
+function Quests.reach(player: Player, kind: string, before: number, after: number)
 	local s = PlayerData.get(player)
 	if not s then
 		return
@@ -144,10 +158,15 @@ function Quests.reach(player: Player, kind: string, value: number)
 	local p = s.Profile
 	local changed, done = false, false
 	for _, q in p.Quests do
-		if q.Kind == kind and q.Progress < q.Goal and value > q.Progress then
-			q.Progress = math.min(math.floor(value), q.Goal)
-			changed = true
-			done = done or q.Progress >= q.Goal
+		if q.Kind == kind and q.Progress < q.Goal then
+			if before < q.Goal and after >= q.Goal then
+				q.Progress = q.Goal
+				changed = true
+				done = true
+			elseif after < q.Goal and q.Progress ~= math.floor(after) then
+				q.Progress = math.floor(after)
+				changed = true
+			end
 		end
 	end
 	if not changed then
@@ -170,9 +189,23 @@ function Quests.start()
 		if s then
 			-- a saved quest that was already at its goal (the server closed mid-reward) is paid now
 			settle(player, s)
-			fill(player, s.Profile, nil)
+			fill(player, s, nil)
+			publishNow(player, s.Profile)
+			stale[player] = nil
 		end
 	end
+	game:GetService("RunService").Heartbeat:Connect(function()
+		for player in stale do
+			stale[player] = nil
+			local s = PlayerData.get(player)
+			if s and player.Parent then
+				publishNow(player, s.Profile)
+			end
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		stale[player] = nil
+	end)
 	PlayerData.Loaded:Connect(ready)
 	for _, player in Players:GetPlayers() do
 		ready(player)

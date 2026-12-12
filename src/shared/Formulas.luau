@@ -289,7 +289,7 @@ function Formulas.questText(kind: string, goal: number, zone: number): string
 	elseif kind == "Golden" then
 		return string.format("Chop %d golden plant%s", goal, if goal == 1 then "" else "s")
 	elseif kind == "Bank" then
-		return string.format("Bring Wins home %d times", goal)
+		return string.format("Bank Wins %d times", goal)
 	elseif kind == "Monster" then
 		return string.format("Beat %d plant monster%s", goal, if goal == 1 then "" else "s")
 	elseif kind == "Gem" then

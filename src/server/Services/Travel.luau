@@ -42,14 +42,14 @@ end
 local function launch(player: Player, char: Model, root: BasePart, dest: Vector3, kind: string, now: number)
 	local from = root.Position
 	local seconds, arc = Formulas.flight(from, dest)
-	World.Flying[player] = now + seconds
-	readyAt[player] = now + seconds + L.Cooldown
+	World.Flying[player] = now + seconds + L.LandGrace
+	readyAt[player] = now + seconds + L.LandGrace + L.Cooldown
 	Health.shield(player, seconds + 1)
 	Net.get(Net.ToClient.Launch):FireClient(player, from, dest, seconds, arc, kind)
 	Analytics.custom(player, if kind == "Home" then "LaunchHome" else "LaunchOut", 1)
 	task.delay(seconds, function()
-		World.Flying[player] = nil
 		if not player.Parent then
+			World.Flying[player] = nil
 			return
 		end
 		-- same character still alive: put it exactly where the flight was meant to end
@@ -60,6 +60,16 @@ local function launch(player: Player, char: Model, root: BasePart, dest: Vector3
 			-- home: face the shop (-Z); out: face up the lane (+Z)
 			char:PivotTo(CFrame.new(dest) * CFrame.Angles(0, if kind == "Home" then 0 else math.pi, 0))
 			r.AssemblyLinearVelocity = Vector3.zero
+		end
+		-- a laggy client is still finishing its arc: give it a moment before the movement
+		-- check starts again, then measure from wherever the character really is
+		task.wait(L.LandGrace)
+		World.Flying[player] = nil
+		if player.Parent and player.Character == char then
+			local at = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if at then
+				World.markMoved(player, at.Position)
+			end
 		end
 	end)
 end

@@ -59,9 +59,8 @@ local function claim(player: Player)
 	if def.Chest then
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			Rewards.openChest(player, s, zone, root.Position + Vector3.new(0, 1, 0), now)
-		end
+		local at = if root then root.Position else Config.World.SpawnPosition + Vector3.new(0, 3, 0)
+		Rewards.openChest(player, s, zone, at + Vector3.new(0, 1, 0), now)
 	end
 	publish(player, s)
 	PlayerData.sync(player)

@@ -188,7 +188,8 @@ local function rebirth(player: Player)
 		return
 	end
 	if World.Flying[player] then
-		return -- mid launch-pad flight: wait for the landing
+		toast(player, "Land first, then Rebirth!", "bad") -- mid launch-pad flight
+		return
 	end
 	local p = s.Profile
 	local need = Formulas.rebirthLevel(p.Rebirths)

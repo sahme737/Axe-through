@@ -52,18 +52,29 @@ end
 ----------------------------------------------------------------------
 local bannerStack: Frame
 
-local function banner(text: string, color: Color3, height: number, sub: string?)
-	-- keep the middle of the screen readable: drop the oldest when too many stack up
+local function banner(text: string, color: Color3, height: number, sub: string?, keep: boolean?)
+	-- keep the middle of the screen readable: drop the oldest when too many stack up.
+	-- A `keep` banner (a rare headline like FIELD CLEARED) is never the one dropped.
 	local live: { Instance } = {}
+	local kept = 0
 	for _, child in bannerStack:GetChildren() do
 		if child:IsA("Frame") then
-			table.insert(live, child)
+			if child:GetAttribute("Keep") then
+				kept += 1
+			else
+				table.insert(live, child)
+			end
 		end
 	end
-	for i = 1, #live - (Config.Ui.MaxBanners - 1) do
-		live[i]:Destroy()
+	for i = 1, #live + kept - (Config.Ui.MaxBanners - 1) do
+		if live[i] then
+			live[i]:Destroy()
+		end
 	end
 	local holder = Instance.new("Frame")
+	if keep then
+		holder:SetAttribute("Keep", true)
+	end
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.new(1, 0, 0, height + (if sub then 22 else 0))
 	holder.Parent = bannerStack
@@ -90,8 +101,8 @@ local function banner(text: string, color: Color3, height: number, sub: string?)
 end
 
 -- Shared with the other HUD controllers (Juice, Race).
-function Hud.banner(text: string, color: Color3, height: number, sub: string?)
-	banner(text, color, height, sub)
+function Hud.banner(text: string, color: Color3, height: number, sub: string?, keep: boolean?)
+	banner(text, color, height, sub, keep)
 end
 
 local rootFrame: Frame? = nil
@@ -749,7 +760,7 @@ function Hud.start()
 			end)
 		end
 	end
-	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(300, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
+	local pendingLabel = Ui.text(root, { Text = "", Size = UDim2.fromOffset(440, 26), Position = UDim2.fromOffset(72, 58), Align = Enum.TextXAlignment.Left,
 		Color = P.UiYellow, Stroke = 2 })
 
 	-- settings gear: toggles floating numbers
@@ -903,7 +914,7 @@ function Hud.start()
 			end
 		end
 		if nextAxeDef and wins + pending >= nextAxeDef.Cost then
-			pendingLabel.Text = "🪓 " .. nextAxeDef.Name .. " ready! Head home"
+			pendingLabel.Text = "🪓 " .. nextAxeDef.Name .. " ready! Go home"
 			pendingLabel.TextColor3 = P.UiNextAxe
 		elseif pending > 0 then
 			pendingLabel.Text = "+" .. Formulas.short(pending) .. " Wins: return to claim"

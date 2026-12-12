@@ -404,6 +404,7 @@ Config.Launch = {
 	MinArc = 16,
 	MaxArc = 60, -- ...between these
 	Cooldown = 2, -- seconds after landing before a pad takes you again
+	LandGrace = 0.6, -- seconds after landing before chopping and the movement check resume (lag)
 	TouchHeight = 6, -- a player this far above a pad still counts as standing on it
 	HomeColor = rgb(255, 150, 60),
 	OutColor = rgb(80, 200, 255),

@@ -89,7 +89,8 @@ end
 local function buildGift(root: Frame)
 	local btn, gradient = pill(root, UDim2.fromOffset(122, 44), GIFT_WAIT_A, GIFT_WAIT_B)
 	btn.Name = "GiftPill"
-	btn.Position = UDim2.fromOffset(292, 12)
+	btn.AnchorPoint = Vector2.new(0.5, 0.5) -- the ready bob grows from the middle, clear of the line below
+	btn.Position = UDim2.fromOffset(292 + 61, 12 + 22)
 	local label = Ui.text(btn, { Text = "🎁", Size = UDim2.new(1, -10, 0, 30), Position = UDim2.fromOffset(5, 7), Stroke = 2.5 })
 	local scale = Instance.new("UIScale")
 	scale.Parent = btn
@@ -113,7 +114,7 @@ local function buildGift(root: Frame)
 			scale.Scale = 1
 			if now then
 				-- a ready gift bobs so it is noticed without covering anything
-				local t = TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.1 })
+				local t = TweenService:Create(scale, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.07 })
 				pulse = t
 				t:Play()
 				Audio.play("Reward")
@@ -139,10 +140,8 @@ local function buildGift(root: Frame)
 	end)
 
 	Net.get(Net.ToClient.Gift).OnClientEvent:Connect(function(_index: number, wins: number, extra: string)
-		Hud.banner("+" .. Formulas.short(wins) .. " Wins", STAR_COLOR, 46, "🎁 Free gift!")
-		if type(extra) == "string" and extra ~= "" then
-			Hud.banner(extra, P.UiNextAxe, 34)
-		end
+		local sub = if type(extra) == "string" and extra ~= "" then "🎁 Free gift!  " .. extra else "🎁 Free gift!"
+		Hud.banner("+" .. Formulas.short(wins) .. " Wins", STAR_COLOR, 46, sub)
 		Audio.play("Gift")
 		Effects.levelUp()
 	end)
@@ -174,7 +173,7 @@ end
 
 local function buildQuests(root: Frame)
 	-- tracker: the quest closest to done, always on screen
-	local btn = pill(root, UDim2.fromOffset(300, 46), QUEST_A, QUEST_B)
+	local btn = pill(root, UDim2.fromOffset(340, 52), QUEST_A, QUEST_B)
 	btn.Name = "QuestPill"
 	btn.AnchorPoint = Vector2.new(1, 0)
 	btn.Position = UDim2.new(1, -66, 0, 10)
@@ -184,10 +183,9 @@ local function buildQuests(root: Frame)
 	trackFill.Size = UDim2.fromScale(0, 1)
 	trackFill.Parent = btn
 	Ui.corner(trackFill, 12)
-	local trackText = Ui.text(btn, { Text = "📋 Quests", Size = UDim2.new(1, -92, 0, 28), Position = UDim2.fromOffset(8, 9), Align = Enum.TextXAlignment.Left,
-		Stroke = 2.5, ZIndex = 2 })
-	local trackCount = Ui.text(btn, { Text = "", Size = UDim2.fromOffset(78, 28), Position = UDim2.new(1, -84, 0, 9), Align = Enum.TextXAlignment.Right,
-		Stroke = 2.5, ZIndex = 2 })
+	-- two rows, so a long quest name keeps its full height: the goal, then the count
+	local trackText = Ui.text(btn, { Text = "📋 Quests", Size = UDim2.new(1, -16, 0, 25), Position = UDim2.fromOffset(8, 2), Stroke = 2.5, ZIndex = 2 })
+	local trackCount = Ui.text(btn, { Text = "", Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 27), Color = STAR_COLOR, Stroke = 2.5, ZIndex = 2 })
 
 	-- panel: all quests, what they pay, the chest streak and the field stars
 	local slots = Config.Quests.Slots
@@ -246,8 +244,8 @@ local function buildQuests(root: Frame)
 		end
 		local every = Config.Quests.ChestEvery
 		local done = numAttr("QuestsDone", 0)
-		chestLine.Text = string.format("🎁 Chest in %d more quest%s (%d done)", every - done % every, if every - done % every == 1 then "" else "s", done)
-		starLine.Text = string.format("⭐ Fields cleared: %d/%d. Flatten a whole zone for a star!", countList(player, "ZoneStars"), Config.Zones.Count)
+		chestLine.Text = string.format("🎁 Chest in %d more quest%s", every - done % every, if every - done % every == 1 then "" else "s")
+		starLine.Text = string.format("⭐ Field stars: %d/%d", countList(player, "ZoneStars"), Config.Zones.Count)
 	end
 	for _, name in { "Quests", "QuestsDone", "ZoneStars", "BestZone" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
@@ -255,8 +253,8 @@ local function buildQuests(root: Frame)
 	refresh()
 
 	Net.get(Net.ToClient.Quest).OnClientEvent:Connect(function(text: string, wins: number, _done: number, chest: boolean)
-		Hud.banner("QUEST DONE!", QUEST_COLOR, 48, if type(text) == "string" then text else nil)
-		Hud.banner("+" .. Formulas.short(wins) .. " Wins" .. (if chest then "  +  🎁 Chest!" else ""), STAR_COLOR, 36)
+		-- one banner: the reward on top, what was done underneath
+		Hud.banner("QUEST DONE! +" .. Formulas.short(wins) .. (if chest then " + 🎁" else ""), QUEST_COLOR, 44, if type(text) == "string" then text else nil)
 		Audio.play("QuestDone")
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -272,12 +270,12 @@ end
 local function hookFieldClear()
 	Net.get(Net.ToClient.FieldClear).OnClientEvent:Connect(function(zone: number, wins: number, first: boolean, stars: number)
 		local name = Formulas.zoneName(if type(zone) == "number" then zone else 1)
+		-- one banner that later pop-ups can't push off the screen
 		if first then
-			Hud.banner("⭐ FIELD CLEARED! ⭐", STAR_COLOR, 54, string.format("First time in %s! Star %d/%d", name, stars, Config.Zones.Count))
+			Hud.banner("⭐ FIELD CLEARED! ⭐", STAR_COLOR, 54, string.format("%s  +%s Wins  Star %d/%d", name, Formulas.short(wins), stars, Config.Zones.Count), true)
 		else
-			Hud.banner("FIELD CLEARED!", STAR_COLOR, 50, name)
+			Hud.banner("FIELD CLEARED!", STAR_COLOR, 50, string.format("%s  +%s Wins", name, Formulas.short(wins)), true)
 		end
-		Hud.banner("+" .. Formulas.short(wins) .. " Wins", P.UiNextAxe, 38)
 		Audio.play("FieldClear")
 		Effects.shockwave(STAR_COLOR, 70, 0.7)
 		local char = player.Character
@@ -323,7 +321,8 @@ local function updateRankTags()
 			end
 			local gui = tag :: BillboardGui
 			-- sits above the VIP tag when there is one
-			gui.StudsOffset = Vector3.new(0, if head:FindFirstChild("VipTag") then 3.5 else 2.2, 0)
+			-- above the VIP tag when there is one, and above the Bonked stars (2.2) either way
+			gui.StudsOffset = Vector3.new(0, if head:FindFirstChild("VipTag") then 3.5 else 3, 0)
 			local label = gui:FindFirstChild("Label") :: TextLabel?
 			if label then
 				local parts = {}

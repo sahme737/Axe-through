@@ -59,13 +59,6 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 	local pos = root.Position
 	local changed = false
 
-	-- in a launch pad flight (Travel.luau): no chopping and no movement check; the
-	-- server puts the character at the landing spot and marks it (World.markMoved)
-	if World.Flying[player] then
-		lastPos[player] = pos
-		return
-	end
-
 	-- Turbo Spin floor applies everywhere, including the hub right after joining
 	if s.SpeedMult < minSpeed(s) then
 		s.SpeedMult = minSpeed(s)
@@ -82,6 +75,17 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			Quests.progress(player, "Bank", 1)
 		end
 		changed = true
+	end
+
+	-- in a launch pad flight (Travel.luau): no chopping and no movement check; the
+	-- server puts the character at the landing spot and marks it (World.markMoved).
+	-- Wins still bank above, the moment the flight crosses into the hub.
+	if World.Flying[player] then
+		lastPos[player] = pos
+		if changed then
+			PlayerData.sync(player)
+		end
+		return
 	end
 
 	-- movement sanity: farther than walk speed allows means teleport / fly farming
@@ -114,6 +118,8 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		local perHit = Formulas.hitDamage(axeDef.Power, boostMult(Config.Trails, p.EquippedTrail), p.Rebirths)
 		local crit = Rewards.rollCrit()
 		local damage = perHit * axes * Config.Orbit.RevsPerSecond * s.SpeedMult * dt * Rewards.powerMult(player, now)
+		-- overkill is judged on the normal hit, so a lucky crit doesn't flatten your own zone
+		local overkillHp = damage * Config.Overkill.Ticks
 		if crit then
 			damage *= Config.Crit.Mult
 		end
@@ -129,7 +135,6 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 		table.clear(zoneKills)
 		-- overkill: plants this hit all but breaks from full health feel a shockwave
 		-- past the ring, so a strong player flattens the zones behind them
-		local overkillHp = damage * Config.Overkill.Ticks
 		World.query(pos, radius + Config.Overkill.ExtraRadius, function(plant, dist)
 			-- no chopping through a boss gate you haven't opened (Monsters.luau)
 			if not plant.Alive or not Monsters.zoneOpen(p, plant.Zone) then
@@ -196,7 +201,7 @@ local function tickPlayer(player: Player, s: PlayerData.Session, now: number, dt
 			Rewards.onCombo(player, s, before, s.Streak, topZone, now)
 			Rush.onKills(player, kills, goldenKills)
 			Quests.progress(player, "Chop", kills)
-			Quests.reach(player, "Combo", s.Streak)
+			Quests.reach(player, "Combo", before, s.Streak)
 			if goldenKills > 0 then
 				Quests.progress(player, "Golden", goldenKills)
 			end
