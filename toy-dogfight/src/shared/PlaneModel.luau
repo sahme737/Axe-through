@@ -624,7 +624,7 @@ function BUILDERS.loop(team: number): Plane
 	drum(c, "Leather", v3(0, 0.72, 0.55), Y, 1.15, 0.42)
 	drum(c, "Dark", v3(0, 0.76, 0.55), Y, 0.9, 0.42)
 	pilot(p, 0, 1.22, 0.6, 1.0)
-	p.seatBack = 0.22 -- big hair clears the top wing
+	p.seatBack = 0.4 -- big hair clears the top wing
 	c.keep = true
 	block(c, "Glass", v3(0.95, 0.6, 0.08), at(0, 1.1, -0.1) * CFrame.Angles(math.rad(25), 0, 0))
 	c.keep = false

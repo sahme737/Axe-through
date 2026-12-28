@@ -140,7 +140,16 @@ local function shape(model: Model): Model?
 		if not h.part:FindFirstChildWhichIsA("WrapLayer") then
 			-- a towering hat or huge wings shrink until they no longer hide the plane or the aim: never taken off
 			local size = h.part.Size * k
-			own *= math.min(1, A.largest / math.max(size.X, size.Y, size.Z), if h.on == head then A.tallest / math.max(size.Y, 0.01) else 1)
+			own *= math.min(1, A.largest / math.max(size.X, size.Y, size.Z))
+			if h.on == head then
+				-- only what rises above the head counts, so long hair keeps its size
+				local at, foot = scaled(h.mark, k) * scaled(h.own, k):Inverse(), h.mark.Y * k
+				local half = (math.abs(at.RightVector.Y) * size.X + math.abs(at.UpVector.Y) * size.Y + math.abs(at.LookVector.Y) * size.Z) / 2
+				local rise, room = at.Y + half - foot, math.max(A.tallest - foot, 0.1)
+				if rise > room then
+					own = math.min(own, k * room / rise)
+				end
+			end
 		end
 		scaleParts({ h.part }, own)
 		h.offset = scaled(h.mark, k) * scaled(h.own, own):Inverse()

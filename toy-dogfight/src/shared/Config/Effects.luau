@@ -290,7 +290,7 @@ return {
 		shoulder = 48, -- degrees the arms reach forward, then the bend
 		elbow = 50,
 		largest = 4, -- anything longer that they wear shrinks to this, so it cannot hide the plane
-		tallest = 2.3, -- and hats to this height: they stay under the aim
+		tallest = 2.3, -- and hats that rise further than this above the middle of the head: they stay under the aim
 		reach = 3.4, -- what floats further than this from the neck is left off
 		leaveOff = { "Waist", "Pants", "Shorts", "LeftShoe", "RightShoe", "DressSkirt" }, -- hidden in the hull, or through it
 		planes = { Low = 5, Medium = 8, High = 12 }, -- how many planes show one; you come first

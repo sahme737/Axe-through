@@ -78,11 +78,39 @@ do
 	for _, d in plane:GetDescendants() do
 		if d.Name == "Handle" then
 			hats += 1
-			assert(d.Size.Y <= C.tallest * plane:GetAttribute("SeatSize") + 0.01, "hat over the aim: " .. d.Size.Y)
+			local top = head.CFrame:ToObjectSpace(d.CFrame).Y + d.Size.Y / 2
+			assert(top <= C.tallest * plane:GetAttribute("SeatSize") + 0.01, "hat over the aim: " .. top)
 			assert((d.CFrame.Position - head.CFrame.Position).Magnitude < head.Size.Y, "hat came off the head")
 		end
 	end
 	assert(hats == 2, "hats: " .. hats)
+end
+
+-- 2c. long hair hangs down, so it keeps its size and still covers the head; a tall hat lying on its side shrinks
+do
+	local h, A = boot(true)
+	local V, CF = h.env.Vector3.new, h.env.CFrame
+	h.worn = {
+		{ AccessoryType = { Name = "Hair" }, size = V(1.5, 2.8, 1.5), own = CF.new(0, 1.3, 0) },
+		{ AccessoryType = { Name = "Hat" }, size = V(1, 1, 6), own = CF.Angles(math.pi / 2, 0, 0) },
+	}
+	A.ready(101)
+	h.step(1 / 30, 5)
+	local plane = A.build("dart", LOOK, 101)
+	local rider, s = plane:FindFirstChild("Rider"), plane:GetAttribute("SeatSize")
+	local head = rider:FindFirstChild("Head")
+	local seen = 0
+	for _, d in rider:GetDescendants() do
+		if d.Name == "Handle" and d.Size.Y > d.Size.Z then
+			seen += 1
+			assert(d.Size.X > head.Size.X * 1.1, "head pokes through the hair: " .. d.Size.X)
+		elseif d.Name == "Handle" then
+			seen += 1
+			local top = head.CFrame:ToObjectSpace(d.CFrame).Y + d.Size.Z / 2
+			assert(top <= h.require("Shared/Config/Effects").Avatar.tallest * s + 0.01, "sideways hat over the aim: " .. top)
+		end
+	end
+	assert(seen == 2, "worn: " .. seen)
 end
 
 -- 2a. a 3D jacket: arms down, where its sleeves are

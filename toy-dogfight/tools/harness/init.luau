@@ -200,7 +200,7 @@ local function hook()
 				roblox.Instance.new("WrapLayer").Parent = handle
 			end
 			local a = roblox.Instance.new("Attachment")
-			a.Name, a.CFrame, a.Parent = (item.at or "Hair") .. "Attachment", CF(0, 0.1, 0), handle
+			a.Name, a.CFrame, a.Parent = (item.at or "Hair") .. "Attachment", item.own or CF(0, 0.1, 0), handle
 		end
 		roblox.Instance.new("Humanoid").Parent = model
 		return model
