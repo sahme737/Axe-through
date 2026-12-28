@@ -267,7 +267,9 @@ function Kit.lamp(self: Kit, part: BasePart, range: number, brightness: number, 
 	light.Brightness = brightness
 	light.Color = color or rgb(255, 214, 160)
 	light.Shadows = shadows == true
-	light:SetAttribute("RoomLight", self.room)
+	if self.room ~= "None" then
+		light:SetAttribute("RoomLight", self.room)
+	end
 	light.Parent = part
 	return light
 end

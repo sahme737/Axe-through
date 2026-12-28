@@ -380,6 +380,16 @@ function Shell.build(root: Kit)
 			du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, b.Y + 1.6, a.Z - 1, L.brass)
 			du:span(x - 0.8, a.Y - 2, b.Z + 1, x + 0.8, b.Y + 1.6, b.Z + 2, L.brass)
 		end
+		-- brass ribs and little lamps inside, so it reads as a way through
+		for _, x in { -48, -32, 32, 48 } do
+			du:span(x - 0.7, a.Y, a.Z, x + 0.7, a.Y + 0.4, b.Z, L.brass, { shadow = false })
+			du:span(x - 0.7, b.Y - 0.6, a.Z, x + 0.7, b.Y, b.Z, L.brass, { shadow = false })
+			du:span(x - 0.7, a.Y, a.Z, x + 0.7, b.Y, a.Z + 0.6, L.brass, { shadow = false })
+			du:span(x - 0.7, a.Y, b.Z - 0.6, x + 0.7, b.Y, b.Z, L.brass, { shadow = false })
+		end
+		for _, x in { -40, 40 } do
+			du:lamp(du:ball(v3(x, b.Y - 0.8, -49), 1.1, L.bulb), 40, 1)
+		end
 		-- lip and hanging panel at the missing floor piece
 		for _, x in { dm.X - 0.6, dx.X } do
 			du:span(x, a.Y - 2, a.Z - 1, x + 0.6, a.Y - 1, b.Z + 1, L.brass)

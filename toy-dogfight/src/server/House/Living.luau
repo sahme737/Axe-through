@@ -641,7 +641,7 @@ local function corners(root: Kit)
 	g:ball(v3(0, 37, 0), 11, { c = rgb(96, 148, 168), m = M.SmoothPlastic, r = 0.08 }, { q = true })
 	local land: Look = { c = rgb(196, 170, 104), m = M.SmoothPlastic }
 	for i = 0, 11 do
-		local a, u = i * 2.1, math.sin(i * 1.7) * 0.7
+		local a, u = i * 2.4, 0.86 - i * 0.155
 		local ring = math.sqrt(1 - u * u)
 		local dir = v3(math.cos(a) * ring, u, math.sin(a) * ring)
 		g:egg(
