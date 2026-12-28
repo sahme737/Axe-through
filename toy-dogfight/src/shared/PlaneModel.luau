@@ -723,8 +723,6 @@ function BUILDERS.mallard(team: number): Plane
 	local flat = CFrame.Angles(0, 0, math.rad(-90))
 	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, 0.55)
 	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, -0.55)
-	for _, side in SIDES do
-	end
 	local e = p.lists.engine
 	for _, side in SIDES do
 		ball(e, "Team", v3(1.3, 1.3, 3.4), at(side * 1.95, 1.18, -0.6))

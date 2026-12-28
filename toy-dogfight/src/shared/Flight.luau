@@ -115,7 +115,7 @@ local function eased(now: number, want: number, dt: number): number
 	return now + (want - now) * (1 - exp(-(if release then H.steerRelease else H.steerResponse) * dt))
 end
 
-local function touched(s: State, normal: Vector3, into: number, stats: Types.PlaneStats): boolean -- true: counts as a hit
+local function touched(s: State, normal: Vector3, into: number, _: Types.PlaneStats): boolean -- true: counts as a hit
 	-- push clear, always
 	local away = s.knock:Dot(normal)
 	local knock = max(B.minKnock, into * B.keep)

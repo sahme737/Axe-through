@@ -117,7 +117,7 @@ end
 
 -- Local space for a wall: +z comes out of the wall into the room, +y up, +x to the right when you face the wall's back.
 function Kit.wallFrame(origin: Vector3, out: Vector3): CFrame
-	return CFrame.fromMatrix(origin, Vector3.yAxis:Cross(out), Vector3.yAxis, out)
+	return CFrame.fromMatrix(origin, Vector3.new(0, 1, 0):Cross(out), Vector3.yAxis, out)
 end
 
 local function finish(self: Kit, part: BasePart, size: Vector3, cf: CFrame, look: Look, opts: Opts?): BasePart

@@ -1309,7 +1309,7 @@ function Effects.muzzle(slot: number, weapon: string, origin: Vector3?, dir: Vec
 	end
 end
 
-local paintRoom: (position: Vector3, team: number) -> () = function() end -- set with the rooms, below
+local paintRoom: (position: Vector3, team: number) -> () = function(_: Vector3, _team: number) end -- set with the rooms, below
 function Effects.blast(weapon: string, position: Vector3, team: number?)
 	local def = Fx.Blast[weapon]
 	if not def or not isVector(position) then
@@ -2088,10 +2088,10 @@ end
 local ON: { [string]: (any) -> () } = {}
 
 -- Your own hit, landing
-function Effects.hit(what: any, position: Vector3?, weapon: string?)
+function Effects.hit(what: any, position: Vector3?)
 	local slot = what
 	if type(what) == "table" then
-		slot, position, weapon = what.slot, what.pos, what.weapon
+		slot, position = what.slot, what.pos
 	end
 	if not isSlot(slot) then
 		return

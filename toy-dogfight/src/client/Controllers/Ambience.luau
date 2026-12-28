@@ -421,7 +421,7 @@ end
 
 -- Every frame --------------------------------------------------------------------------------------------------------------
 
-local function stepSteam(dt: number)
+local function stepSteam(_: number)
 	local e = events.steam
 	if not e then
 		return

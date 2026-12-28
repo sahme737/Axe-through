@@ -75,7 +75,7 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 end
 
 -- Moulded trim along a wall, broken at the given gaps {from, to}
-local function run(k: Kit, x0: number, x1: number, gaps: { { number } }, draw: (number, number) -> ())
+local function run(_: Kit, x0: number, x1: number, gaps: { { number } }, draw: (number, number) -> ())
 	local x = x0
 	table.sort(gaps, function(a: { number }, b: { number })
 		return a[1] < b[1]

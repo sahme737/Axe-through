@@ -127,11 +127,10 @@ local function onGame(kind: string, data: any)
 		return
 	end
 	local id = if step > 0 then STEPS[step].id else ""
-	if id == "fire" and kind == "Hit" and data.by == me and data.slot ~= me then
-		effort = 9
-	elseif id == "ring" and kind == "Reward" and (data.reason == "pass" or data.reason == "capture") then
-		effort = 9
-	elseif id == "special" and kind == "Shot" and data.slot == me and data.weapon ~= Combat.Primary then
+	local done = (id == "fire" and kind == "Hit" and data.by == me and data.slot ~= me)
+		or (id == "ring" and kind == "Reward" and (data.reason == "pass" or data.reason == "capture"))
+		or (id == "special" and kind == "Shot" and data.slot == me and data.weapon ~= Combat.Primary)
+	if done then
 		effort = 9
 	end
 	if kind == "Shot" and data.weapon == "rocket" and data.target == me then
@@ -188,9 +187,8 @@ local function update(dt: number)
 	local input = ctx.Input.read()
 	local id = STEPS[step].id
 	local need = 0.8
-	if id == "steer" and input.steer.Magnitude > 0.35 then
-		effort += dt
-	elseif id == "boost" and ctx.Pilot.state and ctx.Pilot.state.boosting then
+	local trying = (id == "steer" and input.steer.Magnitude > 0.35) or (id == "boost" and ctx.Pilot.state and ctx.Pilot.state.boosting)
+	if trying then
 		effort += dt
 	end
 	if effort >= need or stepTime > Ui.Tutorial.stepTime then
