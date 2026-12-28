@@ -8,7 +8,13 @@ find src -name '*.luau' -print0 | while IFS= read -r -d '' f; do
   luau-compile --binary "$f" > /dev/null || { echo "Syntax error in $f"; exit 1; }
 done
 echo "Compile OK"
-selene src
+if ! out=$(selene src 2>&1); then
+  if echo "$out" | grep -q "base standard library"; then
+    echo "LINT SKIPPED: selene could not download its Roblox library here; CI lints"
+  else
+    echo "$out"; exit 1
+  fi
+fi
 mkdir -p build
 rojo build default.project.json -o build/ToyDogfight.rbxl
 if command -v luau-lsp > /dev/null; then

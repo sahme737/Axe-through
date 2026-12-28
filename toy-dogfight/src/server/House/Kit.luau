@@ -1,0 +1,309 @@
+--!strict
+-- Building tools for the house: a "pen" that draws anchored parts in its own local space.
+-- Everything is decoration (planes fly through it) unless it is drawn with q = true.
+export type Look = { c: Color3, m: Enum.Material, r: number?, t: number? }
+export type Opts = {
+	q: boolean?, -- blocks planes and shots
+	shadow: boolean?, -- default: only parts longer than 7 studs
+	name: string?,
+	c: Color3?, -- recolour the look
+	light: boolean?, -- tint with the room's owner (attribute RoomLight)
+}
+
+local v3 = Vector3.new
+local rgb = Color3.fromRGB
+local M = Enum.Material
+
+local Kit = {}
+Kit.__index = Kit
+
+export type Kit = typeof(setmetatable({} :: { parent: Instance, cf: CFrame, room: string, rng: Random }, Kit))
+
+Kit.L = {
+	-- paint and plaster
+	sage = { c = rgb(104, 139, 134), m = M.Wood },
+	sageDark = { c = rgb(74, 103, 99), m = M.Wood },
+	sageIn = { c = rgb(62, 82, 78), m = M.Wood },
+	bottle = { c = rgb(38, 58, 52), m = M.Wood },
+	cream = { c = rgb(236, 228, 208), m = M.SmoothPlastic },
+	white = { c = rgb(244, 241, 232), m = M.SmoothPlastic },
+	putty = { c = rgb(203, 192, 170), m = M.Plaster },
+	ceiling = { c = rgb(238, 232, 218), m = M.Plaster },
+	ochre = { c = rgb(222, 190, 132), m = M.Plaster },
+	forest = { c = rgb(82, 108, 88), m = M.Plaster },
+	forestTrim = { c = rgb(60, 84, 68), m = M.Wood },
+	outside = { c = rgb(150, 108, 84), m = M.Brick },
+	-- wood
+	oak = { c = rgb(168, 116, 70), m = M.Wood, r = 0.04 },
+	oakLight = { c = rgb(205, 160, 106), m = M.Wood, r = 0.03 },
+	oakDark = { c = rgb(104, 66, 40), m = M.Wood, r = 0.03 },
+	walnut = { c = rgb(86, 52, 34), m = M.Wood, r = 0.08 },
+	mahogany = { c = rgb(112, 50, 32), m = M.Wood, r = 0.1 },
+	beam = { c = rgb(84, 58, 40), m = M.Wood },
+	-- metal
+	copper = { c = rgb(214, 116, 74), m = M.Metal, r = 0.28 },
+	copperDark = { c = rgb(158, 78, 50), m = M.Metal, r = 0.15 },
+	brass = { c = rgb(222, 178, 84), m = M.Metal, r = 0.25 },
+	steel = { c = rgb(186, 192, 196), m = M.Metal, r = 0.25 },
+	iron = { c = rgb(38, 38, 40), m = M.Metal, r = 0.06 },
+	galv = { c = rgb(166, 172, 174), m = M.DiamondPlate, r = 0.1 },
+	duct = { c = rgb(172, 178, 180), m = M.Metal, r = 0.18 },
+	enamel = { c = rgb(30, 34, 36), m = M.SmoothPlastic, r = 0.16 },
+	black = { c = rgb(28, 28, 30), m = M.SmoothPlastic, r = 0.08 },
+	-- stone and clay
+	marble = { c = rgb(238, 236, 232), m = M.Marble, r = 0.12 },
+	marbleBlack = { c = rgb(46, 48, 52), m = M.Marble, r = 0.14 },
+	marbleTile = { c = rgb(232, 226, 212), m = M.Marble, r = 0.12 },
+	slate = { c = rgb(72, 74, 78), m = M.Slate },
+	brick = { c = rgb(150, 82, 62), m = M.Brick },
+	soot = { c = rgb(70, 54, 48), m = M.Brick },
+	tile = { c = rgb(242, 240, 232), m = M.SmoothPlastic, r = 0.14 },
+	grout = { c = rgb(176, 172, 162), m = M.Concrete },
+	china = { c = rgb(248, 246, 240), m = M.SmoothPlastic, r = 0.14 },
+	chinaBlue = { c = rgb(58, 88, 158), m = M.SmoothPlastic, r = 0.1 },
+	terracotta = { c = rgb(182, 96, 62), m = M.Concrete },
+	soil = { c = rgb(58, 42, 32), m = M.Ground },
+	-- soft things
+	leather = { c = rgb(158, 88, 48), m = M.Leather, r = 0.05 },
+	leatherDark = { c = rgb(116, 60, 34), m = M.Leather },
+	velvet = { c = rgb(46, 92, 78), m = M.Fabric },
+	mustard = { c = rgb(214, 160, 54), m = M.Fabric },
+	linen = { c = rgb(232, 224, 206), m = M.Fabric },
+	check = { c = rgb(84, 116, 164), m = M.Fabric },
+	curtain = { c = rgb(196, 170, 118), m = M.Fabric },
+	burgundy = { c = rgb(132, 34, 38), m = M.Carpet },
+	navy = { c = rgb(36, 48, 78), m = M.Carpet },
+	wool = { c = rgb(228, 212, 176), m = M.Carpet },
+	-- plants, glass, light
+	leaf = { c = rgb(74, 132, 62), m = M.SmoothPlastic },
+	leafDark = { c = rgb(46, 98, 56), m = M.SmoothPlastic },
+	glass = { c = rgb(206, 224, 230), m = M.Glass, t = 0.86, r = 0.06 },
+	glassJar = { c = rgb(206, 224, 226), m = M.Glass, t = 0.6, r = 0.08 },
+	warm = { c = rgb(255, 214, 150), m = M.Neon },
+	bulb = { c = rgb(255, 236, 200), m = M.Neon },
+	ember = { c = rgb(255, 120, 40), m = M.Neon },
+	shade = { c = rgb(250, 228, 184), m = M.Neon },
+	-- toys
+	red = { c = rgb(206, 52, 44), m = M.SmoothPlastic, r = 0.06 },
+	blue = { c = rgb(52, 104, 190), m = M.SmoothPlastic, r = 0.06 },
+	yellow = { c = rgb(244, 196, 62), m = M.SmoothPlastic, r = 0.06 },
+	green = { c = rgb(78, 156, 82), m = M.SmoothPlastic, r = 0.06 },
+} :: { [string]: Look }
+
+function Kit.new(parent: Instance, room: string): Kit
+	return setmetatable({ parent = parent, cf = CFrame.identity, room = room, rng = Random.new(#room * 977 + 11) }, Kit)
+end
+
+-- A child model, optionally with its own local space.
+function Kit.group(self: Kit, name: string, at: (CFrame | Vector3)?): Kit
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = self.parent
+	local cf = self.cf
+	if typeof(at) == "Vector3" then
+		cf *= CFrame.new(at)
+	elseif at then
+		cf *= at :: CFrame
+	end
+	return setmetatable({ parent = model :: Instance, cf = cf, room = self.room, rng = self.rng }, Kit)
+end
+
+-- The same model, another local space.
+function Kit.at(self: Kit, at: CFrame | Vector3): Kit
+	local offset = if typeof(at) == "Vector3" then CFrame.new(at) else at :: CFrame
+	return setmetatable({ parent = self.parent, cf = self.cf * offset, room = self.room, rng = self.rng }, Kit)
+end
+
+-- Local space for a wall: +z comes out of the wall into the room, +y up, +x to the right when you face the wall's back.
+function Kit.wallFrame(origin: Vector3, out: Vector3): CFrame
+	return CFrame.fromMatrix(origin, Vector3.yAxis:Cross(out), Vector3.yAxis, out)
+end
+
+local function finish(self: Kit, part: BasePart, size: Vector3, cf: CFrame, look: Look, opts: Opts?): BasePart
+	local o: Opts = opts or {}
+	part.Size = size
+	part.CFrame = self.cf * cf
+	part.Color = o.c or look.c
+	part.Material = look.m
+	part.Reflectance = look.r or 0
+	part.Transparency = look.t or 0
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = o.q == true
+	local shadow = o.shadow
+	if shadow == nil then
+		shadow = math.max(size.X, size.Y, size.Z) > 7 and look.m ~= M.Neon and look.m ~= M.Glass
+	end
+	part.CastShadow = shadow :: boolean
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Name = o.name or "Part"
+	if o.light then
+		part:SetAttribute("RoomLight", self.room)
+	end
+	part.Parent = self.parent
+	return part
+end
+
+local function toCF(at: CFrame | Vector3): CFrame
+	return if typeof(at) == "Vector3" then CFrame.new(at) else at :: CFrame
+end
+
+function Kit.box(self: Kit, size: Vector3, at: CFrame | Vector3, look: Look, opts: Opts?): BasePart
+	return finish(self, Instance.new("Part"), size, toCF(at), look, opts)
+end
+
+-- Box from corner to corner.
+function Kit.span(self: Kit, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look, opts: Opts?): BasePart
+	local a, b = v3(math.min(x0, x1), math.min(y0, y1), math.min(z0, z1)), v3(math.max(x0, x1), math.max(y0, y1), math.max(z0, z1))
+	return finish(self, Instance.new("Part"), b - a, CFrame.new((a + b) / 2), look, opts)
+end
+
+-- Upright cylinder standing on `base`.
+function Kit.cyl(self: Kit, base: Vector3, radius: number, height: number, look: Look, opts: Opts?): BasePart
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Cylinder
+	return finish(self, part, v3(height, radius * 2, radius * 2), CFrame.new(base + v3(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), look, opts)
+end
+
+-- Midway between a and b, looking at b. (CFrame.lookAt, written out: the headless test runtime gets lookAt wrong.)
+function Kit.along(a: Vector3, b: Vector3): CFrame
+	local forward = (b - a).Unit
+	local up = if math.abs(forward.Y) > 0.98 then Vector3.xAxis else Vector3.yAxis
+	local right = forward:Cross(up).Unit
+	return CFrame.fromMatrix((a + b) / 2, right, right:Cross(forward), -forward)
+end
+local along = Kit.along
+
+-- Round bar from a to b.
+function Kit.rod(self: Kit, a: Vector3, b: Vector3, radius: number, look: Look, opts: Opts?): BasePart
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Cylinder
+	return finish(self, part, v3((b - a).Magnitude, radius * 2, radius * 2), along(a, b) * CFrame.Angles(0, math.pi / 2, 0), look, opts)
+end
+
+-- Square bar from a to b, `w` wide and `h` high.
+function Kit.bar(self: Kit, a: Vector3, b: Vector3, w: number, h: number, look: Look, opts: Opts?): BasePart
+	return finish(self, Instance.new("Part"), v3(w, h, (b - a).Magnitude), along(a, b), look, opts)
+end
+
+function Kit.ball(self: Kit, at: Vector3, radius: number, look: Look, opts: Opts?): BasePart
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	return finish(self, part, Vector3.one * radius * 2, CFrame.new(at), look, opts)
+end
+
+-- Egg shape: any size on each axis.
+function Kit.egg(self: Kit, size: Vector3, at: CFrame | Vector3, look: Look, opts: Opts?): BasePart
+	local part = finish(self, Instance.new("Part"), size, toCF(at), look, opts)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = part
+	return part
+end
+
+-- Wedge: slope rises towards +z of its frame.
+function Kit.wedge(self: Kit, size: Vector3, at: CFrame | Vector3, look: Look, opts: Opts?): BasePart
+	return finish(self, Instance.new("WedgePart"), size, toCF(at), look, opts)
+end
+
+-- Turned shape: a stack of cylinders. profile = { {radius, height}, ... } from the bottom up.
+function Kit.lathe(self: Kit, base: Vector3, profile: { { number } }, look: Look, opts: Opts?)
+	local y = 0
+	for _, p in profile do
+		self:cyl(base + v3(0, y, 0), p[1], p[2], look, opts)
+		y += p[2]
+	end
+end
+
+-- Hoop of straight pieces around `at` (ring lies in the frame's XY plane).
+function Kit.hoop(self: Kit, at: CFrame | Vector3, radius: number, thick: number, count: number, look: Look, opts: Opts?, from: number?, to: number?)
+	local cf = toCF(at)
+	local a0, a1 = math.rad(from or 0), math.rad(to or 360)
+	local step = (a1 - a0) / count
+	local length = 2 * radius * math.tan(step / 2) + thick * 0.35
+	for i = 1, count do
+		local a = a0 + step * (i - 0.5)
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Cylinder
+		finish(self, part, v3(length, thick, thick), cf * CFrame.Angles(0, 0, a) * CFrame.new(0, radius, 0), look, opts)
+	end
+end
+
+function Kit.shade(look: Look, k: number): Look
+	local c = look.c
+	local function f(x: number): number
+		return math.clamp(x * k, 0, 1)
+	end
+	return { c = Color3.new(f(c.R), f(c.G), f(c.B)), m = look.m, r = look.r, t = look.t }
+end
+function Kit.paint(look: Look, c: Color3): Look
+	return { c = c, m = look.m, r = look.r, t = look.t }
+end
+
+-- Lights. Room lights carry RoomLight so a capture can tint them.
+function Kit.lamp(self: Kit, part: BasePart, range: number, brightness: number, color: Color3?, shadows: boolean?): PointLight
+	local light = Instance.new("PointLight")
+	light.Range = math.min(range, 60)
+	light.Brightness = brightness
+	light.Color = color or rgb(255, 214, 160)
+	light.Shadows = shadows == true
+	light:SetAttribute("RoomLight", self.room)
+	light.Parent = part
+	return light
+end
+-- A flat wall in the frame's XY plane from z0 to z1 with rectangular holes {x0, y0, x1, y1}.
+function Kit.wall(self: Kit, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, holes: { { number } }, look: Look, opts: Opts?)
+	local cuts = { x0, x1 }
+	for _, h in holes do
+		table.insert(cuts, h[1])
+		table.insert(cuts, h[3])
+	end
+	table.sort(cuts)
+	local o: Opts = opts or { q = true }
+	-- strips with the same gaps are merged so seams never show
+	local lastKey, startX = "", x0
+	local lastGaps: { { number } } = {}
+	local function flush(toX: number)
+		if toX - startX < 0.01 then
+			return
+		end
+		local y = y0
+		for _, g in lastGaps do
+			if g[1] - y > 0.01 then
+				self:span(startX, y, z0, toX, g[1], z1, look, o)
+			end
+			y = g[2]
+		end
+		if y1 - y > 0.01 then
+			self:span(startX, y, z0, toX, y1, z1, look, o)
+		end
+	end
+	for i = 1, #cuts - 1 do
+		local a, b = cuts[i], cuts[i + 1]
+		if b - a > 0.01 then
+			local mid = (a + b) / 2
+			local gaps: { { number } } = {}
+			for _, h in holes do
+				if h[1] < mid and h[3] > mid then
+					table.insert(gaps, { h[2], h[4] })
+				end
+			end
+			table.sort(gaps, function(p, q)
+				return p[1] < q[1]
+			end)
+			local key = ""
+			for _, g in gaps do
+				key ..= g[1] .. ":" .. g[2] .. ";"
+			end
+			if key ~= lastKey then
+				flush(a)
+				startX, lastKey, lastGaps = a, key, gaps
+			end
+		end
+	end
+	flush(x1)
+end
+
+return Kit

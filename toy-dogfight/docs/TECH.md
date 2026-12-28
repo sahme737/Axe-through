@@ -32,7 +32,7 @@ Services and controllers return a table with optional `init(ctx)` and `start(ctx
 ## Replicated state (server writes attributes, clients read)
 `ReplicatedStorage.MatchState` (Folder), created by the server bootstrap via `Slots.init`/`Rooms.init`/...
 - Attributes on it: `Phase` ("Warmup"|"Playing"|"Finale"|"Results"), `EndsAt` (ServerTimeNow the phase ends), `RedScore`, `BlueScore`, `MatchId`, `RedHome`, `BlueHome` (room ids).
-- `Slots/<n>`: `Name`, `UserId` (0 = bot), `Team`, `PlaneId`, `Paint` (id), `Decal` (id), `Trail` (id), `Burst` (id), `Alive`, `Health`, `MaxHealth`, `Kills`, `Deaths`, `Assists`, `Captures`, `Score`, `Special` (weapon id or ""), `SpecialAmmo`, `Protected` (spawn protection), `RespawnAt`, `Vip`.
+- `Slots/<n>`: `Name`, `UserId` (0 = bot), `Team`, `PlaneId`, `Paint` (id), `Decal` (id), `Trail` (id), `Burst` (id), `Propeller` (id), `Squad` (0 = none), `Alive`, `Health`, `MaxHealth`, `Kills`, `Deaths`, `Assists`, `Captures`, `Score`, `Special` (weapon id or ""), `SpecialAmmo`, `Protected` (spawn protection), `RespawnAt`, `Vip`.
 - `Rooms/<RoomId>`: `Owner` (0/1/2), `Progress` (-1 full Red ... +1 full Blue), `Contested` (bool).
 - `Pickups/<id>`: `Kind`, `Available`, `RespawnAt`. Positions come from `Layout.Pickups`.
 - `Train`: `Active`, `StartedAt`, `HasPrize`.
@@ -46,7 +46,7 @@ Services and controllers return a table with optional `init(ctx)` and `start(ctx
 | `State` | unreliable | C->S | `buffer` from `Snapshot.packOwn(state)` |
 | `Snapshot` | unreliable | S->C | `buffer` from `Snapshot.packAll(time, list)` |
 | `Fire` | event | C->S | `origin: Vector3, dir: Vector3, shotTime: number` (primary gun) |
-| `Special` | event | C->S | `origin, dir, shotTime, targetSlot: number?` |
+| `Special` | event | C->S | `origin, dir, shotTime, targetSlot: number?`. A second press while your firework flies bursts it |
 | `Play` | event | C->S | none: join the match from the home screen (client is in the menu until then) |
 | `Leave` | event | C->S | none: back to the home screen |
 | `Correct` | event | S->C | `CFrame, speed`: server put your plane here (spawn, or rejected movement) |
@@ -56,7 +56,7 @@ Services and controllers return a table with optional `init(ctx)` and `start(ctx
 
 `Game` kinds: `Shot {slot, weapon, origin, dir, id, target?}` · `ShotEnd {id, pos, normal?, hit}` · `Hit {slot, by, damage, pos, weapon}` · `Down {slot, by, weapon, pos, vel, assist?}` · `Spawn {slot, cf}` · `Capture {room, team, slots}` · `Pickup {slot, id, kind}` · `Drop {id, pos, parts}` · `DropTaken {id, slot}` · `Train {state: "coming"|"start"|"taken"|"gone", slot?}` · `RoomEvent {room, kind, on}` · `Phase {phase, endsAt}` · `Results {winner, red, blue, rows, rewards, mvp}` · `Reward {reason, amount}` · `Streak {slot, count}` · `Notice {text}` · `Bounce {slot, pos}`.
 
-`Action` names: `GetProfile` · `BuildPiece {planeId}` · `Equip {slot: "Plane"|"Paint"|"Decal"|"Trail"|"Burst"|"Propeller", id}` · `BuyCosmetic {id}` (with parts) · `ClaimGoal {id}` · `ClaimDaily` · `SetSetting {key, value}` · `TutorialDone` · `RedeemCode {code}`.
+`Action` names: `GetProfile` · `BuildPiece {planeId}` · `Equip {slot: "Plane"|"Paint"|"Decal"|"Trail"|"Burst"|"Propeller", id}` · `BuyCosmetic {id}` (with parts) · `ClaimGoal {id}` · `ClaimDaily` · `SetSetting {key, value}` · `TutorialDone` · `RedeemCode {code}` · `SquadCreate` -> `{code}` · `SquadJoin {code}` · `SquadLeave` (squad members are put on the same team next match; friends in the server auto-suggest) · `Prompt {product}` (server checks the id is set, then prompts the purchase; receipts handled in `Shop`).
 
 ## Shared module APIs
 ```lua
@@ -75,6 +75,14 @@ TrainModel.build(): {engine: Model, coach1: Model, coach2: Model}
 PickupModel.build(kind): Model
 Economy.*                                          -- pure reward, price and kit maths
 ```
+
+## Rules agreed after design
+- Numbers and exact rules: `docs/DESIGN.md` and `Config/*`. Homes swap every match: use `RedHome`/`BlueHome`, never `Room.home`, for live logic.
+- Room events are a pure function of the match clock (`Config.Match.RoomEvents`), so everyone agrees without messages; `RoomEvent` is only a cue. Positions: `Layout.Events`.
+- Goal progress: gameplay code calls `ctx.Goals.count(slot, event: Goals.Event, amount?)`; parts and XP go only through `ctx.Profile` (`Profile.reward(player, reason, parts, xp)`).
+- `ctx.Slots` is the only place that maps player <-> slot. `Slots.get(n)`, `Slots.of(player)`, `Slots.player(n): Player?`.
+- Audio calls each controller must make are listed at the top of `docs/SOUNDS.md`.
+- Client own-plane state: `ctx.Pilot.state: FlightState?`, `ctx.Pilot.slot: number?`, `ctx.Pilot.alive(): boolean`; every plane as drawn: `ctx.RemotePlanes.pose(slot): (CFrame?, number speed)`, `ctx.RemotePlanes.model(slot): Model?` (own plane included). Input: `ctx.Input.kind(): "touch"|"mouse"|"gamepad"`, `ctx.Input.read(): FlightInput`, `ctx.Input.setTouch(steer, fire, boost, special, roll)` fed by TouchControls. Camera: `ctx.CameraRig.kick(amount)`, `ctx.CameraRig.mode("fly"|"menu"|"watch")`. Effects: `ctx.Effects.muzzle/impact/hit/burst/...`, called by Shots and by itself from `Game` events. Quality: `ctx.Quality.level(): "Low"|"Medium"|"High"`. Settings: `ctx.Settings.get(key)`.
 
 ## Checks
 `bash tools/check.sh` compiles, lints, type-checks, builds, and runs `tests/` headlessly in lune, where real `CFrame`/`Instance` types exist. It must end with "All checks passed." Studio is not available to agents: say what has not been seen running.

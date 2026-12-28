@@ -202,27 +202,33 @@ end
 
 -- Ray (or fat ray) against every CanQuery part under the filter roots. Boxes only: balls and
 -- cylinders use their box, close enough for tests. A spherecast grows the box by the radius.
-local function boxHit(cf, half, origin, delta)
-	local o = cf:PointToObjectSpace(origin)
-	local d = cf:VectorToObjectSpace(delta)
+-- Parts sit in a coarse grid as plain numbers, so whole matches with bots run faster than real time.
+local CELL = 24
+local floor, abs, min, max = math.floor, math.abs, math.min, math.max
+local function cellKey(x, y, z)
+	return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512)
+end
+-- p: 1-3 centre, 4-6 right, 7-9 up, 10-12 back, 13-15 half size, 16-21 bounds, 22 last query, inst
+local function boxHit(p, ox, oy, oz, dx, dy, dz, r)
+	ox, oy, oz = ox - p[1], oy - p[2], oz - p[3]
 	local t0, t1, axis, sign = 0, 1, nil, 0
-	for _, a in { "X", "Y", "Z" } do
-		local oo, dd, h = o[a], d[a], half[a]
-		if math.abs(dd) < 1e-9 then
-			if math.abs(oo) > h then
+	for a = 0, 2 do
+		local i = 4 + a * 3
+		local ax, ay, az = p[i], p[i + 1], p[i + 2]
+		local oo, dd, h = ox * ax + oy * ay + oz * az, dx * ax + dy * ay + dz * az, p[13 + a] + r
+		if abs(dd) < 1e-9 then
+			if abs(oo) > h then
 				return nil
 			end
 		else
-			local n, f = (-h - oo) / dd, (h - oo) / dd
-			local s = -1
+			local n, f, s = (-h - oo) / dd, (h - oo) / dd, -1
 			if n > f then
-				n, f = f, n
-				s = 1
+				n, f, s = f, n, 1
 			end
 			if n > t0 then
-				t0, axis, sign = n, a, s
+				t0, axis, sign = n, i, s
 			end
-			t1 = math.min(t1, f)
+			t1 = min(t1, f)
 			if t0 > t1 then
 				return nil
 			end
@@ -231,8 +237,7 @@ local function boxHit(cf, half, origin, delta)
 	if not axis then
 		return nil -- started inside, like Roblox: ignored
 	end
-	local n = Vector3.new(axis == "X" and sign or 0, axis == "Y" and sign or 0, axis == "Z" and sign or 0)
-	return t0, cf:VectorToWorldSpace(n)
+	return t0, axis, sign
 end
 
 function H.new(options)
@@ -494,6 +499,21 @@ function H.new(options)
 		HapticService = stub("HapticService"),
 		TeleportService = stub("TeleportService"),
 	}
+	local realPlayers = service("Players")
+	h.services.Players = h.services.Players or setmetatable({}, {
+		__index = function(_, k)
+			if k == "LocalPlayer" then
+				return h.localPlayer
+			end
+			local v = realPlayers[k]
+			if type(v) == "function" then
+				return function(_, ...)
+					return v(realPlayers, ...)
+				end
+			end
+			return v
+		end,
+	})
 	local proxyGame = setmetatable({
 		GetService = function(_, name)
 			return h.services[name] or service(name)
@@ -519,50 +539,89 @@ function H.new(options)
 	function h.dirtyWorld()
 		cache = nil
 	end
+	local query = 0
 	local function parts(root)
 		if cache and cache.root == root then
-			return cache.grid, cache.list
+			return cache.grid
 		end
-		local list = {}
+		local grid = {}
 		for _, d in root:GetDescendants() do
 			if d:IsA("BasePart") and d.CanQuery then
 				local cf, half = d.CFrame, d.Size / 2
-				local r, u, l = cf.RightVector * half.X, cf.UpVector * half.Y, cf.LookVector * half.Z
-				local e = Vector3.new(math.abs(r.X) + math.abs(u.X) + math.abs(l.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z))
-				table.insert(list, { cf = cf, half = half, lo = cf.Position - e, hi = cf.Position + e, inst = d })
+				local c, x, y, z = cf.Position, cf.RightVector, cf.UpVector, -cf.LookVector
+				local ex = abs(x.X) * half.X + abs(y.X) * half.Y + abs(z.X) * half.Z
+				local ey = abs(x.Y) * half.X + abs(y.Y) * half.Y + abs(z.Y) * half.Z
+				local ez = abs(x.Z) * half.X + abs(y.Z) * half.Y + abs(z.Z) * half.Z
+				local p = { c.X, c.Y, c.Z, x.X, x.Y, x.Z, y.X, y.Y, y.Z, z.X, z.Y, z.Z, half.X, half.Y, half.Z, c.X - ex, c.X + ex, c.Y - ey, c.Y + ey, c.Z - ez, c.Z + ez, 0 }
+				p.inst = d
+				for i = floor(p[16] / CELL), floor(p[17] / CELL) do
+					for j = floor(p[18] / CELL), floor(p[19] / CELL) do
+						for k = floor(p[20] / CELL), floor(p[21] / CELL) do
+							local key = cellKey(i, j, k)
+							local cell = grid[key]
+							if not cell then
+								cell = {}
+								grid[key] = cell
+							end
+							table.insert(cell, p)
+						end
+					end
+				end
 			end
 		end
-		cache = { root = root, list = list }
-		return nil, list
+		cache = { root = root, grid = grid }
+		return grid
 	end
 	function h.cast(origin, delta, radius, params)
-		local target = workspace:FindFirstChild("House")
+		local target
 		if params and params.FilterDescendantsInstances and params.FilterType and params.FilterType.Name == "Include" then
 			target = params.FilterDescendantsInstances[1]
+		else
+			target = workspace:FindFirstChild("House")
 		end
 		if not target then
 			return nil
 		end
-		local _, list = parts(target)
-		local a, b = origin, origin + delta
-		local lx, hx = math.min(a.X, b.X) - radius, math.max(a.X, b.X) + radius
-		local ly, hy = math.min(a.Y, b.Y) - radius, math.max(a.Y, b.Y) + radius
-		local lz, hz = math.min(a.Z, b.Z) - radius, math.max(a.Z, b.Z) + radius
-		local bestT, bestN, bestP
-		local grow = Vector3.new(radius, radius, radius)
-		for _, p in list do
-			local lo, hi = p.lo, p.hi
-			if lo.X <= hx and hi.X >= lx and lo.Y <= hy and hi.Y >= ly and lo.Z <= hz and hi.Z >= lz then
-				local t, n = boxHit(p.cf, p.half + grow, origin, delta)
-				if t and (not bestT or t < bestT) then
-					bestT, bestN, bestP = t, n, p.inst
+		h.casts = (h.casts or 0) + 1
+		local grid = parts(target)
+		local ox, oy, oz, dx, dy, dz = origin.X, origin.Y, origin.Z, delta.X, delta.Y, delta.Z
+		query += 1
+		local bestT, bestP, bestA, bestS = 2, nil, nil, nil
+		-- walk the ray in cell-sized pieces, so long rays touch few cells and stop at the first hit
+		local steps = max(1, math.ceil(max(abs(dx), abs(dy), abs(dz)) / CELL))
+		for s = 1, steps do
+			local a, b = (s - 1) / steps, s / steps
+			if bestT <= a then
+				break
+			end
+			local x0, x1, y0, y1, z0, z1 = ox + dx * a, ox + dx * b, oy + dy * a, oy + dy * b, oz + dz * a, oz + dz * b
+			if x0 > x1 then x0, x1 = x1, x0 end
+			if y0 > y1 then y0, y1 = y1, y0 end
+			if z0 > z1 then z0, z1 = z1, z0 end
+			for i = floor((x0 - radius) / CELL), floor((x1 + radius) / CELL) do
+				for j = floor((y0 - radius) / CELL), floor((y1 + radius) / CELL) do
+					for k = floor((z0 - radius) / CELL), floor((z1 + radius) / CELL) do
+						local cell = grid[cellKey(i, j, k)]
+						if cell then
+							for _, p in cell do
+								if p[22] ~= query then
+									p[22] = query
+									local t, axis, sign = boxHit(p, ox, oy, oz, dx, dy, dz, radius)
+									if t and t < bestT then
+										bestT, bestP, bestA, bestS = t, p, axis, sign
+									end
+								end
+							end
+						end
+					end
 				end
 			end
 		end
-		if not bestT then
+		if not bestP then
 			return nil
 		end
-		return { Position = origin + delta * bestT - bestN * radius, Normal = bestN, Instance = bestP, Distance = delta.Magnitude * bestT, Material = bestP.Material }
+		local n = Vector3.new(bestP[bestA] * bestS, bestP[bestA + 1] * bestS, bestP[bestA + 2] * bestS)
+		return { Position = origin + delta * bestT - n * radius, Normal = n, Instance = bestP.inst, Distance = delta.Magnitude * bestT, Material = bestP.inst.Material }
 	end
 
 	-- environment --------------------------------------------------------------
@@ -627,8 +686,46 @@ function H.new(options)
 		end
 	end
 	env.Enum = roblox.Enum
+	-- lune's lookAt is transposed and CFrame.new(at, to) is missing: match real Roblox here.
+	local function lookAlong(at, dir, up)
+		local f = dir.Unit
+		local r = f:Cross(up or Vector3.yAxis)
+		r = r.Magnitude < 1e-5 and Vector3.xAxis or r.Unit
+		return CFrame.fromMatrix(at, r, r:Cross(f), -f)
+	end
+	env.CFrame = setmetatable({
+		lookAlong = lookAlong,
+		lookAt = function(at, to, up)
+			return lookAlong(at, to - at, up)
+		end,
+		new = function(a, b, ...)
+			if typeof(b) == "Vector3" then
+				return lookAlong(a, b - a)
+			end
+			if a == nil then
+				return CFrame.new()
+			elseif b == nil then
+				return CFrame.new(a)
+			end
+			return CFrame.new(a, b, ...)
+		end,
+	}, { __index = CFrame })
 	h.env = env
 
+	-- h.stubModule("Server/Services/Shop", {...}): use this table instead of the file, which may not exist yet
+	function h.stubModule(path, value)
+		local node
+		for part in string.gmatch(path, "[^/]+") do
+			local nextNode = node and node:FindFirstChild(part) or not node and h.nodes[part]
+			if not nextNode then
+				nextNode = Instance.new("ModuleScript")
+				nextNode.Name = part
+				nextNode.Parent = node
+			end
+			node = nextNode
+		end
+		loaded[keyOf(node)] = { value = value, done = true }
+	end
 	-- "Shared/Flight", "Server/Services/Match", "Client/Controllers/Hud"
 	function h.require(path)
 		local node

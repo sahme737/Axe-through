@@ -1,0 +1,904 @@
+--!strict
+-- The six toy planes, each made of 8 kit pieces. Forward is -Z, up is +Y, wingspan about 9 studs.
+--
+--   PlaneModel.build(planeId, look, options?): Model   anchored PrimaryPart "Body", all else welded to it.
+--       Move it with PlaneModel.place(model, cf) or model:PivotTo(cf). Never anchor the other parts.
+--       Every part has the attribute "Piece". Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special.
+--   PlaneModel.spin(model, angle)                      turns the propeller(s); call it every frame.
+--   PlaneModel.pieces(planeId): {PieceInfo}            in building order.
+--   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
+--   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
+local Kits = require(script.Parent.Config.Kits)
+local MeshKit = require(script.Parent.MeshKit)
+local Paints = require(script.Parent.Paints)
+local Types = require(script.Parent.Types)
+
+type List = MeshKit.List
+type Spec = MeshKit.Spec
+
+local PlaneModel = {}
+
+local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
+local v3 = Vector3.new
+local ball, block, rod, drum, tri = MeshKit.ball, MeshKit.block, MeshKit.rod, MeshKit.drum, MeshKit.tri
+local SIDES = { -1, 1 }
+
+PlaneModel.Order = Kits.PieceOrder :: { string }
+PlaneModel.MaxParts = 69 -- plus the invisible Body
+PlaneModel.Ids = { "sprout", "dart", "bumble", "loop", "comet", "mallard" }
+
+local LABELS: { [string]: string } = {
+	fuselage = "Fuselage",
+	wingL = "Left wing",
+	wingR = "Right wing",
+	tail = "Tail",
+	engine = "Engine",
+	propeller = "Propeller",
+	wheels = "Wheels",
+	cockpit = "Cockpit",
+}
+local LABEL_OVERRIDES: { [string]: { [string]: string } } = {
+	mallard = { wheels = "Floats", engine = "Twin engines", propeller = "Propellers" },
+}
+
+-- A place for a raised decal: Y points away from the surface.
+type Spot = { piece: string, cf: CFrame, size: number, lift: number }
+
+type Plane = {
+	lists: { [string]: List },
+	marks: { [string]: Vector3 }, -- attachments
+	spots: { Spot },
+	props: { { at: Vector3, size: number, blades: number, spinner: Vector2 } },
+	nose: Paints.Nose,
+	hull: Paints.Hull,
+	team: number,
+}
+
+local function at(x: number, y: number, z: number): CFrame
+	return CFrame.new(x, y, z)
+end
+
+local function new(team: number): Plane
+	local lists: { [string]: List } = {}
+	for _, piece in PlaneModel.Order do
+		lists[piece] = MeshKit.list(piece)
+	end
+	return {
+		lists = lists,
+		marks = {},
+		spots = {},
+		props = {},
+		nose = { center = Vector3.zero, radius = 1, back = 0 },
+		hull = { center = Vector3.zero, size = Vector3.one },
+		team = team,
+	}
+end
+
+-- Marks everything `fn` adds as fine detail, dropped on low quality.
+local function detail(list: List, fn: () -> ())
+	list.detail = true
+	fn()
+	list.detail = false
+end
+
+-- Wings ---------------------------------------------------------------------------------------------
+
+type Wing = {
+	root: Vector3, -- right-hand side; mirrored for the left
+	span: number, -- length of one side, without the round tip
+	rootZ: Vector2, -- leading, trailing edge at the root
+	tipZ: Vector2, -- ... at the tip
+	thick: number,
+	rise: number, -- dihedral, degrees
+	tipAt: number, -- where the team colour starts, 0..1
+	camber: number, -- belly height added, 0 = flat
+	gun: number?, -- distance out of the gun
+	decal: number?, -- decal distance out, 0..1
+	decalSize: number?,
+}
+
+local function wing(p: Plane, side: number, w: Wing, tag: string?)
+	local piece = if side < 0 then "wingL" else "wingR"
+	local list = p.lists[piece]
+	local rise = math.rad(w.rise)
+	local out = v3(side * math.cos(rise), math.sin(rise), 0)
+	local up = v3(-side * math.sin(rise), math.cos(rise), 0)
+	local root = v3(w.root.X * side, w.root.Y, 0)
+	local rot = CFrame.fromMatrix(Vector3.zero, out * side, up, Z)
+	local function pt(u: number, z: number, lift: number?): Vector3
+		return root + out * u + Z * z + up * (lift or 0)
+	end
+	local function edge(u: number): (number, number)
+		local f = u / w.span
+		return w.rootZ.X + (w.tipZ.X - w.rootZ.X) * f, w.rootZ.Y + (w.tipZ.Y - w.rootZ.Y) * f
+	end
+	-- A slab is a wedge: full thickness at the front, thin at the back, so the chase camera sees a wing and not a plank.
+	local function slab(slot: string, u: number, width: number, front: number, back: number, extra: number)
+		local spec = block(list, slot, v3(width, w.thick + extra, back - front + extra * 0.6), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2))
+		spec.shape = "Wedge"
+	end
+	-- one panel between two distances out: a slab, triangles for the taper, a round leading edge
+	local function panel(slot: string, u0: number, u1: number, thick: number)
+		local l0, t0 = edge(u0)
+		local l1, t1 = edge(u1)
+		-- a taper too small to see is one slab; a real one gets a triangle
+		local bendL, bendT = math.abs(l0 - l1) > 0.24, math.abs(t0 - t1) > 0.24
+		local front = if bendL then math.max(l0, l1) else (l0 + l1) / 2
+		local back = if bendT then math.min(t0, t1) else (t0 + t1) / 2
+		slab(slot, (u0 + u1) / 2, u1 - u0, front, back, 0)
+		if bendL and l0 < l1 then
+			tri(list, slot, pt(u0, l1), pt(u1, l1), pt(u0, l0), thick)
+		elseif bendL then
+			tri(list, slot, pt(u1, l0), pt(u0, l0), pt(u1, l1), thick)
+		end
+		if bendT and t0 > t1 then
+			tri(list, slot, pt(u0, t1), pt(u1, t1), pt(u0, t0), thick)
+		elseif bendT then
+			tri(list, slot, pt(u1, t0), pt(u0, t0), pt(u1, t1), thick)
+		end
+		list.detail, list.group = true, "edge"
+		rod(list, slot, pt(u0, l0), pt(u1, l1), thick)
+		list.detail, list.group = false, nil
+	end
+	local cut = w.span * w.tipAt
+	panel("Paint", 0, cut, w.thick)
+	panel("Team", cut, w.span, w.thick)
+	-- round tip
+	local l1, t1 = edge(w.span)
+	local chord = t1 - l1 + w.thick * 0.5
+	local lean = CFrame.Angles(math.atan(w.thick / (t1 - l1)), 0, 0)
+	ball(list, "Team", v3(chord * 0.95, w.thick * 0.86, chord), rot * CFrame.Angles(math.atan(w.thick / (t1 - l1)) / 2, 0, 0) + pt(w.span, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.2))
+	-- belly: a soft bulge along the sloping top
+	local bellyU, bellyR = cut * 0.42, cut * 0.525
+	if w.camber > 0 then
+		local l, t = edge(bellyU)
+		ball(list, "Paint", v3(bellyR * 2, w.camber * 2, (t - l) * 0.84), rot * lean + pt(bellyU, (l + t) / 2 - (t - l) * 0.03, -0.02))
+	end
+	-- team stripes: Red has one broad stripe, Blue two thin ones, so shape tells the teams apart too
+	local function stripe(u: number, width: number)
+		local l, t = edge(u)
+		list.detail = tag ~= nil
+		slab("Stripe", u, width, l, t, 0.06)
+		list.detail = false
+	end
+	if p.team == 2 then
+		stripe(cut + 0.24, 0.17)
+		stripe(cut + 0.58, 0.17)
+	else
+		stripe(cut + 0.4, 0.42)
+	end
+	if w.gun then
+		local l = edge(w.gun)
+		rod(list, "Brass", pt(w.gun, l + 0.4, -0.02), pt(w.gun, l - 0.55, -0.02), 0.2)
+		if tag == nil then
+			p.marks[if side < 0 then "MuzzleL" else "MuzzleR"] = pt(w.gun, l - 0.6)
+		end
+	end
+	if w.decal then
+		local u = w.span * w.decal
+		local l, t = edge(u)
+		local f = math.min(math.abs(u - bellyU) / bellyR, 1)
+		table.insert(p.spots, {
+			piece = piece,
+			cf = CFrame.fromMatrix(pt(u, (l + t) / 2), out * side, up, Z) * lean,
+			size = w.decalSize or 1.3,
+			lift = w.camber * math.sqrt(1 - f * f) + 0.03,
+		})
+	end
+	if tag == nil then
+		p.marks[if side < 0 then "WingL" else "WingR"] = pt(w.span + chord * 0.45, (l1 + t1) / 2)
+	end
+end
+
+local function wings(p: Plane, w: Wing, tag: string?)
+	for _, side in SIDES do
+		wing(p, side, w, tag)
+	end
+end
+
+-- Shared bits ---------------------------------------------------------------------------------------
+
+local function propeller(p: Plane, center: Vector3, size: number, blades: number, spinner: Vector2)
+	table.insert(p.props, { at = center, size = size, blades = blades, spinner = spinner })
+end
+
+-- The main body ellipsoid, and where nose decals sit.
+local function hull(p: Plane, size: Vector3, center: Vector3, noseAt: Vector3, noseRadius: number, noseBack: number)
+	ball(p.lists.fuselage, "Paint", size, CFrame.new(center))
+	p.hull = { size = size, center = center }
+	p.nose = { center = noseAt, radius = noseRadius, back = noseBack }
+end
+
+-- Team stripes across a fin that is one ellipsoid of `size` at `cf`; `up` is where along its height, -1..1.
+local function finStripes(p: Plane, list: List, size: Vector3, cf: CFrame, up: number)
+	local function one(f: number, height: number)
+		local r = math.sqrt(math.max(1 - f * f, 0))
+		ball(list, "Stripe", v3(size.X * r + 0.1, height, size.Z * r * 1.0), cf * CFrame.new(0, f * size.Y / 2, 0))
+	end
+	if p.team == 2 then
+		one(up + 0.14, size.Y * 0.11)
+		one(up - 0.14, size.Y * 0.11)
+	else
+		one(up, size.Y * 0.24)
+	end
+end
+
+-- A little peg pilot: head, helmet, goggles, scarf.
+local function pilot(list: List, x: number, y: number, z: number, s: number)
+	ball(list, "Leather", v3(0.74, 0.74, 0.74) * s, at(x, y + 0.03 * s, z + 0.04 * s))
+	ball(list, "Skin", v3(0.62, 0.6, 0.6) * s, at(x, y - 0.04 * s, z - 0.09 * s))
+	for _, side in SIDES do
+		drum(list, "Goggles", v3(x + side * 0.16 * s, y + 0.07 * s, z - 0.37 * s), Z, 0.27 * s, 0.14 * s)
+	end
+	detail(list, function()
+		drum(list, "Scarf", v3(x, y - 0.34 * s, z), Y, 0.56 * s, 0.16 * s)
+	end)
+end
+
+local function wheel(list: List, x: number, y: number, z: number, size: number, width: number)
+	ball(list, "Rubber", v3(width * 1.6, size, size), at(x, y, z))
+	drum(list, "Hub", v3(x, y, z), X, size * 0.52, width * 1.68)
+	detail(list, function()
+		drum(list, "Brass", v3(x, y, z), X, size * 0.2, width * 1.86)
+	end)
+end
+
+-- A band around the body at z.
+local function band(p: Plane, slot: string, z: number, width: number)
+	local h = p.hull
+	local f = (z - h.center.Z) / (h.size.Z / 2)
+	drum(p.lists.fuselage, slot, v3(h.center.X, h.center.Y, z), Z, h.size.Y * math.sqrt(1 - f * f) + 0.06, width)
+end
+
+-- The planes ----------------------------------------------------------------------------------------
+
+local BUILDERS: { [string]: (team: number) -> Plane } = {}
+
+-- Sprout: friendly, round nose, low capsule wings, big bubble.
+function BUILDERS.sprout(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(2.05, 2.05, 7.0), v3(0, 0, 0.5), v3(0, 0, -2.05), 1.07, -1.35)
+	ball(f, "Trim", v3(1.5, 1.2, 5.6), at(0, -0.5, 0.1)) -- cream belly
+	band(p, "Team", 1.95, 0.4)
+	detail(f, function()
+		drum(f, "Brass", v3(0, 0, 2.2), Z, 1.8, 0.1)
+	end)
+	wings(p, {
+		root = v3(0.55, -0.42, 0), span = 3.25, rootZ = Vector2.new(-1.3, 0.75), tipZ = Vector2.new(-1.25, 0.65),
+		thick = 0.3, rise = 6, tipAt = 0.72, camber = 0.24, gun = 1.35, decal = 0.44, decalSize = 1.3,
+	})
+	local t = p.lists.tail
+	ball(t, "Team", v3(3.5, 0.26, 1.3), at(0, 0.2, 3.35))
+	ball(t, "Team", v3(0.28, 2.2, 1.45), at(0, 0.85, 3.45))
+	finStripes(p, t, v3(0.28, 2.2, 1.45), at(0, 0.85, 3.45), 0.4)
+	local e = p.lists.engine
+	drum(e, "Team", v3(0, 0, -2.0), Z, 2.14, 1.25)
+	ball(e, "Team", v3(2.14, 2.14, 1.1), at(0, 0, -2.6))
+	drum(e, "Brass", v3(0, 0, -1.35), Z, 2.22, 0.16)
+	drum(e, "Dark", v3(0, 0, -3.02), Z, 1.12, 0.16)
+	drum(e, "Trim", v3(0, 0, -2.86), Z, 1.42, 0.22)
+	for _, side in SIDES do
+		detail(e, function()
+			rod(e, "Steel", v3(side * 0.72, -0.72, -1.9), v3(side * 0.86, -0.92, -0.7), 0.26)
+		end)
+	end
+	propeller(p, v3(0, 0, -3.35), 4.2, 2, Vector2.new(0.75, 0.9))
+	local w = p.lists.wheels
+	for _, side in SIDES do
+		rod(w, "Steel", v3(side * 1.15, -0.5, -0.95), v3(side * 1.4, -1.75, -1.2), 0.17)
+		wheel(w, side * 1.48, -1.8, -1.2, 1.15, 0.42)
+	end
+	rod(w, "Steel", v3(0, -0.3, 3.2), v3(0, -0.8, 3.5), 0.13)
+	drum(w, "Rubber", v3(0, -0.85, 3.5), X, 0.46, 0.2)
+	local c = p.lists.cockpit
+	drum(c, "Dark", v3(0, 0.78, -0.1), Y, 1.2, 0.5)
+	pilot(c, 0, 1.28, 0, 1.0)
+	c.keep = true
+	ball(c, "Glass", v3(1.35, 1.6, 2.1), at(0, 0.98, -0.1))
+	c.keep = false
+	detail(c, function()
+		drum(c, "Trim", v3(0, 0.98, -0.1), Z, 1.58, 0.1)
+	end)
+	p.marks.Tail = v3(0, 0.1, 4.1)
+	p.marks.Special = v3(0, -1.0, -0.4)
+	return p
+end
+
+-- Dart: a slim little racer with a needle nose, swept wings and a V tail.
+function BUILDERS.dart(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(1.35, 1.35, 8.0), v3(0, 0, 0.3), v3(0, 0.02, -2.75), 0.62, -1.9)
+	ball(f, "Trim", v3(1.0, 0.85, 6.4), at(0, -0.3, 0))
+	band(p, "Team", 1.6, 0.34)
+	ball(f, "Paint", v3(0.62, 0.9, 3.4), at(0, 0.55, 1.35))
+	wings(p, {
+		root = v3(0.35, -0.12, 0), span = 3.25, rootZ = Vector2.new(-1.25, 0.75), tipZ = Vector2.new(0.05, 0.85),
+		thick = 0.22, rise = 3, tipAt = 0.68, camber = 0.16, gun = 0.95, decal = 0.36, decalSize = 1.0,
+	})
+	local t = p.lists.tail
+	for _, side in SIDES do -- V tail
+		local tilt = CFrame.Angles(0, 0, math.rad(side * -40))
+		ball(t, "Team", v3(0.22, 2.7, 1.25), at(side * 0.75, 0.85, 3.45) * tilt)
+		finStripes(p, t, v3(0.22, 2.7, 1.25), at(side * 0.75, 0.85, 3.45) * tilt, 0.42)
+	end
+	ball(t, "Team", v3(0.9, 0.9, 1.5), at(0, 0.05, 3.6))
+	local e = p.lists.engine
+	ball(e, "Team", v3(1.32, 1.32, 3.6), at(0, 0, -2.1))
+	drum(e, "Brass", v3(0, 0, -1.95), Z, 1.36, 0.14)
+	drum(e, "Trim", v3(0, 0, -3.1), Z, 1.1, 0.24)
+	for _, side in SIDES do
+		ball(e, "Dark", v3(0.34, 0.5, 1.0), at(side * 0.55, -0.32, -2.2))
+		detail(e, function()
+			rod(e, "Brass", v3(side * 0.44, 0.24, -2.1), v3(side * 0.74, 0.24, -1.4), 0.24)
+		end)
+	end
+	propeller(p, v3(0, 0, -3.65), 3.5, 2, Vector2.new(0.72, 1.7))
+	local w = p.lists.wheels
+	for _, side in SIDES do -- racing spats
+		rod(w, "Trim", v3(side * 0.6, -0.3, -0.5), v3(side * 0.95, -1.35, -0.7), 0.2)
+		ball(w, "Team", v3(0.46, 0.8, 1.6), at(side * 1.0, -1.45, -0.6))
+		drum(w, "Rubber", v3(side * 1.0, -1.65, -0.7), X, 0.72, 0.24)
+	end
+	detail(w, function()
+		drum(w, "Rubber", v3(0, -0.45, 3.6), X, 0.36, 0.16)
+	end)
+	local c = p.lists.cockpit
+	drum(c, "Dark", v3(0, 0.45, 0.05), Y, 0.8, 0.4)
+	pilot(c, 0, 0.82, 0.05, 0.72)
+	c.keep = true
+	ball(c, "Glass", v3(0.92, 1.05, 2.3), at(0, 0.6, -0.05))
+	c.keep = false
+	detail(c, function()
+		drum(c, "Trim", v3(0, 0.6, 0.35), Z, 1.0, 0.09)
+	end)
+	p.marks.Tail = v3(0, 0.05, 4.4)
+	p.marks.Special = v3(0, -0.7, -0.4)
+	return p
+end
+
+-- Bumble: a flying barrel with stubby thick wings and twin round fins.
+function BUILDERS.bumble(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(3.1, 3.1, 7.0), v3(0, 0.1, 0.6), v3(0, 0.1, -2.2), 1.5, -1.6)
+	band(p, "Trim", 0.95, 0.55)
+	band(p, "Team", 1.95, 0.5)
+	detail(f, function()
+		for _, side in SIDES do
+			drum(f, "Brass", v3(side * 1.48, 0.45, 0.1), X, 0.62, 0.16) -- portholes
+			drum(f, "Glass2", v3(side * 1.5, 0.45, 0.1), X, 0.42, 0.18)
+		end
+	end)
+	wings(p, {
+		root = v3(1.0, -0.1, 0), span = 2.7, rootZ = Vector2.new(-1.5, 1.1), tipZ = Vector2.new(-1.4, 1.0),
+		thick = 0.52, rise = 4, tipAt = 0.62, camber = 0.3, gun = 1.0, decal = 0.41, decalSize = 1.05,
+	})
+	local t = p.lists.tail
+	ball(t, "Paint", v3(4.6, 0.36, 1.4), at(0, 0.5, 3.6))
+	for _, side in SIDES do
+		ball(t, "Team", v3(0.38, 2.0, 1.75), at(side * 2.1, 0.72, 3.65))
+		finStripes(p, t, v3(0.38, 2.0, 1.75), at(side * 2.1, 0.72, 3.65), 0.36)
+	end
+	ball(t, "Team", v3(0.9, 0.9, 1.2), at(0, 0.4, 3.9))
+	local e = p.lists.engine
+	drum(e, "Team", v3(0, 0.1, -2.2), Z, 3.0, 1.1)
+	detail(e, function()
+		drum(e, "Brass", v3(0, 0.1, -1.6), Z, 3.1, 0.18)
+	end)
+	drum(e, "Trim", v3(0, 0.1, -2.82), Z, 2.86, 0.2)
+	drum(e, "Dark", v3(0, 0.1, -2.86), Z, 2.4, 0.18)
+	for i = 0, 4 do -- chunky radial cylinders
+		local a = i / 5 * math.pi * 2
+		local dir = v3(math.sin(a), math.cos(a), 0)
+		rod(e, "Steel", v3(0, 0.1, -2.92) + dir * 0.4, v3(0, 0.1, -2.92) + dir * 1.12, 0.46)
+	end
+	drum(e, "Brass", v3(0, 0.1, -2.98), Z, 0.9, 0.4)
+	propeller(p, v3(0, 0.1, -3.4), 4.6, 3, Vector2.new(0.8, 0.8))
+	local w = p.lists.wheels
+	for _, side in SIDES do
+		rod(w, "Trim", v3(side * 1.0, -0.9, -0.8), v3(side * 1.45, -1.95, -1.0), 0.3)
+		wheel(w, side * 1.6, -2.0, -1.0, 1.5, 0.62)
+	end
+	drum(w, "Rubber", v3(0, -0.85, 3.3), X, 0.62, 0.3)
+	rod(w, "Steel", v3(0, -0.3, 3.1), v3(0, -0.85, 3.3), 0.16)
+	local c = p.lists.cockpit
+	drum(c, "Dark", v3(0, 1.3, -0.85), Y, 1.5, 0.6)
+	pilot(c, 0, 1.85, -0.75, 1.1)
+	c.keep = true
+	ball(c, "Glass", v3(1.7, 1.75, 2.0), at(0, 1.5, -0.8))
+	c.keep = false
+	detail(c, function()
+		drum(c, "Trim", v3(0, 1.5, -0.75), Z, 1.74, 0.12)
+	end)
+	p.marks.Tail = v3(0, 0.2, 4.3)
+	p.marks.Special = v3(0, -1.5, -0.2)
+	return p
+end
+
+-- Loop: an open-cockpit biplane with struts, wires and a round rudder.
+function BUILDERS.loop(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(1.75, 1.75, 7.2), v3(0, 0, 0.55), v3(0, 0, -1.7), 0.92, -1.3)
+	band(p, "Team", 1.9, 0.36)
+	detail(f, function()
+		ball(f, "Trim", v3(1.1, 0.9, 2.6), at(0, 0.55, 1.9)) -- headrest fairing
+	end)
+	local low: Wing = {
+		root = v3(0.5, -0.5, 0), span = 3.0, rootZ = Vector2.new(-0.75, 0.85), tipZ = Vector2.new(-0.75, 0.85),
+		thick = 0.24, rise = 4, tipAt = 0.7, camber = 0, gun = nil,
+	}
+	local top: Wing = {
+		root = v3(0.0, 1.75, 0), span = 3.75, rootZ = Vector2.new(-1.35, 0.35), tipZ = Vector2.new(-1.35, 0.35),
+		thick = 0.24, rise = 2, tipAt = 0.72, camber = 0, gun = 1.2, decal = 0.44, decalSize = 1.25,
+	}
+	wings(p, low, "low")
+	wings(p, top)
+	for _, side in SIDES do
+		local list = p.lists[if side < 0 then "wingL" else "wingR"]
+		for _, z in { -0.5, 0.2 } do
+			rod(list, "Wood", v3(side * 2.75, -0.35, z + 0.3), v3(side * 2.75, 1.8, z - 0.25), 0.17)
+		end
+		detail(list, function()
+			rod(list, "Wood", v3(side * 0.55, 0.5, -0.75), v3(side * 0.75, 1.75, -0.85), 0.15)
+		end)
+		detail(list, function()
+			rod(list, "Steel", v3(side * 0.7, -0.35, 0), v3(side * 2.7, 1.75, -0.4), 0.06)
+			rod(list, "Steel", v3(side * 2.7, -0.3, 0), v3(side * 0.8, 1.7, -0.4), 0.06)
+		end)
+	end
+	local t = p.lists.tail
+	ball(t, "Team", v3(3.3, 0.22, 1.35), at(0, 0.3, 3.5))
+	drum(t, "Team", v3(0, 0.95, 3.65), X, 1.6, 0.2) -- round rudder
+	finStripes(p, t, v3(0.16, 1.6, 1.6), at(0, 0.95, 3.65), 0.3)
+	local e = p.lists.engine
+	drum(e, "Team", v3(0, 0, -1.75), Z, 1.85, 0.9)
+	ball(e, "Team", v3(1.85, 1.85, 0.9), at(0, 0, -2.18))
+	drum(e, "Dark", v3(0, 0, -2.5), Z, 1.3, 0.2)
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		local dir = v3(math.sin(a), math.cos(a), 0)
+		detail(e, function()
+			rod(e, "Brass", v3(0, 0, -2.05) + dir * 0.7, v3(0, 0, -2.05) + dir * 1.16, 0.36)
+		end)
+	end
+	detail(e, function()
+		drum(e, "Trim", v3(0, 0, -1.4), Z, 1.92, 0.16)
+	end)
+	propeller(p, v3(0, 0, -2.85), 4.0, 2, Vector2.new(0.62, 0.7))
+	local w = p.lists.wheels
+	for _, side in SIDES do
+		rod(w, "Wood", v3(side * 0.45, -0.7, -1.1), v3(side * 1.15, -1.85, -0.9), 0.15)
+		detail(w, function()
+			rod(w, "Wood", v3(side * 0.45, -0.7, -0.1), v3(side * 1.15, -1.85, -0.9), 0.15)
+		end)
+		wheel(w, side * 1.3, -1.85, -0.9, 1.3, 0.26)
+	end
+	detail(w, function()
+		rod(w, "Steel", v3(-1.3, -1.85, -0.9), v3(1.3, -1.85, -0.9), 0.14)
+	end)
+	detail(w, function()
+		rod(w, "Wood", v3(0, -0.35, 3.2), v3(0, -0.8, 3.8), 0.16)
+	end)
+	local c = p.lists.cockpit
+	drum(c, "Leather", v3(0, 0.72, 0.55), Y, 1.15, 0.42)
+	drum(c, "Dark", v3(0, 0.76, 0.55), Y, 0.9, 0.42)
+	pilot(c, 0, 1.22, 0.6, 1.0)
+	c.keep = true
+	block(c, "Glass", v3(0.95, 0.6, 0.08), at(0, 1.1, -0.1) * CFrame.Angles(math.rad(25), 0, 0))
+	c.keep = false
+	block(c, "Brass", v3(1.05, 0.1, 0.12), at(0, 0.84, -0.22))
+	p.marks.Tail = v3(0, 0.1, 4.2)
+	p.marks.Special = v3(0, -0.9, -0.2)
+	return p
+end
+
+-- Comet: a huge engine in front, the pilot far back, swept fin, six fat exhausts.
+function BUILDERS.comet(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(1.85, 1.85, 7.4), v3(0, 0, 1.3), v3(0, -0.05, -2.9), 0.88, -0.5)
+	band(p, "Team", 3.1, 0.36)
+	ball(f, "Paint", v3(0.9, 1.3, 3.8), at(0, 0.62, 2.9)) -- razor back
+	wings(p, {
+		root = v3(0.55, -0.4, 0), span = 3.45, rootZ = Vector2.new(-1.1, 1.25), tipZ = Vector2.new(0.35, 1.55),
+		thick = 0.27, rise = 5, tipAt = 0.68, camber = 0.22, gun = 1.25, decal = 0.38, decalSize = 1.15,
+	})
+	local t = p.lists.tail
+	tri(t, "Team", v3(0, 0.5, 4.75), v3(0, 0.5, 2.7), v3(0, 2.6, 4.75), 0.26) -- swept fin
+	ball(t, "Team", v3(0.3, 2.5, 0.95), at(0, 1.45, 4.85))
+	finStripes(p, t, v3(0.3, 2.5, 1.5), at(0, 1.45, 4.68), 0.25)
+	for _, side in SIDES do
+		tri(t, "Team", v3(side * 0.2, 0.25, 4.75), v3(side * 0.2, 0.25, 3.3), v3(side * 1.75, 0.35, 4.75), 0.2)
+		ball(t, "Team", v3(2.0, 0.24, 0.7), at(side * 0.95, 0.3, 4.75))
+	end
+	local e = p.lists.engine
+	drum(e, "Team", v3(0, 0, -2.0), Z, 1.76, 3.0)
+	ball(e, "Team", v3(1.76, 1.76, 2.4), at(0, 0, -3.45))
+	drum(e, "Trim", v3(0, 0, -3.55), Z, 1.82, 0.2)
+	drum(e, "Trim", v3(0, 0, -0.62), Z, 1.86, 0.2)
+	ball(e, "Dark", v3(0.8, 0.7, 2.2), at(0, -0.85, -2.3)) -- scoop
+	for _, side in SIDES do
+		for i = 0, 2 do
+			detail(e, function()
+				rod(e, "Brass", v3(side * 0.6, 0.32, -2.9 + i * 0.78), v3(side * 1.22, 0.46, -2.5 + i * 0.78), 0.36)
+			end)
+		end
+	end
+	propeller(p, v3(0, 0, -4.6), 4.3, 3, Vector2.new(0.95, 1.3))
+	local w = p.lists.wheels
+	for _, side in SIDES do
+		rod(w, "Steel", v3(side * 1.25, -0.4, 0), v3(side * 1.45, -1.7, -0.45), 0.18)
+		detail(w, function()
+			block(w, "Trim", v3(0.1, 0.95, 0.6), at(side * 1.62, -1.05, -0.25) * CFrame.Angles(math.rad(-18), 0, 0))
+		end)
+		wheel(w, side * 1.4, -1.8, -0.5, 1.1, 0.34)
+	end
+	detail(w, function()
+		drum(w, "Rubber", v3(0, -0.65, 4.3), X, 0.44, 0.2)
+	end)
+	detail(w, function()
+		rod(w, "Steel", v3(0, -0.2, 4.1), v3(0, -0.65, 4.3), 0.14)
+	end)
+	local c = p.lists.cockpit
+	drum(c, "Dark", v3(0, 0.75, 1.6), Y, 1.0, 0.5)
+	pilot(c, 0, 1.2, 1.65, 0.85)
+	c.keep = true
+	ball(c, "Glass", v3(1.05, 1.35, 2.2), at(0, 0.95, 1.5))
+	c.keep = false
+	detail(c, function()
+		drum(c, "Trim", v3(0, 0.95, 1.95), Z, 1.24, 0.1)
+	end)
+	p.marks.Tail = v3(0, 0.1, 5.1)
+	p.marks.Special = v3(0, -0.9, 0.4)
+	return p
+end
+
+-- Mallard: twin engines on a high wing, a boat nose, two big floats.
+function BUILDERS.mallard(team: number): Plane
+	local p = new(team)
+	local f = p.lists.fuselage
+	hull(p, v3(2.1, 2.1, 8.2), v3(0, 0, 0.7), v3(0, 0, -1.9), 0.82, -1.2)
+	ball(f, "Trim", v3(1.75, 1.3, 6.8), at(0, -0.55, 0.3)) -- hull
+	band(p, "Team", 2.6, 0.38)
+	detail(f, function()
+		for _, side in SIDES do
+			for i = 0, 1 do
+				drum(f, "Brass", v3(side * (0.95 - i * 0.02), 0.22, 0.3 + i * 0.72), X, 0.46, 0.12)
+			end
+		end
+	end)
+	wings(p, {
+		root = v3(0.0, 1.12, 0), span = 4.3, rootZ = Vector2.new(-1.05, 0.8), tipZ = Vector2.new(-0.95, 0.7),
+		thick = 0.32, rise = 3, tipAt = 0.81, camber = 0.2, gun = 0.9, decal = 0.71, decalSize = 0.86,
+	})
+	local t = p.lists.tail
+	ball(t, "Paint", v3(0.5, 2.4, 1.6), at(0, 0.8, 4.0))
+	ball(t, "Team", v3(3.9, 0.28, 1.25), at(0, 1.85, 4.15)) -- T tail
+	ball(t, "Team", v3(0.6, 0.6, 1.7), at(0, 1.85, 4.1))
+	local flat = CFrame.Angles(0, 0, math.rad(-90))
+	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, 0.55)
+	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, -0.55)
+	for _, side in SIDES do
+	end
+	local e = p.lists.engine
+	for _, side in SIDES do
+		ball(e, "Team", v3(1.3, 1.3, 3.4), at(side * 1.95, 1.18, -0.6))
+		drum(e, "Trim", v3(side * 1.95, 1.18, -1.65), Z, 1.34, 0.6)
+		drum(e, "Dark", v3(side * 1.95, 1.18, -1.98), Z, 1.0, 0.14)
+		detail(e, function()
+			rod(e, "Brass", v3(side * 1.95, 0.6, -1.2), v3(side * 2.05, 0.55, -0.2), 0.24)
+		end)
+		propeller(p, v3(side * 1.95, 1.18, -2.3), 2.6, 3, Vector2.new(0.55, 0.7))
+	end
+	local w = p.lists.wheels
+	for _, side in SIDES do -- floats
+		ball(w, "Team", v3(1.1, 1.0, 6.2), at(side * 1.75, -1.75, -0.2))
+		detail(w, function()
+			ball(w, "Trim", v3(0.8, 0.4, 5.0), at(side * 1.75, -1.42, -0.1))
+		end)
+		detail(w, function()
+			tri(w, "Team", v3(side * 1.75, -1.7, 2.7), v3(side * 1.75, -1.7, 2.0), v3(side * 1.75, -0.95, 2.7), 0.14)
+		end)
+		rod(w, "Steel", v3(side * 0.7, -0.3, -1.1), v3(side * 1.7, -1.5, -1.3), 0.17)
+		rod(w, "Steel", v3(side * 0.7, -0.3, 0.8), v3(side * 1.7, -1.5, 0.9), 0.17)
+	end
+	detail(w, function()
+		rod(w, "Steel", v3(-1.75, -1.6, -0.9), v3(1.75, -1.6, -0.9), 0.14)
+	end)
+	local c = p.lists.cockpit
+	drum(c, "Dark", v3(0, 0.72, -1.9), Y, 1.15, 0.5)
+	pilot(c, 0, 1.08, -1.85, 0.85)
+	c.keep = true
+	ball(c, "Glass", v3(1.4, 1.35, 1.9), at(0, 0.82, -1.95))
+	c.keep = false
+	detail(c, function()
+		drum(c, "Trim", v3(0, 0.82, -1.75), Z, 1.42, 0.1)
+	end)
+	p.marks.Tail = v3(0, 0.1, 4.8)
+	p.marks.Special = v3(0, -1.0, -0.6)
+	return p
+end
+
+-- Propellers and decals come from the look ----------------------------------------------------------
+
+local function addPropellers(p: Plane, id: string)
+	local list = p.lists.propeller
+	for i, prop in p.props do
+		local hub = if i == 1 then "Propeller" else "Propeller" .. i
+		list.spin = hub
+		Paints.propeller(list, id, hub, prop.at, prop.size, prop.blades, prop.spinner, #p.props > 1)
+		list.keep = true
+		local blur = drum(list, "Blur", prop.at, Z, prop.size, 0.05, "Blur" .. i)
+		blur.detail = true
+		list.keep = false
+	end
+	list.spin = nil
+end
+
+local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
+	local make = BUILDERS[planeId] or BUILDERS.sprout
+	local p = make(look.team)
+	addPropellers(p, look.propeller)
+	local fuselage, engine = p.lists.fuselage, p.lists.engine
+	fuselage.keep, engine.keep = true, true
+	fuselage.detail, fuselage.group = true, "pattern"
+	Paints.bodyPattern(fuselage, look.paint, p.hull)
+	fuselage.detail, fuselage.group = false, nil
+	Paints.noseDecal(engine, fuselage, look.decal, p.nose, p.hull)
+	fuselage.keep, engine.keep = false, false
+	for _, spot in p.spots do
+		local list = p.lists[spot.piece]
+		list.keep = true
+		list.detail, list.group = true, "pattern"
+		Paints.pattern(list, look.paint, spot.cf, spot.size, spot.lift)
+		list.detail, list.group = false, nil
+		Paints.decal(list, look.decal, spot.cf, spot.size, spot.lift)
+		list.keep = false
+	end
+	local specs: { Spec } = {}
+	for _, piece in PlaneModel.Order do
+		for _, spec in p.lists[piece].specs do
+			table.insert(specs, spec)
+		end
+	end
+	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
+	-- paint pattern, the round wing edges last
+	for _, pass in { "bits", "pattern", "edge" } do
+		local i = 1
+		while #specs > PlaneModel.MaxParts and i <= #specs do
+			local spec = specs[i]
+			if spec.detail and spec.slot ~= "Blur" and (spec.group or "bits") == pass then
+				table.remove(specs, i)
+			else
+				i += 1
+			end
+		end
+	end
+	return specs, p
+end
+
+local function fullLook(look: any): Types.Look
+	local l = look or {}
+	return {
+		paint = l.paint or "",
+		decal = l.decal or "",
+		trail = l.trail or "",
+		burst = l.burst or "",
+		propeller = l.propeller or "",
+		team = l.team or 0,
+	}
+end
+
+export type BuildOptions = { detail: boolean?, scale: number? }
+
+function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOptions?): Model
+	local full = fullLook(look)
+	local opt: BuildOptions = options or {}
+	local scale = opt.scale or 1
+	local specs, p = specsFor(planeId, full)
+	local model = MeshKit.build(planeId, specs, Paints.finishes(planeId, full), {
+		detail = opt.detail,
+		scale = scale,
+		meshes = planeId,
+	})
+	model:SetAttribute("PlaneId", planeId)
+	model:SetAttribute("Team", full.team)
+	local body = model.PrimaryPart :: BasePart
+	for name, position in p.marks do
+		local mark = Instance.new("Attachment")
+		mark.Name = name
+		mark.CFrame = CFrame.new(position * scale)
+		mark.Parent = body
+	end
+	return model
+end
+
+PlaneModel.place = MeshKit.place
+
+-- `fast` shows the soft blur disc instead of leaving sharp blades to strobe.
+function PlaneModel.spin(model: Model, angle: number, fast: boolean?)
+	MeshKit.spin(model, angle)
+	local shown = if fast then 0.82 else 1
+	for i = 1, 2 do
+		local blur = model:FindFirstChild("Blur" .. i)
+		if blur and blur:IsA("BasePart") and blur.Transparency ~= shown then
+			blur.Transparency = shown
+		end
+	end
+end
+
+function PlaneModel.pieces(planeId: string): { Types.PieceInfo }
+	local specs = specsFor(planeId, fullLook(nil))
+	local out: { Types.PieceInfo } = {}
+	local override = LABEL_OVERRIDES[planeId]
+	for _, piece in PlaneModel.Order do
+		local parts: { string } = {}
+		local n = 0
+		for _, spec in specs do
+			if spec.piece == piece then
+				n += 1
+				table.insert(parts, spec.name or (piece .. n))
+			end
+		end
+		table.insert(out, { name = piece, label = (override and override[piece]) or LABELS[piece], parts = parts })
+	end
+	return out
+end
+
+-- Every piece as its own Model whose PrimaryPart sits at the piece's centre (plane space, plane at the origin).
+-- Move them with PlaneModel.place(piece, planeCFrame * offset); start from piece.PrimaryPart.CFrame.
+function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOptions?): { [string]: Model }
+	local full = fullLook(look)
+	local opt: BuildOptions = options or {}
+	local scale = opt.scale or 1
+	local specs = specsFor(planeId, full)
+	local finishes = Paints.finishes(planeId, full)
+	local out: { [string]: Model } = {}
+	for _, piece in PlaneModel.Order do
+		local mine, center = PlaneModel.pieceSpecs(specs, piece)
+		local model = MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root" })
+		model:SetAttribute("Piece", piece)
+		local offset = CFrame.new(center * scale)
+		for _, d in model:GetChildren() do
+			if d:IsA("BasePart") then
+				d.CFrame = offset * d.CFrame
+			end
+		end
+		out[piece] = model
+	end
+	return out
+end
+
+-- The specs of one piece moved so its bounding box is centred on the origin; also returns that centre and the box size.
+function PlaneModel.pieceSpecs(specs: { Spec }, piece: string): ({ Spec }, Vector3, Vector3)
+	local lo, hi = v3(1e9, 1e9, 1e9), v3(-1e9, -1e9, -1e9)
+	local mine: { Spec } = {}
+	for _, spec in specs do
+		if spec.piece == piece and spec.slot ~= "Blur" then
+			local h, cf = spec.size / 2, spec.cf
+			local r, u, b = cf.XVector * h.X, cf.YVector * h.Y, cf.ZVector * h.Z
+			local e = v3(math.abs(r.X) + math.abs(u.X) + math.abs(b.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(b.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(b.Z))
+			lo = lo:Min(cf.Position - e)
+			hi = hi:Max(cf.Position + e)
+			table.insert(mine, spec)
+		end
+	end
+	local center = (lo + hi) / 2
+	local out: { Spec } = {}
+	for _, spec in mine do
+		local copy = table.clone(spec)
+		copy.cf = CFrame.new(-center) * spec.cf
+		table.insert(out, copy)
+	end
+	return out, center, hi - lo
+end
+
+-- The kit frame -------------------------------------------------------------------------------------
+
+type Cell = { piece: string, x: number, y: number, w: number, h: number, turn: CFrame }
+
+-- The frame lies in the XY plane and is seen from -Z.
+-- Wings and fuselage show their best side; every cell is a window in the frame.
+local TOP = CFrame.fromMatrix(Vector3.zero, v3(-1, 0, 0), v3(0, 0, -1), v3(0, -1, 0)) -- plan view, nose up
+local SIDE = CFrame.fromMatrix(Vector3.zero, v3(0, 0, -1), v3(0, 1, 0), v3(1, 0, 0)) -- profile
+local FRONT = CFrame.new()
+local CELLS: { Cell } = {
+	{ piece = "wingL", x = 4.6, y = 2.35, w = 4.4, h = 3.3, turn = TOP },
+	{ piece = "wingR", x = -4.6, y = 2.35, w = 4.4, h = 3.3, turn = TOP },
+	{ piece = "tail", x = 0, y = 2.35, w = 4.0, h = 3.3, turn = TOP },
+	{ piece = "fuselage", x = 2.45, y = -1.05, w = 8.6, h = 2.7, turn = SIDE },
+	{ piece = "cockpit", x = -4.6, y = -1.05, w = 4.4, h = 2.7, turn = SIDE },
+	{ piece = "engine", x = 4.6, y = -4.1, w = 4.4, h = 2.8, turn = FRONT },
+	{ piece = "propeller", x = 0, y = -4.1, w = 4.0, h = 2.8, turn = FRONT },
+	{ piece = "wheels", x = -4.6, y = -4.1, w = 4.4, h = 2.8, turn = FRONT },
+}
+
+local function isBuilt(built: any, piece: string): boolean
+	if type(built) == "number" then
+		local i = table.find(PlaneModel.Order, piece)
+		return i ~= nil and i <= built
+	elseif type(built) == "table" then
+		return built[piece] == true or table.find(built, piece) ~= nil
+	end
+	return false
+end
+
+-- `built`: how many pieces are built (in PlaneModel.Order), or a set/list of piece names.
+-- Children: Model per piece still on the frame (attribute "Piece"), and frame parts (attribute "Frame").
+function PlaneModel.sprue(planeId: string, built: any, look: Types.Look?): Model
+	local full = fullLook(look)
+	local specs, p = specsFor(planeId, full)
+	local finishes = Paints.finishes(planeId, full)
+	local plastic: MeshKit.Finish = { color = MeshKit.shade(finishes.Paint.color, 0.86), reflect = 0.08 }
+
+	local frame = MeshKit.list("frame")
+	local W, H, D = 7.1, 5.75, 0.42
+	local corners = { v3(-W, H - 1.35, 0), v3(W, H - 1.35, 0), v3(W, -H, 0), v3(-W, -H, 0) }
+	for i, a in corners do
+		local b = corners[i % 4 + 1]
+		rod(frame, "Frame", a, b, D)
+		ball(frame, "Frame", v3(D, D, D), CFrame.new(a))
+	end
+	-- runners between the windows
+	rod(frame, "Frame", v3(-W, 0.5, 0), v3(W, 0.5, 0), 0.32)
+	rod(frame, "Frame", v3(-W, -2.6, 0), v3(W, -2.6, 0), 0.32)
+	rod(frame, "Frame", v3(-2.2, 0.5, 0), v3(-2.2, H - 1.35, 0), 0.32)
+	rod(frame, "Frame", v3(2.2, 0.5, 0), v3(2.2, H - 1.35, 0), 0.32)
+	rod(frame, "Frame", v3(-2.2, 0.5, 0), v3(-2.2, -H, 0), 0.32)
+	rod(frame, "Frame", v3(2.2, -2.6, 0), v3(2.2, -H, 0), 0.32)
+	-- name tab
+	block(frame, "Frame", v3(4.4, 0.8, 0.3), CFrame.new(0, -H - 0.35, 0))
+	block(frame, "Trim", v3(3.9, 0.5, 0.36), CFrame.new(0, -H - 0.35, 0))
+
+	local pieces: { { cell: Cell, specs: { Spec }, scale: number, turn: CFrame } } = {}
+	for _, cell in CELLS do
+		local mine, _, box = PlaneModel.pieceSpecs(specs, cell.piece)
+		local turn = cell.turn
+		if cell.piece == "propeller" and p.props[2] == nil then
+			turn = CFrame.Angles(0, 0, math.pi / 2) -- blades lie along the window
+		end
+		local seen = turn:VectorToWorldSpace(box)
+		local k = math.min((cell.w - 0.7) / math.abs(seen.X), (cell.h - 0.5) / math.abs(seen.Y), 1.15)
+		-- little gates that hold the piece; they stay behind when it is snapped off
+		local half = math.abs(seen.Y) * k / 2
+		local top, bottom = cell.y + cell.h / 2 + 0.12, cell.y - cell.h / 2 - 0.12
+		local there = not isBuilt(built, cell.piece)
+		for _, dx in { -0.18 * cell.w, 0.18 * cell.w } do
+			local reach = if there then math.max(top - (cell.y + half * 0.55), 0.4) else 0.45
+			rod(frame, "Frame", v3(cell.x + dx, top, 0), v3(cell.x + dx, top - reach, 0), 0.16)
+			rod(frame, "Frame", v3(cell.x + dx, bottom, 0), v3(cell.x + dx, bottom + reach, 0), 0.16)
+		end
+		if there then
+			table.insert(pieces, { cell = cell, specs = mine, scale = k, turn = turn })
+		end
+	end
+	local frameFinishes: MeshKit.Finishes = { Frame = plastic, Trim = finishes.Trim }
+	local model = MeshKit.build(planeId .. "Kit", frame.specs, frameFinishes, { root = "Root" })
+	local root = model.PrimaryPart :: BasePart
+	for _, entry in pieces do
+		local sub = MeshKit.build(entry.cell.piece, entry.specs, finishes, { scale = entry.scale, root = "Root" })
+		sub:SetAttribute("Piece", entry.cell.piece)
+		local where = CFrame.new(entry.cell.x, entry.cell.y, 0) * entry.turn
+		for _, d in sub:GetChildren() do
+			if d:IsA("BasePart") then
+				d.CFrame = where * d.CFrame
+			end
+		end
+		-- the piece rides on the frame
+		local subRoot = sub.PrimaryPart :: BasePart
+		subRoot.Anchored = false
+		local weld = Instance.new("Weld")
+		weld.Name = "Gate"
+		weld.Part0 = root
+		weld.Part1 = subRoot
+		weld.C0 = where
+		weld.Parent = subRoot
+		sub.Parent = model
+	end
+	return model
+end
+
+return PlaneModel

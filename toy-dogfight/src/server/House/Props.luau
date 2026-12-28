@@ -1,0 +1,379 @@
+--!strict
+-- Small things used in more than one room. All drawn in the pen's local space, standing on y = 0 of the given point.
+local Kit = require(script.Parent.Kit)
+type Kit = Kit.Kit
+type Look = Kit.Look
+
+local v3 = Vector3.new
+local rgb = Color3.fromRGB
+local rad = math.rad
+local L = Kit.L
+
+local Props = {}
+
+-- Shaker door or drawer front in the XY plane; the face sits at z .. z + 1.2
+function Props.panel(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, look: Look, rail: number?, q: boolean?)
+	local r = rail or 3
+	local dark = Kit.shade(look, 0.9)
+	k:span(x0 + r - 0.2, y0 + r - 0.2, z, x1 - r + 0.2, y1 - r + 0.2, z + 0.5, dark, { shadow = false })
+	k:span(x0, y0, z, x0 + r, y1, z + 1.2, look, { q = q, shadow = false })
+	k:span(x1 - r, y0, z, x1, y1, z + 1.2, look, { q = q, shadow = false })
+	k:span(x0 + r, y1 - r, z, x1 - r, y1, z + 1.2, look, { shadow = false })
+	k:span(x0 + r, y0, z, x1 - r, y0 + r, z + 1.2, look, { shadow = false })
+end
+
+function Props.knob(k: Kit, x: number, y: number, z: number)
+	k:rod(v3(x, y, z), v3(x, y, z + 0.8), 0.35, L.brass)
+	k:ball(v3(x, y, z + 1.2), 0.75, L.brass)
+end
+
+-- Curved brass drawer pull
+function Props.pull(k: Kit, x: number, y: number, z: number, w: number)
+	k:rod(v3(x - w / 2, y, z), v3(x - w / 2, y, z + 1.4), 0.3, L.brass)
+	k:rod(v3(x + w / 2, y, z), v3(x + w / 2, y, z + 1.4), 0.3, L.brass)
+	k:rod(v3(x - w / 2 - 0.2, y, z + 1.4), v3(x + w / 2 + 0.2, y, z + 1.4), 0.38, L.brass)
+end
+
+-- Books standing in a row along x from x0 to x1, spines facing +z.
+local SPINES = {
+	rgb(122, 40, 40), rgb(44, 66, 104), rgb(48, 86, 66), rgb(188, 148, 84), rgb(92, 58, 40), rgb(222, 206, 172),
+	rgb(168, 88, 48), rgb(70, 60, 88), rgb(56, 56, 60), rgb(150, 60, 50), rgb(104, 124, 96), rgb(200, 178, 130),
+}
+function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, depth: number, height: number)
+	local x = x0
+	local rng = k.rng
+	while x < x1 - 1.4 do
+		local w = math.min(rng:NextNumber(1.7, 3.6), x1 - x)
+		local h = height * rng:NextNumber(0.72, 0.97)
+		local d = depth * rng:NextNumber(0.78, 0.95)
+		local c = SPINES[rng:NextInteger(1, #SPINES)]
+		local look: Look = { c = c, m = Enum.Material.Leather }
+		if rng:NextNumber() < 0.07 and x < x1 - 7 then
+			-- one leans on its neighbour
+			k:box(v3(1.8, h * 0.94, d), CFrame.new(x + 2.6, y + h * 0.47 + 0.2, zBack + d / 2) * CFrame.Angles(0, 0, rad(12)), look, { shadow = false })
+			x += 5.2
+			continue
+		end
+		k:span(x, y, zBack, x + w - 0.12, y + h, zBack + d, look, { shadow = false })
+		if rng:NextNumber() < 0.42 then
+			local gilt = if rng:NextNumber() < 0.6 then L.brass else Kit.paint(L.cream, rgb(230, 218, 190))
+			k:span(x + 0.15, y + h * 0.72, zBack + d, x + w - 0.27, y + h * 0.8, zBack + d + 0.12, gilt, { shadow = false })
+		end
+		x += w
+	end
+end
+
+-- Lying stack of books; returns the height.
+function Props.bookStack(k: Kit, at: Vector3, count: number, w: number, d: number, q: boolean?): number
+	local y = 0
+	for i = 1, count do
+		local rng = k.rng
+		local h = rng:NextNumber(1.8, 3.2)
+		local cf = CFrame.new(at + v3(0, y + h / 2, 0)) * CFrame.Angles(0, rng:NextNumber(-0.18, 0.18), 0)
+		local ww, dd = w * rng:NextNumber(0.86, 1), d * rng:NextNumber(0.86, 1)
+		local cover: Look = { c = SPINES[(i * 5 + math.floor(at.X)) % #SPINES + 1], m = Enum.Material.Leather }
+		k:box(v3(ww, 0.45, dd), cf * CFrame.new(0, h / 2 - 0.22, 0), cover, { q = q, shadow = false })
+		k:box(v3(ww, 0.45, dd), cf * CFrame.new(0, -h / 2 + 0.22, 0), cover, { shadow = false })
+		k:box(v3(0.5, h, dd), cf * CFrame.new(-ww / 2 + 0.25, 0, 0), cover, { shadow = false })
+		k:box(v3(ww - 0.9, h - 0.8, dd - 0.9), cf, L.cream, { shadow = false })
+		y += h
+	end
+	return y
+end
+
+-- Copper saucepan with lid
+function Props.pot(k: Kit, at: Vector3, r: number, h: number, q: boolean?)
+	local g = k:group("CopperPot", at)
+	g:cyl(v3(0, 0, 0), r, h, L.copper, { q = q })
+	g:cyl(v3(0, h - 0.7, 0), r + 0.35, 0.7, L.copperDark)
+	g:cyl(v3(0, h, 0), r * 0.96, 0.5, L.copper)
+	g:cyl(v3(0, h + 0.5, 0), r * 0.62, 0.5, L.copper)
+	g:cyl(v3(0, h + 1, 0), 0.45, 0.8, L.brass)
+	g:ball(v3(0, h + 2, 0), 0.8, L.brass)
+	for _, s in { -1, 1 } do
+		g:rod(v3(s * r, h * 0.7, -1.6), v3(s * (r + 1.7), h * 0.74, -1.6), 0.32, L.brass)
+		g:rod(v3(s * r, h * 0.7, 1.6), v3(s * (r + 1.7), h * 0.74, 1.6), 0.32, L.brass)
+		g:rod(v3(s * (r + 1.7), h * 0.74, -1.9), v3(s * (r + 1.7), h * 0.74, 1.9), 0.4, L.brass)
+	end
+end
+
+-- Pan hanging flat against a wall: handle up, face towards +z. `at` is the hook.
+function Props.hangingPan(k: Kit, at: Vector3, r: number, handle: number, tilt: number?)
+	local g = k:group("CopperPan", CFrame.new(at) * CFrame.Angles(0, 0, rad(tilt or 0)))
+	local y = -handle - r
+	g:rod(v3(0, y, -0.2), v3(0, y, 1.9), r, L.copper)
+	g:rod(v3(0, y, 1.9), v3(0, y, 2.3), r + 0.3, L.copperDark)
+	g:rod(v3(0, y, 2.3), v3(0, y, 2.45), r - 0.7, L.copper)
+	g:rod(v3(0, y, 2.45), v3(0, y, 2.55), r * 0.55, L.copperDark)
+	g:bar(v3(0, y + r - 0.6, 1.6), v3(0, -1, 0.6), 1.3, 0.5, L.brass)
+	g:hoop(v3(0, 0, 0.5), 1, 0.4, 6, L.brass)
+end
+
+-- The big kettle. Spout tip towards +x.
+function Props.kettle(k: Kit, at: Vector3, s: number, q: boolean?): (Kit, Vector3)
+	local g = k:group("Kettle", at)
+	g:cyl(v3(0, 0, 0), 6.4 * s, 1 * s, L.copperDark)
+	g:cyl(v3(0, 1 * s, 0), 7.6 * s, 2 * s, L.copper, { q = q })
+	g:cyl(v3(0, 3 * s, 0), 8 * s, 4 * s, L.copper, { q = q })
+	g:egg(v3(16, 11, 16) * s, v3(0, 7 * s, 0), L.copper)
+	g:cyl(v3(0, 11.6 * s, 0), 3.6 * s, 0.9 * s, L.copperDark)
+	local lid = g:group(if q then "KettleLid" else "Lid")
+	lid:cyl(v3(0, 12.5 * s, 0), 3.1 * s, 0.7 * s, L.copper)
+	lid:cyl(v3(0, 13.2 * s, 0), 0.7 * s, 1 * s, L.brass)
+	lid:ball(v3(0, 14.8 * s, 0), 1.2 * s, L.black)
+	-- spout
+	local pts = { v3(6.6, 4.5, 0), v3(9.4, 6.4, 0), v3(11, 9.2, 0), v3(12.6, 12.2, 0) }
+	local widths = { 2.2, 1.7, 1.3 }
+	for i = 1, 3 do
+		g:rod(pts[i] * s, pts[i + 1] * s, widths[i] * s, L.copper)
+		g:ball(pts[i + 1] * s, widths[i] * s * 0.98, L.copper)
+	end
+	local tip = pts[4] * s + v3(0.7, 1.2, 0) * s
+	g:rod(pts[4] * s, tip, 1.45 * s, L.copperDark)
+	-- handle
+	for _, x in { -5.2, 5.2 } do
+		g:rod(v3(x, 9.6, 0) * s, v3(x * 1.06, 17, 0) * s, 0.5 * s, L.brass)
+		g:ball(v3(x * 1.06, 17, 0) * s, 0.55 * s, L.brass)
+		g:rod(v3(x * 1.06, 17, 0) * s, v3(x * 0.62, 20.4, 0) * s, 0.5 * s, L.brass)
+	end
+	g:rod(v3(-3.6, 20.5, 0) * s, v3(3.6, 20.5, 0) * s, 1.05 * s, L.black)
+	return g, tip
+end
+
+-- Willow-pattern cup and saucer
+function Props.teacup(k: Kit, at: Vector3, s: number, q: boolean?)
+	local g = k:group("Teacup", at)
+	g:lathe(Vector3.zero, { { 4 * s, 0.5 * s }, { 6.4 * s, 0.5 * s }, { 7.6 * s, 0.4 * s } }, L.china)
+	g:cyl(v3(0, 1.4 * s, 0), 7.1 * s, 0.06, L.chinaBlue)
+	g:cyl(v3(0, 1.42 * s, 0), 6.6 * s, 0.08, L.china)
+	g:lathe(v3(0, 1.4 * s, 0), { { 2.4 * s, 0.8 * s }, { 3.6 * s, 1 * s }, { 4.5 * s, 1.4 * s } }, L.china, { q = q })
+	g:cyl(v3(0, 4.6 * s, 0), 4.95 * s, 1.5 * s, L.chinaBlue)
+	g:cyl(v3(0, 6.1 * s, 0), 5.1 * s, 0.8 * s, L.china)
+	g:cyl(v3(0, 6.85 * s, 0), 4.7 * s, 0.1, { c = rgb(142, 74, 34), m = Enum.Material.SmoothPlastic, r = 0.12 })
+	for i = 0, 7 do
+		local a = i * math.pi / 4
+		g:ball(v3(math.cos(a) * 4.75, 5.35, math.sin(a) * 4.75) * s, 0.55 * s, L.china)
+	end
+	g:hoop(CFrame.new(v3(5.4, 4.7, 0) * s), 1.7 * s, 0.6 * s, 8, L.china)
+end
+
+function Props.plates(k: Kit, at: Vector3, r: number, count: number)
+	for i = 1, count do
+		local y = (i - 1) * 0.75
+		k:cyl(at + v3(0, y, 0), r * 0.6, 0.4, L.china)
+		k:cyl(at + v3(0, y + 0.4, 0), r, 0.3, if i == count then L.china else L.chinaBlue)
+	end
+	k:cyl(at + v3(0, count * 0.75 - 0.05, 0), r * 0.86, 0.06, L.chinaBlue)
+	k:cyl(at + v3(0, count * 0.75 - 0.03, 0), r * 0.78, 0.08, L.china)
+end
+
+function Props.mug(k: Kit, at: Vector3, s: number, look: Look)
+	k:cyl(at, 2.1 * s, 4.4 * s, look)
+	k:cyl(at + v3(0, 4.3 * s, 0), 1.75 * s, 0.14, Kit.shade(look, 0.5))
+	k:hoop(CFrame.new(at + v3(2.4 * s, 2.3 * s, 0)), 1.2 * s, 0.5 * s, 6, look, nil, -150, 0)
+end
+
+-- Storage jar, in china, copper or painted china
+function Props.canister(k: Kit, at: Vector3, r: number, h: number, kind: string)
+	local look = if kind == "copper" then L.copper else L.china
+	k:cyl(at, r, h, look)
+	k:cyl(at + v3(0, h, 0), r * 1.08, h * 0.12, look)
+	k:ball(at + v3(0, h * 1.18, 0), r * 0.24, if kind == "copper" then L.brass else L.china)
+	if kind == "blue" then
+		k:cyl(at + v3(0, h * 0.12, 0), r * 1.01, h * 0.1, L.chinaBlue)
+		k:cyl(at + v3(0, h * 0.8, 0), r * 1.01, h * 0.1, L.chinaBlue)
+		k:egg(v3(r * 1.1, h * 0.42, 0.5), at + v3(0, h * 0.5, r * 0.94), L.chinaBlue)
+	end
+end
+
+-- A leaf: long thin egg pointing away from `at`
+local function leaf(k: Kit, from: Vector3, to: Vector3, width: number, look: Look)
+	local cf = Kit.along(from, to)
+	k:egg(v3(width, width * 0.16, (to - from).Magnitude), cf, look, { shadow = false })
+end
+
+-- Potted plant. style: "fern" arches, "bush" is round, "herb" is short
+function Props.plant(k: Kit, at: Vector3, s: number, style: string, pot: Look?)
+	local g = k:group("Plant", at)
+	local rng = k.rng
+	local clay = pot or L.terracotta
+	g:lathe(Vector3.zero, { { 2.6 * s, 1.6 * s }, { 3 * s, 1.8 * s }, { 3.4 * s, 1.6 * s } }, clay)
+	g:cyl(v3(0, 5 * s, 0), 3.9 * s, 1.2 * s, clay)
+	g:cyl(v3(0, 6 * s, 0), 3.4 * s, 0.3 * s, L.soil)
+	local top = v3(0, 6.2 * s, 0)
+	local function green(): Look
+		return Kit.shade(if rng:NextNumber() < 0.5 then L.leaf else L.leafDark, rng:NextNumber(0.85, 1.25))
+	end
+	if style == "fern" then
+		for i = 1, 15 do
+			local a = i * 2.4
+			local out = rng:NextNumber(5, 8.5) * s
+			local lift = rng:NextNumber(3.5, 8) * s
+			local dir = v3(math.cos(a), 0, math.sin(a))
+			local mid = top + dir * out * 0.5 + v3(0, lift, 0)
+			local look = green()
+			leaf(g, top, mid, 1.5 * s, look)
+			leaf(g, mid - dir * 0.6 * s, top + dir * out + v3(0, lift * 0.55, 0), 2 * s, look)
+		end
+	elseif style == "herb" then
+		for i = 1, 14 do
+			local a = i * 2.4
+			local dir = v3(math.cos(a), rng:NextNumber(0.9, 2.2), math.sin(a)).Unit
+			leaf(g, top + dir * s, top + dir * rng:NextNumber(3.5, 5.5) * s, 1.7 * s, green())
+		end
+	else
+		for i = 1, 26 do
+			local a = i * 2.4
+			local up = rng:NextNumber(0, 1)
+			local c = top + v3(math.cos(a) * (1 - up * 0.7) * 5, 2 + up * 8, math.sin(a) * (1 - up * 0.7) * 5) * s
+			local dir = (c - (top + v3(0, 2 * s, 0))).Unit
+			leaf(g, c - dir * 2 * s, c + (dir + v3(0, -0.35, 0)) * 2.4 * s, 2.9 * s, green())
+		end
+		for i = 1, 4 do
+			local a = i * 1.7
+			g:rod(top, top + v3(math.cos(a) * 2, 6, math.sin(a) * 2) * s, 0.22 * s, L.leafDark)
+		end
+	end
+end
+
+-- Ivy trailing down from `at`
+function Props.trail(k: Kit, at: Vector3, length: number, count: number)
+	local g = k:group("Ivy", at)
+	local rng = k.rng
+	for strand = 1, 3 do
+		local x = (strand - 2) * 2.6
+		local n = math.floor(count / 3)
+		local len = length * (1.15 - strand * 0.2)
+		g:rod(v3(x, 0, 0), v3(x + 1, -len, 0.6), 0.15, L.leafDark)
+		for i = 1, n do
+			local y = -len * i / n
+			local side = if i % 2 == 0 then 1 else -1
+			g:egg(v3(2.7, 0.4, 2.2), CFrame.new(x + side * 1.3 - y / len, y, 0.8) * CFrame.Angles(rad(rng:NextNumber(40, 80)), 0, rad(side * 35)), Kit.shade(L.leaf, rng:NextNumber(0.75, 1.2)), { shadow = false })
+		end
+	end
+end
+
+-- Jug of hydrangeas
+function Props.flowers(k: Kit, at: Vector3, s: number, color: Color3, second: Color3)
+	local g = k:group("Flowers", at)
+	g:lathe(Vector3.zero, { { 2.2 * s, 0.6 * s }, { 3 * s, 1.4 * s }, { 3.5 * s, 2.6 * s }, { 2.9 * s, 1.4 * s }, { 2.2 * s, 1.6 * s }, { 2.6 * s, 0.7 * s } }, L.china)
+	g:hoop(CFrame.new(v3(3.6, 4.8, 0) * s), 1.9 * s, 0.6 * s, 7, L.china, nil, -170, -10)
+	local rng = k.rng
+	for i = 1, 5 do
+		local a = i * 1.257
+		local c = v3(math.cos(a) * 3.6, 11 + (i % 2) * 2.4, math.sin(a) * 3.6) * s
+		g:rod(v3(0, 7, 0) * s, c, 0.22 * s, L.leafDark)
+		local look: Look = { c = if i % 2 == 0 then color else second, m = Enum.Material.SmoothPlastic }
+		g:ball(c, 2.2 * s, look)
+		for j = 1, 9 do
+			local b, u = j * 2.4, 1 - (j / 9) * 1.5
+			local ring = math.sqrt(math.max(0, 1 - u * u))
+			g:ball(c + v3(math.cos(b) * ring, u, math.sin(b) * ring) * 2 * s, 0.85 * s, Kit.shade(look, rng:NextNumber(0.9, 1.18)))
+		end
+	end
+	for i = 1, 6 do
+		local a = i * 1.05
+		leaf(g, v3(0, 7.4, 0) * s, v3(math.cos(a) * 6, 9, math.sin(a) * 6) * s, 2.8 * s, L.leafDark)
+	end
+end
+
+-- Framed picture hanging on the wall plane z = 0, centre at (x, y)
+function Props.picture(k: Kit, x: number, y: number, w: number, h: number, kind: string, frame: Look?)
+	local g = k:group("Picture", v3(x, y, 0))
+	local f = frame or L.brass
+	local t = math.clamp(math.min(w, h) * 0.09, 1, 2.6)
+	g:span(-w / 2, -h / 2, 0, w / 2, h / 2, 0.5, L.cream, { shadow = false })
+	g:span(-w / 2 - t, h / 2, 0, w / 2 + t, h / 2 + t, 1.5, f)
+	g:span(-w / 2 - t, -h / 2 - t, 0, w / 2 + t, -h / 2, 1.5, f)
+	g:span(-w / 2 - t, -h / 2, 0, -w / 2, h / 2, 1.5, f)
+	g:span(w / 2, -h / 2, 0, w / 2 + t, h / 2, 1.5, f)
+	local m = math.min(w, h) * 0.1
+	local a, b = w / 2 - m, h / 2 - m
+	local function paint(c: Color3): Look
+		return { c = c, m = Enum.Material.Fabric }
+	end
+	if kind == "sea" then
+		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(196, 214, 216)), { shadow = false })
+		g:span(-a, -b, 0.62, a, -b * 0.1, 0.72, paint(rgb(58, 104, 122)), { shadow = false })
+		g:span(-a, -b, 0.72, a, -b * 0.55, 0.8, paint(rgb(38, 78, 98)), { shadow = false })
+		g:box(v3(a * 0.55, b * 0.12, 0.2), v3(a * 0.1, -b * 0.06, 0.85), paint(rgb(92, 56, 38)), { shadow = false })
+		g:wedge(v3(0.2, b * 0.75, a * 0.34), CFrame.new(a * 0.02, b * 0.4, 0.85) * CFrame.Angles(0, math.pi / 2, 0), paint(rgb(240, 232, 212)), { shadow = false })
+		g:wedge(v3(0.2, b * 0.55, a * 0.24), CFrame.new(a * 0.32, b * 0.3, 0.85) * CFrame.Angles(0, -math.pi / 2, 0), paint(rgb(226, 212, 184)), { shadow = false })
+	elseif kind == "flower" then
+		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 224, 200)), { shadow = false })
+		g:rod(v3(0, -b * 0.8, 0.7), v3(a * 0.1, b * 0.3, 0.7), 0.25, paint(rgb(74, 110, 62)))
+		for i = 0, 5 do
+			local q = i * math.pi / 3
+			g:egg(v3(a * 0.5, a * 0.32, 0.3), CFrame.new(a * 0.1 + math.cos(q) * a * 0.34, b * 0.35 + math.sin(q) * a * 0.34, 0.75) * CFrame.Angles(0, 0, q), paint(rgb(198, 92, 84)), { shadow = false })
+		end
+		g:egg(v3(a * 0.32, a * 0.32, 0.5), v3(a * 0.1, b * 0.35, 0.85), paint(rgb(232, 186, 80)), { shadow = false })
+		g:egg(v3(a * 0.7, a * 0.24, 0.3), CFrame.new(a * 0.36, -b * 0.35, 0.72) * CFrame.Angles(0, 0, 0.6), paint(rgb(84, 122, 70)), { shadow = false })
+	else -- hills
+		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 206, 164)), { shadow = false })
+		g:span(-a, b * 0.2, 0.62, a, b, 0.66, paint(rgb(172, 196, 204)), { shadow = false })
+		g:egg(v3(a * 0.3, a * 0.3, 0.2), v3(a * 0.45, b * 0.45, 0.72), paint(rgb(250, 226, 164)), { shadow = false })
+		g:span(-a, -b, 0.66, a, -b * 0.2, 0.76, paint(rgb(104, 128, 78)), { shadow = false })
+		g:span(-a, -b, 0.76, a, -b * 0.62, 0.84, paint(rgb(150, 142, 76)), { shadow = false })
+		for i = 0, 2 do
+			g:egg(v3(a * 0.3, b * 0.36, 0.24), v3(-a * 0.6 + i * a * 0.26, -b * 0.12 + (i % 2) * b * 0.06, 0.82), paint(rgb(62, 88, 58)), { shadow = false })
+		end
+	end
+end
+
+-- Round clock on the wall plane z = 0
+function Props.clock(k: Kit, x: number, y: number, r: number, rim: Look)
+	local g = k:group("Clock", v3(x, y, 0))
+	g:rod(v3(0, 0, 0), v3(0, 0, 1.8), r, rim)
+	g:rod(v3(0, 0, 1.8), v3(0, 0, 2), r * 0.87, L.cream)
+	for i = 0, 11 do
+		local long = if i % 3 == 0 then 0.2 else 0.1
+		g:box(v3(r * 0.05, r * long, 0.15), CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r * (0.8 - long / 2), 2.05), L.black, { shadow = false })
+	end
+	g:box(v3(r * 0.07, r * 0.5, 0.2), CFrame.Angles(0, 0, rad(-62)) * CFrame.new(0, r * 0.2, 2.2), L.black, { shadow = false })
+	g:box(v3(r * 0.05, r * 0.72, 0.2), CFrame.Angles(0, 0, rad(-300)) * CFrame.new(0, r * 0.3, 2.4), L.black, { shadow = false })
+	g:rod(v3(0, 0, 2), v3(0, 0, 2.7), r * 0.07, L.brass)
+end
+
+-- Folds of cloth hanging from y1 to y0 between x0 and x1 at depth z
+function Props.drape(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, look: Look, folds: number)
+	local w = (x1 - x0) / folds
+	for i = 1, folds do
+		local x = x0 + (i - 0.5) * w
+		k:cyl(v3(x, y0, z + (i % 2) * w * 0.35), w * 0.62, y1 - y0, Kit.shade(look, if i % 2 == 0 then 0.86 else 1))
+	end
+end
+
+-- Candlestick, light optional
+function Props.candle(k: Kit, at: Vector3, s: number)
+	k:lathe(at, { { 1.8 * s, 0.5 * s }, { 0.6 * s, 3 * s }, { 1 * s, 0.6 * s }, { 0.5 * s, 2 * s }, { 1.2 * s, 0.5 * s } }, L.brass)
+	k:cyl(at + v3(0, 6.6 * s, 0), 0.6 * s, 4 * s, L.cream)
+	k:egg(v3(0.8, 1.8, 0.8) * s, at + v3(0, 11.4 * s, 0), L.warm)
+end
+
+-- Table lamp with a glowing shade
+function Props.tableLamp(k: Kit, at: Vector3, s: number, base: Look, bright: number)
+	local g = k:group("Lamp", at)
+	g:lathe(Vector3.zero, { { 2.6 * s, 0.7 * s }, { 1 * s, 0.8 * s }, { 2.2 * s, 1.4 * s }, { 2.9 * s, 2.6 * s }, { 2 * s, 1.4 * s }, { 0.8 * s, 2 * s } }, base)
+	local shade = Kit.shade(L.shade, 0.92)
+	for i = 0, 4 do
+		g:cyl(v3(0, (9 + i * 1.5) * s, 0), (5.4 - i * 0.55) * s, 1.52 * s, shade, { light = true })
+	end
+	g:cyl(v3(0, 8.8 * s, 0), 5.5 * s, 0.4 * s, L.brass)
+	local glow = g:ball(v3(0, 11 * s, 0), 0.8 * s, L.bulb, { light = true })
+	g:lamp(glow, 46, bright)
+end
+
+-- Wooden alphabet block
+local BRIGHT = { L.red, L.blue, L.yellow, L.green }
+function Props.toyBlock(k: Kit, at: CFrame, size: number, index: number, q: boolean?)
+	local look = BRIGHT[index % #BRIGHT + 1]
+	k:box(Vector3.one * size, at, L.oakLight, { q = q })
+	local s = size * 0.76
+	local t = size * 1.03
+	k:box(v3(s, s, t), at, look, { shadow = false })
+	k:box(v3(t, s, s), at, look, { shadow = false })
+	k:box(v3(s * 0.5, s * 0.5, size * 1.05), at, L.oakLight, { shadow = false })
+	k:box(v3(size * 1.05, s * 0.5, s * 0.5), at, L.oakLight, { shadow = false })
+end
+
+return Props

@@ -1,0 +1,186 @@
+--!strict
+-- Every colour, size, time and line of text on screen. Sizes are design units: the screen is always at least 520 units
+-- high (a phone) and 720 on a desktop, so 16 units is about 11 px on the smallest phone. Never go below `Text.tiny`.
+local rgb = Color3.fromRGB
+
+export type Step = { id: string, touch: string, mouse: string, gamepad: string }
+
+local OSWALD = "rbxasset://fonts/families/Oswald.json"
+local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
+
+return {
+	Title = { "TOY", "DOGFIGHT" }, -- working title: Syed picks the final name
+
+	Color = {
+		ink = rgb(9, 15, 28), -- darkest navy: page background
+		navy = rgb(18, 30, 54),
+		navyUp = rgb(29, 46, 79), -- raised surfaces
+		navyLine = rgb(74, 98, 142), -- hairlines on navy
+		cream = rgb(248, 240, 222), -- card stock
+		creamDown = rgb(232, 219, 192),
+		paperInk = rgb(24, 34, 56), -- text on card
+		paperMute = rgb(98, 98, 108),
+		paperLine = rgb(206, 190, 158),
+		light = rgb(252, 249, 240), -- text on navy
+		mute = rgb(172, 186, 212),
+		brass = rgb(233, 178, 76),
+		brassUp = rgb(255, 220, 138),
+		brassDown = rgb(136, 88, 26),
+		good = rgb(74, 170, 104),
+		goodUp = rgb(142, 220, 150),
+		warn = rgb(255, 126, 58),
+		dark = rgb(108, 116, 134), -- nobody's room
+	},
+	-- [0] nobody, [1] Red, [2] Blue. Red is always a square mark, Blue a round one.
+	Team = {
+		[0] = { name = "Nobody", main = rgb(150, 158, 176), up = rgb(196, 202, 216), down = rgb(84, 92, 112) },
+		[1] = { name = "Red", main = rgb(222, 50, 50), up = rgb(255, 104, 88), down = rgb(134, 20, 28) },
+		[2] = { name = "Blue", main = rgb(32, 108, 226), up = rgb(104, 174, 255), down = rgb(18, 58, 134) },
+	},
+	-- Used instead when "High contrast markers" is on
+	TeamContrast = {
+		[0] = { name = "Nobody", main = rgb(235, 235, 235), up = rgb(255, 255, 255), down = rgb(40, 40, 40) },
+		[1] = { name = "Red", main = rgb(255, 84, 0), up = rgb(255, 146, 60), down = rgb(110, 26, 0) },
+		[2] = { name = "Blue", main = rgb(0, 176, 255), up = rgb(110, 220, 255), down = rgb(0, 44, 110) },
+	},
+
+	Font = {
+		display = { OSWALD, Enum.FontWeight.Bold },
+		head = { OSWALD, Enum.FontWeight.SemiBold },
+		number = { OSWALD, Enum.FontWeight.SemiBold },
+		body = { MONTSERRAT, Enum.FontWeight.SemiBold },
+		strong = { MONTSERRAT, Enum.FontWeight.ExtraBold },
+	} :: { [string]: { any } },
+	Text = { tiny = 14, small = 16, body = 18, big = 22, head = 28, title = 40, huge = 64 },
+
+	Scale = {
+		phoneHeight = 520, -- design height below this many pixels
+		deskHeight = 720, -- and above this one; in between 1 unit = 1 pixel
+		minWidth = 900,
+		max = 2.2,
+	},
+	Touch = 62, -- smallest touch target in units: 44 px on a 375 px high phone
+	TopLeft = 176, -- units at the top left that belong to Roblox's own buttons
+
+	Time = {
+		fast = 0.12,
+		normal = 0.22,
+		slow = 0.45,
+		banner = 1.5, -- seconds each
+		feed = 5,
+		results = { 7, 5 }, -- seconds on "your haul", then on "everyone"
+		count = 1.1, -- one number counting up
+		snap = 0.5, -- a kit piece flying to its place
+		turn = 22, -- degrees per second of a plane on its stand
+		hitArc = 1.1,
+	},
+
+	Hud = {
+		markRange = 220, -- names over enemies
+		friendRange = 320,
+		leadRange = 170,
+		leadCone = 20, -- degrees
+		aimDistance = 120, -- studs ahead of the nose where the reticle sits
+		arrowInset = 54, -- units from the edge
+		streakFrom = 3,
+	},
+
+	-- Units from the bottom right corner of the safe area to the middle of each button
+	TouchButtons = {
+		fire = { x = 104, y = 116, size = 136 },
+		boost = { x = 232, y = 70, size = 96 },
+		special = { x = 232, y = 186, size = 96 },
+	},
+	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
+	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- only there while a rocket chases you
+
+	Rooms = { "Kitchen", "Hallway", "Living" },
+	RoomNames = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living room" } :: { [string]: string },
+
+	Special = {
+		rocket = { name = "Bottle rocket", short = "ROCKET" },
+		band = { name = "Rubber bands", short = "BANDS" },
+		marble = { name = "Marble bomb", short = "MARBLE" },
+		tack = { name = "Thumbtacks", short = "TACKS" },
+		firework = { name = "Big firework", short = "FIREWORK" },
+		glue = { name = "Glue", short = "GLUE" },
+		pellet = { name = "Pellets", short = "PELLETS" },
+	} :: { [string]: { name: string, short: string } },
+
+	Keys = {
+		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", roll = "Q  E" },
+		gamepad = { fire = "RT", boost = "A", special = "X", roll = "LB  RB" },
+	},
+
+	-- Tutorial: one line at a time, at most eight words
+	Tutorial = {
+		stepTime = 15, -- moves on by itself
+		steps = {
+			{ id = "steer", touch = "Steer with your thumb", mouse = "Steer with the mouse", gamepad = "Steer with the left stick" },
+			{ id = "fire", touch = "Hold FIRE to shoot", mouse = "Hold click to shoot", gamepad = "Hold the right trigger to shoot" },
+			{ id = "boost", touch = "Hold BOOST to go faster", mouse = "Hold Shift to go faster", gamepad = "Hold A to go faster" },
+			{ id = "ring", touch = "Fly through the ring, light your room", mouse = "Fly through the ring, light your room", gamepad = "Fly through the ring, light your room" },
+			{ id = "special", touch = "Grab a pickup, then tap SPECIAL", mouse = "Grab a pickup, then press F", gamepad = "Grab a pickup, then press X" },
+		} :: { Step },
+		done = "You know it all. Have fun!",
+	},
+	-- Shown once each, ever
+	Hints = {
+		rocket = { touch = "Rocket behind! Flick right thumb to roll", mouse = "Rocket behind! Press Q or E to roll", gamepad = "Rocket behind! Use a bumper to roll" },
+		glue = { touch = "Find glue to repair", mouse = "Find glue to repair", gamepad = "Find glue to repair" },
+		crash = { touch = "Turn before the wall", mouse = "Turn before the wall", gamepad = "Turn before the wall" },
+		room = { touch = "One pass off, one pass on", mouse = "One pass off, one pass on", gamepad = "One pass off, one pass on" },
+		underdog = { touch = "Behind? One pass turns a room", mouse = "Behind? One pass turns a room", gamepad = "Behind? One pass turns a room" },
+		down = { touch = "Your team's rooms launch you again", mouse = "Your team's rooms launch you again", gamepad = "Your team's rooms launch you again" },
+	} :: { [string]: { touch: string, mouse: string, gamepad: string } },
+
+	Reward = {
+		finish = "Match finished",
+		win = "Victory",
+		draw = "A draw",
+		down = "Shoot-downs",
+		assist = "Assists",
+		pass = "Switch passes",
+		capture = "Rooms turned",
+		prize = "Train prize",
+		drop = "Wreck parts",
+		mvp = "Best pilot",
+		streak = "Streaks",
+		streakEnd = "Streaks ended",
+		friend = "Flying with friends",
+		firstWin = "First win today",
+		level = "New level",
+		tutorial = "Flight school",
+		actions = "In the fight",
+	} :: { [string]: string },
+
+	Settings = {
+		-- key, label, kind, default. Keys are what ctx.Settings.get(key) takes.
+		{ key = "Sensitivity", label = "Steering speed", kind = "slider", default = 0.5, group = "Flying" },
+		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = false, group = "Flying" },
+		{ key = "WallHelp", label = "Help me miss walls", kind = "switch", default = true, group = "Flying" },
+		{ key = "ReduceShake", label = "Less camera shake", kind = "switch", default = false, group = "Comfort" },
+		{ key = "HighContrast", label = "High contrast markers", kind = "switch", default = false, group = "Comfort" },
+		{ key = "Quality", label = "Picture quality", kind = "choice", default = "Auto", options = { "Auto", "Low", "Medium", "High" }, group = "Comfort" },
+		{ key = "Music", label = "Music", kind = "slider", default = 0.6, group = "Sound" },
+		{ key = "Sfx", label = "Sounds", kind = "slider", default = 0.8, group = "Sound" },
+	} :: { { key: string, label: string, kind: string, default: any, group: string, options: { string }? } },
+
+	Tips = {
+		"Fly through a light switch to turn the room your color.",
+		"Two passes flip an enemy room. Bring a friend.",
+		"A roll shakes off a rocket.",
+		"The train carries the biggest firework in the house.",
+		"Rooms score double in the last minute.",
+		"Every shot-down plane drops parts. Grab them.",
+	},
+
+	-- Scales for the comparison bars on the workbench: 0 at `low`, full at `high`
+	Bars = {
+		{ label = "Speed", key = "speed", low = 48, high = 72 },
+		{ label = "Turning", key = "turn", low = 80, high = 113 },
+		{ label = "Strength", key = "health", low = 50, high = 138 },
+		{ label = "Boost", key = "boostRange", low = 90, high = 440 }, -- boostSpeed x boostTime
+		{ label = "Pellet power", key = "damage", low = 0.6, high = 1.22 },
+	},
+}

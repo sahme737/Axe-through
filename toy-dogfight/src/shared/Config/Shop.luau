@@ -1,0 +1,95 @@
+--!strict
+-- What Robux can buy (looks only), badge ids, saving and squad numbers.
+-- An id of 0 means "not created yet": the client hides it and the server refuses to prompt it.
+-- Nothing here may ever sell parts, planes, XP or strength (docs/PLAN.md criterion 37).
+-- Promo codes are NOT here, because every client can read this file. They are in src/server/Services/Shop.luau.
+
+export type Product = {
+	key: string, -- what the client sends in Prompt {product = key}
+	id: number, -- developer product id from the Creator Dashboard; 0 = hidden
+	name: string,
+	text: string,
+	grants: { string }, -- cosmetic ids, listed in full to the buyer. Never random, never Trophy gold or House crown
+	order: number,
+}
+
+export type Pass = {
+	key: string,
+	id: number, -- pass id; 0 = hidden
+	name: string,
+	text: string,
+	order: number,
+}
+
+local Products: { Product } = {
+	{
+		key = "set_picnic",
+		id = 0,
+		name = "Picnic set",
+		text = "Picnic cloth paint, Daisy propeller and Autumn leaves burst",
+		grants = { "p_picnic", "r_petal", "b_leaves" },
+		order = 1,
+	},
+	{
+		key = "set_sweets",
+		id = 0,
+		name = "Sweet shop set",
+		text = "Bubblegum paint, Soap bubbles trail and Confetti burst",
+		grants = { "p_bubblegum", "t_bubbles", "b_confetti" },
+		order = 2,
+	},
+	{
+		key = "set_kitchen",
+		id = 0,
+		name = "Kitchen drawer set",
+		text = "Tin toy paint, Teaspoons propeller and Paint pots burst",
+		grants = { "p_tin", "r_spoon", "b_paint" },
+		order = 3,
+	},
+}
+
+local Passes: { [string]: Pass } = {
+	-- VIP: every look marked `vip = true` in Config.Kits, at any level, and a VIP mark by the name. No bonus parts or XP.
+	vip = { key = "vip", id = 0, name = "VIP", text = "Six VIP looks and a VIP mark by your name", order = 0 },
+}
+
+-- Medal id (Config.Goals.Medals) -> badge id. 0 = no badge yet. Already-earned medals are awarded once an id is set.
+local Badges: { [string]: number } = {
+	firstDown = 0,
+	firstCapture = 0,
+	firstPrize = 0,
+	down100 = 0,
+	down1000 = 0,
+	capture50 = 0,
+	capture500 = 0,
+	dodge25 = 0,
+	win25 = 0,
+	mvp10 = 0,
+}
+
+return {
+	Products = Products,
+	Passes = Passes,
+	Badges = Badges,
+
+	Save = {
+		store = "Profiles", -- renaming this wipes every player
+		autosave = 60, -- seconds; also refreshes the session lock
+		lockStale = 200, -- seconds without a refresh before another server may take the profile: three missed autosaves
+		quickLoads = 4, -- tries (1, 2, 4 s apart) before the player is told the save is not loaded
+		slowLoad = 20, -- seconds between tries after that, for as long as they stay
+		saveTries = 5, -- 1, 2, 4, 8 s apart
+		closeWait = 26, -- seconds BindToClose waits; Roblox allows 30
+	},
+
+	Remote = {
+		rate = 10, -- Action calls a second per player, all names together
+		burst = 25,
+	},
+
+	Squad = {
+		size = 4,
+		codeLength = 5,
+		codeLetters = "BCDFGHJKLMNPQRSTVWXZ", -- no vowels, so no words
+	},
+}

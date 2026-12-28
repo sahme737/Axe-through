@@ -1,0 +1,168 @@
+--!strict
+-- How planes fly. Studs, seconds, degrees. 40 studs = 1 m. Maths and proof: docs/DESIGN.md sections 2 and 3.
+local Types = require(script.Parent.Parent.Types)
+
+-- Turn radius = speed / (turn in radians). Two circles of the widest turner fit side by side in the 200-wide kitchen.
+local Planes: { [string]: Types.PlaneStats } = {
+	-- Reference plane: turn radius 37, kitchen length in 4.4 s, 15 pellets to shoot down.
+	sprout = {
+		speed = 64,
+		boostSpeed = 96, -- 1.5x cruise: a clear escape without outrunning the camera
+		boostTime = 2.5, -- 240 studs of boost: one room
+		boostRefill = 5, -- one boost per room crossed
+		turn = 100, -- full circle in 3.6 s
+		pitch = 85, -- a little slower than yaw, so floor and ceiling hits are rarer
+		health = 100,
+		damage = 1,
+		radius = 4, -- just inside the 9-stud wingspan: near misses miss
+	},
+	-- Quick and nimble, 11 pellets to shoot down. Radius 37.
+	dart = {
+		speed = 70,
+		boostSpeed = 106,
+		boostTime = 2.2,
+		boostRefill = 4.5, -- short, frequent hops
+		turn = 108,
+		pitch = 92,
+		health = 76, -- 11 pellets, 4 fewer than Sprout
+		damage = 1,
+		radius = 3.6,
+	},
+	-- Slow and tough: 20 pellets. Hits a bit harder because it gets fewer chances. Radius 35.
+	bumble = {
+		speed = 56,
+		boostSpeed = 84, -- slower than every other boost: cannot run away
+		boostTime = 2.5,
+		boostRefill = 5.5,
+		turn = 92,
+		pitch = 76,
+		health = 134, -- 20 pellets
+		damage = 1.1,
+		radius = 4.6, -- big target
+	},
+	-- Tightest circle in the house, radius 30. 18 pellets to down a Sprout instead of 15. Cannot chase or escape in a straight line.
+	loop = {
+		speed = 58,
+		boostSpeed = 86,
+		boostTime = 2,
+		boostRefill = 5,
+		turn = 111,
+		pitch = 94,
+		health = 77, -- 11 pellets
+		damage = 0.85,
+		radius = 4.2, -- two wings: taller target
+	},
+	-- Hit and run: 440 studs of boost, radius 43. Loses any turning fight.
+	comet = {
+		speed = 69,
+		boostSpeed = 110,
+		boostTime = 4,
+		boostRefill = 6.5,
+		turn = 93,
+		pitch = 78,
+		health = 104, -- 15 pellets
+		damage = 1.2, -- its passes are short, so they count
+		radius = 4,
+	},
+	-- Twin engines, 1.5x special ammo (Combat.AmmoScale). Slightly weak gun: lives off pickups. Radius 36.
+	mallard = {
+		speed = 61,
+		boostSpeed = 91,
+		boostTime = 2.5,
+		boostRefill = 5.5,
+		turn = 96,
+		pitch = 80,
+		health = 112, -- 16 pellets
+		damage = 0.95,
+		radius = 4.4,
+	},
+}
+
+return {
+	Planes = Planes,
+	DefaultPlane = "sprout",
+
+	-- Handling shared by every plane
+	Handling = {
+		steerResponse = 7, -- 1/s ease towards stick input; 90% of the turn in 0.33 s: lively, not twitchy
+		speedResponse = 2.5, -- 1/s ease towards target speed; boost is felt in under half a second
+		maxPitch = 65, -- degrees; no upside-down flying, so phone players never lose the horizon
+		levelRate = 45, -- degrees/s nose returns to level with the stick centred
+		levelDelay = 0.25, -- seconds of centred stick before levelling starts, so lining up a climb holds
+		maxBank = 58, -- degrees of visual lean at full turn
+		bankResponse = 6, -- 1/s ease of the lean
+		diveSpeed = 0.12, -- up to +12% speed nose fully down; x sin(pitch)
+		climbSpeed = 0.1, -- up to -10% nose fully up
+		minSpeed = 34, -- slowest a plane ever flies on its own; below this it looks parked
+		brakeSpeed = 0.7, -- cruise multiplier while braking
+		brakeTurn = 1.12, -- turn multiplier while braking: radius shrinks to 62%, at the price of being slow
+		boostTurn = 0.85, -- turn multiplier while boosting: straight lines pay
+		boostMinStart = 0.15, -- of the tank, so a drained boost does not stutter
+		boostRefillDelay = 0.6, -- seconds after letting go
+	},
+
+	Roll = {
+		time = 0.55, -- one full spin
+		cooldown = 2.4, -- rockets come about every 6 s at most; you can always dodge one, not two
+		sidestep = 16, -- studs moved sideways over the roll: nearly two wingspans, so a tracked pellet stream misses
+		turnScale = 0.6, -- steering kept while rolling
+		breaksLock = true, -- a homing rocket loses this target for good
+	},
+
+	Bounce = {
+		hardSpeed = 48, -- studs/s INTO the surface; Sprout needs steeper than 49 degrees, so scrapes are free
+		keep = 0.55, -- of the into-surface speed handed back as knock
+		minKnock = 18, -- always pushed clear of the wall
+		knockFade = 3.5, -- 1/s
+		hardStun = 0.45, -- seconds of 40% steering after a hard crash
+		stunSteer = 0.4,
+		turnAway = 140, -- degrees/s the nose is swung along the wall after a touch, so nobody sticks to walls
+		cooldown = 0.4, -- seconds between counted contacts
+	},
+
+	-- Automatic wall help. Touch and gamepad only; can be switched off in settings.
+	WallHelp = {
+		lookAhead = 0.55, -- seconds of flight checked ahead
+		steer = 0.45, -- share of full turn added away from the wall; less than a player's own full stick
+	},
+
+	Input = {
+		stickDeadzone = 0.1,
+		stickCurve = 1.5, -- exponent: fine near the centre
+		stickRadius = 60, -- px at 1x scale on a phone
+		mouseDeadzone = 0.04, -- share of screen height
+		mouseFull = 0.32, -- share of screen height from the centre that means full turn
+		rollSwipe = 90, -- px flick on the right side within rollSwipeTime = roll
+		rollSwipeTime = 0.22,
+		invertY = false, -- default setting; "up is up"
+	},
+
+	Camera = {
+		distance = 24, -- plane is about 1/4 of the phone screen's height
+		height = 7,
+		lookAhead = 30, -- studs ahead of the nose
+		follow = 9, -- 1/s ease
+		roll = 0.25, -- share of bank the camera shares; more makes small screens sickening
+		fov = 72,
+		boostFov = 82,
+		fovResponse = 5,
+		minDistance = 9, -- when squeezed by furniture
+		radius = 1.5, -- camera collision
+		spectate = 40, -- distance of the slow orbit while waiting to respawn
+	},
+
+	Net = {
+		sendRate = 20, -- own plane, per second
+		broadcastRate = 20,
+		interpolation = 0.12, -- seconds others are shown behind: two updates plus jitter
+		extrapolateMax = 0.2, -- then hold still rather than guess through a wall
+		history = 1, -- seconds kept per plane
+		speedSlack = 1.25, -- allowed over boost speed, dive bonus and gusts included
+		positionSlack = 14, -- studs of forgiveness on top, about one lost update
+		strikes = 4, -- bad updates in strikeWindow before the server sends Correct
+		strikeWindow = 2,
+		staleAfter = 1.5, -- no updates for this long: the server coasts the plane straight on
+		staleBot = 8, -- no updates for this long: a bot takes the seat
+		smoothCorrect = 0.2, -- seconds to blend small corrections
+	},
+}

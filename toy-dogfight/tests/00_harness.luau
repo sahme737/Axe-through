@@ -34,3 +34,8 @@ end)
 h.fire(h.addPlayer("Ann", 1), "Play")
 assert(got == "Ann" and #h.errors == 0, "fire")
 print("harness ok")
+local C = h.env.CFrame
+assert((C.lookAt(v.zero, v.new(0, 0, -1)).LookVector - v.new(0, 0, -1)).Magnitude < 1e-4, "lookAt")
+assert((C.new(v.zero, v.new(3, 1, 2)).LookVector - v.new(3, 1, 2).Unit).Magnitude < 1e-4, "new(at, to)")
+assert((C.lookAt(v.one, v.new(3, 1, 2)).UpVector.Y) > 0.9, "up")
+assert(C.new(1, 2, 3).Position.Y == 2 and C.new(v.one).Position.X == 1 and C.identity, "new")

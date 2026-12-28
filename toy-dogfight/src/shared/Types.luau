@@ -90,7 +90,8 @@ export type ProfileView = {
 	kits: { [string]: number }, -- planeId -> pieces built
 	equipped: { Plane: string, Paint: string, Decal: string, Trail: string, Burst: string, Propeller: string },
 	goals: { GoalView },
-	goalsResetAt: number,
+	goalsResetAt: number, -- next UTC midnight; weekly goals (ids start "w_") reset at weekResetAt
+	weekResetAt: number,
 	streak: number,
 	dailyReady: boolean,
 	settings: { [string]: any },

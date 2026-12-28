@@ -1,0 +1,17 @@
+[
+{"name":"kitchen_door","from":[-84,56,30],"at":[-290,44,-6],"fov":70},
+{"name":"kitchen_window","from":[-300,66,-50],"at":[-150,44,80],"fov":70},
+{"name":"kitchen_table","from":[-120,44,2],"at":[-240,36,16],"fov":66},
+{"name":"kitchen_range","from":[-246,56,-20],"at":[-344,52,4],"fov":70},
+{"name":"kitchen_tunnel","from":[-112,19,-85],"at":[-250,18,-85],"fov":72},
+{"name":"kitchen_back","from":[-300,72,56],"at":[-90,48,-30],"fov":70},
+{"name":"hall_door","from":[8,56,64],"at":[-4,46,-150],"fov":70},
+{"name":"hall_stairs","from":[-10,50,-90],"at":[4,52,130],"fov":70},
+{"name":"hall_coats","from":[34,44,-70],"at":[-60,44,-128],"fov":70},
+{"name":"living_arch","from":[76,60,-8],"at":[330,44,8],"fov":70},
+{"name":"living_window","from":[330,70,-70],"at":[150,34,80],"fov":70},
+{"name":"living_tv","from":[250,54,70],"at":[214,44,-110],"fov":70},
+{"name":"living_fire","from":[270,46,-20],"at":[384,48,6],"fov":70},
+{"name":"living_sofa_under","from":[140,8,32],"at":[300,8,32],"fov":72},
+{"name":"living_high","from":[96,106,-96],"at":[290,26,50],"fov":72}
+]

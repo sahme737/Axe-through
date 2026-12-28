@@ -1,0 +1,216 @@
+--!strict
+-- Weapons, damage, aim help, pickups, drops. Maths: docs/DESIGN.md sections 4 and 5.
+local Types = require(script.Parent.Parent.Types)
+
+local Weapons: { [string]: Types.WeaponDef } = {
+	-- 15 hits on a 100-health plane: 1.75 s if every pellet lands, about 4 to 5 s in a real chase.
+	pellet = {
+		id = "pellet",
+		name = "Pellet gun",
+		kind = "gun",
+		damage = 7,
+		speed = 320, -- 5x cruise: lead a crossing plane by about 1/5 of the distance
+		life = 0.6, -- 192 studs: across a kitchen, not across the house
+		radius = 1.2,
+		rate = 8, -- one remote each: 8/s per player is cheap
+		ammo = 0,
+		count = 1,
+		spread = 0.5,
+		splash = 0,
+		gravity = 0,
+		homing = 0,
+		arm = 0,
+	},
+	-- 45: finishes a hurt plane, never a fresh one.
+	rocket = {
+		id = "rocket",
+		name = "Bottle rocket",
+		kind = "rocket",
+		damage = 45,
+		speed = 128, -- faster than the fastest boost (110), so running alone does not work
+		life = 3, -- 384 studs
+		radius = 2,
+		rate = 0.8,
+		ammo = 2,
+		count = 1,
+		spread = 0,
+		splash = 7, -- a close pass on a wall still stings
+		gravity = 0,
+		homing = 72, -- degrees/s: turn radius 102, so a hard turn at the right moment beats it
+		arm = 0.2,
+	},
+	-- 6 x 8 = 48 up close, one or two bands at the edge of range.
+	band = {
+		id = "band",
+		name = "Rubber band blaster",
+		kind = "spread",
+		damage = 8,
+		speed = 240,
+		life = 0.35, -- 84 studs: a short-range answer to a tail
+		radius = 1.3,
+		rate = 1.6,
+		ammo = 4,
+		count = 6,
+		spread = 7,
+		splash = 0,
+		gravity = 0,
+		homing = 0,
+		arm = 0,
+	},
+	-- Lobbed ahead, bounces, bursts. Clears a defended switch ring.
+	marble = {
+		id = "marble",
+		name = "Marble bomb",
+		kind = "bomb",
+		damage = 50,
+		speed = 55, -- on top of the plane's own speed (Inherit)
+		life = 2.2, -- bursts when time runs out
+		radius = 2.5,
+		rate = 1.2,
+		ammo = 3,
+		count = 1,
+		spread = 0,
+		splash = 20, -- a bit wider than the 14-stud switch ring
+		gravity = 70, -- drops 35 studs in the first second
+		homing = 0,
+		arm = 0.15,
+	},
+	-- Dropped behind. Punishes chasers and blind corners.
+	tack = {
+		id = "tack",
+		name = "Thumbtack mines",
+		kind = "mine",
+		damage = 32,
+		speed = 0,
+		life = 18, -- about three passes through a doorway
+		radius = 5, -- a cluster nine studs across fills a third of a ring
+		rate = 1.6,
+		ammo = 3,
+		count = 1,
+		spread = 0,
+		splash = 0,
+		gravity = 0, -- hangs in the air, spinning
+		homing = 0,
+		arm = 0.8, -- the dropper is 51 studs away by then
+	},
+	-- The train prize. Also knocks the room it bursts in back to neutral.
+	firework = {
+		id = "firework",
+		name = "Big firework",
+		kind = "blast",
+		damage = 85, -- full damage inside BlastCore; fades to BlastEdge at the rim
+		speed = 95,
+		life = 1.6, -- 152 studs, then bursts by itself
+		radius = 4,
+		rate = 1,
+		ammo = 1,
+		count = 1,
+		spread = 0,
+		splash = 48, -- half the kitchen's short side
+		gravity = 0,
+		homing = 0,
+		arm = 0.25,
+	},
+}
+
+return {
+	Weapons = Weapons,
+	Primary = "pellet",
+	Specials = { "rocket", "band", "marble", "tack", "firework" },
+
+	-- Share of the plane's velocity added to the shot (all others: 0, they fly at `speed`)
+	Inherit = { marble = 1 } :: { [string]: number },
+	-- Special ammo multiplier by plane, rounded up. The train firework is never multiplied.
+	AmmoScale = { mallard = 1.5 } :: { [string]: number },
+
+	Splash = {
+		edge = 0.3, -- share of damage at the rim, straight line from full damage at the centre
+		selfDamage = false, -- all ages: your own toy never hurts you
+		friendlyFire = false,
+		needsSight = true, -- a wall or cupboard door protects you
+	},
+	BlastCore = 16, -- studs of full firework damage
+	BlastEdge = 0.35, -- share of firework damage at the rim
+	FireworkNeutralsRoom = true, -- the room it bursts in goes to owner 0, progress 0
+	MarbleBounces = 2,
+	MarbleBounceKeep = 0.65, -- speed kept each bounce
+	MarbleFuse = 9, -- studs from an enemy that sets it off
+	MinesPerPlane = 4, -- the oldest vanishes; keeps doorways passable
+
+	-- The shot bends towards the lead point of the best target inside this cone. Never homes afterwards.
+	AimHelp = {
+		range = 170, -- studs; further shots are pure skill
+		degrees = { touch = 5, gamepad = 4, mouse = 2 } :: { [string]: number },
+		strength = { touch = 0.75, gamepad = 0.65, mouse = 0.4 } :: { [string]: number }, -- share of the gap closed
+		serverMax = 6, -- degrees between plane nose and shot the server accepts as help
+		needsSight = true,
+	},
+
+	-- Rocket lock
+	Lock = {
+		range = 180,
+		minRange = 20,
+		cone = 16, -- degrees half angle
+		time = 0.55, -- seconds to lock: long enough to see it coming
+		keep = 0.4, -- seconds a lock survives outside the cone
+		unlockedDamage = 1, -- it can be fired without a lock and just flies straight
+		warnTarget = true, -- the target sees and hears the lock: a roll should be a choice, not luck
+	},
+
+	-- Server fairness
+	Rewind = {
+		max = 0.35, -- seconds: interpolation 0.12 + 230 ms round trip. Worse connections must lead their shots
+		originSlack = 14, -- studs between the claimed muzzle and where the server has you
+		directionSlack = 25, -- degrees between plane nose and claimed shot
+		rateSlack = 1.15, -- allowed over weapon rate, measured with a token bucket
+		rateBurst = 3,
+	},
+	MuzzleGap = 5, -- studs in front of the plane centre where shots start
+	SpecialCooldown = 0.25, -- seconds between the last pellet and a special; stops double-tap mistakes
+
+	Crash = {
+		softDamage = 0, -- bumps are free
+		hardMin = 10, -- at Bounce.hardSpeed
+		hardMax = 35, -- at fullSpeed and above: three bad crashes, not one, end a Sprout
+		fullSpeed = 110,
+		creditTime = 6, -- a crash this soon after a hit counts for the last attacker
+		ramDamage = 22, -- each, enemy planes only; teammates pass through each other
+		ramCooldown = 1,
+		ramKnock = 45,
+	},
+
+	Assist = {
+		window = 10, -- seconds
+		minDamage = 20, -- a fifth of a Sprout
+	},
+
+	HitFeedback = {
+		lowHealth = 0.35, -- share of health where smoke and the glue hint start
+		markerTime = 0.18, -- seconds
+		numbers = true, -- small damage numbers for the shooter
+	},
+
+	-- Respawn seconds are measured from the pickup being taken. rocket > the rest because it is easiest to use.
+	Pickups = {
+		radius = 9, -- plus the plane's radius
+		respawn = { rocket = 20, band = 15, marble = 15, tack = 15, glue = 18 } :: { [string]: number },
+		glueHeal = 50, -- half a Sprout
+		glueNeedsDamage = true, -- a full-health plane flies through and leaves it
+		sameKindRefills = true, -- same kind tops up to full ammo; full ammo leaves the pickup alone
+		newKindReplaces = true, -- except while carrying the firework
+		fireworkBlocksPickups = true,
+		readyAtStart = true,
+	},
+
+	-- What a shot-down plane leaves behind
+	Drop = {
+		parts = 4, -- worth: about one shoot-down reward, for whoever is brave enough to grab it
+		heal = 10, -- a little repair, so finishing a fight near the wreck pays
+		radius = 10,
+		life = 14,
+		sink = 8, -- studs/s down
+		floor = 14, -- height it stops at, still flyable
+		maxInWorld = 14, -- the oldest goes first
+		ownerDelay = 1, -- seconds before the downed plane's own team can take it
+	},
+}

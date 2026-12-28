@@ -1,0 +1,446 @@
+--!strict
+-- Who sits where. 12 seats, odd = Red, even = Blue, each held by a person or a bot. The only place that maps player <-> slot.
+--   Slots.list[n], Slots.get(n), Slots.of(player), Slots.player(n), Slots.set(slot, attribute, value), Slots.add(slot, attribute, n)
+--   Slots.join(player), Slots.leave(player, notice?), Slots.refreshLook(player) (looks change at the next launch anyway)
+--   Slots.limiter(rate, burst) -> allowed(player): a rate limit for one remote
+-- Calls out: Profile.get(player).equipped, Profile.level(player), Profile.view(player)?.vip, Social.squadOf(player): number,
+--   Match.seated(slot), Match.unseated(slot, player), Planes.occupantChanged(slot), Weapons.forget(slot), Bots.reset(slot)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config.Match)
+local FlightConfig = require(Shared.Config.Flight)
+local Kits = require(Shared.Config.Kits)
+local Net = require(Shared.Net)
+
+export type Slot = {
+	n: number,
+	team: number,
+	folder: Folder,
+	player: Player?,
+	tier: Config.BotTier,
+	attrs: { [string]: any }, -- what the folder's attributes hold, for cheap reads
+	streak: number, -- shoot-downs since the last time down
+	pilot: number, -- goes up whenever someone else takes the seat
+}
+
+local Slots = {}
+Slots.list = {} :: { Slot }
+
+local ctx: { [string]: any } = {}
+local bySeat: { [Player]: Slot } = {}
+local waiting: { Player } = {}
+local random = Random.new()
+local botNames: { string } = {}
+local botPlane = 0
+
+local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
+local STATS = { "Kills", "Deaths", "Assists", "Captures", "Score" }
+
+function Slots.other(team: number): number
+	return 3 - team
+end
+
+function Slots.set(s: Slot, key: string, value: any)
+	if s.attrs[key] ~= value then
+		s.attrs[key] = value
+		s.folder:SetAttribute(key, value)
+	end
+end
+
+function Slots.add(s: Slot, key: string, amount: number)
+	Slots.set(s, key, (s.attrs[key] or 0) + amount)
+end
+
+function Slots.get(n: number): Slot?
+	return Slots.list[n]
+end
+
+function Slots.of(player: Player): number?
+	local s = bySeat[player]
+	return if s then s.n else nil
+end
+
+function Slots.player(n: number): Player?
+	local s = Slots.list[n]
+	return if s then s.player else nil
+end
+
+function Slots.isBot(n: number): boolean
+	return Slots.list[n].player == nil
+end
+
+function Slots.humans(): number
+	local count = 0
+	for _, s in Slots.list do
+		count += if s.player then 1 else 0
+	end
+	return count
+end
+
+function Slots.clearStats(s: Slot)
+	for _, key in STATS do
+		Slots.set(s, key, 0)
+	end
+	s.streak = 0
+end
+
+-- One token bucket per player; forgets players who left
+function Slots.limiter(rate: number, burst: number): (Player) -> boolean
+	local buckets: { [Player]: { left: number, at: number } } = setmetatable({}, { __mode = "k" }) :: any
+	return function(player: Player): boolean
+		local now = os.clock()
+		local b = buckets[player]
+		if not b then
+			b = { left = burst, at = now }
+			buckets[player] = b
+		end
+		b.left = math.min(burst, b.left + (now - b.at) * rate)
+		b.at = now
+		if b.left < 1 then
+			return false
+		end
+		b.left -= 1
+		return true
+	end
+end
+
+-- Bots ------------------------------------------------------------------------------------------------------------------
+
+local function freeName(): string
+	local used = {}
+	for _, s in Slots.list do
+		used[s.attrs.Name or ""] = true
+	end
+	for _ = 1, #Config.BotNames do
+		if #botNames == 0 then
+			botNames = table.clone(Config.BotNames)
+			random:Shuffle(botNames)
+		end
+		local name = table.remove(botNames) :: string
+		if not used[name] then
+			return name
+		end
+	end
+	return "Robot"
+end
+
+local function botLook(s: Slot)
+	for _, kind in LOOKS do
+		local choices = {}
+		for _, c in Kits.Cosmetics do
+			if c.slot == kind and c.level <= 12 then -- the rare ones stay special
+				table.insert(choices, c.id)
+			end
+		end
+		Slots.set(s, kind, if random:NextNumber() < 0.45 or #choices == 0 then (Kits.Defaults :: any)[kind] else choices[random:NextInteger(1, #choices)])
+	end
+end
+
+local function makeBot(s: Slot)
+	s.player = nil
+	s.pilot += 1
+	Slots.set(s, "Name", freeName())
+	Slots.set(s, "UserId", 0)
+	Slots.set(s, "Squad", 0)
+	Slots.set(s, "Vip", false)
+end
+
+local function botPlaneFor(s: Slot)
+	botPlane = botPlane % #Config.BotPlanes + 1
+	Slots.set(s, "PlaneId", Config.BotPlanes[botPlane])
+	botLook(s)
+end
+
+-- Bot skill follows the people playing; called at the start of every match and when seats change
+function Slots.retier()
+	local sum, humans, first = 0, 0, nil :: Slot?
+	for _, s in Slots.list do
+		if s.player then
+			sum += ctx.Profile.level(s.player)
+			humans += 1
+			first = s
+		end
+	end
+	local level = if humans > 0 then sum / humans else 1
+	local mix = Config.BotTeams[#Config.BotTeams].mix
+	for _, row in Config.BotTeams do
+		if level <= row.maxLevel then
+			mix = row.mix
+			break
+		end
+	end
+	local data = if humans == 1 and first and first.player then ctx.Profile.get(first.player) else nil
+	local beginner = data ~= nil and ((data.stats and data.stats.match) or 0) < 1
+	local count = { 0, 0 }
+	for _, s in Slots.list do
+		if not s.player then
+			count[s.team] += 1
+			local id = mix[(count[s.team] - 1) % #mix + 1]
+			if beginner and first and s.team ~= first.team then
+				id = Config.BotFirstMatch
+			end
+			s.tier = Config.BotTiers[id]
+		end
+	end
+end
+
+-- People ----------------------------------------------------------------------------------------------------------------
+
+function Slots.refreshLook(player: Player)
+	local s = bySeat[player]
+	local data = if s then ctx.Profile.get(player) else nil
+	if not s or not data then
+		return
+	end
+	local equipped = data.equipped or {}
+	local plane = equipped.Plane
+	Slots.set(s, "PlaneId", if type(plane) == "string" and FlightConfig.Planes[plane] then plane else FlightConfig.DefaultPlane)
+	for _, kind in LOOKS do
+		Slots.set(s, kind, equipped[kind] or (Kits.Defaults :: any)[kind])
+	end
+	local view = if ctx.Profile.view then ctx.Profile.view(player) else nil
+	Slots.set(s, "Vip", view ~= nil and view.vip == true)
+end
+
+local function squadOf(player: Player): number
+	return ctx.Social.squadOf(player) or 0
+end
+
+local function humansOn(team: number): number
+	local count = 0
+	for _, s in Slots.list do
+		if s.player and s.team == team then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function botSeat(team: number): Slot?
+	local best: Slot? = nil
+	for _, s in Slots.list do -- prefer a seat that is waiting to launch: nobody sees a plane vanish
+		if s.team == team and not s.player and (not best or (best.attrs.Alive and not s.attrs.Alive)) then
+			best = s
+		end
+	end
+	return best
+end
+
+local function pickSeat(player: Player): Slot?
+	local red, blue = humansOn(1), humansOn(2)
+	local team = if red < blue then 1 elseif blue < red then 2 else nil
+	if not team then -- even: help the side that is losing
+		team = if ctx.Match.score(1) <= ctx.Match.score(2) then 1 else 2
+	end
+	local squad = squadOf(player)
+	if squad ~= 0 and Config.Seating.partySameTeam then
+		for other, s in bySeat do
+			if squadOf(other) == squad then
+				team = s.team
+				break
+			end
+		end
+	end
+	local t = team :: number
+	return botSeat(t) or botSeat(Slots.other(t))
+end
+
+local function sit(s: Slot, player: Player)
+	bySeat[player] = s
+	s.player = player
+	s.pilot += 1
+	Slots.set(s, "Name", player.DisplayName)
+	Slots.set(s, "UserId", player.UserId)
+	Slots.set(s, "Squad", squadOf(player))
+	Slots.clearStats(s)
+	Slots.refreshLook(player)
+	ctx.Weapons.forget(s.n)
+	ctx.Planes.occupantChanged(s.n)
+end
+
+function Slots.join(player: Player)
+	if bySeat[player] or player.Parent == nil then
+		return
+	end
+	local s = pickSeat(player)
+	if not s then
+		if not table.find(waiting, player) then
+			table.insert(waiting, player)
+			Net.event("Game"):FireClient(player, "Notice", { text = "All seats are taken. You are next!" })
+		end
+		return
+	end
+	local i = table.find(waiting, player)
+	if i then
+		table.remove(waiting, i)
+	end
+	sit(s, player)
+	Slots.retier()
+	ctx.Match.seated(s.n)
+end
+
+function Slots.leave(player: Player, notice: string?)
+	local i = table.find(waiting, player)
+	if i then
+		table.remove(waiting, i)
+	end
+	local s = bySeat[player]
+	if not s then
+		return
+	end
+	bySeat[player] = nil
+	makeBot(s) -- keeps the plane, the score and the fight it is in
+	ctx.Match.unseated(s.n, player)
+	ctx.Weapons.forget(s.n)
+	ctx.Planes.occupantChanged(s.n)
+	ctx.Bots.reset(s.n)
+	Slots.retier()
+	if notice and player.Parent then
+		Net.event("Game"):FireClient(player, "Notice", { text = notice })
+	end
+	local nextUp = table.remove(waiting, 1)
+	if nextUp then
+		Slots.join(nextUp)
+	end
+end
+
+-- Teams between matches: squads together, humans even, as few people moved as possible --------------------------------------
+
+export type Group = { size: number, level: number, red: number, members: { any } }
+
+-- Pure, so it can be tested: returns the team of each group. `red` = members on Red now.
+function Slots.split(groups: { Group }, size: number): { number }
+	local order: { number } = {}
+	for i in groups do
+		table.insert(order, i)
+	end
+	table.sort(order, function(a, b)
+		if groups[a].size ~= groups[b].size then
+			return groups[a].size > groups[b].size
+		elseif groups[a].level ~= groups[b].level then
+			return groups[a].level > groups[b].level
+		end
+		return a < b
+	end)
+	local count, level, result = { 0, 0 }, { 0, 0 }, {}
+	for _, i in order do
+		local g = groups[i]
+		local team
+		if count[1] ~= count[2] then
+			team = if count[1] < count[2] then 1 else 2
+		elseif math.abs(level[1] - level[2]) > 4 then
+			team = if level[1] < level[2] then 1 else 2
+		else
+			team = if g.red * 2 >= g.size then 1 else 2
+		end
+		if count[team] + g.size > size then
+			team = 3 - team
+		end
+		result[i] = team
+		count[team] += g.size
+		level[team] += g.level
+	end
+	return result
+end
+
+function Slots.rebalance()
+	local groups: { Group } = {}
+	local squads: { [number]: Group } = {}
+	for _, s in Slots.list do
+		local player = s.player
+		if player then
+			local squad = if Config.Seating.partySameTeam then squadOf(player) else 0
+			local g = squads[squad]
+			if squad == 0 or not g or g.size >= Config.TeamSize then
+				g = { size = 0, level = 0, red = 0, members = {} }
+				table.insert(groups, g)
+				if squad ~= 0 then
+					squads[squad] = g
+				end
+			end
+			g.size += 1
+			g.level += ctx.Profile.level(player)
+			g.red += if s.team == 1 then 1 else 0
+			table.insert(g.members, player)
+		end
+	end
+	local teams = Slots.split(groups, Config.TeamSize)
+	local moving: { { player: Player, team: number } } = {}
+	for i, g in groups do
+		for _, player in g.members do
+			local s = bySeat[player]
+			if s.team ~= teams[i] then
+				bySeat[player] = nil
+				makeBot(s)
+				table.insert(moving, { player = player, team = teams[i] })
+			end
+		end
+	end
+	for _, m in moving do
+		local s = botSeat(m.team) or botSeat(3 - m.team)
+		if s then
+			sit(s, m.player)
+		end
+	end
+	for player, s in bySeat do
+		Slots.set(s, "Squad", squadOf(player))
+	end
+	for _, s in Slots.list do
+		if not s.player then
+			botPlaneFor(s)
+			ctx.Bots.reset(s.n)
+		end
+	end
+	Slots.retier()
+end
+
+function Slots.init(context: { [string]: any })
+	ctx = context
+	local root = Instance.new("Folder")
+	root.Name = "Slots"
+	for n = 1, Config.Seats do
+		local folder = Instance.new("Folder")
+		folder.Name = tostring(n)
+		local s: Slot = {
+			n = n,
+			team = (n + 1) % 2 + 1,
+			folder = folder,
+			player = nil,
+			tier = Config.BotTiers.rookie,
+			attrs = {},
+			streak = 0,
+			pilot = 0,
+		}
+		Slots.list[n] = s
+		Slots.set(s, "Team", s.team)
+		makeBot(s)
+		botPlaneFor(s)
+		Slots.clearStats(s)
+		for key, value in { Alive = false, Health = 0, MaxHealth = 100, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0 } :: { [string]: any } do
+			Slots.set(s, key, value)
+		end
+		folder.Parent = root
+	end
+	root.Parent = ReplicatedStorage:WaitForChild("MatchState")
+end
+
+function Slots.start(_: any)
+	local allowed = Slots.limiter(1, 3)
+	Net.event("Play").OnServerEvent:Connect(function(player: Player)
+		if allowed(player) then
+			Slots.join(player)
+		end
+	end)
+	Net.event("Leave").OnServerEvent:Connect(function(player: Player)
+		if allowed(player) then
+			Slots.leave(player)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		Slots.leave(player)
+	end)
+end
+
+return Slots

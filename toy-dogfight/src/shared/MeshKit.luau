@@ -1,0 +1,364 @@
+--!strict
+-- The toy box: turns lists of simple shapes ("specs") into glossy Models, and swaps in
+-- uploaded Blender meshes when Config/Models.luau has their ids.
+--
+-- Every model is one ANCHORED PrimaryPart with everything else welded to it (Massless, no collision,
+-- no query). Move it with `MeshKit.place(model, cf)` (or `model:PivotTo(cf)`): one CFrame write per model.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Data = require(script.Parent.Config.Models)
+
+local MeshKit = {}
+
+export type Shape = "Block" | "Ball" | "Cyl" | "Wedge"
+export type Finish = { color: Color3, reflect: number?, clear: number?, material: Enum.Material? }
+export type Finishes = { [string]: Finish }
+export type Spec = {
+	piece: string,
+	shape: Shape,
+	size: Vector3, -- Cyl: X is the length, Y = Z the diameter
+	cf: CFrame, -- in model space
+	slot: string, -- colour slot
+	name: string?,
+	detail: boolean?, -- left out when built with { detail = false }
+	keep: boolean?, -- stays when an uploaded mesh replaces the piece (glass, decals)
+	spin: string?, -- name of the spinning part this one turns with
+	axis: Vector3?, -- the axis a spinning hub turns about; Z when missing
+	group: string?, -- free label for the maker of the list
+}
+export type List = { specs: { Spec }, piece: string, detail: boolean, keep: boolean, spin: string?, axis: Vector3?, group: string? }
+
+local EPS = 1e-4
+
+-- Lists ---------------------------------------------------------------------------------------------
+
+function MeshKit.list(piece: string): List
+	return { specs = {}, piece = piece, detail = false, keep = false, spin = nil, axis = nil, group = nil }
+end
+
+local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CFrame, name: string?): Spec
+	local spec: Spec = {
+		piece = list.piece,
+		shape = shape,
+		size = size,
+		cf = cf,
+		slot = slot,
+		name = name,
+		detail = list.detail,
+		keep = list.keep,
+		spin = list.spin,
+		axis = list.axis,
+		group = list.group,
+	}
+	table.insert(list.specs, spec)
+	return spec
+end
+
+-- A right-handed frame whose X axis points along `dir` and whose Y axis is as close to `up` as it gets.
+function MeshKit.frame(position: Vector3, dir: Vector3, up: Vector3?): CFrame
+	local x = dir.Unit
+	local hint = up or Vector3.yAxis
+	if math.abs(x:Dot(hint)) > 0.999 then
+		hint = Vector3.zAxis
+	end
+	local z = x:Cross(hint).Unit
+	local y = z:Cross(x)
+	return CFrame.fromMatrix(position, x, y, z)
+end
+
+function MeshKit.block(list: List, slot: string, size: Vector3, cf: CFrame, name: string?): Spec
+	return add(list, "Block", slot, size, cf, name)
+end
+
+-- An ellipsoid: `size` is the full width, height and length.
+function MeshKit.ball(list: List, slot: string, size: Vector3, cf: CFrame, name: string?): Spec
+	return add(list, "Ball", slot, size, cf, name)
+end
+
+-- A cylinder from a to b.
+function MeshKit.rod(list: List, slot: string, a: Vector3, b: Vector3, diameter: number, name: string?): Spec
+	local d = b - a
+	return add(list, "Cyl", slot, Vector3.new(d.Magnitude, diameter, diameter), MeshKit.frame((a + b) / 2, d), name)
+end
+
+-- A disc or drum centred on `at`, its axis along `axis`.
+function MeshKit.drum(list: List, slot: string, at: Vector3, axis: Vector3, diameter: number, length: number, name: string?): Spec
+	return add(list, "Cyl", slot, Vector3.new(length, diameter, diameter), MeshKit.frame(at, axis), name)
+end
+
+-- A right triangle (right angle at c) with thickness, made of one wedge.
+function MeshKit.tri(list: List, slot: string, c: Vector3, a: Vector3, b: Vector3, thickness: number, name: string?): Spec?
+	local ca, cb = a - c, b - c
+	if ca.Magnitude < 0.04 or cb.Magnitude < 0.04 then
+		return nil
+	end
+	local z = -ca.Unit
+	local y = (cb - z * cb:Dot(z)).Unit
+	local cf = CFrame.fromMatrix((a + b) / 2, y:Cross(z), y, z)
+	return add(list, "Wedge", slot, Vector3.new(thickness, cb.Magnitude, ca.Magnitude), cf, name)
+end
+
+-- Finishes ------------------------------------------------------------------------------------------
+
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+MeshKit.Finishes = {
+	Brass = { color = rgb(255, 196, 74), reflect = 0.22 },
+	Copper = { color = rgb(222, 122, 74), reflect = 0.2 },
+	Steel = { color = rgb(196, 204, 214), reflect = 0.22 },
+	Dark = { color = rgb(44, 46, 56), reflect = 0.05 },
+	Rubber = { color = rgb(38, 38, 44), reflect = 0.02 },
+	Cream = { color = rgb(255, 244, 218), reflect = 0.07 },
+	White = { color = rgb(250, 250, 250), reflect = 0.07 },
+	Glass = { color = rgb(196, 234, 250), reflect = 0.12, clear = 0.7 },
+	Skin = { color = rgb(238, 184, 132), reflect = 0.03 },
+	Leather = { color = rgb(168, 100, 56), reflect = 0.04 },
+	Wood = { color = rgb(206, 148, 88), reflect = 0.08 },
+	Blur = { color = rgb(236, 240, 245), clear = 1 },
+} :: { [string]: Finish }
+
+function MeshKit.shade(color: Color3, k: number): Color3
+	if k > 1 then
+		return color:Lerp(Color3.new(1, 1, 1), math.min(k - 1, 1))
+	end
+	return Color3.new(color.R * k, color.G * k, color.B * k)
+end
+
+function MeshKit.finish(color: Color3, reflect: number?): Finish
+	return { color = color, reflect = reflect or 0.1 }
+end
+
+-- Instances -----------------------------------------------------------------------------------------
+
+local function dress(part: BasePart, finish: Finish)
+	part.Color = finish.color
+	part.Material = finish.material or Enum.Material.SmoothPlastic
+	part.Reflectance = finish.reflect or 0
+	part.Transparency = finish.clear or 0
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+end
+
+local function makePart(spec: Spec, finish: Finish, scale: number): BasePart
+	local part: BasePart
+	if spec.shape == "Wedge" then
+		part = Instance.new("WedgePart")
+	else
+		local p = Instance.new("Part")
+		local s = spec.size
+		if spec.shape == "Cyl" then
+			p.Shape = Enum.PartType.Cylinder
+		elseif spec.shape == "Ball" then
+			if math.abs(s.X - s.Y) < EPS and math.abs(s.Y - s.Z) < EPS then
+				p.Shape = Enum.PartType.Ball
+			else
+				local mesh = Instance.new("SpecialMesh")
+				mesh.MeshType = Enum.MeshType.Sphere
+				mesh.Parent = p
+			end
+		end
+		part = p
+	end
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	local size = spec.size * scale
+	part.Size = Vector3.new(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05))
+	dress(part, finish)
+	part.CastShadow = spec.detail ~= true and (finish.clear or 0) < 0.3
+	return part
+end
+
+export type Options = {
+	detail: boolean?, -- false leaves the small parts out (far away, or low quality)
+	scale: number?,
+	meshes: string?, -- mesh set name in Config/Models.luau, e.g. "sprout"
+	root: string?, -- name for the PrimaryPart
+	numbered: boolean?, -- names parts piece1, piece2 ...
+}
+
+local function hinge(root: BasePart, part: BasePart, offset: CFrame, class: "Weld" | "Motor6D"): JointInstance
+	local joint: JointInstance = if class == "Weld" then Instance.new("Weld") else Instance.new("Motor6D")
+	joint.Name = part.Name
+	joint.Part0 = root
+	joint.Part1 = part
+	joint.C0 = offset
+	joint.Parent = root
+	return joint
+end
+
+-- Builds a Model at the origin. The PrimaryPart is a small invisible block at the model origin.
+function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, options: Options?): Model
+	local opt: Options = options or {}
+	local scale = opt.scale or 1
+	local model = Instance.new("Model")
+	model.Name = name
+	local root = Instance.new("Part")
+	root.Name = opt.root or "Body"
+	root.Size = Vector3.new(0.4, 0.4, 0.4)
+	root.CFrame = CFrame.new()
+	dress(root, { color = Color3.new(1, 1, 1), clear = 1 })
+	root.CastShadow = false
+	root.Anchored = true
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local function finishOf(slot: string): Finish
+		return finishes[slot] or MeshKit.Finishes[slot] or { color = rgb(200, 200, 200) }
+	end
+
+	-- pieces that have every uploaded mesh skip their parts
+	local meshed: { [string]: boolean } = {}
+	if opt.meshes then
+		for piece, entries in MeshKit.meshesFor(opt.meshes) do
+			meshed[piece] = true
+			for _, entry in entries do
+				local part = entry.template:Clone()
+				part.Name = piece .. "_" .. entry.slot
+				part.Size = entry.size * scale
+				dress(part, finishOf(entry.slot))
+				part.Anchored = false
+				part:SetAttribute("Piece", piece)
+				part:SetAttribute("Slot", entry.slot)
+				local at = CFrame.new(entry.center * scale)
+				part.CFrame = at
+				part.Parent = model
+				if entry.spin then
+					local pivot = CFrame.new(entry.spin * scale)
+					local joint = hinge(root, part, pivot, "Motor6D")
+					joint.C1 = at:Inverse() * pivot
+					joint:SetAttribute("Spin", entry.axis or Vector3.zAxis)
+				else
+					hinge(root, part, at, "Weld")
+				end
+			end
+		end
+	end
+
+	local count: { [string]: number } = {}
+	local hubs: { [string]: { part: BasePart, cf: CFrame } } = {}
+	for _, spec in specs do
+		if (spec.detail and opt.detail == false) or (meshed[spec.piece] and not spec.keep) then
+			continue
+		end
+		local part = makePart(spec, finishOf(spec.slot), scale)
+		local n = (count[spec.piece] or 0) + 1
+		count[spec.piece] = n
+		part.Name = spec.name or (spec.piece .. n)
+		part:SetAttribute("Piece", spec.piece)
+		part:SetAttribute("Slot", spec.slot)
+		part.Anchored = false
+		local cf = CFrame.new(spec.cf.Position * scale) * spec.cf.Rotation
+		part.CFrame = cf
+		part.Parent = model
+		local hub = if spec.spin then hubs[spec.spin] else nil
+		if spec.spin and spec.name == spec.spin then
+			-- the hub: turns about its axis through its own centre
+			local pivot = CFrame.new(cf.Position)
+			local joint = hinge(root, part, pivot, "Motor6D")
+			joint.C1 = cf:Inverse() * pivot
+			joint:SetAttribute("Spin", spec.axis or Vector3.zAxis)
+			hubs[spec.spin] = { part = part, cf = cf }
+		elseif hub then
+			hinge(hub.part, part, hub.cf:Inverse() * cf, "Weld")
+		else
+			hinge(root, part, cf, "Weld")
+		end
+	end
+	return model
+end
+
+-- Moves a model built here. Works in the world; in a ViewportFrame put the model under a WorldModel.
+function MeshKit.place(model: Model, cf: CFrame)
+	local root = model.PrimaryPart
+	if root then
+		root.CFrame = cf
+	end
+end
+
+-- Turns every spinning part (propellers, wheels) to `angle` radians.
+function MeshKit.spin(model: Model, angle: number)
+	local root = model.PrimaryPart
+	if not root then
+		return
+	end
+	for _, joint in root:GetChildren() do
+		local axis = joint:GetAttribute("Spin")
+		if typeof(axis) == "Vector3" and joint:IsA("Motor6D") then
+			joint.C0 = CFrame.new(joint.C0.Position) * CFrame.fromAxisAngle(axis, angle)
+		end
+	end
+end
+
+-- Uploaded meshes -----------------------------------------------------------------------------------
+-- The server turns ids into template MeshParts; clients clone them. No ids: nothing happens.
+
+export type Entry = { slot: string, template: MeshPart, size: Vector3, center: Vector3, spin: Vector3?, axis: Vector3? }
+local FOLDER = "ToyMeshes"
+local folder: Instance? = nil
+
+function MeshKit.loadServer()
+	local AssetService = game:GetService("AssetService")
+	local home = Instance.new("Folder")
+	home.Name = FOLDER
+	home.Parent = ReplicatedStorage
+	folder = home
+	for key, id in Data.Ids do
+		if id ~= "" then
+			task.spawn(function()
+				local ok, result = pcall(function(): any
+					return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
+				end)
+				if ok and result then
+					local part = result :: MeshPart
+					part.Name = key
+					part.Anchored = true
+					part.Parent = home
+				else
+					warn(`[MeshKit] {key} failed to load, using parts: {tostring(result)}`)
+				end
+			end)
+		end
+	end
+end
+
+local cached: { [string]: { [string]: { Entry } } } = {}
+
+-- The pieces of a set whose every mesh is loaded.
+function MeshKit.meshesFor(set: string): { [string]: { Entry } }
+	if cached[set] then
+		return cached[set]
+	end
+	local home = folder or ReplicatedStorage:FindFirstChild(FOLDER)
+	local out: { [string]: { Entry } } = {}
+	if not home then
+		return out
+	end
+	folder = home
+	local broken: { [string]: boolean } = {}
+	local waiting = false
+	for key, info in Data.Meshes do
+		if info.set == set then
+			local template = home:FindFirstChild(key)
+			if template and template:IsA("MeshPart") then
+				out[info.piece] = out[info.piece] or {}
+				table.insert(out[info.piece], { slot = info.slot, template = template, size = info.size, center = info.center, spin = info.spin, axis = info.axis })
+			else
+				broken[info.piece] = true
+				waiting = waiting or (Data.Ids[key] or "") ~= ""
+			end
+		end
+	end
+	for piece in broken do
+		out[piece] = nil
+	end
+	if not waiting then
+		cached[set] = out
+	end
+	return out
+end
+
+return MeshKit

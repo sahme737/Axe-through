@@ -1,0 +1,300 @@
+--!strict
+-- Player settings and their page, which is also the pause screen during a match.
+--   Settings.get(key)            key from Config.Ui.Settings
+--   Settings.set(key, value)     applies now, saves to the profile a moment later
+--   Settings.onChange(key, fn)   fn(value) now and on every change
+--   Settings.open() / Settings.close()
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Ui = require(ReplicatedStorage.Shared.Config.Ui)
+local UiKit = require(script.Parent.Parent.UiKit)
+
+local C = Ui.Color
+local Settings = {}
+
+local ctx: any
+local values: { [string]: any } = {}
+local listeners: { [string]: { (any) -> () } } = {}
+local touched: { [string]: boolean } = {} -- changed here since the last save: the server's copy must not undo it
+local refresh: { [string]: (any) -> () } = {}
+local screen: UiKit.Screen
+local firstControl: any
+local leaveButton: UiKit.Button
+local codeResult: any
+local opened = false
+
+for _, def in Ui.Settings do
+	values[def.key] = def.default
+	listeners[def.key] = {}
+end
+
+function Settings.get(key: string): any
+	return values[key]
+end
+
+function Settings.onChange(key: string, fn: (any) -> ())
+	table.insert(listeners[key], fn)
+	fn(values[key])
+end
+
+local function apply(key: string, value: any)
+	if values[key] == value then
+		return
+	end
+	values[key] = value
+	if refresh[key] then
+		refresh[key](value)
+	end
+	for _, fn in listeners[key] do
+		fn(value)
+	end
+end
+
+function Settings.set(key: string, value: any)
+	apply(key, value)
+	if touched[key] then
+		return
+	end
+	touched[key] = true
+	-- one save for a whole slider drag
+	task.delay(0.8, function()
+		touched[key] = nil
+		UiKit.action("SetSetting", { key = key, value = values[key] }, true)
+	end)
+end
+
+-- Controls ------------------------------------------------------------------------------------------------
+
+local function switch(row: any, key: string)
+	local hit = UiKit.new("TextButton", { Name = key, Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1) }, row)
+	local groove = UiKit.new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(78, 38), BackgroundColor3 = C.good }, hit)
+	UiKit.corner(groove)
+	UiKit.stroke(groove, C.paperInk, 1.5, 0.55)
+	local word = UiKit.text("", { Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0) }, groove, "head", 16, C.light)
+	local knob = UiKit.new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = Color3.new(1, 1, 1) }, groove)
+	UiKit.corner(knob)
+	UiKit.gradient(knob, Color3.new(1, 1, 1), C.creamDown)
+	UiKit.stroke(knob, C.paperInk, 1, 0.6)
+	refresh[key] = function(on)
+		UiKit.tween(knob, Ui.Time.fast, { Position = if on then UDim2.new(1, -35, 0.5, 0) else UDim2.new(0, 3, 0.5, 0) })
+		groove.BackgroundColor3 = if on then C.good else C.paperMute
+		word.Text = if on then "ON" else "OFF"
+		word.TextXAlignment = if on then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+	end
+	hit.Activated:Connect(function()
+		UiKit.sound("UiTap")
+		Settings.set(key, not values[key])
+	end)
+	return hit
+end
+
+local function slider(row: any, key: string)
+	local function step(text: string, delta: number, x: number)
+		return UiKit.button({
+			text = text,
+			kind = "card",
+			size = 26,
+			lip = 3,
+			onClick = function()
+				Settings.set(key, math.clamp(math.floor((values[key] + delta) * 10 + 0.5) / 10, 0, 1))
+			end,
+			props = { AnchorPoint = Vector2.new(x, 1), Position = UDim2.fromScale(x, 1), Size = UDim2.fromOffset(48, 44) },
+		}, row)
+	end
+	local less = step("-", -0.1, 0)
+	step("+", 0.1, 1)
+	local hit = UiKit.new("TextButton", { Name = key, Text = "", Selectable = false, AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.new(1, -124, 0, 44) }, row)
+	local bar = UiKit.bar({ AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 14) }, hit, C.brassUp, C.brass, true)
+	local knob = UiKit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Color3.new(1, 1, 1) }, hit)
+	UiKit.corner(knob)
+	UiKit.gradient(knob, C.brassUp, C.brass)
+	UiKit.stroke(knob, C.brassDown, 1.5)
+	refresh[key] = function(v)
+		bar.set(v, true)
+		knob.Position = UDim2.fromScale(v, 0.5)
+	end
+	local drag: InputObject? = nil
+	local function follow(input: InputObject)
+		local size = hit.AbsoluteSize.X
+		if size > 0 then
+			local v = math.clamp((input.Position.X - hit.AbsolutePosition.X) / size, 0, 1)
+			Settings.set(key, math.floor(v * 20 + 0.5) / 20)
+		end
+	end
+	hit.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			drag = input
+			follow(input)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if drag and (input == drag or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			follow(input)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if drag and (input == drag or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			drag = nil
+		end
+	end)
+	return less.gui
+end
+
+local function choice(row: any, key: string, options: { string })
+	local box = UiKit.group({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 46) }, row)
+	local buttons: { [string]: UiKit.Button } = {}
+	for i, option in options do
+		buttons[option] = UiKit.button({
+			text = if option == "Medium" then "MID" else string.upper(option),
+			size = 17,
+			lip = 3,
+			onClick = function()
+				Settings.set(key, option)
+			end,
+			props = { Position = UDim2.new((i - 1) / #options, if i == 1 then 0 else 3, 0, 0), Size = UDim2.new(1 / #options, -5, 1, 0) },
+		}, box)
+	end
+	refresh[key] = function(value)
+		for option, button in buttons do
+			button.set(nil, if option == value then "brass" else "card")
+		end
+	end
+	return buttons[options[1]].gui
+end
+
+-- Page -----------------------------------------------------------------------------------------------------
+
+local ROW = { switch = 62, slider = 84, choice = 84 }
+
+local function build()
+	screen = UiKit.screen("Settings", 60)
+	local root = screen.root
+	UiKit.backdrop(root, 0.06)
+	local header = UiKit.header(root, "SETTINGS", "Set up your workbench", function()
+		Settings.close()
+	end)
+	leaveButton = UiKit.button({
+		text = "LEAVE MATCH",
+		kind = "red",
+		size = 20,
+		onClick = function()
+			Settings.close()
+			ctx.Home.leave()
+		end,
+		props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -286, 0, 8), Size = UDim2.fromOffset(156, Ui.Touch), Visible = false },
+	}, header.gui)
+
+	local page = UiKit.group({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92), Size = UDim2.new(1, -40, 1, -108) }, root)
+	UiKit.new("UISizeConstraint", { MaxSize = Vector2.new(1200, 480) }, page)
+	for i, name in { "Flying", "Comfort", "Sound" } do
+		local card = UiKit.card({ Position = UDim2.new((i - 1) / 3, if i == 1 then 0 else 6 * (i - 1), 0, 0), Size = UDim2.new(1 / 3, -12, 1, 0) }, page, 12)
+		UiKit.text(string.upper(name), { Position = UDim2.fromOffset(18, 10), Size = UDim2.new(1, -36, 0, 34) }, card.body, "head", Ui.Text.big + 2, C.paperInk)
+		UiKit.rule({ Position = UDim2.fromOffset(18, 47), Size = UDim2.new(1, -36, 0, 2) }, card.body, C.paperInk, 0.1)
+		local y = 54
+		for _, def in Ui.Settings do
+			if def.group == name then
+				local tall = (ROW :: any)[def.kind]
+				local row = UiKit.group({ Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, tall) }, card.body)
+				UiKit.text(def.label, { Size = if def.kind == "switch" then UDim2.new(1, -84, 1, 0) else UDim2.new(1, 0, 0, 34), TextWrapped = true }, row, "body", Ui.Text.body - 1, C.paperInk)
+				local control = if def.kind == "switch" then switch(row, def.key) elseif def.kind == "slider" then slider(row, def.key) else choice(row, def.key, def.options or {})
+				firstControl = firstControl or control
+				refresh[def.key](values[def.key])
+				y += tall + 6
+				UiKit.rule({ Position = UDim2.fromOffset(18, y - 1), Size = UDim2.new(1, -36, 0, 1) }, card.body)
+				y += 4
+			end
+		end
+		if name == "Sound" then
+			UiKit.text("Got a code?", { Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 34) }, card.body, "body", Ui.Text.body - 1, C.paperInk)
+			local field = UiKit.new("Frame", { Position = UDim2.fromOffset(18, y + 38), Size = UDim2.new(1, -124, 0, 50), BackgroundColor3 = Color3.fromRGB(255, 253, 246) }, card.body)
+			UiKit.corner(field, 8)
+			UiKit.stroke(field, C.paperMute, 1.5, 0.4)
+			local typed = UiKit.new("TextBox", {
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(1, -20, 1, 0),
+				Text = "",
+				PlaceholderText = "Type it here",
+				PlaceholderColor3 = C.paperMute,
+				ClearTextOnFocus = false,
+				FontFace = UiKit.font("body"),
+				TextSize = Ui.Text.body,
+				TextColor3 = C.paperInk,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, field)
+			local busy = false
+			UiKit.button({
+				text = "USE",
+				kind = "brass",
+				size = 20,
+				onClick = function()
+					local code = string.upper((string.gsub(typed.Text, "%s", "")))
+					if busy or code == "" then
+						return
+					end
+					busy = true
+					local answer = UiKit.action("RedeemCode", { code = string.sub(code, 1, 40) }, true)
+					busy = false
+					codeResult.Text = if answer.ok then "Done! Check your parts." else tostring(answer.error or "That code does not work")
+					codeResult.TextColor3 = if answer.ok then Color3.fromRGB(28, 110, 58) else Ui.Team[1].down
+					UiKit.sound(if answer.ok then "UiClaim" else "UiError")
+					if answer.ok then
+						typed.Text = ""
+					end
+				end,
+				props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, y + 36), Size = UDim2.fromOffset(80, 54) },
+			}, card.body)
+			codeResult = UiKit.text("", { Position = UDim2.fromOffset(18, y + 92), Size = UDim2.new(1, -36, 0, 24) }, card.body, "body", Ui.Text.tiny, C.paperMute)
+		end
+	end
+	screen.show(false)
+end
+
+function Settings.isOpen(): boolean
+	return opened
+end
+
+function Settings.open()
+	if opened then
+		return
+	end
+	opened = true
+	leaveButton.gui.Visible = ctx.Home.flying()
+	codeResult.Text = ""
+	screen.show(true)
+	UiKit.sound("UiOpen")
+	UiKit.open("Settings", Settings.close, firstControl)
+end
+
+function Settings.close()
+	if not opened then
+		return
+	end
+	opened = false
+	screen.show(false)
+	UiKit.closed("Settings")
+	ctx.Home.refocus()
+end
+
+function Settings.init(context: any)
+	ctx = context
+	UiKit.start(context)
+	build()
+	UiKit.onProfile(function(view)
+		for key, value in view.settings do
+			if values[key] ~= nil and not touched[key] and typeof(value) == typeof(values[key]) then
+				apply(key, value)
+			end
+		end
+	end)
+end
+
+function Settings.start(_context: any)
+	for _, bus in { "Music", "Sfx" } do
+		Settings.onChange(bus, function(value)
+			ctx.Audio.setVolume(bus, value)
+		end)
+	end
+end
+
+return Settings

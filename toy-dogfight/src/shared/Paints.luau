@@ -1,0 +1,334 @@
+--!strict
+-- How a look changes a plane: colours per slot, paint patterns, decals and propellers.
+-- Ids and colours come from Config/Kits; unknown ids fall back to the defaults. No images: everything is raised plastic.
+local Kits = require(script.Parent.Config.Kits)
+local MeshKit = require(script.Parent.MeshKit)
+local Types = require(script.Parent.Types)
+
+type List = MeshKit.List
+type Finishes = MeshKit.Finishes
+
+local Paints = {}
+
+local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
+local v3 = Vector3.new
+local rgb = Color3.fromRGB
+
+Paints.Team = {
+	[1] = rgb(224, 38, 48),
+	[2] = rgb(24, 104, 232),
+}
+
+-- With no team (a kit on the workbench) each plane shows its own plastic colour.
+Paints.Kit = {
+	sprout = rgb(86, 186, 84),
+	dart = rgb(255, 196, 40),
+	bumble = rgb(255, 138, 36),
+	loop = rgb(28, 178, 168),
+	comet = rgb(142, 88, 220),
+	mallard = rgb(244, 102, 158),
+} :: { [string]: Color3 }
+
+local byId: { [string]: Kits.Cosmetic } = {}
+for _, item in Kits.Cosmetics do
+	byId[item.id] = item
+end
+
+local function find(id: string, slot: string, fallback: string): Kits.Cosmetic
+	local item = byId[id]
+	if item and item.slot == slot then
+		return item
+	end
+	return byId[fallback]
+end
+
+function Paints.paintOf(look: Types.Look): Kits.Cosmetic
+	return find(look.paint, "Paint", Kits.Defaults.Paint)
+end
+
+function Paints.finishes(planeId: string, look: Types.Look): Finishes
+	local paint = Paints.paintOf(look)
+	local decal = find(look.decal, "Decal", Kits.Defaults.Decal)
+	local prop = find(look.propeller, "Propeller", Kits.Defaults.Propeller)
+	local main = paint.main or rgb(244, 240, 228)
+	local accent = paint.accent or rgb(70, 78, 92)
+	local team = Paints.Team[look.team] or Paints.Kit[planeId] or Paints.Kit.sprout
+	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
+	local gloss = (paint.reflectance or 0.06) + 0.03
+	local cream = MeshKit.Finishes.Cream
+	local clear = if paint.material == Enum.Material.Glass then 0.3 else 0
+	return {
+		Paint = { color = main, reflect = gloss, clear = clear, material = paint.material },
+		Trim = { color = accent, reflect = gloss, material = if paint.material == Enum.Material.Metal then Enum.Material.Metal else Enum.Material.SmoothPlastic },
+		Team = { color = team, reflect = 0.1 },
+		Stripe = cream,
+		Hub = { color = team, reflect = 0.1 },
+		Scarf = { color = team, reflect = 0 },
+		Goggles = { color = rgb(120, 214, 240), reflect = 0.25 },
+		Glass2 = { color = rgb(120, 190, 222), reflect = 0.3 },
+		DecalA = { color = decal.main or rgb(255, 255, 255), reflect = 0.08 },
+		DecalB = { color = decal.accent or rgb(40, 44, 54), reflect = 0.08 },
+		PropA = { color = colors[1], reflect = 0.14 },
+		PropB = { color = colors[2] or colors[1], reflect = 0.14 },
+	}
+end
+
+-- Flat designs --------------------------------------------------------------------------------------
+-- A canvas lies on a wing: u to the right, v towards the nose, both -0.5..0.5 of `size`.
+
+type Canvas = { list: List, cf: CFrame, size: number, lift: number }
+
+local function put(c: Canvas, layer: number): (number, number)
+	local top = c.lift + layer * 0.03
+	return top * 0.5, top -- centre height, thickness: buried in the wing, raised by a sticker's edge
+end
+
+local function disc(c: Canvas, slot: string, u: number, v: number, d: number, layer: number)
+	local h, t = put(c, layer)
+	MeshKit.drum(c.list, slot, c.cf * v3(u * c.size, h, -v * c.size), c.cf.YVector, d * c.size, t)
+end
+
+local function bar(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
+	local h, t = put(c, layer)
+	MeshKit.block(c.list, slot, v3(w * c.size, t, l * c.size), c.cf * CFrame.new(u * c.size, h, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
+end
+
+-- soft oval, pillowy like a puffy sticker
+local function puff(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
+	local top = c.lift + layer * 0.03 + 0.05
+	MeshKit.ball(c.list, slot, v3(w * c.size, top * 2, l * c.size), c.cf * CFrame.new(u * c.size, 0, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
+end
+
+local function spike(c: Canvas, slot: string, corner: Vector2, a: Vector2, b: Vector2, layer: number)
+	local h, t = put(c, layer)
+	local function p(q: Vector2): Vector3
+		return c.cf * v3(q.X * c.size, h, -q.Y * c.size)
+	end
+	MeshKit.tri(c.list, slot, p(corner), p(a), p(b), t)
+end
+
+local v2 = Vector2.new
+local WING: { [string]: (Canvas) -> () } = {}
+
+function WING.star(c: Canvas)
+	for i = 0, 4 do
+		local a = i * 72
+		local r = math.rad(a)
+		puff(c, "DecalA", -math.sin(r) * 0.22, math.cos(r) * 0.22, 0.25, 0.72, a, 1)
+	end
+end
+
+function WING.stripe(c: Canvas)
+	bar(c, "DecalB", 0, 0, 0.52, 1.35, 0, 0)
+	bar(c, "DecalA", 0, 0, 0.3, 1.36, 0, 1)
+end
+
+function WING.smile(c: Canvas)
+	disc(c, "DecalA", 0, 0, 1.05, 0)
+	disc(c, "DecalB", -0.2, 0.16, 0.18, 1)
+	disc(c, "DecalB", 0.2, 0.16, 0.18, 1)
+	bar(c, "DecalB", 0, -0.24, 0.3, 0.11, 0, 1)
+	bar(c, "DecalB", -0.23, -0.15, 0.11, 0.26, 40, 1)
+	bar(c, "DecalB", 0.23, -0.15, 0.11, 0.26, -40, 1)
+end
+
+function WING.paw(c: Canvas)
+	puff(c, "DecalA", 0, -0.18, 0.62, 0.5, 0, 0)
+	puff(c, "DecalA", -0.4, 0.1, 0.24, 0.34, 20, 0)
+	puff(c, "DecalA", -0.15, 0.32, 0.24, 0.36, 6, 0)
+	puff(c, "DecalA", 0.15, 0.32, 0.24, 0.36, -6, 0)
+	puff(c, "DecalA", 0.4, 0.1, 0.24, 0.34, -20, 0)
+end
+
+function WING.bolt(c: Canvas)
+	spike(c, "DecalB", v2(0.1, -0.12), v2(-0.42, -0.12), v2(0.1, 0.72), 0)
+	spike(c, "DecalB", v2(-0.1, 0.12), v2(0.42, 0.12), v2(-0.1, -0.72), 0)
+	spike(c, "DecalA", v2(0.04, -0.05), v2(-0.27, -0.05), v2(0.04, 0.46), 1)
+	spike(c, "DecalA", v2(-0.04, 0.05), v2(0.27, 0.05), v2(-0.04, -0.46), 1)
+end
+
+function WING.checks(c: Canvas)
+	bar(c, "DecalA", 0, 0, 1.0, 1.0, 0, 0)
+	for _, q in { v2(0, 1), v2(1, 0), v2(0, -1), v2(-1, 0) } do
+		bar(c, "DecalB", q.X / 3, q.Y / 3, 1 / 3, 1 / 3, 0, 1)
+	end
+end
+
+function WING.crown(c: Canvas)
+	bar(c, "DecalA", 0, -0.28, 0.9, 0.3, 0, 0)
+	for i = -1, 1 do
+		bar(c, "DecalA", i * 0.29, 0.0, 0.3, 0.3, 45, 0)
+		c.list.detail, c.list.group = true, "pattern"
+		disc(c, "DecalB", i * 0.33, 0.24 + (if i == 0 then 0.06 else 0), 0.17, 1)
+		c.list.detail, c.list.group = false, nil
+	end
+end
+
+function Paints.decal(list: List, id: string, cf: CFrame, size: number, lift: number)
+	local item = find(id, "Decal", Kits.Defaults.Decal)
+	local draw = WING[item.design or "none"]
+	if draw then
+		draw({ list = list, cf = cf, size = size, lift = lift })
+	end
+end
+
+-- Designs that belong on the nose and body: the stripe down the spine, teeth and flames.
+export type Nose = { center: Vector3, radius: number, back: number } -- widest nose point, and where the cowling ends
+export type Hull = { center: Vector3, size: Vector3 } -- the fuselage ellipsoid
+
+function Paints.noseDecal(list: List, body: List, id: string, nose: Nose, hull: Hull)
+	local design = find(id, "Decal", Kits.Defaults.Decal).design
+	local n, r = nose.center, nose.radius
+	if design == "stripe" then
+		local s = hull.size
+		MeshKit.ball(body, "DecalB", v3(s.X * 0.6, s.Y * 1.05, s.Z * 1.004), CFrame.new(hull.center))
+		MeshKit.ball(body, "DecalA", v3(s.X * 0.42, s.Y * 1.08, s.Z * 1.008), CFrame.new(hull.center))
+	elseif design == "teeth" then
+		for _, side in { -1, 1 } do
+			-- a wide grin on the cheek, with three pointed teeth hanging from the top lip
+			local face = CFrame.new(n) * CFrame.Angles(0, 0, math.rad(side * -20))
+			MeshKit.ball(list, "DecalB", v3(r * 0.3, r * 0.72, r * 1.15), face * CFrame.new(side * r * 0.9, 0, 0) * CFrame.Angles(math.rad(-10), 0, 0))
+			for i = -1, 1 do
+				MeshKit.ball(list, "DecalA", v3(r * 0.22, r * (0.5 - math.abs(i) * 0.1), r * 0.28), face * CFrame.new(side * r * 0.98, r * 0.14, i * r * 0.31 + r * 0.02))
+			end
+			MeshKit.drum(list, "DecalA", n + v3(side * r * 0.84, r * 0.5, -r * 0.2), v3(side, 0.55, 0), r * 0.4, r * 0.14)
+			MeshKit.drum(list, "Dark", n + v3(side * r * 0.88, r * 0.52, -r * 0.24), v3(side, 0.55, 0), r * 0.2, r * 0.16)
+		end
+	elseif design == "flames" then
+		local z = nose.back
+		for i = 0, 5 do
+			local a = math.rad(i * 60 + 30)
+			local dir = v3(math.sin(a), math.cos(a), 0)
+			local long = if i % 2 == 0 then 1.0 else 0.78
+			local spot = MeshKit.frame(v3(n.X, n.Y, z + r * 0.35) + dir * r * 0.86, dir, Z)
+			MeshKit.ball(list, "DecalA", v3(r * 0.36, r * 2.3 * long, r * 0.62), spot)
+			MeshKit.ball(list, "DecalB", v3(r * 0.44, r * 1.4 * long, r * 0.32), spot * CFrame.new(0, -r * 0.2, 0))
+		end
+	end
+end
+
+-- Paint patterns ------------------------------------------------------------------------------------
+
+local PATTERN: { [string]: (Canvas) -> () } = {}
+
+function PATTERN.stripes(c: Canvas)
+	bar(c, "Trim", -0.54, 0, 0.2, 1.3, 0, 0)
+	bar(c, "Trim", 0.54, 0, 0.2, 1.3, 0, 0)
+end
+
+function PATTERN.checks(c: Canvas)
+	for i = -2, 1 do
+		for j = 0, 1 do
+			if (i + j) % 2 == 0 then
+				bar(c, "Trim", (i + 0.5) * 0.44, (j - 0.5) * 0.6, 0.44, 0.6, 0, -0.5)
+			end
+		end
+	end
+end
+
+function PATTERN.dots(c: Canvas)
+	disc(c, "Trim", -0.54, 0.3, 0.3, 0)
+	disc(c, "Trim", 0.52, 0.34, 0.24, 0)
+	disc(c, "Trim", 0.52, -0.36, 0.32, 0)
+	disc(c, "Trim", -0.56, -0.34, 0.2, 0)
+end
+
+function PATTERN.splash(c: Canvas)
+	puff(c, "Trim", -0.5, 0.28, 0.62, 0.44, 24, -1)
+	puff(c, "Trim", 0.46, -0.3, 0.7, 0.4, -18, -1)
+	puff(c, "Trim", 0.68, 0.34, 0.26, 0.22, 0, -1)
+end
+
+function PATTERN.panels(c: Canvas)
+	bar(c, "Trim", -0.6, 0, 0.05, 1.3, 0, -0.5)
+	bar(c, "Trim", 0.6, 0, 0.05, 1.3, 0, -0.5)
+	bar(c, "Trim", 0, -0.5, 1.2, 0.05, 0, -0.5)
+end
+
+function Paints.pattern(list: List, id: string, cf: CFrame, size: number, lift: number)
+	local paint = find(id, "Paint", Kits.Defaults.Paint)
+	local draw = PATTERN[paint.pattern or "plain"]
+	if draw then
+		draw({ list = list, cf = cf, size = size, lift = lift })
+	end
+end
+
+-- Bands and spots on the body.
+function Paints.bodyPattern(list: List, id: string, hull: Hull)
+	local pattern = find(id, "Paint", Kits.Defaults.Paint).pattern
+	local c, s = hull.center, hull.size
+	local function radius(f: number): number -- of the hull at f = -1 (nose) .. 1 (tail)
+		return math.sqrt(math.max(1 - f * f, 0))
+	end
+	if pattern == "stripes" or pattern == "panels" then
+		local width = if pattern == "stripes" then 0.26 else 0.07
+		for _, f in { 0.2, 0.62 } do
+			MeshKit.drum(list, "Trim", c + Z * (f * s.Z / 2), Z, s.Y * radius(f) + 0.05, width)
+		end
+	elseif pattern == "dots" or pattern == "splash" then
+		for i, f in { 0.18, 0.55 } do
+			for _, side in { -1, 1 } do
+				local r = radius(f)
+				local d = if i == 1 then 0.6 else 0.42
+				local dir = v3(side * 0.94, 0.34, f * 0.3).Unit
+				local p = c + v3(side * s.X / 2 * r * 0.9, s.Y / 2 * r * 0.36, f * s.Z / 2)
+				MeshKit.ball(list, "Trim", v3(0.22, d, d), MeshKit.frame(p, dir))
+			end
+		end
+	elseif pattern == "twoTone" then
+		MeshKit.ball(list, "Trim", v3(s.X * 1.02, s.Y * 0.8, s.Z * 0.985), CFrame.new(c - Y * s.Y * 0.12))
+	end
+end
+
+-- Propellers ----------------------------------------------------------------------------------------
+
+-- `spinner`: width and length of the hub.
+function Paints.propeller(list: List, id: string, hub: string, at: Vector3, size: number, blades: number, spinner: Vector2, twin: boolean)
+	local item = find(id, "Propeller", Kits.Defaults.Propeller)
+	local style = item.style or "round"
+	local count = item.blades or blades
+	if item.id == Kits.Defaults.Propeller then
+		count = blades -- the standard propeller is the one from the kit
+	end
+	if twin then
+		count = math.min(count, 4) -- two of them: keep the part count down
+	end
+	MeshKit.ball(list, "Hub", v3(spinner.X, spinner.X, spinner.Y), CFrame.new(at), hub)
+	list.keep = true -- a bought propeller also shows on an uploaded mesh
+	local reach = size / 2
+	for i = 0, count - 1 do
+		local base = CFrame.new(at) * CFrame.Angles(0, 0, i / count * math.pi * 2)
+		local twist = CFrame.Angles(0, math.rad(24), 0)
+		if style == "paddle" then
+			MeshKit.block(list, "PropA", v3(0.46, reach * 0.56, 0.12), base * CFrame.new(0, reach * 0.6, 0) * twist)
+			MeshKit.drum(list, "PropB", base * v3(0, reach * 0.86, 0), (base * twist).ZVector, 0.52, 0.15)
+		elseif style == "ruler" then
+			MeshKit.block(list, "PropA", v3(0.44, reach * 0.94, 0.1), base * CFrame.new(0, reach * 0.52, 0) * twist)
+			list.detail = true
+			for k = 1, 3 do
+				MeshKit.block(list, "PropB", v3(0.26, 0.05, 0.14), base * CFrame.new(-0.08, reach * (0.2 + k * 0.2), 0) * twist)
+			end
+			list.detail = false
+		elseif style == "spoon" then
+			MeshKit.rod(list, "PropB", base * v3(0, 0.1, 0), base * v3(0, reach * 0.66, 0), 0.15)
+			MeshKit.ball(list, "PropA", v3(0.62, reach * 0.52, 0.2), base * CFrame.new(0, reach * 0.74, 0) * twist)
+		elseif style == "petal" then
+			MeshKit.ball(list, "PropA", v3(0.7, reach * 0.86, 0.16), base * CFrame.new(0, reach * 0.52, 0) * twist)
+		elseif style == "scythe" then
+			MeshKit.ball(list, "PropA", v3(0.4, reach * 0.7, 0.13), base * CFrame.new(0.06, reach * 0.4, 0) * CFrame.Angles(0, 0, math.rad(-14)) * twist)
+			MeshKit.ball(list, "PropB", v3(0.3, reach * 0.5, 0.12), base * CFrame.new(0.02, reach * 0.78, 0) * CFrame.Angles(0, 0, math.rad(32)) * twist)
+		else
+			MeshKit.ball(list, "PropA", v3(0.46, reach * 1.0, 0.14), base * CFrame.new(0, reach * 0.5, 0) * twist)
+			list.detail = true
+			MeshKit.ball(list, "PropB", v3(0.36, reach * 0.3, 0.17), base * CFrame.new(0, reach * 0.86, 0) * twist)
+			list.detail = false
+		end
+	end
+	if style == "petal" then
+		MeshKit.ball(list, "PropB", v3(spinner.X * 1.25, spinner.X * 1.25, spinner.Y * 0.6), CFrame.new(at))
+	end
+	list.keep = false
+end
+
+local _ = X
+return Paints
