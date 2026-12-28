@@ -45,7 +45,7 @@ local function show(n: number)
 	step, stepTime, effort = n, 0, 0
 	local def = STEPS[n]
 	card.number.Text = tostring(n)
-	card.words.Text = words(def)
+	card.words.Text = if def.id == "steer" and ctx.Settings.get("InvertY") == false then Ui.Tutorial.steerPlain else words(def)
 	card.skip.gui.Visible = true
 	card.bar.gui.Visible = true
 	card.bar.set((n - 1) / #STEPS, true)

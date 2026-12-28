@@ -1,6 +1,6 @@
 --!strict
--- What the pilot wants, whatever they hold. Mouse: the plane follows the cursor (never locked, so every button stays
--- clickable). Keys alone work too. Gamepad and touch (fed by TouchControls).
+-- What the pilot wants, whatever they hold. Mouse: the cursor is the stick (never locked, so every button stays
+-- clickable). Pulling any of them back climbs, unless the player switches InvertY off. Keys alone work too. Gamepad and touch (fed by TouchControls).
 --   Input.kind(): "touch" | "mouse" | "gamepad"      the last thing used
 --   Input.poll(dt)                                    once a frame, by Pilot; everyone else reads
 --   Input.read(): FlightInput                         same table every time, do not keep it. `roll` stays set until it starts

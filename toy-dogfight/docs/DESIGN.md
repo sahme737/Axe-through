@@ -227,7 +227,7 @@ Fresh profile, touch screen. If alone, all enemy bots are Rookies.
 **Tutorial rules.** Steps run in the real match and never pause or block it. Each ends when done or after 15 s. One line at a time, upper middle, at most eight words. Skip is always there. Finishing or skipping both send `TutorialDone` and pay 40 parts once.
 
 One-time hints after that: rocket lock "Rocket! Roll!"; health under 35% "Find glue to repair"; first bad crash "Turn before the wall"; first dark-then-lit capture "One pass off, one pass on"; first Underdog "Your rooms score double".
-PC words: "Steer with the mouse", "Click to fire", "Hold Shift to boost", "Press F for special", "Press Q or E to roll". Gamepad: right trigger fires, A boosts, X special, bumpers roll.
+PC words: "Pull the mouse down to climb", "Click to fire", "Hold Shift to boost", "Press F for special", "Press Q or E to roll". Gamepad: right trigger fires, A boosts, X special, bumpers roll.
 
 ## 14. Bots
 

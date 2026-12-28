@@ -180,6 +180,7 @@ return {
 			{ id = "ring", touch = "Fly through the ring, light your room", mouse = "Fly through the ring, light your room", gamepad = "Fly through the ring, light your room" },
 			{ id = "special", touch = "Grab a pickup, then tap SPECIAL", mouse = "Grab a pickup, then press F", gamepad = "Grab a pickup, then press X" },
 		} :: { Step },
+		steerPlain = "Steer up to climb, down to dive", -- when "Pull back to climb" is off
 		done = "You know it all. Have fun!",
 	},
 	-- Shown once each, ever
