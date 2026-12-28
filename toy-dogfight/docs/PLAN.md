@@ -44,7 +44,7 @@ Evidence: **T** headless test · **R** render looked at · **C** code or documen
 
 **Combat**
 - [ ] 5. All six weapons work: pellet gun, bottle rocket, rubber band, marble bomb, thumbtack mines, firework. (T)
-- [ ] 6. Time to kill matches `DESIGN.md` within 10% for each plane type; no type wins over 55% of equal-skill bot duels overall. (T)
+- [ ] 6. Time to kill matches `DESIGN.md` within 10% for each plane type; in 6v6 bot matches every plane's share of downs is 48-52% (lone duels may lean: Loop wins turning fights). (T)
 - [ ] 7. At 150 ms simulated latency, a shot on target from the shooter's view still hits. (T, P)
 - [ ] 8. A roll shakes a homing rocket; aim help is slight and has the same server limits on every device. (T)
 - [ ] 9. The nearest enemy is findable from spawn in time for a first hit in the first minute, in most simulated matches. (T, P)

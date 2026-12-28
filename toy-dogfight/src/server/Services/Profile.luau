@@ -754,6 +754,7 @@ function Profile.reward(player: Player, reason: string, parts: number, xp: numbe
 	local p, x = amounts(parts, xp)
 	local r = record(player)
 	p = math.min(p, math.max(0, Goals.Parts.actionCap - r.parts))
+	x = math.min(x, math.max(0, Goals.Xp.actionCap - r.xp))
 	if p == 0 and x == 0 then
 		return 0
 	end

@@ -224,7 +224,7 @@ do
 	local info = { eligible = true, won = true, mvp = true, score = 2500, planeId = "sprout" }
 	local sum = s.Profile.finishMatch(ann, info)
 	local parts, xp = s.Profile.get(ann).parts, s.Profile.get(ann).xp
-	assert(xp == 60 * 12 + 70 + 40 + 25 and sum.levelBefore == 1 and sum.levelAfter == s.Profile.level(ann) and sum.levelAfter > 1)
+	assert(xp == s.GoalsConfig.Xp.actionCap + 70 + 40 + 25 and sum.levelBefore == 1 and sum.levelAfter == s.Profile.level(ann) and sum.levelAfter > 1)
 	assert(s.Profile.finishMatch(ann, info) == sum and s.Profile.get(ann).parts == parts, "paid twice")
 	local function row(name)
 		for _, r in sum.rows do

@@ -91,6 +91,7 @@ return {
 	},
 	-- XP per match, about 200
 	Xp = {
+		actionCap = 500, -- everything except finish, win and mvp: two friends feeding each other downs can't race up levels
 		finish = 70,
 		win = 40,
 		down = 12,

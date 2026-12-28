@@ -2,20 +2,17 @@
 
 `[ ]` to do · `[~]` in progress · `[x]` done with evidence. Acceptance criteria are in `docs/PLAN.md`.
 
-## First version
-- [x] Concept approved, contract, agents, harness
-- [~] Design spec and config numbers (designer)
-- [~] House: kitchen, hallway, living room (builder)
-- [~] Planes, kit pieces, train, pickups (graphics)
-- [ ] Flight, sync, collisions, server hits (senior dev)
-- [ ] Rooms, match flow, train, pickups, bots (senior dev)
-- [ ] Saving, kits, goals, looks shop, squads and friends bonus, analytics (senior dev, growth)
-- [ ] Controls, HUD, home, workbench, results, settings, tutorial (UI)
-- [ ] Effects, ambience, quality tiers (VFX)
-- [ ] Silent-safe audio and sound briefs (audio)
-- [ ] Test and fix until PASS (tester, owners)
-- [ ] Balance pass and growth review (designer, growth)
-- [ ] Sign-off (PM), then Syed's playtest
+## First version (built 2026-12-27/28)
+- [x] Concept, contract, design numbers
+- [x] House with three rooms, garden, railway, six secret stunt lines (`tests/house`, `secrets`, `launch`)
+- [x] Six planes with kits, mastery looks, train, pickups (`tests/models`)
+- [x] Flight, sync, server hits, rooms, train, bots, match flow (`tests/flight`, `combat`, `match`, `flow`)
+- [x] Saving, kits, goals, looks, passes (hidden, ids 0), squads, analytics (`tests/profile`, `economy`, `goals`, `shop`, `comeback`)
+- [x] Every screen, tutorial, effects, haptics, silent-safe audio
+- [x] Three expert reviews and their changes (`docs/POLISH.md`)
+- [x] Growth review (`docs/STORE.md`), fixes in
+- [x] Tester PASS, headless (2026-12-28). Nothing has run in Roblox yet
+- [ ] Syed's playtest in Studio (`docs/PLAN.md`, playtest list). Watch: steering 12/18, 12 s room lock, blackout on a phone, frame rate
 
 ## Before launch (each needs Syed's yes)
 - [ ] Fix everything from Syed's playtest; retune flight first
