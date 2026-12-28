@@ -77,6 +77,7 @@ export type Look = {
 	propeller: string,
 	team: number,
 	mastery: number?, -- 0-5: rank of the plane being flown
+	rider: boolean?, -- a real player sits in it: open cockpit, no peg pilot (client/Avatars)
 }
 
 export type PieceInfo = { name: string, label: string, parts: { string } }

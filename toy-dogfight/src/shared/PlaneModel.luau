@@ -3,7 +3,8 @@
 --
 --   PlaneModel.build(planeId, look, options?): Model   anchored PrimaryPart "Body", all else welded to it.
 --       Move it with PlaneModel.place(model, cf) or model:PivotTo(cf). Never anchor the other parts.
---       Every part has the attribute "Piece". Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special.
+--       Every part has the attribute "Piece". Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special, Seat.
+--       `look.rider` opens the cockpit for a real player's mini avatar: client/Avatars seats it at Seat, size "SeatSize".
 --   PlaneModel.spin(model, angle)                      turns the propeller(s); call it every frame.
 --       `look.mastery` 0-5 adds, one on top of the other: 1 a painted stripe down the back, 2 a bronze nameplate, 3 the
 --       attribute "TrailTint" (Color3, for the trail), 4 the nameplate in gold, 5 gold wing tips. Attribute "Mastery".
@@ -11,6 +12,7 @@
 --   PlaneModel.pieces(planeId): {PieceInfo}            in building order.
 --   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
 --   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
+local Avatar = require(script.Parent.Config.Effects).Avatar
 local Kits = require(script.Parent.Config.Kits)
 local MeshKit = require(script.Parent.MeshKit)
 local Paints = require(script.Parent.Paints)
@@ -59,6 +61,9 @@ type Plane = {
 	plate: Vector2, -- height and z of the nameplate
 	back: Paints.Hull?, -- a raised back that covers the hull's own
 	dial: Vector3, -- where the explorer's compass stands
+	seat: Vector3, -- the pilot's neck
+	seatSize: number, -- 1 = Sprout's pilot
+	peg: number, -- first of the cockpit parts that make room for a real player
 }
 
 local function at(x: number, y: number, z: number): CFrame
@@ -81,6 +86,9 @@ local function new(team: number): Plane
 		tips = {},
 		plate = Vector2.zero,
 		dial = Vector3.zero,
+		seat = Vector3.zero,
+		seatSize = 1,
+		peg = math.huge,
 	}
 end
 
@@ -263,7 +271,9 @@ local function finStripes(p: Plane, list: List, size: Vector3, cf: CFrame, up: n
 end
 
 -- A little peg pilot: head, helmet, goggles, scarf.
-local function pilot(list: List, x: number, y: number, z: number, s: number)
+local function pilot(p: Plane, x: number, y: number, z: number, s: number)
+	local list = p.lists.cockpit
+	p.seat, p.seatSize, p.peg = v3(x, y - 0.34 * s, z), s, #list.specs + 1
 	ball(list, "Leather", v3(0.74, 0.74, 0.74) * s, at(x, y + 0.03 * s, z + 0.04 * s))
 	ball(list, "Skin", v3(0.62, 0.6, 0.6) * s, at(x, y - 0.04 * s, z - 0.09 * s))
 	for _, side in SIDES do
@@ -274,6 +284,25 @@ local function pilot(list: List, x: number, y: number, z: number, s: number)
 	detail(list, function()
 		drum(list, "Scarf", v3(x, y - 0.34 * s, z), Y, 0.56 * s, 0.16 * s)
 	end)
+end
+
+-- Room for a real player: the peg pilot and the glass dome go, a low windscreen and a leather rim come.
+local function openCockpit(p: Plane)
+	local list = p.lists.cockpit
+	local s = p.seatSize
+	p.seat += v3(0, Avatar.lift * s, 0)
+	local rest: { Spec } = {}
+	for i, spec in list.specs do
+		if i < p.peg then
+			table.insert(rest, spec)
+		end
+	end
+	list.specs = rest
+	local top = p.seat.Y - 0.3 * s
+	drum(list, "Leather", v3(p.seat.X, top - 0.1, p.seat.Z), Y, 1.5 * s, 0.3)
+	list.keep = true
+	block(list, "Glass", v3(1.15 * s, 0.7 * s, 0.08), at(p.seat.X, top + 0.25 * s, p.seat.Z - 0.95 * s) * CFrame.Angles(math.rad(25), 0, 0))
+	list.keep = false
 end
 
 local function wheel(list: List, x: number, y: number, z: number, size: number, width: number)
@@ -343,7 +372,7 @@ function BUILDERS.sprout(team: number): Plane
 	drum(w, "Rubber", v3(0, -0.85, 3.5), X, 0.46, 0.2)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 0.78, -0.1), Y, 1.2, 0.5)
-	pilot(c, 0, 1.28, 0, 1.0)
+	pilot(p, 0, 1.28, 0, 1.0)
 	c.keep = true
 	ball(c, "Glass", v3(1.35, 1.6, 2.1), at(0, 0.98, -0.1))
 	c.keep = false
@@ -413,7 +442,7 @@ function BUILDERS.dart(team: number): Plane
 	end)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 0.45, 0.05), Y, 0.8, 0.4)
-	pilot(c, 0, 0.82, 0.05, 0.72)
+	pilot(p, 0, 0.82, 0.05, 0.72)
 	c.keep = true
 	ball(c, "Glass", v3(0.92, 1.05, 2.3), at(0, 0.6, -0.05))
 	c.keep = false
@@ -492,7 +521,7 @@ function BUILDERS.bumble(team: number): Plane
 	end)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 1.3, -0.85), Y, 1.5, 0.6)
-	pilot(c, 0, 1.85, -0.75, 1.1)
+	pilot(p, 0, 1.85, -0.75, 1.1)
 	c.keep = true
 	ball(c, "Glass", v3(1.7, 1.75, 2.0), at(0, 1.5, -0.8))
 	c.keep = false
@@ -592,7 +621,7 @@ function BUILDERS.loop(team: number): Plane
 	local c = p.lists.cockpit
 	drum(c, "Leather", v3(0, 0.72, 0.55), Y, 1.15, 0.42)
 	drum(c, "Dark", v3(0, 0.76, 0.55), Y, 0.9, 0.42)
-	pilot(c, 0, 1.22, 0.6, 1.0)
+	pilot(p, 0, 1.22, 0.6, 1.0)
 	c.keep = true
 	block(c, "Glass", v3(0.95, 0.6, 0.08), at(0, 1.1, -0.1) * CFrame.Angles(math.rad(25), 0, 0))
 	c.keep = false
@@ -670,7 +699,7 @@ function BUILDERS.comet(team: number): Plane
 	end)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 0.75, 1.6), Y, 1.0, 0.5)
-	pilot(c, 0, 1.2, 1.65, 0.85)
+	pilot(p, 0, 1.2, 1.65, 0.85)
 	c.keep = true
 	ball(c, "Glass", v3(1.05, 1.35, 2.2), at(0, 0.95, 1.5))
 	c.keep = false
@@ -756,7 +785,7 @@ function BUILDERS.mallard(team: number): Plane
 	end)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 0.72, -1.9), Y, 1.15, 0.5)
-	pilot(c, 0, 1.08, -1.85, 0.85)
+	pilot(p, 0, 1.08, -1.85, 0.85)
 	c.keep = true
 	ball(c, "Glass", v3(1.4, 1.35, 1.9), at(0, 0.82, -1.95))
 	c.keep = false
@@ -877,6 +906,9 @@ end
 local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 	local make = BUILDERS[planeId] or BUILDERS.sprout
 	local p = make(look.team)
+	if look.rider then
+		openCockpit(p)
+	end
 	addPropellers(p, look.propeller)
 	local fuselage, engine = p.lists.fuselage, p.lists.engine
 	fuselage.keep, engine.keep = true, true
@@ -933,6 +965,7 @@ local function fullLook(look: any): Types.Look
 		propeller = l.propeller or "",
 		team = l.team or 0,
 		mastery = rankOf(l),
+		rider = l.rider == true,
 	}
 	return full
 end
@@ -948,6 +981,7 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 		detail = opt.detail,
 		scale = scale,
 		meshes = planeId,
+		parts = if full.rider then { cockpit = true } else nil, -- an uploaded cockpit has the peg pilot in it
 		recolor = recolorFor(full),
 	})
 	local rank = rankOf(full)
@@ -955,6 +989,8 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	model:SetAttribute("TrailTint", Paints.trailTint(rank))
 	model:SetAttribute("PlaneId", planeId)
 	model:SetAttribute("Team", full.team)
+	model:SetAttribute("SeatSize", p.seatSize * scale)
+	p.marks.Seat = p.seat
 	local body = model.PrimaryPart :: BasePart
 	for name, position in p.marks do
 		local mark = Instance.new("Attachment")

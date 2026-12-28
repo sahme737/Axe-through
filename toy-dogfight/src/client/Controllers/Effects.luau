@@ -666,7 +666,10 @@ local function readSlot(i: number)
 	if f:GetAttribute("Explorer") == true then
 		look.decal = "explorer"
 	end
-	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{info.team}|{level() ~= "Low"}`
+	local remote: any = ctx.RemotePlanes
+	local riderOf: ((number) -> number?)? = if remote then remote.rider else nil
+	look.rider = if riderOf then riderOf(i) ~= nil else false -- their avatar takes the parachute
+	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{info.team}|{level() ~= "Low"}|{look.rider}`
 end
 
 local function isSlot(n: any): boolean
@@ -1133,6 +1136,9 @@ function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: n
 	local color = teamColor(slots[slot].team)
 	local myKill = by ~= nil and by == me() and by ~= slot
 	local mineToSee = slot == me() or myKill
+	if ctx.Parachutes then
+		ctx.Parachutes.drop(slot, position, vel)
+	end
 	Effects.pop(position, 6, if mayFlash() then WHITE else color, 0.14, true)
 	if myKill then
 		-- your own: bigger, golden, and it keeps falling for a moment

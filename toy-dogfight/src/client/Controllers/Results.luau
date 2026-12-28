@@ -11,6 +11,7 @@ local Match = require(Shared.Config.Match)
 local Net = require(Shared.Net)
 local PlaneModel = require(Shared.PlaneModel)
 local Ui = require(Shared.Config.Ui)
+local Avatars = require(script.Parent.Parent.Avatars)
 local UiKit = require(script.Parent.Parent.UiKit)
 local PickCard = require(script.Parent.Parent.PickCard)
 
@@ -28,6 +29,7 @@ local clock = 0
 local built: { Instance } = {} -- made fresh for every match
 local cancels: { () -> () } = {}
 local star: { box: any, view: UiKit.View, head: any, name: any, line: any, mark: any, plane: Model? }
+local starReady: ((number) -> ())? = nil -- the best pilot's avatar is still loading
 local banner: { body: any, paint: any, edge: any, title: any, sub: any, red: any, blue: any }
 local tabs: { [string]: UiKit.Button } = {}
 local haul: any
@@ -669,9 +671,22 @@ local function cards(data: any)
 			id = top.plane or "sprout"
 		end
 		look.team = top.team
-		local plane = PlaneModel.build(id, look)
-		star.plane = plane
-		star.view.set({ plane, UiKit.stand(-1.4) } :: any)
+		local who: number? = if top.bot then nil else top.userId
+		starReady = nil
+		local function pose()
+			local plane = Avatars.build(id, look, who)
+			star.plane = plane
+			star.view.set({ plane, UiKit.stand(-1.4) } :: any)
+		end
+		pose()
+		if who and not Avatars.ready(who) then
+			starReady = function(loaded: number)
+				if loaded == who then
+					starReady = nil
+					pose()
+				end
+			end
+		end
 		star.name.Text = tostring(top.name)
 		star.line.Text = `{UiKit.comma(top.score or 0)} points, {top.kills or 0} down, {top.captures or 0} {if top.captures == 1 then "room" else "rooms"}`
 		UiKit.setMark(star.mark, top.team)
@@ -766,6 +781,11 @@ function Results.init(context: any)
 end
 
 function Results.start(_context: any)
+	Avatars.onReady(function(id: number)
+		if starReady then
+			starReady(id)
+		end
+	end)
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
 		if kind == "Record" and type(data) == "table" and type(data.list) == "table" then
 			records = data.list

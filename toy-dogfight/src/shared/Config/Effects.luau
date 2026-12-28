@@ -248,7 +248,7 @@ return {
 
 	Colors = {
 		-- light colours of a held room; plane colours come from Paints.Team, splats from Splat.paint
-		lit = { [1] = rgb(232, 26, 24), [2] = rgb(92, 150, 255) } :: { [number]: Color3 },
+		lit = { [1] = rgb(232, 26, 24), [2] = rgb(18, 84, 255) } :: { [number]: Color3 },
 		ambient = { [1] = rgb(190, 92, 78), [2] = rgb(78, 112, 196) } :: { [number]: Color3 },
 		unlit = rgb(84, 80, 74), -- a lampshade with the light off
 		nobody = rgb(150, 158, 170),
@@ -279,6 +279,24 @@ return {
 		amount = { Low = 0.4, Medium = 0.7, High = 1 }, -- scales every count below
 		range = { Low = 170, Medium = 260, High = 420 }, -- small effects further from the camera are skipped
 		slotRange = { Low = 140, Medium = 260, High = 500 }, -- trails of other planes
+	},
+
+	-- The mini avatar of a real player in the cockpit. Sizes are studs for a pilot of size 1; each plane scales them.
+	Avatar = {
+		head = 1.25, -- a big toy head, so people know themselves from behind
+		shoulders = 1.6, -- over both arms
+		headMost = 3, -- times the body's own scale: a normal head needs about 2.6
+		lift = 0.36, -- how far above the peg pilot's neck
+		shoulder = 48, -- degrees the arms reach forward, then the bend
+		elbow = 50,
+		largest = 4.2, -- anything they wear that is longer than this would hide the plane: left off
+		reach = 3.4, -- so is anything floating further than this from the neck
+		leaveOff = { "Waist", "Pants", "Shorts", "LeftShoe", "RightShoe", "DressSkirt" }, -- hidden in the hull, or through it
+		planes = { Low = 5, Medium = 8, High = 12 }, -- how many planes show one; you come first
+		remember = 24,
+		retry = { 2, 6, 18 }, -- seconds between tries when Roblox does not answer
+		restart = 120, -- and then another round
+		Parachute = { most = { Low = 1, Medium = 4, High = 8 }, time = 3.4, fall = 7, sway = 16, size = 1.15, canopy = 4.2 },
 	},
 
 	Splat = {
@@ -357,7 +375,7 @@ return {
 		glitter = 14,
 		unlitBrightness = 0.5, -- of a lamp's own brightness while nobody holds the room
 		litBrightness = 1.35,
-		lampMix = { 0.3, 0.5 }, -- Red, Blue: how far a lamp's light turns to the owner's colour. 0.75 drowned the room; warm bulbs need more to look blue
+		lampMix = { 0.3, 0.4 }, -- Red, Blue: how far a lamp's light turns to the owner's colour. 0.75 drowned the room; warm bulbs need more to look blue
 		ambientMix = 0.14, -- how much the room you are in takes its owner's colour
 		unlitAmbient = 0.88,
 		ambientSpeed = 2.4, -- 1/s

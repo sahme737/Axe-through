@@ -11,7 +11,9 @@
 - [x] Every screen, tutorial, effects, haptics, silent-safe audio
 - [x] Three expert reviews and their changes (`docs/POLISH.md`)
 - [x] Growth review (`docs/STORE.md`), fixes in
-- [x] Tester PASS, headless (2026-12-28). Nothing has run in Roblox yet
+- [x] Tester PASS, headless (2026-12-28)
+- [x] First full match in Studio (2026-12-28): no script errors; lighting, splats, switch rings and best pilot fixed
+- [~] Real players fly as their own mini avatar, with a parachute when shot down (`tests/avatars`). To see in Studio: Headless, layered jackets, big wings, tall hats, classic shirts, phone frame rate
 - [ ] Syed's playtest in Studio (`docs/PLAN.md`, playtest list). Watch: steering 12/18, 12 s room lock, blackout on a phone, frame rate
 
 ## Before launch (each needs Syed's yes)

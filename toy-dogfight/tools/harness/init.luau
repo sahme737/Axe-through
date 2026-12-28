@@ -162,6 +162,59 @@ local function hook()
 		end
 		return nil
 	end)
+	-- Roblox avatars: a blocky R15 body with hair on it. h.avatars = false makes Roblox fail; h.avatarCalls counts.
+	method("Players", "GetHumanoidDescriptionFromUserIdAsync", function(_, id)
+		current.avatarCalls = (current.avatarCalls or 0) + 1
+		assert(current.avatars, "HTTP 503")
+		local worn = current.worn or { { AccessoryType = { Name = "Hair" } }, { AccessoryType = { Name = "Waist" } } }
+		return { id = id, GetAccessories = function() return worn end, SetAccessories = function(self, list) self.worn = list end }
+	end)
+	method("Players", "CreateHumanoidModelFromDescriptionAsync", function(_, description)
+		local V3, CF = roblox.Vector3.new, roblox.CFrame.new
+		local model = roblox.Instance.new("Model")
+		local function part(name, size, marks)
+			local p = roblox.Instance.new("MeshPart")
+			p.Name, p.Size, p.Parent = name, size, model
+			for mark, at in marks do
+				local a = roblox.Instance.new("Attachment")
+				a.Name, a.CFrame, a.Parent = mark .. "Attachment", CF(at), p
+			end
+			return p
+		end
+		part("HumanoidRootPart", V3(2, 2, 1), {})
+		part("LowerTorso", V3(2, 0.4, 1), {})
+		part("UpperTorso", V3(2, 1.6, 1), { NeckRig = V3(0, 0.8, 0), LeftShoulderRig = V3(-1, 0.56, 0), RightShoulderRig = V3(1, 0.56, 0) })
+		part("Head", V3(1.2, 1.2, 1.2) * ((current.headSize or 1.2) / 1.2), { NeckRig = V3(0, -0.6, 0), Hair = V3(0, 0.6, 0) })
+		for side, x in { Left = -0.5, Right = 0.5 } do
+			part(side .. "UpperArm", V3(1, 1.17, 1), { [side .. "ShoulderRig"] = V3(-x, 0.39, 0), [side .. "ElbowRig"] = V3(0, -0.33, 0) })
+			part(side .. "LowerArm", V3(1, 1.05, 1), { [side .. "ElbowRig"] = V3(0, 0.26, 0), [side .. "WristRig"] = V3(0, -0.5, 0) })
+			part(side .. "Hand", V3(1, 0.3, 1), { [side .. "WristRig"] = V3(0, 0.12, 0) })
+			part(side .. "UpperLeg", V3(1, 1.2, 1), {})
+		end
+		for _, item in description.worn do
+			local accessory = roblox.Instance.new("Accessory")
+			accessory.Name, accessory.Parent = item.AccessoryType.Name, model
+			local handle = roblox.Instance.new("Part")
+			handle.Name, handle.Size, handle.Parent = "Handle", item.size or V3(1.4, 0.8, 1.4), accessory
+			local a = roblox.Instance.new("Attachment")
+			a.Name, a.CFrame, a.Parent = (item.at or "Hair") .. "Attachment", CF(0, 0.1, 0), handle
+		end
+		roblox.Instance.new("Humanoid").Parent = model
+		return model
+	end)
+	local scales = setmetatable({}, { __mode = "k" })
+	method("Model", "ScaleTo", function(self, k)
+		local id = keyOf(self)
+		local by = k / (scales[id] or 1)
+		scales[id] = k
+		for _, d in self:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Size *= by
+			elseif d:IsA("Attachment") then
+				d.CFrame = roblox.CFrame.new(d.CFrame.Position * by) * d.CFrame.Rotation
+			end
+		end
+	end)
 	for _, n in { "Heartbeat", "Stepped", "RenderStepped", "PreRender", "PreSimulation", "PostSimulation", "PreAnimation" } do
 		sig("RunService", n)
 	end

@@ -6,6 +6,7 @@
 --   Workbench.fit(world, id, n, done)         piece n flies from its frame to its place in that view
 --   Workbench.celebrate(id, done?)            KIT COMPLETE. Workbench.stopParty() puts it away
 --   Workbench.fly(id): boolean                takes the free flight waiting in a plane that is not yours. Yields
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -15,6 +16,7 @@ local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
 local PlaneModel = require(Shared.PlaneModel)
 local Ui = require(Shared.Config.Ui)
+local Avatars = require(script.Parent.Parent.Avatars)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local C = Ui.Color
@@ -96,14 +98,14 @@ end
 local function drawStage(id: string)
 	local built = UiKit.pieces(id)
 	local look = lookFor(id)
-	local key = `{id}:{look.mastery}:{built}:{look.paint}:{look.decal}:{look.propeller}:{look.team}`
+	local key = `{id}:{look.mastery}:{built}:{look.paint}:{look.decal}:{look.propeller}:{look.team}:{Avatars.ready(Players.LocalPlayer.UserId)}`
 	if drawn == key then
 		return
 	end
 	drawn = key
 	turning = nil
 	if built >= TOTAL then
-		local plane = PlaneModel.build(id, look)
+		local plane = Avatars.build(id, look, Players.LocalPlayer.UserId)
 		turning = plane
 		stage.set({ plane, UiKit.stand(-1.4) } :: any)
 		stage.aim(210, 14)
@@ -243,7 +245,7 @@ function Workbench.celebrate(id: string, done: (() -> ())?)
 			}),
 		}, ray)
 	end
-	local plane = PlaneModel.build(id, lookFor(id))
+	local plane = Avatars.build(id, lookFor(id), Players.LocalPlayer.UserId)
 	local view = UiKit.view({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -30), Size = UDim2.new(0, 620, 1, -260) }, plane, { spin = true, yaw = 215, tilt = 12, aspect = 1.75, margin = 1 }, over.root)
 	local title = UiKit.prize("KIT COMPLETE", 66, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Size = UDim2.fromOffset(700, 80) }, over.root)
 	UiKit.pop(title.gui, 1.6)
@@ -628,6 +630,9 @@ function Workbench.init(context: any)
 end
 
 function Workbench.start(_context: any)
+	Avatars.onReady(function()
+		draw() -- you, on the stand
+	end)
 	RunService.RenderStepped:Connect(function(dt)
 		if not opened then
 			return

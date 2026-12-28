@@ -177,6 +177,7 @@ export type Options = {
 	scale: number?,
 	meshes: string?, -- mesh set name in Config/Models.luau, e.g. "sprout"
 	root: string?, -- name for the PrimaryPart
+	parts: { [string]: boolean }?, -- pieces built from parts even when a mesh is uploaded
 	recolor: { [string]: string }?, -- "piece.Slot" -> the slot whose finish it takes instead
 }
 
@@ -215,6 +216,9 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 	local meshed: { [string]: boolean } = {}
 	if opt.meshes then
 		for piece, entries in MeshKit.meshesFor(opt.meshes) do
+			if opt.parts and opt.parts[piece] then
+				continue
+			end
 			meshed[piece] = true
 			for _, entry in entries do
 				local part = entry.template:Clone()

@@ -69,7 +69,7 @@ Snapshot.packOwn/unpackOwn/packAll/unpackAll                                    
 Ballistics.aim(origin, dir, targets, weapon): Vector3                                                  -- aim help, used by client and re-checked by server
 TrainPath.at(distance): CFrame ; TrainPath.length ; TrainPath.sample(elapsed): {engine, coach1, coach2, prize}
 Layout.Rooms / Layout.Shelves / Layout.Pickups / Layout.Switches / Layout.Track / Layout.Nav           -- pure data, see Types
-PlaneModel.build(planeId, look): Model            -- PrimaryPart "Body"; parts "Propeller"; Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special
+PlaneModel.build(planeId, look): Model            -- PrimaryPart "Body"; parts "Propeller"; Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special, Seat
 PlaneModel.pieces(planeId): {PieceInfo}           -- the kit pieces, for the workbench and the burst
 TrainModel.build(): {engine: Model, coach1: Model, coach2: Model}
 PickupModel.build(kind): Model
@@ -93,3 +93,5 @@ Economy.*                                          -- pure reward, price and kit
 ## Added in the polish pass
 New remotes, events and attributes: `docs/POLISH.md`. Also: controller `Haptics` (after Audio); `CameraRig.punch(degrees, seconds)`, `.target()`, `.targetDistance()`; `Input.roll(-1|1)` for the ROLL button; `Input.away()`. A shooter's own hits are shown only by Shots (`Hud.hit`, `Effects.hit`, `Audio.hit`), never from the raw `Hit` event. Effects sends every camera kick. Only Quality writes `Lighting.Brightness`; only Effects writes `Ambient`, `OutdoorAmbient`, `ClockTime`. All broadcasts go through `server/Broadcast`.
 More: `Busy` event (C->S, boolean: at the workbench); `Slots/<n>.Parked` (the server holds the plane on its shelf in warmup: Pilot holds still and sends nothing); `Rooms/<id>.LockedUntil`; `Train.OpensAt`; `Game "Blocked"`. Services `Moments`, `Surprises`, `Secrets` are loaded by `Match.init`. `RoomRules.pass(r, team, underdog)` returns `blocked`; `RoomRules.third(redHome, blueHome)`. `EndsAt` can move during warmup and results.
+
+**Pilots (Syed, 2026-12-28):** real players fly as a mini version of their own Roblox avatar; bots keep the peg pilot. `client/Avatars.luau` loads each avatar once, keeps what shows above the cockpit, and seats copies in planes built with `look.rider`. Anything still loading or failed shows the peg pilot. `Parachutes` floats the avatar off when that player goes down. Numbers: `Config.Effects.Avatar`. Avatars never change what can be hit.

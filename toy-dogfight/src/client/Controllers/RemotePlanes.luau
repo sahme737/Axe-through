@@ -3,17 +3,20 @@
 -- Others are drawn from snapshots a moment in the past (Config.Flight.Net.interpolation), so they move smoothly.
 --   RemotePlanes.pose(slot): (CFrame?, speed)     as drawn, your own included; nil while down
 --   RemotePlanes.model(slot): Model?
+--   RemotePlanes.rider(slot): number?     whose mini avatar sits in it (a UserId); nil = the peg pilot
 --   RemotePlanes.velocity(slot): Vector3, .boosting(slot), .rolling(slot): boolean
 --   RemotePlanes.sees(slot): boolean              no wall between the camera and that plane (a few checks a second)
 --   RemotePlanes.time(): number                   server time of the picture on screen: what a shot is aimed at
 --   RemotePlanes.stats(): counts, for tests
 -- Not here: names and arrows (Hud), trails, bursts, wrecks, lamps and levers (Effects).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Collide = require(Shared.Collide)
 local Config = require(Shared.Config.Flight)
+local Fx = require(Shared.Config.Effects)
 local Kits = require(Shared.Config.Kits)
 local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
@@ -24,6 +27,7 @@ local Snapshot = require(Shared.Snapshot)
 local TrainModel = require(Shared.TrainModel)
 local TrainPath = require(Shared.TrainPath)
 local Types = require(Shared.Types)
+local Avatars = require(script.Parent.Parent.Avatars)
 
 local N = Config.Net
 local KEPT = 8 -- snapshots per plane
@@ -58,6 +62,8 @@ type Plane = {
 	angle: number,
 	parked: boolean,
 	seen: boolean,
+	rider: number?, -- whose avatar the model carries
+	wantRider: number?,
 }
 type Spot = { info: Types.PickupSpot, folder: Instance?, kind: string, shown: string, model: Model?, phase: number, still: boolean }
 
@@ -104,6 +110,8 @@ for n = 1, MatchConfig.Seats do
 		angle = n,
 		parked = true,
 		seen = true,
+		rider = nil,
+		wantRider = nil,
 	}
 end
 
@@ -129,6 +137,11 @@ end
 function RemotePlanes.model(slot: number): Model?
 	local p = planes[slot]
 	return if p then p.model else nil
+end
+
+function RemotePlanes.rider(slot: number): number?
+	local p = planes[slot]
+	return if p then p.rider else nil
 end
 
 function RemotePlanes.velocity(slot: number): Vector3
@@ -176,12 +189,31 @@ local function readLook(p: Plane)
 		look.decal = "explorer"
 	end
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{detail}`
+	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{detail}|{p.wantRider or 0}`
+end
+
+-- Who gets their avatar in the cockpit: you, then the lowest seats, as many as this device should draw
+local function chooseRiders()
+	local left: number = (Fx.Avatar.planes :: any)[quality()]
+	local me = Players.LocalPlayer.UserId
+	for pass = 1, 2 do
+		for _, p in planes do
+			local f = p.folder
+			local id = if f then f:GetAttribute("UserId") else nil
+			if pass == 1 then
+				p.wantRider = nil
+			end
+			if type(id) == "number" and (id == me) == (pass == 1) and left > 0 and Avatars.ready(id) then
+				p.wantRider = id
+				left -= 1
+			end
+		end
+	end
 end
 
 local function buildPlane(p: Plane)
 	local old = p.model
-	local model = PlaneModel.build(p.planeId, table.clone(p.look), { detail = detail })
+	local model = Avatars.build(p.planeId, p.look, p.wantRider, { detail = detail })
 	PlaneModel.spin(model, 0, true) -- motion blur discs on
 	model.Name = "Plane" .. p.n
 	local root = model.PrimaryPart :: BasePart
@@ -193,7 +225,7 @@ local function buildPlane(p: Plane)
 		end
 	end
 	PlaneModel.place(model, p.cf or parking(p.n))
-	p.model, p.key, p.parked = model, p.want, p.cf == nil
+	p.model, p.key, p.parked, p.rider = model, p.want, p.cf == nil, p.wantRider
 	model.Parent = home
 	if old then
 		old:Destroy()
@@ -337,6 +369,7 @@ end
 local function poll()
 	local slots, pickups = match:FindFirstChild("Slots"), match:FindFirstChild("Pickups")
 	trainFolder = trainFolder or match:FindFirstChild("Train")
+	chooseRiders()
 	for n, p in planes do
 		p.folder = p.folder or (slots and slots:FindFirstChild(tostring(n)))
 		local f = p.folder

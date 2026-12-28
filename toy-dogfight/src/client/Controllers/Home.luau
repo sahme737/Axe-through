@@ -17,6 +17,7 @@ local Net = require(Shared.Net)
 local PlaneModel = require(Shared.PlaneModel)
 local Shop = require(Shared.Config.Shop)
 local Ui = require(Shared.Config.Ui)
+local Avatars = require(script.Parent.Parent.Avatars)
 local UiKit = require(script.Parent.Parent.UiKit)
 local PickCard = require(script.Parent.Parent.PickCard)
 
@@ -243,10 +244,10 @@ end
 
 local function drawPlane()
 	local id, look = UiKit.myLook(if flying then nil else 1)
-	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{look.team}`
+	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{look.team}{Avatars.ready(Players.LocalPlayer.UserId)}`
 	if key ~= shownPlane then
 		shownPlane = key
-		local model = PlaneModel.build(id, look)
+		local model = Avatars.build(id, look, Players.LocalPlayer.UserId)
 		plane = model
 		stage.set({ model, UiKit.stand(-1.4) } :: any)
 		planeName.Text = string.upper(Kits.Planes[id].name)
@@ -611,6 +612,11 @@ function Home.start(_context: any)
 	end)
 	showHome()
 	drawPlane()
+	Avatars.onReady(function(id: number)
+		if id == Players.LocalPlayer.UserId then
+			drawPlane()
+		end
+	end)
 	Players.LocalPlayer:WaitForChild("PlayerGui"):SetAttribute("UiReady", true)
 	RunService.RenderStepped:Connect(function(dt)
 		clock += dt
