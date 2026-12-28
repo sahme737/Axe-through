@@ -358,7 +358,7 @@ function H.new(options)
 		node.Name = name
 		node.Parent = parent
 		if init then
-			sources[keyOf(node)] = { path = dir .. "/" .. init[2] }
+			sources[keyOf(node)] = { path = dir .. "/" .. init[2], text = fs.readFile(dir .. "/" .. init[2]) }
 		end
 		for _, entry in children do
 			local path = dir .. "/" .. entry
@@ -375,7 +375,7 @@ function H.new(options)
 				local m = Instance.new(class)
 				m.Name = base
 				m.Parent = node
-				sources[keyOf(m)] = { path = path }
+				sources[keyOf(m)] = { path = path, text = fs.readFile(path) } -- read now: lune's file calls may yield, which breaks game threads
 			end
 		end
 		return node
@@ -637,7 +637,7 @@ function H.new(options)
 		local src = assert(sources[k], "no source for " .. inst:GetFullName())
 		loaded[k] = {}
 		local moduleEnv = setmetatable({ script = inst }, { __index = env })
-		local bytecode = luau.compile(fs.readFile(src.path), { optimizationLevel = 1, debugLevel = 2 })
+		local bytecode = luau.compile(src.text, { optimizationLevel = 1, debugLevel = 2 })
 		local fn = luau.load(bytecode, { debugName = src.path, environment = moduleEnv, injectGlobals = false })
 		loaded[k].value = fn()
 		loaded[k].done = true
@@ -665,7 +665,11 @@ function H.new(options)
 		RaycastParams = { new = function() return { FilterDescendantsInstances = {}, AddToFilter = function() end } end },
 		OverlapParams = { new = function() return { FilterDescendantsInstances = {} } end },
 		Random = { new = function(seed)
-			local state = (seed or 12345) % 2147483647
+			if not seed then -- repeatable, but every generator has its own sequence; options.seed gives another run
+				h.seeds = (h.seeds or 0) + 1
+				seed = (options.seed or 12345) * 7919 + h.seeds * 104729
+			end
+			local state = seed % 2147483647
 			if state <= 0 then state = 1 end
 			local function nxt()
 				state = (state * 48271) % 2147483647

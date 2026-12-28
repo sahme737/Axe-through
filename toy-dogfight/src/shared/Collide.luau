@@ -6,6 +6,7 @@ local Collide = {}
 
 export type Cast = (from: Vector3, delta: Vector3, radius: number) -> (Vector3?, Vector3?)
 
+local BACK = 0.15
 local params: RaycastParams? = nil
 
 local function filter(): RaycastParams?
@@ -31,9 +32,10 @@ function Collide.cast(from: Vector3, delta: Vector3, radius: number): (Vector3?,
 	end
 	local dir = delta / length
 	if radius > 0 then
-		local hit = workspace:Spherecast(from, radius, delta, p)
+		-- start a hair behind: a ball exactly touching a surface would otherwise not see it
+		local hit = workspace:Spherecast(from - dir * BACK, radius, dir * (length + BACK), p)
 		if hit then
-			return from + dir * hit.Distance, hit.Normal
+			return from + dir * math.max(0, hit.Distance - BACK), hit.Normal
 		end
 		-- Roblox spherecasts ignore anything the ball already touches. A ray from the centre still sees it,
 		-- so a plane pressed into a surface can never pass through.

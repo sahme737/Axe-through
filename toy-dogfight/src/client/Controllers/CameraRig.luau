@@ -1,0 +1,213 @@
+--!strict
+-- The camera. Flying: behind the plane, turned the way it is going, close to walls without popping. Down: round whoever
+-- got you. Menu: slow drifts through Layout.Spectate.
+--   CameraRig.mode("fly" | "menu" | "watch", slot?, position?)   watch: circle that slot, or the position, or what is in view
+--   CameraRig.mode(): string       what it is doing now
+--   CameraRig.kick(amount)         0..1; does nothing with "Less camera shake"
+--   CameraRig.snap()               forget the past: the plane has just appeared somewhere else
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage.Shared
+local Collide = require(Shared.Collide)
+local Config = require(Shared.Config.Flight).Camera
+local Flight = require(Shared.Flight)
+local Layout = require(Shared.Layout)
+
+local rad, sin, cos, exp = math.rad, math.sin, math.cos, math.exp
+
+local SOFT = 2.6 -- radius of the first, early feeler; below every plane's own radius
+local SQUEEZE, RELEASE = 14, 2.2 -- 1/s: coming in when something is near, and drifting back out
+local LAUNCH = 11 -- studs behind the plane as it leaves the shelf
+local KICK_ANGLE, KICK_FADE = 2.4, 2.6 -- degrees at full kick, 1/s
+local WRECK = 0.9 -- seconds on your own falling pieces before turning to the one who did it
+local ORBIT = 14 -- degrees/s
+local VIEW = 13 -- seconds per menu view
+local PUSH = 16 -- studs a menu view creeps forward
+
+local CameraRig = {}
+
+local ctx: { [string]: any } = {}
+local current = "menu"
+local clock = 0
+local eye = CFrame.identity
+local fov: number = Config.fov
+local yaw, pitch = 0, 0
+local bank = 0
+local distance: number = Config.distance
+local kick = 0
+
+local function ease(rate: number, dt: number): number
+	return 1 - exp(-rate * dt)
+end
+
+local function turn(from: number, to: number, k: number): number
+	return from + ((to - from + math.pi) % (2 * math.pi) - math.pi) * k
+end
+
+function CameraRig.kick(amount: number)
+	local scale: number = ctx.Quality.shake()
+	if amount == amount then
+		kick = math.clamp(kick + math.max(0, amount) * scale, 0, 1)
+	end
+end
+
+function CameraRig.snap()
+	local cf: CFrame? = ctx.Pilot and ctx.Pilot.cframe()
+	if cf then
+		yaw, pitch = Flight.angles(cf.LookVector)
+		bank = 0
+		distance = LAUNCH
+	end
+end
+
+-- How far the camera may stand from `from` along `offset`: the wide feeler eases it in early, the thin one is final.
+local function reach(from: Vector3, offset: Vector3, dt: number): number
+	local full = offset.Magnitude
+	local soft, near = full, full
+	local a = Collide.cast(from, offset, SOFT)
+	if a then
+		soft = (a - from).Magnitude
+		local b = Collide.cast(from, offset, Config.radius * 0.6)
+		near = if b then (b - from).Magnitude else full
+	end
+	soft = math.max(soft, math.min(near, Config.minDistance))
+	distance += (soft - distance) * ease(if soft < distance then SQUEEZE else RELEASE, dt)
+	distance = math.clamp(distance, 0.5, math.max(near, 0.5))
+	return distance
+end
+
+local function fly(dt: number, cf: CFrame, state: Flight.State)
+	local look = cf.LookVector
+	local wantYaw, wantPitch = Flight.angles(look)
+	local k = ease(Config.follow, dt)
+	yaw, pitch = turn(yaw, wantYaw, k), pitch + (wantPitch - pitch) * k
+	bank += (state.bank * Config.roll - bank) * k
+	local at = cf.Position
+	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, Config.distance))
+	local spot = at + offset.Unit * reach(at, offset, dt)
+	-- looks at a point ahead of the nose, so a turn opens the view into the turn
+	eye = CFrame.lookAt(spot, at + look * Config.lookAhead + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, -bank)
+	local stats = ctx.Pilot.stats()
+	local rush = math.clamp((state.speed - stats.speed) / math.max(1, stats.boostSpeed - stats.speed), 0, 1)
+	local want = Config.fov + (Config.boostFov - Config.fov) * (if state.boosting then math.max(rush, 0.5) else rush * 0.6)
+	fov += (want - fov) * ease(Config.fovResponse, dt)
+end
+
+-- Down: your pieces first, then the one who got you ------------------------------------------------------------
+
+local watch = { slot = nil :: number?, spot = Vector3.zero, since = 0, angle = 0, focus = Vector3.zero, turned = false }
+
+local function circle(dt: number)
+	watch.since += dt
+	local slot = watch.slot
+	if slot and watch.since > WRECK then
+		local cf = ctx.RemotePlanes.pose(slot)
+		if cf then
+			watch.spot = cf.Position
+			if not watch.turned then
+				watch.turned = true
+				local away = eye.Position - watch.spot
+				if away.Magnitude > 160 or Collide.blocked(eye.Position, watch.spot) then
+					watch.focus = watch.spot -- in another room: a clean cut, not a dive through the wall
+					watch.angle = math.atan2(away.X, away.Z)
+					distance = Config.minDistance * 2
+				end
+			end
+		else
+			watch.slot = nil -- gone too: stay where it was
+		end
+	end
+	watch.focus += (watch.spot - watch.focus) * ease(4, dt)
+	watch.angle += rad(ORBIT) * dt
+	local out = if watch.since > WRECK then Config.spectate else Config.distance
+	local offset = Vector3.new(sin(watch.angle) * out, out * 0.35, cos(watch.angle) * out)
+	local spot = watch.focus + offset.Unit * reach(watch.focus, offset, dt)
+	local goal = CFrame.lookAt(spot, watch.focus)
+	-- glide when it is a short way, so the first moment does not jerk
+	eye = if (spot - eye.Position).Magnitude < 60 then eye:Lerp(goal, ease(7, dt)) else goal
+	fov += (Config.fov - 6 - fov) * ease(2, dt)
+end
+
+-- Menu ------------------------------------------------------------------------------------------------------------
+
+local view, viewFor, creep = 0, math.huge, 0
+
+local function drift(dt: number)
+	viewFor += dt
+	if viewFor > VIEW then
+		viewFor = 0
+		view = view % #Layout.Spectate + 1
+		local v = Layout.Spectate[view].cf
+		local hit = Collide.cast(v.Position, v.LookVector * (PUSH + 6), 3)
+		creep = if hit then math.max(0, (hit - v.Position).Magnitude - 6) else PUSH
+	end
+	local v = Layout.Spectate[view]
+	local t = viewFor / VIEW
+	eye = v.cf * CFrame.new(0, 0, -creep * t) * CFrame.Angles(rad(1.2) * sin(t * 3), rad(7) * (t - 0.5), 0)
+	fov = v.fov - 3 * t
+end
+
+function CameraRig.mode(wanted: string?, slot: number?, position: Vector3?): string
+	if not wanted then
+		return current
+	end
+	if wanted == "watch" then
+		slot = slot or (if position then nil else ctx.Pilot.slot) -- after a match: your own plane
+		local at = position
+		if not at then
+			local cf = if slot then ctx.RemotePlanes.pose(slot) else nil
+			at = if cf then cf.Position else eye.Position + eye.LookVector * 24
+		end
+		local spot = at :: Vector3
+		watch.slot, watch.spot, watch.focus = slot, spot, spot
+		watch.since, watch.turned = if position then 0 else WRECK, false
+		local away = eye.Position - spot
+		watch.angle = math.atan2(away.X, away.Z)
+		distance = math.clamp(away.Magnitude, 4, Config.spectate)
+	elseif wanted == "menu" and current ~= "menu" then
+		viewFor = math.huge
+	end
+	current = wanted
+	return current
+end
+
+local function step(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	dt = math.min(dt, 0.1)
+	clock += dt
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	local pilot = ctx.Pilot
+	local cf, state = pilot.cframe(), pilot.state
+	if current == "fly" and cf and state then
+		fly(dt, cf, state)
+	elseif current == "watch" then
+		circle(dt)
+	elseif current == "menu" then
+		drift(dt)
+	end -- "fly" with no plane yet: hold still, it launches in a moment
+	kick = math.max(0, kick - KICK_FADE * dt * math.max(0.25, kick))
+	local shown = eye
+	if kick > 0.002 then
+		local a = rad(KICK_ANGLE) * kick * kick
+		local n = clock * 17
+		shown = eye * CFrame.Angles(a * math.noise(n, 1.5), a * math.noise(n, 7.5), a * 1.5 * math.noise(n, 13.5))
+	end
+	camera.CFrame = shown
+	camera.FieldOfView = fov
+end
+
+function CameraRig.init(context: { [string]: any })
+	ctx = context
+end
+
+function CameraRig.start(_: any)
+	RunService:BindToRenderStep("CameraRig", Enum.RenderPriority.Camera.Value, step)
+end
+
+return CameraRig

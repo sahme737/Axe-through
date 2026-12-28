@@ -55,7 +55,7 @@ Layout.Shelves = {
 	{ room = "Kitchen", cf = face(v3(-122, 106, -90), v3(-0.15, 0, 1)) },
 	{ room = "Kitchen", cf = face(v3(-122, 47, -82), v3(0, 0, 1)) }, -- the long counter
 	{ room = "Kitchen", cf = face(v3(-326, 48, -48), v3(1, 0.05, 0.1)) }, -- beside the range
-	{ room = "Kitchen", cf = face(v3(-326, 48, 58), v3(1, 0.05, 0.05)) },
+	{ room = "Kitchen", cf = face(v3(-326, 48, 58), v3(1, 0.05, -0.25)) },
 	{ room = "Kitchen", cf = face(v3(-76, 101, 77), v3(-1, 0, -0.15)) }, -- on the dresser
 	{ room = "Kitchen", cf = face(v3(-150, 50, 86), v3(0, 0.08, -1)) }, -- window sill
 	{ room = "Kitchen", cf = face(v3(-284, 50, 86), v3(-0.1, 0.08, -1)) },
@@ -63,10 +63,10 @@ Layout.Shelves = {
 	{ room = "Hallway", cf = face(v3(48, 44, -93), v3(-0.1, 0, 1)) }, -- telephone table
 	{ room = "Hallway", cf = face(v3(47, 86, -133), v3(-0.2, 0, 1)) }, -- on the grandfather clock
 	{ room = "Hallway", cf = face(v3(-49, 86, -128), v3(0.1, 0, 1)) }, -- hat shelf
-	{ room = "Hallway", cf = face(v3(0, 66, 138), v3(0, 0.05, -1)) }, -- stair landing
+	{ room = "Hallway", cf = face(v3(0, 82, 138), v3(0, 0, -1)) }, -- stair landing
 	{ room = "Hallway", cf = face(v3(-43, 66, 136), v3(0.1, 0.05, -1)) },
-	{ room = "Hallway", cf = face(v3(14, 92, 140), v3(-0.1, -0.05, -1)) },
-	{ room = "Hallway", cf = face(v3(-14, 92, 140), v3(0.1, -0.05, -1)) },
+	{ room = "Hallway", cf = face(v3(22, 94, 138), v3(-0.1, -0.05, -1)) },
+	{ room = "Hallway", cf = face(v3(-22, 94, 138), v3(0.1, -0.05, -1)) },
 
 	{ room = "Living", cf = face(v3(125, 112, -110), v3(0, -0.05, 1)) }, -- tall bookcases
 	{ room = "Living", cf = face(v3(312, 112, -110), v3(-0.05, -0.05, 1)) },
@@ -185,7 +185,7 @@ local POINTS: { { any } } = {
 	{ "kNE", -96, 61, -50, "Kitchen" },
 	{ "kS", -204, 58, 76, "Kitchen" },
 	{ "kSW", -290, 58, 62, "Kitchen" },
-	{ "kSE", -108, 60, 62, "Kitchen" },
+	{ "kSE", -102, 60, 64, "Kitchen" },
 	-- kitchen, high
 	{ "kHN", -204, 99, -46, "Kitchen" },
 	{ "kHW", -292, 100, -8, "Kitchen" },
@@ -198,10 +198,11 @@ local POINTS: { { any } } = {
 	{ "kLE", -108, 13, 20, "Kitchen" },
 	{ "kLS", -204, 15, 82, "Kitchen" },
 	{ "kLSW", -290, 18, 64, "Kitchen" },
-	{ "kLSE", -94, 16, 68, "Kitchen" },
+	{ "kLSE", -95, 16, 56, "Kitchen" },
+	{ "kLNE", -108, 15, -44, "Kitchen" },
 	{ "kUnder", -204, 13, 14, "Kitchen", true },
 	-- through the cabinets
-	{ "kT0", -86, 21, -70, "Kitchen" },
+	{ "kT0", -80, 20, -80, "Kitchen" },
 	{ "kT1", -106, 19, -85, "Kitchen", true },
 	{ "kT2", -190, 19, -85, "Kitchen", true },
 	{ "kT3", -262, 19, -85, "Kitchen", true },
@@ -292,18 +293,19 @@ local LINKS: { { string } } = {
 	{ "kHN", "kHW", "kHE" },
 	{ "kHS", "kHW", "kSE", "kSW" },
 	{ "kHE", "ductK", "kE" },
-	{ "kLN", "kLNW", "kT0", "kT5" },
+	{ "kLN", "kLNW", "kLNE", "kT5" },
+	{ "kLNE", "kT0", "kLE", "kN" },
 	{ "kLNW", "kLW", "kT4" },
 	{ "kLW", "kUnder", "kLSW" },
 	{ "kUnder", "kLE" },
 	{ "kLE", "kT0", "doorLow" },
-	{ "kLS", "kLSW", "kLSE" },
+	{ "kLS", "kLSW" },
 	{ "kLSE", "doorLow" },
 	{ "kT0", "kT1" },
 	{ "kT1", "kT2" },
 	{ "kT2", "kT3", "kT5" },
 	{ "kT3", "kT4" },
-		{ "kCh1", "kCh2" },
+	{ "kCh1", "kCh2" },
 	{ "kCh2", "kE" },
 	-- hallway
 	{ "door", "hW" },
@@ -412,7 +414,7 @@ Layout.Events = {
 		position = v3(224, 101, 0), -- blade height, on the axle
 		radius = 75,
 		min = v3(149, 31, -75),
-		max = v3(299, 105, 75),
+		max = v3(299, 101, 75),
 		push = v3(0, -1, 0), -- and round the axle, clockwise from above
 	},
 } :: { RoomEvent }

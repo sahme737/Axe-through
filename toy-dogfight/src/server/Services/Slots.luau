@@ -1,10 +1,11 @@
 --!strict
 -- Who sits where. 12 seats, odd = Red, even = Blue, each held by a person or a bot. The only place that maps player <-> slot.
 --   Slots.list[n], Slots.get(n), Slots.of(player), Slots.player(n), Slots.set(slot, attribute, value), Slots.add(slot, attribute, n)
---   Slots.join(player), Slots.leave(player, notice?), Slots.refreshLook(player) (looks change at the next launch anyway)
+--   Slots.join(player), Slots.leave(player, notice?), Slots.refreshLook(player) (called by itself when equipment changes)
 --   Slots.limiter(rate, burst) -> allowed(player): a rate limit for one remote
--- Calls out: Profile.get(player).equipped, Profile.level(player), Profile.view(player)?.vip, Social.squadOf(player): number,
---   Match.seated(slot), Match.unseated(slot, player), Planes.occupantChanged(slot), Weapons.forget(slot), Bots.reset(slot)
+-- Calls out: Kits.equipped(player), Kits.onChange(fn), Shop.isVip(player), Profile.get(player).stats, Profile.level(player),
+--   Social.squadOf(player), Social.groups(players), Social.onChange(fn), Match.seated(slot), Match.score(team),
+--   Planes.occupantChanged(slot), Weapons.forget(slot), Bots.reset(slot)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -188,20 +189,20 @@ end
 
 -- People ----------------------------------------------------------------------------------------------------------------
 
-function Slots.refreshLook(player: Player)
+-- Paint and stickers change at once; another plane only with a launch, so nobody's plane swaps in mid-air
+function Slots.refreshLook(player: Player, plane: boolean?)
 	local s = bySeat[player]
-	local data = if s then ctx.Profile.get(player) else nil
-	if not s or not data then
+	if not s then
 		return
 	end
-	local equipped = data.equipped or {}
-	local plane = equipped.Plane
-	Slots.set(s, "PlaneId", if type(plane) == "string" and FlightConfig.Planes[plane] then plane else FlightConfig.DefaultPlane)
+	local equipped = ctx.Kits.equipped(player)
+	if plane then
+		Slots.set(s, "PlaneId", if FlightConfig.Planes[equipped.Plane] then equipped.Plane else FlightConfig.DefaultPlane)
+	end
 	for _, kind in LOOKS do
 		Slots.set(s, kind, equipped[kind] or (Kits.Defaults :: any)[kind])
 	end
-	local view = if ctx.Profile.view then ctx.Profile.view(player) else nil
-	Slots.set(s, "Vip", view ~= nil and view.vip == true)
+	Slots.set(s, "Vip", ctx.Shop.isVip(player) == true)
 end
 
 local function squadOf(player: Player): number
@@ -234,12 +235,20 @@ local function pickSeat(player: Player): Slot?
 	if not team then -- even: help the side that is losing
 		team = if ctx.Match.score(1) <= ctx.Match.score(2) then 1 else 2
 	end
-	local squad = squadOf(player)
-	if squad ~= 0 and Config.Seating.partySameTeam then
-		for other, s in bySeat do
-			if squadOf(other) == squad then
-				team = s.team
-				break
+	if Config.Seating.partySameTeam then -- squad or friends already flying: join them if they have room
+		local everyone = { player }
+		for other in bySeat do
+			table.insert(everyone, other)
+		end
+		for _, group in ctx.Social.groups(everyone) do
+			if table.find(group, player) then
+				for _, other in group do
+					local s = bySeat[other]
+					if s then
+						team = s.team
+						break
+					end
+				end
 			end
 		end
 	end
@@ -255,7 +264,7 @@ local function sit(s: Slot, player: Player)
 	Slots.set(s, "UserId", player.UserId)
 	Slots.set(s, "Squad", squadOf(player))
 	Slots.clearStats(s)
-	Slots.refreshLook(player)
+	Slots.refreshLook(player, true)
 	ctx.Weapons.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 end
@@ -292,7 +301,6 @@ function Slots.leave(player: Player, notice: string?)
 	end
 	bySeat[player] = nil
 	makeBot(s) -- keeps the plane, the score and the fight it is in
-	ctx.Match.unseated(s.n, player)
 	ctx.Weapons.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 	ctx.Bots.reset(s.n)
@@ -346,25 +354,20 @@ function Slots.split(groups: { Group }, size: number): { number }
 end
 
 function Slots.rebalance()
-	local groups: { Group } = {}
-	local squads: { [number]: Group } = {}
+	local people: { Player } = {}
 	for _, s in Slots.list do
-		local player = s.player
-		if player then
-			local squad = if Config.Seating.partySameTeam then squadOf(player) else 0
-			local g = squads[squad]
-			if squad == 0 or not g or g.size >= Config.TeamSize then
-				g = { size = 0, level = 0, red = 0, members = {} }
-				table.insert(groups, g)
-				if squad ~= 0 then
-					squads[squad] = g
-				end
-			end
-			g.size += 1
-			g.level += ctx.Profile.level(player)
-			g.red += if s.team == 1 then 1 else 0
-			table.insert(g.members, player)
+		if s.player then
+			table.insert(people, s.player)
 		end
+	end
+	local groups: { Group } = {}
+	for _, members in if Config.Seating.partySameTeam then ctx.Social.groups(people) else {} do
+		local g: Group = { size = #members, level = 0, red = 0, members = members }
+		for _, player in members do
+			g.level += ctx.Profile.level(player)
+			g.red += if bySeat[player].team == 1 then 1 else 0
+		end
+		table.insert(groups, g)
 	end
 	local teams = Slots.split(groups, Config.TeamSize)
 	local moving: { { player: Player, team: number } } = {}
@@ -436,6 +439,15 @@ function Slots.start(_: any)
 	Net.event("Leave").OnServerEvent:Connect(function(player: Player)
 		if allowed(player) then
 			Slots.leave(player)
+		end
+	end)
+	ctx.Kits.onChange(function(player: Player)
+		Slots.refreshLook(player)
+	end)
+	ctx.Social.onChange(function(player: Player)
+		local s = bySeat[player]
+		if s then
+			Slots.set(s, "Squad", squadOf(player))
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)

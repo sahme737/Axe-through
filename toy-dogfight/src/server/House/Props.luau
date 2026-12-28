@@ -36,8 +36,18 @@ end
 
 -- Books standing in a row along x from x0 to x1, spines facing +z.
 local SPINES = {
-	rgb(122, 40, 40), rgb(44, 66, 104), rgb(48, 86, 66), rgb(188, 148, 84), rgb(92, 58, 40), rgb(222, 206, 172),
-	rgb(168, 88, 48), rgb(70, 60, 88), rgb(56, 56, 60), rgb(150, 60, 50), rgb(104, 124, 96), rgb(200, 178, 130),
+	rgb(122, 40, 40),
+	rgb(44, 66, 104),
+	rgb(48, 86, 66),
+	rgb(188, 148, 84),
+	rgb(92, 58, 40),
+	rgb(222, 206, 172),
+	rgb(168, 88, 48),
+	rgb(70, 60, 88),
+	rgb(56, 56, 60),
+	rgb(150, 60, 50),
+	rgb(104, 124, 96),
+	rgb(200, 178, 130),
 }
 function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, depth: number, height: number)
 	local x = x0
@@ -50,7 +60,12 @@ function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, d
 		local look: Look = { c = c, m = Enum.Material.Leather }
 		if rng:NextNumber() < 0.07 and x < x1 - 7 then
 			-- one leans on its neighbour
-			k:box(v3(1.8, h * 0.94, d), CFrame.new(x + 2.6, y + h * 0.47 + 0.2, zBack + d / 2) * CFrame.Angles(0, 0, rad(12)), look, { shadow = false })
+			k:box(
+				v3(1.8, h * 0.94, d),
+				CFrame.new(x + 2.6, y + h * 0.47 + 0.2, zBack + d / 2) * CFrame.Angles(0, 0, rad(12)),
+				look,
+				{ shadow = false }
+			)
 			x += 5.2
 			continue
 		end
@@ -113,9 +128,9 @@ end
 function Props.kettle(k: Kit, at: Vector3, s: number, q: boolean?): (Kit, Vector3)
 	local g = k:group("Kettle", at)
 	g:cyl(v3(0, 0, 0), 6.4 * s, 1 * s, L.copperDark)
-	g:cyl(v3(0, 1 * s, 0), 7.6 * s, 2 * s, L.copper, { q = q })
-	g:cyl(v3(0, 3 * s, 0), 8 * s, 4 * s, L.copper, { q = q })
-	g:egg(v3(16, 11, 16) * s, v3(0, 7 * s, 0), L.copper)
+	g:cyl(v3(0, 1 * s, 0), 7 * s, 2 * s, L.copper, { q = q })
+	g:cyl(v3(0, 3 * s, 0), 7.3 * s, 6 * s, L.copper, { q = q })
+	g:egg(v3(17, 13.4, 17) * s, v3(0, 6.6 * s, 0), L.copper)
 	g:cyl(v3(0, 11.6 * s, 0), 3.6 * s, 0.9 * s, L.copperDark)
 	local lid = g:group(if q then "KettleLid" else "Lid")
 	lid:cyl(v3(0, 12.5 * s, 0), 3.1 * s, 0.7 * s, L.copper)
@@ -150,6 +165,12 @@ function Props.teacup(k: Kit, at: Vector3, s: number, q: boolean?)
 	g:cyl(v3(0, 4.6 * s, 0), 4.95 * s, 1.5 * s, L.chinaBlue)
 	g:cyl(v3(0, 6.1 * s, 0), 5.1 * s, 0.8 * s, L.china)
 	g:cyl(v3(0, 6.85 * s, 0), 4.7 * s, 0.1, { c = rgb(142, 74, 34), m = Enum.Material.SmoothPlastic, r = 0.12 })
+	g:box(
+		v3(0.4, 0.4, 0.4),
+		v3(0, 7.2 * s, 0),
+		{ c = L.china.c, m = Enum.Material.SmoothPlastic, t = 1 },
+		{ name = "CupSteam", shadow = false }
+	)
 	for i = 0, 7 do
 		local a = i * math.pi / 4
 		g:ball(v3(math.cos(a) * 4.75, 5.35, math.sin(a) * 4.75) * s, 0.55 * s, L.china)
@@ -248,7 +269,12 @@ function Props.trail(k: Kit, at: Vector3, length: number, count: number)
 		for i = 1, n do
 			local y = -len * i / n
 			local side = if i % 2 == 0 then 1 else -1
-			g:egg(v3(2.7, 0.4, 2.2), CFrame.new(x + side * 1.3 - y / len, y, 0.8) * CFrame.Angles(rad(rng:NextNumber(40, 80)), 0, rad(side * 35)), Kit.shade(L.leaf, rng:NextNumber(0.75, 1.2)), { shadow = false })
+			g:egg(
+				v3(2.7, 0.4, 2.2),
+				CFrame.new(x + side * 1.3 - y / len, y, 0.8) * CFrame.Angles(rad(rng:NextNumber(40, 80)), 0, rad(side * 35)),
+				Kit.shade(L.leaf, rng:NextNumber(0.75, 1.2)),
+				{ shadow = false }
+			)
 		end
 	end
 end
@@ -256,7 +282,11 @@ end
 -- Jug of hydrangeas
 function Props.flowers(k: Kit, at: Vector3, s: number, color: Color3, second: Color3)
 	local g = k:group("Flowers", at)
-	g:lathe(Vector3.zero, { { 2.2 * s, 0.6 * s }, { 3 * s, 1.4 * s }, { 3.5 * s, 2.6 * s }, { 2.9 * s, 1.4 * s }, { 2.2 * s, 1.6 * s }, { 2.6 * s, 0.7 * s } }, L.china)
+	g:lathe(
+		Vector3.zero,
+		{ { 2.2 * s, 0.6 * s }, { 3 * s, 1.4 * s }, { 3.5 * s, 2.6 * s }, { 2.9 * s, 1.4 * s }, { 2.2 * s, 1.6 * s }, { 2.6 * s, 0.7 * s } },
+		L.china
+	)
 	g:hoop(CFrame.new(v3(3.6, 4.8, 0) * s), 1.9 * s, 0.6 * s, 7, L.china, nil, -170, -10)
 	local rng = k.rng
 	for i = 1, 5 do
@@ -297,17 +327,37 @@ function Props.picture(k: Kit, x: number, y: number, w: number, h: number, kind:
 		g:span(-a, -b, 0.62, a, -b * 0.1, 0.72, paint(rgb(58, 104, 122)), { shadow = false })
 		g:span(-a, -b, 0.72, a, -b * 0.55, 0.8, paint(rgb(38, 78, 98)), { shadow = false })
 		g:box(v3(a * 0.55, b * 0.12, 0.2), v3(a * 0.1, -b * 0.06, 0.85), paint(rgb(92, 56, 38)), { shadow = false })
-		g:wedge(v3(0.2, b * 0.75, a * 0.34), CFrame.new(a * 0.02, b * 0.4, 0.85) * CFrame.Angles(0, math.pi / 2, 0), paint(rgb(240, 232, 212)), { shadow = false })
-		g:wedge(v3(0.2, b * 0.55, a * 0.24), CFrame.new(a * 0.32, b * 0.3, 0.85) * CFrame.Angles(0, -math.pi / 2, 0), paint(rgb(226, 212, 184)), { shadow = false })
+		g:wedge(
+			v3(0.2, b * 0.75, a * 0.34),
+			CFrame.new(a * 0.02, b * 0.4, 0.85) * CFrame.Angles(0, math.pi / 2, 0),
+			paint(rgb(240, 232, 212)),
+			{ shadow = false }
+		)
+		g:wedge(
+			v3(0.2, b * 0.55, a * 0.24),
+			CFrame.new(a * 0.32, b * 0.3, 0.85) * CFrame.Angles(0, -math.pi / 2, 0),
+			paint(rgb(226, 212, 184)),
+			{ shadow = false }
+		)
 	elseif kind == "flower" then
 		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 224, 200)), { shadow = false })
 		g:rod(v3(0, -b * 0.8, 0.7), v3(a * 0.1, b * 0.3, 0.7), 0.25, paint(rgb(74, 110, 62)))
 		for i = 0, 5 do
 			local q = i * math.pi / 3
-			g:egg(v3(a * 0.5, a * 0.32, 0.3), CFrame.new(a * 0.1 + math.cos(q) * a * 0.34, b * 0.35 + math.sin(q) * a * 0.34, 0.75) * CFrame.Angles(0, 0, q), paint(rgb(198, 92, 84)), { shadow = false })
+			g:egg(
+				v3(a * 0.5, a * 0.32, 0.3),
+				CFrame.new(a * 0.1 + math.cos(q) * a * 0.34, b * 0.35 + math.sin(q) * a * 0.34, 0.75) * CFrame.Angles(0, 0, q),
+				paint(rgb(198, 92, 84)),
+				{ shadow = false }
+			)
 		end
 		g:egg(v3(a * 0.32, a * 0.32, 0.5), v3(a * 0.1, b * 0.35, 0.85), paint(rgb(232, 186, 80)), { shadow = false })
-		g:egg(v3(a * 0.7, a * 0.24, 0.3), CFrame.new(a * 0.36, -b * 0.35, 0.72) * CFrame.Angles(0, 0, 0.6), paint(rgb(84, 122, 70)), { shadow = false })
+		g:egg(
+			v3(a * 0.7, a * 0.24, 0.3),
+			CFrame.new(a * 0.36, -b * 0.35, 0.72) * CFrame.Angles(0, 0, 0.6),
+			paint(rgb(84, 122, 70)),
+			{ shadow = false }
+		)
 	else -- hills
 		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 206, 164)), { shadow = false })
 		g:span(-a, b * 0.2, 0.62, a, b, 0.66, paint(rgb(172, 196, 204)), { shadow = false })
@@ -315,7 +365,12 @@ function Props.picture(k: Kit, x: number, y: number, w: number, h: number, kind:
 		g:span(-a, -b, 0.66, a, -b * 0.2, 0.76, paint(rgb(104, 128, 78)), { shadow = false })
 		g:span(-a, -b, 0.76, a, -b * 0.62, 0.84, paint(rgb(150, 142, 76)), { shadow = false })
 		for i = 0, 2 do
-			g:egg(v3(a * 0.3, b * 0.36, 0.24), v3(-a * 0.6 + i * a * 0.26, -b * 0.12 + (i % 2) * b * 0.06, 0.82), paint(rgb(62, 88, 58)), { shadow = false })
+			g:egg(
+				v3(a * 0.3, b * 0.36, 0.24),
+				v3(-a * 0.6 + i * a * 0.26, -b * 0.12 + (i % 2) * b * 0.06, 0.82),
+				paint(rgb(62, 88, 58)),
+				{ shadow = false }
+			)
 		end
 	end
 end
@@ -327,7 +382,12 @@ function Props.clock(k: Kit, x: number, y: number, r: number, rim: Look)
 	g:rod(v3(0, 0, 1.8), v3(0, 0, 2), r * 0.87, L.cream)
 	for i = 0, 11 do
 		local long = if i % 3 == 0 then 0.2 else 0.1
-		g:box(v3(r * 0.05, r * long, 0.15), CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r * (0.8 - long / 2), 2.05), L.black, { shadow = false })
+		g:box(
+			v3(r * 0.05, r * long, 0.15),
+			CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r * (0.8 - long / 2), 2.05),
+			L.black,
+			{ shadow = false }
+		)
 	end
 	g:box(v3(r * 0.07, r * 0.5, 0.2), CFrame.Angles(0, 0, rad(-62)) * CFrame.new(0, r * 0.2, 2.2), L.black, { shadow = false })
 	g:box(v3(r * 0.05, r * 0.72, 0.2), CFrame.Angles(0, 0, rad(-300)) * CFrame.new(0, r * 0.3, 2.4), L.black, { shadow = false })
@@ -353,7 +413,11 @@ end
 -- Table lamp with a glowing shade
 function Props.tableLamp(k: Kit, at: Vector3, s: number, base: Look, bright: number)
 	local g = k:group("Lamp", at)
-	g:lathe(Vector3.zero, { { 2.6 * s, 0.7 * s }, { 1 * s, 0.8 * s }, { 2.2 * s, 1.4 * s }, { 2.9 * s, 2.6 * s }, { 2 * s, 1.4 * s }, { 0.8 * s, 2 * s } }, base)
+	g:lathe(
+		Vector3.zero,
+		{ { 2.6 * s, 0.7 * s }, { 1 * s, 0.8 * s }, { 2.2 * s, 1.4 * s }, { 2.9 * s, 2.6 * s }, { 2 * s, 1.4 * s }, { 0.8 * s, 2 * s } },
+		base
+	)
 	local shade = Kit.shade(L.shade, 0.92)
 	for i = 0, 4 do
 		g:cyl(v3(0, (9 + i * 1.5) * s, 0), (5.4 - i * 0.55) * s, 1.52 * s, shade, { light = true })

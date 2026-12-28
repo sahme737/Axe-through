@@ -18,10 +18,10 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
 local MeshKit = require(Shared.MeshKit)
 local Net = require(Shared.Net)
+local PickupModel = require(Shared.PickupModel)
 local Types = require(Shared.Types)
 local Ui = require(Shared.Config.Ui)
 
@@ -402,6 +402,20 @@ function UiKit.stripes(props: { [string]: any }, parent: Instance?, vertical: bo
 	return box
 end
 
+-- The cutting mat things are built on: blue, with its printed grid
+function UiKit.mat(parent: Instance): any
+	local mat = new("Frame", { Name = "Mat", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true }, parent)
+	UiKit.corner(mat, 14)
+	UiKit.gradient(mat, Color3.fromRGB(44, 74, 116), Color3.fromRGB(14, 25, 46), 100)
+	UiKit.stroke(mat, C.navyLine, 1.5, 0.3)
+	for i = 1, 11 do
+		local clear = if i % 3 == 0 then 0.88 else 0.95
+		new("Frame", { Position = UDim2.fromScale(i / 12, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = C.light, BackgroundTransparency = clear }, mat)
+		new("Frame", { Position = UDim2.fromScale(0, i / 12), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.light, BackgroundTransparency = clear }, mat)
+	end
+	return mat
+end
+
 function UiKit.rule(props: { [string]: any }, parent: Instance?, color: Color3?, clear: number?): any
 	props.BackgroundColor3 = color or C.paperLine
 	props.BackgroundTransparency = clear or 0
@@ -483,13 +497,22 @@ export type Button = {
 	enabled: () -> boolean,
 }
 
+-- What gamepad selection looks like
+function UiKit.ring(button: any, radius: number)
+	local ring = new("Frame", { Name = "Ring", Position = UDim2.fromOffset(-5, -5), Size = UDim2.new(1, 10, 1, 10), BackgroundTransparency = 1 })
+	UiKit.corner(ring, radius + 5)
+	UiKit.stroke(ring, C.brassUp, 3)
+	button.SelectionImageObject = ring
+end
+
 -- opts: text, kind, size (text), sound, radius, lip, onClick, props
 function UiKit.button(opts: any, parent: Instance?): Button
 	local props = opts.props or {}
 	props.Text = ""
 	props.AutoButtonColor = false
 	local hit = new("TextButton", props, parent)
-	local lip = opts.lip or 4
+	local lip: number = opts.lip or 4
+	local onClick: (() -> ())? = opts.onClick
 	local radius = opts.radius or 9
 	local base = new("Frame", { Name = "Lip", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = C.ink }, hit)
 	UiKit.corner(base, radius)
@@ -537,14 +560,11 @@ function UiKit.button(opts: any, parent: Instance?): Button
 			return
 		end
 		UiKit.sound(opts.sound or "UiTap")
-		if opts.onClick then
-			opts.onClick()
+		if onClick then
+			onClick()
 		end
 	end)
-	local ring = new("Frame", { Name = "Ring", Position = UDim2.fromOffset(-5, -5), Size = UDim2.new(1, 10, 1, 10), BackgroundTransparency = 1 })
-	UiKit.corner(ring, radius + 5)
-	UiKit.stroke(ring, C.brassUp, 3)
-	hit.SelectionImageObject = ring
+	UiKit.ring(hit, radius)
 	return {
 		gui = hit,
 		face = face,
@@ -631,8 +651,20 @@ export type View = {
 	world: any,
 	camera: any,
 	set: (any) -> (),
+	shape: (number) -> (), -- new width / height
 	aim: (number, number?) -> (), -- turn and tilt in degrees around the model
 }
+
+-- Moves a model and everything welded to it by hand. Nothing else moves welded parts before a WorldModel is drawn, and the
+-- camera has to be framed on where they really are.
+function UiKit.place(model: Model, cf: CFrame)
+	local by = cf * (model.PrimaryPart :: BasePart).CFrame:Inverse()
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CFrame = by * part.CFrame
+		end
+	end
+end
 
 local function corners(root: Instance, fn: (Vector3) -> ())
 	for _, part: any in root:GetDescendants() do
@@ -701,6 +733,10 @@ function UiKit.view(props: { [string]: any }, model: any, opts: any?, parent: In
 				fit()
 			end
 		end,
+		shape = function(ratio: number)
+			aspect = ratio
+			fit()
+		end,
 		aim = function(newYaw: number, newTilt: number?)
 			yaw, tilt = newYaw, newTilt or tilt
 			look()
@@ -750,19 +786,9 @@ function UiKit.stand(low: number): Model
 	return MeshKit.build("Stand", list.specs, { Wood = MeshKit.finish(Color3.fromRGB(104, 58, 34), 0.12) })
 end
 
-local function optional(name: string): any
-	local module = Shared:FindFirstChild(name)
-	return module and (require :: any)(module)
-end
-
--- The real pickup model, or nil if there is none for that name
-function UiKit.pickup(kind: string): Model?
-	local PickupModel = optional("PickupModel")
-	if not PickupModel then
-		return nil
-	end
-	local ok, model = pcall(PickupModel.build, kind)
-	return if ok then model else nil
+-- The real pickup model for a weapon id, "glue" or "parts"
+function UiKit.pickup(kind: string): Model
+	return PickupModel.build(kind)
 end
 
 -- "120" with a cog in front. Returns the holder and a function to change the text.
@@ -893,7 +919,7 @@ end
 
 -- The match, read only ----------------------------------------------------------------------------------------
 
-UiKit.state = nil :: Instance?
+UiKit.state = nil :: any
 
 function UiKit.now(): number
 	return workspace:GetServerTimeNow()
@@ -904,10 +930,20 @@ function UiKit.get(name: string): any
 	return s and s:GetAttribute(name)
 end
 
-function UiKit.slot(n: number?): Instance?
+function UiKit.slot(n: number?): any
 	local s = UiKit.state
 	local slots = s and s:FindFirstChild("Slots")
 	return if slots and n then slots:FindFirstChild(tostring(n)) else nil
+end
+
+-- Owner (0, 1, 2), progress (-1 Red .. +1 Blue) and contested of a room
+function UiKit.room(id: string): (number, number, boolean)
+	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
+	local data: any = folder and folder:FindFirstChild(id)
+	if not data then
+		return 0, 0, false
+	end
+	return data:GetAttribute("Owner") or 0, data:GetAttribute("Progress") or 0, data:GetAttribute("Contested") == true
 end
 
 local seat: number? = nil
@@ -994,16 +1030,9 @@ function UiKit.nextKit(): (string?, number)
 	return best, if best then UiKit.pieces(best) else 0
 end
 
--- 0..1 of the way through the current level. `xp` counts from the very start.
+-- 0..1 of the way through the current level
 function UiKit.levelShare(view: Types.ProfileView): number
-	local L = Goals.Level
-	local before = 0
-	for n = 1, math.min(view.level, L.max) - 1 do
-		before += L.base + L.step * (n - 1)
-	end
-	local need = if view.level >= L.max then L.starXp else L.base + L.step * (view.level - 1)
-	local into = view.xp - before
-	return math.clamp((if into < 0 then view.xp else into % math.max(need, 1)) / need, 0, 1)
+	return math.clamp(view.levelInto / math.max(view.levelNeed, 1), 0, 1)
 end
 
 -- Where a world point lands on a screen of `size` pixels. Third value: is it in front of the camera?

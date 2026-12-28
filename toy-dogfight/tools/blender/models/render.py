@@ -13,7 +13,7 @@ ap.add_argument("--w", type=int, default=520); ap.add_argument("--h", type=int, 
 ap.add_argument("--samples", type=int, default=20)
 ap.add_argument("--fit", type=float, default=0)     # half width in studs, 0 = automatic
 ap.add_argument("--floor", default="wood")
-ap.add_argument("--mesh", action="store_true")      # draw assets/meshes OBJ instead of parts
+ap.add_argument("--cull", action="store_true")      # paint back faces magenta: Roblox would not draw them
 a = ap.parse_args()
 
 VIEWS = {  # camera direction in Roblox axes (x right, y up, z back)
@@ -43,6 +43,9 @@ def mat(p):
         b.inputs["Alpha"].default_value = 1 - p["clear"]; b.inputs["Roughness"].default_value = 0.05
     if mt == "Neon":
         b.inputs["Emission Color"].default_value = b.inputs["Base Color"].default_value; b.inputs["Emission Strength"].default_value = 2
+    if a.cull:
+        n = m.node_tree; g = n.nodes.new("ShaderNodeNewGeometry"); e = n.nodes.new("ShaderNodeEmission"); mx = n.nodes.new("ShaderNodeMixShader"); o = n.nodes["Material Output"]
+        e.inputs[0].default_value = (1, 0, 1, 1); n.links.new(g.outputs["Backfacing"], mx.inputs[0]); n.links.new(b.outputs[0], mx.inputs[1]); n.links.new(e.outputs[0], mx.inputs[2]); n.links.new(mx.outputs[0], o.inputs[0])
     MATS[key] = m
     return m
 
@@ -107,6 +110,12 @@ cam.data.lens = 60
 def render(job):
     obs = []; pts = []
     for p in job["parts"]:
+        if p["shape"] == "Mesh":
+            me = bpy.data.meshes.new("h"); me.from_pydata([R @ Vector(v) for v in p["verts"]], [], p["faces"])
+            for poly in me.polygons: poly.use_smooth = True
+            me.set_sharp_from_angle(angle=math.radians(50)); me.materials.append(mat(p))
+            ob = bpy.data.objects.new("h", me); bpy.context.collection.objects.link(ob); obs.append(ob)
+            pts.extend(v.co for v in me.vertices); continue
         c = p["cf"]; s = p["size"]
         rot = Matrix(((c[3], c[4], c[5]), (c[6], c[7], c[8]), (c[9], c[10], c[11])))
         M = (R @ rot @ Matrix.Diagonal(Vector(s))).to_4x4(); M.translation = R @ Vector(c[:3])

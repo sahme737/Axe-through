@@ -11,6 +11,8 @@ local Combat = require(Shared.Config.Combat)
 local Layout = require(Shared.Layout)
 local Match = require(Shared.Config.Match)
 local Net = require(Shared.Net)
+local RoomRules = require(Shared.RoomRules)
+local TrainPath = require(Shared.TrainPath)
 local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -23,7 +25,6 @@ local ctx: any
 local hud: UiKit.Screen
 local marks: UiKit.Screen
 local shown = false
-local TrainPath: any = nil
 
 -- Score plate ---------------------------------------------------------------------------------------------
 
@@ -97,17 +98,16 @@ function Hud.played(): number?
 end
 
 local EVENT_TEXT: { [string]: string } = { steam = "KETTLE STEAM", fan = "CEILING FAN", door = "FRONT DOOR" }
-local underdog = 0
 
 -- One quiet line under the rooms: the most useful thing right now
-local function statusText(): (string?, Color3?)
+local function statusText(): (string?, Color3)
 	local phase, now = UiKit.get("Phase"), UiKit.now()
 	if phase == "Warmup" then
 		return `Match starts in {math.max(1, math.ceil((UiKit.get("EndsAt") or now) - now))}`, C.brass
 	end
 	local t = Hud.played()
 	if not t then
-		return nil
+		return nil, C.brass
 	end
 	for _, at in Match.Train.runs do
 		local wait = at - t
@@ -115,12 +115,13 @@ local function statusText(): (string?, Color3?)
 			return `Train in {math.ceil(wait)}. First plane wins the firework`, C.brassUp
 		end
 	end
-	for name, event in Match.RoomEvents :: any do
+	for name, event: any in Match.RoomEvents :: any do
 		local wait = if t < event.first then event.first - t else event.every - (t - event.first) % event.every
 		if wait <= event.warning then
 			return `{Ui.RoomNames[event.room]}: {string.lower(EVENT_TEXT[name] or name)} in {math.ceil(wait)}`, C.warn
 		end
 	end
+	local underdog = UiKit.get("Underdog") or 0
 	if underdog ~= 0 then
 		local mine = underdog == UiKit.teamOf(UiKit.mySlot())
 		return if mine then "Underdog: one pass turns a room" else `{Ui.Team[underdog].name} is the underdog`, UiKit.teamColors(underdog).main
@@ -128,7 +129,7 @@ local function statusText(): (string?, Color3?)
 	if phase == "Finale" then
 		return "Rooms score double", C.brassUp
 	end
-	return nil
+	return nil, C.brass
 end
 
 local lastTick = -1
@@ -154,49 +155,34 @@ local function updateScore(now: number)
 	end
 	lastTick = whole
 
-	local red, blue = UiKit.get("RedScore") or 0, UiKit.get("BlueScore") or 0
-	local gap = math.abs(red - blue)
-	local behind = if red < blue then 1 else 2
-	if gap >= Match.Comeback.gap then
-		underdog = behind
-	elseif gap <= Match.Comeback.clearGap or underdog ~= behind then
-		underdog = 0
-	end
-
-	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
 	for id, chip in rooms do
-		local data = folder and folder:FindFirstChild(id)
-		if data then
-			local owner = data:GetAttribute("Owner") or 0
-			local progress = data:GetAttribute("Progress") or 0
-			if owner ~= chip.owner then
-				if chip.owner >= 0 and owner ~= 0 then
-					UiKit.pop(chip.box, 1.2)
-				end
-				chip.owner = owner
-				UiKit.setMark(chip.mark, owner)
+		local owner, progress, contested = UiKit.room(id)
+		if owner ~= chip.owner then
+			if chip.owner >= 0 and owner ~= 0 then
+				UiKit.pop(chip.box, 1.2)
 			end
-			if progress ~= chip.progress then
-				chip.progress = progress
-				local side = if progress < 0 then 1 elseif progress > 0 then 2 else 0
-				local colors = UiKit.teamColors(side)
-				chip.paint.Color = ColorSequence.new(colors.main, colors.down)
-				chip.fill.AnchorPoint = V2(if side == 2 then 1 else 0, 0)
-				chip.fill.Position = UDim2.fromScale(if side == 2 then 1 else 0, 0)
-				UiKit.tween(chip.fill, 0.3, { Size = UDim2.fromScale(math.clamp(math.abs(progress), 0, 1), 1) })
-			end
-			local contested = data:GetAttribute("Contested") == true
-			chip.edge.Color = if contested then C.brassUp else UiKit.teamColors(owner).up
-			chip.edge.Transparency = if contested then 0.25 + 0.25 * math.sin(now * 5) else 0.4
-			chip.edge.Thickness = if contested then 2.5 else 1.25
+			chip.owner = owner
+			UiKit.setMark(chip.mark, owner)
 		end
+		if progress ~= chip.progress then
+			chip.progress = progress
+			local side = if progress < 0 then 1 elseif progress > 0 then 2 else 0
+			local colors = UiKit.teamColors(side)
+			chip.paint.Color = ColorSequence.new(colors.main, colors.down)
+			chip.fill.AnchorPoint = V2(if side == 2 then 1 else 0, 0)
+			chip.fill.Position = UDim2.fromScale(if side == 2 then 1 else 0, 0)
+			UiKit.tween(chip.fill, 0.3, { Size = UDim2.fromScale(math.clamp(math.abs(progress), 0, 1), 1) })
+		end
+		chip.edge.Color = if contested then C.brassUp else UiKit.teamColors(owner).up
+		chip.edge.Transparency = if contested then 0.25 + 0.25 * math.sin(now * 5) else 0.4
+		chip.edge.Thickness = if contested then 2.5 else 1.25
 	end
 
 	local line, color = statusText()
 	status.holder.Visible = line ~= nil
 	if line and status.label.Text ~= line then
 		status.label.Text = line
-		status.stripe.BackgroundColor3 = color or C.brass
+		status.stripe.BackgroundColor3 = color
 	end
 end
 
@@ -264,7 +250,7 @@ local function buildGlow(root: any)
 			Visible = false,
 			ZIndex = -5,
 		}, root)
-		UiKit.fade(edge, 0.55, 1, spec[5])
+		UiKit.fade(edge, 0.55, 1, spec[5] :: number)
 		glow[i] = edge
 	end
 end
@@ -272,18 +258,11 @@ end
 local downAt: Vector3? = nil
 
 local function launchRoom(team: number): string
-	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
-	local best: string?, near = nil, math.huge
+	local owners: { [string]: number } = {}
 	for _, room in Layout.Rooms do
-		local data = folder and folder:FindFirstChild(room.id)
-		if data and data:GetAttribute("Owner") == team then
-			local d = if downAt then ((room.min + room.max) / 2 - downAt).Magnitude else 0
-			if d < near then
-				best, near = room.id, d
-			end
-		end
+		owners[room.id] = (UiKit.room(room.id))
 	end
-	return best or UiKit.get(if team == 1 then "RedHome" else "BlueHome") or ""
+	return RoomRules.launchRoom(team, downAt, owners, UiKit.get(if team == 1 then "RedHome" else "BlueHome") or "")
 end
 
 local function updateOwn(now: number)
@@ -333,7 +312,7 @@ local function updateOwn(now: number)
 			pip.Visible = i <= ammo
 		end
 		specialKey.Visible = special ~= ""
-		specialKey.Label.Text = Ui.Keys[if UiKit.isPad() then "gamepad" else "mouse"].special
+		specialKey.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).special
 	end
 
 	local waiting = slot ~= nil and not alive and (slot:GetAttribute("RespawnAt") or 0) > now and UiKit.get("Phase") ~= "Results"
@@ -465,7 +444,7 @@ local function pointer(key: string): Pointer
 end
 
 local used: { [string]: boolean } = {}
-local cam, fov, size, scale = CFrame.new(), 70, V2(1280, 720), 1
+local cam: CFrame, fov: number, size: Vector2, scale: number = CFrame.new(), 70, V2(1280, 720), 1
 
 -- Points at a world position: a tag on it when it is on screen, an arrow at the edge when not
 local function point(key: string, at: Vector3, team: number, label: string, color: Color3, onlyOff: boolean?)
@@ -480,10 +459,9 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 	used[key] = true
 	p.box.Visible = true
 	if not on then
-		local dx, dy = x - w / 2, y - h / 2
-		if not front then
-			dx, dy = -dx, math.abs(dy)
-		end
+		-- behind the camera everything is mirrored, and "behind" always points down
+		local dx: number = if front then x - w / 2 else w / 2 - x
+		local dy: number = if front then y - h / 2 else math.abs(y - h / 2)
 		if math.abs(dx) < 1 and math.abs(dy) < 1 then
 			dy = 1
 		end
@@ -515,17 +493,14 @@ end
 local function pointAll(me: Vector3, myTeam: number, now: number)
 	table.clear(used)
 	-- the two nearest switches that are not fully ours
-	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
 	local found: { { id: string, d: number, at: Vector3, owner: number } } = {}
 	for _, switch in Layout.Switches do
-		local data = folder and folder:FindFirstChild(switch.room)
-		local owner = (data and data:GetAttribute("Owner")) or 0
-		local progress = (data and data:GetAttribute("Progress")) or 0
+		local owner, progress = UiKit.room(switch.room)
 		if owner ~= myTeam or math.abs(progress) < 1 then
 			table.insert(found, { id = switch.room, d = (switch.cf.Position - me).Magnitude, at = switch.cf.Position, owner = owner })
 		end
 	end
-	table.sort(found, function(a, b)
+	table.sort(found, function(a: any, b: any)
 		return a.d < b.d
 	end)
 	for i = 1, math.min(2, #found) do
@@ -561,12 +536,9 @@ local function pointAll(me: Vector3, myTeam: number, now: number)
 	end
 
 	local train = UiKit.state and UiKit.state:FindFirstChild("Train")
-	if train and TrainPath and train:GetAttribute("Active") and train:GetAttribute("HasPrize") then
-		local ok, sample = pcall(TrainPath.sample, now - (train:GetAttribute("StartedAt") or now))
-		if ok and sample and sample.prize then
-			local at = if typeof(sample.prize) == "CFrame" then sample.prize.Position else sample.prize
-			point("train", at, 0, `TRAIN {meters((at - me).Magnitude)}`, C.brassUp)
-		end
+	if train and train:GetAttribute("Active") and train:GetAttribute("HasPrize") then
+		local at = TrainPath.prize(now - (train:GetAttribute("StartedAt") or now))
+		point("train", at, 0, `TRAIN {meters((at - me).Magnitude)}`, C.brassUp)
 	end
 	for key, p in pointers do
 		if not used[key] then
@@ -611,8 +583,8 @@ local function updateMarks(now: number)
 				local x, y, front = UiKit.project(cam, fov, size, cf.Position + Vector3.new(0, 4.5, 0))
 				local near = d < (if friend then H.friendRange else H.markRange)
 				local seen = front and near and x > 0 and x < size.X and y > 0 and y < size.Y
-				if seen and not friend and ctx.RemotePlanes.sees then
-					seen = ctx.RemotePlanes.sees(i) ~= false
+				if seen and not friend then
+					seen = ctx.RemotePlanes.sees(i)
 				end
 				if mine and seen and not friend and d < H.leadRange and not other:GetAttribute("Protected") then
 					local at = cf.Position + cf.LookVector * (speed or 0) * (d / shot)
@@ -706,7 +678,7 @@ local function updateMarks(now: number)
 			end
 		end
 	end
-	for _, number in numbers do
+	for _, number: any in numbers do
 		local age = now - number.born
 		local live = age < 0.7
 		number.label.Visible = live
@@ -766,7 +738,7 @@ local function updateWarning(now: number)
 		warning.arrow.Rotation = if side < 0 then 180 else 0
 		local touch = UiKit.device() == "touch"
 		warning.key.Visible = not touch
-		warning.key.Label.Text = Ui.Keys[if UiKit.isPad() then "gamepad" else "mouse"].roll
+		warning.key.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).roll
 	end
 end
 
@@ -824,9 +796,9 @@ local function onGame(kind: string, data: any)
 		local name = UiKit.nameOf(data.by)
 		down.by.Text = if name ~= "" and data.by ~= me then name else "The furniture"
 		UiKit.setMark(down.mark, UiKit.teamOf(data.by))
-	elseif kind == "Shot" and data.weapon == "rocket" and data.target == me and me then
+	elseif kind == "Shot" and data.weapon == "rocket" and data.target == me and me and data.id ~= nil then
 		rockets[data.id] = { by = data.slot, born = now }
-	elseif kind == "ShotEnd" then
+	elseif kind == "ShotEnd" and data.id ~= nil then
 		rockets[data.id] = nil
 	elseif kind == "Reward" and type(data.amount) == "number" and data.amount > 0 and shown then
 		gain(data.amount)
@@ -874,8 +846,6 @@ function Hud.init(context: any)
 		end,
 		props = { Name = "Menu", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(82, Ui.Touch), Selectable = false },
 	}, hud.root)
-	local module = Shared:FindFirstChild("TrainPath")
-	TrainPath = module and (require :: any)(module)
 	hud.show(false)
 	marks.show(false)
 end

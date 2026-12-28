@@ -14,7 +14,6 @@ local C = Ui.Color
 local V2 = Vector2.new
 local Feed = {}
 
-local _ctx: any
 local screen: UiKit.Screen
 local lines: any
 local banner: { box: any, body: any, paint: any, edge: any, title: any, sub: any }
@@ -191,6 +190,11 @@ function WAITS.Notice(data)
 	end
 end
 
+-- Moves banners down while the tutorial uses their place
+function Feed.lower(on: boolean)
+	banner.box.Position = UDim2.new(0.5, 0, 0, if on then 214 else 142)
+end
+
 function Feed.visible(on: boolean)
 	screen.show(on)
 	if not on then
@@ -199,7 +203,6 @@ function Feed.visible(on: boolean)
 end
 
 function Feed.init(context: any)
-	_ctx = context
 	UiKit.start(context)
 	screen = UiKit.screen("Feed", 7)
 	lines = UiKit.group({ Name = "Lines", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 82), Size = UDim2.fromOffset(330, 90) }, screen.root)

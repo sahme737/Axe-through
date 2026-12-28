@@ -59,7 +59,7 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 	end
 	-- rain on the outside of the panes
 	local rng = k.rng
-	for _ = 1, bays * 16 do
+	for _ = 1, bays * 13 do
 		local x, y = rng:NextNumber(x0 + 4, x1 - 4), rng:NextNumber(y0 + 5, y1 - 5)
 		local long = if rng:NextNumber() < 0.3 then rng:NextNumber(2, 5) else rng:NextNumber(0.5, 0.9)
 		g:box(v3(0.28, long, 0.14), v3(x, y, -2.5), { c = rgb(235, 244, 250), m = M.Glass, t = 0.35, r = 0.2 }, { shadow = false })
@@ -77,7 +77,7 @@ end
 -- Moulded trim along a wall, broken at the given gaps {from, to}
 local function run(k: Kit, x0: number, x1: number, gaps: { { number } }, draw: (number, number) -> ())
 	local x = x0
-	table.sort(gaps, function(a, b)
+	table.sort(gaps, function(a: { number }, b: { number })
 		return a[1] < b[1]
 	end)
 	for _, g in gaps do
@@ -118,7 +118,7 @@ local function casing(k: Kit, h: { number }, look: Look, w: number, sill: boolea
 end
 
 local function openingHoles(room: string, along: (Vector3) -> number): { { number } }
-	local list = {}
+	local list: { { number } } = {}
 	for _, o in Layout.Openings do
 		if table.find(o.rooms, room) then
 			local c = along(o.position)
@@ -149,7 +149,7 @@ end
 function Shell.build(root: Kit)
 	local k = root:group("Shell")
 	local rooms = Layout.Rooms
-	local kit, hall, living = rooms[1], rooms[2], rooms[3]
+	local kit, living = rooms[1], rooms[3]
 
 	-- solid ground and ceilings (each a single query box; the pretty surfaces sit on top)
 	k:span(-350, -4, -156, 390, -0.4, 156, Kit.paint(L.slate, rgb(60, 56, 52)), { q = true, name = "Ground" })
@@ -164,7 +164,16 @@ function Shell.build(root: Kit)
 		for i = 0, nx - 1 do
 			for j = 0, nz - 1 do
 				if (i + j) % 2 == 0 then
-					g:span(-344 + i * sx, 0, -100 + j * sz, -344 + (i + 1) * sx, 0.08, -100 + (j + 1) * sz, Kit.shade(L.marbleBlack, 0.9 + (i * 7 + j * 3) % 5 * 0.06), { shadow = false })
+					g:span(
+						-344 + i * sx,
+						0,
+						-100 + j * sz,
+						-344 + (i + 1) * sx,
+						0.08,
+						-100 + (j + 1) * sz,
+						Kit.shade(L.marbleBlack, 0.9 + (i * 7 + j * 3) % 5 * 0.06),
+						{ shadow = false }
+					)
 				end
 			end
 		end
@@ -207,13 +216,27 @@ function Shell.build(root: Kit)
 	-- HALLWAY ------------------------------------------------------------------------------------
 	do
 		local g = root:group("HallShell")
-		local stone = { c = rgb(224, 212, 186), m = M.Limestone, r = 0.05 }
+		local stone: Look = { c = rgb(224, 212, 186), m = M.Limestone, r = 0.05 }
 		g:span(-60, -0.4, -150, 64, 0, 150, Kit.shade(stone, 0.7), { q = true })
 		for i = 0, 5 do
 			for j = 0, 14 do
-				g:span(-60 + i * 20 + 0.2, 0, -150 + j * 20 + 0.2, -40 + i * 20 - 0.2, 0.1, -130 + j * 20 - 0.2, Kit.shade(stone, 0.94 + ((i * 5 + j * 3) % 4) * 0.035), { shadow = false })
+				g:span(
+					-60 + i * 20 + 0.2,
+					0,
+					-150 + j * 20 + 0.2,
+					-40 + i * 20 - 0.2,
+					0.1,
+					-130 + j * 20 - 0.2,
+					Kit.shade(stone, 0.94 + ((i * 5 + j * 3) % 4) * 0.035),
+					{ shadow = false }
+				)
 				if i > 0 and j > 0 and math.abs(i - 3) >= 1 then
-					g:box(v3(5.4, 0.2, 5.4), CFrame.new(-60 + i * 20, 0.06, -150 + j * 20) * CFrame.Angles(0, math.pi / 4, 0), L.marbleBlack, { shadow = false })
+					g:box(
+						v3(5.4, 0.2, 5.4),
+						CFrame.new(-60 + i * 20, 0.06, -150 + j * 20) * CFrame.Angles(0, math.pi / 4, 0),
+						L.marbleBlack,
+						{ shadow = false }
+					)
 				end
 			end
 		end
@@ -221,7 +244,16 @@ function Shell.build(root: Kit)
 		g:span(-64, 120, -154, 30, 124, 154, L.ceiling, { q = true, name = "Ceiling" })
 		g:span(30, 120, -154, 64, 124, 58, L.ceiling, { q = true, name = "Ceiling" })
 		g:span(30, 120, 98, 64, 124, 154, L.ceiling, { q = true, name = "Ceiling" })
-		g:span(30, 120, 58, 60, 121, 98, { c = rgb(20, 20, 20), m = M.SmoothPlastic, t = 1 }, { q = true, name = "StairwellStop", shadow = false })
+		g:span(
+			30,
+			120,
+			58,
+			60,
+			121,
+			98,
+			{ c = rgb(20, 20, 20), m = M.SmoothPlastic, t = 1 },
+			{ q = true, name = "StairwellStop", shadow = false }
+		)
 		g:span(28, 124, 56, 30, 160, 100, L.ochre)
 		g:span(60, 124, 56, 62, 160, 100, L.ochre)
 		g:span(28, 124, 56, 62, 160, 58, L.ochre)
@@ -230,22 +262,21 @@ function Shell.build(root: Kit)
 
 		local wainscot = L.white
 		local west = g:at(Kit.wallFrame(v3(-60, 0, 0), OUT.west))
-		local wh = openingHoles("Hallway", function(p)
-			return if p.X < 0 then -p.Z else 1000
-		end)
-		local eh = openingHoles("Hallway", function(p)
-			return if p.X > 0 then p.Z else 1000
-		end)
-		local function near(list: { { number } }): { { number } }
-			local out = {}
-			for _, h in list do
+		-- every opening touches the hall: keep the ones on this side
+		local function side(sign: number): { { number } }
+			local out: { { number } } = {}
+			for _, h in
+				openingHoles("Hallway", function(p)
+					return if p.X * sign > 0 then p.Z * sign else 1000
+				end)
+			do
 				if h[1] < 900 then
 					table.insert(out, h)
 				end
 			end
 			return out
 		end
-		wh, eh = near(wh), near(eh)
+		local wh, eh = side(-1), side(1)
 		west:wall(-154, 154, 0, 120, -2, 0, wh, L.ochre)
 		casing(west, wh[1], L.white, 5, false)
 		casing(west, wh[2], L.white, 4, true)
@@ -259,10 +290,8 @@ function Shell.build(root: Kit)
 				local a0 = math.rad(i * 15)
 				local r = 14
 				local cx, cy = s * (34 - r), 92 - r
-				local x = cx + s * r * math.sin(a0 + math.rad(7.5))
 				local top = cy + r * math.cos(a0 + math.rad(7.5))
 				g:span(60, top, cx + s * r * math.sin(a0), 64, 92, cx + s * r * math.sin(a0 + math.rad(15)), L.white, { shadow = false })
-				local _ = x
 			end
 		end
 		local north = g:at(Kit.wallFrame(v3(0, 0, -150), OUT.north))
@@ -315,7 +344,12 @@ function Shell.build(root: Kit)
 				if edge then
 					sg:box(v3(cw, ch, 0.3), v3(cx, cy, -1.9), { c = tones[(i + j) % 4 + 1], m = M.Glass, t = 0.35 }, { shadow = false })
 				elseif (i + j) % 2 == 0 then
-					sg:box(v3(cw * 0.5, ch * 0.5, 0.3), CFrame.new(cx, cy, -1.9) * CFrame.Angles(0, 0, math.pi / 4), { c = tones[(i * 2 + j) % 4 + 1], m = M.Glass, t = 0.3 }, { shadow = false })
+					sg:box(
+						v3(cw * 0.5, ch * 0.5, 0.3),
+						CFrame.new(cx, cy, -1.9) * CFrame.Angles(0, 0, math.pi / 4),
+						{ c = tones[(i * 2 + j) % 4 + 1], m = M.Glass, t = 0.3 },
+						{ shadow = false }
+					)
 				end
 			end
 		end
@@ -333,24 +367,24 @@ function Shell.build(root: Kit)
 		local d = Layout.Duct
 		local du = root:group("AirDuct")
 		local a, b, dm, dx = d.min, d.max, d.dropMin, d.dropMax
-		du:span(a.X, a.Y - 1, a.Z - 1, dm.X, a.Y, b.Z + 1, L.duct, { q = true })
-		du:span(dx.X, a.Y - 1, a.Z - 1, b.X, a.Y, b.Z + 1, L.duct, { q = true })
-		du:span(a.X, b.Y, a.Z - 1, b.X, b.Y + 1, b.Z + 1, L.duct, { q = true })
-		du:span(a.X, a.Y, a.Z - 1, b.X, b.Y, a.Z, L.duct, { q = true })
-		du:span(a.X, a.Y, b.Z, b.X, b.Y, b.Z + 1, L.duct, { q = true })
+		du:span(a.X, a.Y - 1, a.Z - 1, dm.X, a.Y, b.Z + 1, L.ductCopper, { q = true })
+		du:span(dx.X, a.Y - 1, a.Z - 1, b.X, a.Y, b.Z + 1, L.ductCopper, { q = true })
+		du:span(a.X, b.Y, a.Z - 1, b.X, b.Y + 1, b.Z + 1, L.ductCopper, { q = true })
+		du:span(a.X, a.Y, a.Z - 1, b.X, b.Y, a.Z, L.ductCopper, { q = true })
+		du:span(a.X, a.Y, b.Z, b.X, b.Y, b.Z + 1, L.ductCopper, { q = true })
 		for i = 0, 6 do
 			local x = a.X + 1 + i * (b.X - a.X - 2) / 6
 			if i ~= 3 then
-				du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, a.Y - 1, b.Z + 2, L.steel)
+				du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, a.Y - 1, b.Z + 2, L.brass)
 			end
-			du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, b.Y + 1.6, a.Z - 1, L.steel)
-			du:span(x - 0.8, a.Y - 2, b.Z + 1, x + 0.8, b.Y + 1.6, b.Z + 2, L.steel)
+			du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, b.Y + 1.6, a.Z - 1, L.brass)
+			du:span(x - 0.8, a.Y - 2, b.Z + 1, x + 0.8, b.Y + 1.6, b.Z + 2, L.brass)
 		end
 		-- lip and hanging panel at the missing floor piece
 		for _, x in { dm.X - 0.6, dx.X } do
-			du:span(x, a.Y - 2, a.Z - 1, x + 0.6, a.Y - 1, b.Z + 1, L.steel)
+			du:span(x, a.Y - 2, a.Z - 1, x + 0.6, a.Y - 1, b.Z + 1, L.brass)
 		end
-		du:box(v3(0.6, 20, 21), CFrame.new(dx.X + 3, a.Y - 11, -49) * CFrame.Angles(0, 0, math.rad(12)), L.duct)
+		du:box(v3(0.6, 20, 21), CFrame.new(dx.X + 3, a.Y - 11, -49) * CFrame.Angles(0, 0, math.rad(12)), L.ductCopper)
 	end
 
 	-- LIVING ROOM ----------------------------------------------------------------------------------
@@ -378,6 +412,15 @@ function Shell.build(root: Kit)
 			g:span(p[1], 119, p[4] - t, p[3], 120, p[4], L.white, { shadow = false })
 			g:span(p[1], 119, p[2], p[1] + t, 120, p[4], L.white, { shadow = false })
 			g:span(p[3] - t, 119, p[2], p[3], 120, p[4], L.white, { shadow = false })
+		end
+		-- shallow coffers
+		for _, x in { 171, 277 } do
+			g:span(x - 3, 118.2, -100, x + 3, 120, 100, L.white)
+			g:span(x - 1.6, 117.8, -100, x + 1.6, 118.2, 100, L.white, { shadow = false })
+		end
+		for _, z in { -52, 52 } do
+			g:span(84, 118.3, z - 3, 364, 120, z + 3, L.white)
+			g:span(84, 117.9, z - 1.6, 364, 118.3, z + 1.6, L.white, { shadow = false })
 		end
 		local n = g:at(Kit.wallFrame(v3(0, 0, -120), OUT.north))
 		n:wall(62, 388, 0, 120, -4, 0, {}, L.forest)
@@ -423,7 +466,6 @@ function Shell.build(root: Kit)
 			cornice(side[1] :: Kit, side[2] :: number, side[3] :: number, 120, L.white)
 		end
 	end
-	local _ = hall
 end
 
 return Shell

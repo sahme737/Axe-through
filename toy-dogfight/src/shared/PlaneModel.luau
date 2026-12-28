@@ -42,7 +42,7 @@ local LABEL_OVERRIDES: { [string]: { [string]: string } } = {
 }
 
 -- A place for a raised decal: Y points away from the surface.
-type Spot = { piece: string, cf: CFrame, size: number, lift: number }
+type Spot = { piece: string, cf: CFrame, size: number, lift: number, belly: Paints.Belly }
 
 type Plane = {
 	lists: { [string]: List },
@@ -113,8 +113,8 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		return w.rootZ.X + (w.tipZ.X - w.rootZ.X) * f, w.rootZ.Y + (w.tipZ.Y - w.rootZ.Y) * f
 	end
 	-- A slab is a wedge: full thickness at the front, thin at the back, so the chase camera sees a wing and not a plank.
-	local function slab(slot: string, u: number, width: number, front: number, back: number, extra: number)
-		local spec = block(list, slot, v3(width, w.thick + extra, back - front + extra * 0.6), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2))
+	local function slab(slot: string, u: number, width: number, front: number, back: number, raise: number)
+		local spec = block(list, slot, v3(width, w.thick, back - front), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2, raise))
 		spec.shape = "Wedge"
 	end
 	-- one panel between two distances out: a slab, triangles for the taper, a round leading edge
@@ -147,7 +147,7 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 	local l1, t1 = edge(w.span)
 	local chord = t1 - l1 + w.thick * 0.5
 	local lean = CFrame.Angles(math.atan(w.thick / (t1 - l1)), 0, 0)
-	ball(list, "Team", v3(chord * 0.95, w.thick * 0.86, chord), rot * CFrame.Angles(math.atan(w.thick / (t1 - l1)) / 2, 0, 0) + pt(w.span, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.2))
+	ball(list, "Team", v3(chord * 0.95, w.thick * 0.72, chord), rot * CFrame.Angles(math.atan(w.thick / (t1 - l1)) * 0.8, 0, 0) + pt(w.span, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.3))
 	-- belly: a soft bulge along the sloping top
 	local bellyU, bellyR = cut * 0.42, cut * 0.525
 	if w.camber > 0 then
@@ -157,15 +157,18 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 	-- team stripes: Red has one broad stripe, Blue two thin ones, so shape tells the teams apart too
 	local function stripe(u: number, width: number)
 		local l, t = edge(u)
+		if math.abs(w.tipZ.X - w.rootZ.X) > 0.4 then
+			l = math.max(l, w.tipZ.X) -- swept wing: the stripe lies on the sloping part only
+		end
 		list.detail = tag ~= nil
-		slab("Stripe", u, width, l, t, 0.06)
+		slab("Stripe", u, width, l, t, 0.045)
 		list.detail = false
 	end
 	if p.team == 2 then
-		stripe(cut + 0.24, 0.17)
-		stripe(cut + 0.58, 0.17)
+		stripe(cut + 0.2, 0.17)
+		stripe(cut + 0.52, 0.17)
 	else
-		stripe(cut + 0.4, 0.42)
+		stripe(cut + 0.32, 0.4)
 	end
 	if w.gun then
 		local l = edge(w.gun)
@@ -183,6 +186,7 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 			cf = CFrame.fromMatrix(pt(u, (l + t) / 2), out * side, up, Z) * lean,
 			size = w.decalSize or 1.3,
 			lift = w.camber * math.sqrt(1 - f * f) + 0.03,
+			belly = { x = side * (bellyU - u), rx = bellyR, rz = (t - l) * 0.42, height = w.camber },
 		})
 	end
 	if tag == nil then
@@ -653,7 +657,7 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		local list = p.lists[spot.piece]
 		list.keep = true
 		list.detail, list.group = true, "pattern"
-		Paints.pattern(list, look.paint, spot.cf, spot.size, spot.lift)
+		Paints.pattern(list, look.paint, spot.cf, spot.size, spot.belly)
 		list.detail, list.group = false, nil
 		Paints.decal(list, look.decal, spot.cf, spot.size, spot.lift)
 		list.keep = false

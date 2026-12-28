@@ -30,12 +30,21 @@ local function frontDoor(root: Kit)
 	end
 	k:hoop(v3(0, 91, -151.8), 7, 0.8, 10, L.black, { shadow = false }, -90, 90)
 	-- nothing leaves the house, even with the door open
-	k:span(-23, 0, -154, 23, 88, -153, { c = rgb(255, 255, 255), m = M.SmoothPlastic, t = 1 }, { q = true, shadow = false, name = "PorchStop" })
+	k:span(
+		-23,
+		0,
+		-154,
+		23,
+		88,
+		-153,
+		{ c = rgb(255, 255, 255), m = M.SmoothPlastic, t = 1 },
+		{ q = true, shadow = false, name = "PorchStop" }
+	)
 	k:span(-23, 0, -154, 23, 0.8, -148.6, L.slate)
 
 	-- the door itself: a model with its pivot on the hinge
 	local d = root:group("FrontDoor", v3(-21.6, 0, -150))
-	local red = { c = rgb(158, 44, 40), m = M.Wood, r = 0.06 }
+	local red: Look = { c = rgb(158, 44, 40), m = M.Wood, r = 0.06 }
 	d:span(0, 0.8, -1.4, 43.2, 88, 1.4, Kit.shade(red, 0.86), { q = true, name = "Slab" })
 	local function panel(x0: number, x1: number, y0: number, y1: number)
 		for _, z in { 1.4, -1.4 } do
@@ -74,15 +83,20 @@ local function runner(root: Kit)
 	local z0, z1 = -120, 58
 	k:span(-19, 0.1, z0, 19, 0.7, z1, L.burgundy, { shadow = false })
 	for _, s in { -1, 1 } do
-		k:span(s * 16.8, 0.7, z0 + 2, s * 15.4, 0.76, z1 - 2, L.wool, { shadow = false })
-		k:span(s * 14.6, 0.7, z0 + 4, s * 12.6, 0.76, z1 - 4, L.navy, { shadow = false })
-		k:span(s * 11.8, 0.7, z0 + 5, s * 11.2, 0.76, z1 - 5, L.mustard, { shadow = false })
+		k:span(s * 16.8, 0.7, z0 + 2, s * 15.4, 0.8, z1 - 2, L.wool, { shadow = false })
+		k:span(s * 14.6, 0.7, z0 + 4, s * 12.6, 0.8, z1 - 4, L.navy, { shadow = false })
+		k:span(s * 11.8, 0.7, z0 + 5, s * 11.2, 0.8, z1 - 5, L.mustard, { shadow = false })
 		k:span(-19, 0.1, if s < 0 then z0 - 1.6 else z1, 19, 0.4, if s < 0 then z0 else z1 + 1.6, L.wool, { shadow = false })
 	end
 	for i = 0, 10 do
 		local z = z0 + 13 + i * 15.2
 		for j, d in { 9, 6.2, 3.2 } do
-			k:box(v3(d, 0.1, d), CFrame.new(0, 0.68 + j * 0.04, z) * CFrame.Angles(0, math.pi / 4, 0), if j == 1 then L.navy elseif j == 2 then L.wool else L.burgundy, { shadow = false })
+			k:box(
+				v3(d, 0.1, d),
+				CFrame.new(0, 0.68 + j * 0.1, z) * CFrame.Angles(0, math.pi / 4, 0),
+				if j == 1 then L.navy elseif j == 2 then L.wool else L.burgundy,
+				{ shadow = false }
+			)
 		end
 		if i < 10 then
 			for _, s in { -1, 1 } do
@@ -116,8 +130,8 @@ local function stairs(root: Kit)
 	k:span(-30, 46.6, 121.4, 30, 53, 122.4, white)
 	k:span(-30, 46, 121, 30, 46.8, 122.8, white, { shadow = false })
 	k:span(-22, 54, 126, 22, 54.3, 146, L.burgundy, { shadow = false })
-	k:span(-20, 54.3, 128, 20, 54.36, 144, L.wool, { shadow = false })
-	k:span(-18, 54.36, 130, 18, 54.42, 142, L.burgundy, { shadow = false })
+	k:span(-20, 54.3, 128, 20, 54.4, 144, L.wool, { shadow = false })
+	k:span(-18, 54.4, 130, 18, 54.5, 142, L.burgundy, { shadow = false })
 	-- second flight, back along the east wall and up through the ceiling
 	for i = 0, 10 do
 		local z = 122 - (i + 1) * 5.8
@@ -212,7 +226,7 @@ local function coats(root: Kit)
 	for i = 0, 5 do -- scarf
 		k:box(v3(3.4, 5.2, 1), v3(115, 60 - i * 5, 5 + (i % 2) * 0.1), if i % 2 == 0 then L.mustard else L.linen)
 	end
-	local straw = { c = rgb(220, 188, 126), m = M.Fabric }
+	local straw: Look = { c = rgb(220, 188, 126), m = M.Fabric }
 	k:cyl(v3(97, 76, 7), 6.4, 0.7, straw)
 	k:egg(v3(8, 8, 8), v3(97, 77.6, 7), straw)
 	k:cyl(v3(97, 77, 7), 4.1, 1.3, L.red)
@@ -251,15 +265,22 @@ local function grandfatherClock(root: Kit)
 	k:span(c - 10, 4, 0, c + 10, 21, 16, w, { q = true })
 	Props.panel(k, c - 8.6, c + 8.6, 5.4, 19.6, 16, w, 2)
 	k:span(c - 11, 21, 0, c + 11, 22.6, 17, w)
-	k:span(c - 7.4, 22.6, 0, c + 7.4, 56, 4, L.walnut, { q = true })
+	k:span(c - 7.2, 22.6, 0, c + 7.2, 56, 4, L.walnut, { q = true })
 	for _, s in { -1, 1 } do
 		k:span(c + s * 7.4, 22.6, 0, c + s * 5.2, 56, 13, w, { q = true })
 	end
 	k:span(c - 5.2, 22.6, 12, c + 5.2, 25, 13, w)
 	k:span(c - 5.2, 53, 12, c + 5.2, 56, 13, w)
 	k:span(c - 5.2, 25, 12.3, c + 5.2, 53, 12.6, L.glass, { q = true, name = "Glass" })
-	k:rod(v3(c, 54, 8), v3(c + 1.6, 33, 8), 0.3, L.brass)
-	k:rod(v3(c + 1.7, 31, 7.4), v3(c + 1.7, 31, 8.6), 2.9, L.brass)
+	local p = k:group("Pendulum", v3(c, 54, 8)) -- pivot at the top of the rod; swings in its own XY plane
+	p:rod(Vector3.zero, v3(0, -21, 0), 0.3, L.brass)
+	p:rod(v3(0, -22.6, -0.6), v3(0, -22.6, 0.6), 2.9, L.brass);
+	(p.parent :: Model).PrimaryPart = p:box(
+		v3(0.3, 0.3, 0.3),
+		Vector3.zero,
+		{ c = L.brass.c, m = M.SmoothPlastic, t = 1 },
+		{ name = "Pivot", shadow = false }
+	)
 	for _, s in { -1, 1 } do
 		k:cyl(v3(c + s * 3, 40 + s * 4, 5.4), 0.95, 7, L.brass)
 		k:rod(v3(c + s * 3, 47 + s * 4, 5.4), v3(c + s * 3, 56, 5.4), 0.14, L.brass)

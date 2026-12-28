@@ -1,0 +1,258 @@
+--!nocheck
+-- A client on the harness, complete enough to run every screen: gui signals, sizes, a match, a profile and a server that
+-- answers Action. Used by tests/ui.luau and tools/ui/shoot.luau.
+local H = require("../harness")
+local roblox = require("@lune/roblox")
+local Vector2, UDim2 = roblox.Vector2, roblox.UDim2
+
+local Env = {}
+local viewport = Vector2.new(1280, 720)
+
+local function prop(class, name, get, set)
+	pcall(roblox.implementProperty, class, name, get, set)
+end
+local function sig(class, name)
+	prop(class, name, function(self)
+		return H.sigFor(self, name)
+	end)
+end
+for _, name in { "MouseEnter", "MouseLeave", "InputBegan", "InputEnded", "InputChanged" } do
+	sig("GuiObject", name)
+end
+sig("GuiButton", "Activated")
+sig("TextBox", "FocusLost")
+
+for class, names in { WorldRoot = { "BulkMoveTo" }, ParticleEmitter = { "Emit", "Clear" }, Trail = { "Clear" }, Sound = { "Play", "Stop" } } do
+	for _, name in names do
+		pcall(roblox.implementMethod, class, name, function() end)
+	end
+end
+
+-- Enough layout for touch tests: position, size, anchor and scale. No lists.
+local function rect(inst)
+	if inst.ClassName == "ScreenGui" then
+		return Vector2.zero, viewport
+	end
+	local scale, node = 1, inst
+	while node and node.ClassName ~= "ScreenGui" do
+		local s = node:FindFirstChildOfClass("UIScale")
+		if s then
+			scale *= s.Scale
+		end
+		node = node.Parent
+	end
+	if not inst.Parent or not (inst.Parent:IsA("GuiObject") or inst.Parent.ClassName == "ScreenGui") then
+		return Vector2.zero, Vector2.zero
+	end
+	local at, size = rect(inst.Parent)
+	local own = inst:FindFirstChildOfClass("UIScale")
+	local up = scale / (own and own.Scale or 1)
+	local w = (size.X * inst.Size.X.Scale) * (own and own.Scale or 1) + inst.Size.X.Offset * scale
+	local h = (size.Y * inst.Size.Y.Scale) * (own and own.Scale or 1) + inst.Size.Y.Offset * scale
+	local x = at.X + size.X * inst.Position.X.Scale + inst.Position.X.Offset * up - inst.AnchorPoint.X * w
+	local y = at.Y + size.Y * inst.Position.Y.Scale + inst.Position.Y.Offset * up - inst.AnchorPoint.Y * h
+	return Vector2.new(x, y), Vector2.new(w, h)
+end
+Env.rect = rect
+-- lune keeps these as plain values nobody has set, so the harness sets them itself
+local function measure(inst)
+	for _, d in inst:GetDescendants() do
+		if d:IsA("GuiObject") then
+			d.AbsolutePosition, d.AbsoluteSize = rect(d)
+		end
+	end
+end
+
+function Env.profile(change)
+	local view = {
+		parts = 286, xp = 900, level = 7, owned = { sprout = true, dart = true },
+		kits = { dart = 8, bumble = 3 },
+		equipped = { Plane = "dart", Paint = "p_classic", Decal = "d_star", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard" },
+		goals = {
+			{ id = "e_pass", text = "Fly through 6 light switches", progress = 6, target = 6, reward = 40, claimed = false },
+			{ id = "m_down", text = "Shoot down 10 planes", progress = 7, target = 10, reward = 60, claimed = false },
+			{ id = "h_win", text = "Win 2 matches", progress = 2, target = 2, reward = 90, claimed = true },
+			{ id = "w_match", text = "Finish 12 matches this week", progress = 5, target = 12, reward = 200, claimed = false },
+			{ id = "w_capture", text = "Turn 25 rooms your color this week", progress = 9, target = 25, reward = 250, claimed = false },
+			{ id = "w_down", text = "Shoot down 50 planes this week", progress = 31, target = 50, reward = 300, claimed = false },
+		},
+		goalsResetAt = 1000000 + 18600, weekResetAt = 1000000 + 300000, streak = 3, dailyReady = true, dailyDay = 4, dailyParts = 60,
+		settings = {}, stats = { match = 11, down = 64, capture = 21, prize = 3, win = 6, mvp = 2, dodge = 4 },
+		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0, firstWinReady = true,
+		medals = { firstDown = true, firstCapture = true, firstPrize = true }, friends = { "Mia_Flies" },
+	}
+	for _, item in { "p_classic", "d_none", "d_star", "t_air", "b_bricks", "r_standard", "p_sky" } do
+		view.owned[item] = true
+	end
+	for key, value in change or {} do
+		view[key] = value
+	end
+	return view
+end
+
+local NAMES = { "SkyBiscuit", "Pickles", "Marmalade", "Noodle", "Rusty", "Teaspoon", "Mia_Flies", "Captain Crumb", "Buttons", "Zip", "Domino", "Waffles" }
+
+-- opts: touch, size = {w, h}, quiet, profile, state(fn)
+function Env.new(opts)
+	opts = opts or {}
+	viewport = Vector2.new(opts.size and opts.size[1] or 1280, opts.size and opts.size[2] or 720)
+	-- the client waits for remotes the server makes
+	local h = H.new({ side = "server", quiet = opts.quiet ~= false, touch = opts.touch, studio = true })
+	h.require("Shared/Net")
+	h.side = "client"
+	h.epoch = 1000000
+	h.localPlayer = h.addPlayer("SkyBiscuit", 101)
+	h.localPlayer.WaitForChild = nil
+	h.services.Players = setmetatable({ LocalPlayer = h.localPlayer, PlayerAdded = H.signal(), PlayerRemoving = H.signal(), GetPlayers = function()
+		return { h.localPlayer }
+	end }, {})
+	local I = h.env.Instance
+	h.env.Instance = {
+		new = function(class, parent)
+			local inst = I.new(class)
+			if inst:IsA("GuiObject") or class == "ScreenGui" then
+				inst.AbsolutePosition, inst.AbsoluteSize = Vector2.zero, class == "ScreenGui" and viewport or Vector2.zero
+			end
+			inst.Parent = parent
+			return inst
+		end,
+		fromExisting = I.fromExisting,
+	}
+	-- lune's two-value sequences repeat the first value
+	for kind, key in { ColorSequence = "ColorSequenceKeypoint", NumberSequence = "NumberSequenceKeypoint" } do
+		local real, point = roblox[kind], roblox[key]
+		h.env[kind] = { new = function(a, b)
+			if type(a) == "table" then
+				return real.new(a)
+			end
+			return real.new({ point.new(0, a), point.new(1, b == nil and a or b) })
+		end }
+	end
+	h.camera.ViewportSize = viewport
+	h.measure = function()
+		measure(h.gui)
+	end
+	local gui = I.new("Folder")
+	gui.Name = "PlayerGui"
+	gui.Parent = h.game:GetService("StarterGui")
+	h.gui = gui
+	h.localPlayer.gui = gui
+	local uis = h.services.UserInputService
+	uis.GetFocusedTextBox = function() end
+	for _, name in { "WindowFocusReleased", "WindowFocused", "TextBoxFocused", "TextBoxFocusReleased" } do
+		uis[name] = H.signal()
+	end
+	if opts.touch then
+		uis.PreferredInput = h.env.Enum.PreferredInput and h.env.Enum.PreferredInput.Touch
+		uis.MouseEnabled, uis.KeyboardEnabled = false, false
+	end
+
+	local state = I.new("Folder")
+	state.Name = "MatchState"
+	h.state = state
+	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedScore = 312, BlueScore = 298, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Underdog = 0 } do
+		state:SetAttribute(key, value)
+	end
+	local slots = I.new("Folder")
+	slots.Name = "Slots"
+	slots.Parent = state
+	local planes = { "dart", "sprout", "bumble", "loop", "comet", "mallard" }
+	for i = 1, 12 do
+		local s = I.new("Folder")
+		s.Name = tostring(i)
+		for key, value in {
+			Name = NAMES[i], UserId = i == 7 and 102 or 0, Team = i % 2 == 1 and 1 or 2, PlaneId = planes[(i - 1) % 6 + 1], Paint = "p_classic", Decal = "d_none",
+			Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Squad = 0, Alive = true, Health = 100, MaxHealth = 100, Kills = 0, Deaths = 0,
+			Assists = 0, Captures = 0, Score = 0, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0, Vip = false,
+		} do
+			s:SetAttribute(key, value)
+		end
+		s.Parent = slots
+	end
+	local rooms = I.new("Folder")
+	rooms.Name = "Rooms"
+	rooms.Parent = state
+	for id, owner in { Kitchen = 1, Hallway = 0, Living = 2 } do
+		local r = I.new("Folder")
+		r.Name = id
+		r:SetAttribute("Owner", owner)
+		r:SetAttribute("Progress", owner == 1 and -1 or owner == 2 and 1 or 0)
+		r:SetAttribute("Contested", false)
+		r.Parent = rooms
+	end
+	local pickups = I.new("Folder")
+	pickups.Name = "Pickups"
+	pickups.Parent = state
+	for _, spot in h.require("Shared/Layout").Pickups do
+		local p = I.new("Folder")
+		p.Name = spot.id
+		p:SetAttribute("Kind", spot.kinds[1])
+		p:SetAttribute("Available", true)
+		p:SetAttribute("RespawnAt", 0)
+		p.Parent = pickups
+	end
+	local train = I.new("Folder")
+	train.Name = "Train"
+	train:SetAttribute("Active", false)
+	train:SetAttribute("HasPrize", false)
+	train:SetAttribute("StartedAt", 0)
+	train.Parent = state
+	state.Parent = h.game:GetService("ReplicatedStorage")
+	local house = I.new("Folder")
+	house.Name = "House"
+	house.Parent = h.workspace
+
+	h.view = opts.profile or Env.profile()
+	h.asked = {}
+	function h.push(change)
+		for key, value in change or {} do
+			h.view[key] = value
+		end
+		h.receive("Profile", table.clone(h.view))
+	end
+	h.onInvoke = function(_, name, data)
+		table.insert(h.asked, { name = name, data = data })
+		if h.answer then
+			local a = h.answer(name, data)
+			if a then
+				return a
+			end
+		end
+		if name == "GetProfile" then
+			return { ok = true, profile = h.view }
+		end
+		return { ok = true }
+	end
+	function h.slot(n)
+		return slots:FindFirstChild(tostring(n))
+	end
+	-- takes seat 1
+	function h.sit(alive)
+		local s = h.slot(1)
+		s:SetAttribute("UserId", 101)
+		s:SetAttribute("Alive", alive ~= false)
+	end
+	function h.click(button)
+		H.sigFor(button, "Activated"):Fire()
+	end
+	-- the first visible thing called `name` on a screen
+	function h.find(screenName, name)
+		local s = gui:FindFirstChild(screenName)
+		return s and s:FindFirstChild(name, true)
+	end
+	function h.touch(id, phase, x, y)
+		h.fingers = h.fingers or {}
+		local input = h.fingers[id] or { UserInputType = h.env.Enum.UserInputType.Touch, KeyCode = h.env.Enum.KeyCode.Unknown }
+		h.fingers[id] = input
+		input.Position = h.env.Vector3.new(x, y, 0)
+		input.UserInputState = h.env.Enum.UserInputState[phase]
+		local name = phase == "Begin" and "InputBegan" or phase == "Change" and "InputChanged" or "InputEnded"
+		uis[name]:Fire(input, false)
+		if phase == "End" then
+			h.fingers[id] = nil
+		end
+	end
+	return h
+end
+
+return Env

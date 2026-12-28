@@ -57,7 +57,16 @@ local function tiles(k: Kit, x0: number, x1: number, y0: number, y1: number)
 		while x < x1 do
 			local a, b = math.max(x, x0) + 0.14, math.min(x + w, x1) - 0.14
 			if b - a > 0.5 then
-				k:span(a, y0 + r * rh + 0.14, 0.3, b, y0 + (r + 1) * rh - 0.14, 0.62, Kit.shade(L.tile, k.rng:NextNumber(0.94, 1)), { shadow = false })
+				k:span(
+					a,
+					y0 + r * rh + 0.14,
+					0.3,
+					b,
+					y0 + (r + 1) * rh - 0.14,
+					0.62,
+					Kit.shade(L.tile, k.rng:NextNumber(0.94, 1)),
+					{ shadow = false }
+				)
 			end
 			x += w
 		end
@@ -68,7 +77,7 @@ end
 local function wallCabinet(k: Kit, x0: number, x1: number, style: string)
 	local y0, y1, d = 62, 98, 15
 	if style == "glass" then
-		k:span(x0, y0, 0, x1, y1, 1, L.sageIn, { q = true })
+		k:span(x0 + 0.1, y0, 0, x1 - 0.1, y1, 1, L.sageIn, { q = true })
 		k:span(x0, y0, 0, x0 + 1, y1, d - 1.2, L.sage, { q = true })
 		k:span(x1 - 1, y0, 0, x1, y1, d - 1.2, L.sage, { q = true })
 		for i = 0, 3 do
@@ -166,13 +175,24 @@ local function cabinets(root: Kit)
 	n:span(-300.6, 5.2, 0, -300, 34.4, DEPTH - 1.2, inside)
 	-- frames you fly through, like ribs
 	for _, x in { -256, -222, -186, -152, -126, -100.6 } do
-		n:span(x - 0.7, 5.2, DEPTH - 3.4, x + 0.7, 34.4, DEPTH - 1.2, L.sage, { q = true })
+		n:span(x - 0.7, 5.2, DEPTH - 3.4, x + 0.7, 34.4, DEPTH - 1, L.sage, { q = true })
 		n:span(x - 0.7, 5.2, 0.6, x + 0.7, 34.4, 2.4, inside, { shadow = false })
 		n:span(x - 0.7, 32.6, 0.6, x + 0.7, 34.4, DEPTH - 1.2, inside, { shadow = false })
 	end
 	local function closed(x0: number, x1: number, style: string)
 		n:span(x0, 5.2, DEPTH - 2, x1, 34.4, DEPTH - 1.2, L.sageDark, { q = true })
 		front(n, x0, x1, style)
+		-- the inside of the fronts, as seen from the tunnel
+		local back = n:at(CFrame.new(0, 0, DEPTH - 2) * CFrame.Angles(0, math.pi, 0))
+		local mid = (x0 + x1) / 2
+		for _, d in { { x0 + 1, mid - 0.4 }, { mid + 0.4, x1 - 1 } } do
+			back:span(-d[1], 9, 0, -d[2], 12, 0.9, inside, { shadow = false })
+			back:span(-d[1], 27, 0, -d[2], 30, 0.9, inside, { shadow = false })
+			back:bar(v3(-d[1] - 1.5, 12, 0.4), v3(-d[2] + 1.5, 27, 0.4), 2.6, 0.8, inside, { shadow = false })
+			local hook = -(d[1] + d[2]) / 2
+			back:cyl(v3(hook, 24, 1), 0.4, 5, L.brass)
+			back:egg(v3(3.4, 4.4, 1.2), v3(hook, 22.6, 1.2), L.copper)
+		end
 	end
 	closed(-256, -222, "doors")
 	closed(-186, -152, "doors")
@@ -247,7 +267,7 @@ local function cabinets(root: Kit)
 	carcass(w, 22.5, 72)
 	front(w, 22.5, 46, "drawers")
 	front(w, 46, 71, "doors")
-	counter(w, 22.5, 72)
+	counter(w, 22.5, 70.6)
 	carcass(w, -92, -22.5)
 	front(w, -46, -22.5, "drawers")
 	front(w, -92, -70, "doors")
@@ -335,7 +355,16 @@ local function range(root: Kit)
 	k:span(-22, COUNTER, 0, 22, 72, 0.4, L.grout)
 	for r = 0, 5 do
 		for c = 0, 7 do
-			k:span(-22 + c * 5.5 + 0.12, 39 + r * 5.5 + 0.12, 0.4, -22 + (c + 1) * 5.5 - 0.12, 39 + (r + 1) * 5.5 - 0.12, 0.8, if (r + c) % 2 == 0 then L.tile else Kit.paint(L.tile, rgb(196, 214, 206)), { shadow = false })
+			k:span(
+				-22 + c * 5.5 + 0.12,
+				39 + r * 5.5 + 0.12,
+				0.4,
+				-22 + (c + 1) * 5.5 - 0.12,
+				39 + (r + 1) * 5.5 - 0.12,
+				0.8,
+				if (r + c) % 2 == 0 then L.tile else Kit.paint(L.tile, rgb(196, 214, 206)),
+				{ shadow = false }
+			)
 		end
 	end
 	k:rod(v3(-19, 64, 2.6), v3(19, 64, 2.6), 0.5, L.brass)
@@ -387,49 +416,81 @@ local function dining(root: Kit)
 	for _, x in { -262, -148 } do
 		for _, z in { -5, 33 } do
 			k:span(x - 2.6, 20, z - 2.6, x + 2.6, 28, z + 2.6, top)
-			k:lathe(v3(x, 0, z), { { 1.6, 1.4 }, { 1.2, 2 }, { 2.4, 3 }, { 1.9, 5 }, { 1.5, 4.6 }, { 2.6, 1.4 }, { 2, 2.6 } }, top, { q = true })
+			k:lathe(
+				v3(x, 0, z),
+				{ { 1.6, 1.4 }, { 1.2, 2 }, { 2.4, 3 }, { 1.9, 5 }, { 1.5, 4.6 }, { 2.6, 1.4 }, { 2, 2.6 } },
+				top,
+				{ q = true }
+			)
 		end
 	end
 	-- checked runner, inside the railway loop
 	local cloth = L.linen
 	k:span(-254, 30, 3, -152, 30.16, 25, cloth, { shadow = false })
-	for i = 0, 16 do
-		k:span(-252 + i * 6, 30.16, 3, -249.4 + i * 6, 30.2, 25, Kit.shade(L.check, 1.15), { shadow = false })
+	-- gingham: pale bands both ways, deep squares where they cross
+	local pale = Kit.paint(L.check, rgb(158, 180, 210))
+	for i = 0, 12 do
+		k:span(-252 + i * 7.7, 30.16, 3, -248.4 + i * 7.7, 30.24, 25, pale, { shadow = false })
 	end
-	for i = 0, 3 do
-		k:span(-254, 30.2, 4.4 + i * 5.4, -152, 30.24, 6.8 + i * 5.4, L.check, { shadow = false })
+	for j = 0, 2 do
+		local z = 4.6 + j * 7.4
+		k:span(-254, 30.16, z, -152, 30.3, z + 3.6, pale, { shadow = false })
+		for i = 0, 12 do
+			k:span(-252 + i * 7.7, 30.2, z, -248.4 + i * 7.7, 30.38, z + 3.6, L.check, { shadow = false })
+		end
 	end
+	k:span(-254.4, 30, 2.2, -151.6, 30.18, 3, L.check, { shadow = false })
+	k:span(-254.4, 30, 25, -151.6, 30.18, 25.8, L.check, { shadow = false })
 	-- trivet and the big kettle that steams
-	k:cyl(v3(-234, 30.24, 14), 9, 0.9, L.oakDark)
-	local kettle, tip = Props.kettle(k, v3(-234, 31.1, 14), 1, true)
-	kettle:span(tip.X - 0.4, tip.Y - 0.4, tip.Z - 0.4, tip.X + 0.4, tip.Y + 0.4, tip.Z + 0.4, { c = L.copper.c, m = M.SmoothPlastic, t = 1 }, { name = "KettleSpout", shadow = false })
+	k:cyl(v3(-234, 30.36, 14), 9, 0.9, L.oakDark)
+	local kettle, tip = Props.kettle(k, v3(-234, 31.2, 14), 1, true)
+	kettle:span(
+		tip.X - 0.4,
+		tip.Y - 0.4,
+		tip.Z - 0.4,
+		tip.X + 0.4,
+		tip.Y + 0.4,
+		tip.Z + 0.4,
+		{ c = L.copper.c, m = M.SmoothPlastic, t = 1 },
+		{ name = "KettleSpout", shadow = false }
+	)
 	-- breakfast
-	Props.teacup(k, v3(-206, 30.24, 9), 0.95, true)
-	Props.teacup(k, v3(-172, 30.24, 20), 0.95)
-	local milk = v3(-196, 30.24, 20.5)
+	Props.teacup(k, v3(-206, 30.36, 9), 0.95, true)
+	Props.teacup(k, v3(-172, 30.36, 20), 0.95)
+	local milk = v3(-196, 30.36, 20.5)
 	k:lathe(milk, { { 1.8, 0.5 }, { 2.4, 2.4 }, { 1.7, 1.6 }, { 2, 1 } }, L.china)
 	k:cyl(milk + v3(0, 1, 0), 2.45, 0.6, L.chinaBlue)
 	-- loaf on a board
-	local bread = k:group("Bread", CFrame.new(-184, 30.24, 10) * CFrame.Angles(0, rad(14), 0))
+	local bread = k:group("Bread", CFrame.new(-184, 30.36, 10) * CFrame.Angles(0, rad(14), 0))
 	bread:span(-9, 0, -5, 9, 1, 5, L.oakLight, { q = true })
 	bread:span(9, 0, -1.4, 13, 1, 1.4, L.oakLight)
-	local crust = { c = rgb(196, 128, 62), m = M.Sand }
+	local crust: Look = { c = rgb(196, 128, 62), m = M.Sand }
 	bread:egg(v3(13, 7, 7.4), v3(-1, 4.2, 0), crust)
 	for i = 0, 3 do
-		bread:box(v3(0.6, 0.6, 5), CFrame.new(-5 + i * 2.6, 7.3, 0) * CFrame.Angles(0, 0.4, 0), Kit.paint(crust, rgb(236, 196, 130)), { shadow = false })
+		bread:box(
+			v3(0.6, 0.6, 5),
+			CFrame.new(-5 + i * 2.6, 7.3, 0) * CFrame.Angles(0, 0.4, 0),
+			Kit.paint(crust, rgb(236, 196, 130)),
+			{ shadow = false }
+		)
 	end
 	bread:box(v3(1, 5, 6), CFrame.new(6.4, 3.4, 0) * CFrame.Angles(0, 0, -0.25), Kit.paint(crust, rgb(244, 224, 176)))
 	-- jam, butter, eggs
-	k:cyl(v3(-160, 30.24, 9), 2.3, 5, L.glassJar)
+	k:cyl(v3(-160, 30.36, 9), 2.3, 5, L.glassJar)
 	k:cyl(v3(-160, 30.4, 9), 2, 3.9, { c = rgb(162, 28, 42), m = M.SmoothPlastic, r = 0.1 })
 	k:cyl(v3(-160, 35.24, 9), 2.4, 1, Kit.paint(L.check, rgb(196, 62, 62)))
 	k:box(v3(9, 0.5, 6), v3(-161, 30.5, 19), L.china)
 	k:box(v3(6, 2, 3), v3(-161, 31.6, 19), { c = rgb(250, 222, 122), m = M.SmoothPlastic, r = 0.05 })
 	-- pumpkin
-	local pumpkin = v3(-250, 30.24, 11)
+	local pumpkin = v3(-250, 30.36, 11)
 	for i = 0, 7 do
 		local a = i * math.pi / 4
-		k:egg(v3(5, 6.4, 5), pumpkin + v3(math.cos(a) * 2, 3.2, math.sin(a) * 2), { c = rgb(222, 120, 40), m = M.SmoothPlastic, r = 0.04 }, { shadow = false })
+		k:egg(
+			v3(5, 6.4, 5),
+			pumpkin + v3(math.cos(a) * 2, 3.2, math.sin(a) * 2),
+			{ c = rgb(222, 120, 40), m = M.SmoothPlastic, r = 0.04 },
+			{ shadow = false }
+		)
 	end
 	k:rod(pumpkin + v3(0, 6, 0), pumpkin + v3(0.8, 8.4, 0.4), 0.6, L.leafDark)
 
@@ -459,8 +520,16 @@ local function counterThings(root: Kit)
 	-- north counter, back to the tiles
 	local function boards(k: Kit, x: number)
 		for i, b in { { 7, 15 }, { 6, 12 }, { 5, 9 } } do
-			k:box(v3(b[1], b[2], 0.9), CFrame.new(x + i * 4, b[2] / 2, 3 + i * 1.3) * CFrame.Angles(rad(-9), 0, 0), if i == 2 then L.oak else L.oakDark)
-			k:box(v3(1.8, 3, 0.9), CFrame.new(x + i * 4, b[2] + 1, 1.9 + i * 1.3 - b[2] * 0.02) * CFrame.Angles(rad(-9), 0, 0), if i == 2 then L.oak else L.oakDark)
+			k:box(
+				v3(b[1], b[2], 0.9),
+				CFrame.new(x + i * 4, b[2] / 2, 3 + i * 1.3) * CFrame.Angles(rad(-9), 0, 0),
+				if i == 2 then L.oak else L.oakDark
+			)
+			k:box(
+				v3(1.8, 3, 0.9),
+				CFrame.new(x + i * 4, b[2] + 1, 1.9 + i * 1.3 - b[2] * 0.02) * CFrame.Angles(rad(-9), 0, 0),
+				if i == 2 then L.oak else L.oakDark
+			)
 		end
 	end
 	boards(n, -270)
@@ -472,7 +541,7 @@ local function counterThings(root: Kit)
 		Props.mug(n, v3(-206 + i * 6.4, 0, 9 + (i % 2) * 2), 1, if i % 2 == 0 then L.china else Kit.paint(L.china, rgb(104, 142, 134)))
 	end
 	-- stand mixer
-	local mint = { c = rgb(150, 196, 178), m = M.SmoothPlastic, r = 0.12 }
+	local mint: Look = { c = rgb(150, 196, 178), m = M.SmoothPlastic, r = 0.12 }
 	local mix = n:group("Mixer", CFrame.new(-172, 0, 13) * CFrame.Angles(0, rad(-35), 0))
 	mix:span(-7, 0, -3.6, 6, 1.6, 3.6, mint)
 	mix:span(-7, 1.6, -2.4, -3.4, 11, 2.4, mint)
@@ -516,7 +585,16 @@ local function counterThings(root: Kit)
 	w:lathe(v3(-72, 0, 7), { { 1.4, 3.6 }, { 0.5, 1.6 } }, { c = rgb(132, 172, 122), m = M.Glass, t = 0.3 })
 	Props.pull(w, -34, -6, 28.6, 14)
 	for i = 0, 2 do
-		w:span(-39 + i * 3.4, -19, 30.2, -35.7 + i * 3.4, -5.6, 30.7 + (i % 2) * 0.3, if i % 2 == 0 then L.linen else L.check, { shadow = false })
+		w:span(
+			-39 + i * 3.4,
+			-19,
+			30.2,
+			-35.7 + i * 3.4,
+			-5.6,
+			30.7 + (i % 2) * 0.3,
+			if i % 2 == 0 then L.linen else L.check,
+			{ shadow = false }
+		)
 	end
 end
 
@@ -530,7 +608,11 @@ local function windowSill(root: Kit)
 	k:lathe(v3(-216, 0, -6), { { 2.4, 0.7 }, { 4.6, 1 }, { 5.8, 1.6 } }, L.china)
 	for i = 0, 5 do
 		local a = i * 1.05
-		k:ball(v3(-216 + math.cos(a) * 2.9, 4.2, -6 + math.sin(a) * 2.9), 2, { c = if i % 2 == 0 then rgb(238, 146, 84) else rgb(222, 96, 72), m = M.SmoothPlastic, r = 0.03 })
+		k:ball(
+			v3(-216 + math.cos(a) * 2.9, 4.2, -6 + math.sin(a) * 2.9),
+			2,
+			{ c = if i % 2 == 0 then rgb(238, 146, 84) else rgb(222, 96, 72), m = M.SmoothPlastic, r = 0.03 }
+		)
 	end
 	k:ball(v3(-216, 6.6, -6), 2, { c = rgb(240, 166, 92), m = M.SmoothPlastic })
 	Props.plant(k, v3(-106, 0, -6), 0.8, "fern")
@@ -556,7 +638,7 @@ local function eastWall(root: Kit)
 		Props.knob(e, a + 8.4, 28.6, 21)
 		Props.knob(e, if i == 0 then a + 15.4 else a + 1.4, 16, 21.2)
 	end
-	e:span(x0, 35.6, 0, x1, 88, 0.8, L.sageDark, { q = true })
+	e:span(x0 + 0.1, 35.6, 0, x1 - 0.1, 88, 0.8, L.sageDark, { q = true })
 	for _, x in { x0, x1 - 1.2 } do
 		e:span(x, 35.6, 0, x + 1.2, 88, 10, L.sage, { q = true })
 	end
@@ -568,7 +650,12 @@ local function eastWall(root: Kit)
 			e:box(v3(0.4, 7.4, 7.4), plate * CFrame.Angles(0, math.pi / 2, 0), L.china).Name = "Plate"
 			local p = e:rod((plate * CFrame.new(0, 0, -0.1)).Position, (plate * CFrame.new(0, 0, 0.5)).Position, 3.9, L.china)
 			p.Name = "Plate"
-			e:rod((plate * CFrame.new(0, 0, 0.5)).Position, (plate * CFrame.new(0, 0, 0.6)).Position, 3.3, if (i + j) % 2 == 0 then L.chinaBlue else Kit.paint(L.chinaBlue, rgb(108, 148, 130)))
+			e:rod(
+				(plate * CFrame.new(0, 0, 0.5)).Position,
+				(plate * CFrame.new(0, 0, 0.6)).Position,
+				3.3,
+				if (i + j) % 2 == 0 then L.chinaBlue else Kit.paint(L.chinaBlue, rgb(108, 148, 130))
+			)
 			e:rod((plate * CFrame.new(0, 0, 0.6)).Position, (plate * CFrame.new(0, 0, 0.7)).Position, 2.2, L.china)
 			if i < 3 then
 				e:rod(v3(x + 3, y - 0.2, 8), v3(x + 3, y - 1.6, 8), 0.24, L.brass)
@@ -613,7 +700,11 @@ local function eastWall(root: Kit)
 		if i % 4 == 3 then
 			crate:egg(v3(6, 6, 6), v3(x, 11.6, z), Kit.shade(L.leaf, 1.15))
 		else
-			crate:egg(v3(5, 4, 4), CFrame.new(x, 11, z) * CFrame.Angles(0, i, 0.3), { c = ({ rgb(196, 152, 98), rgb(214, 78, 52), rgb(232, 136, 52) })[i % 4 + 1], m = M.SmoothPlastic })
+			crate:egg(
+				v3(5, 4, 4),
+				CFrame.new(x, 11, z) * CFrame.Angles(0, i, 0.3),
+				{ c = ({ rgb(196, 152, 98), rgb(214, 78, 52), rgb(232, 136, 52) })[i % 4 + 1], m = M.SmoothPlastic }
+			)
 		end
 	end
 	root:lathe(v3(-82, 0, 88), { { 5, 1 }, { 4.6, 1.6 }, { 5.2, 0.6 } }, L.red)

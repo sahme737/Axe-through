@@ -1,0 +1,571 @@
+--!strict
+-- Puts everything that moves by itself on the screen: all twelve planes, the train and the pickups.
+-- Others are drawn from snapshots a moment in the past (Config.Flight.Net.interpolation), so they move smoothly.
+--   RemotePlanes.pose(slot): (CFrame?, speed)     as drawn, your own included; nil while down
+--   RemotePlanes.model(slot): Model?
+--   RemotePlanes.velocity(slot): Vector3, .boosting(slot), .rolling(slot): boolean
+--   RemotePlanes.sees(slot): boolean              no wall between the camera and that plane (a few checks a second)
+--   RemotePlanes.time(): number                   server time of the picture on screen: what a shot is aimed at
+--   RemotePlanes.stats(): counts, for tests
+-- Not here: names and arrows (Hud), trails, bursts, wrecks, lamps and levers (Effects).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage.Shared
+local Collide = require(Shared.Collide)
+local Config = require(Shared.Config.Flight)
+local Kits = require(Shared.Config.Kits)
+local Layout = require(Shared.Layout)
+local MatchConfig = require(Shared.Config.Match)
+local Net = require(Shared.Net)
+local PickupModel = require(Shared.PickupModel)
+local PlaneModel = require(Shared.PlaneModel)
+local Snapshot = require(Shared.Snapshot)
+local TrainModel = require(Shared.TrainModel)
+local TrainPath = require(Shared.TrainPath)
+local Types = require(Shared.Types)
+
+local N = Config.Net
+local KEPT = 8 -- snapshots per plane
+local TRUST = 0.5 -- seconds an event beats the slot's `Alive`
+local SPIN, SPIN_BOOST = 26, 38 -- radians/s of the propeller
+local SPIN_RANGE: { [string]: number } = { Low = 70, Medium = 150, High = 260 }
+local PICKUP_RANGE: { [string]: number } = { Low = 110, Medium = 190, High = 320 } -- further away they hang still
+local TELEPORT = 260 -- studs/s no plane can do: it was put there
+
+type Hub = { joint: Motor6D, at: CFrame, axis: Vector3 }
+type Plane = {
+	n: number,
+	folder: Instance?,
+	model: Model?,
+	root: BasePart?,
+	hubs: { Hub },
+	key: string, -- what the model shows
+	want: string, -- what it should show
+	planeId: string,
+	look: Types.Look,
+	down: boolean,
+	toldAt: number, -- when an event last said up or down
+	launch: CFrame?, -- where it appeared, until the first snapshot
+	times: { number },
+	poses: { Snapshot.Pose },
+	cf: CFrame?,
+	speed: number,
+	velocity: Vector3,
+	boosting: boolean,
+	rolling: boolean,
+	guessed: boolean, -- drawn past the newest snapshot
+	ease: Vector3, -- what is left of the jump back from a guess
+	angle: number,
+	parked: boolean,
+	seen: boolean,
+}
+type Spot = { info: Types.PickupSpot, folder: Instance?, kind: string, shown: string, model: Model?, phase: number, still: boolean }
+
+local RemotePlanes = {}
+
+local ctx: { [string]: any } = {}
+local match: Instance
+local home: Folder
+local planes: { Plane } = {}
+local spots: { Spot } = {}
+local idle: { [string]: { Model } } = {} -- pickup models by kind
+local pickupModels = 0
+local detail = true
+local clock = 0
+local newest = -math.huge
+local lag: number? = nil -- usual age of a snapshot when it arrives
+local shownTime = 0
+local turn = 0
+local polled = math.huge
+local eye = Vector3.zero
+
+for n = 1, MatchConfig.Seats do
+	planes[n] = {
+		n = n,
+		folder = nil,
+		model = nil,
+		root = nil,
+		hubs = {},
+		key = "",
+		want = "",
+		planeId = "",
+		look = { paint = "", decal = "", trail = "", burst = "", propeller = "", team = 0 },
+		down = true,
+		toldAt = -10,
+		launch = nil,
+		times = {},
+		poses = {},
+		cf = nil,
+		speed = 0,
+		velocity = Vector3.zero,
+		boosting = false,
+		rolling = false,
+		guessed = false,
+		ease = Vector3.zero,
+		angle = n,
+		parked = true,
+		seen = true,
+	}
+end
+
+local function parking(n: number): CFrame
+	return CFrame.new(n * 40, 4000, 0)
+end
+
+local function quality(): string
+	local q: any = ctx.Quality
+	return if q then q.level() else "Medium"
+end
+
+-- Asking ------------------------------------------------------------------------------------------------------
+
+function RemotePlanes.pose(slot: number): (CFrame?, number)
+	local p = planes[slot]
+	if not p then
+		return nil, 0
+	end
+	return p.cf, p.speed
+end
+
+function RemotePlanes.model(slot: number): Model?
+	local p = planes[slot]
+	return if p then p.model else nil
+end
+
+function RemotePlanes.velocity(slot: number): Vector3
+	local p = planes[slot]
+	return if p then p.velocity else Vector3.zero
+end
+
+function RemotePlanes.boosting(slot: number): boolean
+	return planes[slot] ~= nil and planes[slot].boosting
+end
+
+function RemotePlanes.rolling(slot: number): boolean
+	return planes[slot] ~= nil and planes[slot].rolling
+end
+
+function RemotePlanes.sees(slot: number): boolean
+	return planes[slot] ~= nil and planes[slot].cf ~= nil and planes[slot].seen
+end
+
+function RemotePlanes.time(): number
+	return if lag then shownTime else workspace:GetServerTimeNow()
+end
+
+-- Models, one built per frame at most ----------------------------------------------------------------------------
+
+local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
+local KEYS = { "paint", "decal", "trail", "burst", "propeller" }
+
+local function readLook(p: Plane)
+	local f = p.folder
+	if not f then
+		return
+	end
+	local id = f:GetAttribute("PlaneId")
+	p.planeId = if type(id) == "string" and Config.Planes[id] then id else Config.DefaultPlane
+	local look: any = p.look
+	for i, name in LOOKS do
+		local value = f:GetAttribute(name)
+		look[KEYS[i]] = if type(value) == "string" then value else (Kits.Defaults :: any)[name]
+	end
+	look.team = (p.n + 1) % 2 + 1
+	-- trail and burst are not part of the model
+	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{detail}`
+end
+
+local function buildPlane(p: Plane)
+	local old = p.model
+	local model = PlaneModel.build(p.planeId, table.clone(p.look), { detail = detail })
+	PlaneModel.spin(model, 0, true) -- motion blur discs on
+	model.Name = "Plane" .. p.n
+	local root = model.PrimaryPart :: BasePart
+	table.clear(p.hubs)
+	for _, d in root:GetChildren() do
+		local axis = d:GetAttribute("Spin")
+		if d:IsA("Motor6D") and axis then
+			table.insert(p.hubs, { joint = d, at = CFrame.new(d.C0.Position), axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis })
+		end
+	end
+	root.CFrame = p.cf or parking(p.n)
+	p.model, p.root, p.key, p.parked = model, root, p.want, p.cf == nil
+	model.Parent = home
+	if old then
+		old:Destroy()
+	end
+end
+
+local train: TrainModel.Train? = nil
+local trainShown = false
+local trainPrize: boolean? = nil
+local trainFolder: Instance? = nil
+
+local function parkTrain()
+	local t = train
+	if t then
+		for i, name in TrainModel.Order do
+			PickupModel.place((t :: any)[name], parking(20 + i))
+		end
+	end
+end
+
+local function buildTrain()
+	local t = TrainModel.build({ detail = detail })
+	train = t
+	parkTrain()
+	for _, name in TrainModel.Order do
+		(t :: any)[name].Parent = home
+	end
+end
+
+local function takePickup(kind: string): Model
+	local list = idle[kind]
+	if list and #list > 0 then
+		return table.remove(list) :: Model
+	end
+	pickupModels += 1
+	return PickupModel.build(kind, { detail = detail })
+end
+
+local function buildOne()
+	local mine = ctx.Pilot.slot
+	if mine and planes[mine] and planes[mine].want ~= planes[mine].key then
+		buildPlane(planes[mine])
+		return
+	end
+	for _, p in planes do
+		if p.want ~= p.key then
+			buildPlane(p)
+			return
+		end
+	end
+	for _, spot in spots do
+		if spot.kind ~= spot.shown then
+			local old = spot.model
+			if old then
+				idle[spot.shown] = idle[spot.shown] or {}
+				table.insert(idle[spot.shown], old)
+				PickupModel.place(old, parking(30))
+			end
+			spot.model = nil
+			if spot.kind ~= "" then
+				local model = takePickup(spot.kind)
+				PickupModel.place(model, CFrame.new(spot.info.position))
+				if model.Parent ~= home then
+					model.Parent = home
+				end
+				spot.model = model
+			end
+			spot.shown, spot.still = spot.kind, false
+			return
+		end
+	end
+	if not train then
+		buildTrain()
+	end
+end
+
+-- News ------------------------------------------------------------------------------------------------------------
+
+local function forget(p: Plane)
+	table.clear(p.times)
+	table.clear(p.poses)
+	p.guessed, p.ease = false, Vector3.zero
+end
+
+local function snapshot(data: any)
+	local time, list = Snapshot.unpackAll(data)
+	if not time or time <= newest then
+		return -- broken, or overtaken on the way
+	end
+	newest = time
+	local age = workspace:GetServerTimeNow() - time
+	local was = lag
+	if not was or math.abs(age - was) > 0.5 then
+		lag = age
+	else
+		lag = was + (age - was) * (if age < was then 0.2 else 0.05)
+	end
+	for _, pose in list do
+		local p = planes[pose.slot]
+		if p then
+			local n = #p.times
+			if n > 0 then
+				local gap = math.max(time - p.times[n], 0.05)
+				if (pose.position - p.poses[n].position).Magnitude > TELEPORT * gap then
+					forget(p)
+				elseif n >= KEPT then
+					table.remove(p.times, 1)
+					table.remove(p.poses, 1)
+				end
+			end
+			table.insert(p.times, time)
+			table.insert(p.poses, pose)
+		end
+	end
+end
+
+local ON: { [string]: (any) -> () } = {}
+
+function ON.Spawn(data)
+	local p = planes[data.slot]
+	if p then
+		p.down, p.toldAt = false, clock
+		forget(p)
+		p.launch = if typeof(data.cf) == "CFrame" then data.cf else nil
+	end
+end
+
+function ON.Down(data) -- the pose stays readable until the next frame, for the burst
+	local p = planes[data.slot]
+	if p then
+		p.down, p.toldAt = true, clock
+	end
+end
+
+-- Attributes, five times a second
+local function poll()
+	local slots, pickups = match:FindFirstChild("Slots"), match:FindFirstChild("Pickups")
+	trainFolder = trainFolder or match:FindFirstChild("Train")
+	for n, p in planes do
+		p.folder = p.folder or (slots and slots:FindFirstChild(tostring(n)))
+		local f = p.folder
+		if f then
+			readLook(p)
+			local alive = f:GetAttribute("Alive") == true
+			if p.down == alive and clock - p.toldAt > TRUST then
+				p.down = not alive
+				forget(p)
+				p.launch = nil
+			end
+		end
+	end
+	for _, spot in spots do
+		spot.folder = spot.folder or (pickups and pickups:FindFirstChild(spot.info.id))
+		local f = spot.folder
+		if f then
+			local kind = f:GetAttribute("Kind")
+			spot.kind = if f:GetAttribute("Available") == true and type(kind) == "string" then kind else ""
+		end
+	end
+end
+
+-- Drawing ----------------------------------------------------------------------------------------------------------
+
+local function hide(p: Plane)
+	p.cf, p.speed, p.velocity = nil, 0, Vector3.zero
+	p.boosting, p.rolling = false, false
+	if not p.parked then
+		p.parked = true
+		if p.root then
+			p.root.CFrame = parking(p.n)
+		end
+		if ctx.Audio then
+			ctx.Audio.stopEngine(p.n)
+		end
+	end
+end
+
+-- Where the snapshots around `time` put it; sets speed and the rest
+local function sample(p: Plane, time: number, dt: number): CFrame?
+	local count = #p.times
+	if count == 0 then
+		return p.launch
+	end
+	if count == 1 or time <= p.times[1] then
+		local only = p.poses[1]
+		p.speed, p.velocity = only.speed, Vector3.zero
+		return Snapshot.cframe(only)
+	end
+	local i = count - 1
+	while i > 1 and p.times[i] > time do
+		i -= 1
+	end
+	local a, b = p.poses[i], p.poses[i + 1]
+	local gap = p.times[i + 1] - p.times[i]
+	local t = (math.min(time, p.times[count] + N.extrapolateMax) - p.times[i]) / gap
+	local cf = Snapshot.lerp(a, b, t)
+	local share = math.clamp(t, 0, 1)
+	p.speed = a.speed + (b.speed - a.speed) * share
+	p.velocity = (b.position - a.position) / gap
+	local near = if share > 0.5 then b else a
+	p.boosting, p.rolling = near.boosting, near.rolling
+
+	-- back from a guess: slide over instead of jumping
+	local before = p.cf
+	if p.guessed and before then
+		local off = before.Position + p.velocity * dt - cf.Position
+		p.ease = if off.Magnitude < 30 then off else Vector3.zero
+	end
+	p.ease *= math.exp(-10 * dt)
+	p.guessed = time > p.times[count]
+	return if p.ease.Magnitude > 0.01 then cf + p.ease else cf
+end
+
+local function drawPlane(p: Plane, dt: number, spinRange: number)
+	local pilot = ctx.Pilot
+	local cf: CFrame? = nil
+	if pilot.slot == p.n then
+		local s = pilot.state
+		cf = pilot.cframe()
+		if s and cf then
+			p.speed = s.speed
+			p.velocity = cf.LookVector * s.speed
+			p.boosting, p.rolling = s.boosting, s.rollTime > 0
+		end
+	elseif not p.down then
+		cf = sample(p, shownTime, dt)
+	end
+	if not cf then
+		hide(p)
+		return
+	end
+	p.cf = cf
+	p.parked = false
+	local root = p.root
+	if root then
+		root.CFrame = cf
+		if (cf.Position - eye).Magnitude < spinRange then
+			p.angle = (p.angle + (if p.boosting then SPIN_BOOST else SPIN) * dt) % (2 * math.pi)
+			for _, hub in p.hubs do
+				hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, p.angle)
+			end
+		end
+	end
+	local audio = ctx.Audio
+	if audio then
+		local slow = Config.Handling.minSpeed
+		local top = (Config.Planes[p.planeId] or Config.Planes[Config.DefaultPlane]).boostSpeed
+		audio.engine(p.n, cf.Position, math.clamp((p.speed - slow) / (top - slow), 0, 1), p.boosting)
+	end
+end
+
+local function drawTrain()
+	local f, t = trainFolder, train
+	if not t then
+		return
+	end
+	local started = if f and f:GetAttribute("Active") == true then f:GetAttribute("StartedAt") else nil
+	local on = false
+	if f and type(started) == "number" then
+		local elapsed = workspace:GetServerTimeNow() - started
+		local at = TrainPath.sample(elapsed)
+		if not at.done then
+			on = true
+			for _, name in TrainModel.Order do
+				PickupModel.place((t :: any)[name], (at :: any)[name])
+			end
+			if (at.engine.Position - eye).Magnitude < SPIN_RANGE.High then
+				TrainModel.roll(t, elapsed * MatchConfig.Train.speed)
+			end
+			local prize = f:GetAttribute("HasPrize") == true
+			if prize ~= trainPrize then
+				trainPrize = prize
+				TrainModel.setPrize(t, prize)
+			end
+			if ctx.Audio then
+				ctx.Audio.loop("train", "TrainLoop", at.engine.Position)
+			end
+		end
+	end
+	if on ~= trainShown then
+		trainShown = on
+		if not on then
+			parkTrain()
+		end
+		if ctx.Ambience and ctx.Ambience.train then
+			ctx.Ambience.train(if on then t.engine else nil)
+		end
+	end
+end
+
+local function drawPickups()
+	local range = PICKUP_RANGE[quality()]
+	for _, spot in spots do
+		local model = spot.model
+		if model then
+			local far = (spot.info.position - eye).Magnitude > range
+			if not far or not spot.still then
+				local t = clock + spot.phase
+				PickupModel.place(model, CFrame.new(spot.info.position + Vector3.new(0, math.sin(t * 2.2) * 0.8, 0)) * CFrame.Angles(0, t * 1.4, 0))
+				spot.still = far
+			end
+		end
+	end
+end
+
+local function step(dt: number)
+	dt = math.min(dt, 0.25)
+	clock += dt
+	local camera = workspace.CurrentCamera
+	if camera then
+		eye = camera.CFrame.Position
+	end
+	polled += dt
+	if polled >= 0.2 then
+		polled = 0
+		poll()
+	end
+	-- the picture's own clock: runs evenly and is nudged towards where it should be
+	if lag then
+		local goal = workspace:GetServerTimeNow() - lag - N.interpolation
+		shownTime += dt
+		local off = goal - shownTime
+		shownTime = if math.abs(off) > 0.3 then goal else shownTime + off * math.min(1, dt * 2)
+	end
+	buildOne()
+	local range = SPIN_RANGE[quality()]
+	for _, p in planes do
+		drawPlane(p, dt, range)
+	end
+	-- one line of sight per frame, round and round
+	turn = turn % #planes + 1
+	local p = planes[turn]
+	if p.cf then
+		p.seen = not Collide.blocked(eye, p.cf.Position)
+	end
+	drawTrain()
+	drawPickups()
+end
+
+function RemotePlanes.stats(): { [string]: number }
+	local models, shown, waiting = 0, 0, 0
+	for _, p in planes do
+		models += if p.model then 1 else 0
+		shown += if p.cf then 1 else 0
+	end
+	for _, list in idle do
+		waiting += #list
+	end
+	return { planes = models, shown = shown, pickups = pickupModels, idlePickups = waiting, lag = lag or 0 }
+end
+
+function RemotePlanes.init(context: { [string]: any })
+	ctx = context
+	match = ReplicatedStorage:WaitForChild("MatchState")
+	home = Instance.new("Folder")
+	home.Name = "Planes"
+	home.Parent = workspace
+	for i, info in Layout.Pickups do
+		spots[i] = { info = info, folder = nil, kind = "", shown = "", model = nil, phase = i * 1.7, still = false }
+	end
+end
+
+function RemotePlanes.start(_: any)
+	detail = quality() ~= "Low"
+	ctx.Quality.onChange(function(level: string)
+		detail = level ~= "Low" -- the next poll asks for new models, built one a frame
+	end)
+	Net.unreliable("Snapshot").OnClientEvent:Connect(snapshot)
+	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
+		local fn = ON[kind]
+		if fn and type(data) == "table" and type(data.slot) == "number" then
+			fn(data)
+		end
+	end)
+	RunService:BindToRenderStep("RemotePlanes", Enum.RenderPriority.Camera.Value - 3, step)
+end
+
+return RemotePlanes

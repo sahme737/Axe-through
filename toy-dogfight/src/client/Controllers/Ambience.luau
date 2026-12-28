@@ -45,7 +45,7 @@ local rainOutside: ParticleEmitter? = nil
 
 local fan: Mover? = nil
 local door: Mover? = nil
-local lid: Mover? = nil
+local lid: any = nil -- Mover?
 local pendulum: Mover? = nil
 local fanAngle, fanSpeed = 0, 0
 local doorAngle, doorSide, doorShown = 0, 1, 0
@@ -166,7 +166,7 @@ local function mover(d: Instance): Mover?
 	if d:IsA("Model") then
 		pivot = d:GetPivot().Position
 	elseif d:IsA("BasePart") then
-		pivot = d.Position
+		pivot = d.CFrame.Position
 		table.insert(parts, d)
 	else
 		return nil
@@ -184,7 +184,7 @@ local function mover(d: Instance): Mover?
 	for _, p in parts do
 		table.insert(offsets, p.CFrame - pivot)
 		table.insert(targets, p.CFrame)
-		sum += p.Position
+		sum += p.CFrame.Position
 	end
 	return { parts = parts, offsets = offsets, targets = targets, pivot = pivot, centre = sum / #parts }
 end
@@ -217,9 +217,38 @@ local function buildSteam()
 	local mouth = box("SteamColumn", at, v3(rule.radius, 1, rule.radius))
 	local life = rise / rule.lift
 	driven.steam = {
-		source(mouth, at, A.steam.on, { texture = "puff", color = WHITE, size = { 6, 15 }, clear = A.steam.clear, life = { life * 0.8, life * 1.1 }, speed = { rule.lift * 0.85, rule.lift * 1.05 }, spread = 7 }),
+		source(
+			mouth,
+			at,
+			A.steam.on,
+			{
+				texture = "puff",
+				color = WHITE,
+				size = { 6, 15 },
+				clear = A.steam.clear,
+				life = { life * 0.8, life * 1.1 },
+				speed = { rule.lift * 0.85, rule.lift * 1.05 },
+				spread = 7,
+			}
+		),
 		-- thin rising lines read as "this lifts you"
-		source(mouth, at, A.steam.streaks, { texture = "spark", color = AIR, size = { 1, 0.4 }, clear = 0.35, life = { life * 0.7, life }, speed = { rule.lift * 1.2, rule.lift * 1.5 }, spread = 1, glow = 0.5, squash = 3, streak = true }),
+		source(
+			mouth,
+			at,
+			A.steam.streaks,
+			{
+				texture = "spark",
+				color = AIR,
+				size = { 1, 0.4 },
+				clear = 0.35,
+				life = { life * 0.7, life },
+				speed = { rule.lift * 1.2, rule.lift * 1.5 },
+				spread = 1,
+				glow = 0.5,
+				squash = 3,
+				streak = true,
+			}
+		),
 	}
 end
 
@@ -232,7 +261,24 @@ local function buildFan()
 	local at = v3(e.at.X, 94, e.at.Z)
 	local ring = box("FanAir", at, v3(rule.radius * 1.3, 1, rule.radius * 1.3))
 	driven.fan = {
-		source(ring, at, A.fan.dust, { texture = "spark", color = AIR, size = { 0.9, 0.3 }, clear = 0.4, life = { 1.6, 2.6 }, speed = { 16, 26 }, spread = 14, glow = 0.4, squash = 3, streak = true, face = Enum.NormalId.Bottom }),
+		source(
+			ring,
+			at,
+			A.fan.dust,
+			{
+				texture = "spark",
+				color = AIR,
+				size = { 0.9, 0.3 },
+				clear = 0.4,
+				life = { 1.6, 2.6 },
+				speed = { 16, 26 },
+				spread = 14,
+				glow = 0.4,
+				squash = 3,
+				streak = true,
+				face = Enum.NormalId.Bottom,
+			}
+		),
 	}
 end
 
@@ -250,45 +296,105 @@ local function buildDoor()
 	local at = where + v3(0, 0, 4)
 	local mouth = box("DoorDraft", at, v3(60, 60, 1))
 	driven.door = {
-		source(mouth, at, A.door.streaks, { texture = "spark", color = AIR, size = { 1.2, 0.4 }, clear = 0.4, life = { 2, 3 }, speed = { rule.gust * 1.6, rule.gust * 2.4 }, spread = 4, glow = 0.4, squash = 4, streak = true, face = Enum.NormalId.Back }), -- Back is +Z: down the hall
+		source(
+			mouth,
+			at,
+			A.door.streaks,
+			{
+				texture = "spark",
+				color = AIR,
+				size = { 1.2, 0.4 },
+				clear = 0.4,
+				life = { 2, 3 },
+				speed = { rule.gust * 1.6, rule.gust * 2.4 },
+				spread = 4,
+				glow = 0.4,
+				squash = 4,
+				streak = true,
+				face = Enum.NormalId.Back,
+			}
+		), -- Back is +Z: down the hall
 	}
 end
 
 local function buildCalm()
 	for _, pane in A.panes do
 		local p = box("RainPane", pane.center, pane.size)
-		table.insert(sources, source(p, pane.center, A.paneRate * pane.size.X * pane.size.Y, {
-			texture = "puff",
-			color = Color3.fromRGB(226, 238, 248),
-			size = { 0.7, 0.4 },
-			clear = 0.35,
-			life = { 1.4, 2.6 },
-			speed = { 1, 5 },
-			spread = 2,
-			accel = v3(0, -9, 0),
-			squash = 1.5,
-			streak = true,
-			face = Enum.NormalId.Bottom,
-		}))
+		table.insert(
+			sources,
+			source(p, pane.center, A.paneRate * pane.size.X * pane.size.Y, {
+				texture = "puff",
+				color = Color3.fromRGB(226, 238, 248),
+				size = { 0.7, 0.4 },
+				clear = 0.35,
+				life = { 1.4, 2.6 },
+				speed = { 1, 5 },
+				spread = 2,
+				accel = v3(0, -9, 0),
+				squash = 1.5,
+				streak = true,
+				face = Enum.NormalId.Bottom,
+			})
+		)
 	end
 	for _, zone in A.dust do
 		local p = box("SunDust", zone.center, zone.size)
-		table.insert(sources, source(p, zone.center, A.dustRate, { texture = "spark", color = Fx.Colors.cream, size = { 0.35, 0.3 }, clear = 0.45, life = { 5, 8 }, speed = { 0.3, 1.2 }, spread = 180, glow = 0.7 }))
+		table.insert(
+			sources,
+			source(
+				p,
+				zone.center,
+				A.dustRate,
+				{
+					texture = "spark",
+					color = Fx.Colors.cream,
+					size = { 0.35, 0.3 },
+					clear = 0.45,
+					life = { 5, 8 },
+					speed = { 0.3, 1.2 },
+					spread = 180,
+					glow = 0.7,
+				}
+			)
+		)
 	end
 end
 
-local TEA: Look = { texture = "puff", color = WHITE, size = { 0.6, 2.2 }, clear = 0.75, life = { 1.4, 2.4 }, speed = { 2, 4 }, spread = 12, accel = v3(0.4, 0.6, 0) }
+local TEA: Look = {
+	texture = "puff",
+	color = WHITE,
+	size = { 0.6, 2.2 },
+	clear = 0.75,
+	life = { 1.4, 2.4 },
+	speed = { 2, 4 },
+	spread = 12,
+	accel = v3(0.4, 0.6, 0),
+}
 local cupsNamed = false
 
 local function addHouse(d: Instance)
 	local name = d.Name
 	if name == "KettleSpout" and d:IsA("BasePart") then
-		wisp = source(d, d.Position, 1, { texture = "puff", color = WHITE, size = { 0.7, 3 }, clear = 0.7, life = { 0.7, 1.4 }, speed = { 5, 10 }, spread = 10, accel = v3(0, 6, 0) })
+		wisp = source(
+			d,
+			d.CFrame.Position,
+			1,
+			{
+				texture = "puff",
+				color = WHITE,
+				size = { 0.7, 3 },
+				clear = 0.7,
+				life = { 0.7, 1.4 },
+				speed = { 5, 10 },
+				spread = 10,
+				accel = v3(0, 6, 0),
+			}
+		)
 	elseif name == "RainOutside" then
 		rainOutside = d:FindFirstChildWhichIsA("ParticleEmitter")
 	elseif name == "CupSteam" and d:IsA("BasePart") then
 		cupsNamed = true
-		table.insert(sources, source(d, d.Position, A.cupRate, TEA))
+		table.insert(sources, source(d, d.CFrame.Position, A.cupRate, TEA))
 	elseif name == "FanBlades" and d:IsA("Model") then
 		fan = mover(d) or fan
 	elseif name == "KettleLid" then
@@ -330,7 +436,21 @@ function Ambience.train(engine: Model?)
 	end
 	local top = engine and engine:FindFirstChild("Smoke", true)
 	if top then
-		smoke = source(top, eye, A.trainRate, { texture = "puff", color = WHITE, size = { 1, 4 }, clear = 0.5, life = { 0.8, 1.6 }, speed = { 6, 10 }, spread = 12, accel = v3(0, 3, 0) })
+		smoke = source(
+			top,
+			eye,
+			A.trainRate,
+			{
+				texture = "puff",
+				color = WHITE,
+				size = { 1, 4 },
+				clear = 0.5,
+				life = { 0.8, 1.6 },
+				speed = { 6, 10 },
+				spread = 12,
+				accel = v3(0, 3, 0),
+			}
+		)
 	end
 end
 
@@ -346,7 +466,7 @@ local function stepSteam(dt: number)
 		wisp.rate = if e.state == "on" then A.steam.on * 0.6 elseif e.state == "cue" then A.steam.cue else A.steam.idle
 		run(wisp, true, 1)
 	end
-	local top = lid
+	local top = lid :: Mover?
 	if not top then
 		return
 	end
@@ -363,7 +483,8 @@ end
 
 local function stepFan(dt: number)
 	local e = events.fan
-	if not e or not fan then
+	local blades = fan :: Mover?
+	if not e or not blades then
 		return
 	end
 	local want = if e.state == "on" then A.fan.speed elseif e.state == "cue" then A.fan.cueSpeed else 0
@@ -373,8 +494,8 @@ local function stepFan(dt: number)
 		return
 	end
 	fanAngle = (fanAngle + fanSpeed * dt) % TAU
-	if seen(fan) then
-		turn(fan, CFrame.Angles(0, fanAngle, 0))
+	if seen(blades) then
+		turn(blades, CFrame.Angles(0, fanAngle, 0))
 	end
 end
 

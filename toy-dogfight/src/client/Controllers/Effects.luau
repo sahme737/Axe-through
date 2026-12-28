@@ -61,7 +61,19 @@ type Rig = { mount: Attachment, emitter: ParticleEmitter, free: number }
 type Pop = { part: Part, age: number, life: number, radius: number, clear: number }
 type Splat = { part: Part, dies: number, faded: boolean }
 type Glow = { mount: Attachment, light: PointLight, age: number, life: number, power: number }
-type Piece = { model: Model, root: BasePart, offset: CFrame, pos: Vector3, vel: Vector3, turn: CFrame, axis: Vector3, spin: number, rest: boolean, ends: number, live: boolean }
+type Piece = {
+	model: Model,
+	root: BasePart,
+	offset: CFrame,
+	pos: Vector3,
+	vel: Vector3,
+	turn: CFrame,
+	axis: Vector3,
+	spin: number,
+	rest: boolean,
+	ends: number,
+	live: boolean,
+}
 type PieceSet = { key: string, pieces: { Piece }, live: boolean, age: number, color: Color3 }
 type SlotInfo = {
 	folder: Instance?,
@@ -109,7 +121,7 @@ type RoomState = {
 	longest: number,
 	lever: number,
 }
-type Drop = { model: Model, position: Vector3, age: number, glint: number }
+type Drop = { model: Model, position: Vector3, floor: number, age: number, glint: number }
 
 local Effects = {}
 
@@ -150,7 +162,7 @@ local function scaled(count: number): number
 	return math.max(1, math.round(count * pick(Fx.Caps.amount)))
 end
 local function teamColor(team: number?): Color3
-	return Paints.Team[team or 0] or Paints.Team[0]
+	return Paints.Team[team or 0] or Fx.Colors.nobody
 end
 local function me(): number?
 	return ctx and ctx.Pilot and ctx.Pilot.slot
@@ -736,7 +748,7 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 
 	for _, name in { "MuzzleL", "MuzzleR" } do
 		local mount = at(name)
-		mount.CFrame = CFrame.new(mount.Position) * CFrame.Angles(-math.pi / 2, 0, 0) -- top faces forward
+		mount.CFrame = CFrame.new(mount.CFrame.Position) * CFrame.Angles(-math.pi / 2, 0, 0) -- top faces forward
 		local e = makeEmitter(Fx.Emitters.spark, mount)
 		e.Color = ColorSequence.new(Fx.Colors.cream, teamColor(info.team))
 		e.Size = NumberSequence.new(1.1, 0)
@@ -854,7 +866,13 @@ local function stepPlane(slot: number, dt: number)
 		rig.bubbleTimer -= dt
 		if rig.bubbleTimer <= 0 then
 			rig.bubbleTimer = 0.13 / pick(Fx.Caps.amount)
-			Effects.chips("bubbles", cf.Position - cf.LookVector * 5, { rig.bubbles[rng:NextInteger(1, #rig.bubbles)] }, 1, { speed = 0.15, life = 0.85 })
+			Effects.chips(
+				"bubbles",
+				cf.Position - cf.LookVector * 5,
+				{ rig.bubbles[rng:NextInteger(1, #rig.bubbles)] },
+				1,
+				{ speed = 0.15, life = 0.85 }
+			)
 		end
 	end
 
@@ -1309,7 +1327,7 @@ local function showHoop(room: RoomState)
 	local share = math.abs(room.progress)
 	local pulse = 0
 	if room.contested then
-		pulse = 0.5 - 0.5 * math.cos(clock * TAU * Fx.Capture.pulse / 2)
+		pulse = 0.5 - 0.5 * math.cos(clock * TAU * Fx.Capture.pulse)
 	end
 	local key = `{side}|{math.floor(share * 24 + 0.5)}|{math.floor(pulse * 6 + 0.5)}`
 	if key == room.hoopKey then
@@ -1351,7 +1369,7 @@ local function addHouse(d: Instance)
 	if d.Name == "SwitchLever" and d:IsA("BasePart") then
 		local best: RoomState? = nil
 		for _, room in rooms do
-			if not best or (room.switch - d.Position).Magnitude < (best.switch - d.Position).Magnitude then
+			if not best or (room.switch - d.CFrame.Position).Magnitude < (best.switch - d.CFrame.Position).Magnitude then
 				best = room
 			end
 		end
@@ -1369,7 +1387,7 @@ local function addHouse(d: Instance)
 	end
 	if d.Name == "HoopGlow" and d:IsA("BasePart") then
 		-- 0 at the top, 1 at the bottom: the fill runs down both sides
-		local p = room.facing:PointToObjectSpace(d.Position)
+		local p = room.facing:PointToObjectSpace(d.CFrame.Position)
 		table.insert(room.hoop, { part = d, share = math.abs(math.atan2(p.X, p.Y)) / math.pi })
 		room.hoopKey = ""
 		return
@@ -1382,7 +1400,7 @@ local function addHouse(d: Instance)
 	local home: Instance? = if isLight then d.Parent else d
 	local where: Vector3 = room.switch
 	if home and home:IsA("BasePart") then
-		where = home.Position
+		where = home.CFrame.Position
 	elseif home and home:IsA("Attachment") then
 		where = home.WorldPosition
 	end
@@ -1475,7 +1493,13 @@ local function stepConfetti(dt: number)
 		confettiOwed -= 1
 		local C = Fx.Confetti
 		local at = camera.CFrame * CFrame.new((rng:NextNumber() - 0.5) * C.width, C.above, -C.ahead * rng:NextNumber(0.6, 1.4))
-		Effects.chips("confetti", at.Position, { confettiColors[rng:NextInteger(1, #confettiColors)] }, 1, { dir = -UP, spread = 0.4, speed = 0.3, life = 3.2, important = true })
+		Effects.chips(
+			"confetti",
+			at.Position,
+			{ confettiColors[rng:NextInteger(1, #confettiColors)] },
+			1,
+			{ dir = -UP, spread = 0.4, speed = 0.3, life = 3.2, important = true }
+		)
 	end
 end
 
@@ -1494,7 +1518,7 @@ local function endDrop(id: string)
 	end
 end
 
-local function startDrop(id: string, position: Vector3)
+local function startDrop(id: string, position: Vector3, floor: number)
 	endDrop(id)
 	local model = table.remove(idleDrops)
 	if not model then
@@ -1516,7 +1540,7 @@ local function startDrop(id: string, position: Vector3)
 		end
 	end
 	if model then
-		drops[id] = { model = model, position = position, age = 0, glint = 0 }
+		drops[id] = { model = model, position = position, floor = floor, age = 0, glint = 0 }
 		PickupModel.place(model, CFrame.new(position))
 		model.Parent = folder
 	end
@@ -1533,8 +1557,8 @@ local function stepDrops(dt: number)
 			endDrop(id)
 			continue
 		end
-		if drop.position.Y > D.floor then
-			drop.position -= UP * math.min(D.sink * dt, drop.position.Y - D.floor)
+		if drop.position.Y > drop.floor then
+			drop.position -= UP * math.min(D.sink * dt, drop.position.Y - drop.floor)
 		end
 		local at = drop.position + UP * math.sin(drop.age * 3) * 0.5
 		if mine then
@@ -1656,7 +1680,7 @@ end
 
 function ON.Drop(data)
 	if data.id ~= nil and isVector(data.pos) then
-		startDrop(tostring(data.id), data.pos)
+		startDrop(tostring(data.id), data.pos, tonumber(data.floor) or Combat.Drop.floor)
 	end
 end
 
@@ -1665,7 +1689,13 @@ function ON.DropTaken(data)
 	local drop = drops[id]
 	if drop then
 		if isSlot(data.slot) then
-			Effects.chips("gears", drop.position, { Fx.Colors.brass, Fx.Colors.gold }, Fx.Collect.chips, { home = data.slot, important = data.slot == me() })
+			Effects.chips(
+				"gears",
+				drop.position,
+				{ Fx.Colors.brass, Fx.Colors.gold },
+				Fx.Collect.chips,
+				{ home = data.slot, important = data.slot == me() }
+			)
 		end
 		Effects.emit("spark", drop.position, nil, Fx.Colors.gold, Fx.Collect.sparks)
 		endDrop(id)
@@ -1699,7 +1729,13 @@ function ON.Streak(data)
 	if stars and cf then
 		local mine = data.slot == me()
 		-- a crown of stars opening around the plane
-		Effects.chips("stars", cf.Position, { Fx.Colors.gold, WHITE, teamColor(slots[data.slot].team) }, stars, { velocity = cf.LookVector * 55, important = mine })
+		Effects.chips(
+			"stars",
+			cf.Position,
+			{ Fx.Colors.gold, WHITE, teamColor(slots[data.slot].team) },
+			stars,
+			{ velocity = cf.LookVector * 55, important = mine }
+		)
 		Effects.emit("glitter", cf.Position, nil, Fx.Colors.gold, stars, mine)
 	end
 end
@@ -1795,7 +1831,15 @@ function Effects.stats(): { [string]: number }
 	for _, s in splats do
 		splat += if s.faded then 0 else 1
 	end
-	return { chips = #chips, chipParts = #chips + #idleChips, pops = #pops, splats = splat, bursts = live, drops = drop, dropModels = dropModels }
+	return {
+		chips = #chips,
+		chipParts = #chips + #idleChips,
+		pops = #pops,
+		splats = splat,
+		bursts = live,
+		drops = drop,
+		dropModels = dropModels,
+	}
 end
 
 function Effects.init(c: any)
@@ -1823,8 +1867,8 @@ function Effects.start(c: any)
 	grade = g
 
 	resize()
-	local quality = c.Quality
-	if quality and quality.onChange then
+	local quality: any = c.Quality
+	if quality then
 		quality.onChange(resize)
 	end
 	task.spawn(function()

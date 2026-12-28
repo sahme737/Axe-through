@@ -18,7 +18,8 @@ export type State = Types.FlightState & {
 	touch: number, -- until the next counted contact
 	swing: number, -- seconds left of turning the nose along a wall
 	wall: Vector3, -- that wall's normal
-	side: number, -- chosen way round on a head-on hit
+	side: number, -- chosen way round
+	brushed: number, -- seconds since it last touched anything
 }
 
 local H, R, B = Config.Handling, Config.Roll, Config.Bounce
@@ -69,6 +70,7 @@ function Flight.new(cf: CFrame, speed: number): State
 		swing = 0,
 		wall = ZERO,
 		side = 1,
+		brushed = 10,
 	}
 end
 
@@ -117,15 +119,20 @@ local function touched(s: State, normal: Vector3, into: number, stats: Types.Pla
 	end
 	local look = lookOf(s.yaw, s.pitch)
 	if look:Dot(normal) < 0.05 then
-		if s.swing <= 0 or s.wall:Dot(normal) < 0.7 then
+		if s.brushed > 0.8 then -- else keep turning the same way: that is what gets a plane out of a corner
 			-- which way round: where the nose already points, else where the pilot steers
 			local right = Vector3.new(cos(s.yaw), 0, -sin(s.yaw))
 			local slide = normal:Dot(right) -- wall normal pointing right means turning right leaves it
-			s.side = if abs(slide) > 0.12 then math.sign(slide) elseif abs(s.steerX) > 0.1 then math.sign(s.steerX) else s.side
+			s.side = if abs(s.steerX) > 0.5 and abs(slide) < 0.6
+				then math.sign(s.steerX)
+				elseif abs(slide) > 0.12 then math.sign(slide)
+				elseif abs(s.steerX) > 0.1 then math.sign(s.steerX)
+				else s.side
 		end
 		s.swing = SWING_TIME
 		s.wall = normal
 	end
+	s.brushed = 0
 	if s.touch > 0 then
 		return false
 	end
@@ -173,6 +180,7 @@ end
 local function substep(s: State, input: Types.FlightInput, roll: number, stats: Types.PlaneStats, dt: number, cast: Collide.Cast?, wind: Vector3): Types.Contact?
 	s.stun = max(0, s.stun - dt)
 	s.touch = max(0, s.touch - dt)
+	s.brushed += dt
 	s.rollCooldown = max(0, s.rollCooldown - dt)
 
 	if roll ~= 0 and s.rollTime <= 0 and s.rollCooldown <= 0 and s.stun <= 0 then
@@ -212,7 +220,11 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	if s.stun > 0 then
 		scale *= B.stunSteer
 	end
-	s.yaw = wrap(s.yaw - s.steerX * rad(stats.turn) * scale * dt)
+	local steer = s.steerX
+	if s.swing > 0 and steer * s.side < 0 then
+		steer *= 0.2 -- a stick held into the wall must not pin the plane there
+	end
+	s.yaw = wrap(s.yaw - steer * rad(stats.turn) * scale * dt)
 
 	local climb = s.steerY * rad(stats.pitch) * scale * dt
 	if climb * s.pitch > 0 then -- soft stop at the pitch limit
@@ -236,7 +248,7 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 		s.swing -= dt
 		local n = s.wall
 		local look = lookOf(s.yaw, s.pitch)
-		if look:Dot(n) > 0.12 then
+		if look:Dot(n) > 0.2 then
 			s.swing = 0
 		else
 			local turn = rad(B.turnAway) * dt

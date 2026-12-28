@@ -95,6 +95,7 @@ type Session = {
 	data: Data,
 	carryParts: number, -- match earnings made while the save was not loaded
 	carryXp: number,
+	carrySettings: { [string]: any },
 	busy: boolean, -- a save is running
 	leaving: boolean, -- the next write also releases the lock
 	removed: boolean,
@@ -169,7 +170,8 @@ end
 local MIGRATIONS: { [number]: (any) -> any } = {}
 
 -- Fill what is missing and drop what has the wrong type, so nothing later has to check.
-local MAP_TYPES: { [string]: string } = { owned = "boolean", kits = "number", stats = "number", medals = "boolean", codes = "boolean", steps = "boolean" }
+local MAP_TYPES: { [string]: string } =
+	{ owned = "boolean", kits = "number", stats = "number", medals = "boolean", codes = "boolean", steps = "boolean" }
 local function clean(data: any): Data
 	for key, default in (fresh() :: any) :: { [string]: any } do
 		local value = data[key]
@@ -337,6 +339,10 @@ startLoader = function(s: Session)
 			local result, data = claim(s)
 			s.claiming = false
 			if result == "ok" and data then
+				for key, value in s.carrySettings do
+					data.settings[key] = value
+				end
+				s.carrySettings = {}
 				s.data = data
 				s.status = "ready"
 				s.nextSave = os.clock() + SAVE.autosave * (0.5 + 0.5 * math.random())
@@ -395,6 +401,7 @@ local function open(player: Player)
 		data = fresh(),
 		carryParts = 0,
 		carryXp = 0,
+		carrySettings = {},
 		busy = false,
 		leaving = false,
 		removed = false,
@@ -855,6 +862,10 @@ function Profile.init(context: { [string]: any })
 			end
 		end
 		data.settings[key] = value
+		local s = sessions[player]
+		if s and s.status ~= "ready" then
+			s.carrySettings[key] = value -- keep it when the save arrives
+		end
 		Profile.changed(player)
 		return {}, nil
 	end, { any = true, rate = 5, burst = 20 })

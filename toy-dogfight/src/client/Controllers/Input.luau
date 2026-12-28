@@ -1,0 +1,365 @@
+--!strict
+-- What the pilot wants, whatever they hold. Mouse: the plane follows the cursor (never locked, so every button stays
+-- clickable). Keys alone work too. Gamepad and touch (fed by TouchControls).
+--   Input.kind(): "touch" | "mouse" | "gamepad"      the last thing used
+--   Input.poll(dt)                                    once a frame, by Pilot; everyone else reads
+--   Input.read(): FlightInput                         same table every time, do not keep it. `roll` stays set until it starts
+--   Input.firing(): boolean                           trigger held
+--   Input.takeSpecial(): boolean                      true once per press
+--   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
+--   Input.stick(): Vector2                            the shaped stick, for a cursor line on screen
+--   Input.park()                                      ignore where the cursor rests until it moves (launch, menu closed)
+--   Input.takeActive(): boolean                       did a hand do anything since the last call
+-- Mouse and keys: left button or Space fires, Shift boosts, F special, Q/E roll, right button or C brakes, WASD or arrows
+-- steer, M menu. Gamepad: left stick, RT fire, A boost, X special, bumpers roll, LT brake, Back menu.
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage.Shared.Config.Flight).Input
+local Types = require(ReplicatedStorage.Shared.Types)
+local UiKit = require(script.Parent.Parent.UiKit)
+
+local Input = {}
+
+local KEEP = 0.3 -- seconds a roll or special press waits for its moment
+local KEY_ON, KEY_OFF = 6, 10 -- 1/s: how fast a key becomes full stick, and lets go
+local WAKE = 10 -- px the cursor must move before it steers again
+local BLEND = 0.35 -- seconds until a woken cursor has full say
+local K, T = Enum.KeyCode, Enum.UserInputType
+
+local ACTIONS: { [string]: string } = { -- by KeyCode name
+	W = "up",
+	Up = "up",
+	S = "down",
+	Down = "down",
+	A = "left",
+	Left = "left",
+	D = "right",
+	Right = "right",
+	Space = "fire",
+	LeftShift = "boost",
+	RightShift = "boost",
+	C = "brake",
+	F = "special",
+	Q = "rollLeft",
+	E = "rollRight",
+	M = "menu",
+	ButtonR2 = "fire",
+	ButtonA = "boost",
+	ButtonL2 = "brake",
+	ButtonX = "special",
+	ButtonL1 = "rollLeft",
+	ButtonR1 = "rollRight",
+	ButtonSelect = "menu",
+}
+
+local ctx: { [string]: any } = {}
+local kind = "mouse"
+local held: { [string]: string } = {}
+local mouseFire, mouseBrake = false, false
+local touch = { steer = Vector2.zero, fire = false, boost = false, special = false }
+local pad = Vector2.zero
+local keys = Vector2.zero
+local mouseLive, liveFor = false, 0
+local parkedAt: Vector2? = nil
+local lastMouse = Vector2.zero
+local rollWish, rollAge = 0, 0
+local specialAge = math.huge
+local active = false
+local stopped = false -- a menu is open or the window lost focus
+local focused = true
+local out: Types.FlightInput = { steer = Vector2.zero, boost = false, roll = 0, brake = false }
+local fire = false
+
+function Input.kind(): "touch" | "mouse" | "gamepad"
+	return kind :: any
+end
+
+local function kindOf(t: Enum.UserInputType): string?
+	if t == T.Touch then
+		return "touch"
+	elseif t == T.Gamepad1 or t == T.Gamepad2 or t == T.Gamepad3 or t == T.Gamepad4 then
+		return "gamepad"
+	elseif t == T.Keyboard or t == T.MouseButton1 or t == T.MouseButton2 then
+		return "mouse"
+	end
+	return nil
+end
+
+function Input.park()
+	mouseLive = false
+	parkedAt = nil
+end
+
+local function letGo()
+	table.clear(held)
+	mouseFire, mouseBrake = false, false
+	pad, keys = Vector2.zero, Vector2.zero
+	rollWish, specialAge = 0, math.huge
+	Input.park()
+end
+
+local function roll(way: number)
+	rollWish, rollAge = way, 0
+end
+
+function Input.setTouch(steer: Vector2, firing: boolean, boost: boolean, special: boolean, way: number)
+	touch.steer = steer
+	touch.fire, touch.boost = firing, boost
+	if special and not touch.special then
+		specialAge = 0
+	end
+	touch.special = special
+	if way ~= 0 then
+		roll(way)
+	end
+	if firing or boost or special or way ~= 0 or steer ~= Vector2.zero then
+		active = true
+	end
+end
+
+local function menuOpen(): boolean
+	return UiKit.top() ~= nil
+end
+Input.menuOpen = menuOpen
+
+-- Buttons ------------------------------------------------------------------------------------------------
+
+local function began(input: InputObject, used: boolean)
+	local from = kindOf(input.UserInputType)
+	if from then
+		kind = from
+		active = true
+	end
+	if input.UserInputType == T.MouseButton1 or input.UserInputType == T.MouseButton2 then
+		if used or menuOpen() then
+			return -- the click was for a button on screen
+		end
+		if input.UserInputType == T.MouseButton1 then
+			mouseFire = true
+		else
+			mouseBrake = true
+		end
+		return
+	end
+	-- `used` is not trusted for keys: Roblox's own walking and camera scripts claim arrows, A and sticks
+	local action = ACTIONS[input.KeyCode.Name]
+	if not action or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	if action == "menu" then
+		if ctx.Settings.isOpen() then
+			ctx.Settings.close()
+		elseif not menuOpen() and ctx.Pilot.slot then
+			ctx.Settings.open()
+		end
+		return
+	end
+	if menuOpen() or GuiService.SelectedObject then
+		return
+	end
+	held[input.KeyCode.Name] = action
+	if action == "special" then
+		specialAge = 0
+	elseif action == "rollLeft" then
+		roll(-1)
+	elseif action == "rollRight" then
+		roll(1)
+	end
+end
+
+local function ended(input: InputObject)
+	if input.UserInputType == T.MouseButton1 then
+		mouseFire = false
+	elseif input.UserInputType == T.MouseButton2 then
+		mouseBrake = false
+	else
+		held[input.KeyCode.Name] = nil
+	end
+end
+
+local function changed(input: InputObject)
+	if input.KeyCode == K.Thumbstick1 then
+		pad = Vector2.new(input.Position.X, input.Position.Y)
+		if pad.Magnitude > 0.3 then
+			kind = "gamepad"
+			active = true
+		end
+	end
+end
+
+-- Shaping --------------------------------------------------------------------------------------------------
+
+-- Dead zone, then a curve that always still reaches full stick at the rim
+local function shape(v: Vector2, dead: number, gain: number): Vector2
+	local m = v.Magnitude
+	if m <= dead or m ~= m then
+		return Vector2.zero
+	end
+	local k = math.min(1, (m - dead) / (1 - dead))
+	return v / m * k ^ (Config.stickCurve / gain)
+end
+
+local function setting(key: string, default: any): any
+	local value = ctx.Settings.get(key)
+	return if value == nil then default else value
+end
+
+local function towards(from: number, to: number, dt: number): number
+	local rate = if to == 0 or to * from < 0 then KEY_OFF else KEY_ON
+	return from + math.clamp(to - from, -rate * dt, rate * dt)
+end
+
+local function is(action: string): boolean
+	for _, a in held do
+		if a == action then
+			return true
+		end
+	end
+	return false
+end
+
+local function readMouse(dt: number, gain: number): Vector2
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return Vector2.zero
+	end
+	local at = UserInputService:GetMouseLocation()
+	if (at - lastMouse).Magnitude > 2 then
+		active = true
+		lastMouse = at
+	end
+	if not mouseLive then
+		local parked = parkedAt or at
+		parkedAt = parked
+		if (at - parked).Magnitude < WAKE then
+			return Vector2.zero
+		end
+		mouseLive, liveFor = true, 0
+	end
+	liveFor += dt
+	local size = camera.ViewportSize
+	local off = Vector2.new(at.X - size.X / 2, size.Y / 2 - at.Y) / math.max(size.Y, 1)
+	local full = Config.mouseFull / gain
+	return shape(off / full, Config.mouseDeadzone / full, 1) * math.min(1, liveFor / BLEND)
+end
+
+function Input.poll(dt: number)
+	local stop = menuOpen() or not focused
+	if stop ~= stopped then
+		stopped = stop
+		letGo()
+	end
+	rollAge += dt
+	specialAge += dt
+	if rollAge > KEEP then
+		rollWish = 0
+	end
+	if stop then
+		out.steer, out.boost, out.brake, out.roll = Vector2.zero, false, false, 0
+		fire = false
+		return
+	end
+	local gain = 0.6 + 0.8 * math.clamp(tonumber(setting("Sensitivity", 0.5)) or 0.5, 0, 1)
+
+	local wantX = (if is("right") then 1 else 0) - (if is("left") then 1 else 0)
+	local wantY = (if is("up") then 1 else 0) - (if is("down") then 1 else 0)
+	keys = Vector2.new(towards(keys.X, wantX, dt), towards(keys.Y, wantY, dt))
+	if next(held) ~= nil or mouseFire or mouseBrake then
+		active = true
+	end
+
+	local steer: Vector2
+	if keys ~= Vector2.zero then
+		steer = if keys.Magnitude > 1 then keys.Unit else keys
+		Input.park() -- a cursor left lying about must not pull the plane round afterwards
+	elseif kind == "touch" then
+		steer = shape(touch.steer, Config.stickDeadzone, gain)
+	elseif kind == "gamepad" then
+		steer = shape(pad, Config.stickDeadzone, gain)
+	else
+		steer = readMouse(dt, gain)
+	end
+	if setting("InvertY", Config.invertY) then
+		steer = Vector2.new(steer.X, -steer.Y)
+	end
+	out.steer = steer
+	out.boost = touch.boost or is("boost")
+	out.brake = mouseBrake or is("brake")
+	out.roll = rollWish
+	fire = touch.fire or mouseFire or is("fire")
+end
+
+function Input.read(): Types.FlightInput
+	return out
+end
+
+function Input.stick(): Vector2
+	return out.steer
+end
+
+function Input.firing(): boolean
+	return fire
+end
+
+function Input.rolled() -- the roll has begun
+	rollWish = 0
+	out.roll = 0
+end
+
+function Input.specialWaiting(): boolean
+	return specialAge <= KEEP and not stopped
+end
+
+function Input.takeSpecial(): boolean
+	local yes = Input.specialWaiting()
+	specialAge = math.huge
+	return yes
+end
+
+function Input.takeActive(): boolean
+	local was = active
+	active = false
+	return was
+end
+
+function Input.init(context: { [string]: any })
+	ctx = context
+	kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" elseif UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then "gamepad" else "mouse"
+end
+
+function Input.start(_: any)
+	UserInputService.InputBegan:Connect(began)
+	UserInputService.InputEnded:Connect(ended)
+	UserInputService.InputChanged:Connect(changed)
+	UserInputService.WindowFocusReleased:Connect(function()
+		focused = false
+	end)
+	UserInputService.WindowFocused:Connect(function()
+		focused = true
+	end)
+	UserInputService.GamepadDisconnected:Connect(function()
+		letGo()
+		if kind == "gamepad" then
+			kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" else "mouse"
+		end
+	end)
+	-- nobody walks here: switch off Roblox's thumbstick and walking keys if they are present
+	task.spawn(function()
+		for _ = 1, 20 do
+			local scripts = Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerScripts")
+			local module = scripts and scripts:FindFirstChild("PlayerModule")
+			if module then
+				pcall(function()
+					(require :: any)(module):GetControls():Disable()
+				end)
+				return
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
+return Input

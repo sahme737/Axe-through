@@ -30,8 +30,20 @@ for _, d in house:GetDescendants() do
 		if d.CanQuery then
 			local cf, half = d.CFrame, d.Size / 2
 			local r, u, l = cf.RightVector * half.X, cf.UpVector * half.Y, cf.LookVector * half.Z
-			local e = V.new(math.abs(r.X) + math.abs(u.X) + math.abs(l.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z))
-			local s = { cf = cf, inv = cf:Inverse(), half = half, shape = d.ClassName == "Part" and d.Shape.Name or "Wedge", inst = d, lo = cf.Position - e, hi = cf.Position + e }
+			local e = V.new(
+				math.abs(r.X) + math.abs(u.X) + math.abs(l.X),
+				math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y),
+				math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z)
+			)
+			local s = {
+				cf = cf,
+				inv = cf:Inverse(),
+				half = half,
+				shape = d.ClassName == "Part" and d.Shape.Name or "Wedge",
+				inst = d,
+				lo = cf.Position - e,
+				hi = cf.Position + e,
+			}
 			table.insert(solid, s)
 			for x = math.floor((s.lo.X - 8) / CELL), math.floor((s.hi.X + 8) / CELL) do
 				for y = math.floor((s.lo.Y - 8) / CELL), math.floor((s.hi.Y + 8) / CELL) do
@@ -244,7 +256,7 @@ if leaks > 0 then
 	bad(tostring(leaks), "rays escape the house, first:", worst)
 end
 -- names other systems rely on ---------------------------------------------------------------------------------------------
-for _, wanted in { "FanBlades", "FrontDoor", "KettleSpout", "KettleLid", "FireEmbers", "RainOutside" } do
+for _, wanted in { "FanBlades", "FrontDoor", "KettleSpout", "KettleLid", "FireEmbers", "RainOutside", "Pendulum", "CupSteam" } do
 	if not house:FindFirstChild(wanted, true) then
 		bad("missing", wanted)
 	end

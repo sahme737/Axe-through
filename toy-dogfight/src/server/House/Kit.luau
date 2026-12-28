@@ -41,12 +41,13 @@ Kit.L = {
 	mahogany = { c = rgb(112, 50, 32), m = M.Wood, r = 0.1 },
 	beam = { c = rgb(84, 58, 40), m = M.Wood },
 	-- metal
-	copper = { c = rgb(214, 116, 74), m = M.Metal, r = 0.28 },
+	copper = { c = rgb(206, 118, 82), m = M.Metal, r = 0.28 },
 	copperDark = { c = rgb(158, 78, 50), m = M.Metal, r = 0.15 },
 	brass = { c = rgb(222, 178, 84), m = M.Metal, r = 0.25 },
 	steel = { c = rgb(186, 192, 196), m = M.Metal, r = 0.25 },
 	iron = { c = rgb(38, 38, 40), m = M.Metal, r = 0.06 },
 	galv = { c = rgb(166, 172, 174), m = M.DiamondPlate, r = 0.1 },
+	ductCopper = { c = rgb(168, 104, 74), m = M.Metal, r = 0.14 },
 	duct = { c = rgb(172, 178, 180), m = M.Metal, r = 0.18 },
 	enamel = { c = rgb(30, 34, 36), m = M.SmoothPlastic, r = 0.16 },
 	black = { c = rgb(28, 28, 30), m = M.SmoothPlastic, r = 0.08 },
@@ -71,7 +72,7 @@ Kit.L = {
 	linen = { c = rgb(232, 224, 206), m = M.Fabric },
 	check = { c = rgb(84, 116, 164), m = M.Fabric },
 	curtain = { c = rgb(196, 170, 118), m = M.Fabric },
-	burgundy = { c = rgb(132, 34, 38), m = M.Carpet },
+	burgundy = { c = rgb(120, 32, 37), m = M.Carpet },
 	navy = { c = rgb(36, 48, 78), m = M.Carpet },
 	wool = { c = rgb(228, 212, 176), m = M.Carpet },
 	-- plants, glass, light
@@ -164,7 +165,14 @@ end
 function Kit.cyl(self: Kit, base: Vector3, radius: number, height: number, look: Look, opts: Opts?): BasePart
 	local part = Instance.new("Part")
 	part.Shape = Enum.PartType.Cylinder
-	return finish(self, part, v3(height, radius * 2, radius * 2), CFrame.new(base + v3(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), look, opts)
+	return finish(
+		self,
+		part,
+		v3(height, radius * 2, radius * 2),
+		CFrame.new(base + v3(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		look,
+		opts
+	)
 end
 
 -- Midway between a and b, looking at b. (CFrame.lookAt, written out: the headless test runtime gets lookAt wrong.)
@@ -218,7 +226,17 @@ function Kit.lathe(self: Kit, base: Vector3, profile: { { number } }, look: Look
 end
 
 -- Hoop of straight pieces around `at` (ring lies in the frame's XY plane).
-function Kit.hoop(self: Kit, at: CFrame | Vector3, radius: number, thick: number, count: number, look: Look, opts: Opts?, from: number?, to: number?)
+function Kit.hoop(
+	self: Kit,
+	at: CFrame | Vector3,
+	radius: number,
+	thick: number,
+	count: number,
+	look: Look,
+	opts: Opts?,
+	from: number?,
+	to: number?
+)
 	local cf = toCF(at)
 	local a0, a1 = math.rad(from or 0), math.rad(to or 360)
 	local step = (a1 - a0) / count
@@ -254,7 +272,18 @@ function Kit.lamp(self: Kit, part: BasePart, range: number, brightness: number, 
 	return light
 end
 -- A flat wall in the frame's XY plane from z0 to z1 with rectangular holes {x0, y0, x1, y1}.
-function Kit.wall(self: Kit, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, holes: { { number } }, look: Look, opts: Opts?)
+function Kit.wall(
+	self: Kit,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+	holes: { { number } },
+	look: Look,
+	opts: Opts?
+)
 	local cuts = { x0, x1 }
 	for _, h in holes do
 		table.insert(cuts, h[1])
@@ -290,7 +319,7 @@ function Kit.wall(self: Kit, x0: number, x1: number, y0: number, y1: number, z0:
 					table.insert(gaps, { h[2], h[4] })
 				end
 			end
-			table.sort(gaps, function(p, q)
+			table.sort(gaps, function(p: { number }, q: { number })
 				return p[1] < q[1]
 			end)
 			local key = ""

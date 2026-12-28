@@ -1,0 +1,114 @@
+--!strict
+-- The toy train: two runs a match, one firework for whoever gets there first.
+--   Train.prize(): Vector3? while it can be taken. Train.reset() between matches.
+-- Calls out: Match.live(), Match.clock(), Match.award(...), Weapons.give(n, "firework"), Goals.count(n, "prize")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Ballistics = require(Shared.Ballistics)
+local Config = require(Shared.Config.Match)
+local Economy = require(Shared.Economy)
+local Net = require(Shared.Net)
+local TrainPath = require(Shared.TrainPath)
+
+local Train = {}
+Train.coming = false -- called, not yet here: bots start flying over
+Train.startedAt = nil :: number?
+Train.hasPrize = false
+
+local ctx: { [string]: any } = {}
+local folder: Folder
+local game_: RemoteEvent
+local run = 0 -- runs started this match
+local before: Vector3? = nil
+
+local function publish()
+	folder:SetAttribute("Active", Train.startedAt ~= nil)
+	folder:SetAttribute("StartedAt", Train.startedAt or 0)
+	folder:SetAttribute("HasPrize", Train.hasPrize)
+end
+
+function Train.prize(): Vector3?
+	local started = Train.startedAt
+	if not started or not Train.hasPrize then
+		return nil
+	end
+	return TrainPath.prize(workspace:GetServerTimeNow() - started)
+end
+
+local function stop(tell: boolean)
+	local was = Train.startedAt ~= nil or Train.coming
+	Train.startedAt = nil
+	Train.coming = false
+	Train.hasPrize = false
+	before = nil
+	publish()
+	if was and tell then
+		game_:FireAllClients("Train", { state = "gone" })
+	end
+end
+
+function Train.reset()
+	run = 0
+	stop(true)
+end
+
+function Train.step(_dt: number, now: number)
+	if not ctx.Match.live() then
+		if Train.startedAt or Train.coming then
+			stop(true)
+		end
+		return
+	end
+	local clock = ctx.Match.clock()
+	local due = Config.Train.runs[run + 1]
+	if due and not Train.startedAt then
+		if clock >= due then
+			run += 1
+			Train.coming = false
+			Train.startedAt = now
+			Train.hasPrize = true
+			publish()
+			game_:FireAllClients("Train", { state = "start" })
+		elseif clock >= due - Config.Train.warning and not Train.coming then
+			Train.coming = true
+			game_:FireAllClients("Train", { state = "coming" })
+		end
+	end
+	local started = Train.startedAt
+	if not started then
+		return
+	end
+	if now - started >= TrainPath.duration then
+		stop(true)
+		return
+	end
+	if not Train.hasPrize then
+		return
+	end
+	local at = TrainPath.prize(now - started)
+	local from = before or at
+	before = at
+	for _, p in ctx.Planes.list do
+		if p.alive and Ballistics.sweep(from, at, p.prev, p.state.position, Config.Train.prizeRadius + p.stats.radius) and ctx.Weapons.give(p.n, "firework") then
+			Train.hasPrize = false
+			publish()
+			game_:FireAllClients("Train", { state = "taken", slot = p.n })
+			local parts, xp = Economy.action("prize")
+			ctx.Match.award(p.n, "prize", parts, xp, Config.PlayerScore.prize)
+			ctx.Goals.count(p.n, "prize")
+			break
+		end
+	end
+end
+
+function Train.init(context: { [string]: any })
+	ctx = context
+	game_ = Net.event("Game")
+	folder = Instance.new("Folder")
+	folder.Name = "Train"
+	publish()
+	folder.Parent = ReplicatedStorage:WaitForChild("MatchState")
+end
+
+return Train

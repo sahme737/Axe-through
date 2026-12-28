@@ -98,6 +98,16 @@ export type ProfileView = {
 	stats: { [string]: number },
 	tutorialDone: boolean,
 	vip: boolean,
+	status: string, -- "loading" | "ready" | "temporary" (not being saved right now)
+	levelInto: number,
+	levelNeed: number,
+	stars: number,
+	dailyDay: number,
+	dailyParts: number,
+	firstWinReady: boolean,
+	medals: { [string]: number },
+	squad: any?,
+	friends: number,
 }
 
 return nil

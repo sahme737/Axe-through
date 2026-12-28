@@ -76,31 +76,40 @@ end
 -- Flat designs --------------------------------------------------------------------------------------
 -- A canvas lies on a wing: u to the right, v towards the nose, both -0.5..0.5 of `size`.
 
-type Canvas = { list: List, cf: CFrame, size: number, lift: number }
+-- The soft bulge on a wing's top, so paint follows it: centre and radii in the canvas plane.
+export type Belly = { x: number, rx: number, rz: number, height: number }
+type Canvas = { list: List, cf: CFrame, size: number, lift: number, belly: Belly? }
 
-local function put(c: Canvas, layer: number): (number, number)
-	local top = c.lift + layer * 0.03
+local function put(c: Canvas, layer: number, u: number, v: number): (number, number)
+	local base = c.lift
+	local b = c.belly
+	if b then -- paint hugs the wing; stickers (no belly) stay flat
+		local dx, dz = (u * c.size - b.x) / b.rx, v * c.size / b.rz
+		base = b.height * math.sqrt(math.max(1 - dx * dx - dz * dz, 0)) + 0.05
+	end
+	local top = base + layer * 0.03
 	return top * 0.5, top -- centre height, thickness: buried in the wing, raised by a sticker's edge
 end
 
 local function disc(c: Canvas, slot: string, u: number, v: number, d: number, layer: number)
-	local h, t = put(c, layer)
+	local h, t = put(c, layer, u, v)
 	MeshKit.drum(c.list, slot, c.cf * v3(u * c.size, h, -v * c.size), c.cf.YVector, d * c.size, t)
 end
 
 local function bar(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
-	local h, t = put(c, layer)
+	local h, t = put(c, layer, u, v)
 	MeshKit.block(c.list, slot, v3(w * c.size, t, l * c.size), c.cf * CFrame.new(u * c.size, h, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
 end
 
 -- soft oval, pillowy like a puffy sticker
 local function puff(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
-	local top = c.lift + layer * 0.03 + 0.05
+	local _, base = put(c, layer, u, v)
+	local top = base + 0.05
 	MeshKit.ball(c.list, slot, v3(w * c.size, top * 2, l * c.size), c.cf * CFrame.new(u * c.size, 0, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
 end
 
 local function spike(c: Canvas, slot: string, corner: Vector2, a: Vector2, b: Vector2, layer: number)
-	local h, t = put(c, layer)
+	local h, t = put(c, layer, 0, 0)
 	local function p(q: Vector2): Vector3
 		return c.cf * v3(q.X * c.size, h, -q.Y * c.size)
 	end
@@ -220,7 +229,7 @@ function PATTERN.checks(c: Canvas)
 	for i = -2, 1 do
 		for j = 0, 1 do
 			if (i + j) % 2 == 0 then
-				bar(c, "Trim", (i + 0.5) * 0.44, (j - 0.5) * 0.6, 0.44, 0.6, 0, -0.5)
+				bar(c, "Trim", (i + 0.5) * 0.37, (j - 0.5) * 0.6, 0.37, 0.6, 0, -0.5)
 			end
 		end
 	end
@@ -245,11 +254,11 @@ function PATTERN.panels(c: Canvas)
 	bar(c, "Trim", 0, -0.5, 1.2, 0.05, 0, -0.5)
 end
 
-function Paints.pattern(list: List, id: string, cf: CFrame, size: number, lift: number)
+function Paints.pattern(list: List, id: string, cf: CFrame, size: number, belly: Belly)
 	local paint = find(id, "Paint", Kits.Defaults.Paint)
 	local draw = PATTERN[paint.pattern or "plain"]
 	if draw then
-		draw({ list = list, cf = cf, size = size, lift = lift })
+		draw({ list = list, cf = cf, size = size, lift = 0, belly = belly })
 	end
 end
 

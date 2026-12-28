@@ -81,7 +81,7 @@ return {
 		leadRange = 170,
 		leadCone = 20, -- degrees
 		aimDistance = 120, -- studs ahead of the nose where the reticle sits
-		arrowInset = 54, -- units from the edge
+		arrowInset = 66, -- units from the edge
 		streakFrom = 3,
 	},
 
@@ -147,7 +147,8 @@ return {
 		mvp = "Best pilot",
 		streak = "Streaks",
 		streakEnd = "Streaks ended",
-		friend = "Flying with friends",
+		friends = "Flying with friends",
+		mastery = "Plane mastery",
 		firstWin = "First win today",
 		level = "New level",
 		tutorial = "Flight school",

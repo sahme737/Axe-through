@@ -5,7 +5,7 @@
 -- `Hit` with weapon "ram" or "fan" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
 -- Calls out: Match.clock(), Match.live(), Match.downed(n, by, assists, pos, room), Match.respawnTime(team), Match.home(team), Rooms.owners,
 --   Bots.input(n, dt), Bots.contact(n, contact), Bots.hurt(n, by), Pickups.drop(n, pos), Weapons.lost(n), Slots.leave(player, text),
---   Goals.count(n, "eventRide")
+--   Goals.count(n, "eventRide"), Analytics.step(player, "hit")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -74,6 +74,7 @@ export type Plane = {
 
 local Planes = {}
 Planes.list = {} :: { Plane }
+Planes.escaped = 0 -- times the safety net caught a plane outside the house
 Planes.rejected = 0 -- movement updates refused, for tests and analytics
 
 local ctx: { [string]: any } = {}
@@ -146,7 +147,7 @@ end
 function Planes.spawn(n: number)
 	local p, slot = Planes.list[n], slotOf(n)
 	if slot.player then
-		ctx.Slots.refreshLook(slot.player) -- a newly equipped plane arrives with the next launch
+		ctx.Slots.refreshLook(slot.player, true) -- a newly equipped plane arrives with the next launch
 	end
 	local stats = Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane]
 	local room = RoomRules.launchRoom(p.team, p.fell, ctx.Rooms.owners, ctx.Match.home(p.team))
@@ -297,6 +298,10 @@ function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos:
 		d.at = now
 		p.lastBy = by
 		p.lastHit = now
+		local shooter = slotOf(by).player
+		if shooter then
+			ctx.Analytics.step(shooter, "hit")
+		end
 	end
 	ctx.Slots.set(slotOf(n), "Health", math.round(p.health * 10) / 10)
 	game_:FireAllClients("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon })
@@ -532,7 +537,7 @@ function Planes.step(dt: number, time: number)
 			end
 			local q = s.position -- safety net: should never happen, and never lasts
 			if p.alive and (q.X < box.min.X or q.X > box.max.X or q.Y < box.min.Y or q.Y > box.max.Y or q.Z < box.min.Z or q.Z > box.max.Z) then
-				Planes.escaped = (Planes.escaped or 0) + 1
+				Planes.escaped += 1
 				Planes.spawn(p.n)
 			end
 		end

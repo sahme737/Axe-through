@@ -23,10 +23,10 @@ local function rug(root: Kit)
 	local function layer(w: number, d: number, y: number, look: Look)
 		k:span(-w / 2, 0, -d / 2, w / 2, y, d / 2, look, { shadow = false })
 	end
-	layer(176, 124, 0.4, L.burgundy)
-	layer(168, 116, 0.46, L.navy)
-	layer(150, 98, 0.52, L.wool)
-	layer(146, 94, 0.58, L.burgundy)
+	layer(176, 124, 0.3, L.burgundy)
+	layer(168, 116, 0.42, L.navy)
+	layer(150, 98, 0.54, L.wool)
+	layer(146, 94, 0.66, L.burgundy)
 	for _, s in { -1, 1 } do
 		for i = 0, 21 do
 			k:span(s * 88, 0, -60 + i * 5.6, s * 91, 0.25, -57.4 + i * 5.6, L.wool, { shadow = false })
@@ -38,14 +38,14 @@ local function rug(root: Kit)
 			diamond(k, s * 79.6, 0.5, -45.5 + i * 13, 4.4, if i % 2 == 0 then L.wool else L.mustard)
 		end
 		for _, z in { -32, 32 } do
-			diamond(k, s * 57, 0.58, z, 17, L.navy)
-			diamond(k, s * 57, 0.62, z, 11, L.wool)
-			diamond(k, s * 57, 0.66, z, 5, L.burgundy)
+			diamond(k, s * 57, 0.72, z, 17, L.navy)
+			diamond(k, s * 57, 0.82, z, 11, L.wool)
+			diamond(k, s * 57, 0.92, z, 5, L.burgundy)
 		end
 	end
 	local rings = { L.navy, L.mustard, L.navy, L.wool, L.burgundy }
 	for i, size in { 56, 48, 45, 28, 18 } do
-		diamond(k, 0, 0.56 + i * 0.03, 0, size, rings[i])
+		diamond(k, 0, 0.64 + i * 0.09, 0, size, rings[i])
 	end
 end
 
@@ -57,12 +57,17 @@ local function sofa(root: Kit, at: CFrame, w: number, lift: number, look: Look, 
 	local dark = Kit.shade(look, 0.84)
 	for _, x in { -h + 5, h - 5 } do
 		for _, z in { -d / 2 + 4, d / 2 - 4 } do
-			k:lathe(v3(x, 0, z), { { 1.4, 1.2 }, { 1.1, lift * 0.3 }, { 2.1, lift * 0.3 }, { 1.7, lift * 0.4 - 1.2 } }, L.walnut, { q = true })
+			k:lathe(
+				v3(x, 0, z),
+				{ { 1.4, 1.2 }, { 1.1, lift * 0.3 }, { 2.1, lift * 0.3 }, { 1.7, lift * 0.4 - 1.2 } },
+				L.walnut,
+				{ q = true }
+			)
 		end
 	end
 	local y = lift
 	k:span(-h + 1, y, -d / 2 + 1, h - 1, y + 7, d / 2 - 1, look, { q = true })
-	k:span(-h + 1, y - 0.4, -d / 2 + 0.6, h - 1, y + 1, d / 2 - 0.6, L.walnut)
+	k:span(-h + 0.6, y - 0.4, -d / 2 + 0.6, h - 0.6, y + 1, d / 2 - 0.6, L.walnut)
 	-- seat cushions with rolled fronts
 	local arm = 9
 	local sw = (w - arm * 2) / seats
@@ -77,7 +82,7 @@ local function sofa(root: Kit, at: CFrame, w: number, lift: number, look: Look, 
 	k:span(-h + 2, y + 6, d / 2 - 10, h - 2, y + 26, d / 2 - 1.4, look, { q = true })
 	k:rod(v3(-h + 1.4, y + 26.4, d / 2 - 5), v3(h - 1.4, y + 26.4, d / 2 - 5), 5, look, { q = true })
 	for _, s in { -1, 1 } do
-		k:span(s * (h - 1), y + 4, -d / 2 + 1.4, s * (h - 8), y + 20, d / 2 - 2, look, { q = true })
+		k:span(s * (h - 0.7), y + 4, -d / 2 + 1.7, s * (h - 8), y + 20, d / 2 - 2, look, { q = true })
 		k:rod(v3(s * (h - 4), y + 20, -d / 2 + 1), v3(s * (h - 4), y + 20, d / 2 - 2), 4.6, look, { q = true })
 		k:rod(v3(s * (h - 4), y + 20, -d / 2 + 0.6), v3(s * (h - 4), y + 20, -d / 2 + 1.1), 3.4, dark)
 		k:ball(v3(s * (h - 4), y + 20, -d / 2 + 0.6), 0.7, L.brass)
@@ -92,7 +97,12 @@ local function sofa(root: Kit, at: CFrame, w: number, lift: number, look: Look, 
 			local x = (c - (cols - 1 - r) / 2) * 8
 			k:ball(v3(x, y + 16 + r * 5.4, d / 2 - 10.1), 0.7, dark)
 			for _, s in { -1, 1 } do
-				k:box(v3(0.25, 7.2, 0.3), CFrame.new(x + s * 2, y + 18.7 + r * 0.4, d / 2 - 10.05) * CFrame.Angles(0, 0, rad(-s * 36)), dark, { shadow = false })
+				k:box(
+					v3(0.25, 7.2, 0.3),
+					CFrame.new(x + s * 2, y + 18.7 + r * 0.4, d / 2 - 10.05) * CFrame.Angles(0, 0, rad(-s * 36)),
+					dark,
+					{ shadow = false }
+				)
 			end
 		end
 	end
@@ -100,9 +110,14 @@ local function sofa(root: Kit, at: CFrame, w: number, lift: number, look: Look, 
 end
 
 local function pillow(k: Kit, at: CFrame, s: number, look: Look)
-	k:egg(v3(s, s, s * 0.42), at, look)
-	k:box(v3(s * 0.76, s * 0.76, s * 0.2), at, look)
-	k:box(v3(s * 0.4, s * 0.4, s * 0.43), at * CFrame.Angles(0, 0, math.pi / 4), Kit.shade(look, 0.8), { shadow = false })
+	-- plump middle, thin square edge with piped corners
+	k:egg(v3(s * 1.04, s * 1.04, s * 0.46), at, look)
+	k:box(v3(s * 0.84, s * 0.84, s * 0.16), at, Kit.shade(look, 0.9))
+	for _, x in { -1, 1 } do
+		for _, y in { -1, 1 } do
+			k:ball((at * CFrame.new(x * s * 0.42, y * s * 0.42, 0)).Position, s * 0.07, Kit.shade(look, 0.8))
+		end
+	end
 end
 
 local function seating(root: Kit)
@@ -121,8 +136,8 @@ local function seating(root: Kit)
 	pillow(chair, CFrame.new(0, 26, 3) * CFrame.Angles(rad(-18), 0, 0.1), 13, L.linen)
 	-- teddy on the sofa
 	local t = s:group("Teddy", CFrame.new(-18, 27.6, -1) * CFrame.Angles(0, math.pi, 0))
-	local fur = { c = rgb(188, 134, 80), m = M.Fabric }
-	local pale = { c = rgb(230, 194, 142), m = M.Fabric }
+	local fur: Look = { c = rgb(188, 134, 80), m = M.Fabric }
+	local pale: Look = { c = rgb(230, 194, 142), m = M.Fabric }
 	t:egg(v3(8, 9, 7), v3(0, 4.4, 0), fur)
 	t:egg(v3(5, 6, 2), v3(0, 4.2, 2.9), pale)
 	t:ball(v3(0, 10.8, 0), 3.7, fur)
@@ -197,7 +212,26 @@ local function seating(root: Kit)
 			end
 		end
 	end
-	for i, p in { { 0, 0 }, { 2, 0 }, { 3, 0 }, { 4, 1 }, { 6, 0 }, { 1, 2 }, { 5, 2 }, { 3, 3 }, { 4, 4 }, { 2, 5 }, { 5, 5 }, { 0, 6 }, { 6, 6 }, { 3, 7 }, { 4, 7 }, { 7, 7 } } do
+	for i, p in
+		{
+			{ 0, 0 },
+			{ 2, 0 },
+			{ 3, 0 },
+			{ 4, 1 },
+			{ 6, 0 },
+			{ 1, 2 },
+			{ 5, 2 },
+			{ 3, 3 },
+			{ 4, 4 },
+			{ 2, 5 },
+			{ 5, 5 },
+			{ 0, 6 },
+			{ 6, 6 },
+			{ 3, 7 },
+			{ 4, 7 },
+			{ 7, 7 },
+		}
+	do
 		local look = if p[2] < 4 then L.cream else L.enamel
 		local at = v3(-9.8 + p[1] * 2.8, 1.16, -9.8 + p[2] * 2.8)
 		local tall = 2 + (i * 3 % 4) * 0.7
@@ -250,12 +284,17 @@ local function fireplace(root: Kit)
 		f:rod(v3(-13, 2 + i * 1.3, 5), v3(13, 2 + i * 1.3, 5), 0.35, L.iron)
 	end
 	f:egg(v3(24, 4, 9), v3(0, 3, 0), L.ember, { name = "FireEmbers" })
-	local bark = { c = rgb(74, 52, 40), m = M.Wood }
+	local bark: Look = { c = rgb(74, 52, 40), m = M.Wood }
 	f:rod(v3(-11, 5, -2), v3(10, 5.4, 1), 2.1, bark)
 	f:rod(v3(-9, 5, 2.6), v3(11, 6, -2), 1.9, bark)
 	f:rod(v3(-6, 8.2, -1), v3(8, 8, 2), 1.7, bark)
 	for i = 0, 6 do
-		f:egg(v3(2.4, 4.4 + (i % 3) * 1.6, 1.6), v3(-9 + i * 3, 8.6 + (i % 2), 0.6 - (i % 3)), if i % 2 == 0 then L.ember else Kit.paint(L.ember, rgb(255, 186, 74)), { name = "Flame" })
+		f:egg(
+			v3(2.4, 4.4 + (i % 3) * 1.6, 1.6),
+			v3(-9 + i * 3, 8.6 + (i % 2), 0.6 - (i % 3)),
+			if i % 2 == 0 then L.ember else Kit.paint(L.ember, rgb(255, 186, 74)),
+			{ name = "Flame" }
+		)
 	end
 	local glow = f:ball(v3(0, 9, 4), 0.5, L.ember, { name = "FireLight" })
 	local light = f:lamp(glow, 60, 2.2, rgb(255, 140, 62), true)
@@ -275,7 +314,7 @@ local function fireplace(root: Kit)
 	k:span(-9, 40.4, face + 3.6, 9, 43.6, face + 4.6, m)
 	k:span(-37, 44, 38, 37, 45.4, face + 8, m, { q = true })
 	k:span(-38.6, 45.4, 40, 38.6, 47, face + 9.6, m, { q = true })
-	k:span(-34, 0, face, 34, 2, face + 20, L.slate, { q = true })
+	k:span(-33.8, 0, face, 33.8, 2, face + 20, L.slate, { q = true })
 	k:span(-35, 0, face, 35, 1, face + 21, m)
 	-- fender rail and tools
 	k:rod(v3(-30, 5, face + 19), v3(30, 5, face + 19), 0.6, L.brass)
@@ -304,7 +343,7 @@ local function fireplace(root: Kit)
 	end
 	k:span(-19.8, 108, face, 19.8, 109.8, face + 1.4, L.white)
 	k:span(-21, 74, face, 21, 76, face + 3, L.white)
-	k:span(-41, 115, inner, 41, 120, face + 3, L.white)
+	k:span(-41, 115, inner - 0.4, 41, 120, face + 3, L.white)
 	-- log basket by the hearth
 	local basket = k:group("Logs", v3(56, 0, 26))
 	basket:lathe(Vector3.zero, { { 9, 2 }, { 10, 8 }, { 10.6, 1.6 } }, { c = rgb(164, 118, 70), m = M.WoodPlanks }, { q = true })
@@ -318,7 +357,7 @@ local function bookcase(root: Kit, x0: number, x1: number, bays: number)
 	local k = root:group("Bookcase", v3(0, 0, -120))
 	local look = L.walnut
 	local d, top = 15, 102
-	k:span(x0, 0, 0, x1, top, 1, Kit.shade(look, 0.7), { q = true })
+	k:span(x0 + 0.1, 0.1, 0, x1 - 0.1, top, 1, Kit.shade(look, 0.7), { q = true })
 	k:span(x0, 0, 0, x1, 24, d + 2, look, { q = true })
 	k:span(x0 - 0.6, 24, 0, x1 + 0.6, 25.4, d + 3, look)
 	k:span(x0 - 0.6, 0, 0, x1 + 0.6, 4, d + 2.8, look)
@@ -410,7 +449,7 @@ end
 
 local function piano(root: Kit)
 	local k = root:group("Piano", Kit.wallFrame(v3(64, 0, -85), Vector3.xAxis)) -- local x = -z
-	local w = { c = rgb(74, 40, 26), m = M.Wood, r = 0.16 }
+	local w: Look = { c = rgb(74, 40, 26), m = M.Wood, r = 0.16 }
 	k:span(-29, 3, 1, 29, 48, 14, w, { q = true })
 	k:span(-30, 48, 0.6, 30, 50, 16, w, { q = true })
 	k:span(-29, 0, 2, 29, 3, 15, w)
@@ -435,7 +474,12 @@ local function piano(root: Kit)
 	for _, s in { -1, 1 } do
 		k:box(v3(7.6, 10.4, 0.2), CFrame.new(s * 3.9, 38.4, 15.4) * CFrame.Angles(rad(-10), rad(s * -4), 0), L.cream)
 		for i = 0, 4 do
-			k:box(v3(6, 0.24, 0.1), CFrame.new(s * 3.9, 42 - i * 1.8, 14.9 + i * 0.32) * CFrame.Angles(rad(-10), 0, 0), L.black, { shadow = false })
+			k:box(
+				v3(6, 0.24, 0.1),
+				CFrame.new(s * 3.9, 42 - i * 1.8, 14.9 + i * 0.32) * CFrame.Angles(rad(-10), 0, 0),
+				L.black,
+				{ shadow = false }
+			)
 		end
 		Props.candle(k, v3(s * 22, 50, 8), 0.8)
 		k:span(s * 3.4, 1, 14, s * 1.6, 1.8, 18, L.brass)
@@ -476,7 +520,16 @@ local function gramophone(root: Kit)
 	g:rod(v3(7, 4, 0), v3(10, 4, 0), 0.4, L.brass)
 	g:rod(v3(10, 4, 0), v3(10, 6.4, 0), 0.4, L.brass)
 	-- horn: rings that swell out of the back towards the room
-	local path = { v3(0, 9, -7), v3(0, 13, -8), v3(0, 16.6, -6.6), v3(0, 19, -3.6), v3(0, 21, 0), v3(0, 22.8, 3.6), v3(0, 24.2, 6.6), v3(0, 25.2, 8.8) }
+	local path = {
+		v3(0, 9, -7),
+		v3(0, 13, -8),
+		v3(0, 16.6, -6.6),
+		v3(0, 19, -3.6),
+		v3(0, 21, 0),
+		v3(0, 22.8, 3.6),
+		v3(0, 24.2, 6.6),
+		v3(0, 25.2, 8.8),
+	}
 	local radii = { 0.9, 1.2, 1.7, 2.4, 3.5, 5.1, 7.4 }
 	for i = 1, #path - 1 do
 		local dir = (path[i + 1] - path[i]).Unit
@@ -522,7 +575,7 @@ local function windows(root: Kit)
 		end
 		for i = 0, 11 do
 			local x = if i < 6 then w[1] - 10 + i * 2.8 else w[2] - 4 + (i - 6) * 2.8
-			k:hoop(CFrame.new(x, 114, 4.4) * CFrame.Angles(0, math.pi / 2, 0), 1.5, 0.4, 6, L.brass)
+			k:rod(v3(x - 0.25, 114, 4.4), v3(x + 0.25, 114, 4.4), 1.7, L.brass)
 		end
 	end
 	Props.picture(k, -224, 70, 12, 26, "flower")
@@ -581,12 +634,16 @@ local function corners(root: Kit)
 	local g = root:group("Globe", v3(364, 0, 98))
 	g:lathe(Vector3.zero, { { 8, 1.4 }, { 1.8, 10 }, { 3, 2 }, { 1.4, 12 } }, L.walnut, { q = true })
 	g:ball(v3(0, 37, 0), 11, { c = rgb(96, 148, 168), m = M.SmoothPlastic, r = 0.08 }, { q = true })
-	local land = { c = rgb(196, 170, 104), m = M.SmoothPlastic }
+	local land: Look = { c = rgb(196, 170, 104), m = M.SmoothPlastic }
 	for i = 0, 11 do
 		local a, u = i * 2.1, math.sin(i * 1.7) * 0.7
 		local ring = math.sqrt(1 - u * u)
 		local dir = v3(math.cos(a) * ring, u, math.sin(a) * ring)
-		g:egg(v3(7 + i % 4, 6 + i % 3, 1.6), Kit.along(v3(0, 37, 0) + dir * 10, v3(0, 37, 0) + dir * 11), if i % 3 == 0 then L.green else land)
+		g:egg(
+			v3(7 + i % 4, 6 + i % 3, 1.6),
+			Kit.along(v3(0, 37, 0) + dir * 10, v3(0, 37, 0) + dir * 11),
+			if i % 3 == 0 then L.green else land
+		)
 	end
 	g:hoop(CFrame.new(0, 37, 0) * CFrame.Angles(0, 0.8, rad(23)), 12.6, 1, 22, L.brass)
 	-- tall plant by the arch
@@ -601,6 +658,8 @@ local function corners(root: Kit)
 	local east = root:group("SconceEast", Kit.wallFrame(v3(384, 0, 0), -Vector3.xAxis))
 	sconce(east, 52, 66, 0.9)
 	Props.picture(east, 82, 74, 34, 26, "hills")
+	Props.picture(east, -72, 58, 24, 30, "flower")
+	Props.picture(east, -72, 94, 24, 14, "sea", L.oakDark)
 	sconce(east, 111, 66, 0.7)
 	local west = root:group("SconceWest", Kit.wallFrame(v3(64, 0, 0), Vector3.xAxis))
 	sconce(west, -50, 62, 0.8)

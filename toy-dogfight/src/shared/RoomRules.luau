@@ -149,7 +149,7 @@ function RoomRules.wind(p: Vector3, t: number): (Vector3, string?)
 		if on and p.Z > halls.min.Z and p.Z < halls.max.Z and p.Y < halls.max.Y then
 			local fade = math.clamp((halls.max.Z - p.Z) / 20, 0, 1)
 			local push: number = E.door.gust * power * fade
-			return halls.dir * push, "door"
+			return Vector3.new(halls.dir.X * push, 0, halls.dir.Z * push), "door"
 		end
 	end
 	return Vector3.zero, nil
