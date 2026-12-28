@@ -450,7 +450,8 @@ local function everySecond()
 	local scale = if Match.phase == "Finale" then Config.Score.finaleScale else 1
 	for id, owner in ctx.Rooms.owners do
 		if owner ~= 0 then
-			Match.teamScore(owner, Config.Score.perRoomSecond * scale * ctx.Surprises.scale(id))
+			local help = if Match.underdog == owner then Config.Comeback.roomScale else 1
+			Match.teamScore(owner, Config.Score.perRoomSecond * scale * help * ctx.Surprises.scale(id))
 		end
 	end
 	local gap = score[1] - score[2]

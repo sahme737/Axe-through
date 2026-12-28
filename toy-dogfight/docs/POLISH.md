@@ -80,15 +80,15 @@ Server decides, `Services/Moments.luau`, one table of rules. Shown by Feed, merg
 | `Game "Blocked" {slot, room}` | to that player: flew a ring of a locked room |
 | `Train.OpensAt` | server time the glass dome pops, 0 = none |
 | `PickupSpot.bonus` | gold pickup, double ammo |
-1. A captured room is locked for 8 s (`Capture.lock`). Enemy passes do nothing; a padlock with a countdown on the ring and the room chip; a soft buzz for an early pass.
-2. Underdog: respawn help stays, `Comeback.step` 1 (no one-pass flips). If matches then run away, 1.5. Target: the 3:00 leader wins 60-65%, the 4:00 leader 70-75%.
+1. A captured room is locked for 12 s (`Capture.lock`; 8 was planned, 12 simulated better). Enemy passes do nothing; a padlock with a countdown on the ring and the room chip; a soft buzz for an early pass.
+2. Underdog: respawn help stays, `Comeback.step` 1 (no one-pass flips), and their rooms and captures score double. Target: the 3:00 leader wins 60-65%, the 4:00 leader 70-75%.
 3. The train is a race: the prize rides under a glass dome that pops 9 s after the start (`Train.openAfter`), `wantPrize` 2.
 4. The firework takes the room it bursts in: your colour, the capture's reward, locked 20 s.
 5. Trains at 70 and 236 s, so the second one opens in the last minute.
 6. Every pass changes something: `contestedStep` 1, the half-step rule and its chip go. One pass off, one pass on.
 7. Pickups in shortcuts (K1, H1, L1, L2, L3) are gold and hold double ammo; L3 always a rocket.
 8. Marbles: `MarbleFuse` 14, `splash` 26.
-9. Homes rotate by match: Kitchen v Living, Hallway v Living, Kitchen v Hallway, sides swapping; the third room starts dark.
+9. Homes rotate by match: Kitchen v Living, Hallway v Living, Kitchen v Hallway, sides swapping; the third room starts dark in Kitchen v Living; against a Hallway home, the other team starts with it lit.
 
 ## Measure
 Analytics: matches in first session, share who press FLY AGAIN, return days, moments per match, surprise kind, secrets found.

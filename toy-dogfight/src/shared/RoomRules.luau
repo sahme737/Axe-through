@@ -91,6 +91,11 @@ function RoomRules.homes(matchId: number): (string, string)
 	return pair[1], pair[2]
 end
 
+-- Who starts with the third room: the team facing the Hallway, 0 when nobody lives there
+function RoomRules.third(redHome: string, blueHome: string): number
+	return if redHome == "Hallway" then 2 elseif blueHome == "Hallway" then 1 else 0
+end
+
 -- What this match brings. `seed` differs per server. Neither ever comes twice running, and over 27 matches every surprise meets
 -- every timetable and every pair of homes.
 function RoomRules.variety(matchId: number, seed: number): (string, number) -- surprise, timetable

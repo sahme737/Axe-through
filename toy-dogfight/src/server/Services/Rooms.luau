@@ -44,8 +44,9 @@ local function publish(id: string)
 end
 
 function Rooms.reset(redHome: string, blueHome: string)
+	local third = RoomRules.third(redHome, blueHome)
 	for id in Rooms.state do
-		Rooms.state[id] = RoomRules.new(if id == redHome then 1 elseif id == blueHome then 2 else 0)
+		Rooms.state[id] = RoomRules.new(if id == redHome then 1 elseif id == blueHome then 2 else third)
 		Rooms.contested[id] = false
 		folders[id]:SetAttribute("Contested", false)
 		passers[id] = {}
@@ -68,6 +69,10 @@ local function locked(id: string)
 	folders[id]:SetAttribute("LockedUntil", workspace:GetServerTimeNow() + Rooms.state[id].lock)
 end
 
+local function score(team: number)
+	ctx.Match.teamScore(team, Config.Score.capture * (if ctx.Match.underdog == team then Config.Comeback.captureScale else 1))
+end
+
 local function captured(id: string, team: number, n: number, now: number)
 	local slots = { n }
 	locked(id)
@@ -77,7 +82,7 @@ local function captured(id: string, team: number, n: number, now: number)
 		end
 	end
 	passers[id] = {}
-	ctx.Match.teamScore(team, Config.Score.capture)
+	score(team)
 	ctx.Slots.add(ctx.Slots.list[n], "Captures", 1)
 	local parts, xp = Economy.action("capture")
 	ctx.Match.award(n, "capture", parts, xp, Config.PlayerScore.capture)
@@ -123,7 +128,7 @@ function Rooms.take(id: string, n: number, team: number)
 	else -- its pilot has left: the room still counts for the team
 		passers[id] = {}
 		locked(id)
-		ctx.Match.teamScore(team, Config.Score.capture)
+		score(team)
 		Broadcast.all("Capture", { room = id, team = team, slots = {} })
 	end
 end

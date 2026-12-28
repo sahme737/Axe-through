@@ -115,7 +115,7 @@ return {
 	-- Light switch rule: first pass turns the enemy's light off (neutral), second turns yours on.
 	Capture = {
 		step = 1, -- progress per pass; -1 is full Red, +1 full Blue
-		lock = 8, -- seconds a freshly captured room cannot be passed by the other team: every capture is worth something
+		lock = 12, -- seconds a freshly captured room cannot be passed by the other team: every capture is worth something
 		fireworkLock = 20, -- the same after the big firework took it
 		guardRange = 45, -- studs from the ring centre: shoot-downs in here are guards, and both teams in here make it contested
 		passCooldown = 1.5, -- seconds per plane; flying back through takes 6 to 11 s anyway
@@ -126,7 +126,8 @@ return {
 		protectedCanCapture = false,
 	},
 
-	-- Rooms at the start: two are lit, the third is dark. These three take turns, then again with the sides swapped.
+	-- Home rooms, Red's and Blue's. These three take turns, then again with the sides swapped. The Hallway joins the other two, and
+	-- as a home it won 3 matches in 4: whoever faces it starts with the third room lit too. Otherwise the third is dark.
 	Homes = { { "Kitchen", "Living" }, { "Hallway", "Living" }, { "Kitchen", "Hallway" } },
 
 	Respawn = {
@@ -139,11 +140,14 @@ return {
 		enemyClear = 80, -- prefer a shelf with no enemy this close; else the shelf furthest from any enemy
 	},
 
-	-- Help for the team that is behind. Shown to both teams as "Underdog". Checked every second.
+	-- Help for the team that is behind. Shown to both teams as "Underdog". Checked every second. Rooms change hands as slowly for
+	-- them as for anyone; what they hold and take is worth more.
 	Comeback = {
 		gap = 120, -- points behind to start. Simulated: 90 made strong and weak teams win equally often, 120 keeps skill ahead
 		clearGap = 75, -- points behind to stop, so it does not flicker
 		step = 1, -- progress per pass is x this. 2 let one pass flip a room and made leads worthless
+		roomScale = 2, -- their rooms' points a second are x this
+		captureScale = 2, -- and the team points of their captures
 		respawn = 2.2, -- seconds
 	},
 

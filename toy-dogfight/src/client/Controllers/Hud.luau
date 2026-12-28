@@ -184,7 +184,7 @@ local function statusText(): (string?, Color3)
 	local underdog = UiKit.get("Underdog") or 0
 	if underdog ~= 0 then
 		local mine = underdog == UiKit.teamOf(UiKit.mySlot())
-		return if mine then "Underdog: you are back in the air sooner" else `{Ui.Team[underdog].name} is the underdog`, UiKit.teamColors(underdog).main
+		return if mine then "Underdog: your rooms score double" else `{Ui.Team[underdog].name} is the underdog: double room points`, UiKit.teamColors(underdog).main
 	end
 	if phase == "Finale" then
 		return "Rooms score double", C.brassUp

@@ -68,7 +68,7 @@ local function pass(n, id)
 	end)
 end
 
--- one off, one on, then shut for eight seconds ------------------------------------------------------------------------------
+-- one off, one on, then shut for a while ------------------------------------------------------------------------------
 do
 	Rooms.reset("Kitchen", "Living")
 	local id = if mine == 1 then "Living" else "Kitchen"
@@ -113,6 +113,45 @@ do
 	assert(gain >= 12 and gain <= 20, "locked and golden: " .. gain)
 	ctx.Surprises.scale, ctx.Surprises.room = scale, ""
 	assert(ctx.Surprises.active == active)
+end
+
+-- facing the Hallway: the third room starts lit for you ----------------------------------------------------------------------------
+do
+	Rooms.reset("Kitchen", "Hallway")
+	assert(Rooms.owners.Living == 1 and Rooms.owners.Kitchen == 1 and Rooms.owners.Hallway == 2, "Red has both ends")
+	Rooms.reset("Hallway", "Living")
+	assert(Rooms.owners.Kitchen == 2 and Rooms.owners.Hallway == 1, "Blue has both ends")
+	Rooms.reset("Kitchen", "Living")
+	assert(Rooms.owners.Hallway == 0, "nobody lives in the Hallway: dark")
+end
+
+-- behind: rooms and captures pay double, passes move no faster ----------------------------------------------------------------------
+do
+	local gap = Match.score(mine) - Match.score(other)
+	Match.teamScore(other, math.max(gap, 0) + C.Comeback.gap * 2)
+	run(1.1)
+	assert(Match.underdog == mine, "underdog")
+	Rooms.reset("Kitchen", "Living")
+	for id in Rooms.state do
+		Rooms.state[id] = RoomRules.new(if id == "Hallway" then mine else 0)
+	end
+	run(1 / 30)
+	local before = Match.score(mine)
+	run(4)
+	local gain = Match.score(mine) - before
+	local each = C.Score.perRoomSecond * C.Comeback.roomScale
+	assert(gain >= each * 3 and gain <= each * 5, "rooms pay double: " .. gain)
+	Rooms.state.Kitchen = RoomRules.new(other)
+	pass(me, "Kitchen")
+	assert(Rooms.owners.Kitchen == 0, "still one pass off")
+	before = Match.score(mine)
+	pass(me, "Kitchen")
+	assert(Rooms.owners.Kitchen == mine and Match.score(mine) == before + C.Score.capture * C.Comeback.captureScale, "and one on, for double")
+	before = Match.score(mine)
+	Match.teamScore(mine, Match.score(other) - before)
+	run(1.1)
+	assert(Match.underdog == 0, "level again")
+	Rooms.reset("Kitchen", "Living")
 end
 
 -- the big firework takes the room, lock or no lock -----------------------------------------------------------------------------------

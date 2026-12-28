@@ -14,7 +14,7 @@ Numbers live in `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau`; this 
 | Results | 21 s | 3 s end beat in the winner's colours, then cards: table, MVP, titles, rewards. Next match starts by itself, or 3 s after every seated person pressed FLY AGAIN |
 
 - 12 seats, 6 v 6. Odd seats Red, even seats Blue. Bots fill empty seats.
-- At play start scores are 0 and every plane is relaunched at full health with a full boost tank. Two rooms are lit, one for each team; the third is dark. Kitchen v Living, Hallway v Living, Kitchen v Hallway take turns, then the same with sides swapped.
+- At play start scores are 0 and every plane is relaunched at full health with a full boost tank. Home rooms take turns: Kitchen v Living, Hallway v Living, Kitchen v Hallway, then the same with sides swapped. Each home starts lit. The Hallway joins the other two rooms and is the strongest home, so the team facing it starts with the third room lit too; in Kitchen v Living the Hallway starts dark.
 - `t` below always means seconds since Playing began; it runs 0 to 300 through the finale.
 - Joining late: take a bot's seat on the team with fewer humans, launch at once. Leaving: a bot takes the seat with its score.
 - Idle 40 s in play: back to the home screen, a bot takes over. During results and warmup nobody loses a seat: they may be at the workbench.
@@ -89,7 +89,7 @@ You carry one kind at a time. A new kind replaces it, the same kind refills it, 
 Each room has one ring around a light switch. A **pass** is your plane's path crossing the ring's disc, from either side, within its radius + 3 studs. Then 1.5 s before that plane can pass again.
 
 - `Progress` runs from -1 (Red) to +1 (Blue). A pass moves it 1 towards you: **the first pass turns the enemy's light off, the second turns yours on.** A dark room needs one.
-- **Locked:** a room that has just turned a colour is shut to the other team for 8 s, 20 s after the firework. Their passes do nothing and buzz. So every capture is worth at least 8 points and a moment of rest. A locked golden room still scores triple.
+- **Locked:** a room that has just turned a colour is shut to the other team for 12 s, 20 s after the firework. Their passes do nothing and buzz. So every capture is worth at least 12 points of light and a moment of rest. A locked golden room still scores triple.
 - **Contested** (both teams within 45 studs of the ring) only shows; it no longer halves a pass. Every pass changes something you can see.
 - `Owner` becomes a team when progress reaches that team's end. It becomes 0 when an enemy pass brings it to 0 or past. 
 - After 10 s without a pass, progress slides 0.1/s back to the owner's end, or to 0 in a dark room.
@@ -104,18 +104,19 @@ Each room has one ring around a light switch. A **pass** is your plane's path cr
 
 Each lit room gives 1 point a second, 2 in the finale. A capture gives 10, a shoot-down 2. Highest score after the finale wins. Ties: more lit rooms, then captures, then shoot-downs, then a draw where both teams get the win reward.
 
-Most a perfect team can get from rooms: 3 x 240 + 3 x 60 x 2 = 1,080. Simulated equal teams: each about **590**, 19 captures and 81 shoot-downs in all, average gap 128, lead changes 2.8 times. Of the two teams' points about 70% come from rooms, 16% from captures, 14% from shoot-downs.
+Most a perfect team can get from rooms, before golden rooms and help: 3 x 240 + 3 x 60 x 2 = 1,080.
 
-**Way back.** 120 points behind: your team is the **Underdog** until within 75, and respawn drops from 3 to 2.2 s. Both teams are told. The finale alone can swing 360. Passes used to count double as well; in full matches that made one pass flip a room and the score at 3:00 meant nothing (`Comeback.step` is still there, at 1).
+**Way back.** 120 points behind: your team is the **Underdog** until within 75. Its rooms and captures score double and respawn drops from 3 to 2.2 s. Both teams are told. Passes are never stronger: one off, one on, for everyone. So the way back is to hold rooms, and nobody loses one to a single pass.
 
-| Simulated | Average gap | Better team wins | Ends within 100 |
-|---|---|---|---|
-| Equal teams, no help | 426 | - | 10% |
-| Equal teams, help | 128 | - | 43% |
-| Stronger v weaker, no help | 583 | 73% | 13% |
-| Stronger v weaker, help | 122 | 58% | 53% |
+Simulated 6 v 6 robot matches of mixed skill:
 
-@@FLOW@@
+| Rules | Matches | Middle gap at the end | Leader at 3:00 wins | Leader at 4:00 wins |
+|---|---|---|---|---|
+| Underdog gets faster respawn only, 8 s lock, third room always dark | 48 | 208 | 79% | 81% |
+| Underdog passes count double, 8 s lock, third room as now | 24 | 80 | 50% | 58% |
+| **As built** | 48 | 114 | 60% | 67% |
+
+As built, each team scores about 820, a match has 37 captures and 78 shoot-downs, a room stays lit for 17 s (middle value), the lead changes 3.9 times, and the Underdog is helped a third of the time. With the third room always dark, a Hallway home won 22 of 32 matches; as built it won 18 of 32, by 20 points on average. With 48 matches these shares are good to about 7 points either way.
 
 ## 8. Launching and coming back
 
@@ -224,7 +225,7 @@ Fresh profile, touch screen. If alone, all enemy bots are Rookies.
 
 **Tutorial rules.** Steps run in the real match and never pause or block it. Each ends when done or after 15 s. One line at a time, upper middle, at most eight words. Skip is always there. Finishing or skipping both send `TutorialDone` and pay 40 parts once.
 
-One-time hints after that: rocket lock "Rocket! Roll!"; health under 35% "Find glue to repair"; first bad crash "Turn before the wall"; first dark-then-lit capture "One pass off, one pass on"; first Underdog "You launch faster now".
+One-time hints after that: rocket lock "Rocket! Roll!"; health under 35% "Find glue to repair"; first bad crash "Turn before the wall"; first dark-then-lit capture "One pass off, one pass on"; first Underdog "Your rooms score double".
 PC words: "Steer with the mouse", "Click to fire", "Hold Shift to boost", "Press F for special", "Press Q or E to roll". Gamepad: right trigger fires, A boosts, X special, bumpers roll.
 
 ## 14. Bots

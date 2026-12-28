@@ -236,6 +236,10 @@ local function step(dt: number)
 	if not s then
 		return
 	end
+	if folder and folder:GetAttribute("Parked") == true then
+		left = 0 -- at the workbench in warmup: it waits on its shelf until the server launches it
+		return
+	end
 	local stats = Pilot.stats()
 	local wish: Types.FlightInput = input.read()
 	local over = match:GetAttribute("Phase") == "Results" -- hands off: it flies on by itself while you watch the winner
