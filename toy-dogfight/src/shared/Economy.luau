@@ -14,6 +14,9 @@
 --   Economy.goal(id): GoalDef?
 --   Economy.streak(lastDay, today, streak): (ready, newStreak, parts)
 --   Economy.masteryRank(points): number                  0 to 5
+--   Economy.loaner(day, owned, last): string             the free plane; `owned` = { [planeId]: true }, `last` = yesterday's
+--   Economy.picks(level): number                         level choices earned so far
+--   Economy.offer(seed, owned, have): { string }         tops `have` up to two looks to choose from; the same input, the same answer
 local Goals = require(script.Parent.Config.Goals)
 local Kits = require(script.Parent.Config.Kits)
 
@@ -161,6 +164,66 @@ function Economy.masteryRank(points: number): number
 		end
 	end
 	return rank
+end
+
+local planes: { string } = {}
+for id in Kits.Planes do
+	table.insert(planes, id)
+end
+table.sort(planes, function(a, b)
+	return Kits.Planes[a].order < Kits.Planes[b].order
+end)
+
+function Economy.loaner(day: number, owned: { [string]: boolean }, last: string): string
+	local missing = false
+	for _, id in planes do
+		missing = missing or not owned[id]
+	end
+	-- the next one along after yesterday's, skipping your own until you own them all
+	local from = table.find(planes, last) or day % #planes
+	for step = 1, #planes do
+		local id = planes[(from + step - 1) % #planes + 1]
+		if not missing or not owned[id] then
+			return id
+		end
+	end
+	return planes[1]
+end
+
+function Economy.picks(level: number): number
+	local P = Kits.Picks
+	local count = 0
+	for _, at in P.levels do
+		count += if level >= at then 1 else 0
+	end
+	return count + math.max(0, math.floor((level - P.levels[#P.levels]) / P.every))
+end
+
+function Economy.offer(seed: number, owned: { [string]: boolean }, have: { string }): { string }
+	local out: { string } = {}
+	for _, id in have do
+		local item = byId[id]
+		if item and not owned[id] and #out < 2 then
+			table.insert(out, id)
+		end
+	end
+	local pool: { Kits.Cosmetic } = {}
+	for _, item in Kits.Cosmetics do
+		if item.price > 0 and item.price <= Kits.Picks.maxPrice and not item.vip and not item.earn and not owned[item.id] then
+			table.insert(pool, item)
+		end
+	end
+	local random = Random.new(seed)
+	random:Shuffle(pool)
+	for pass = 1, 2 do -- two different kinds of look first, any two after that
+		for _, item in pool do
+			local first = byId[out[1] or ""]
+			if #out < 2 and not table.find(out, item.id) and (pass == 2 or not first or first.slot ~= item.slot) then
+				table.insert(out, item.id)
+			end
+		end
+	end
+	return out
 end
 
 return Economy

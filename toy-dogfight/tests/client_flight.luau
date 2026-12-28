@@ -1,5 +1,5 @@
 --!nocheck
--- Client flying: Input, Pilot, CameraRig, RemotePlanes, Shots with stub siblings and a fake server.
+-- Client flying: Haptics, Input, Pilot, CameraRig, RemotePlanes, Shots with stub siblings and a fake server.
 local H = require("../tools/harness")
 local roblox = require("@lune/roblox")
 
@@ -11,7 +11,7 @@ roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 	end
 end)
 
-local ORDER = { "Input", "CameraRig", "Pilot", "RemotePlanes", "Shots" }
+local ORDER = { "Haptics", "Input", "CameraRig", "Pilot", "RemotePlanes", "Shots" }
 
 local function boot(options)
 	options = options or {}
@@ -75,6 +75,7 @@ local function boot(options)
 	local t = { h = h, V = V, CF = CF, state = state, slots = slots, pickups = pickups, train = trainState, mouse = mouse, uis = uis, Layout = Layout }
 	t.settings = { WallHelp = true, InvertY = false, Sensitivity = 0.5 }
 	t.level = options.level or "Medium"
+	t.hits, t.effectHits = {}, 0
 	t.impacts, t.muzzles, t.dressed, t.trainCalls, t.shake = {}, 0, 0, {}, 1
 	local function stub(over)
 		return setmetatable(over, { __index = function()
@@ -98,6 +99,8 @@ local function boot(options)
 		end }),
 		Audio = stub({ shot = function()
 			t.audioShots = (t.audioShots or 0) + 1
+		end, hit = function(streak)
+			t.pitch = streak
 		end, threat = function(id)
 			t.threat = id
 		end }),
@@ -106,8 +109,13 @@ local function boot(options)
 		end },
 		Hud = { lockTarget = function()
 			return t.lock
+		end, hit = function(slot, damage, total, streak)
+			table.insert(t.hits, { slot = slot, damage = damage, total = total, streak = streak, at = h.now, live = t.ctx.Shots.stats().live })
 		end },
-		Effects = stub({ muzzle = function()
+		Effects = stub({ hit = function(data)
+			t.effectHits += 1
+			assert(data.slot and data.weapon)
+		end, muzzle = function()
 			t.muzzles += 1
 		end, impact = function(weapon, pos, normal, team, hit)
 			assert(pos.X == pos.X, "NaN impact")
@@ -282,7 +290,7 @@ do
 	assert(In.kind() == "touch")
 	local yaw = P.state.yaw
 	local last, jerk = h.camera.CFrame, 0
-	for _ = 1, 60 do
+	for _ = 1, 50 do
 		In.setTouch(h.env.Vector2.new(1, 0), false, false, false, 0)
 		h.step(1 / 60)
 		jerk = math.max(jerk, (h.camera.CFrame.Position - last.Position).Magnitude)
@@ -601,6 +609,217 @@ do
 	t.ok()
 end
 
+-- 4b. Your hits wait for the tracer, never long; news of a plane going down never waits
+do
+	local t = pilot(60)
+	local h, ctx, V = t.h, t.ctx, t.V
+	local In, S, none = ctx.Input, ctx.Shots, h.env.Vector2.zero
+	local id = 0
+	local function fire()
+		In.setTouch(none, true, false, false, 0)
+		h.step(1 / 60)
+		In.setTouch(none, false, false, false, 0)
+		local sent = t.sent("Fire")
+		local m = sent[#sent]
+		id += 1
+		h.receive("Game", "Shot", { slot = 1, weapon = "pellet", origin = m.args[1], dir = m.args[2], id = id })
+		return m.args[1], m.args[2]
+	end
+	local function hit(data)
+		data.slot, data.by, data.damage, data.weapon, data.pos = data.slot or 2, data.by or 1, data.damage or 7, data.weapon or "pellet", V.new(-200, 60, 0)
+		h.receive("Game", "Hit", data)
+	end
+	-- the server's end point is 0.1 s of flight away: the mark comes with the tracer
+	local function shootAt(seconds)
+		local origin, dir = fire()
+		local speed = h.require("Shared/Config/Combat").Weapons.pellet.speed
+		h.receive("Game", "ShotEnd", { id = id, pos = origin + dir * speed * seconds, hit = 2 })
+		local at = h.now
+		hit({ id = id })
+		return at
+	end
+	local at = shootAt(0.1)
+	assert(#t.hits == 0, "waits for the tracer")
+	h.step(1 / 60, 30)
+	assert(#t.hits == 1 and t.effectHits == 1 and t.hits[1].live == 0, "one mark, once the tracer is gone")
+	assert(t.hits[1].at - at > 0.05 and t.hits[1].at - at < 0.13, `came after {t.hits[1].at - at} s`)
+	-- far away still: a fifth of a second at most, at any frame rate; the total runs on
+	for i, fps in { 60, 30, 20 } do
+		local from = shootAt(0.7)
+		h.step(1 / fps, fps // 2)
+		local got = t.hits[1 + i]
+		assert(got and got.at - from <= 0.2 + 1e-6 and got.at - from > 0.12, `held {got and got.at - from} s at {fps} fps`)
+		assert(got.total == 7 * (i + 1) and got.streak == i + 1 and t.pitch == i + 1, "one running total")
+	end
+	-- an unknown or missing id, or a ram, shows at once
+	hit({ id = 9999 })
+	hit({ weapon = "ram", damage = 20 })
+	assert(#t.hits == 6 and t.hits[6].total == 55, "at once")
+	h.step(1 / 60, 70)
+	hit({})
+	assert(t.hits[7].total == 7 and t.hits[7].streak == 1, "a second of quiet starts a new count")
+	hit({ slot = 4 })
+	assert(t.hits[8].total == 7, "each target has its own")
+	-- down: the last hit first, in the same breath, and the view tightens for a quarter of a second
+	shootAt(0.7)
+	assert(#t.hits == 8)
+	h.step(1 / 60, 30)
+	shootAt(0.7)
+	local wide, calls = h.camera.FieldOfView, {}
+	local pulse = ctx.Haptics.pulse
+	ctx.Haptics.pulse = function(kind)
+		table.insert(calls, kind)
+	end
+	t.down(2, 1)
+	assert(#t.hits == 10, "a hit is not held past the down")
+	h.step(1 / 60, 3)
+	local tight = h.camera.FieldOfView
+	assert(wide - tight > 3.5 and wide - tight <= 5.1, `punched {wide - tight} degrees`)
+	h.step(1 / 60, 14)
+	assert(math.abs(h.camera.FieldOfView - wide) < 0.6, "and back")
+	hit({ by = 2, slot = 1 })
+	assert(#t.hits == 10, "being hit is not your hit")
+	assert(table.find(calls, "strong") and table.find(calls, "light") and calls[#calls] == "medium", "each has its own tap")
+	ctx.Haptics.pulse = pulse
+	t.shake = 0
+	ctx.CameraRig.punch(5, 0.25)
+	h.step(1 / 60, 3)
+	assert(math.abs(h.camera.FieldOfView - wide) < 0.6, "no punch with less camera shake")
+	h.receive("Game", "Hit", { slot = 2, by = 1 })
+
+	-- vibration: only where hands hold the thing, only when wanted, motors always let go
+	local motor = {}
+	h.services.HapticService.SetMotor = function(_, _, which, power)
+		motor[which.Name] = power
+	end
+	local kind = "gamepad"
+	local realKind = In.kind
+	In.kind = function()
+		return kind
+	end
+	h.step(1 / 60, 60)
+	t.settings.vibration = false
+	ctx.Haptics.pulse("strong")
+	assert(next(motor) == nil, "switched off")
+	t.settings.vibration = true
+	ctx.Haptics.pulse("strong")
+	assert(motor.Large == 1, "a strong pulse")
+	h.step(1 / 60, 60)
+	assert((motor.Large or 0) == 0 and (motor.Small or 0) == 0, "motors stop")
+	In.kind = realKind
+
+	-- joining late: old tacks lie there, silently, with the life they have left
+	local muzzles = t.muzzles
+	local tack = h.require("Shared/Config/Combat").Weapons.tack
+	h.receive("Game", "Shot", { slot = 3, team = 1, weapon = "tack", origin = V.new(-100, 40, 0), dir = V.zAxis, id = 500, age = tack.life - 2, late = true })
+	assert(S.stats().live == 1 and t.muzzles == muzzles, "there, without a launch")
+	h.receive("Game", "Phase", { phase = "Warmup", late = true })
+	assert(S.stats().live == 1, "being told the phase does not sweep them away")
+	h.step(1 / 60, 60)
+	assert(S.stats().live == 1)
+	h.step(1 / 60, 60 * 3)
+	assert(S.stats().live == 0, "gone when its time is up")
+	t.ok()
+end
+
+-- 4c. Crisp: the stick at every plane and frame rate, the ROLL button, the aim circle, the end of a match
+do
+	local t = pilot(60)
+	local h, ctx, V, V2 = t.h, t.ctx, t.V, t.h.env.Vector2
+	local Flight, Config = h.require("Shared/Flight"), h.require("Shared/Config/Flight")
+	local function stick(x)
+		return { steer = V2.new(x, 0), boost = false, roll = 0, brake = false }
+	end
+	for id, stats in Config.Planes do
+		local ends = {}
+		for _, dt in { 1 / 30, 1 / 60, 1 / 120 } do
+			local s, rate = Flight.new(t.CF.new(0, 60, 0), stats.speed), 0
+			for _ = 1, math.round(0.2 / dt) do
+				local yaw = s.yaw
+				Flight.step(s, stick(1), stats, dt)
+				rate = (yaw - s.yaw) / dt
+			end
+			assert(rate >= 0.9 * math.rad(stats.turn), `{id}: {math.deg(rate)} deg/s after 0.2 s`)
+			for _ = 1, 60 do
+				Flight.step(s, stick(1), stats, dt)
+			end
+			local at = s.yaw
+			for _ = 1, math.round(1 / dt) do
+				Flight.step(s, stick(0), stats, dt)
+			end
+			local drift = math.deg((at - s.yaw + math.pi) % (2 * math.pi) - math.pi)
+			assert(drift < 6 and drift > 1, `{id} drifts {drift} degrees at dt {dt}`)
+			-- half a second right, half a second left
+			local z = Flight.new(t.CF.new(0, 60, 0), stats.speed)
+			for i = 1, math.round(1 / dt) do
+				Flight.step(z, stick(if i * dt <= 0.5 + 1e-6 then 1 else -1), stats, dt)
+			end
+			table.insert(ends, z.position)
+		end
+		assert((ends[1] - ends[2]).Magnitude < 1.5 and (ends[3] - ends[2]).Magnitude < 1, `{id}: 30 and 60 fps fly apart`)
+	end
+	-- a key let go stops as fast as a stick
+	local E = h.env.Enum
+	local D = { KeyCode = E.KeyCode.D, UserInputType = E.UserInputType.Keyboard }
+	t.uis.InputBegan:Fire(D, false)
+	h.step(1 / 60, 30)
+	t.uis.InputEnded:Fire(D, false)
+	local yaw = ctx.Pilot.state.yaw
+	h.step(1 / 60, 40)
+	assert(math.abs(math.deg(ctx.Pilot.state.yaw - yaw)) < 6, `keys drift {math.deg(ctx.Pilot.state.yaw - yaw)}`)
+
+	-- ROLL: towards the stick, else by the half that was pressed
+	t.uis.InputBegan:Fire({ UserInputType = E.UserInputType.Touch, KeyCode = E.KeyCode.Unknown }, false)
+	for _, case in { { 0, -1, -1 }, { 0, 1, 1 }, { 1, -1, 1 }, { -1, 1, -1 }, { 0.1, -1, -1 } } do
+		ctx.Pilot.state.rollCooldown, ctx.Pilot.state.rollTime = 0, 0
+		ctx.Input.setTouch(V2.new(case[1], 0), false, false, false, 0)
+		h.step(1 / 60, 2)
+		ctx.Input.roll(case[2])
+		h.step(1 / 60, 2)
+		assert(ctx.Pilot.state.rollTime > 0 and ctx.Pilot.state.rollDir == case[3], `stick {case[1]}, half {case[2]}`)
+	end
+	ctx.Input.setTouch(V2.zero, false, false, false, 0)
+
+	-- the aim circle: 120 studs with nobody there, else at the one you chase, 30 at the least
+	local function put(n, ahead)
+		local pose = ctx.Pilot.cframe()
+		local at = pose.Position + pose.LookVector * ahead
+		h.receive("Snapshot", t.Snapshot.packAll(h.epoch + h.now, { { slot = n, position = at, yaw = ctx.Pilot.state.yaw, pitch = 0, lean = 0, speed = 64, boosting = false, rolling = false, firing = false } }))
+	end
+	h.receive("Correct", t.CF.lookAt(V.new(-320, 60, 0), V.new(0, 60, 0)), 64)
+	h.step(1 / 60, 60)
+	assert(math.abs(ctx.CameraRig.targetDistance() - 120) < 1 and ctx.CameraRig.target() == nil)
+	t.spawn(2, t.CF.new(-200, 60, 0))
+	t.spawn(3, t.CF.new(-200, 60, 0))
+	for _, ahead in { 70, 12 } do
+		h.receive("Correct", t.CF.lookAt(V.new(-320, 60, 0), V.new(0, 60, 0)), 64)
+		for _ = 1, 40 do
+			put(2, ahead + 13) -- drawn 0.2 s in the past
+			put(3, 20)
+			h.step(1 / 60, 3)
+		end
+		local d = ctx.CameraRig.targetDistance()
+		assert(ctx.CameraRig.target() == 2 and math.abs(d - math.max(30, ahead)) < 9, `circle at {d} for a plane {ahead} ahead`)
+	end
+
+	-- the match ends: hands off, eyes on the best pilot, and a later call without a name does not take them away
+	h.receive("Correct", t.CF.lookAt(V.new(-320, 60, 0), V.new(0, 60, 0)), 64)
+	t.state:SetAttribute("Phase", "Results")
+	h.receive("Game", "Results", { winner = 1, mvp = 2 })
+	ctx.CameraRig.mode("watch")
+	yaw = ctx.Pilot.state.yaw
+	local shots = #t.sent("Fire")
+	ctx.Input.setTouch(V2.new(1, 0), true, true, true, 0)
+	h.step(1 / 60, 90)
+	assert(math.abs(ctx.Pilot.state.yaw - yaw) < 0.1 and not ctx.Pilot.state.boosting and #t.sent("Fire") == shots, "controls are parked")
+	local view = h.camera.CFrame
+	assert(view.LookVector:Dot((ctx.RemotePlanes.pose(2).Position - view.Position).Unit) > 0.9, "looks at the best pilot")
+	t.state:SetAttribute("Phase", "Warmup")
+	t.spawn(1, t.CF.new(-300, 60, 0))
+	h.step(1 / 60, 10)
+	t.ok()
+end
+
 -- 5. Train, pickups, new looks, quality; thirty lives leave nothing behind
 do
 	local t = pilot(60)
@@ -624,6 +843,31 @@ do
 	h.step(1 / 60)
 	assert(t.trainCalls[2] == false and engine.CFrame.Position.Y > 1000, "and leaves")
 
+	-- the gold ones stay on the shortcuts, however the models are passed round
+	local function gold()
+		local want, here = 0, 0
+		for _, spot in t.Layout.Pickups do
+			want += if spot.bonus then 1 else 0
+		end
+		for _, m in h.workspace:GetDescendants() do
+			if m:IsA("Model") and m:GetAttribute("Bonus") ~= nil and m.PrimaryPart and m.PrimaryPart.CFrame.Position.Y < 200 then
+				local spot = nil
+				for _, s in t.Layout.Pickups do
+					if (s.position - m.PrimaryPart.CFrame.Position).Magnitude < 5 then
+						spot = s
+					end
+				end
+				if spot then
+					assert(m:GetAttribute("Bonus") == (spot.bonus == true), spot.id .. " wears the wrong colour")
+					here += if spot.bonus then 1 else 0
+				end
+			end
+		end
+		return want, here
+	end
+	local want, here = gold()
+	assert(want == 5 and here == 5, `{here} of {want} gold pickups`)
+
 	local planes = { "sprout", "dart", "bumble", "loop", "comet", "mallard" }
 	local count
 	for life = 1, 30 do
@@ -640,11 +884,17 @@ do
 			t.level = "Medium"
 			t.levelChanged("Medium")
 		end
+		t.slot(4):SetAttribute("Mastery", life % 6)
+		t.slot(4):SetAttribute("Explorer", life % 2 == 0)
 		t.down(1, 4)
 		h.step(1 / 30, 30)
 		t.spawn(1, t.CF.new(-300, 60, 0))
 		t.spawn(4, t.CF.new(-200, 60, 0))
 		h.step(1 / 30, 30)
+		if life % 3 ~= 0 then
+			want, here = gold()
+			assert(here == want, "gold pickups after a swap")
+		end
 		if life == 6 then
 			count = #h.workspace:GetDescendants()
 		elseif life == 24 then

@@ -2,6 +2,7 @@
 -- The paint shop: paints, stickers, trails, bursts and propellers, tried on your own plane before you pay in parts.
 -- Sets and VIP for Robux have their own tab, which exists only when an id in Config/Shop is filled in.
 --   ShopUi.open(slot?) / ShopUi.close()
+--   ShopUi.dress(view, item): fn(clock)     the item on your own plane in any view; call the function every frame
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -27,6 +28,7 @@ local FIELD: { [string]: string } = { Paint = "paint", Decal = "decal", Trail = 
 
 local ctx: any
 local screen: UiKit.Screen
+local header: UiKit.Header
 local opened, busy = false, false
 local slot = "Paint"
 local chosen: Kits.Cosmetic
@@ -41,10 +43,8 @@ local note: any
 local priceBox: any
 local setPrice: (string, Color3?) -> ()
 local button: UiKit.Button
-local plane: Model? = nil
 type Bit = { part: any, dir: Vector3, spin: Vector3, at: number }
-local bits: { Bit } = {}
-local mode = "turn" -- "turn" | "trail" | "burst"
+local animate: ((number) -> ())? = nil
 local clock = 0
 
 local items: { [string]: { Kits.Cosmetic } } = {}
@@ -59,12 +59,12 @@ for _, list in items do
 end
 
 local function selling(): boolean
-	for _, item in Store.Products do
+	for _, item in Store.Passes do
 		if item.id ~= 0 then
 			return true
 		end
 	end
-	return Store.Passes.vip.id ~= 0
+	return false
 end
 
 local function lookWith(item: Kits.Cosmetic): (string, any)
@@ -194,33 +194,42 @@ end
 
 -- Preview -------------------------------------------------------------------------------------------------------
 
-local function dressStage()
-	plane = nil
-	bits = {}
-	local id, look = lookWith(chosen)
-	if chosen.slot == "Trail" then
-		mode = "trail"
-		local model = PlaneModel.build(id, look)
-		plane = model
-		bits = trailBits(chosen, 13, 20)
+function ShopUi.dress(view: UiKit.View, item: Kits.Cosmetic): (number) -> ()
+	local id, look = lookWith(item)
+	if item.slot == "Burst" then
+		local bits = burstBits(item, 34)
+		placeBurst(bits, 0.7)
+		view.set(partsOf(bits) :: any)
+		view.aim(205, 10)
+		return function(t: number)
+			placeBurst(bits, math.min(t % 2.2 / 1.7, 1))
+		end
+	end
+	local model = PlaneModel.build(id, look)
+	if item.slot == "Trail" then
+		local bits = trailBits(item, 13, 20)
 		placeTrail(bits, 0)
 		local all = partsOf(bits)
 		table.insert(all, model)
-		stage.set(all :: any)
-		stage.aim(48, 24)
-	elseif chosen.slot == "Burst" then
-		mode = "burst"
-		bits = burstBits(chosen, 34)
-		placeBurst(bits, 0.7)
-		stage.set(partsOf(bits) :: any)
-		stage.aim(205, 10)
-	else
-		mode = "turn"
-		local model = PlaneModel.build(id, look)
-		plane = model
-		stage.set({ model, UiKit.stand(-1.4) } :: any)
-		stage.aim(210 + clock * Ui.Time.turn, 18)
+		view.set(all :: any)
+		view.aim(48, 24)
+		return function(t: number)
+			placeTrail(bits, t)
+			PlaneModel.spin(model, t * 24, true)
+		end
 	end
+	view.set({ model, UiKit.stand(-1.4) } :: any)
+	local prop = item.slot == "Propeller"
+	local function step(t: number)
+		view.aim(210 + t * Ui.Time.turn, 18)
+		PlaneModel.spin(model, t * (if prop then 3 else 24), not prop)
+	end
+	step(clock)
+	return step
+end
+
+local function dressStage()
+	animate = ShopUi.dress(stage, chosen)
 end
 
 local function owns(item: Kits.Cosmetic): boolean
@@ -242,17 +251,20 @@ local function draw()
 		local own, on = owns(item), worn[slot] == item.id
 		tile.edge.Color = if item == chosen then C.brassUp else C.navyLine
 		tile.edge.Thickness = if item == chosen then 3 else 1.25
-		tile.price.Visible = not own and view.level >= item.level
-		tile.state.Text = if on then "ON" elseif own then "YOURS" elseif view.level < item.level then `LEVEL {item.level}` else ""
+		tile.price.Visible = not own and not item.earn and view.level >= item.level
+		tile.state.Text = if on then "ON" elseif own then "YOURS" elseif item.earn then "SECRETS" elseif view.level < item.level then `LEVEL {item.level}` else ""
 		tile.state.TextColor3 = if on then C.brassUp elseif own then C.goodUp else C.mute
 	end
 	name.Text = chosen.name
 	local own = owns(chosen)
-	priceBox.Visible = not own
+	priceBox.Visible = not own and not chosen.earn
 	if own then
 		local on = worn[slot] == chosen.id
 		note.Text = "Yours"
 		button.set(if on then "WEARING IT" else "PUT IT ON", if on then "navy" else "brass", not on)
+	elseif chosen.earn then
+		note.Text = chosen.earn :: string -- never for sale
+		button.set("SEE THE HINTS", "navy", true)
 	elseif view.level < chosen.level then
 		note.Text = `Reach pilot level {chosen.level}. You are level {view.level}`
 		setPrice(UiKit.comma(chosen.price), C.light)
@@ -304,6 +316,14 @@ local function fillGrid()
 	end
 end
 
+local cells: any
+local function shape()
+	local wide = math.min(screen.width - 40, 1360) - 492 - 16
+	local across = math.max(2, math.floor((wide + 9) / (if slot == "Sets" then 210 else 138)))
+	cells.CellSize = UDim2.fromOffset(math.floor((wide + 9) / across - 9), if slot == "Sets" then 242 else 128)
+end
+
+-- Every look by name, and which of them you have already: nobody pays twice without knowing
 local function sets()
 	builtFor = "sets"
 	table.clear(tiles)
@@ -312,17 +332,49 @@ local function sets()
 			child:Destroy()
 		end
 	end
-	local list: { any } = { Store.Passes.vip }
-	for _, item in Store.Products do
+	local byId: { [string]: Kits.Cosmetic } = {}
+	local vip: { string } = {}
+	for _, group in items do
+		for _, item in group do
+			byId[item.id] = item
+			if item.vip then
+				table.insert(vip, item.id)
+			end
+		end
+	end
+	table.sort(vip)
+	local list: { any } = {}
+	for _, item in Store.Passes do
 		table.insert(list, item)
 	end
+	table.sort(list, function(a: any, b: any)
+		return a.order < b.order
+	end)
 	for i, item in list do
 		if item.id ~= 0 then
 			local plate = UiKit.plate({ LayoutOrder = i }, grid, 10, 0, 0)
 			UiKit.text(item.name, { Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 24) }, plate.body, "head", 18, C.brassUp, "Center")
-			UiKit.text(item.text, { Position = UDim2.fromOffset(8, 28), Size = UDim2.new(1, -16, 1, -76), TextWrapped = true }, plate.body, "body", 14, C.light, "Center")
+			local pass = item == Store.Passes.vip
+			local grants: { string } = if pass then vip else item.grants
+			local have = 0
+			for n, id in grants do
+				local look = byId[id]
+				if look then
+					local own = owns(look)
+					have += if own then 1 else 0
+					local y = 30 + (n - 1) * 20
+					UiKit.text(look.name, { Position = UDim2.fromOffset(10, y), Size = UDim2.new(1, -66, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, if own then C.mute else C.light)
+					if own then
+						UiKit.text("YOURS", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -10, 0, y), Size = UDim2.fromOffset(50, 20) }, plate.body, "head", 14, C.goodUp, "Right")
+					end
+				end
+			end
+			local all = if pass then UiKit.profile ~= nil and (UiKit.profile :: any).vip == true else have == #grants
+			if pass then
+				UiKit.text("Plus a VIP name mark", { Position = UDim2.fromOffset(10, 32 + #grants * 20), Size = UDim2.new(1, -20, 0, 18) }, plate.body, "body", 14, C.mute)
+			end
 			-- Roblox's own window shows the price before anything is bought
-			UiKit.button({
+			local see = UiKit.button({
 				text = "SEE PRICE",
 				kind = "good",
 				size = 17,
@@ -330,14 +382,18 @@ local function sets()
 				onClick = function()
 					UiKit.action("Prompt", { product = item.key })
 				end,
-				props = { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 8, 1, -6), Size = UDim2.new(1, -16, 0, 40) },
+				props = { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 8, 1, -6), Size = UDim2.new(1, -16, 0, Ui.Touch) },
 			}, plate.body)
+			if all then
+				see.set(if pass then "YOU ARE VIP" else "ALL YOURS", "navy", false)
+			end
 		end
 	end
 end
 
 local function toSlot(next: string)
 	slot = next
+	shape()
 	if next == "Sets" then
 		sets()
 		for key, tab in tabs do
@@ -360,8 +416,13 @@ local function press()
 	if busy then
 		return
 	end
-	busy = true
 	local item = chosen
+	if item.earn and not owns(item) then
+		ShopUi.close()
+		ctx.Goals.open("secrets")
+		return
+	end
+	busy = true
 	if not owns(item) then
 		local answer = UiKit.action("BuyCosmetic", { id = item.id })
 		if not answer.ok then
@@ -384,7 +445,7 @@ end
 local function build()
 	screen = UiKit.screen("Looks", 30)
 	UiKit.backdrop(screen.root, 0.04)
-	local header = UiKit.header(screen.root, "PAINT SHOP", "Looks only. Every plane flies the same.", function()
+	header = UiKit.header(screen.root, "PAINT SHOP", "Looks only. Every plane flies the same.", function()
 		ShopUi.close()
 	end)
 	UiKit.button({
@@ -434,7 +495,7 @@ local function build()
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, page)
 	UiKit.pad(grid, 4, 4)
-	local cells = UiKit.new("UIGridLayout", { SortOrder = Enum.SortOrder.LayoutOrder, CellPadding = UDim2.fromOffset(9, 9) }, grid)
+	cells = UiKit.new("UIGridLayout", { SortOrder = Enum.SortOrder.LayoutOrder, CellPadding = UDim2.fromOffset(9, 9) }, grid)
 
 	local side = UiKit.group({ AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 346, 1, 0) }, page)
 	UiKit.mat(side)
@@ -450,9 +511,7 @@ local function build()
 		props = { Name = "Wear", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 16, 1, -14), Size = UDim2.new(1, -32, 0, 64), ZIndex = 3 },
 	}, side)
 	screen.onLayout(function(s)
-		local wide = math.min(s.width - 40, 1360) - 492 - 16
-		local across = math.max(2, math.floor((wide + 9) / 138))
-		cells.CellSize = UDim2.fromOffset(math.floor((wide + 9) / across - 9), 128)
+		shape()
 		stage.shape(334 / math.max(100, math.min(s.height - 104, 760) - 190))
 	end)
 	screen.show(false)
@@ -480,8 +539,7 @@ function ShopUi.close()
 	opened = false
 	screen.show(false)
 	stage.set(nil)
-	plane = nil
-	table.clear(bits)
+	animate = nil
 	UiKit.closed("Looks")
 	ctx.Home.refocus()
 end
@@ -491,7 +549,12 @@ function ShopUi.init(context: any)
 	UiKit.start(context)
 	chosen = items.Paint[1]
 	build()
-	UiKit.onProfile(draw)
+	UiKit.onProfile(function()
+		draw()
+		if opened and slot == "Sets" then
+			sets()
+		end
+	end)
 end
 
 function ShopUi.start(_context: any)
@@ -500,15 +563,13 @@ function ShopUi.start(_context: any)
 			return
 		end
 		clock += dt
-		if plane then
-			PlaneModel.spin(plane, clock * (if chosen.slot == "Propeller" then 3 else 24), chosen.slot ~= "Propeller")
+		-- the next match is waiting: closing this page flies
+		local out = if ctx.Home.benched() then "FLY AGAIN" else "BACK"
+		if header.close.label.Text ~= out then
+			header.close.set(out, if out == "BACK" then "navy" else "brass")
 		end
-		if mode == "turn" then
-			stage.aim(210 + clock * Ui.Time.turn, 18)
-		elseif mode == "trail" then
-			placeTrail(bits, clock)
-		else
-			placeBurst(bits, math.min(clock % 2.2 / 1.7, 1))
+		if animate then
+			animate(clock)
 		end
 	end)
 end

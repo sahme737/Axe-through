@@ -120,8 +120,10 @@ local function pillow(k: Kit, at: CFrame, s: number, look: Look)
 	end
 end
 
+local SOFA_LIFT = 18.8 -- room to fly underneath: Layout.Secrets
 local function seating(root: Kit)
-	local s = sofa(root, CFrame.new(224, 0, 32), 112, 14.6, L.leather, "Sofa", 3)
+	local s = sofa(root, CFrame.new(224, 0, 32), 112, SOFA_LIFT, L.leather, "Sofa", 3)
+	s = s:at(v3(0, SOFA_LIFT - 14.6, 0)) -- things lying on it were placed for a lower sofa
 	pillow(s, CFrame.new(-38, 33, 3) * CFrame.Angles(rad(-18), 0, rad(12)), 14, L.velvet)
 	pillow(s, CFrame.new(36, 33, 3) * CFrame.Angles(rad(-18), 0, rad(-10)), 14, L.mustard)
 	pillow(s, CFrame.new(25, 32, 1) * CFrame.Angles(rad(-24), rad(8), rad(7)), 11, { c = rgb(196, 92, 72), m = M.Fabric })
@@ -251,7 +253,7 @@ local function fireplace(root: Kit)
 		local z0, z1 = if s < 0 then -4 else 0, if s < 0 then 0 else 4
 		local holes = { { 4, 76, 38, 108 } }
 		if s < 0 then
-			table.insert(holes, { 4, 2, 38, 38 })
+			table.insert(holes, { 4, 2, 38, 50 })
 		end
 		side:wall(0, inner, 0, 120, z0, z1, holes, out)
 		for _, h in holes do -- white frames round the holes

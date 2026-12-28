@@ -1,6 +1,7 @@
 --!strict
 -- Kitchen: x -344..-64, z -100..100. Range on the west wall, cabinet tunnel along the north wall,
 -- long table in the middle, windows to the south, door and hatch to the hall on the east.
+local Layout = require(game:GetService("ReplicatedStorage").Shared.Layout)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 type Kit = Kit.Kit
@@ -138,27 +139,30 @@ local function wallCabinet(k: Kit, x0: number, x1: number, style: string)
 	return strip
 end
 
-local function chair(k: Kit, at: CFrame, look: Look)
+-- `wide` > 1: the big carver chair
+local function chair(k: Kit, at: CFrame, look: Look, wide: number?): Kit
+	local w = wide or 1
 	local g = k:group("Chair", at)
 	-- faces +z; open hoop back at z = -10
 	local seat = 20
 	for _, s in { -1, 1 } do
-		g:rod(v3(s * 10.5, 0, 9.5), v3(s * 9, seat, 8), 1.1, look, { q = true })
-		g:rod(v3(s * 10.5, 0, -10.5), v3(s * 9, seat, -8.5), 1.1, look, { q = true })
-		g:rod(v3(s * 10, 8, -9.4), v3(s * 10, 8, 8.8), 0.6, look)
-		g:rod(v3(s * 11, seat, -9.6), v3(s * 11.4, 46, -12), 1.2, look, { q = true })
-		g:ball(v3(s * 11.4, 46, -12), 1.35, look)
+		g:rod(v3(s * w * 10.5, 0, 9.5), v3(s * w * 9, seat, 8), 1.1, look, { q = true })
+		g:rod(v3(s * w * 10.5, 0, -10.5), v3(s * w * 9, seat, -8.5), 1.1, look, { q = true })
+		g:rod(v3(s * w * 10, 8, -9.4), v3(s * w * 10, 8, 8.8), 0.6, look)
+		g:rod(v3(s * w * 11, seat, -9.6), v3(s * w * 11.4, 46, -12), 1.2, look, { q = true })
+		g:ball(v3(s * w * 11.4, 46, -12), 1.35, look)
 	end
-	g:rod(v3(-10, 8, 0), v3(10, 8, 0), 0.6, look)
-	g:span(-12, seat, -11, 12, seat + 2, 11, look, { q = true })
-	g:egg(v3(22, 3.4, 20), v3(0, seat + 2.4, 0), Kit.paint(L.linen, rgb(206, 196, 168)))
+	g:rod(v3(-10 * w, 8, 0), v3(10 * w, 8, 0), 0.6, look)
+	g:span(-12 * w, seat, -11, 12 * w, seat + 2, 11, look, { q = true })
+	g:egg(v3(22 * w, 3.4, 20), v3(0, seat + 2.4, 0), Kit.paint(L.linen, rgb(206, 196, 168)))
 	-- bowed top rail
-	local pts = { v3(-11.4, 46, -12), v3(-7, 48.4, -12.6), v3(0, 49.4, -12.9), v3(7, 48.4, -12.6), v3(11.4, 46, -12) }
+	local pts = { v3(-11.4 * w, 46, -12), v3(-7 * w, 48.4, -12.6), v3(0, 49.4, -12.9), v3(7 * w, 48.4, -12.6), v3(11.4 * w, 46, -12) }
 	for i = 1, 4 do
 		g:rod(pts[i], pts[i + 1], 1.4, look, { q = true })
 		g:ball(pts[i + 1], 1.38, look)
 	end
-	g:rod(v3(-11, 25.4, -10.2), v3(11, 25.4, -10.2), 0.7, look)
+	g:rod(v3(-11 * w, 25.4, -10.2), v3(11 * w, 25.4, -10.2), 0.7, look)
+	return g
 end
 
 local function cabinets(root: Kit)
@@ -174,7 +178,7 @@ local function cabinets(root: Kit)
 	n:span(-300, 34.4, 0, -100, 35.4, DEPTH - 1.2, inside, { q = true })
 	n:span(-300.6, 5.2, 0, -300, 34.4, DEPTH - 1.2, inside)
 	-- frames you fly through, like ribs
-	for _, x in { -256, -222, -186, -152, -126, -100.6 } do
+	for _, x in { -244, -222, -186, -152, -126 } do
 		n:span(x - 0.7, 5.2, DEPTH - 3.4, x + 0.7, 34.4, DEPTH - 1, L.sage, { q = true })
 		n:span(x - 0.7, 5.2, 0.6, x + 0.7, 34.4, 2.4, inside, { shadow = false })
 		n:span(x - 0.7, 32.6, 0.6, x + 0.7, 34.4, DEPTH - 1.2, inside, { shadow = false })
@@ -194,15 +198,19 @@ local function cabinets(root: Kit)
 			back:egg(v3(3.4, 4.4, 1.2), v3(hook, 22.6, 1.2), L.copper)
 		end
 	end
-	closed(-256, -222, "doors")
+	closed(-244, -222, "drawers")
 	closed(-186, -152, "doors")
 	closed(-152, -126, "drawers")
-	closed(-126, -101, "doors")
+	-- the end by the hall is left open, so a plane can swing in; two brackets carry the worktop
+	n:span(-126, 33, DEPTH - 3.4, -100.4, 34.4, DEPTH - 1, L.sage, { q = true })
+	for _, z in { 1.6, DEPTH - 2.2 } do
+		n:bar(v3(-125, 24, z), v3(-115, 33.4, z), 1.4, 1.4, L.sage)
+	end
 	-- open doorways into the tunnel, doors swung wide
-	for _, o in { { -300, -256 }, { -222, -186 } } do
+	for _, o in { { -300, -244 }, { -222, -186 } } do
 		n:span(o[1], 33.6, DEPTH - 1.6, o[2], 35.4, DEPTH - 0.4, L.sage)
 		local w = (o[2] - o[1]) / 2
-		for s = -1, 1, 2 do
+		for s = -1, if o[1] == -300 then -1 else 1, 2 do -- one door is long gone: more room to swing out
 			local hinge = if s < 0 then o[1] else o[2]
 			local d = n:group("OpenDoor", CFrame.new(hinge, 0, DEPTH - 0.6) * CFrame.Angles(0, rad(-s * -112), 0))
 			local a, b = if s < 0 then 0 else -w, if s < 0 then w else 0
@@ -498,7 +506,24 @@ local function dining(root: Kit)
 	chair(root, CFrame.new(-232, 0, -21), L.oakDark)
 	chair(root, CFrame.new(-172, 0, -21) * CFrame.Angles(0, rad(-6), 0), L.oakDark)
 	chair(root, CFrame.new(-236, 0, 49) * CFrame.Angles(0, math.pi, 0), L.oakDark)
-	chair(root, CFrame.new(-120, 0, 62) * CFrame.Angles(0, math.pi, 0), L.oakDark)
+	-- the Chair Threader: pushed back askew, its open back in line with the hall door
+	local spot = CFrame.identity
+	for _, line in Layout.Secrets do
+		if line.id == "chair" then
+			spot = line.gates[1].cf
+		end
+	end
+	local carver = chair(
+		root,
+		CFrame.new(spot.X, 0, spot.Z) * (spot.Rotation * CFrame.new(0, 0, -11.2)) * CFrame.Angles(0, math.pi, 0),
+		L.oakDark,
+		1.2
+	)
+	for _, r in { { 46, 36, 1 }, { 45, 33, -1 } } do -- a red ribbon on the post, a bell under the rail
+		carver:bar(v3(13.6, 45.6, -13), v3(13.6 + r[3] * 1.6, r[2], -14.6), 1.4, 0.2, L.red)
+	end
+	carver:ball(v3(13.6, 45.6, -13.2), 1.1, L.red)
+	carver:ball(v3(0, 46.4, -12.9), 1.3, L.brass)
 
 	-- two pendant lamps
 	for _, x in { -264, -144 } do
@@ -647,7 +672,6 @@ local function eastWall(root: Kit)
 		for j = 0, 3 do
 			local x = x0 + 5.4 + j * 8.1
 			local plate = CFrame.new(x, y + 4.6, 2.2) * CFrame.Angles(rad(-12), 0, 0)
-			e:box(v3(0.4, 7.4, 7.4), plate * CFrame.Angles(0, math.pi / 2, 0), L.china).Name = "Plate"
 			local p = e:rod((plate * CFrame.new(0, 0, -0.1)).Position, (plate * CFrame.new(0, 0, 0.5)).Position, 3.9, L.china)
 			p.Name = "Plate"
 			e:rod(

@@ -16,20 +16,20 @@ do
 	s.wait(2)
 	assert(s.Profile.get(ann) == nil and s.Profile.reward(ann, "down", 4, 12) == 0 and s.Profile.status(ann) == "gone")
 	local r = D.record(cloud, 1)
-	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 1, "saved " .. r.data.parts)
+	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 2, "saved " .. r.data.parts)
 	s.quietCheck()
 	local s2 = D.server({ cloud = cloud })
 	local again = s2.join("Ann", 1)
 	local view = s2.act(again, "GetProfile").profile
 	assert(view.parts == 48 and view.settings.music == false and view.tutorialDone and view.status == "ready")
-	assert(#view.goals == 6 and view.weekResetAt > view.goalsResetAt - 1 and view.owned.sprout and not view.owned.dart)
+	assert(#view.goals == 7 and view.weekResetAt > view.goalsResetAt - 1 and view.owned.sprout and not view.owned.dart)
 	s2.quietCheck()
 end
 
 -- 2. Store down at join: plays on, nothing is written, match earnings arrive when the save does
 do
 	local cloud = D.cloud()
-	D.put(cloud, 1, { v = 1, data = { parts = 5000, xp = 9000, owned = { dart = true }, tutorialDone = true, future = { keep = 1 } } })
+	D.put(cloud, 1, { v = 2, data = { parts = 5000, xp = 9000, owned = { dart = true }, tutorialDone = true, future = { keep = 1 } } })
 	local before = cloud.data.u_1
 	cloud.fail = "before"
 	local s = D.server({ cloud = cloud })

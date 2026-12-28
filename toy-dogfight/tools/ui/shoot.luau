@@ -147,8 +147,17 @@ end
 
 local function boot(size, touch, profile)
 	local h = Env.new({ quiet = false, touch = touch, size = size, profile = profile })
+	if profile.selling then -- as it will be once the ids are filled in
+		local Store = h.require("Shared/Config/Shop")
+		for _, item in Store.Passes do
+			item.id = 1
+		end
+	end
 	h.bootClient()
 	h.track(h.state)
+	h.C = function(name)
+		return h.require("Client/Controllers/" .. name)
+	end
 	h.push()
 	h.step(1 / 60, 40)
 	return h
@@ -184,7 +193,7 @@ local function fight(h)
 	Pilot.alive = function()
 		return h.slot(1):GetAttribute("Alive")
 	end
-	Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0) }
+	Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0), rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
 	Pilot.slot = 1
 	for n = 8, 12 do
 		h.slot(n):SetAttribute("Alive", false)
@@ -198,7 +207,7 @@ local function fight(h)
 	h.camera.CFrame, h.camera.FieldOfView = cam, 72
 	h.freeze = function()
 		h.camera.CFrame, h.camera.FieldOfView = cam, 72
-		Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0) }
+		Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0), rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
 	end
 	return poses
 end
@@ -241,14 +250,94 @@ scene("hud", "fly", function(h)
 	s:SetAttribute("MaxHealth", 76)
 	h.slot(2):SetAttribute("Health", 48)
 	local rooms = h.state.Rooms
-	rooms.Hallway:SetAttribute("Progress", -0.5)
-	rooms.Hallway:SetAttribute("Contested", true)
+	rooms.Living:SetAttribute("LockedUntil", h.epoch + h.now + 5.6)
 	h.receive("Game", "Down", { slot = 4, by = 7, weapon = "pellet" })
 	h.receive("Game", "Down", { slot = 8, by = 1, weapon = "marble" })
 	h.receive("Game", "Down", { slot = 9, by = 9, weapon = "" })
-	h.receive("Game", "Hit", { slot = 2, by = 1, damage = 7, pos = h.env.Vector3.new(36, 62, -100) })
+	h.require("Client/Controllers/Hud").hit(2, 7, 28, 4)
 	h.receive("Game", "Reward", { reason = "down", amount = 4 })
 	go(h, 6)
+end)
+-- things you did, small, big and several at once
+local function mine(id, list, tutorial)
+	scene("callout-" .. id, "fly", function(h)
+		play(h)
+		h.require("Client/Controllers/Hud").hit(2, 7, 49, 7)
+		for _, e in list do
+			h.receive("Game", e[1], e[2])
+		end
+		go(h, 7)
+	end, tutorial and { tutorialDone = false })
+end
+mine("plate", { { "Down", { slot = 2, by = 1, weapon = "pellet" } } })
+mine("double", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment", { kind = "double", slot = 1, parts = 2 } } })
+mine("triple", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment", { kind = "payback", slot = 1, parts = 2 } }, { "Moment", { kind = "triple", slot = 1, parts = 4 } } }, true)
+mine("storm", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment", { kind = "storm", slot = 1, parts = 8 } } })
+mine("slipped", { { "Moment", { kind = "slipped", slot = 1, parts = 0 } } })
+mine("wing", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment", { kind = "wingmates", slot = 1, other = 7, parts = 2 } } })
+mine("secret", { { "Secret", { slot = 1, id = "chimney", count = 3, total = 6 } } })
+mine("capture", { { "Capture", { room = "Hallway", team = 1, slots = { 1 } } } })
+mine("other", { { "Moment", { kind = "storm", slot = 7, parts = 8 } }, { "Capture", { room = "Hallway", team = 2, slots = { 2 } } } })
+scene("surprise-soon", "fly", function(h)
+	play(h)
+	h.state:SetAttribute("Surprise", "blackout")
+	h.state:SetAttribute("SurpriseAt", h.epoch + h.now + 2.8)
+	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 22.8)
+	go(h, 8)
+end)
+scene("surprise-start", "fly", function(h)
+	play(h)
+	h.state:SetAttribute("Surprise", "rockets")
+	h.state:SetAttribute("SurpriseAt", h.epoch + h.now + 0.1)
+	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 20)
+	go(h, 16)
+end)
+scene("surprise-golden", "fly", function(h)
+	play(h)
+	h.slot(1):SetAttribute("Squad", 3)
+	h.slot(7):SetAttribute("Squad", 3)
+	h.state:SetAttribute("SurpriseAt", h.epoch + h.now - 5)
+	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 25)
+	h.state:SetAttribute("GoldenRoom", "Hallway")
+	go(h, 30)
+end)
+-- a locked room flown too early, then the train with its dome shut and open
+scene("locked", "fly", function(h)
+	play(h)
+	local living = h.state.Rooms.Living
+	living:SetAttribute("LockedUntil", h.epoch + h.now + 5.2)
+	h.state.Rooms.Hallway:SetAttribute("Owner", 1)
+	h.state.Rooms.Hallway:SetAttribute("Progress", -1)
+	h.state.Rooms.Hallway:SetAttribute("LockedUntil", h.epoch + h.now + 7.4)
+	h.receive("Game", "Blocked", { slot = 1, room = "Living" })
+	go(h, 30)
+end)
+for id, wait in { shut = 6.4, open = -0.5 } do
+	scene("train-" .. id, "fly", function(h)
+		play(h)
+		local train = h.state.Train
+		train:SetAttribute("StartedAt", h.epoch + h.now - (9 - wait))
+		train:SetAttribute("OpensAt", h.epoch + h.now + wait)
+		train:SetAttribute("HasPrize", true)
+		train:SetAttribute("Active", true)
+		go(h, 40)
+	end)
+end
+scene("firework", "fly", function(h)
+	play(h)
+	h.slot(1):SetAttribute("Special", "firework")
+	h.slot(1):SetAttribute("SpecialAmmo", 1)
+	h.state:SetAttribute("GoldenRoom", "Living")
+	h.state.Rooms.Living:SetAttribute("LockedUntil", h.epoch + h.now + 19)
+	go(h, 40)
+end)
+scene("last-ten", "fly", function(h)
+	play(h)
+	h.state:SetAttribute("Phase", "Finale")
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 7.5)
+	h.state:SetAttribute("RedScore", 541)
+	h.state:SetAttribute("BlueScore", 566)
+	go(h, 12)
 end)
 scene("hud-quiet", "fly", function(h)
 	play(h)
@@ -278,7 +367,7 @@ scene("finale", "fly", function(h)
 end)
 scene("down", "fly", function(h)
 	play(h)
-	h.receive("Game", "Down", { slot = 1, by = 2, weapon = "rocket", pos = h.env.Vector3.new(-100, 50, 0) })
+	h.receive("Game", "Down", { slot = 1, by = 2, weapon = "rocket", dealt = 62, pos = h.env.Vector3.new(-100, 50, 0) })
 	h.slot(1):SetAttribute("Alive", false)
 	h.slot(1):SetAttribute("RespawnAt", h.epoch + h.now + 2.4)
 	go(h, 100)
@@ -293,28 +382,88 @@ scene("tutorial", "fly", function(h)
 		h.step(1 / 60)
 	end
 end, { tutorialDone = false })
-local function results(h, winner)
+local function results(h, winner, change, record, frames)
 	h.sit()
 	h.click(h.find("Home", "Fly"))
 	h.step(1 / 60, 10)
 	h.state:SetAttribute("Phase", "Results")
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 18)
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 21)
+	h.state:SetAttribute("AgainNeed", 3)
 	local rows = {}
 	for i = 1, 12 do
-		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = i % 4, captures = i % 5, score = 1650 - i * 110 })
+		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = i % 4, captures = i % 5, score = 1650 - i * 110, damage = 700 - i * 30, parts = 40 })
 	end
-	h.receive("Game", "Results", { winner = winner, red = 612, blue = 548, rows = rows, mvp = 1, rewards = {
+	h.slot(7):SetAttribute("Mastery", 5)
+	if record then
+		h.receive("Game", "Record", { list = record })
+	end
+	local data = { winner = winner, red = 612, blue = winner == 2 and 676 or 548, rows = rows, mvp = 1, titles = { ["1"] = "Rocket dodger" }, moment = { slot = 7, kind = "triple", count = 3 }, rewards = {
 		rows = { { reason = "actions", parts = 58, xp = 120 }, { reason = "finish", parts = 30, xp = 70 }, { reason = "win", parts = 30, xp = 40 }, { reason = "mvp", parts = 15, xp = 25 }, { reason = "firstWin", parts = 50, xp = 0 }, { reason = "level", parts = 25, xp = 0 } },
 		parts = 208, xp = 255, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
-	} })
+	} }
+	for key, value in change or {} do
+		data[key] = value
+	end
+	h.receive("Game", "Results", data)
+	h.step(1 / 60, frames or 480)
 end
-scene("results", "fly", function(h)
-	results(h, 1)
-	h.step(1 / 60, 300)
+scene("beat", "fly", function(h)
+	results(h, 1, nil, nil, 24)
 end)
+scene("beat-moment", "fly", function(h)
+	results(h, 2, nil, nil, 110)
+end)
+local BEST = { { key = "score", value = 1540, old = 1310 }, { key = "downs", value = 12, old = 9 } }
+scene("results", "fly", function(h)
+	results(h, 1, nil, BEST)
+end)
+scene("results-lost", "fly", function(h)
+	results(h, 2, nil, BEST, 420)
+	h.click(h.find("Results", "Again"))
+	h.state:SetAttribute("AgainCount", 2)
+	h.step(1 / 60, 10)
+end, { friends = {}, picks = 1, pickOffer = { "p_sky", "t_sunset" } })
+scene("results-invite", "fly", function(h)
+	results(h, 1, nil, nil, 420)
+end, { friends = {} })
 scene("results-all", "fly", function(h)
-	results(h, 2)
-	h.step(1 / 60, 500)
+	results(h, 2, nil, nil, 680)
+end)
+scene("results-snap", "fly", function(h)
+	results(h, 1, nil, nil, 420)
+	h.answer = function(name)
+		return name == "BuildPiece" and { ok = true, pieces = 4, testFlight = true } or nil
+	end
+	h.click(h.find("Results", "Kit"))
+	h.view.kits = { dart = 8, bumble = 4 }
+	h.view.testFlights = { "bumble" }
+	h.push()
+	h.step(1 / 60, 90)
+end)
+scene("pick", "house", function(h)
+	h.click(h.find("Home", "Offer"):FindFirstChild("Offer", true))
+	h.step(1 / 60, 40)
+end, { picks = 1, pickOffer = { "p_sky", "t_sunset" } })
+scene("picked", "house", function(h)
+	h.click(h.find("Home", "Offer"):FindFirstChild("Offer", true))
+	h.step(1 / 60, 40)
+	h.click(h.find("Pick", "Pick2"))
+	h.step(1 / 60, 60)
+end, { picks = 1, pickOffer = { "b_confetti", "d_checks" } })
+scene("home-pick", "house", function() end, { picks = 2, pickOffer = { "p_sky", "t_sunset" } })
+scene("home-tomorrow", "house", function() end, { loanerLeft = 0 })
+scene("secrets", "house", function(h)
+	h.click(h.find("Home", "GOALS"))
+	h.C("Goals").open("secrets")
+	h.step(1 / 60, 10)
+	h.C("Goals").close()
+	h.C("Goals").open("secrets")
+	h.step(1 / 60, 10)
+end)
+scene("workbench-free", "house", function(h)
+	h.click(h.find("Home", "WORKBENCH"))
+	h.click(h.find("Workbench", "loop"))
+	h.step(1 / 60, 20)
 end)
 scene("workbench", "house", function(h)
 	h.click(h.find("Home", "WORKBENCH"))
@@ -341,6 +490,11 @@ scene("shop", "house", function(h)
 	h.click(h.find("Looks", "p_lemon"))
 	h.step(1 / 60, 2)
 end)
+scene("shop-sets", "house", function(h)
+	h.click(h.find("Home", "PAINT SHOP"))
+	h.click(h.find("Looks", "Sets"))
+	h.step(1 / 60, 10)
+end, { selling = true, owned = { sprout = true, dart = true, p_picnic = true, r_petal = true, b_leaves = true, t_bubbles = true, d_flames = true } })
 scene("shop-trail", "house", function(h)
 	h.click(h.find("Home", "PAINT SHOP"))
 	h.click(h.find("Looks", "Trail"))

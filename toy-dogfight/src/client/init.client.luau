@@ -4,6 +4,7 @@ local ORDER = {
 	"Quality",
 	"Settings",
 	"Audio",
+	"Haptics",
 	"Input",
 	"TouchControls",
 	"CameraRig",

@@ -3,16 +3,24 @@
 -- got you. Menu: slow drifts through Layout.Spectate.
 --   CameraRig.mode("fly" | "menu" | "watch", slot?, position?)   watch: circle that slot, or the position, or what is in view
 --   CameraRig.mode(): string       what it is doing now
---   CameraRig.kick(amount)         0..1; does nothing with "Less camera shake"
+--   CameraRig.kick(amount)         0..1, the biggest one counts; does nothing with "Less camera shake"
+--   CameraRig.punch(degrees, seconds)   the view tightens and springs back; nothing with "Less camera shake" either
+--   CameraRig.target(): number?    the enemy you are chasing: nearest to your nose, in sight and in range
+--   CameraRig.targetDistance()     studs, 30 to 120: how far ahead the aim circle sits
 --   CameraRig.snap()               forget the past: the plane has just appeared somewhere else
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Collide = require(Shared.Collide)
-local Config = require(Shared.Config.Flight).Camera
+local Combat = require(Shared.Config.Combat)
+local Flying = require(Shared.Config.Flight)
 local Flight = require(Shared.Flight)
 local Layout = require(Shared.Layout)
+local MatchConfig = require(Shared.Config.Match)
+local Ui = require(Shared.Config.Ui)
+
+local Aim, Config = Flying.Aim, Flying.Camera
 
 local rad, sin, cos, exp = math.rad, math.sin, math.cos, math.exp
 
@@ -23,6 +31,7 @@ local KICK_ANGLE, KICK_FADE = 2.4, 2.6 -- degrees at full kick, 1/s
 local WRECK = 0.9 -- seconds on your own falling pieces before turning to the one who did it
 local ORBIT = 14 -- degrees/s
 local VIEW = 13 -- seconds per menu view
+local PELLET = Combat.Weapons[Combat.Primary].speed
 local PUSH = 16 -- studs a menu view creeps forward
 
 local CameraRig = {}
@@ -36,6 +45,9 @@ local yaw, pitch = 0, 0
 local bank = 0
 local distance: number = Config.distance
 local kick = 0
+local punch = { degrees = 0, seconds = 0.25, age = math.huge }
+local chased: number? = nil
+local aimDistance: number = Aim.far
 
 local function ease(rate: number, dt: number): number
 	return 1 - exp(-rate * dt)
@@ -48,8 +60,49 @@ end
 function CameraRig.kick(amount: number)
 	local scale: number = ctx.Quality.shake()
 	if amount == amount then
-		kick = math.clamp(kick + math.max(0, amount) * scale, 0, 1)
+		kick = math.clamp(math.max(kick, amount * scale), 0, 1)
 	end
+end
+
+function CameraRig.punch(degrees: number, seconds: number)
+	punch.degrees, punch.seconds, punch.age = degrees * (ctx.Quality.shake() :: number), math.max(seconds, 0.01), 0
+end
+
+function CameraRig.target(): number?
+	return chased
+end
+
+function CameraRig.targetDistance(): number
+	return aimDistance
+end
+
+-- The same choice as the lead marker on screen: the plane whose lead point is nearest to the nose
+local function chase(dt: number)
+	local slot: number?, cf: CFrame? = ctx.Pilot.slot, ctx.Pilot.cframe()
+	chased = nil
+	local want: number = Aim.far
+	if slot and cf then
+		local match = ReplicatedStorage:FindFirstChild("MatchState")
+		local slots = match and match:FindFirstChild("Slots")
+		local best = math.cos(rad(Ui.Hud.leadCone))
+		for n = slot % 2 + 1, MatchConfig.Seats, 2 do -- every other seat is an enemy
+			local other: CFrame? = ctx.RemotePlanes.pose(n)
+			local f = slots and slots:FindFirstChild(tostring(n))
+			if other and ctx.RemotePlanes.sees(n) and not (f and f:GetAttribute("Protected") == true) then
+				local d: number = (other.Position - cf.Position).Magnitude
+				local ahead = other.Position + ctx.RemotePlanes.velocity(n) * (d / PELLET) - cf.Position
+				if d > 1 and d < Ui.Hud.leadRange and ahead.Magnitude > 1 then
+					local dot = cf.LookVector:Dot(ahead.Unit)
+					if dot > best then
+						best = dot
+						chased = n
+						want = math.clamp(d, Aim.near, Aim.far)
+					end
+				end
+			end
+		end
+	end
+	aimDistance += (want - aimDistance) * ease(Aim.response, dt)
 end
 
 function CameraRig.snap()
@@ -153,7 +206,12 @@ function CameraRig.mode(wanted: string?, slot: number?, position: Vector3?): str
 		return current
 	end
 	if wanted == "watch" then
-		slot = slot or (if position then nil else ctx.Pilot.slot) -- after a match: your own plane
+		if not slot and not position and current == "watch" and watch.slot then
+			return current -- already looking at someone: the best pilot, after a match
+		end
+		if not position and not (slot and ctx.RemotePlanes.pose(slot)) then
+			slot = ctx.Pilot.slot -- nobody given, or nothing to see there: your own plane
+		end
 		local at = position
 		if not at then
 			local cf = if slot then ctx.RemotePlanes.pose(slot) else nil
@@ -199,7 +257,11 @@ local function step(dt: number)
 		shown = eye * CFrame.Angles(a * math.noise(n, 1.5), a * math.noise(n, 7.5), a * 1.5 * math.noise(n, 13.5))
 	end
 	camera.CFrame = shown
-	camera.FieldOfView = fov
+	punch.age += dt
+	local t = math.min(punch.age / punch.seconds, 1)
+	local tight = if t < 0.2 then t / 0.2 else ((1 - t) / 0.8) ^ 2 -- in over three frames, then out
+	camera.FieldOfView = fov - punch.degrees * tight
+	chase(dt)
 end
 
 function CameraRig.init(context: { [string]: any })

@@ -47,7 +47,7 @@ function Garden.build(root: Kit)
 		k:rod(v3(x, -6, z), v3(x + 3, h * 0.55, z), size * 0.075, bark, off)
 		k:rod(v3(x + 2, h * 0.4, z), v3(x - size * 0.45, h * 0.8, z), size * 0.04, bark, off)
 		k:rod(v3(x + 3, h * 0.45, z), v3(x + size * 0.5, h * 0.75, z), size * 0.04, bark, off)
-		cloud(v3(x, h, z), size, 34)
+		cloud(v3(x, h, z), size, 30)
 		cloud(v3(x - size * 0.5, h * 0.74, z - 8), size * 0.5, 14)
 	end
 	-- clipped hedge with a gate gap, and a softer line of shrubs in front
@@ -81,7 +81,7 @@ function Garden.build(root: Kit)
 		local x = -340 + i * 21 + rng:NextNumber(-4, 4)
 		local z = rng:NextNumber(142, 158)
 		k:egg(v3(18, 14, 14), v3(x, -1, z), { c = leaves[i % #leaves + 1], m = M.LeafyGrass }, off)
-		for _ = 1, 3 do
+		for _ = 1, 2 do
 			k:ball(
 				v3(x + rng:NextNumber(-6, 6), rng:NextNumber(4, 8), z - rng:NextNumber(3, 6)),
 				1.6,

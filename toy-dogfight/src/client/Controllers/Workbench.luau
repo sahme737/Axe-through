@@ -1,11 +1,17 @@
 --!strict
 -- The workbench: six kits, the parts frame, and the plane growing above it one snap at a time.
 --   Workbench.open(planeId?, afterMatch?)     afterMatch: the way out says FLY AGAIN and flies
+--   Workbench.after()                         the next match is waiting: the way out flies from now on
+--   Workbench.kitModels(id, built)            the kit as it stands, for any UiKit.view (the results card builds in place too)
+--   Workbench.fit(world, id, n, done)         piece n flies from its frame to its place in that view
+--   Workbench.celebrate(id, done?)            KIT COMPLETE. Workbench.stopParty() puts it away
+--   Workbench.fly(id): boolean                takes the free flight waiting in a plane that is not yours. Yields
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Flight = require(Shared.Config.Flight)
+local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
 local PlaneModel = require(Shared.PlaneModel)
 local Ui = require(Shared.Config.Ui)
@@ -27,7 +33,7 @@ local header: UiKit.Header
 local opened, after, busy = false, false, false
 local chosen = "sprout"
 local ids: { string } = {}
-type Row = { gui: any, edge: any, name: any, state: any, bar: UiKit.Bar }
+type Row = { gui: any, edge: any, name: any, state: any, bar: UiKit.Bar, rank: any, setRank: (number) -> () }
 local rows: { [string]: Row } = {}
 local stage: UiKit.View
 local stageBox: any
@@ -35,9 +41,10 @@ local stageScale: any
 local pieceDots: { { box: any, number: any } } = {}
 local dotRow: any
 local caption: any
-local info: { name: any, role: any, good: any, weak: any, bars: { { bar: UiKit.Bar, tick: any } }, note: any, piece: any, pieceView: UiKit.View, button: UiKit.Button, price: any, setPrice: (string, Color3?) -> (), next: any }
+local info: { ladder: any, rungs: { { dot: any, name: any, tick: any } }, rankLine: any, rank: any, setRank: (number) -> (), rankBar: UiKit.Bar, try: UiKit.Button, name: any, role: any, good: any, weak: any, bars: { { bar: UiKit.Bar, tick: any } }, note: any, piece: any, pieceView: UiKit.View, button: UiKit.Button, price: any, setPrice: (string, Color3?) -> (), next: any }
 local turning: Model? = nil -- a finished plane on its stand
 local clock = 0
+local ladders = false -- and for the mastery list
 local roomy = false -- tall enough for a close-up of the next piece
 local drawn, closeUp = "", ""
 
@@ -53,15 +60,16 @@ local function value(id: string, key: string): number
 	return if key == "boostRange" then stats.boostSpeed * stats.boostTime else stats[key]
 end
 
-local function lookFor(): any
+local function lookFor(id: string): any
 	local _, look = UiKit.myLook()
+	look.mastery = UiKit.mastery(id)
 	return look
 end
 
 -- The kit as it stands: solid pieces, a pale plan of the missing ones, and what is left on the frame
 local function kitModels(id: string, built: number): { Instance }
 	local models: { Instance } = {}
-	local split = PlaneModel.split(id, lookFor(), { scale = SCALE })
+	local split = PlaneModel.split(id, lookFor(id), { scale = SCALE })
 	for i, piece in Kits.PieceOrder do
 		local model = split[piece]
 		local root = model.PrimaryPart :: BasePart
@@ -79,7 +87,7 @@ local function kitModels(id: string, built: number): { Instance }
 		UiKit.place(model, ABOVE * root.CFrame)
 		table.insert(models, model)
 	end
-	local sprue = PlaneModel.sprue(id, built, lookFor())
+	local sprue = PlaneModel.sprue(id, built, lookFor(id))
 	UiKit.place(sprue, BELOW)
 	table.insert(models, sprue)
 	return models
@@ -87,8 +95,8 @@ end
 
 local function drawStage(id: string)
 	local built = UiKit.pieces(id)
-	local _, look = UiKit.myLook()
-	local key = `{id}:{built}:{look.paint}:{look.decal}:{look.propeller}:{look.team}`
+	local look = lookFor(id)
+	local key = `{id}:{look.mastery}:{built}:{look.paint}:{look.decal}:{look.propeller}:{look.team}`
 	if drawn == key then
 		return
 	end
@@ -110,14 +118,17 @@ local function draw()
 	if not opened or not view or busy then
 		return
 	end
-	local wearing = view.equipped.Plane
+	local wearing = UiKit.flyingPlane()
 	for id, row in rows do
 		local built = UiKit.pieces(id)
 		local owned = built >= TOTAL
 		row.edge.Color = if id == chosen then C.brassUp else C.navyLine
 		row.edge.Thickness = if id == chosen then 3 else 1.25
-		row.state.Text = if id == wearing then "FLYING" elseif owned then "BUILT" else `{built} of {TOTAL}`
-		row.state.TextColor3 = if id == wearing then C.brassUp elseif owned then C.goodUp else C.mute
+		local free = UiKit.freeFlight(id)
+		row.state.Text = if id == wearing then "FLYING" elseif owned then "BUILT" elseif free == "loaner" then "FREE TODAY" elseif free then "TEST FLIGHT" else `{built} of {TOTAL}`
+		row.state.TextColor3 = if id == wearing or free then C.brassUp elseif owned then C.goodUp else C.mute
+		row.rank.Visible = owned
+		row.setRank(UiKit.mastery(id))
 		row.bar.gui.Visible = not owned
 		row.bar.set(built / TOTAL, true)
 	end
@@ -146,7 +157,36 @@ local function draw()
 	info.price.Visible = not owned
 	info.note.Visible = chosen ~= wearing
 	info.piece.Visible = not owned and roomy
+	local free = if chosen == wearing then nil else UiKit.freeFlight(chosen)
+	info.try.gui.Visible = free ~= nil
+	info.try.set(if free == "loaner" then "FLY FREE" else "TEST FLIGHT")
+	info.button.gui.Size = UDim2.new(if free then 0.56 else 1, if free then -20 else -32, 0, 64)
+	info.button.label.TextSize = if free then 20 else 26
+	info.ladder.Visible = owned and ladders
+	info.rankLine.Visible = owned
+	info.rank.Visible = owned
+	info.rankBar.gui.Visible = owned
 	if owned then
+		-- what flying this one has earned, and what comes next
+		local rank = UiKit.mastery(chosen)
+		local points = (view.masteryPoints and view.masteryPoints[chosen]) or 0
+		local ranks: { number } = Goals.Mastery.ranks
+		info.setRank(rank)
+		if rank >= #ranks then
+			info.rankLine.Text = "Mastered. Nothing left to prove"
+			info.rankBar.set(1, true)
+		else
+			local from = if rank == 0 then 0 else ranks[rank]
+			info.rankLine.Text = `Next: {string.lower(Ui.Mastery[rank + 1])}`
+			info.rankBar.set((points - from) / math.max(ranks[rank + 1] - from, 1), true)
+		end
+		for i, rung in info.rungs do
+			local have = i <= rank
+			rung.dot.BackgroundColor3 = if have then C.brass else C.paperLine
+			rung.name.TextColor3 = if have then C.paperInk else C.paperMute
+			rung.tick.Text = if have then "YOURS" else UiKit.comma(ranks[i])
+			rung.tick.TextColor3 = if have then C.good else C.paperMute
+		end
 		caption.Text = if chosen == wearing then "Your plane" else "Ready to fly"
 		info.next.Text = ""
 		info.button.set(if chosen == wearing then "FLYING THIS ONE" else "FLY THIS PLANE", if chosen == wearing then "card" else "brass", chosen ~= wearing)
@@ -154,12 +194,13 @@ local function draw()
 		local label = PlaneModel.pieces(chosen)[built + 1].label
 		local price = UiKit.piecePrice(chosen, built + 1)
 		local short = price - view.parts
-		caption.Text = `Piece {built + 1} of {TOTAL}: {label}`
+		local test = Kits.TestFlight.pieces
+		caption.Text = if chosen == wearing then "Borrowed for your next flight" elseif built < test and view.loaner ~= chosen then `Piece {built + 1} of {TOTAL}: {label}. Test flight at {test}` else `Piece {built + 1} of {TOTAL}: {label}`
 		info.next.Text = "Next: " .. label
 		local key = chosen .. built
 		if roomy and closeUp ~= key then
 			closeUp = key
-			info.pieceView.set(PlaneModel.split(chosen, lookFor())[Kits.PieceOrder[built + 1]])
+			info.pieceView.set(PlaneModel.split(chosen, lookFor(chosen))[Kits.PieceOrder[built + 1]])
 		end
 		info.setPrice(UiKit.comma(price), if short > 0 then Ui.Team[1].main else C.paperInk)
 		info.button.set(if short > 0 then `{UiKit.comma(short)} MORE PARTS` else "SNAP IT ON", "brass", short <= 0)
@@ -169,7 +210,17 @@ end
 
 -- Kit complete -----------------------------------------------------------------------------------------------
 
-local function celebrate(id: string)
+local leave: () -> ()
+local party: (() -> ())? = nil
+
+function Workbench.stopParty()
+	if party then
+		party()
+	end
+end
+
+function Workbench.celebrate(id: string, done: (() -> ())?)
+	Workbench.stopParty()
 	local kit = Kits.Planes[id]
 	local over = UiKit.screen("KitComplete", 70)
 	UiKit.backdrop(over.root, 0.02)
@@ -192,11 +243,11 @@ local function celebrate(id: string)
 			}),
 		}, ray)
 	end
-	local plane = PlaneModel.build(id, lookFor())
-	local view = UiKit.view({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.new(0, 620, 0.62, 0) }, plane, { spin = true, yaw = 215, tilt = 12, aspect = 1.75, margin = 1 }, over.root)
-	UiKit.text("KIT COMPLETE", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 26), Size = UDim2.fromOffset(500, 28) }, over.root, "head", 24, C.brassUp, "Center")
-	local title = UiKit.text(string.upper(kit.name), { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 50), Size = UDim2.fromOffset(600, 76) }, over.root, "display", 66, C.light, "Center")
-	UiKit.pop(title, 1.5)
+	local plane = PlaneModel.build(id, lookFor(id))
+	local view = UiKit.view({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -30), Size = UDim2.new(0, 620, 1, -260) }, plane, { spin = true, yaw = 215, tilt = 12, aspect = 1.75, margin = 1 }, over.root)
+	local title = UiKit.prize("KIT COMPLETE", 66, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Size = UDim2.fromOffset(700, 80) }, over.root)
+	UiKit.pop(title.gui, 1.6)
+	UiKit.text(string.upper(kit.name), { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -122), Size = UDim2.fromOffset(600, 40) }, over.root, "display", 34, C.light, "Center")
 	UiKit.text(kit.good, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -100), Size = UDim2.fromOffset(600, 26) }, over.root, "body", 19, C.mute, "Center")
 
 	local t = 0
@@ -208,12 +259,19 @@ local function celebrate(id: string)
 		rays.Rotation = t * 6
 	end)
 	local function close()
+		party = nil
 		link:Disconnect()
 		UiKit.closed("KitComplete")
 		over.gui:Destroy()
-		draw()
-		UiKit.focus(info.button.gui)
+		if opened then
+			draw()
+			UiKit.focus(info.button.gui)
+		end
+		if done then
+			done()
+		end
 	end
+	party = close
 	local fly = UiKit.button({
 		text = "FLY IT",
 		kind = "brass",
@@ -222,11 +280,16 @@ local function celebrate(id: string)
 		onClick = function()
 			close()
 			UiKit.action("Equip", { slot = "Plane", id = id })
+			-- straight off the bench and into the air
+			if opened and not ctx.Results.isOpen() then
+				after = true
+				leave()
+			end
 		end,
 		props = { AnchorPoint = V2(0, 1), Position = UDim2.new(0.5, 8, 1, -22), Size = UDim2.fromOffset(210, 66) },
 	}, over.root)
 	UiKit.button({
-		text = "KEEP BUILDING",
+		text = if opened then "KEEP BUILDING" else "BACK",
 		kind = "navy",
 		size = 22,
 		onClick = close,
@@ -239,10 +302,15 @@ end
 
 -- Snapping a piece on ---------------------------------------------------------------------------------------------
 
-local function snap(id: string, n: number)
+function Workbench.kitModels(id: string, built: number): { Instance }
+	return kitModels(id, built)
+end
+
+-- Off the frame, towards you, and home
+function Workbench.fit(world: any, id: string, n: number, done: () -> ())
 	local piece = Kits.PieceOrder[n]
 	local sprue: any = nil
-	for _, child in stage.world:GetChildren() do
+	for _, child in world:GetChildren() do
 		if child:FindFirstChild(piece) and child:FindFirstChild(piece):IsA("Model") then
 			sprue = child
 		end
@@ -252,21 +320,24 @@ local function snap(id: string, n: number)
 		from = sprue:FindFirstChild(piece).PrimaryPart.CFrame
 		sprue:Destroy()
 	end
-	local rest = PlaneModel.sprue(id, n, lookFor())
+	local rest = PlaneModel.sprue(id, n, lookFor(id))
 	UiKit.place(rest, BELOW)
-	rest.Parent = stage.world
-	local model = PlaneModel.split(id, lookFor(), { scale = SCALE })[piece]
+	rest.Parent = world
+	local model = PlaneModel.split(id, lookFor(id), { scale = SCALE })[piece]
 	local home: CFrame = ABOVE * (model.PrimaryPart :: BasePart).CFrame
 	UiKit.place(model, from)
-	model.Parent = stage.world
+	model.Parent = world
 	UiKit.count(0, 1, Ui.Time.snap, function(k)
-		-- off the frame, towards you, and home
 		if model.Parent == nil then
 			return -- they closed the page half way
 		end
 		local at = (from :: any):Lerp(home, k)
 		UiKit.place(model, at + Vector3.new(0, 0, math.sin(k * math.pi) * -3))
-	end, function()
+	end, done)
+end
+
+local function snap(id: string, n: number)
+	Workbench.fit(stage.world, id, n, function()
 		if not opened then
 			busy = false
 			return
@@ -279,9 +350,38 @@ local function snap(id: string, n: number)
 		busy = false
 		draw()
 		if n >= TOTAL and opened then
-			celebrate(id)
+			Workbench.celebrate(id)
 		end
 	end)
+end
+
+function Workbench.fly(id: string): boolean
+	local answer = UiKit.action("TryPlane", { planeId = id })
+	if answer.ok then
+		UiKit.sound("UiEquip")
+	end
+	return answer.ok == true
+end
+
+local function try()
+	if busy then
+		return
+	end
+	busy = true
+	local id = chosen
+	local ok = Workbench.fly(id)
+	busy = false
+	if ok and opened then
+		if ctx.Results.isOpen() or ctx.Home.benched() then
+			UiKit.toast(`{Kits.Planes[id].name} is yours for the next match`)
+			draw()
+		else
+			after = true
+			leave()
+		end
+	else
+		draw()
+	end
 end
 
 local function press()
@@ -344,7 +444,8 @@ local function buildList(page: any)
 			chosen = id
 			draw()
 		end)
-		rows[id] = { gui = hit, edge = edge, name = name, state = state, bar = bar }
+		local rank, setRank = UiKit.rank(0, { Position = UDim2.fromOffset(98, 55), Size = UDim2.fromOffset(80, 10) }, plate.body)
+		rows[id] = { rank = rank, setRank = setRank, gui = hit, edge = edge, name = name, state = state, bar = bar }
 	end
 end
 
@@ -402,10 +503,26 @@ local function buildInfo(page: any)
 	UiKit.text("the plane you fly now", { Position = UDim2.fromOffset(120, 0), Size = UDim2.new(1, -120, 1, 0) }, info.note, "body", 14, C.paperMute)
 	info.piece = UiKit.group({ Position = UDim2.fromOffset(18, 290), Size = UDim2.new(1, -36, 1, -424) }, body)
 	UiKit.mat(info.piece)
+	-- an owned plane: the five things flying it adds to it
+	info.ladder = UiKit.group({ Position = UDim2.fromOffset(18, 288), Size = UDim2.new(1, -36, 0, 200) }, body)
+	UiKit.text("MASTERY", { Size = UDim2.new(1, 0, 0, 26) }, info.ladder, "head", 19, C.paperInk)
+	info.rungs = {}
+	for i, name in Ui.Mastery do
+		local y = 30 + (i - 1) * 32
+		UiKit.rule({ Position = UDim2.fromOffset(0, y) }, info.ladder)
+		local dot = UiKit.new("Frame", { Position = UDim2.fromOffset(2, y + 9), Size = UDim2.fromOffset(16, 14) }, info.ladder)
+		UiKit.corner(dot, 3)
+		info.rungs[i] = {
+			dot = dot,
+			name = UiKit.text(name, { Position = UDim2.fromOffset(30, y + 1), Size = UDim2.new(1, -100, 0, 30) }, info.ladder, "body", 15, C.paperInk),
+			tick = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, 0, 0, y + 1), Size = UDim2.fromOffset(70, 30) }, info.ladder, "head", 16, C.paperMute, "Right"),
+		}
+	end
 	info.pieceView = UiKit.view({ Size = UDim2.fromScale(1, 1), ZIndex = 2 }, nil, { yaw = 215, tilt = 18, margin = 1.15, aspect = 1.5 }, info.piece)
 	screen.onLayout(function(s)
 		local tall = math.min(s.height - 104, 760)
 		roomy = tall > 540
+		ladders = tall >= 612
 		limit.MaxSize = V2(306, if roomy then 640 else 420)
 		info.pieceView.shape(270 / math.max(math.min(tall, 640) - 424, 60))
 	end)
@@ -413,6 +530,16 @@ local function buildInfo(page: any)
 	UiKit.rule({ Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -36, 0, 1) }, foot)
 	info.next = UiKit.text("", { Position = UDim2.fromOffset(18, 6), Size = UDim2.new(1, -140, 0, 34) }, foot, "body", 16, C.paperInk)
 	info.price, info.setPrice = UiKit.price("0", 25, C.paperInk, { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -18, 0, 5), Size = UDim2.fromOffset(110, 34) }, foot, "End")
+	info.rankLine = UiKit.text("", { Position = UDim2.fromOffset(18, 5), Size = UDim2.new(1, -110, 0, 22) }, foot, "body", 15, C.paperInk)
+	info.rank, info.setRank = UiKit.rank(0, { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -16, 0, 11), Size = UDim2.fromOffset(70, 11) }, foot, true)
+	info.rankBar = UiKit.bar({ Position = UDim2.fromOffset(18, 28), Size = UDim2.new(1, -36, 0, 6) }, foot, C.brassUp, C.brass, true)
+	info.try = UiKit.button({
+		text = "",
+		kind = "good",
+		size = 20,
+		onClick = try,
+		props = { Name = "Try", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -16, 1, -14), Size = UDim2.new(0.44, -20, 0, 64), Visible = false },
+	}, foot)
 	info.button = UiKit.button({
 		text = "",
 		kind = "brass",
@@ -422,7 +549,7 @@ local function buildInfo(page: any)
 	}, foot)
 end
 
-local function leave()
+leave = function()
 	local flying = after
 	Workbench.close()
 	if flying then
@@ -456,6 +583,11 @@ local function build()
 	screen.show(false)
 end
 
+function Workbench.after()
+	after = true
+	header.close.set("FLY AGAIN", "brass")
+end
+
 function Workbench.isOpen(): boolean
 	return opened
 end
@@ -465,7 +597,7 @@ function Workbench.open(planeId: string?, afterMatch: boolean?)
 		return
 	end
 	opened = true
-	after = afterMatch == true
+	after = afterMatch == true or ctx.Home.benched()
 	header.close.set(if after then "FLY AGAIN" else "BACK", if after then "brass" else "navy")
 	chosen = planeId or (UiKit.nextKit()) or (UiKit.myLook())
 	drawn, closeUp = "", ""

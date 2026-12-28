@@ -50,7 +50,11 @@ for _, item in Kits.Cosmetics do
 	end
 end
 
-local most, built = 0, 0
+local most, built, ranked = 0, 0, 0
+local decals = table.clone(bySlot.Decal)
+if not table.find(decals, "d_explorer") then
+	table.insert(decals, "d_explorer")
+end
 for id in Kits.Planes do
 	assert(table.find(PlaneModel.Ids, id), "no model for " .. id)
 	local function check(paint, decal, propeller, team)
@@ -96,6 +100,40 @@ for id in Kits.Planes do
 	assert(m.PrimaryPart.CFrame.Position.X == 5, "place")
 	assert(#parts(PlaneModel.build(id, nil, { detail = false })) < #parts(m), id .. ": low detail is not lighter")
 
+	-- every mastery rank under every decal, propeller, team and quality: in budget, and each rank adds its own mark
+	for rank = 0, 5 do
+		for _, detail in { true, false } do
+			for team = 1, 2 do
+				for i, decal in decals do
+					local propeller = bySlot.Propeller[(i + rank) % #bySlot.Propeller + 1]
+					for _, prop in { propeller, "r_petal", "r_ruler" } do
+						local what = `{id} rank {rank} {decal} {prop} team {team}`
+						local r = PlaneModel.build(id, { paint = bySlot.Paint[(i + rank) % #bySlot.Paint + 1], decal = decal, propeller = prop, trail = "", burst = "", team = team, mastery = rank }, { detail = detail })
+						most = math.max(most, #parts(r))
+						assert(#parts(r) <= 70, what .. ": " .. #parts(r) .. " parts")
+						assert((r:FindFirstChild("MasteryStripe") ~= nil) == (rank >= 1), what .. ": stripe")
+						local plate = r:FindFirstChild("MasteryPlate")
+						assert((plate ~= nil) == (rank >= 2), what .. ": plate")
+						assert((r:GetAttribute("TrailTint") ~= nil) == (rank >= 3) and r:GetAttribute("Mastery") == rank, what .. ": tint")
+						if plate then
+							assert((plate.Color.G > 0.6) == (rank >= 4), what .. ": plate colour")
+						end
+						assert((r:FindFirstChild("MasteryTipL") ~= nil and r:FindFirstChild("MasteryTipR") ~= nil) == (rank >= 5), what .. ": tips")
+						assert((r:FindFirstChild("ExplorerDial") ~= nil) == (decal == "d_explorer"), what .. ": compass")
+						local team8 = 0
+						for _, part in parts(r) do
+							team8 += if part:GetAttribute("Slot") == "Team" then 1 else 0
+						end
+						assert(team8 >= 8, what .. ": team colour too small")
+						ranked += 1
+					end
+				end
+			end
+		end
+	end
+	checkJoined(PlaneModel.build(id, { decal = "explorer", team = 1, mastery = 5 }), id .. " mastery")
+	assert(PlaneModel.build(id, { mastery = 99 }):GetAttribute("Mastery") == 5 and PlaneModel.build(id, { mastery = 0 / 0 }):GetAttribute("Mastery") == 0, "odd ranks")
+
 	local infos = PlaneModel.pieces(id)
 	assert(#infos == 8, "eight pieces")
 	for i, info in infos do
@@ -117,7 +155,7 @@ for id in Kits.Planes do
 	assert(PlaneModel.sprue(id, { tail = true }):FindFirstChild("tail") == nil, "sprue by name")
 end
 assert(PlaneModel.build("no such plane", nil).PrimaryPart, "unknown plane falls back")
-print(`planes ok: {built} looks, at most {most} parts`)
+print(`planes ok: {built} looks and {ranked} with mastery, at most {most} parts`)
 
 local TrainModel = h.require("Shared/TrainModel")
 local train = TrainModel.build()
@@ -140,6 +178,15 @@ for _, p in parts(train.prize.Firework) do
 	seenAgain += if p.Transparency < 1 then 1 else 0
 end
 assert(seenAgain > 8, "firework back")
+local dome = { "Dome", "DomeNeck", "DomeKnob" }
+for _, shown in { true, false, true } do
+	TrainModel.setDome(train, shown)
+	for _, name in dome do
+		assert((train.prize[name].Transparency < 1) == shown, name .. " does not follow setDome")
+	end
+	assert(train.prize.DomeBase.Transparency == 0, "the dish stays")
+end
+assert(math.abs(train.prize.Dome.Transparency - 0.7) < 1e-6, "dome comes back as glass")
 print(`train ok: {total} parts`)
 
 local PickupModel = h.require("Shared/PickupModel")
@@ -155,6 +202,17 @@ for kind in kinds do
 	local m = PickupModel.build(kind)
 	assert(kind == "parts" or m:GetAttribute("Kind") ~= "parts", "no pickup model for " .. kind)
 	checkJoined(m, kind)
+	assert(m:GetAttribute("Bonus") == false and not m:FindFirstChild("Stand"), kind .. ": plain one is gold")
+	for _, detail in { true, false } do
+		local g = PickupModel.build(kind, { bonus = true, detail = detail })
+		checkJoined(g, kind .. " gold")
+		local gold = 0
+		for _, p in parts(g) do
+			gold += if p:GetAttribute("Slot") == "Gold" then 1 else 0
+		end
+		assert(g:GetAttribute("Bonus") == true and g:FindFirstChild("Stand") and gold >= 3, kind .. ": not gold")
+		biggest = math.max(biggest, #parts(g))
+	end
 	biggest = math.max(biggest, #parts(m))
 end
 assert(biggest <= 15, "pickup: " .. biggest .. " parts")
@@ -175,8 +233,9 @@ for key, info in Data.Meshes do
 end
 home.Parent = h.game:GetService("ReplicatedStorage")
 for _, id in PlaneModel.Ids do
-	local m = PlaneModel.build(id, { paint = "p_sky", decal = "d_star", propeller = "", trail = "", burst = "", team = 1 })
+	local m = PlaneModel.build(id, { paint = "p_sky", decal = "d_star", propeller = "", trail = "", burst = "", team = 1, mastery = 5 })
 	checkJoined(m, id .. " meshes")
+	assert(m:FindFirstChild("MasteryPlate") and m:FindFirstChild("MasteryTipL"), id .. ": mastery lost with meshes")
 	local seen, meshes, decals = {}, 0, 0
 	for _, p in parts(m) do
 		seen[p:GetAttribute("Piece") or ""] = true

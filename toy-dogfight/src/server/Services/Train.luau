@@ -1,6 +1,7 @@
 --!strict
--- The toy train: two runs a match, one firework for whoever gets there first.
---   Train.prize(): Vector3? while it can be taken. Train.reset() between matches.
+-- The toy train: two runs a match, one firework for whoever gets there first once its glass dome has popped.
+--   Train.prize(): Vector3? while it is on the wagon. Train.isOpen(now): it can be taken.
+--   Attribute OpensAt: server time the dome pops; stays until the train leaves, then 0. Train.reset() between matches.
 -- Calls out: Match.live(), Match.clock(), Match.award(...), Weapons.give(n, "firework"), Goals.count(n, "prize")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -25,6 +26,7 @@ local function publish()
 	folder:SetAttribute("Active", Train.startedAt ~= nil)
 	folder:SetAttribute("StartedAt", Train.startedAt or 0)
 	folder:SetAttribute("HasPrize", Train.hasPrize)
+	folder:SetAttribute("OpensAt", if Train.startedAt then Train.startedAt + Config.Train.openAfter else 0)
 end
 
 function Train.prize(): Vector3?
@@ -33,6 +35,11 @@ function Train.prize(): Vector3?
 		return nil
 	end
 	return TrainPath.prize(workspace:GetServerTimeNow() - started)
+end
+
+function Train.isOpen(now: number): boolean
+	local started = Train.startedAt
+	return started ~= nil and Train.hasPrize and now - started >= Config.Train.openAfter
 end
 
 local function stop(tell: boolean)
@@ -88,6 +95,9 @@ function Train.step(_dt: number, now: number)
 	local at = TrainPath.prize(now - started)
 	local from = before or at
 	before = at
+	if not Train.isOpen(now) then
+		return
+	end
 	for _, p in ctx.Planes.list do
 		if p.alive and Ballistics.sweep(from, at, p.prev, p.state.position, Config.Train.prizeRadius + p.stats.radius) and ctx.Weapons.give(p.n, "firework") then
 			Train.hasPrize = false

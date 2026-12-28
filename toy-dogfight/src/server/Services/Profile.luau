@@ -11,6 +11,12 @@
 --       seconds and still here. Pays finish, win, MVP, friends bonus, first win and mastery, and counts the goals
 --       "match", "win", "mvp" and "score" (do not count those four yourself). A second call for the same MatchId pays
 --       nothing and returns the first summary. The returned table goes straight into the `Results` rewards field.
+--   Profile.records(player, { downs, captures, score, streak, damage }): { { key, value, old } }
+--       New personal bests. Call once at the end of the match, before finishMatch; sends `Game` Record itself.
+--   Profile.foundSecret(player, id): boolean   a stunt line flown. True (and `Game` Secret, and 20 parts) only the first time ever;
+--       ids come from Layout.Secrets. The last one also gives the Explorer look
+--   Profile.flyingPlane(player): string        the plane to launch: a loaner or test flight if chosen, else the equipped one
+--   Profile.mastery(player, planeId): number   rank 0 to 5, for the slot's Mastery attribute
 --   Profile.get(player): Data?        live saved data, read only; defaults while loading; nil once they have left
 --   Profile.level(player): number     pilot level, 1 if unknown
 --   Profile.status(player): "loading" | "ready" | "temporary" | "gone"
@@ -43,11 +49,12 @@ local Broadcast = require(script.Parent.Parent.Broadcast)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
+local Layout = require(Shared.Layout)
 local Shop = require(Shared.Config.Shop)
 local Net = require(Shared.Net)
 
 local SAVE = Shop.Save
-local VERSION = 1
+local VERSION = 2
 local MAX_PARTS = 1e9
 
 export type GoalState = { id: string, progress: number, claimed: boolean }
@@ -70,9 +77,20 @@ export type Data = {
 	settings: { [string]: any },
 	tutorialDone: boolean,
 	vip: boolean, -- last known answer, used when Roblox cannot be asked
+	passes: { [string]: boolean }, -- the same for every pass, by key
 	codes: { [string]: boolean },
 	receipts: { string }, -- purchase ids already granted
 	steps: { [string]: boolean }, -- first-session funnel steps already sent
+	records: { [string]: number },
+	secrets: { [string]: boolean },
+	loaner: string,
+	loanerDay: number,
+	loanerUsed: number, -- matches really played in it that day
+	tested: { [string]: boolean }, -- planes whose one test flight is gone
+	picksUsed: number,
+	pickOffer: { string }, -- stored, so rejoining never changes the choice
+	firstDay: number, -- first and latest UTC day seen
+	lastDay: number,
 }
 export type Row = { reason: string, parts: number, xp: number }
 export type Summary = {
@@ -89,6 +107,8 @@ type MatchRecord = {
 	xp: number,
 	summary: Summary?,
 	counted: { [string]: boolean },
+	flown: { [string]: number }, -- seconds of play in each borrowed plane
+	free: { [string]: boolean }, -- borrowed planes already counted: free until this match ends
 }
 type Session = {
 	player: Player,
@@ -163,18 +183,53 @@ local function fresh(): Data
 		settings = {},
 		tutorialDone = false,
 		vip = false,
+		passes = {},
 		codes = {},
 		receipts = {},
 		steps = {},
+		records = {},
+		secrets = {},
+		loaner = "",
+		loanerDay = 0,
+		loanerUsed = 0,
+		tested = {},
+		picksUsed = 0,
+		pickOffer = {},
+		firstDay = 0,
+		lastDay = 0,
 	}
 end
 
 -- MIGRATIONS[n] turns version n data into version n + 1. Never edit an old one.
-local MIGRATIONS: { [number]: (any) -> any } = {}
+local MIGRATIONS: { [number]: (any) -> any } = {
+	-- 1 -> 2: Loop, Comet and Mallard got cheaper. Built pieces stay, and what they cost too much comes back.
+	-- The new fields start empty (see clean).
+	[1] = function(data)
+		local kits = if type(data.kits) == "table" then data.kits else {}
+		local spent = { 4, 8, 13, 18, 24, 30, 37, 45 } -- weight of the first n pieces
+		for id, less in { loop = 4, comet = 12, mallard = 16 } :: { [string]: number } do
+			local built = kits[id]
+			if finite(built) and finite(data.parts) then
+				data.parts += less * (spent[math.clamp(math.floor(built), 0, 8)] or 0)
+			end
+		end
+		return data
+	end,
+}
 
 -- Fill what is missing and drop what has the wrong type, so nothing later has to check.
-local MAP_TYPES: { [string]: string } =
-	{ owned = "boolean", kits = "number", stats = "number", medals = "boolean", codes = "boolean", steps = "boolean" }
+local MAP_TYPES: { [string]: string } = {
+	owned = "boolean",
+	kits = "number",
+	stats = "number",
+	medals = "boolean",
+	codes = "boolean",
+	passes = "boolean",
+	steps = "boolean",
+	records = "number",
+	secrets = "boolean",
+	tested = "boolean",
+}
 local function clean(data: any): Data
 	for key, default in (fresh() :: any) :: { [string]: any } do
 		local value = data[key]
@@ -200,6 +255,13 @@ local function clean(data: any): Data
 	end
 	data.parts = math.clamp(math.floor(data.parts), 0, MAX_PARTS)
 	data.xp = math.max(0, math.floor(data.xp))
+	local offer: { string } = {}
+	for _, id in data.pickOffer do
+		if type(id) == "string" and Economy.cosmetic(id) then
+			table.insert(offer, id)
+		end
+	end
+	data.pickOffer = offer
 	return data
 end
 
@@ -516,8 +578,14 @@ function Profile.owns(data: Data, id: string): boolean
 	if kit then
 		return kit.starter
 	end
+	for key in data.passes do
+		local pass = Shop.Passes[key]
+		if pass and table.find(pass.grants, id) then
+			return true
+		end
+	end
 	local item = Economy.cosmetic(id)
-	return item ~= nil and (item.price == 0 or (item.vip and data.vip))
+	return item ~= nil and not item.earn and (item.price == 0 or (item.vip and data.vip))
 end
 
 local function goalViews(list: { GoalState }): { any }
@@ -557,6 +625,11 @@ function Profile.view(player: Player): any
 	for _, goal in goalViews(data.weekly) do
 		table.insert(goals, goal)
 	end
+	local mastery: { [string]: number }, points: { [string]: number } = {}, {}
+	for id in Kits.Planes do
+		points[id] = math.floor(data.stats["mastery_" .. id] or 0)
+		mastery[id] = Economy.masteryRank(points[id])
+	end
 	local view: any = {
 		parts = data.parts,
 		xp = data.xp,
@@ -582,6 +655,10 @@ function Profile.view(player: Player): any
 		dailyParts = gift,
 		firstWinReady = data.firstWinDay < Economy.day(t),
 		medals = table.clone(data.medals),
+		records = table.clone(data.records),
+		mastery = mastery,
+		masteryPoints = points,
+		secrets = table.clone(data.secrets),
 	}
 	for _, fn in viewHooks do
 		call(fn, player, data, view)
@@ -643,7 +720,7 @@ local function record(player: Player): MatchRecord
 	end
 	local r = matches[player.UserId]
 	if not r then
-		r = { parts = 0, xp = 0, summary = nil :: Summary?, counted = {} }
+		r = { parts = 0, xp = 0, summary = nil :: Summary?, counted = {}, flown = {}, free = {} }
 		matches[player.UserId] = r
 		local s = sessions[player]
 		if s and ctx.Analytics and (s.data.stats.match or 0) >= 1 then
@@ -661,6 +738,10 @@ function Profile.once(player: Player, name: string): boolean
 	end
 	r.counted[name] = true
 	return true
+end
+
+function Profile.thisMatch(player: Player): MatchRecord
+	return record(player)
 end
 
 local FINISH_ONLY = { finish = true, win = true, mvp = true }
@@ -795,6 +876,9 @@ function Profile.finishMatch(
 			give("firstWin", Goals.FirstWin, 0)
 		end
 	end
+	if info.eligible and ctx.Analytics then
+		ctx.Analytics.played(player)
+	end
 	local score = if finite(info.score) then math.clamp(info.score, 0, 1e6) else 0
 	if ctx.Goals then
 		row("mastery", ctx.Goals.finish(player, info.eligible, info.won, info.mvp, score, info.planeId), 0)
@@ -807,6 +891,76 @@ function Profile.finishMatch(
 		ctx.Analytics.match(player, info.eligible, info.won, score, info.planeId, sum.levelAfter)
 	end
 	return sum
+end
+
+-- Bests, secrets, planes ----------------------------------------------------------------------------------------------------
+
+function Profile.records(player: Player, stats: { [string]: number }): { { key: string, value: number, old: number } }
+	local list: { { key: string, value: number, old: number } } = {}
+	local s = sessions[player]
+	if not s or s.status ~= "ready" then
+		return list -- without the save we don't know what the old best was
+	end
+	for _, key in Goals.Records do
+		local value: any = stats[key]
+		local old = s.data.records[key] or 0
+		if finite(value) and math.floor(value) > old then
+			local new = math.min(math.floor(value), 1e6)
+			s.data.records[key] = new
+			table.insert(list, { key = key, value = new, old = old })
+		end
+	end
+	if #list > 0 then
+		s.dirty = true
+		Broadcast.to(player, "Record", { list = list })
+	end
+	return list
+end
+
+local function secretLines(): { any }
+	return (Layout :: any).Secrets or {}
+end
+
+-- Everything found: the look. Also run at load, so it can never be missed.
+local function explorer(data: Data): number
+	local lines, count = secretLines(), 0
+	for _, line in lines do
+		count += if data.secrets[line.id] then 1 else 0
+	end
+	if #lines > 0 and count == #lines then
+		data.owned[Goals.Secrets.look] = true
+	end
+	return count
+end
+
+function Profile.foundSecret(player: Player, id: string): boolean
+	local s = sessions[player]
+	if not s or s.status ~= "ready" or type(id) ~= "string" or s.data.secrets[id] then
+		return false
+	end
+	for _, line in secretLines() do
+		if line.id == id then
+			s.data.secrets[id] = true
+			local count = explorer(s.data)
+			local slot = if ctx.Slots then ctx.Slots.of(player) else nil
+			Broadcast.to(player, "Secret", { slot = slot, id = id, count = count, total = #secretLines() })
+			Profile.grant(player, "secret", Goals.Secrets.parts, 0)
+			if ctx.Analytics then
+				ctx.Analytics.event(player, "SecretFound", count, "Secret - " .. id)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+function Profile.flyingPlane(player: Player): string
+	return ctx.Kits.equipped(player).Plane
+end
+
+function Profile.mastery(player: Player, planeId: string): number
+	local s = sessions[player]
+	return if s then Economy.masteryRank(s.data.stats["mastery_" .. tostring(planeId)] or 0) else 0
 end
 
 -- Actions ------------------------------------------------------------------------------------------------------------
@@ -875,6 +1029,9 @@ local MAX_SETTINGS = 40
 
 function Profile.init(context: { [string]: any })
 	ctx = context
+	Profile.onReady(function(_: Player, data: Data)
+		explorer(data)
+	end)
 	Net.func("Action").OnServerInvoke = invoke
 
 	Profile.action("GetProfile", function(player)

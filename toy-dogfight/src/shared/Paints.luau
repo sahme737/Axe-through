@@ -34,6 +34,22 @@ for _, item in Kits.Cosmetics do
 	byId[item.id] = item
 end
 
+-- The reward for all six house secrets. Works before (and without) an entry in Config/Kits.
+local EXPLORER: Kits.Cosmetic = {
+	id = "d_explorer",
+	slot = "Decal",
+	name = "Explorer",
+	price = 0,
+	level = 1,
+	order = 99,
+	vip = false,
+	main = rgb(28, 140, 132),
+	accent = rgb(52, 44, 58),
+	design = "explorer",
+}
+byId.explorer = byId.d_explorer or EXPLORER
+byId.d_explorer = byId.explorer
+
 local function find(id: string, slot: string, fallback: string): Kits.Cosmetic
 	local item = byId[id]
 	if item and item.slot == slot then
@@ -46,6 +62,15 @@ function Paints.paintOf(look: Types.Look): Kits.Cosmetic
 	return find(look.paint, "Paint", Kits.Defaults.Paint)
 end
 
+function Paints.designOf(decal: string): string
+	return find(decal, "Decal", Kits.Defaults.Decal).design or "none"
+end
+
+-- The colour a trail leans to from mastery rank 3; nil below that.
+function Paints.trailTint(rank: number): Color3?
+	return if rank >= 5 then rgb(255, 196, 64) elseif rank >= 3 then rgb(255, 224, 150) else nil
+end
+
 function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local paint = Paints.paintOf(look)
 	local decal = find(look.decal, "Decal", Kits.Defaults.Decal)
@@ -56,6 +81,8 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
 	local gloss = (paint.reflectance or 0.06) + 0.03
 	local cream = MeshKit.Finishes.Cream
+	local rank = (look :: any).mastery or 0
+	local bright = main.R * 0.3 + main.G * 0.59 + main.B * 0.11
 	local clear = if paint.material == Enum.Material.Glass then 0.3 else 0
 	return {
 		Paint = { color = main, reflect = gloss, clear = clear, material = paint.material },
@@ -66,6 +93,14 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		},
 		Team = { color = team, reflect = 0.1 },
 		Stripe = cream,
+		StripeMid = if look.team == 2 then { color = team, reflect = 0.1 } else cream, -- uploaded meshes only
+		Map = { color = rgb(226, 186, 118), reflect = 0.03 },
+		Gold = { color = rgb(255, 190, 44), reflect = 0.26 },
+		Pearl = { color = rgb(255, 246, 222), reflect = 0.14 },
+		Plate = if rank >= 4 then { color = rgb(255, 190, 44), reflect = 0.26 } else { color = rgb(190, 112, 62), reflect = 0.2 },
+		PlateInk = { color = rgb(84, 48, 30), reflect = 0.04 },
+		-- readable on any paint: a dark stripe on light paint, a cream one on dark paint
+		Mastery = if bright > 0.42 then { color = rgb(58, 62, 78), reflect = 0.1 } else cream,
 		Hub = { color = team, reflect = 0.1 },
 		Scarf = { color = team, reflect = 0 },
 		Goggles = { color = rgb(120, 214, 240), reflect = 0.25 },
@@ -185,6 +220,27 @@ function WING.crown(c: Canvas)
 		disc(c, "DecalB", i * 0.33, 0.24 + (if i == 0 then 0.06 else 0), 0.17, 1)
 		c.list.detail, c.list.group = false, nil
 	end
+end
+
+-- A compass rose with a dotted route across the map.
+function WING.explorer(c: Canvas)
+	disc(c, "Gold", 0, 0, 1.18, 0)
+	disc(c, "Pearl", 0, 0, 1.0, 1)
+	-- slim points lying on the paper, long ones over short ones
+	local _, top = put(c, 1, 0, 0)
+	local function point(slot: string, long: number, wide: number, angle: number)
+		MeshKit.ball(c.list, slot, v3(wide * c.size, 0.14, long * c.size), c.cf * CFrame.new(0, top, 0) * CFrame.Angles(0, math.rad(angle), 0))
+	end
+	point("DecalB", 1.06, 0.24, 0)
+	point("DecalA", 1.0, 0.22, 90)
+	c.list.detail, c.list.group = true, "pattern"
+	point("Gold", 0.74, 0.14, 45)
+	point("Gold", 0.74, 0.14, -45)
+	bar(c, "DecalB", 0.62, 0.42, 0.09, 0.24, 20, 0)
+	bar(c, "DecalB", 0.56, 0.72, 0.09, 0.24, -30, 0)
+	bar(c, "DecalB", -0.62, -0.5, 0.09, 0.3, 45, 0)
+	bar(c, "DecalB", -0.62, -0.5, 0.09, 0.3, -45, 0)
+	c.list.detail, c.list.group = false, nil
 end
 
 function Paints.decal(list: List, id: string, cf: CFrame, size: number, lift: number)

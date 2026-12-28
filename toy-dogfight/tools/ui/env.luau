@@ -86,11 +86,14 @@ function Env.profile(change)
 			{ id = "w_match", text = "Finish 12 matches this week", progress = 5, target = 12, reward = 200, claimed = false },
 			{ id = "w_capture", text = "Turn 25 rooms your color this week", progress = 9, target = 25, reward = 250, claimed = false },
 			{ id = "w_down", text = "Shoot down 50 planes this week", progress = 31, target = 50, reward = 300, claimed = false },
+			{ id = "w_friends", text = "Finish 5 matches with a friend", progress = 2, target = 5, reward = 250, claimed = false },
 		},
 		goalsResetAt = 1000000 + 18600, weekResetAt = 1000000 + 300000, streak = 3, dailyReady = true, dailyDay = 4, dailyParts = 60,
 		settings = {}, stats = { match = 11, down = 64, capture = 21, prize = 3, win = 6, mvp = 2, dodge = 4 },
 		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0, firstWinReady = true,
 		medals = { firstDown = true, firstCapture = true, firstPrize = true }, friends = { "Mia_Flies" },
+		records = { downs = 9, captures = 5, score = 1310, streak = 4, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },
+		secrets = { cupboard = true, tv = true }, flying = "dart", testFlights = {}, loaner = "loop", loanerLeft = 3, tomorrow = "comet", picks = 0,
 	}
 	for _, item in { "p_classic", "d_none", "d_star", "t_air", "b_bricks", "r_standard", "p_sky" } do
 		view.owned[item] = true
@@ -176,6 +179,25 @@ function Env.new(opts)
 		end,
 	}
 	h.chatWindow, h.chatBar = { Enabled = true }, { IsFocused = false }
+	local make = h.env.Instance.new
+	h.env.Instance = {
+		new = function(class, ...)
+			local made = make(class, ...)
+			if class == "Attachment" then
+				made.WorldPosition = h.env.Vector3.zero -- solved by the engine; nothing here looks at it
+			end
+			return made
+		end,
+	}
+	h.invites, h.mayInvite = {}, opts.mayInvite ~= false
+	h.services.SocialService = {
+		CanSendGameInviteAsync = function()
+			return h.mayInvite
+		end,
+		PromptGameInvite = function(_, _, options)
+			table.insert(h.invites, options.LaunchData)
+		end,
+	}
 	h.services.TextChatService = {
 		FindFirstChildOfClass = function(_, class)
 			return class == "ChatWindowConfiguration" and h.chatWindow or class == "ChatInputBarConfiguration" and h.chatBar or nil
@@ -183,10 +205,14 @@ function Env.new(opts)
 		FindFirstChild = function() end,
 	}
 
+	local Lighting = h.game:GetService("Lighting")
+	Lighting.Ambient, Lighting.OutdoorAmbient = h.env.Color3.new(0.42, 0.43, 0.47), h.env.Color3.new(0.5, 0.52, 0.56)
+	Lighting.Brightness, Lighting.ClockTime, Lighting.GlobalShadows = 2.4, 11, true
+
 	local state = I.new("Folder")
 	state.Name = "MatchState"
 	h.state = state
-	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedScore = 312, BlueScore = 298, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Underdog = 0 } do
+	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedScore = 312, BlueScore = 298, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Underdog = 0, Surprise = "golden", SurpriseAt = 0, SurpriseEnds = 0, GoldenRoom = "", Timetable = 1, AgainCount = 0, AgainNeed = 1 } do
 		state:SetAttribute(key, value)
 	end
 	local slots = I.new("Folder")
@@ -199,7 +225,7 @@ function Env.new(opts)
 		for key, value in {
 			Name = NAMES[i], UserId = i == 7 and 102 or 0, Team = i % 2 == 1 and 1 or 2, PlaneId = planes[(i - 1) % 6 + 1], Paint = "p_classic", Decal = "d_none",
 			Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Squad = 0, Alive = true, Health = 100, MaxHealth = 100, Kills = 0, Deaths = 0,
-			Assists = 0, Captures = 0, Score = 0, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0, Vip = false,
+			Assists = 0, Captures = 0, Score = 0, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0, Vip = false, Mastery = i == 1 and 3 or 0, Explorer = false,
 		} do
 			s:SetAttribute(key, value)
 		end
@@ -213,7 +239,7 @@ function Env.new(opts)
 		r.Name = id
 		r:SetAttribute("Owner", owner)
 		r:SetAttribute("Progress", owner == 1 and -1 or owner == 2 and 1 or 0)
-		r:SetAttribute("Contested", false)
+		r:SetAttribute("LockedUntil", 0)
 		r.Parent = rooms
 	end
 	local pickups = I.new("Folder")
@@ -231,6 +257,7 @@ function Env.new(opts)
 	train.Name = "Train"
 	train:SetAttribute("Active", false)
 	train:SetAttribute("HasPrize", false)
+	train:SetAttribute("OpensAt", 0)
 	train:SetAttribute("StartedAt", 0)
 	train.Parent = state
 	state.Parent = h.game:GetService("ReplicatedStorage")

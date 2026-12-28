@@ -26,7 +26,7 @@ function D.server(options)
 	local h = H.new({ side = "server", quiet = true, studio = options.studio, gameId = options.gameId })
 	h.epoch = options.epoch or 1766880000 + 3600 * 10 -- 28 December 2025, 10:00 UTC, a Sunday
 	local cloud = options.cloud or D.cloud()
-	local S = { h = h, cloud = cloud, log = {}, prompts = {}, ownsPass = options.ownsPass, friends = {}, badges = {} }
+	local S = { h = h, cloud = cloud, log = {}, prompts = {}, ownsPass = options.ownsPass, friends = {}, badges = {}, launch = {} }
 	h.services.DataStoreService = {
 		GetDataStore = function(_, name)
 			assert(name == "Profiles")
@@ -76,11 +76,16 @@ function D.server(options)
 		end,
 	}
 	h.services.MarketplaceService = h.stub("MarketplaceService", {
-		UserOwnsGamePassAsync = function()
-			if S.ownsPass == "error" then
+		-- S.ownsPass: true | false | "error" | "trial", or { [passId] = any of those }
+		GetPassOwnershipAsync = function(_, _, id)
+			local owns = S.ownsPass
+			if type(owns) == "table" then
+				owns = owns[id]
+			end
+			if owns == "error" then
 				error("down")
 			end
-			return S.ownsPass == true
+			return { Owned = owns == true, Active = owns == true or owns == "trial" }
 		end,
 		PromptProductPurchase = function(_, p, id)
 			table.insert(S.prompts, id)
@@ -114,6 +119,9 @@ function D.server(options)
 		end,
 	}
 	H.sigFor(h.game:GetService("Players"), "PlayerAdded"):Connect(function(p) -- before the services look
+		p.GetJoinData = function()
+			return { LaunchData = S.launch[p.UserId] }
+		end
 		p.IsFriendsWithAsync = function(_, other)
 			return S.friends[math.min(p.UserId, other) .. "-" .. math.max(p.UserId, other)] == true
 		end
@@ -122,20 +130,33 @@ function D.server(options)
 	S.state.Name = "MatchState"
 	S.state:SetAttribute("MatchId", 1)
 	S.state.Parent = h.game:GetService("ReplicatedStorage")
+	S.Layout = h.require("Shared/Layout")
+	S.Layout.Secrets = options.secrets or S.Layout.Secrets or {}
 	S.Config = h.require("Shared/Config/Shop")
 	S.Economy = h.require("Shared/Economy")
 	S.GoalsConfig = h.require("Shared/Config/Goals")
 	S.KitsConfig = h.require("Shared/Config/Kits")
-	for _, product in S.Config.Products do
-		product.id = (options.products or {})[product.key] or product.id
+	for key, id in options.products or {} do -- nothing real is a product; the receipt code is tested with a made-up one
+		table.insert(S.Config.Products, { key = key, id = id, name = "Test", text = "", grants = { "p_picnic", "r_petal", "b_leaves" }, order = 1 })
 	end
 	for key, pass in S.Config.Passes do
 		pass.id = (options.passes or {})[key] or pass.id
 	end
-	S.slots = {}
+	S.slots, S.plane = {}, {} -- seat -> player, seat -> plane being flown
 	local ctx = { Slots = {
 		player = function(n)
 			return S.slots[n]
+		end,
+		of = function(p)
+			for n, other in S.slots do
+				if other == p then
+					return n
+				end
+			end
+			return nil
+		end,
+		get = function(n)
+			return S.slots[n] and { n = n, attrs = { PlaneId = S.plane[n] } }
 		end,
 	} }
 	S.ctx = ctx
@@ -154,6 +175,7 @@ function D.server(options)
 
 	function S.join(name, id, seconds)
 		local p = h.addPlayer(name, id)
+		h.require("Server/Broadcast").ready(p) -- their screen works
 		S.wait(seconds or 2)
 		return p
 	end
@@ -182,6 +204,15 @@ function D.server(options)
 			end
 		end
 		return n
+	end
+	function S.game(kind) -- the last `Game` message of this kind
+		for i = #h.sent, 1, -1 do
+			local m = h.sent[i]
+			if m.name == "Game" and m.args[1] == kind then
+				return m.args[2], m.to
+			end
+		end
+		return nil
 	end
 	function S.quietCheck()
 		assert(#h.errors == 0, h.errors[1])

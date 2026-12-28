@@ -64,6 +64,17 @@ local Bots: { [string]: BotTier } = {
 	},
 }
 
+-- The changing house: shape and strength are always the same, only the times differ from match to match.
+-- on when (t - first) % every < length, for t >= first. `warning` seconds of cue before each.
+type Times = { first: number, every: number, length: number }
+local function timetable(steam: Times, fan: Times, door: Times)
+	return {
+		steam = { room = "Kitchen", first = steam.first, every = steam.every, length = steam.length, warning = 3, radius = 24, height = 100, lift = 42 }, -- lift studs/s: floor to shelf height in 2 s
+		fan = { room = "Living", first = fan.first, every = fan.every, length = fan.length, warning = 3, radius = 75, height = 70, swirl = 26, down = 10, bladeRadius = 32, bladeHeight = 5, bladeDamage = 15 }, -- under 1/2 cruise: bends the path, never traps
+		door = { room = "Hallway", first = door.first, every = door.every, length = door.length, warning = 3, gust = 34 }, -- +/- half of cruise along the hall: ride it or fight it
+	}
+end
+
 return {
 	Seats = 12, -- odd = Red, even = Blue
 	TeamSize = 6,
@@ -72,8 +83,12 @@ return {
 		warmup = 12, -- free flying, nothing scores; long enough to load, short enough not to wait
 		playing = 240,
 		finale = 60, -- playing + finale = five minutes
-		results = 18, -- three result pages of 5 s and a breath
-		firstMatchWarmup = 6, -- when only one human is on the server
+		endBeat = 3, -- first part of results: the winner's colours, before any card
+		results = 21, -- endBeat, then three result pages of 5 s and a breath
+		again = 3, -- everybody pressed FLY AGAIN: seconds until the next match
+		firstMatchWarmup = 6, -- before somebody's very first match, when they are the only person
+		benchWarmup = 25, -- warmup lasts up to this long while somebody seated is at the workbench
+		benchClosed = 3, -- and at least this long after the last one is done
 	},
 
 	Score = {
@@ -100,8 +115,9 @@ return {
 	-- Light switch rule: first pass turns the enemy's light off (neutral), second turns yours on.
 	Capture = {
 		step = 1, -- progress per pass; -1 is full Red, +1 full Blue
-		contestedStep = 0.5, -- while planes of both teams are within guardRange: twice as many passes
-		guardRange = 45, -- studs from the ring centre: a circling defender of any type stays inside it
+		lock = 8, -- seconds a freshly captured room cannot be passed by the other team: every capture is worth something
+		fireworkLock = 20, -- the same after the big firework took it
+		guardRange = 45, -- studs from the ring centre: shoot-downs in here are guards, and both teams in here make it contested
 		passCooldown = 1.5, -- seconds per plane; flying back through takes 6 to 11 s anyway
 		ringForgive = 3, -- studs added to Layout switch radius, so a wingtip brush counts
 		ringRadius = 14, -- what Layout switches should use: three wingspans across
@@ -110,15 +126,15 @@ return {
 		protectedCanCapture = false,
 	},
 
-	-- Rooms at the start: homes are lit, the hallway is dark. Layout.Rooms[].home must agree.
-	Homes = { red = "Kitchen", blue = "Living" },
-	SwapHomesEachMatch = true, -- both teams get both sides
+	-- Rooms at the start: two are lit, the third is dark. These three take turns, then again with the sides swapped.
+	Homes = { { "Kitchen", "Living" }, { "Hallway", "Living" }, { "Kitchen", "Hallway" } },
 
 	Respawn = {
 		time = 3,
 		finaleTime = 3, -- same at the end: no surprise rule
 		protection = 2.5, -- seconds; ends early when you fire. 160 studs: clear of the shelf
 		protectionNoRooms = 3.5, -- when your team holds nothing you launch from home anyway
+		wingTime = 3, -- a friend or squad mate who launched this recently: take the shelf next to theirs
 		launchSpeed = 1.2, -- x cruise, so nobody hangs off the shelf
 		enemyClear = 80, -- prefer a shelf with no enemy this close; else the shelf furthest from any enemy
 	},
@@ -127,12 +143,13 @@ return {
 	Comeback = {
 		gap = 120, -- points behind to start. Simulated: 90 made strong and weak teams win equally often, 120 keeps skill ahead
 		clearGap = 75, -- points behind to stop, so it does not flicker
-		step = 2, -- progress per pass is x this: one clean pass flips a room
+		step = 1, -- progress per pass is x this. 2 let one pass flip a room and made leads worthless
 		respawn = 2.2, -- seconds
 	},
 
 	Train = {
-		runs = { 70, 185 }, -- seconds of play: mid-game and just before the finale
+		runs = { 70, 236 }, -- seconds of play: the second opens in the last minute
+		openAfter = 9, -- the prize rides under a glass dome until then, so it is a race and not luck
 		warning = 8, -- "coming" call
 		speed = 46, -- slower than every plane
 		prizeRadius = 11, -- from the prize on the last coach, plus the plane's radius
@@ -141,12 +158,67 @@ return {
 		fireworkHold = 40, -- seconds before it fires itself; no hoarding for the last second
 	},
 
-	-- Every room event is a pure function of seconds since play began, so late joiners agree.
-	-- on when (t - first) % every < length, for t >= first. `warning` seconds of cue before each.
+	-- Every room event is a pure function of seconds since play began, so late joiners agree. One of these a match
+	-- (`MatchState.Timetable`); read them with RoomRules.events(timetable).
 	RoomEvents = {
-		steam = { room = "Kitchen", first = 25, every = 45, length = 12, warning = 3, radius = 24, height = 100, lift = 42 }, -- lift studs/s: floor to shelf height in 2 s
-		fan = { room = "Living", first = 40, every = 60, length = 16, warning = 3, radius = 75, height = 70, swirl = 26, down = 10, bladeRadius = 32, bladeHeight = 5, bladeDamage = 15 }, -- under 1/2 cruise: bends the path, never traps
-		door = { room = "Hallway", first = 55, every = 50, length = 10, warning = 3, gust = 34 }, -- +/- half of cruise along the hall: ride it or fight it
+		timetable({ first = 25, every = 45, length = 12 }, { first = 40, every = 60, length = 16 }, { first = 55, every = 50, length = 10 }),
+		timetable({ first = 50, every = 70, length = 18 }, { first = 20, every = 50, length = 12 }, { first = 35, every = 60, length = 14 }), -- long steam, early fan
+		timetable({ first = 15, every = 55, length = 12 }, { first = 65, every = 75, length = 20 }, { first = 30, every = 40, length = 8 }), -- short gusts, long fan
+	},
+
+	-- One big change at 2:00, a different one every match
+	Surprises = {
+		at = 120, -- seconds of play: after the first train, well before the second
+		warning = 5, -- clients count it in
+		order = { "blackout", "golden", "rockets" },
+		blackout = { length = 20, botSight = 110 }, -- robots see no further than a person in the dark
+		golden = { length = 30, scale = 3 }, -- one room's points a second x this
+		rockets = { length = 20, respawn = 6 }, -- every launch and every pickup spot; spots come back this fast
+	},
+
+	-- Skill callouts. The only table of what they need and pay. `rank`: which one is the moment of the match.
+	Moments = {
+		double = { count = 2, parts = 2, score = 0, rank = 5 },
+		triple = { count = 3, parts = 4, score = 0, rank = 8 },
+		storm = { count = 4, parts = 8, score = 0, rank = 9 }, -- 4 and more
+		payback = { parts = 2, score = 50, rank = 4 },
+		ender = { parts = 0, score = 0, rank = 4 }, -- paid by StreakEnder
+		slipped = { parts = 0, score = 25, rank = 1 },
+		thread = { parts = 0, score = 25, rank = 6 },
+		last = { parts = 0, score = 50, rank = 7 },
+		wingmates = { parts = 2, score = 0, rank = 3 }, -- each
+	} :: { [string]: { count: number?, parts: number, score: number, rank: number } },
+	MomentRules = {
+		chain = 6, -- seconds from one down to the next
+		payback = 60, -- seconds
+		thread = 0.2, -- share of health
+		last = 10, -- seconds before the end
+		personBonus = 1.5, -- rank: a person's moment beats a robot's of about the same worth
+	},
+
+	-- Quiet help for a person having a bad time. Never announced, never touches what people do to each other.
+	Mercy = {
+		downs = 3, -- times down since their own last shoot-down or capture
+		damage = 0.6, -- x what robots do to them
+		chasers = 1, -- robots after them at once
+		special = "rocket", -- waiting on their next launch
+	},
+
+	-- Results titles: true or not given. Yours when you are the best of your team at it; the first that fits, in this order.
+	Titles = {
+		{ stat = "kills", text = "Ace", least = 4 },
+		{ stat = "captures", text = "Switch master", least = 2 },
+		{ stat = "guards", text = "Door guard", least = 2 },
+		{ stat = "assists", text = "Best helper", least = 2 },
+		{ stat = "dodges", text = "Rocket dodger", least = 1 },
+		{ stat = "drops", text = "Parts collector", least = 3 },
+		{ stat = "safe", text = "Hard to hit", least = -3 }, -- minus the times down; only after a full match
+	},
+	TitleFallback = "Good flying",
+
+	-- Stunt lines (Layout.Secrets)
+	Secrets = {
+		gateTime = 7, -- seconds from one gate to the next
 	},
 
 	Streaks = {
@@ -181,7 +253,7 @@ return {
 		sightRange = 220,
 		keepTarget = 5, -- seconds before switching without a reason
 		glueBelow = 0.4, -- share of health where it looks for glue
-		wantPrize = 1, -- bots per team that go for the train
+		wantPrize = 2, -- bots per team that go for the train
 		avoidAhead = 0.8, -- seconds of wall look-ahead
 		leaveHumanCaptures = 3, -- seconds a bot holds off a switch a human teammate is lining up for
 	},

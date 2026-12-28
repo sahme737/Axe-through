@@ -68,6 +68,11 @@ return {
 		slow = 0.45,
 		banner = 1.5, -- seconds each
 		bannerPhone = 1, -- a kill or an assist on a phone
+		callout = { 1.5, 1.7, 2 }, -- a skill callout, by size
+		merge = 1.2, -- things you did within this many seconds become one callout
+		beatMoment = 1.1, -- seconds into the end beat: the moment of the match joins the winner's name
+		hitLit = 1.5, -- ROLL stays lit after a hit
+		drain = 0.3, -- lost health running out of the bar
 		feed = 5,
 		results = { 7, 5 }, -- seconds on "your haul", then on "everyone"
 		count = 1.1, -- one number counting up
@@ -81,8 +86,8 @@ return {
 		friendRange = 320,
 		leadRange = 170,
 		leadCone = 20, -- degrees
-		aimDistance = 120, -- studs ahead of the nose where the reticle sits
-		arrowInset = 66, -- units from the edge
+		closeGap = 40, -- points behind: one more room could still win it
+		arrowInset = 74, -- units from the edge
 		streakFrom = 3,
 	},
 
@@ -93,10 +98,54 @@ return {
 		special = { x = 232, y = 186, size = 96 },
 	},
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
-	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- only there while a rocket chases you
+	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- always there, clear of FIRE
+
+	-- Skill callouts (docs/POLISH.md, B). `size` 1-3 is how loud, `rank` decides which one is the headline when several land
+	Moments = {
+		storm = { text = "HOUSE STORM", size = 3, rank = 90 },
+		triple = { text = "TRIPLE DOWN", size = 2, rank = 80 },
+		payback = { text = "PAYBACK", size = 2, rank = 75 },
+		last = { text = "LAST SECOND", size = 2, rank = 72 },
+		double = { text = "DOUBLE DOWN", size = 1, rank = 70 },
+		ender = { text = "STREAK ENDED", size = 1, rank = 60 },
+		thread = { text = "BY A THREAD", size = 1, rank = 55 },
+		wingmates = { text = "WINGMATES", size = 1, rank = 50 },
+		slipped = { text = "SLIPPED IT!", size = 1, rank = 30 },
+	} :: { [string]: { text: string, size: number, rank: number } },
+	Callout = { desk = { 44, 52, 62 }, phone = { 36, 42, 48 } }, -- letter height by size
+
+	-- One a match, at two minutes
+	Surprises = {
+		blackout = { name = "BLACKOUT", line = "Follow the glow", up = rgb(226, 238, 255), down = rgb(120, 158, 236) },
+		golden = { name = "GOLDEN ROOM", line = "One room scores triple", up = rgb(255, 240, 184), down = rgb(240, 176, 52) },
+		rockets = { name = "ROCKET RUSH", line = "Rockets for everyone", up = rgb(255, 222, 170), down = rgb(255, 118, 58) },
+	} :: { [string]: { name: string, line: string, up: Color3, down: Color3 } },
+
+	-- What each mastery rank adds to the plane
+	Mastery = { "Stripe", "Bronze plate", "Trail tint", "Gold plate", "Gold wing tips" },
+
+	-- Results tiles: which number, what to call it, how much one of it is worth when choosing your best
+	Stats = {
+		{ key = "kills", record = "downs", label = "shot down", headline = "SHOT DOWN", weight = 100 },
+		{ key = "captures", record = "captures", label = "rooms turned", headline = "ROOMS TURNED", weight = 120 },
+		{ key = "assists", record = "", label = "assists", headline = "ASSISTS", weight = 50 },
+		{ key = "damage", record = "damage", label = "damage", headline = "DAMAGE", weight = 0.4 },
+		{ key = "streak", record = "streak", label = "in a row", headline = "IN A ROW", weight = 60 },
+	},
+	Titles = { -- why you got it
+		["Switch master"] = "Most switches flown",
+		["Best helper"] = "Most assists",
+		["Hard to hit"] = "Fewest times down",
+		["Parts collector"] = "Most parts picked up",
+		["Door guard"] = "Most downs by a switch",
+		["Rocket dodger"] = "Most rockets shaken off",
+		["Ace"] = "Most planes shot down",
+		["Good flying"] = "See you up there",
+	} :: { [string]: string },
 
 	Rooms = { "Kitchen", "Hallway", "Living" },
 	RoomNames = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living room" } :: { [string]: string },
+	RoomShort = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living" } :: { [string]: string }, -- beside a padlock or x3
 
 	Special = {
 		rocket = { name = "Bottle rocket", short = "ROCKET" },
@@ -130,16 +179,18 @@ return {
 	},
 	-- Shown once each, ever
 	Hints = {
-		rocket = { touch = "Rocket behind! Flick right thumb to roll", mouse = "Rocket behind! Press Q or E to roll", gamepad = "Rocket behind! Use a bumper to roll" },
+		rocket = { touch = "Rocket behind! Tap ROLL", mouse = "Rocket behind! Press Q or E to roll", gamepad = "Rocket behind! Use a bumper to roll" },
 		glue = { touch = "Find glue to repair", mouse = "Find glue to repair", gamepad = "Find glue to repair" },
 		crash = { touch = "Turn before the wall", mouse = "Turn before the wall", gamepad = "Turn before the wall" },
-		room = { touch = "One pass off, one pass on", mouse = "One pass off, one pass on", gamepad = "One pass off, one pass on" },
-		underdog = { touch = "Behind? One pass turns a room", mouse = "Behind? One pass turns a room", gamepad = "Behind? One pass turns a room" },
+		locked = { touch = "Just turned, so locked. Try another room", mouse = "Just turned, so locked. Try another room", gamepad = "Just turned, so locked. Try another room" },
 		down = { touch = "Your team's rooms launch you again", mouse = "Your team's rooms launch you again", gamepad = "Your team's rooms launch you again" },
+		roll = { touch = "Being shot? Tap ROLL", mouse = "Being shot? Press Q or E", gamepad = "Being shot? Press LB or RB" },
+		loop = { touch = "Can't out-turn it? Boost away", mouse = "Can't out-turn it? Boost away", gamepad = "Can't out-turn it? Boost away" },
 	} :: { [string]: { touch: string, mouse: string, gamepad: string } },
 
 	Reward = {
 		finish = "Match finished",
+		secret = "House secret",
 		win = "Victory",
 		draw = "A draw",
 		down = "Shoot-downs",
@@ -165,6 +216,7 @@ return {
 		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = false, group = "Flying" },
 		{ key = "WallHelp", label = "Help me miss walls", kind = "switch", default = true, group = "Flying" },
 		{ key = "ReduceShake", label = "Less camera shake", kind = "switch", default = false, group = "Comfort" },
+		{ key = "vibration", label = "Vibration", kind = "switch", default = true, group = "Comfort" },
 		{ key = "HighContrast", label = "High contrast markers", kind = "switch", default = false, group = "Comfort" },
 		{ key = "Quality", label = "Picture quality", kind = "choice", default = "Auto", options = { "Auto", "Low", "Medium", "High" }, group = "Comfort" },
 		{ key = "Music", label = "Music", kind = "slider", default = 0.6, group = "Sound" },
@@ -173,9 +225,9 @@ return {
 
 	Tips = {
 		"Fly through a light switch to turn the room your color.",
-		"Two passes flip an enemy room. Bring a friend.",
+		"A room that was just turned is locked for a few seconds.",
 		"A roll shakes off a rocket.",
-		"The train carries the biggest firework in the house.",
+		"The firework on the train takes any room you burst it in.",
 		"Rooms score double in the last minute.",
 		"Every shot-down plane drops parts. Grab them.",
 	},

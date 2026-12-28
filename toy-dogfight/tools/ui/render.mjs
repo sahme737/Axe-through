@@ -132,7 +132,13 @@ function draw(doc) {
 			span.textContent = n.text;
 			if (n.cut === "AtEnd") span.style.cssText = "overflow:hidden;text-overflow:ellipsis;max-width:100%";
 			t.appendChild(span);
-			el.appendChild(t);
+			if (grad) {
+				// Roblox multiplies the letters by the gradient and leaves the outline alone
+				const face = t.cloneNode(true);
+				face.style.webkitTextStroke = "0";
+				face.firstChild.style.cssText = `background:${gradientCss(grad, n.color, 1 - n.tt)};-webkit-background-clip:text;background-clip:text;color:transparent`;
+				el.append(t, face);
+			} else el.appendChild(t);
 			const need = width(n, S);
 			const lines = n.wrap ? Math.ceil((need * 1.06) / r.w) : 1;
 			if (n.cut === "AtEnd" ? false : n.wrap ? lines * n.px * S > r.h + 2 : need > r.w + 1) issues.push(`does not fit: "${n.text}" needs ${Math.round(need)} has ${Math.round(r.w)}x${Math.round(r.h)} (${trail})`);

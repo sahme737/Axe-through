@@ -3,11 +3,12 @@
 --   A shot starts at the moment the shooter SAW (at most Rewind.max ago) and is caught up to now against where planes really were,
 --   then flies on live. So what is on target on the shooter's screen hits, with lag, and nobody can claim a hit.
 --   Weapons.fire(n, origin, dir, time?) -> boolean, Weapons.special(n, origin, dir, time?, target?) -> boolean   (bots call the same)
---   Weapons.give(n, id) -> boolean: false = already full. Weapons.locked(n) -> slot a rocket could lock now
+--   Weapons.give(n, id, double?) -> boolean: false = already full. Weapons.locked(n) -> slot a rocket could lock now
 -- Events: `Shot` for every trigger pull. `ShotEnd` {id, pos, normal?, hit = slot or false} for everything that hits a plane, and for
 --   rockets, marbles, tacks and fireworks however they end. Pellets and bands that hit walls or run out send nothing: clients see the same wall.
 -- `Shot` {slot, weapon, origin, dir, id, target?, vel?}: vel = the plane's speed (marbles add dir * vel). `Hit` may also say "crash", "ram", "fan".
--- Calls out: Match.phase, Match.live(), Rooms.darken(room, n), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
+-- `Hit`.id = the id of the shot; bands and pellets of one press have their own each.
+-- Calls out: Slots.mercy(n), Moments.slipped(n, by), Match.phase, Match.live(), Rooms.take(room, n, team), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -75,9 +76,9 @@ end
 local function damage(shot: Live, n: number, amount: number, pos: Vector3)
 	local scale = shot.scale
 	if shot.by ~= 0 and ctx.Slots.isBot(shot.by) and not ctx.Slots.isBot(n) then
-		scale *= ctx.Slots.list[shot.by].tier.damageToPlayers
+		scale *= ctx.Slots.list[shot.by].tier.damageToPlayers * (if ctx.Slots.mercy(n) then MatchConfig.Mercy.damage else 1)
 	end
-	if ctx.Planes.hurt(n, shot.by, amount * scale, shot.weapon.id, pos) and shot.by ~= 0 and shot.weapon.id ~= Config.Primary and not shot.press.counted then
+	if ctx.Planes.hurt(n, shot.by, amount * scale, shot.weapon.id, pos, shot.id) and shot.by ~= 0 and shot.weapon.id ~= Config.Primary and not shot.press.counted then
 		shot.press.counted = true
 		if ctx.Match.live() then
 			ctx.Goals.count(shot.by, "special")
@@ -98,10 +99,10 @@ local function burst(shot: Live, pos: Vector3, normal: Vector3?, direct: number?
 			end
 		end
 	end
-	if w.kind == "blast" and Config.FireworkNeutralsRoom then
+	if w.kind == "blast" and Config.FireworkTakesRoom then
 		local room = RoomRules.roomAt(pos)
 		if room then
-			ctx.Rooms.darken(room, shot.by, shot.team)
+			ctx.Rooms.take(room, shot.by, shot.team)
 		end
 	end
 end
@@ -122,6 +123,8 @@ local function targetPosition(shot: Live, time: number): Vector3?
 		shot.target = nil
 		if ctx.Match.live() then
 			ctx.Goals.count(n, "dodge")
+			ctx.Slots.list[n].tally.dodges += 1
+			ctx.Moments.slipped(n, shot.by)
 		end
 		return nil
 	end
@@ -258,7 +261,8 @@ end
 
 local function canShoot(n: number): boolean
 	local phase = ctx.Match.phase
-	return ctx.Planes.list[n].alive and (phase == "Warmup" or phase == "Playing" or phase == "Finale")
+	local p = ctx.Planes.list[n]
+	return p.alive == true and not p.parked and (phase == "Warmup" or phase == "Playing" or phase == "Finale")
 end
 
 local function spend(gun: Gun, rate: number): boolean
@@ -401,7 +405,7 @@ end
 
 -- Carrying -----------------------------------------------------------------------------------------------------------------------
 
-function Weapons.give(n: number, id: string): boolean
+function Weapons.give(n: number, id: string, double: boolean?): boolean
 	local slot = ctx.Slots.list[n]
 	local w = Config.Weapons[id]
 	local has = slot.attrs.Special
@@ -414,6 +418,9 @@ function Weapons.give(n: number, id: string): boolean
 	local ammo = w.ammo
 	if id ~= "firework" then
 		ammo = math.ceil(ammo * (Config.AmmoScale[slot.attrs.PlaneId] or 1))
+	end
+	if double then
+		ammo *= Config.BonusAmmo
 	end
 	if has == id and slot.attrs.SpecialAmmo >= ammo then
 		return false

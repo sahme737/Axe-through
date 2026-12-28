@@ -31,7 +31,7 @@ end
 assert(pieces == E.levelParts(0, xp), "split level-ups")
 
 -- kits: DESIGN section 10
-local totals = { sprout = 0, dart = 450, bumble = 450, loop = 1260, comet = 2340, mallard = 3600 }
+local totals = { sprout = 0, dart = 450, bumble = 450, loop = 1080, comet = 1800, mallard = 2880 }
 for id, total in totals do
 	assert(E.kitTotal(id) == total, id)
 end
@@ -67,7 +67,7 @@ for level = 1, 6 do
 			last[i] = def.id
 		end
 		local week = E.weekly(day, level)
-		assert(#week == 3 and week[1].id:sub(1, 2) == "w_")
+		assert(#week == 4 and week[4].id == "w_friends" and week[1].id:sub(1, 2) == "w_")
 	end
 end
 assert(E.goal("w_down").target == 50 and E.goal("zzz") == nil)
@@ -91,19 +91,18 @@ assert(E.masteryRank(29.9) == 0 and E.masteryRank(30) == 1 and E.masteryRank(1e6
 assert(E.bonus(120) == 12 and E.bonus(0) == 0)
 
 -- criterion 37: Robux buys looks only, nothing is live, and the trophies stay earned
-for _, p in S.Products do
-	assert(p.id == 0, p.key .. " is live without Syed's id")
-	assert(#p.grants > 0)
+assert(#S.Products == 0, "everything we sell is bought once: a pass")
+for key, p in S.Passes do
+	assert(p.key == key and p.id == 0, p.key .. " is live without Syed's id")
+	assert(#p.grants > 0 or key == "vip")
 	for _, id in p.grants do
 		local item = E.cosmetic(id)
-		assert(item and not K.Planes[id] and not item.vip, p.key .. " grants " .. id)
+		assert(item and not K.Planes[id] and not item.vip and not item.earn, p.key .. " grants " .. id)
 		assert(id ~= "p_gold" and id ~= "d_crown", "trophies are never sold")
 		assert(string.find(p.text, item.name, 1, true), p.key .. " must name " .. item.name)
 	end
 end
-for _, p in S.Passes do
-	assert(p.id == 0)
-end
+assert(K.Planes.mallard.name == "Puddle", "the Grumman Mallard is a real plane")
 for _, medal in G.Medals do
 	assert(S.Badges[medal.id] == 0, medal.id)
 end
@@ -113,4 +112,48 @@ for _, item in K.Cosmetics do
 	assert(not item.vip or (item.id ~= "p_gold" and item.id ~= "d_crown"))
 end
 assert(vip == 6, "the VIP text says six looks")
+
+-- plane of the day: never one you own (until you own all), never the same two days running, and tomorrow's promise is kept
+for _, own in { {}, { "dart" }, { "dart", "bumble", "loop" }, { "dart", "bumble", "loop", "comet" }, { "dart", "bumble", "loop", "comet", "mallard" } } do
+	local owned = { sprout = true }
+	for _, id in own do
+		owned[id] = true
+	end
+	local last, seen = "", {}
+	for day = 20000, 20060 do
+		local id = E.loaner(day, owned, last)
+		assert(K.Planes[id] and (#own == 5 or not owned[id]), "loaner " .. id)
+		assert(id ~= last or #own == 4, id .. " two days running")
+		seen[id] = true
+		last = id
+	end
+	for id in K.Planes do
+		assert(seen[id] or (owned[id] and #own < 5), id .. " never comes round")
+	end
+end
+
+-- level choices at 2, 4, 6, 8, 10, 15 ... 50
+local expect = { [1] = 0, [2] = 1, [3] = 1, [4] = 2, [9] = 4, [10] = 5, [14] = 5, [15] = 6, [20] = 7, [50] = 13 }
+for level, n in expect do
+	assert(E.picks(level) == n, "picks at " .. level)
+end
+local owned, used = {}, 0
+while true do
+	local o = E.offer(1234 + used, owned, {})
+	assert(table.concat(o, ",") == table.concat(E.offer(1234 + used, owned, {}), ","), "same input, same offer")
+	if #o == 0 then
+		break
+	end
+	for _, id in o do
+		local item = E.cosmetic(id)
+		assert(item.price > 0 and item.price <= 1200 and not item.vip and not item.earn and not owned[id])
+	end
+	assert(#o == 2 or used > 20)
+	assert(o[1] ~= o[2])
+	local kept = E.offer(99, owned, { o[1] })
+	assert(kept[1] == o[1], "an open offer keeps what it had")
+	owned[o[1]] = true
+	used += 1
+end
+assert(used >= 13, "enough looks for every level choice, " .. used)
 print("economy ok")

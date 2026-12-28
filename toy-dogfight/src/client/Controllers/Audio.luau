@@ -8,6 +8,7 @@
 -- Audio.stopLoop(key)
 -- Audio.engine(slot, position, speed01, boosting) / Audio.stopEngine(slot)     every frame per plane
 -- Audio.shot(weapon)                         your own trigger pull, at once; the server's echo is then ignored
+-- Audio.hit(streak)                          your shot landed, as its tracer arrives; streak 1, 2, 3... climbs in pitch
 -- Audio.threat(id, distance)                 optional: real distance of a rocket chasing you, for the warning beeps
 -- Audio.music(name?)                         nil = silence. Follows the match by itself; a call holds until the next change
 -- Audio.setVolume(bus, 0..1)                 "Master", "Music", "Sfx" (all but music), or one bus from Config
@@ -27,6 +28,7 @@ type Voice = {
 	sound: Sound,
 	id: string, -- the asset it has loaded
 	name: string, -- "" = free
+	bus: string,
 	loop: boolean,
 	priority: number,
 	startedAt: number,
@@ -130,6 +132,18 @@ local function definition(name: string): Sounds.SoundDef?
 	return def
 end
 
+-- The approved id to play: the slot's own, else the one it borrows. "" = silent.
+local function source(def: Sounds.SoundDef): (string, number)
+	if def.id ~= "" then
+		return def.id, 1
+	end
+	local other = def.like and Sounds.List[def.like]
+	if other then
+		return other.id, def.likePitch or 1
+	end
+	return "", 1
+end
+
 local function release(voice: Voice)
 	voice.sound:Stop()
 	voice.name = ""
@@ -176,14 +190,25 @@ local function freeVoice(id: string): Voice?
 	local sound = Instance.new("Sound")
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.Parent = mount
-	local voice: Voice = { mount = mount, sound = sound, id = "", name = "", loop = false, priority = 0, startedAt = 0, endsAt = 0 }
+	local voice: Voice =
+		{ mount = mount, sound = sound, id = "", name = "", bus = "", loop = false, priority = 0, startedAt = 0, endsAt = 0 }
 	table.insert(voices, voice)
 	return voice
 end
 
-local function begin(voice: Voice, name: string, def: Sounds.SoundDef, position: Vector3?, volume: number, pitch: number, loop: boolean)
+local function begin(
+	voice: Voice,
+	name: string,
+	def: Sounds.SoundDef,
+	id: string,
+	position: Vector3?,
+	volume: number,
+	pitch: number,
+	loop: boolean
+)
 	local sound = voice.sound
 	voice.name = name
+	voice.bus = def.bus
 	voice.loop = loop
 	voice.startedAt = clock
 	local parent: Instance = if position then voice.mount else flat :: Folder
@@ -196,9 +221,9 @@ local function begin(voice: Voice, name: string, def: Sounds.SoundDef, position:
 		sound.RollOffMinDistance = range.min
 		sound.RollOffMaxDistance = range.max
 	end
-	if voice.id ~= def.id then
-		voice.id = def.id
-		sound.SoundId = def.id
+	if voice.id ~= id then
+		voice.id = id
+		sound.SoundId = id
 	end
 	sound.SoundGroup = group(def.bus)
 	sound.Looped = loop
@@ -207,9 +232,17 @@ local function begin(voice: Voice, name: string, def: Sounds.SoundDef, position:
 	sound:Play()
 end
 
+local function weaker(a: Voice, b: Voice?): boolean
+	return b == nil or a.priority < b.priority or (a.priority == b.priority and a.startedAt < b.startedAt)
+end
+
 local function oneShot(name: string, position: Vector3?, opts: Options?): boolean
 	local def = definition(name)
-	if not def or def.id == "" then
+	if not def then
+		return false
+	end
+	local id, borrowed = source(def)
+	if id == "" then
 		return false
 	end
 	local last = lastPlayed[name]
@@ -226,6 +259,7 @@ local function oneShot(name: string, position: Vector3?, opts: Options?): boolea
 	end
 
 	local playing, same, sameOldest, weakest = 0, 0, nil :: Voice?, nil :: Voice?
+	local onBus, busWeakest = 0, nil :: Voice?
 	for _, voice in voices do
 		if voice.name ~= "" and not voice.loop then
 			playing += 1
@@ -235,22 +269,26 @@ local function oneShot(name: string, position: Vector3?, opts: Options?): boolea
 					sameOldest = voice
 				end
 			end
-			if
-				not weakest
-				or voice.priority < weakest.priority
-				or (voice.priority == weakest.priority and voice.startedAt < weakest.startedAt)
-			then
+			if weaker(voice, weakest) then
 				weakest = voice
+			end
+			if voice.bus == def.bus then
+				onBus += 1
+				if weaker(voice, busWeakest) then
+					busWeakest = voice
+				end
 			end
 		end
 	end
 	local voice: Voice?
 	if same >= def.voices then
 		voice = sameOldest
+	elseif onBus >= (Sounds.BusVoices[def.bus] or math.huge) then
+		voice = if busWeakest and busWeakest.priority <= priority then busWeakest else nil
 	elseif playing >= Sounds.ShotVoices then
 		voice = if weakest and weakest.priority <= priority then weakest else nil
 	else
-		voice = freeVoice(def.id)
+		voice = freeVoice(id)
 	end
 	if not voice then
 		return false
@@ -259,15 +297,15 @@ local function oneShot(name: string, position: Vector3?, opts: Options?): boolea
 		release(voice)
 	end
 
-	local pitch = random:NextNumber(def.pitchMin, def.pitchMax) * ((opts and opts.pitch) or 1)
+	local pitch = random:NextNumber(def.pitchMin, def.pitchMax) * ((opts and opts.pitch) or 1) * borrowed
 	pitch = math.clamp(pitch, 0.25, 3)
 	local length = def.length / pitch
 	voice.priority = priority
 	voice.endsAt = clock + length + 0.1
-	begin(voice, name, def, position, def.volume * ((opts and opts.volume) or 1), pitch, false)
+	begin(voice, name, def, id, position, def.volume * ((opts and opts.volume) or 1), pitch, false)
 	lastPlayed[name] = clock
 	if def.duck then
-		duckEnds[def.duck] = math.max(duckEnds[def.duck] or 0, clock + length)
+		duckEnds[def.duck] = math.max(duckEnds[def.duck] or 0, clock + (Sounds.DuckHold[def.duck] or length))
 	end
 	return true
 end
@@ -375,7 +413,7 @@ local function updateLoops(dt: number)
 				held += 1
 				loop.voice = voice
 				loop.level = 0
-				begin(voice, loop.name, loop.def, loop.position, 0, loop.pitch, true)
+				begin(voice, loop.name, loop.def, loop.def.id, loop.position, 0, loop.pitch, true)
 			end
 		end
 		local voice = loop.voice
@@ -590,6 +628,11 @@ function Audio.shot(weapon: string)
 	oneShot(weaponOf(weapon).own, nil, nil)
 end
 
+function Audio.hit(streak: number?)
+	local steps = if finite(streak) then math.clamp((streak :: number) - 1, 0, Sounds.Hit.steps) else 0
+	oneShot("HitMark", nil, { pitch = 1 + Sounds.Hit.step * steps })
+end
+
 function Audio.threat(id: any, distance: number)
 	local threat = threats[id]
 	if threat and finite(distance) then
@@ -630,22 +673,49 @@ local function teamOf(slot: number): number
 	return if slot % 2 == 1 then 1 else 2
 end
 
+-- Moments wait a breath: after your kill sting, and so that only the best of several is heard.
+local bestMoment = 0 -- rank, 0 = none waiting
+local momentName, momentAt, momentPitch = "", 0, 1
+
+local function moment(name: string, rank: number, pitch: number)
+	if bestMoment == 0 then
+		momentAt = clock + Sounds.MomentGather
+	end
+	if rank > bestMoment then
+		bestMoment, momentName, momentPitch = rank, name, pitch
+	end
+end
+
+local levelUpAt = math.huge
+local resultsAt = -math.huge
+
+local function updateWaiting()
+	if bestMoment > 0 and clock >= momentAt and clock >= (lastPlayed.Takedown or -math.huge) + Sounds.MomentAfterKill then
+		bestMoment = 0
+		oneShot(momentName, nil, { pitch = momentPitch })
+	end
+	if clock >= levelUpAt then
+		levelUpAt = math.huge
+		oneShot("LevelUp", nil, nil)
+	end
+end
+
 local on: { [string]: (data: any) -> () } = {}
 
 function on.Shot(data)
 	local weapon = weaponOf(data.weapon)
 	local own = mySlot ~= nil and data.slot == mySlot
 	if own then
-		if not predicts then
+		if not predicts and not data.late then
 			oneShot(weapon.own, nil, nil)
 		end
-	else
+	elseif not data.late then -- late: it was there when we joined. Only remember how it ends
 		near(weapon.fire, data.origin)
 	end
 	if data.id ~= nil and weapon.boom ~= "" then
 		shots[data.id] = { weapon = weapon, at = clock }
 	end
-	if own or not mySlot or typeof(data.origin) ~= "Vector3" then
+	if own or data.late or not mySlot or typeof(data.origin) ~= "Vector3" then
 		return
 	end
 	local away = (data.origin - ear).Magnitude
@@ -688,9 +758,7 @@ function on.Hit(data)
 	end
 	if data.slot == mySlot then
 		oneShot("HitTaken", nil, nil)
-	elseif data.by == mySlot then
-		oneShot("HitMark", nil, nil)
-	end
+	end -- your own hits: Shots calls Audio.hit when the tracer lands
 end
 
 function on.Down(data)
@@ -721,8 +789,24 @@ function on.Capture(data)
 	end
 end
 
+-- You flew the ring of a room that is still locked.
+function on.Blocked(data)
+	if mySlot and data.slot == mySlot then
+		oneShot("RoomBlocked", nil, nil)
+	end
+end
+
+local goldSpots: { [any]: boolean } = {}
+for _, spot in Layout.Pickups :: { any } do
+	goldSpots[spot.id] = spot.bonus and true or nil
+end
+
 function on.Pickup(data)
 	if mySlot and data.slot == mySlot then
+		if data.id ~= nil and goldSpots[data.id] then
+			oneShot("PickupGold", nil, nil)
+			return
+		end
 		local kind = if type(data.kind) == "string" then string.lower(data.kind) else ""
 		local repair = string.find(kind, "glue", 1, true) or string.find(kind, "repair", 1, true)
 		oneShot(if repair then "PickupRepair" else "PickupWeapon", nil, nil)
@@ -757,17 +841,39 @@ function on.RoomEvent(data)
 	near(if not data.on then "RoomEventOff" else Sounds.RoomEvents[data.kind] or "Notice", centre)
 end
 
+-- The end beat starts here, three seconds before the cards.
 function on.Results(data)
+	resultsAt = clock
 	if mySlot then
 		local won = data.winner == teamOf(mySlot)
 		oneShot(if won then "Win" elseif data.winner == 1 or data.winner == 2 then "Lose" else "Draw", nil, nil)
 	end
 end
 
+function on.Moment(data)
+	if not mySlot or (data.slot ~= mySlot and not (data.kind == "wingmates" and data.other == mySlot)) then
+		return
+	end
+	for rank, m in Sounds.Moments do
+		if m.kind == data.kind then
+			moment(m.sound, rank, 1)
+			return
+		end
+	end
+	moment(Sounds.Moments[1].sound, 1, 1)
+end
+
 function on.Streak(data)
 	if mySlot and data.slot == mySlot then
 		local count = if finite(data.count) then data.count else 0
-		oneShot("Streak", nil, { pitch = 1 + 0.05 * math.clamp(count - 2, 0, 6) })
+		moment("Streak", #Sounds.Moments - 0.5, 1 + 0.05 * math.clamp(count - 2, 0, 6)) -- only a toy storm outranks it
+	end
+end
+
+function on.Secret(data)
+	if mySlot and (data.slot == nil or data.slot == mySlot) then
+		local all = finite(data.count) and data.count == data.total
+		oneShot("SecretFound", nil, { pitch = if all then 1.12 else 1 })
 	end
 end
 
@@ -779,7 +885,9 @@ end
 
 function on.Bounce(data)
 	if mySlot and data.slot == mySlot then
-		oneShot("BounceOwn", nil, nil) -- its cooldown swallows this echo if the pilot already played it
+		if clock - (lastPlayed.CrashOwn or -math.huge) > 0.5 then -- the crash already said it
+			oneShot("BounceOwn", nil, nil)
+		end
 	else
 		near("Bounce", data.pos)
 	end
@@ -792,6 +900,109 @@ local autoTrack: string? = nil
 local lastSecond = 0
 local lowHealth = false
 local level: number? = nil
+
+local surpriseSeen: any = nil -- SurpriseAt of the one being followed
+local surpriseStep = 0 -- 0 nothing yet, 1 warned, 2 started, 3 over
+
+local function pollSurprise(match: Instance)
+	local name = Sounds.Surprises[tostring(match:GetAttribute("Surprise"))]
+	local at, ends = match:GetAttribute("SurpriseAt") :: any, match:GetAttribute("SurpriseEnds") :: any
+	if not name or not finite(at) or at <= 0 or (phase ~= "Playing" and phase ~= "Finale") then
+		surpriseSeen = nil
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	if surpriseSeen ~= at then
+		surpriseSeen = at
+		-- joining in the middle: stay quiet about what already happened
+		surpriseStep = if finite(ends) and now >= ends then 3 elseif now >= at + 0.5 then 2 elseif now >= at - 1 then 1 else 0
+	end
+	if surpriseStep == 0 and now >= at - Sounds.SurpriseWarning then
+		surpriseStep = 1
+		oneShot("SurpriseWarning", nil, nil)
+	elseif surpriseStep == 1 and now >= at then
+		surpriseStep = 2
+		oneShot(name, nil, nil)
+	elseif surpriseStep == 2 and finite(ends) and ends > at and now >= ends then
+		surpriseStep = 3
+		oneShot("SurpriseEnd", nil, nil)
+	end
+end
+
+-- Room locks: a click as one closes, another as it opens, from the room's own switch.
+local rings: { [string]: Vector3 } = {}
+for _, switch in Layout.Switches do
+	rings[switch.room] = switch.cf.Position
+end
+local locks: { [string]: number } = {} -- the LockedUntil being followed, 0 = open
+
+local function pollLocks(match: Instance, live: boolean)
+	local rooms = match:FindFirstChild("Rooms")
+	if not rooms then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	for id, ring in rings do
+		local folder = rooms:FindFirstChild(id)
+		local value = folder and folder:GetAttribute("LockedUntil")
+		local ends = if finite(value) then value :: number else 0
+		local known = locks[id]
+		if not live then
+			locks[id] = 0
+		elseif ends > now then
+			if known and ends > known + 0.01 then
+				oneShot("RoomLock", ring, nil)
+				if ends - now > Sounds.FireworkLock then
+					oneShot("FireworkRoom", nil, nil)
+				end
+			end
+			locks[id] = ends
+		else
+			-- ran out by itself; a lock that was cleared makes no sound
+			if known and known > 0 and now >= known then
+				oneShot("RoomUnlock", ring, nil)
+			end
+			locks[id] = 0
+		end
+	end
+end
+
+local domeAt = 0 -- the opening still to come
+local function pollDome(match: Instance)
+	local train = match:FindFirstChild("Train")
+	local value = train and train:GetAttribute("OpensAt")
+	local at = if finite(value) then value :: number else 0
+	local now = workspace:GetServerTimeNow()
+	if at > now then
+		domeAt = at
+	elseif domeAt > 0 then
+		if at == domeAt then -- 0 means the train left or the match ended first
+			oneShot("DomePop", nil, nil)
+		end
+		domeAt = 0
+	end
+end
+
+-- Your own plane's roll, empty tank and hard crash, read from the pilot's flight state each frame.
+local pilot: any = nil
+local rollBefore, boostBefore, stunBefore = 0, 1, 0
+local function watchPilot()
+	local flight = pilot and pilot.state
+	if not flight or not mySlot then
+		rollBefore, boostBefore, stunBefore = 0, 1, 0
+		return
+	end
+	if flight.rollTime > rollBefore + 0.01 then
+		oneShot("Roll", nil, nil)
+	end
+	if flight.stun > stunBefore + 0.01 then
+		oneShot("CrashOwn", nil, nil)
+	end
+	if flight.boost <= 0.01 and boostBefore > 0.01 then
+		oneShot("BoostEmpty", nil, nil)
+	end
+	rollBefore, boostBefore, stunBefore = flight.rollTime, flight.boost, flight.stun
+end
 
 local function poll()
 	if clock >= lookAt then
@@ -823,6 +1034,15 @@ local function poll()
 		end
 	end
 
+	if mySlot then
+		pollSurprise(match)
+		pollLocks(match, now == "Playing" or now == "Finale")
+		pollDome(match)
+	else
+		table.clear(locks) -- so what is already locked when we come back is old news
+		domeAt = 0
+	end
+
 	local wanted = if mySlot then Sounds.PhaseMusic[now or ""] or "Match" else "Menu"
 	if wanted ~= autoTrack then
 		autoTrack = wanted
@@ -843,7 +1063,7 @@ local function poll()
 		local second = math.ceil((ends :: number) - workspace:GetServerTimeNow())
 		if second ~= lastSecond and second >= 1 and second <= from then
 			lastSecond = second
-			oneShot("Countdown", nil, { pitch = if second <= 3 then 1.25 else 1 })
+			oneShot(if second <= Sounds.CountdownHot and now == "Finale" then "CountdownLast" else "Countdown", nil, nil)
 		end
 	end
 
@@ -874,6 +1094,8 @@ local function update(dt: number)
 		poll()
 		rankLoops()
 	end
+	watchPilot()
+	updateWaiting()
 	updateWarning()
 	updateLoops(dt)
 	updateMusic(dt)
@@ -902,7 +1124,8 @@ function Audio.stats(): { shots: number, loops: number, pool: number, tracked: n
 	return s
 end
 
-function Audio.start(_ctx: any)
+function Audio.start(ctx: any)
+	pilot = ctx.Pilot
 	clock = os.clock()
 	state = ReplicatedStorage:WaitForChild("MatchState")
 	SoundService.DopplerScale = 0 -- engine() does its own, gentler one
@@ -910,14 +1133,15 @@ function Audio.start(_ctx: any)
 
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
 		local handler = on[kind]
-		if handler and type(data) == "table" then
+		-- late = replayed for someone who just joined: old news makes no sound
+		if handler and type(data) == "table" and (not data.late or kind == "Shot") then
 			handler(data)
 		end
 	end)
 	Net.event("Profile").OnClientEvent:Connect(function(view: any)
 		if type(view) == "table" and finite(view.level) then
 			if level and view.level > level then
-				oneShot("LevelUp", nil, nil)
+				levelUpAt = math.max(clock, resultsAt + Sounds.EndBeat)
 			end
 			level = view.level
 		end

@@ -29,7 +29,7 @@ local ZERO = Vector3.zero
 
 local MAX_STEP = 1 / 30
 local SKIN = 0.08 -- studs kept between a plane and what it touched
-local SURGE = 0.18 -- share of the boost speed handed over at once, so the button is felt on the first frame
+local SURGE = Config.Boost.surge
 local SWING_TIME = 0.5
 local MAX_PITCH = rad(H.maxPitch)
 
@@ -108,6 +108,11 @@ end
 
 local function clean(n: number): number
 	return if n == n then clamp(n, -1, 1) else 0
+end
+
+local function eased(now: number, want: number, dt: number): number
+	local release = abs(want) < abs(now) or want * now < 0
+	return now + (want - now) * (1 - exp(-(if release then H.steerRelease else H.steerResponse) * dt))
 end
 
 local function touched(s: State, normal: Vector3, into: number, stats: Types.PlaneStats): boolean -- true: counts as a hit
@@ -191,9 +196,8 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 
 	-- stick, eased
 	local wantX, wantY = clean(input.steer.X), clean(input.steer.Y)
-	local ease = 1 - exp(-H.steerResponse * dt)
-	s.steerX += (wantX - s.steerX) * ease
-	s.steerY += (wantY - s.steerY) * ease
+	s.steerX = eased(s.steerX, wantX, dt)
+	s.steerY = eased(s.steerY, wantY, dt)
 
 	-- boost
 	local canBoost = if s.boosting then s.boost > 0 else s.boost >= H.boostMinStart

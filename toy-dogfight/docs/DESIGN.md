@@ -8,16 +8,16 @@ Numbers live in `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau`; this 
 
 | Phase | Length | Rules |
 |---|---|---|
-| Warmup | 12 s (6 s with one human) | Fly and shoot; nothing scores, no pickups count |
+| Warmup | 12 s; 6 s for somebody alone before their very first match; up to 25 s while a seated person is at the workbench | Fly and shoot; nothing scores, no pickups count. A plane whose pilot is at the workbench stands safely on its shelf |
 | Playing | 240 s | Normal scoring |
 | Finale | 60 s | Rooms score double. Same respawn, same rules |
-| Results | 18 s | Table, MVP, rewards; next match starts by itself |
+| Results | 21 s | 3 s end beat in the winner's colours, then cards: table, MVP, titles, rewards. Next match starts by itself, or 3 s after every seated person pressed FLY AGAIN |
 
 - 12 seats, 6 v 6. Odd seats Red, even seats Blue. Bots fill empty seats.
-- At play start scores are 0 and every plane is relaunched at full health with a full boost tank. Red's home is the Kitchen, Blue's the Living room, both lit. The Hallway is dark. Homes swap every match.
+- At play start scores are 0 and every plane is relaunched at full health with a full boost tank. Two rooms are lit, one for each team; the third is dark. Kitchen v Living, Hallway v Living, Kitchen v Hallway take turns, then the same with sides swapped.
 - `t` below always means seconds since Playing began; it runs 0 to 300 through the finale.
 - Joining late: take a bot's seat on the team with fewer humans, launch at once. Leaving: a bot takes the seat with its score.
-- Idle 40 s: back to the home screen, a bot takes over.
+- Idle 40 s in play: back to the home screen, a bot takes over. During results and warmup nobody loses a seat: they may be at the workbench.
 - Teams change only at results. Friends stay together; otherwise human counts differ by at most 1.
 
 ## 2. Flying
@@ -31,7 +31,7 @@ The plane always flies forward. The stick turns and pitches it, and it levels it
 | Bumble | 56 | 84 for 2.5 s | 92 | 35 | 62 | 5.0 s | 12.9 s | 134 |
 | Loop | 58 | 86 for 2.0 s | 111 | 30 | 52 | 4.8 s | 12.4 s | 77 |
 | Comet | 69 | 110 for 4.0 s | 93 | 43 | 80 | 4.1 s | 10.4 s | 104 |
-| Mallard | 61 | 91 for 2.5 s | 96 | 36 | 64 | 4.6 s | 11.8 s | 112 |
+| Puddle | 61 | 91 for 2.5 s | 96 | 36 | 64 | 4.6 s | 11.8 s | 112 |
 
 Radius = speed / (turn x pi / 180). Boosting turns at 85%.
 
@@ -54,27 +54,28 @@ Time to kill if every pellet hits = (shots - 1) / 8.
 |---|---|---|---|
 | Dart, Loop | 11 | 1.25 s | 3.3 s |
 | Sprout, Comet | 15 | 1.75 s | 4.6 s |
-| Mallard | 16 | 1.9 s | 4.9 s |
+| Puddle | 16 | 1.9 s | 4.9 s |
 | Bumble | 20 | 2.4 s | 6.1 s |
 
 **Lead:** against a plane crossing at 64 studs/s, aim ahead by 64/320 = one fifth of the distance.
-**Aim help:** when an enemy's lead point is within 5 degrees (touch), 4 (gamepad) or 2 (mouse) and 170 studs, the shot closes 75%, 65% or 40% of the gap when fired. It never curves later. The server accepts at most 6 degrees of help.
+**Aim help:** when an enemy's lead point is within 8 degrees (touch), 4 (gamepad) or 2 (mouse) and 170 studs, the shot closes 85%, 65% or 40% of the gap when fired. It never curves later. The server accepts at most 8 degrees of help.
 **Fairness:** a shot is tested against where you saw the target, up to 0.35 s ago. Beyond that you must lead.
 
 Simulated lone duels, Sprout against Sprout with no roll, specials or teammates: middle result 18 s for good pilots, 46 s for ordinary ones; most beginner duels had no winner in 90 s. That is why the game leans on specials, teammates and rooms: in simulated 6 v 6 a life lasts 38 s.
 
 ## 5. Specials, pickups, wrecks
 
-You carry one kind at a time. A new kind replaces it, the same kind refills it, full ammo leaves the pickup there. Mallard gets 1.5x ammo, rounded up; the firework is always one.
+You carry one kind at a time. A new kind replaces it, the same kind refills it, full ammo leaves the pickup there. Puddle gets 1.5x ammo, rounded up; the firework is always one.
 
 | Id | Ammo | What it does | Answer to it |
 |---|---|---|---|
 | `rocket` | 2 | Hold the enemy within 16 degrees for 0.55 s to lock; 45 damage; 128 studs/s, 72 degrees/s | Roll, or turn hard late: its radius is 102. The target always sees the lock |
 | `band` | 4 | 6 bands of 8 in a 7 degree fan, 84 studs. Up to 48 | Keep your distance |
-| `marble` | 3 | Lobbed ahead with your speed + 55, bounces twice, bursts within 9 studs of an enemy or after 2.2 s; 50 in the middle, 15 at the 20-stud rim | Leave the ring; hide behind furniture |
+| `marble` | 3 | Lobbed ahead with your speed + 55, bounces twice, bursts within 14 studs of an enemy or after 2.2 s; 50 in the middle, 15 at the 26-stud rim | Leave the ring; hide behind furniture |
 | `tack` | 3 | Left behind you, armed after 0.8 s, 32 damage, stays 18 s. At most 4 per plane | They glint; go round or over |
-| `firework` | 1 | Flies up to 1.6 s, press again to burst early. 85 damage within 16 studs, 30 at the 48-stud rim. **The room it bursts in goes dark** | Shoot its carrier: it is lost with them |
+| `firework` | 1 | Flies up to 1.6 s, press again to burst early. 85 damage within 16 studs, 30 at the 48-stud rim. **The room it bursts in is yours**, paid like a capture and locked for 20 s, even if it was locked | Shoot its carrier: it is lost with them |
 
+- **Gold pickups** in the shortcuts (K1, H1, L1, L2, L3) hold double ammo; L3 is always a rocket.
 - Splash never passes through walls and never hurts you or teammates.
 - Glue bottles heal 50. A plane at full health leaves them. Respawns: rocket 20 s, glue 18 s, others 15 s.
 - A spot with several `kinds` picks one at random, never the same twice running if it has a choice.
@@ -88,8 +89,9 @@ You carry one kind at a time. A new kind replaces it, the same kind refills it, 
 Each room has one ring around a light switch. A **pass** is your plane's path crossing the ring's disc, from either side, within its radius + 3 studs. Then 1.5 s before that plane can pass again.
 
 - `Progress` runs from -1 (Red) to +1 (Blue). A pass moves it 1 towards you: **the first pass turns the enemy's light off, the second turns yours on.** A dark room needs one.
-- **Contested:** a plane from each team within 45 studs of the ring. Every pass then moves 0.5, so flipping takes four. One defender circling the ring doubles the work; Comet's circle (43) only just fits.
-- `Owner` becomes a team when progress reaches that team's end. It becomes 0 when an enemy pass brings it to 0 or past. In between nothing changes: a lit room at -0.5 is still Red's and still scores.
+- **Locked:** a room that has just turned a colour is shut to the other team for 8 s, 20 s after the firework. Their passes do nothing and buzz. So every capture is worth at least 8 points and a moment of rest. A locked golden room still scores triple.
+- **Contested** (both teams within 45 studs of the ring) only shows; it no longer halves a pass. Every pass changes something you can see.
+- `Owner` becomes a team when progress reaches that team's end. It becomes 0 when an enemy pass brings it to 0 or past. 
 - After 10 s without a pass, progress slides 0.1/s back to the owner's end, or to 0 in a dark room.
 - Protected planes cannot pass. A pass on a room that is fully yours does nothing.
 - A captured room changes light colour at once, everywhere. That is the clearest signal in the game.
@@ -104,7 +106,7 @@ Each lit room gives 1 point a second, 2 in the finale. A capture gives 10, a sho
 
 Most a perfect team can get from rooms: 3 x 240 + 3 x 60 x 2 = 1,080. Simulated equal teams: each about **590**, 19 captures and 81 shoot-downs in all, average gap 128, lead changes 2.8 times. Of the two teams' points about 70% come from rooms, 16% from captures, 14% from shoot-downs.
 
-**Way back.** 120 points behind: your team is the **Underdog** until within 75. Each pass counts double, so one clean pass flips a room, and respawn drops from 3 to 2.2 s. Both teams are told. The finale alone can swing 360.
+**Way back.** 120 points behind: your team is the **Underdog** until within 75, and respawn drops from 3 to 2.2 s. Both teams are told. The finale alone can swing 360. Passes used to count double as well; in full matches that made one pass flip a room and the score at 3:00 meant nothing (`Comeback.step` is still there, at 1).
 
 | Simulated | Average gap | Better team wins | Ends within 100 |
 |---|---|---|---|
@@ -113,25 +115,35 @@ Most a perfect team can get from rooms: 3 x 240 + 3 x 60 x 2 = 1,080. Simulated 
 | Stronger v weaker, no help | 583 | 73% | 13% |
 | Stronger v weaker, help | 122 | 58% | 53% |
 
-The help is strong. It stops the runaway matches that make children leave, and the better team is still ahead. If playtests say winning feels undeserved, raise `Comeback.gap` first. (60 matches a row, so win shares are good to about 6 points.)
+@@FLOW@@
 
 ## 8. Launching and coming back
 
-3 s after going down you launch from the nearest room your team lights, measured from where you fell; with none, from home, even if the enemy lit it. Choose a shelf with no enemy within 80 studs, or the one furthest from any enemy. 2.5 s of protection (3.5 s with no rooms), ending when you fire. Launch at 1.2x cruise, full health and boost, no special. While waiting, the camera circles your attacker.
+3 s after going down you launch from the nearest room your team lights, measured from where you fell; with none, from home, even if the enemy lit it. Choose a shelf with no enemy within 80 studs, or the one furthest from any enemy. 2.5 s of protection (3.5 s with no rooms), ending when you fire. Launch at 1.2x cruise, full health and boost, no special. While waiting, the camera circles your attacker. A friend or squad mate who launched in the last 3 s: you get the free shelf next to theirs.
 
 ## 9. The house changes
 
-All from the clock, so everyone agrees, late joiners too: active when `t >= first` and `(t - first) % every < length`. The cue starts 3 s earlier.
+All from the clock, so everyone agrees, late joiners too: active when `t >= first` and `(t - first) % every < length`. The cue starts 3 s earlier. Three timetables take turns (`MatchState.Timetable`); only the times differ.
 
-| Event | First, every, lasts | Effect |
-|---|---|---|
-| `steam`, Kitchen | 25, 45, 12 | A column of radius 24 above the kettle lifts planes 42 studs/s up to height 100 |
-| `fan`, Living | 40, 60, 16 | Within 75 studs, air swirls at 26 studs/s and pushes down at 10. Touching the blades costs 15 and bounces you |
-| `door`, Hallway | 55, 50, 10 | Wind from the front door down the hall at 34 studs/s: half a cruise faster or slower |
+| Event | First, every, lasts: 1 | 2 | 3 | Effect |
+|---|---|---|---|---|
+| `steam`, Kitchen | 25, 45, 12 | 50, 70, 18 | 15, 55, 12 | A column of radius 24 above the kettle lifts planes 42 studs/s up to height 100 |
+| `fan`, Living | 40, 60, 16 | 20, 50, 12 | 65, 75, 20 | Within 75 studs, air swirls at 26 studs/s and pushes down at 10. Touching the blades costs 15 and bounces you |
+| `door`, Hallway | 55, 50, 10 | 35, 60, 14 | 30, 40, 8 | Wind from the front door down the hall at 34 studs/s: half a cruise faster or slower |
 
 Wind is added to position, not to the plane's own speed, by the same code on client and server.
 
-**Train.** Leaves at `t` = 70 and 185, called 8 s ahead, 46 studs/s. The prize floats over the last coach; first plane within 11 studs + its radius takes it. The carrier glows for everyone and cannot take pickups. After 40 s the firework launches itself. The second run ends about when the finale starts, so its winner carries the match's biggest move.
+**Train.** Leaves at `t` = 70 and 236, called 8 s ahead, 46 studs/s, 29 s a run. The prize rides over the last coach under a glass dome that pops 9 s after the start: a race and a fight, not luck. Then the first plane within 11 studs + its radius takes it. The carrier glows for everyone and cannot take pickups. After 40 s the firework launches itself. The second one opens at 4:05, inside the last minute, so its winner carries the match's biggest move.
+
+**House Surprise.** At `t` = 120, counted in 5 s ahead, one of three. The same never comes twice running, and over nine matches every surprise meets every timetable.
+
+| Kind | Lasts | Rule |
+|---|---|---|
+| `blackout` | 20 s | Moonlight. Bots see 110 studs instead of 220 |
+| `golden` | 30 s | One room scores triple: a dark one or one the trailing team holds; if they hold none and none is dark, any. Bots head for it first |
+| `rockets` | 20 s | Every launch and every pickup spot gives rockets; spots refill in 6 s. Glue is gone until it ends |
+
+**Secrets.** Six stunt lines in `Layout.Secrets`. Fly the gates in order from either end, at most 7 s apart, on one launch. Any phase but results. 20 parts once each; all six give the Explorer look.
 
 ## 10. What you earn
 
@@ -151,6 +163,9 @@ Wind is added to position, not to the plane's own speed, by the same code on cli
 - Finish and win need 60 s played and being there at the end. Leave early and you keep only what you did. In-match parts are capped at 160 a match, against farming.
 - **MVP:** highest player score on either team; ties by captures, then shoot-downs, then fewer deaths. A bot only if no human scored.
 - **Streaks** without going down: 3 Hat trick +4 parts, 5 High flyer +8, 8 House ace +15. Ending someone's streak of 3 or more: +4 parts, +50 score.
+- **Moments** are paid inside the 160 cap too. DOUBLE DOWN +2 parts, TRIPLE +4, HOUSE STORM +8 for the fourth and each after it (each within 6 s of the last); PAYBACK +2 and +50 score (whoever last got you, within 60 s); SLIPPED IT +25 score; BY A THREAD +25 (a down with under 20% health); LAST SECOND +50 (a capture in the last 10 s); WINGMATES +2 parts each (a friend or squad mate hit the same plane in the last 10 s). The best one is the moment of the match; a person's beats a bot's of about the same rank.
+- **Titles.** One each, and always true: you were the best of your team at it (ties share). First that fits of Ace (4+ downs), Switch master (2+ captures), Door guard, Best helper, Rocket dodger, Parts collector, Hard to hit (3 times down or fewer in a full match). Else "Good flying".
+- **Mercy**, for people only and never shown: 3 times down with no shoot-down or capture of your own, and bots do 60% of their damage to you, one may chase you instead of two, and each launch carries a rocket. Your next down or capture ends it.
 - Friend in the server: +10% parts and XP from the match.
 - Bots count in full. Nobody is punished for an empty server.
 
@@ -162,11 +177,11 @@ Wind is added to position, not to the plane's own speed, by the same code on cli
 | Regular, 4 to 6 | 5, about 1,000, level 5 | 25, about 5,500, level 12 | 89, about 19,600, level 24 |
 | Keen, 6 to 8 every day | 8, about 1,300, level 6 | 44, about 8,700, level 16 | 182, about 36,700, level 36 |
 
-**Kits.** Dart 450, Bumble 450, Loop 1,260, Comet 2,340, Mallard 3,600: 8,100 in all. The second plane comes at match 2 or 3 (94% by match 3). A regular player owns every plane in week two, a light one after about a month. All looks: 52,200 parts, several months for anyone.
+**Kits.** Dart 450, Bumble 450, Loop 1,080, Comet 1,800, Puddle 2,880: 6,660 in all. The second plane comes at match 2 or 3 (94% by match 3). A regular player owns every plane in week two, a light one after about a month. All looks: 52,200 parts, several months for anyone.
 
 Pieces are built in order: fuselage, wheels, left wing, right wing, tail, cockpit, engine, propeller. Piece n costs `unit x {4,4,5,5,6,6,7,8}`; for Dart 40, 40, 50, 50, 60, 60, 70, 80. The first match always pays for at least one piece. Several kits may be in progress. The last piece plays the big moment: the propeller spins and the plane flies off the bench.
 
-**Side-grades.** Simulated player score per 6 v 6 match, ordinary pilots: Sprout 1,440, Dart 1,430, Bumble 1,425, Loop 1,560, Mallard 1,275, Comet 1,230. The pilots could not use Mallard's extra specials or Comet's hit and run, so those two should do better in human hands. Loop wins most lone turning fights (about 80%); the answer is to leave the circle. Watch Loop and Comet first when real data comes.
+**Side-grades.** Simulated player score per 6 v 6 match, ordinary pilots: Sprout 1,440, Dart 1,430, Bumble 1,425, Loop 1,560, Puddle 1,275, Comet 1,230. The pilots could not use Puddle's extra specials or Comet's hit and run, so those two should do better in human hands. Loop wins most lone turning fights (about 80%); the answer is to leave the circle. Watch Loop and Comet first when real data comes.
 
 ## 11. Looks
 
@@ -209,7 +224,7 @@ Fresh profile, touch screen. If alone, all enemy bots are Rookies.
 
 **Tutorial rules.** Steps run in the real match and never pause or block it. Each ends when done or after 15 s. One line at a time, upper middle, at most eight words. Skip is always there. Finishing or skipping both send `TutorialDone` and pay 40 parts once.
 
-One-time hints after that: rocket lock "Rocket! Roll!"; health under 35% "Find glue to repair"; first bad crash "Turn before the wall"; first dark-then-lit capture "One pass off, one pass on"; first Underdog "One pass turns a room".
+One-time hints after that: rocket lock "Rocket! Roll!"; health under 35% "Find glue to repair"; first bad crash "Turn before the wall"; first dark-then-lit capture "One pass off, one pass on"; first Underdog "You launch faster now".
 PC words: "Steer with the mouse", "Click to fire", "Hold Shift to boost", "Press F for special", "Press Q or E to roll". Gamepad: right trigger fires, A boosts, X special, bumpers roll.
 
 ## 14. Bots
@@ -225,14 +240,14 @@ Same planes, health and flight code as people; robot icon beside the name. They 
 | Rolls from rockets | 10% | 35% | 65% |
 
 The mix follows the average pilot level in the match (`BotTeams`). They think every 0.25 s and take the first that applies:
-1. A wall ahead within 0.8 s: turn away. 2. A rocket coming: maybe roll. 3. Health under 40%: nearest glue. 4. Firework in hand: nearest enemy-lit room, burst near the ring. 5. Train out: one bot per team goes. 6. Capturers (two per team, the nearest): nearest room not theirs. Defender (one): circle the most threatened lit room. 7. Otherwise: nearest visible enemy within 220 studs, kept for 5 s. 8. Nothing seen: fly the nav points towards the closest enemy.
+1. A wall ahead within 0.8 s: turn away. 2. A rocket coming: maybe roll. 3. Health under 40%: nearest glue. 4. Firework in hand: nearest room not theirs, burst near the ring. 5. Train out: two bots per team go. 6. Capturers (two per team, the nearest): nearest room not theirs and not locked for 5 s or more. Defender (one): circle the most threatened lit room. 7. Otherwise: nearest visible enemy within 220 studs, kept for 5 s. 8. Nothing seen: fly the nav points towards the closest enemy.
 
-Never more than two bots chase one person. A bot waits 3 s when a human teammate is lining up on the same ring, so people get the glory. Bots never fire at protected planes, and never see through walls. Simulated first match, a beginner among Rookies: 8 down, 1 lost; a real first-timer will do worse, and that is the room we left.
+Never more than two bots chase one person, one under mercy (section 10). A bot waits 3 s when a human teammate is lining up on the same ring, so people get the glory. Bots never fire at protected planes, and never see through walls. Simulated first match, a beginner among Rookies: 8 down, 1 lost; a real first-timer will do worse, and that is the room we left.
 
 ## 15. What the HUD shows
 
 Always, readable at UIScale 0.5, nothing under the thumbs:
-1. Top centre: both scores, time left, three room lights with names in owner colour. A light pulses when contested and shows a half fill at half progress.
+1. Top centre: both scores, time left, three room lights with names in owner colour. A light pulses when contested and shows a padlock with a countdown while locked.
 2. Aim circle. For the best target in range: a lead dot, a name and a small health bar.
 3. Own health and boost tank, near the plane rather than in a corner.
 4. Special: icon and ammo on its button; an empty button is dim.

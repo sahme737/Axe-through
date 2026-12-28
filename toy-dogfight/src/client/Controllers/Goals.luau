@@ -1,9 +1,10 @@
 --!strict
--- Goals page: the seven-day sign-in gift, today's three goals, the week's three, and lifetime medals.
---   Goals.open() / Goals.close() / Goals.waiting(): number of things ready to claim
+-- Goals page: the seven-day sign-in gift, today's three goals, the week's four, lifetime medals and the house secrets.
+--   Goals.open(tab?) / Goals.close() / Goals.waiting(): number of things ready to claim
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Layout = require(Shared.Layout)
 local Net = require(Shared.Net)
 local Rules = require(Shared.Config.Goals)
 local Types = require(Shared.Types)
@@ -87,6 +88,58 @@ local function row(order: number, words: string, progress: number, target: numbe
 	end
 end
 
+-- The shape of a stunt line: its gates as rings, pulled together until they fit a stamp
+local function rings(line: Types.SecretLine, color: Color3, dot: Color3): { Instance }
+	local out: { Instance } = {}
+	local function part(cf: CFrame, size: Vector3, tint: Color3)
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.CFrame, p.Size, p.Color = cf, size, tint
+		p.Material = Enum.Material.SmoothPlastic
+		table.insert(out, p)
+	end
+	local at, last = Vector3.zero, nil :: Vector3?
+	for _, gate in line.gates do
+		local spot = gate.cf.Position
+		if last then
+			local step = (spot - last).Unit * 8
+			for k = 1, 4 do
+				part(CFrame.new(at + step * (k / 5)), Vector3.one * 0.5, dot)
+			end
+			at += step
+		end
+		last = spot
+		local face = CFrame.lookAt(at, at + gate.cf.LookVector)
+		for i = 0, 15 do
+			part(face * CFrame.Angles(0, 0, math.rad(i * 22.5)) * CFrame.new(0, 3, 0), Vector3.new(1.25, 0.62, 0.62), color)
+		end
+	end
+	return out
+end
+
+local function secret(order: number, line: Types.SecretLine, found: boolean)
+	local card = UiKit.card({ LayoutOrder = order, Size = UDim2.new(1, -12, 0, 100) }, list, 10, 0.6)
+	local tile = UiKit.group({ Position = UDim2.fromOffset(10, 10), Size = UDim2.new(0, 118, 1, -20) }, card.body)
+	UiKit.mat(tile)
+	UiKit.view(
+		{ Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(110, 72), ZIndex = 2 },
+		rings(line, if found then C.brass else Color3.fromRGB(8, 15, 30), if found then C.cream else Color3.fromRGB(96, 124, 168)),
+		{ yaw = 200, tilt = 22, margin = 1.1 },
+		tile
+	)
+	UiKit.text(if found then line.name else "Not found yet", { Position = UDim2.fromOffset(142, 9), Size = UDim2.new(1, -270, 0, 26) }, card.body, "head", 20, if found then C.paperInk else C.paperMute)
+	UiKit.text(line.hint, { Position = UDim2.fromOffset(142, 35), Size = UDim2.new(1, -262, 0, 56), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top }, card.body, "body", 14, C.paperInk)
+	if found then
+		UiKit.stamp("FOUND", 21, C.good, { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0) }, card.body)
+	else
+		UiKit.price("+" .. Rules.Secrets.parts, 22, C.paperInk, { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(106, 40) }, card.body)
+	end
+end
+
+local function note(words: string)
+	UiKit.text(words, { Size = UDim2.new(1, -12, 0, 30) }, UiKit.group({ LayoutOrder = 99, Size = UDim2.new(1, -12, 0, 30) }, list), "body", Ui.Text.small, C.brassUp, "Center")
+end
+
 local function until_(at: number): string
 	local left = math.max(0, at - UiKit.now())
 	local h, m = math.floor(left / 3600), math.floor(left % 3600 / 60)
@@ -110,7 +163,17 @@ local function draw()
 		end
 	end
 	list.CanvasPosition = Vector2.zero
-	if tab == "medals" then
+	if tab == "secrets" then
+		local lines: { Types.SecretLine } = (Layout :: any).Secrets or {}
+		local found = 0
+		for i, line in lines do
+			local have = view.secrets ~= nil and view.secrets[line.id] == true
+			found += if have then 1 else 0
+			secret(i, line, have)
+		end
+		resetLabel.Text = `{found} of {#lines} found`
+		note(if found == #lines then "All found: the House explorer sticker is yours" else "Find them all for the House explorer sticker")
+	elseif tab == "medals" then
 		resetLabel.Text = "Yours to keep"
 		for i, medal in Rules.Medals do
 			local have = view.stats[medal.event] or 0
@@ -128,10 +191,7 @@ local function draw()
 			end
 		end
 		if not week and count > 0 then
-			UiKit.text(if open == 0 then `All three done: +{Rules.DailyAllBonus} parts` else `Claim all three for {Rules.DailyAllBonus} more parts`, {
-				LayoutOrder = 99,
-				Size = UDim2.new(1, -12, 0, 30),
-			}, UiKit.group({ LayoutOrder = 99, Size = UDim2.new(1, -12, 0, 30) }, list), "body", Ui.Text.small, C.brassUp, "Center")
+			note(if open == 0 then `All three done: +{Rules.DailyAllBonus} parts` else `Claim all three for {Rules.DailyAllBonus} more parts`)
 		end
 	end
 
@@ -194,19 +254,19 @@ local function build()
 	}, card.body)
 
 	local side = UiKit.group({ Position = UDim2.fromOffset(316, 0), Size = UDim2.new(1, -316, 1, 0) }, page)
-	for i, spec in { { "today", "TODAY" }, { "week", "THIS WEEK" }, { "medals", "MEDALS" } } do
+	for i, spec in { { "today", "TODAY" }, { "week", "THIS WEEK" }, { "medals", "MEDALS" }, { "secrets", "SECRETS" } } do
 		tabs[spec[1]] = UiKit.button({
 			text = spec[2],
-			size = 19,
+			size = 18,
 			lip = 3,
 			onClick = function()
 				tab = spec[1]
 				draw()
 			end,
-			props = { Position = UDim2.fromOffset((i - 1) * 126, 0), Size = UDim2.fromOffset(118, 61) },
+			props = { Position = UDim2.fromOffset((i - 1) * 110, 0), Size = UDim2.fromOffset(103, 61) },
 		}, side)
 	end
-	resetLabel = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(1, -392, 0, 48), TextWrapped = true }, side, "body", 15, C.mute, "Right")
+	resetLabel = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(1, -460, 0, 61), TextWrapped = true }, side, "body", 15, C.mute, "Right")
 	list = UiKit.new("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, 70),
 		Size = UDim2.new(1, 0, 1, -70),
@@ -226,12 +286,12 @@ function Goals.isOpen(): boolean
 	return opened
 end
 
-function Goals.open()
+function Goals.open(start: string?)
 	if opened then
 		return
 	end
 	opened = true
-	tab = "today"
+	tab = start or "today"
 	screen.show(true)
 	draw()
 	UiKit.sound("UiOpen")

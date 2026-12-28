@@ -59,7 +59,7 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 	end
 	-- rain on the outside of the panes
 	local rng = k.rng
-	for _ = 1, bays * 13 do
+	for _ = 1, bays * 8 do
 		local x, y = rng:NextNumber(x0 + 4, x1 - 4), rng:NextNumber(y0 + 5, y1 - 5)
 		local long = if rng:NextNumber() < 0.3 then rng:NextNumber(2, 5) else rng:NextNumber(0.5, 0.9)
 		g:box(v3(0.28, long, 0.14), v3(x, y, -2.5), { c = rgb(235, 244, 250), m = M.Glass, t = 0.35, r = 0.2 }, { shadow = false })

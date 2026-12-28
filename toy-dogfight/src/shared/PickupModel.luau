@@ -2,7 +2,7 @@
 -- The things you fly through: chunky, about 4 studs, readable from across a room.
 --   PickupModel.build(kind, options?): Model   anchored PrimaryPart at the centre; move with PickupModel.place(model, cf).
 -- Kinds are the weapon ids plus "glue" and "parts"; unknown kinds give the parts pile. Upright, nose +Y.
--- `PickupModel.projectile(weapon)` is the small thing that flies, nose -Z.
+-- { bonus = true } is the gold one with double ammo: gold trim on a gold stand, attribute Bonus.
 local MeshKit = require(script.Parent.MeshKit)
 
 type List = MeshKit.List
@@ -27,6 +27,7 @@ local FINISHES: MeshKit.Finishes = {
 	Band = { color = rgb(232, 158, 84), reflect = 0.02 },
 	Bottle = { color = rgb(120, 226, 160), reflect = 0.15, clear = 0.35 },
 	Marble = { color = rgb(120, 212, 246), reflect = 0.18, clear = 0.62 },
+	Gold = { color = rgb(255, 190, 48), reflect = 0.3 },
 	Glow = { color = rgb(255, 224, 120), material = Enum.Material.Neon },
 }
 
@@ -64,8 +65,8 @@ function BUILD.band(l: List)
 	ball(l, "Yellow", v3(0.3, 0.7, 0.5), at(0, 1.25, 1.25))
 	for _, side in { -1, 1 } do
 		rod(l, "Band", v3(side * 0.42, 1.18, 1.3), v3(side * 0.42, 0.98, -1.9), 0.2)
-		drum(l, "Purple", v3(side * 0.32, 0.45, -0.3), X, 0.5, 0.12)
 	end
+	drum(l, "Purple", v3(0, 0.45, -0.3), X, 0.5, 0.76) -- right through: a button on both sides
 	rod(l, "Band", v3(-0.42, 1.18, 1.35), v3(0.42, 1.18, 1.35), 0.2)
 	rod(l, "Band", v3(-0.42, 0.98, -1.9), v3(0.42, 0.98, -1.9), 0.2)
 end
@@ -177,14 +178,41 @@ local ALIAS: { [string]: string } = {
 	drop = "parts",
 }
 
-export type Options = { scale: number?, detail: boolean? }
+-- The gold version: which colour turns gold, and where the stand's top sits.
+local BONUS: { [string]: { trim: { string }, stand: number } } = {
+	rocket = { trim = { "Yellow", "Orange" }, stand = -2.05 },
+	band = { trim = { "Yellow", "Purple" }, stand = -1.25 },
+	marble = { trim = { "Yellow", "Brass" }, stand = -1.72 },
+	tacks = { trim = { "Yellow", "Steel" }, stand = -1.45 },
+	glue = { trim = { "Orange" }, stand = -1.75 },
+	firework = { trim = { "Yellow", "Teal" }, stand = -2.6 },
+	parts = { trim = { "Yellow" }, stand = -0.95 },
+}
+
+local function addStand(l: List, top: number)
+	l.keep = true
+	drum(l, "Gold", v3(0, top - 0.4, 0), Y, 2.6, 0.8, "Stand")
+	drum(l, "Glow", v3(0, top - 0.42, 0), Y, 3.0, 0.24, "StandGlow")
+	l.keep = false
+end
+
+export type Options = { scale: number?, detail: boolean?, bonus: boolean? }
 
 function PickupModel.build(kind: string, options: Options?): Model
 	local opt: Options = options or {}
 	local id = if BUILD[kind] then kind else ALIAS[kind] or "parts"
 	local list = MeshKit.list(id)
 	BUILD[id](list)
-	local model = MeshKit.build(kind, list.specs, FINISHES, { scale = opt.scale, detail = opt.detail, meshes = id })
+	local recolor: { [string]: string } = {}
+	if opt.bonus then
+		local gold = BONUS[id]
+		for _, slot in gold.trim do
+			recolor[id .. "." .. slot] = "Gold"
+		end
+		addStand(list, gold.stand)
+	end
+	local model = MeshKit.build(kind, list.specs, FINISHES, { scale = opt.scale, detail = opt.detail, meshes = id, recolor = recolor })
+	model:SetAttribute("Bonus", opt.bonus == true)
 	model:SetAttribute("Kind", id)
 	return model
 end

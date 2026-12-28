@@ -1,8 +1,10 @@
 --!strict
 -- The three light switches: passes, contests, whose light is on. Rules: Shared/RoomRules.
---   Rooms.owners[id], Rooms.state[id], Rooms.contested[id], Rooms.darken(id, n, team), Rooms.near(position, range), Rooms.reset(redHome, blueHome)
+--   Rooms.owners[id], Rooms.state[id], Rooms.contested[id], Rooms.take(id, n, team) (the big firework), Rooms.near(position, range), Rooms.reset(redHome, blueHome)
+-- Rooms/<id> attributes: Owner, Progress, Contested (planes of both teams near the ring), LockedUntil (server time, 0 = open).
+-- `Blocked` {slot, room} to a person who flew the ring of a locked room.
 -- Calls out: Match.live(), Match.phase, Match.underdog, Match.award(...), Match.teamScore(team, points), Goals.count(n, "pass"|"capture"),
---   Slots.add(slot, "Captures", 1)
+--   Slots.add(slot, "Captures", 1), Moments.capture(n, room)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -36,6 +38,9 @@ local function publish(id: string)
 	if folder:GetAttribute("Owner") ~= r.owner then
 		folder:SetAttribute("Owner", r.owner)
 	end
+	if r.lock <= 0 and folder:GetAttribute("LockedUntil") ~= 0 then
+		folder:SetAttribute("LockedUntil", 0)
+	end
 end
 
 function Rooms.reset(redHome: string, blueHome: string)
@@ -59,8 +64,13 @@ function Rooms.near(position: Vector3, range: number): string?
 	return nil
 end
 
+local function locked(id: string)
+	folders[id]:SetAttribute("LockedUntil", workspace:GetServerTimeNow() + Rooms.state[id].lock)
+end
+
 local function captured(id: string, team: number, n: number, now: number)
 	local slots = { n }
+	locked(id)
 	for who, at in passers[id] do
 		if who ~= n and now - at <= Config.Capture.driftDelay and ctx.Planes.list[who].team == team then
 			table.insert(slots, who)
@@ -73,11 +83,17 @@ local function captured(id: string, team: number, n: number, now: number)
 	ctx.Match.award(n, "capture", parts, xp, Config.PlayerScore.capture)
 	ctx.Goals.count(n, "capture")
 	Broadcast.all("Capture", { room = id, team = team, slots = slots })
+	ctx.Slots.list[n].losses = 0
+	ctx.Moments.capture(n, id)
 end
 
 local function pass(id: string, n: number, team: number, now: number)
 	passedAt[n] = now
-	local result = RoomRules.pass(Rooms.state[id], team, Rooms.contested[id], ctx.Match.underdog == team)
+	local result = RoomRules.pass(Rooms.state[id], team, ctx.Match.underdog == team)
+	local player = ctx.Slots.player(n)
+	if result.blocked and player then
+		Broadcast.to(player, "Blocked", { slot = n, room = id })
+	end
 	if not result.moved then
 		return
 	end
@@ -93,14 +109,23 @@ local function pass(id: string, n: number, team: number, now: number)
 	end
 end
 
-function Rooms.darken(id: string, n: number, team: number) -- the big firework puts the light out, whoever holds it
+-- The big firework: the room it bursts in is yours, whoever held it and however locked it was
+function Rooms.take(id: string, n: number, team: number)
 	if not ctx.Match.live() or Rooms.owners[id] == team then
-		return -- never your own light
+		return
 	end
-	Rooms.state[id] = RoomRules.new(0)
-	passers[id] = {}
+	local r = RoomRules.new(team)
+	r.lock = Config.Capture.fireworkLock
+	Rooms.state[id] = r
 	publish(id)
-	Broadcast.all("Capture", { room = id, team = 0, slots = if n > 0 then { n } else {} })
+	if n > 0 then
+		captured(id, team, n, workspace:GetServerTimeNow())
+	else -- its pilot has left: the room still counts for the team
+		passers[id] = {}
+		locked(id)
+		ctx.Match.teamScore(team, Config.Score.capture)
+		Broadcast.all("Capture", { room = id, team = team, slots = {} })
+	end
 end
 
 local function contests()

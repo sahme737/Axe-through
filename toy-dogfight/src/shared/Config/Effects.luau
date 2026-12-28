@@ -104,6 +104,19 @@ local Chips: { [string]: Chip } = {
 		flutter = 9,
 		speed = 28,
 	},
+	glass = {
+		shape = "Block",
+		size = v3(0.9, 0.1, 0.7),
+		vary = 0.5,
+		material = M.Glass,
+		clear = 0.3,
+		life = 1.2,
+		gravity = 60,
+		drag = 0.8,
+		spin = 12,
+		flutter = 0,
+		speed = 32,
+	},
 	stars = {
 		shape = "Block",
 		size = v3(0.65, 0.65, 0.14),
@@ -144,6 +157,20 @@ local Chips: { [string]: Chip } = {
 		flutter = 0,
 		speed = 16,
 	}, -- earned parts on their way to a plane
+	lines = {
+		shape = "Block",
+		size = v3(0.1, 0.1, 9),
+		vary = 0.4,
+		material = M.Neon,
+		clear = 0.45,
+		life = 0.34,
+		gravity = 0,
+		drag = 0,
+		spin = 0,
+		flutter = 0,
+		speed = 0,
+		along = true,
+	},
 	marbles = {
 		shape = "Ball",
 		size = v3(0.9, 0.9, 0.9),
@@ -229,6 +256,7 @@ return {
 		cream = rgb(255, 246, 224),
 		gold = rgb(255, 208, 92),
 		brass = rgb(226, 178, 86),
+		golden = rgb(255, 200, 76),
 		air = rgb(236, 244, 255),
 		pickup = {
 			glue = rgb(120, 220, 130),
@@ -257,8 +285,20 @@ return {
 	Muzzle = { sparks = 2, puffs = 1 },
 	Impact = { spray = 7, sparks = 2 },
 	-- A confirmed hit: white pop plus paint flying back at the shooter. Misses only leave a splat.
-	Hit = { flash = 2.6, flashTime = 0.09, spray = 12, sparks = 5, chips = 3 },
-	Kick = { hitTaken = 0.25, bigHitTaken = 0.6, down = 1, bounce = 0.35, blast = 0.8, blastRange = 110 }, -- 0..1, sent to CameraRig.kick
+	Hit = { flash = 3.4, flashTime = 0.1, spray = 14, sparks = 7, chips = 4 },
+	White = { time = 0.06, gap = 1 / 3, clear = 0.15 }, -- a plane that is hit turns white; `gap` keeps it to 3 a second
+	-- 0..1, sent to CameraRig.kick
+	Kick = {
+		hitTaken = 0.5,
+		bigHitTaken = 0.8,
+		bigHit = 20,
+		down = 1,
+		ownDown = 0.45,
+		bounce = 0.55,
+		boost = 0.35,
+		blast = 0.8,
+		blastRange = 110,
+	},
 
 	-- Big booms. `radius` of the pop follows the real splash size.
 	Blast = {
@@ -280,17 +320,29 @@ return {
 		spin = 9,
 		radius = 0.8, -- half thickness used against walls
 		chips = 16, -- victim's own burst look; the shooter's look adds the same again
+		own = { chips = 1.7, pop = 11, popTime = 0.24, sparks = 22, glitter = 14 }, -- the one you shot down yourself
 		prebuild = 0.35, -- seconds between building the pieces of one plane and the next, ahead of need
 	},
 
 	Boost = { streakLife = 0.22, streakWidth = 0.55, jet = 16, startPuff = 6, slack = 1.14 }, -- slack: over cruise counts as boosting for other planes
+	-- White streaks rushing past the camera as your boost bites
+	SpeedLines = { seconds = 0.25, count = 22, near = 9, far = 20, ahead = 60, speed = 70 },
 	Roll = { rate = 6.5, hold = 0.3, sparks = 5 }, -- radians/s of lean that reads as a barrel roll
+	TrailTint = 0.45, -- how far a trail leans to the colour of its pilot's mastery rank
 	Sputter = { rate = 7, boltGap = 1.1 },
 	Protect = { size = 12, clear = 0.72 },
 	Spawn = { glitter = 16, puffs = 4 },
 	Prize = { rate = 14 },
 	Drop = { reach = 26, lean = 0.45, glint = 1.6 }, -- a wreck's parts lean towards your plane inside `reach`
 	Streak = { [3] = 14, [5] = 24, [8] = 40 } :: { [number]: number }, -- stars per milestone
+	-- Flourishes for `Game "Moment"`
+	Moment = {
+		triple = { fans = 3, gap = 0.13, stars = 9 },
+		storm = { rings = 5, gap = 0.1, toys = 10, glitter = 26 },
+		payback = { chips = 16, sparks = 14 },
+	},
+	Wingmates = { seconds = 3, width = 1.1, sag = 5, reach = 320, pairs = 2 }, -- the ribbon between two planes
+	Secret = { chips = 26, glitter = 24, pop = 9, all = 2.2 }, -- all: times as much for the last one
 	Collect = { chips = 7, sparks = 6, pull = 260 }, -- pull: how hard bits chase the plane
 
 	Capture = {
@@ -308,8 +360,55 @@ return {
 		pulse = 1, -- slow pulses a second on a contested ring
 	},
 
+	-- A captured room is shut for a while: solid ring, a padlock in the top of it, one pulse when it opens
+	Lock = {
+		bright = 0.3, -- towards white
+		height = 12.4, -- above the ring's middle: planes go under it
+		body = v3(5, 4, 1.8),
+		plate = v3(1, 1.7, 2),
+		bow = {
+			{ size = v3(0.8, 2.6, 0.8), at = CFrame.new(-1.5, 3, 0) },
+			{ size = v3(0.8, 2.6, 0.8), at = CFrame.new(1.5, 3, 0) },
+			{ size = v3(3.8, 0.8, 0.8), at = CFrame.new(0, 4.4, 0) },
+		},
+		brass = rgb(238, 184, 72),
+		steel = rgb(206, 214, 224),
+		dark = rgb(72, 52, 40),
+		lift = 1.3, -- how far the bow springs up
+		pulse = 0.8,
+		sparks = 16,
+		buzz = 0.4,
+		buzzRate = 48, -- radians/s
+		buzzSway = 0.7, -- studs
+		buzzSparks = 5,
+		fireworkWait = 1, -- seconds a firework's burst and the capture it makes may be apart
+	},
+	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
+	Bonus = { gap = 0.4, reach = 200, glitter = 3, taken = 14 },
+
 	Finale = { tint = rgb(255, 238, 208), saturation = 0.1, contrast = 0.06, seconds = 2.5 },
-	Confetti = { seconds = 6, rate = 26, ahead = 34, width = 46, above = 20 },
+	Confetti = { seconds = 6, rate = 26, ahead = 34, width = 46, above = 20, perRoom = 16 },
+
+	-- HOUSE SURPRISES (docs/POLISH.md D1). Local to this screen and worked out from MatchState alone, so they always end.
+	Blackout = {
+		fadeIn = 0.9,
+		fadeOut = 1.4,
+		cue = 5, -- seconds of warning: the lamps sink slowly to `cueDip` of the way
+		cueDip = 0.3,
+		sun = 0.22, -- share of the daylight left: moonlight
+		ambient = rgb(92, 108, 158), -- blue, and bright enough to see furniture on a phone outdoors
+		outdoor = rgb(76, 92, 140),
+		night = 0.4, -- hour on the clock: the sky outside the windows
+		tint = rgb(206, 218, 255),
+		brightness = 0.03, -- lifts the darkest corners
+		keep = { Lamp = 0.3, Glow = 0.28, Fire = 0.6, Window = 0 } :: { [string]: number }, -- share of its light that stays
+		fire = { Flame = true, FireEmbers = true, FireLight = true } :: { [string]: boolean }, -- glowing parts that burn
+		window = rgb(44, 56, 98), -- the panes at night
+		engine = 1.7, -- studs: the light at the back of every plane
+		outline = 0, -- transparency of the line round enemies
+	},
+	Golden = { ambient = rgb(224, 172, 84), mix = 0.5, power = 1.5, window = 0.5, gap = 0.28, glitter = 5, stars = 22 },
+	Rockets = { gap = 0.3, reach = 190, sparks = 5, start = 8, above = 26 },
 
 	-- AMBIENCE ---------------------------------------------------------------------------------------------------
 	Ambience = {
@@ -354,5 +453,5 @@ return {
 		lampShadows = { Low = false, Medium = false, High = true },
 		brightness = { Low = 0.6, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
 	},
-	Settings = { quality = "Quality", reducedShake = "ReduceShake" }, -- keys read from ctx.Settings
+	Settings = { quality = "Quality", reducedShake = "ReduceShake", reducedFlash = "ReduceFlash" }, -- keys read from ctx.Settings
 }

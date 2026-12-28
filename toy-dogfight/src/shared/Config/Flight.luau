@@ -84,7 +84,8 @@ return {
 
 	-- Handling shared by every plane
 	Handling = {
-		steerResponse = 7, -- 1/s ease towards stick input; 90% of the turn in 0.33 s: lively, not twitchy
+		steerResponse = 12, -- 1/s ease towards stick input; 90% of the turn in 0.19 s: crisp, and still no jerk on the first frame
+		steerRelease = 18, -- 1/s when the stick is let go or thrown the other way: under 6 degrees of drift, so aim stops where you stop
 		speedResponse = 2.5, -- 1/s ease towards target speed; boost is felt in under half a second
 		maxPitch = 65, -- degrees; no upside-down flying, so phone players never lose the horizon
 		levelRate = 45, -- degrees/s nose returns to level with the stick centred
@@ -99,6 +100,10 @@ return {
 		boostTurn = 0.85, -- turn multiplier while boosting: straight lines pay
 		boostMinStart = 0.15, -- of the tank, so a drained boost does not stutter
 		boostRefillDelay = 0.6, -- seconds after letting go
+	},
+
+	Boost = {
+		surge = 0.45, -- share of the missing boost speed handed over at once, so the button is felt on the first frame
 	},
 
 	Roll = {
@@ -145,10 +150,32 @@ return {
 		roll = 0.25, -- share of bank the camera shares; more makes small screens sickening
 		fov = 72,
 		boostFov = 82,
-		fovResponse = 5,
+		fovResponse = 9, -- 1/s: the view opens with the boost, not after it
 		minDistance = 9, -- when squeezed by furniture
 		radius = 1.5, -- camera collision
 		spectate = 40, -- distance of the slow orbit while waiting to respawn
+		punch = { degrees = 5, seconds = 0.25 }, -- the view tightens when you shoot someone down
+	},
+
+	-- The aim circle sits as far away as what you are chasing, so it lies over the target instead of behind it
+	Aim = {
+		near = 30, -- studs
+		far = 120, -- also with no target
+		response = 10, -- 1/s
+	},
+
+	-- Your own hits
+	HitMark = {
+		hold = 0.2, -- seconds a hit may wait for its tracer to arrive on your screen
+		reset = 1, -- seconds without a hit before the running total starts again
+	},
+
+	-- Vibration, 0..1 for the two motors of a gamepad; phones get the closest built-in tap
+	Haptics = {
+		light = { small = 0.35, large = 0, seconds = 0.06 }, -- you hit
+		medium = { small = 0.5, large = 0.45, seconds = 0.12 }, -- you were hit
+		strong = { small = 0.8, large = 1, seconds = 0.3 }, -- a plane went down, theirs or yours
+		gap = 0.1, -- seconds between two of the same strength
 	},
 
 	Net = {

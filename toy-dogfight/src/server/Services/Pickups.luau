@@ -1,6 +1,7 @@
 --!strict
 -- Weapon and glue pickups at Layout.Pickups, and the bundles shot-down planes leave behind.
---   Pickups.drop(n, position), Pickups.available(id), Pickups.list, Pickups.drops, Pickups.reset()
+--   Pickups.drop(n, position), Pickups.list, Pickups.drops, Pickups.reset(), Pickups.rockets(on): the rocket surprise
+-- A spot marked `bonus` in Layout is gold: double ammo.
 -- `Drop` {id, pos, parts, floor, team}: it sinks Combat.Drop.sink studs/s to height `floor`. `DropTaken` {id, slot}: slot 0 = it faded away.
 -- Calls out: Weapons.give(n, kind), Planes.heal(n, amount), Match.award(n, "drop", ...), Match.live(), Goals.count(n, "pickup"|"glue"|"drop")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,12 +28,16 @@ local last: { Vector3 } = {}
 local lives: { number } = {}
 local turn = 0
 local nextDrop = 0
+local raining = false -- every spot gives rockets
 
 local function choose(spot: Spot)
 	local kinds = spot.info.kinds
 	local kind = kinds[random:NextInteger(1, #kinds)]
 	if #kinds > 1 and kind == spot.kind then
 		kind = kinds[(table.find(kinds, kind) :: number) % #kinds + 1]
+	end
+	if raining then
+		kind = "rocket"
 	end
 	spot.kind = kind
 	spot.folder:SetAttribute("Kind", kind)
@@ -43,6 +48,18 @@ local function setReady(spot: Spot, ready: boolean, at: number)
 	spot.at = at
 	spot.folder:SetAttribute("RespawnAt", at)
 	spot.folder:SetAttribute("Available", ready)
+end
+
+function Pickups.rockets(on: boolean)
+	raining = on
+	for _, spot in Pickups.list do
+		if on then
+			choose(spot)
+			setReady(spot, true, 0)
+		elseif spot.ready then
+			choose(spot) -- an empty spot chooses when it fills
+		end
+	end
 end
 
 function Pickups.reset()
@@ -81,10 +98,10 @@ local function take(n: number, spot: Spot, now: number)
 		if not ctx.Planes.heal(n, Config.Pickups.glueHeal) then
 			return
 		end
-	elseif not ctx.Weapons.give(n, kind) then
+	elseif not ctx.Weapons.give(n, kind, spot.info.bonus) then
 		return
 	end
-	setReady(spot, false, now + Config.Pickups.respawn[kind])
+	setReady(spot, false, now + (if raining then MatchConfig.Surprises.rockets.respawn else Config.Pickups.respawn[kind]))
 	Broadcast.all("Pickup", { slot = n, id = spot.info.id, kind = kind })
 	if ctx.Match.live() then
 		ctx.Goals.count(n, "pickup")
@@ -139,6 +156,7 @@ function Pickups.step(_dt: number, now: number)
 				ctx.Planes.heal(n, D.heal)
 				ctx.Match.award(n, "drop", D.parts, 0, MatchConfig.PlayerScore.drop)
 				ctx.Goals.count(n, "drop")
+				ctx.Slots.list[n].tally.drops += 1
 			end
 		end
 	end

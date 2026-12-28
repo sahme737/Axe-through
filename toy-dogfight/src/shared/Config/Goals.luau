@@ -19,6 +19,7 @@ export type Event =
 	| "streak3" -- reached a streak of 3
 	| "eventRide" -- spent 1 s inside an active room event
 	| "mvp"
+	| "friendMatch" -- finished a match with a friend or squad mate on the server
 	| "score" -- player score, added at the end of a match
 
 export type GoalDef = {
@@ -70,6 +71,9 @@ local Weekly: { [string]: { GoalDef } } = {
 		{ id = "w_down", text = "Shoot down %d planes this week", event = "down", target = 50, reward = 300, level = 1 },
 		{ id = "w_special", text = "Land %d special hits this week", event = "special", target = 35, reward = 300, level = 2 },
 	},
+	friends = {
+		{ id = "w_friends", text = "Finish %d matches with a friend", event = "friendMatch", target = 5, reward = 250, level = 1 },
+	},
 }
 
 return {
@@ -117,7 +121,7 @@ return {
 	DailySlots = { "easy", "medium", "hard" }, -- one of each, the same for the whole UTC day
 	DailyAllBonus = 40, -- parts for claiming all three
 	Weekly = Weekly,
-	WeeklySlots = { "play", "team", "skill" },
+	WeeklySlots = { "play", "team", "skill", "friends" },
 	WeekResetDay = 1, -- Monday 00:00 UTC. GoalView ids start with "w_"
 
 	-- Claimed on the home screen. Seven days, then it starts again at day 1; streak keeps counting up.
@@ -134,6 +138,11 @@ return {
 		parts = { 60, 120, 250, 500, 1000 },
 		-- Rank 3 and 5 also put a small bronze or gold plate beside the plane's name on the results table
 	},
+
+	-- Personal bests in one match, in the order they are shown
+	Records = { "score", "downs", "captures", "streak", "damage" },
+	-- Stunt lines (Layout.Secrets): parts once each, outside the match cap. All of them: the look, which is never sold.
+	Secrets = { parts = 20, look = "d_explorer" },
 
 	-- Lifetime medals, shown on the profile. Also good for Roblox badges once Syed creates them.
 	Medals = {

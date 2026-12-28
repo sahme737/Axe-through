@@ -20,6 +20,7 @@ export type Cosmetic = {
 	slot: Slot,
 	name: string,
 	price: number, -- parts; 0 = everyone owns it
+	earn: string?, -- set: never sold, offered or given to bots; this says how to get it. Its price is not used, and is above 0 so nobody starts with it
 	level: number, -- pilot level needed to buy; 1 = none
 	order: number,
 	vip: boolean, -- true: could join the VIP set later. Until Syed creates VIP it is sold for parts like the rest
@@ -48,9 +49,9 @@ local Planes: { [string]: Kit } = {
 	-- Two cheap kits, opposite styles: the second plane is a real choice at 450 parts, about match three.
 	dart = { id = "dart", name = "Dart", role = "Light", good = "Fast and quick to turn", weak = "Breaks easily", unit = 10, order = 2, starter = false },
 	bumble = { id = "bumble", name = "Bumble", role = "Tough", good = "Takes the most hits", weak = "Slow, can't run away", unit = 10, order = 3, starter = false },
-	loop = { id = "loop", name = "Loop", role = "Turner", good = "Tightest turn in the house", weak = "Slow in a straight line", unit = 28, order = 4, starter = false }, -- 1,260
-	comet = { id = "comet", name = "Comet", role = "Racer", good = "Longest boost, hard hits", weak = "Wide turns", unit = 52, order = 5, starter = false }, -- 2,340
-	mallard = { id = "mallard", name = "Mallard", role = "Carrier", good = "Half again as much special ammo", weak = "Weaker pellet gun", unit = 80, order = 6, starter = false }, -- 3,600
+	loop = { id = "loop", name = "Loop", role = "Turner", good = "Tightest turn in the house", weak = "Slow in a straight line", unit = 24, order = 4, starter = false }, -- 1,080
+	comet = { id = "comet", name = "Comet", role = "Racer", good = "Longest boost, hard hits", weak = "Wide turns", unit = 40, order = 5, starter = false }, -- 1,800
+	mallard = { id = "mallard", name = "Puddle", role = "Carrier", good = "Half again as much special ammo", weak = "Weaker pellet gun", unit = 64, order = 6, starter = false }, -- 2,880
 }
 
 local Cosmetics: { Cosmetic } = {
@@ -81,6 +82,7 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "d_teeth", slot = "Decal", name = "Shark grin", price = 900, level = 13, order = 8, vip = false, design = "teeth", main = rgb(255, 255, 255), accent = rgb(216, 72, 86) },
 	{ id = "d_flames", slot = "Decal", name = "Hot nose", price = 1200, level = 17, order = 9, vip = true, design = "flames", main = rgb(255, 146, 40), accent = rgb(255, 224, 90) },
 	{ id = "d_crown", slot = "Decal", name = "House crown", price = 3000, level = 30, order = 10, vip = false, design = "crown", main = rgb(250, 200, 80), accent = rgb(130, 80, 190) },
+	{ id = "d_explorer", slot = "Decal", name = "House explorer", price = 1, level = 99, order = 11, vip = false, earn = "Find all six house secrets", design = "explorer", main = rgb(28, 140, 132), accent = rgb(52, 44, 58) },
 
 	-- TRAILS (at most 0.9 s long) -----------------------------------------------------------------------------
 	{ id = "t_air", slot = "Trail", name = "Thin air", price = 0, level = 1, order = 1, vip = false, colors = { rgb(255, 255, 255) }, style = "twin", width = 0.4, life = 0.45, glow = 0.1 },
@@ -120,6 +122,12 @@ return {
 	-- Price of piece n = unit x weight n. Sum is 45. Early pieces are cheap so match one already builds something.
 	PieceWeight = { 4, 4, 5, 5, 6, 6, 7, 8 },
 	Cosmetics = Cosmetics,
+	-- One plane a day you don't own, free. A match counts after Config.Match.Seating.lateJoinShare seconds of play in it.
+	-- Whoever owns them all gets one of their own instead, earning mastery `ownedMastery` times over all day.
+	Loaner = { matches = 3, ownedMastery = 2 },
+	TestFlight = { pieces = 4 }, -- of 8: one free match, once per plane
+	-- A choice of two looks at these levels, then at every `every` levels after the last
+	Picks = { levels = { 2, 4, 6, 8, 10 }, every = 5, maxPrice = 1200 },
 	Defaults = {
 		Plane = "sprout",
 		Paint = "p_classic",

@@ -2,12 +2,14 @@
 -- What you see while flying. Two layers: "Marks" sits on the world (reticle, names, arrows), "Hud" inside the safe area
 -- (score, rooms, health). It reads MatchState and the drawn planes; it never decides anything.
 --   Hud.lockTarget(): number?     the slot a held bottle rocket has locked, for Shots to send with `Special`
+--   Hud.hit(slot, damage, total, streak)   your shot has landed: the mark and the running total. Called by Shots
 --   Hud.visible(on)               Home and Results hide it
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Combat = require(Shared.Config.Combat)
+local Flight = require(Shared.Config.Flight)
 local Layout = require(Shared.Layout)
 local Match = require(Shared.Config.Match)
 local Net = require(Shared.Net)
@@ -32,9 +34,16 @@ local scoreLabels: { any } = {}
 local clockLabel: any
 local clockPlate: any
 local clockPaint: any
-type RoomChip = { box: any, fill: any, paint: any, mark: any, name: any, edge: any, owner: number, progress: number }
+type RoomChip = { box: any, fill: any, paint: any, mark: any, name: any, edge: any, gold: any, lock: any, wait: any, x: number, owner: number, progress: number, tab: string }
 local rooms: { [string]: RoomChip } = {}
 local status: { holder: any, label: any, stripe: any }
+local surprise: { box: any, paint: any, edge: any, name: any, line: any, number: any, drain: any, kind: string }
+local count: { box: any, letters: UiKit.Prize, plea: any, last: number }
+
+-- the ring you just flew was locked
+local blocked: { box: any, wait: any, room: string, born: number }
+
+local GOLD_INK = Color3.fromRGB(52, 30, 6)
 
 local function buildScore(root: any)
 	local top = group({ Name = "Score", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(372, 112) }, root)
@@ -71,7 +80,15 @@ local function buildScore(root: any)
 		local mark = UiKit.mark(0, 11, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 9, 0.5, 0), ZIndex = 3 }, box)
 		local name = text(Ui.RoomNames[id], { Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -28, 1, -1), ZIndex = 3 }, box, "body", 14, C.light, "Center")
 		UiKit.outline(name, 1.25, C.ink, 0.45)
-		rooms[id] = { box = box, fill = fill, paint = paint, mark = mark, name = name, edge = edge, owner = -1, progress = 9 }
+		-- the golden room: three times the points
+		local gold = new("Frame", { AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 30, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), Visible = false, ZIndex = 4 }, box)
+		UiKit.gradient(gold, C.brassUp, C.brass)
+		text("x3", { Size = UDim2.fromScale(1, 0.96) }, gold, "display", 18, GOLD_INK, "Center")
+		-- just turned: nobody can take it back for a few seconds
+		local lock = new("Frame", { Name = "Locked", AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 39, 1, 0), BackgroundColor3 = C.navy, Visible = false, ZIndex = 4 }, box)
+		UiKit.padlock(16, C.light, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 5, 0.5, 0) }, lock)
+		local wait = text("", { Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -19, 0.96, 0) }, lock, "display", 18, C.light, "Center")
+		rooms[id] = { x = (i - 1) * 126, tab = "", lock = lock, wait = wait, gold = gold, box = box, fill = fill, paint = paint, mark = mark, name = name, edge = edge, owner = -1, progress = 9 }
 	end
 
 	local tag = UiKit.plate({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.fromOffset(330, 32), Visible = false }, top, 7, 0.12, 0)
@@ -80,6 +97,32 @@ local function buildScore(root: any)
 		stripe = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(0, 5, 1, 0), BackgroundColor3 = C.brass }, tag.body),
 		label = text("", { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -20, 1, 0) }, tag.body, "body", 15, C.light, "Center"),
 	}
+
+	-- the House Surprise: counted in, then counted out
+	local box = group({ Name = "Surprise", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 98), Size = UDim2.fromOffset(300, 46), Visible = false }, top)
+	UiKit.shadow(box, 10, 0.7)
+	local body = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true }, box)
+	UiKit.corner(body, 10)
+	local paint = UiKit.gradient(body, C.brassUp, C.brass)
+	local edge = UiKit.stroke(body, C.light, 1.5, 0.15)
+	local disc = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(0, 52, 1, 0), BackgroundColor3 = C.navy }, body)
+	UiKit.corner(disc, 10)
+	surprise = {
+		box = box,
+		paint = paint,
+		edge = edge,
+		number = text("", { Size = UDim2.new(1, 0, 1, -2) }, disc, "display", 32, C.light, "Center"),
+		name = text("", { Position = UDim2.fromOffset(62, 3), Size = UDim2.new(1, -70, 0, 24) }, body, "display", 21, GOLD_INK),
+		line = text("", { Position = UDim2.fromOffset(62, 24), Size = UDim2.new(1, -70, 0, 17) }, body, "body", 14, GOLD_INK),
+		drain = new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 52, 1, 0), Size = UDim2.new(1, -52, 0, 4), BackgroundColor3 = C.navy, BackgroundTransparency = 0.25 }, body),
+		kind = "",
+	}
+
+	-- the last ten seconds
+	local ten = group({ Name = "Count", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 94), Size = UDim2.fromOffset(300, 100), Visible = false }, root)
+	local plea = UiKit.plate({ Name = "Plea", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 74), Size = UDim2.fromOffset(212, 28), Visible = false }, ten, 7, 0.08, 0)
+	text("LIGHT ONE MORE ROOM", { Size = UDim2.new(1, 0, 1, -1) }, plea.body, "head", 18, C.brassUp, "Center")
+	count = { box = ten, letters = UiKit.prize("", 64, { Size = UDim2.new(1, 0, 0, 76) }, ten), plea = plea.holder, last = -1 }
 end
 
 -- Seconds since scoring began, or nil outside it
@@ -97,6 +140,15 @@ function Hud.played(): number?
 	return nil
 end
 
+-- The train's firework is still there to take, and the seconds until its glass dome pops: 0 = open
+function Hud.prize(now: number): (boolean, number)
+	local train = UiKit.state and UiKit.state:FindFirstChild("Train")
+	if not train or not train:GetAttribute("Active") or not train:GetAttribute("HasPrize") then
+		return false, 0
+	end
+	return true, math.max((train:GetAttribute("OpensAt") or 0) - now, 0)
+end
+
 local EVENT_TEXT: { [string]: string } = { steam = "KETTLE STEAM", fan = "CEILING FAN", door = "FRONT DOOR" }
 
 -- One quiet line under the rooms: the most useful thing right now
@@ -112,10 +164,18 @@ local function statusText(): (string?, Color3)
 	for _, at in Match.Train.runs do
 		local wait = at - t
 		if wait > 0 and wait <= Match.Train.warning then
-			return `Train in {math.ceil(wait)}. First plane wins the firework`, C.brassUp
+			return `Train in {math.ceil(wait)}. Race it for the firework`, C.brassUp
 		end
 	end
-	for name, event: any in Match.RoomEvents :: any do
+	local mySlot = UiKit.slot(UiKit.mySlot())
+	if mySlot and mySlot:GetAttribute("Alive") and mySlot:GetAttribute("Special") == "firework" then
+		return "Burst it in a room to take the room", C.brassUp
+	end
+	local prize, opens = Hud.prize(now)
+	if prize then
+		return if opens > 0 then `Firework opens in {math.ceil(opens)}. Get to the train` else "Take the firework off the train", C.brassUp
+	end
+	for name, event: any in RoomRules.events() :: any do
 		local wait = if t < event.first then event.first - t else event.every - (t - event.first) % event.every
 		if wait <= event.warning then
 			return `{Ui.RoomNames[event.room]}: {string.lower(EVENT_TEXT[name] or name)} in {math.ceil(wait)}`, C.warn
@@ -124,12 +184,69 @@ local function statusText(): (string?, Color3)
 	local underdog = UiKit.get("Underdog") or 0
 	if underdog ~= 0 then
 		local mine = underdog == UiKit.teamOf(UiKit.mySlot())
-		return if mine then "Underdog: one pass turns a room" else `{Ui.Team[underdog].name} is the underdog`, UiKit.teamColors(underdog).main
+		return if mine then "Underdog: you are back in the air sooner" else `{Ui.Team[underdog].name} is the underdog`, UiKit.teamColors(underdog).main
 	end
 	if phase == "Finale" then
 		return "Rooms score double", C.brassUp
 	end
 	return nil, C.brass
+end
+
+-- The last ten seconds, big and in the middle, and what would still turn it round
+local function updateCount(left: number, on: boolean)
+	local whole = math.ceil(left)
+	local show = on and whole <= 10 and whole > 0 and not ctx.Feed.busy()
+	count.box.Visible = show
+	if not show then
+		count.last = -1
+		return
+	end
+	if whole ~= count.last then
+		count.last = whole
+		local late = whole <= 3
+		count.letters.set(tostring(whole), if late then Color3.fromRGB(255, 196, 160) else C.brassUp, if late then Ui.Team[1].main else C.brass, if hud.height < 600 then 56 else 68)
+		UiKit.pop(count.letters.gui, 1.45)
+	end
+	local mine = UiKit.teamOf(UiKit.mySlot())
+	local red, blue = UiKit.get("RedScore") or 0, UiKit.get("BlueScore") or 0
+	local behind = if mine == 1 then blue - red elseif mine == 2 then red - blue else 0
+	local all = true
+	for id in rooms do
+		all = all and UiKit.room(id) == mine
+	end
+	count.plea.Visible = behind > 0 and behind < H.closeGap and not all
+	count.plea.Position = UDim2.new(0.5, 0, 0, if hud.height < 600 then 62 else 78)
+end
+
+-- Counted in for five seconds, then what is left of it. Everything from the clock.
+local function updateSurprise(now: number): boolean
+	local kind = UiKit.get("Surprise") or ""
+	local def = Ui.Surprises[kind]
+	local at, ends = UiKit.get("SurpriseAt") or 0, UiKit.get("SurpriseEnds") or 0
+	local coming = at - now
+	local on = def ~= nil and at > 0 and Hud.played() ~= nil and coming <= Match.Surprises.warning and now < ends
+	surprise.box.Visible = on and not ctx.Feed.busy()
+	if not def or not on then
+		surprise.kind = ""
+		return false
+	end
+	if surprise.kind ~= kind then
+		surprise.kind = kind
+		surprise.paint.Color = ColorSequence.new(def.up, def.down)
+		surprise.name.Text = def.name
+	end
+	local number = tostring(math.ceil(if coming > 0 then coming else ends - now))
+	if surprise.number.Text ~= number then
+		surprise.number.Text = number
+		if coming > 0 then
+			UiKit.pop(surprise.box, 1.12)
+		end
+	end
+	local gold = Ui.RoomNames[UiKit.get("GoldenRoom") or ""]
+	surprise.line.Text = if coming > 0 then "Get ready" elseif gold then `{gold} scores triple` else def.line
+	surprise.drain.Visible = coming <= 0
+	surprise.drain.Size = UDim2.new(math.clamp((ends - now) / math.max(ends - at, 1), 0, 1), -52, 0, 4)
+	return true
 end
 
 local lastTick = -1
@@ -154,9 +271,11 @@ local function updateScore(now: number)
 		UiKit.pop(clockPlate, 1.12)
 	end
 	lastTick = whole
+	updateCount(left, gold)
+	local golden = UiKit.get("GoldenRoom") or ""
 
 	for id, chip in rooms do
-		local owner, progress, contested = UiKit.room(id)
+		local owner, progress, locked = UiKit.room(id)
 		if owner ~= chip.owner then
 			if chip.owner >= 0 and owner ~= 0 then
 				UiKit.pop(chip.box, 1.2)
@@ -173,14 +292,31 @@ local function updateScore(now: number)
 			chip.fill.Position = UDim2.fromScale(if side == 2 then 1 else 0, 0)
 			UiKit.tween(chip.fill, 0.3, { Size = UDim2.fromScale(math.clamp(math.abs(progress), 0, 1), 1) })
 		end
-		chip.edge.Color = if contested then C.brassUp else UiKit.teamColors(owner).up
-		chip.edge.Transparency = if contested then 0.25 + 0.25 * math.sin(now * 5) else 0.4
-		chip.edge.Thickness = if contested then 2.5 else 1.25
+		local gilded = golden == id
+		-- one tab at its right end: the padlock while it is locked, else the triple score
+		local tab = if locked > 0 then "lock" elseif gilded then "gold" else ""
+		if chip.tab ~= tab then
+			if tab == "gold" and chip.tab == "" then
+				UiKit.pop(chip.box, 1.3)
+			end
+			chip.tab = tab
+			chip.gold.Visible = tab == "gold"
+			chip.lock.Visible = tab == "lock"
+			chip.name.Size = UDim2.new(1, if tab == "lock" then -65 elseif tab == "gold" then -54 else -28, 1, -1)
+			chip.name.Text = if tab == "" then Ui.RoomNames[id] else Ui.RoomShort[id]
+		end
+		if tab == "lock" then
+			chip.wait.Text = tostring(math.ceil(locked))
+		end
+		chip.edge.Color = if gilded then C.brassUp else UiKit.teamColors(owner).up
+		chip.edge.Transparency = if gilded then 0 else 0.4
+		chip.edge.Thickness = if gilded then 2.5 else 1.25
 	end
 
 	local line, color = statusText()
 	-- one thing at a time under the score
-	status.holder.Visible = line ~= nil and not ctx.Feed.busy()
+	local special = updateSurprise(now)
+	status.holder.Visible = line ~= nil and not special and not count.box.Visible and not ctx.Feed.busy()
 	if line and status.label.Text ~= line then
 		status.label.Text = line
 		status.stripe.BackgroundColor3 = color
@@ -192,6 +328,8 @@ end
 local healthBar: UiKit.Bar
 local boostBar: UiKit.Bar
 local healthLabel: any
+local lost: any -- what the last hits took, running out
+local shownShare = 1
 local gauge: any
 local specialBox: any
 local specialView: UiKit.View?
@@ -200,13 +338,15 @@ local specialKey: any
 local pips: { any } = {}
 local shownSpecial = "none"
 local glow: { any } = {}
-local down: { card: any, by: any, mark: any, time: any, from: any, ring: any }
+local down: { card: any, dealt: any, by: any, mark: any, time: any, from: any, ring: any }
 
 local function buildOwn(root: any)
 	gauge = group({ Name = "Gauges", AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(280, 44) }, root)
 	local plate = UiKit.plate({ Size = UDim2.fromScale(1, 1) }, gauge, 10, 0.3, 0.5)
 	healthLabel = text("100", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(48, 43) }, plate.body, "number", 26, C.light, "Center")
 	healthBar = UiKit.bar({ Position = UDim2.fromOffset(60, 9), Size = UDim2.new(1, -72, 0, 13) }, plate.body, C.goodUp, C.good)
+	lost = new("Frame", { Name = "Lost", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 236, 214), ZIndex = 0 }, healthBar.gui)
+	UiKit.corner(lost)
 	boostBar = UiKit.bar({ Position = UDim2.fromOffset(60, 28), Size = UDim2.new(1, -72, 0, 7) }, plate.body, C.brassUp, C.brass)
 
 	-- keyboard and gamepad only; on touch it lives on the button
@@ -231,7 +371,8 @@ local function buildOwn(root: any)
 	text("SHOT DOWN BY", { Position = UDim2.fromOffset(46, 12), Size = UDim2.fromOffset(220, 20) }, card.body, "body", Ui.Text.tiny, C.mute)
 	down.mark = UiKit.mark(1, 18, { Position = UDim2.fromOffset(47, 41) }, card.body)
 	down.by = text("", { Position = UDim2.fromOffset(74, 32), Size = UDim2.fromOffset(222, 36), TextTruncate = Enum.TextTruncate.AtEnd }, card.body, "display", 28)
-	down.from = text("", { Position = UDim2.fromOffset(46, 70), Size = UDim2.fromOffset(250, 22) }, card.body, "body", 15, C.brassUp)
+	down.dealt = text("", { Position = UDim2.fromOffset(46, 68), Size = UDim2.fromOffset(250, 22) }, card.body, "body", 16, C.brassUp)
+	down.from = text("", { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 46, 1, -11), Size = UDim2.fromOffset(250, 22) }, card.body, "body", 15, C.mute)
 	local dial = new("Frame", { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -18, 0.5, 0), Size = UDim2.fromOffset(74, 74), BackgroundColor3 = Color3.new(1, 1, 1) }, card.body)
 	UiKit.corner(dial)
 	UiKit.gradient(dial, C.brassUp, C.brass)
@@ -281,8 +422,17 @@ local function updateOwn(now: number)
 		hurt = share < Combat.HitFeedback.lowHealth
 		local label = tostring(math.ceil(health))
 		if healthLabel.Text ~= label then
+			local fresh = healthLabel.Text == ""
 			healthLabel.Text = label
-			healthBar.set(share)
+			if share < shownShare and not fresh then
+				healthBar.set(share, true)
+				UiKit.tween(lost, Ui.Time.drain, { Size = UDim2.fromScale(share, 1) }, "Quad", "In")
+				UiKit.pop(gauge, 1.12)
+			else
+				healthBar.set(share, fresh)
+				UiKit.tween(lost, 0.01, { Size = UDim2.fromScale(share, 1) })
+			end
+			shownShare = share
 			healthBar.color(if hurt then Color3.fromRGB(255, 146, 116) else C.goodUp, if hurt then Ui.Team[1].main else C.good)
 			healthLabel.TextColor3 = if hurt then Color3.fromRGB(255, 160, 140) else C.light
 		end
@@ -334,17 +484,19 @@ end
 local reticle: any
 local reticleRing: any
 local hitMark: any
-local hitUntil = 0
+local hitUntil, downUntil = 0, 0
 local lead: any
 local bracket: any
 local target: { box: any, name: any, bar: UiKit.Bar }
-type NameTag = { box: any, mark: any, label: any, bot: any, slot: number }
+type NameTag = { box: any, mark: any, label: any, bot: any, wing: any, slot: number }
 local names: { NameTag } = {}
-type Pointer = { box: any, arrow: any, mark: any, label: any, color: Color3? }
+type Pointer = { box: any, plate: any, arrow: any, mark: any, lock: any, label: any, color: Color3? }
 local pointers: { [string]: Pointer } = {}
 type Arc = { box: any, bars: { any }, from: Vector3, born: number }
 local arcs: { Arc } = {}
-local numbers: { { label: any, pos: Vector3, born: number, drift: number } } = {}
+-- one running total for each plane you are hitting
+type Tally = { label: any, slot: number, pos: Vector3, born: number }
+local tallies: { Tally } = {}
 local lockSlot, lockSince, lockSeen = 0, 0, 0
 
 local function buildMarks(root: any)
@@ -390,7 +542,7 @@ local function buildMarks(root: any)
 	UiKit.outline(target.name)
 
 	for i = 1, 11 do
-		local tag = group({ Name = "Name", AnchorPoint = V2(0.5, 1), Size = UDim2.fromOffset(150, 20), Visible = false, ZIndex = -2 }, root)
+		local tag = group({ Name = "Name", AnchorPoint = V2(0.5, 1), Size = UDim2.fromOffset(220, 20), Visible = false, ZIndex = -2 }, root)
 		UiKit.list(tag, true, 5, "Center", "Center")
 		local mark = UiKit.mark(1, 11, { LayoutOrder = 1 }, tag)
 		local label = text("", { LayoutOrder = 2, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X }, tag, "body", 14)
@@ -399,7 +551,12 @@ local function buildMarks(root: any)
 		local bot = new("Frame", { LayoutOrder = 3, Size = UDim2.fromOffset(32, 18), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25 }, tag)
 		UiKit.corner(bot, 4)
 		text("BOT", { Size = UDim2.fromScale(1, 1) }, bot, "head", 14, C.mute, "Center")
-		names[i] = { box = tag, mark = mark, label = label, bot = bot, slot = 0 }
+		local wing = new("Frame", { LayoutOrder = 0, Size = UDim2.fromOffset(44, 18), BackgroundColor3 = Color3.new(1, 1, 1), Visible = false }, tag)
+		UiKit.corner(wing, 5)
+		UiKit.gradient(wing, C.brassUp, C.brass)
+		UiKit.stroke(wing, C.ink, 1.25, 0.4)
+		text("WING", { Size = UDim2.new(1, 0, 1, -1) }, wing, "head", 14, GOLD_INK, "Center")
+		names[i] = { box = tag, mark = mark, label = label, bot = bot, wing = wing, slot = 0 }
 	end
 
 	for i = 1, 4 do
@@ -419,10 +576,10 @@ local function buildMarks(root: any)
 		end
 		arcs[i] = { box = arc, bars = bars, from = Vector3.zero, born = -9 }
 	end
-	for i = 1, 8 do
-		local label = text("", { Name = "Damage", AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(60, 24), Visible = false }, root, "number", 20, C.brassUp, "Center")
-		UiKit.outline(label, 2)
-		numbers[i] = { label = label, pos = Vector3.zero, born = -9, drift = 0 }
+	for i = 1, 4 do
+		local label = text("", { Name = "Damage", AnchorPoint = V2(0, 0.5), Size = UDim2.fromOffset(90, 40), Visible = false }, root, "display", 24, C.light)
+		UiKit.outline(label, 2.5, C.ink, 0.1)
+		tallies[i] = { label = label, slot = 0, pos = Vector3.zero, born = -9 }
 	end
 end
 
@@ -435,11 +592,12 @@ local function pointer(key: string): Pointer
 	local plate = new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = C.ink, BackgroundTransparency = 0.35 }, box)
 	UiKit.corner(plate)
 	local mark = UiKit.mark(0, 16, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }, plate)
+	local lock = UiKit.padlock(19, C.light, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Visible = false }, plate)
 	local arrow = group({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(62, 62) }, box)
 	UiKit.chevron(20, C.light, { Name = "Head", AnchorPoint = V2(1, 0.5), Position = UDim2.fromScale(1, 0.5) }, arrow)
-	local label = text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 20), Size = UDim2.fromOffset(110, 18) }, box, "body", 14, C.light, "Center")
+	local label = text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 20), Size = UDim2.fromOffset(142, 18) }, box, "body", 14, C.light, "Center")
 	UiKit.outline(label)
-	local made: Pointer = { box = box, arrow = arrow, mark = mark, label = label }
+	local made: Pointer = { box = box, plate = plate, arrow = arrow, mark = mark, lock = lock, label = label }
 	pointers[key] = made
 	return made
 end
@@ -448,7 +606,8 @@ local used: { [string]: boolean } = {}
 local cam: CFrame, fov: number, size: Vector2, scale: number = CFrame.new(), 70, V2(1280, 720), 1
 
 -- Points at a world position: a tag on it when it is on screen, an arrow at the edge when not
-local function point(key: string, at: Vector3, team: number, label: string, color: Color3, onlyOff: boolean?)
+-- `locked`: a padlock in place of the team's shape
+local function point(key: string, at: Vector3, team: number, label: string, color: Color3, onlyOff: boolean?, locked: boolean?)
 	local x, y, front = UiKit.project(cam, fov, size, at)
 	local w, h = size.X, size.Y
 	local inset = H.arrowInset * scale
@@ -477,6 +636,8 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 	p.arrow.Visible = not on
 	p.box.Position = UDim2.fromOffset(x / scale, y / scale)
 	p.label.Text = label
+	p.lock.Visible = locked == true
+	p.mark.Visible = not locked
 	if p.color ~= color then
 		p.color = color
 		UiKit.paintChevron(p.arrow.Head, color)
@@ -494,26 +655,35 @@ end
 local function pointAll(me: Vector3, myTeam: number, now: number)
 	table.clear(used)
 	-- the two nearest switches that are not fully ours
-	local found: { { id: string, d: number, at: Vector3, owner: number } } = {}
+	local found: { { id: string, d: number, at: Vector3, owner: number, locked: number } } = {}
+	local golden = UiKit.get("GoldenRoom") or ""
 	for _, switch in Layout.Switches do
-		local owner, progress = UiKit.room(switch.room)
-		if owner ~= myTeam or math.abs(progress) < 1 then
-			table.insert(found, { id = switch.room, d = (switch.cf.Position - me).Magnitude, at = switch.cf.Position, owner = owner })
+		local owner, progress, locked = UiKit.room(switch.room)
+		if switch.room == golden then
+			local d = (switch.cf.Position - me).Magnitude
+			point("gold", switch.cf.Position, owner, `{string.upper(Ui.RoomNames[golden])} x3  {if locked > 0 then tostring(math.ceil(locked)) else meters(d)}`, C.brassUp, d < 60, locked > 0)
+			local p = pointers.gold
+			if p then
+				p.plate.BackgroundColor3, p.plate.BackgroundTransparency = C.brass, 0
+				p.label.TextColor3 = C.brassUp
+			end
+		elseif owner ~= myTeam or math.abs(progress) < 1 then
+			table.insert(found, { id = switch.room, d = (switch.cf.Position - me).Magnitude, at = switch.cf.Position, owner = owner, locked = locked })
 		end
 	end
 	table.sort(found, function(a: any, b: any)
+		if (a.locked > 0) ~= (b.locked > 0) then
+			return b.locked > 0 -- one you can take comes first
+		end
 		return a.d < b.d
 	end)
 	for i = 1, math.min(2, #found) do
 		local f = found[i]
-		point("switch" .. i, f.at, f.owner, `{Ui.RoomNames[f.id]} {meters(f.d)}`, UiKit.teamColors(f.owner).up, f.d < 90)
+		local far = if f.locked > 0 then tostring(math.ceil(f.locked)) else meters(f.d)
+		point("switch" .. i, f.at, f.owner, `{Ui.RoomNames[f.id]} {far}`, UiKit.teamColors(f.owner).up, f.d < 90, f.locked > 0)
 	end
 
-	local mySquad = 0
 	local mine = UiKit.slot(UiKit.mySlot())
-	if mine then
-		mySquad = mine:GetAttribute("Squad") or 0
-	end
 	local foe: number?, foeAt, foeNear = nil, Vector3.zero, 160
 	for n = 1, 12 do
 		local slot = UiKit.slot(n)
@@ -524,22 +694,32 @@ local function pointAll(me: Vector3, myTeam: number, now: number)
 				local d = (cf.Position - me).Magnitude
 				if slot:GetAttribute("Special") == "firework" then
 					point("prize", cf.Position, team, "FIREWORK", C.brassUp)
-				elseif team == myTeam and mySquad ~= 0 and slot:GetAttribute("Squad") == mySquad then
-					point("mate" .. n, cf.Position, team, tostring(slot:GetAttribute("Name")), UiKit.teamColors(team).up, true)
+				elseif UiKit.isMate(n) then
+					point("mate" .. n, cf.Position, team, tostring(slot:GetAttribute("Name")), C.brassUp, true)
 				elseif team ~= myTeam and d < foeNear and not slot:GetAttribute("Protected") then
 					foe, foeAt, foeNear = n, cf.Position, d
 				end
 			end
 		end
 	end
-	if foe then
+	if foe and mine and mine:GetAttribute("Alive") then
 		point("foe", foeAt, 3 - myTeam, "", UiKit.teamColors(3 - myTeam).up, true)
 	end
 
-	local train = UiKit.state and UiKit.state:FindFirstChild("Train")
-	if train and train:GetAttribute("Active") and train:GetAttribute("HasPrize") then
-		local at = TrainPath.prize(now - (train:GetAttribute("StartedAt") or now))
-		point("train", at, 0, `TRAIN {meters((at - me).Magnitude)}`, C.brassUp)
+	local prize, opens = Hud.prize(now)
+	if prize then
+		local at = TrainPath.prize(now - (UiKit.state.Train:GetAttribute("StartedAt") or now))
+		local open = opens <= 0
+		point("train", at, 0, if open then "TAKE THE FIREWORK" else `OPENS IN {math.ceil(opens)}`, C.brassUp, false, not open)
+		local p = pointers.train
+		if p and p.box:GetAttribute("Open") ~= open then
+			p.box:SetAttribute("Open", open)
+			p.plate.BackgroundColor3, p.plate.BackgroundTransparency = if open then C.brass else C.ink, if open then 0 else 0.35
+			p.label.TextColor3 = C.brassUp
+			if open then
+				UiKit.pop(p.box, 1.5)
+			end
+		end
 	end
 	for key, p in pointers do
 		if not used[key] then
@@ -563,7 +743,7 @@ local function updateMarks(now: number)
 	reticle.Visible = mine ~= nil
 	local best: number?, bestDot, bestLead = nil, math.cos(math.rad(H.leadCone)), Vector3.zero
 	if mine then
-		local ahead = mine.Position + mine.LookVector * H.aimDistance
+		local ahead = mine.Position + mine.LookVector * (ctx.CameraRig.targetDistance() :: number)
 		local x, y, front = UiKit.project(cam, fov, size, ahead)
 		reticle.Visible = front
 		reticle.Position = UDim2.fromOffset(x / scale, y / scale)
@@ -582,7 +762,8 @@ local function updateMarks(now: number)
 				local d = (cf.Position - from).Magnitude
 				local friend = team == myTeam
 				local x, y, front = UiKit.project(cam, fov, size, cf.Position + Vector3.new(0, 4.5, 0))
-				local near = d < (if friend then H.friendRange else H.markRange)
+				local mate = friend and UiKit.isMate(i)
+				local near = mate or d < (if friend then H.friendRange else H.markRange)
 				local seen = front and near and x > 0 and x < size.X and y > 0 and y < size.Y
 				if seen and not friend then
 					seen = ctx.RemotePlanes.sees(i)
@@ -611,6 +792,7 @@ local function updateMarks(now: number)
 					local name, bot = UiKit.nameOf(i)
 					t.label.Text = name
 					t.bot.Visible = bot
+					t.wing.Visible = mate
 				end
 			end
 		end
@@ -665,7 +847,19 @@ local function updateMarks(now: number)
 		end
 	end
 
-	hitMark.Visible = now < hitUntil
+	-- your hits: white, and gold and bigger for a plane that went down
+	local won = now < downUntil
+	hitMark.Visible = won or now < hitUntil
+	hitMark.Size = if won then UDim2.fromOffset(74, 74) else UDim2.fromOffset(46, 46)
+	for _, bar in hitMark:GetChildren() do
+		if bar:IsA("Frame") then
+			local a = math.rad(bar.Rotation)
+			local out = if won then 34 else 21
+			bar.Position = UDim2.new(0.5, math.cos(a) * out, 0.5, math.sin(a) * out)
+			bar.Size = if won then UDim2.fromOffset(24, 6) else UDim2.fromOffset(15, 4)
+			bar.BackgroundColor3 = if won then C.brassUp else C.light
+		end
+	end
 
 	for _, arc in arcs do
 		local age = now - arc.born
@@ -679,19 +873,49 @@ local function updateMarks(now: number)
 			end
 		end
 	end
-	for _, number: any in numbers do
-		local age = now - number.born
-		local live = age < 0.7
-		number.label.Visible = live
+	for _, tally in tallies do
+		local age = now - tally.born
+		local live = age < Flight.HitMark.reset
+		tally.label.Visible = live
 		if live then
-			local x, y, front = UiKit.project(cam, fov, size, number.pos)
-			number.label.Visible = front
-			number.label.Position = UDim2.fromOffset(x / scale + number.drift, y / scale - 26 - age * 46)
-			number.label.TextTransparency = math.max(0, age - 0.4) / 0.3
+			local cf = ctx.RemotePlanes.pose(tally.slot)
+			tally.pos = if cf then cf.Position else tally.pos
+			local x, y, front = UiKit.project(cam, fov, size, tally.pos)
+			tally.label.Visible = front
+			tally.label.Position = UDim2.fromOffset(x / scale + 34, y / scale + 6)
+			tally.label.TextTransparency = math.max(0, age - 0.7) / 0.3
+			tally.label.UIStroke.Transparency = 0.1 + 0.9 * tally.label.TextTransparency
 		end
 	end
 
 	pointAll(if mine then mine.Position else eye, myTeam, now)
+end
+
+-- Your shot has landed: a white cross on the aim, and one number per plane that grows while you stay on it
+function Hud.hit(slot: number, _damage: number, total: number, streak: number)
+	local now = UiKit.now()
+	hitUntil = now + Combat.HitFeedback.markerTime
+	if now >= downUntil then
+		UiKit.pop(hitMark, 1.35)
+	end
+	if not Combat.HitFeedback.numbers then
+		return
+	end
+	local mine = tallies[1]
+	for _, tally in tallies do
+		if tally.slot == slot then
+			mine = tally
+			break
+		elseif tally.born < mine.born then
+			mine = tally
+		end
+	end
+	mine.slot, mine.born = slot, now
+	local heat = math.clamp((streak - 1) / 7, 0, 1)
+	mine.label.Text = tostring(math.floor(total + 0.5))
+	mine.label.TextSize = 23 + 11 * heat
+	mine.label.TextColor3 = if heat < 0.5 then C.light:Lerp(C.brassUp, heat * 2) else C.brassUp:Lerp(C.warn, heat * 2 - 1)
+	UiKit.pop(mine.label, 1.3 + 0.2 * heat)
 end
 
 function Hud.lockTarget(): number?
@@ -716,6 +940,36 @@ local function buildWarning(root: any)
 	text("ROCKET! ROLL", { Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -120, 1, -2) }, body, "display", 25, C.light)
 	local key = UiKit.key("Q  E", { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(54, 28) }, body)
 	warning = { box = box, arrow = arrow, key = key }
+end
+
+-- LOCKED 5: you flew a ring that is not open yet. A shake of the head, no more
+local BLOCKED_TIME = 1.1
+local function buildBlocked(root: any)
+	local plate = UiKit.plate({ Name = "Blocked", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 62), Size = UDim2.fromOffset(136, 38), Visible = false }, root, 9, 0.08, 0.6)
+	UiKit.padlock(20, C.brassUp, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0) }, plate.body)
+	blocked = {
+		box = plate.holder,
+		wait = text("", { Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -46, 1, -2) }, plate.body, "display", 21, C.light, "Center"),
+		room = "",
+		born = -9,
+	}
+end
+
+local function updateBlocked(now: number)
+	local age = now - blocked.born
+	local _, _, locked = UiKit.room(blocked.room)
+	local chip = rooms[blocked.room]
+	local on = age < BLOCKED_TIME and locked > 0
+	-- three quick swings that die out, on the plate and on its chip
+	local swing = if on and not ctx.Settings.get("ReduceShake") then math.sin(age * 44) * 7 * math.max(0, 1 - age / 0.42) else 0
+	if chip then
+		chip.box.Position = UDim2.fromOffset(chip.x + swing, 60)
+	end
+	blocked.box.Visible = on and not warning.box.Visible
+	if on then
+		blocked.wait.Text = `LOCKED {math.ceil(locked)}`
+		blocked.box.Position = UDim2.new(0.5, swing, 0.5, 62)
+	end
 end
 
 function Hud.rocketComing(): boolean
@@ -762,27 +1016,13 @@ end
 -- Events --------------------------------------------------------------------------------------------------------------
 
 local function onGame(kind: string, data: any)
-	if type(data) ~= "table" then
-		return
+	if type(data) ~= "table" or data.late then
+		return -- late: replayed for someone who just joined
 	end
 	local me = UiKit.mySlot()
 	local now = UiKit.now()
 	if kind == "Hit" and me then
-		if data.by == me and data.slot ~= me then
-			hitUntil = now + Combat.HitFeedback.markerTime
-			UiKit.pop(hitMark, 1.35)
-			if Combat.HitFeedback.numbers and data.pos and (data.damage or 0) > 0 then
-				local oldest = numbers[1]
-				for _, number in numbers do
-					if number.born < oldest.born then
-						oldest = number
-					end
-				end
-				oldest.born, oldest.pos = now, data.pos
-				oldest.drift = (math.floor(now * 37) % 5 - 2) * 13
-				oldest.label.Text = tostring(math.floor(data.damage + 0.5))
-			end
-		elseif data.slot == me and data.by and data.by ~= me and data.by ~= 0 then
+		if data.slot == me and data.by and data.by ~= me and data.by ~= 0 then
 			local cf = ctx.RemotePlanes.pose(data.by)
 			local oldest = arcs[1]
 			for _, arc in arcs do
@@ -799,8 +1039,21 @@ local function onGame(kind: string, data: any)
 		local name = UiKit.nameOf(data.by)
 		down.by.Text = if name ~= "" and data.by ~= me then name else "The furniture"
 		UiKit.setMark(down.mark, UiKit.teamOf(data.by))
+		local dealt = math.floor((data.dealt or 0) + 0.5)
+		down.dealt.Text = if dealt > 0 then `You took {dealt} off them` else ""
+		down.card.Size = UDim2.fromOffset(400, if dealt > 0 then 126 else 104)
+	elseif kind == "Down" and data.by == me and me then
+		downUntil = now + 0.45
+		hitMark.Visible = true
+		UiKit.pop(hitMark, 1.6)
 	elseif kind == "Shot" and data.weapon == "rocket" and data.target == me and me and data.id ~= nil then
 		rockets[data.id] = { by = data.slot, born = now }
+	elseif kind == "Blocked" and data.slot == me and rooms[data.room] then
+		if blocked.room ~= data.room and rooms[blocked.room] then
+			local old = rooms[blocked.room]
+			old.box.Position = UDim2.fromOffset(old.x, 60)
+		end
+		blocked.room, blocked.born = data.room, now
 	elseif kind == "ShotEnd" and data.id ~= nil then
 		rockets[data.id] = nil
 	elseif kind == "Reward" and type(data.amount) == "number" and data.amount > 0 and shown then
@@ -836,6 +1089,7 @@ function Hud.init(context: any)
 	buildScore(hud.root)
 	buildOwn(hud.root)
 	buildWarning(hud.root)
+	buildBlocked(hud.root)
 	gains = group({ Name = "Gains", AnchorPoint = V2(1, 1), Position = UDim2.new(0.5, -152, 1, -20), Size = UDim2.fromOffset(100, 90) }, hud.root)
 	UiKit.list(gains, false, 2, "End", "End")
 	-- pause, top right: out of the way of both thumbs
@@ -865,6 +1119,7 @@ function Hud.start(_context: any)
 		updateOwn(now)
 		updateMarks(now)
 		updateWarning(now)
+		updateBlocked(now)
 	end)
 	ctx.Settings.onChange("HighContrast", function()
 		for _, chip in rooms do

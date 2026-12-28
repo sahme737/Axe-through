@@ -2,7 +2,7 @@
 -- Robot pilots. They fly the same planes with the same Flight code and pull the same triggers as people (Weapons.fire / special).
 -- Skill is only Config.Match.BotTiers: aim wander, reaction, how hard they turn. Order of business: docs/DESIGN.md section 14.
 --   Bots.input(n, dt) each step -> FlightInput      Bots.contact(n, contact), Bots.hurt(n, by), Bots.threat(n, shot), Bots.launched(n), Bots.reset(n)
--- Calls out: Weapons.fire/special/locked, Train.prize(), Train.coming, Rooms.owners/state, Pickups.list, Match.phase
+-- Calls out: Slots.mercy(n), Surprises.active(), Surprises.room, Weapons.fire/special/locked, Train.prize(), Train.coming, Rooms.owners/state, Pickups.list, Match.phase
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -239,9 +239,14 @@ local function orders(team: number)
 			take(node, "train", "", true)
 		end
 	end
+	local golden = ctx.Surprises.room
 	local wanted: { string }, held: { string } = {}, {}
 	for id, owner in ctx.Rooms.owners do
-		table.insert(if owner == team then held else wanted, id)
+		if owner == team then
+			table.insert(held, id)
+		elseif ctx.Rooms.state[id].lock < 5 then -- a locked room is worth flying to only just before it opens
+			table.insert(wanted, id)
+		end
 	end
 	table.sort(wanted) -- the same order every time, or jobs would flicker
 	table.sort(held)
@@ -255,6 +260,9 @@ local function orders(team: number)
 					if b.role == "capture" and b.room == id then
 						cost -= 120
 					end
+					if id == golden then
+						cost -= 250 -- worth three rooms: go there first
+					end
 					if cost < pickCost then
 						pick, pickCost = id, cost
 					end
@@ -266,7 +274,7 @@ local function orders(team: number)
 	if #held > 0 then
 		local worst, worstScore = held[1], -math.huge
 		for _, id in held do
-			local score = (1 - abs(ctx.Rooms.state[id].progress)) * 200
+			local score = (1 - abs(ctx.Rooms.state[id].progress)) * 200 + (if id == golden then 250 else 0)
 			for _, p in ctx.Planes.list do
 				if p.alive and p.team ~= team then
 					score += max(0, 150 - (p.state.position - ctx.Rooms.switch[id].cf.Position).Magnitude)
@@ -297,6 +305,13 @@ local function chasers(victim: number, except: number): number
 	return count
 end
 
+local function attackers(victim: number): number -- how many bots may go for them at once
+	if ctx.Slots.isBot(victim) then
+		return 3
+	end
+	return if ctx.Slots.mercy(victim) then Config.Mercy.chasers else RULES.attackersPerHuman
+end
+
 local function pickTarget(b: Brain, p: any, range: number)
 	local current = if b.target > 0 then target(b.target) else nil
 	if current and current.life ~= b.targetLife then
@@ -322,7 +337,7 @@ local function pickTarget(b: Brain, p: any, range: number)
 				if q.health < q.stats.health * 0.4 then
 					score *= 0.75
 				end
-				if chasers(q.n, b.n) >= (if ctx.Slots.isBot(q.n) then 3 else RULES.attackersPerHuman) then
+				if chasers(q.n, b.n) >= attackers(q.n) then
 					score += 1e4
 				end
 				if ctx.Slots.list[q.n].attrs.Special == "firework" then
@@ -548,7 +563,11 @@ local function think(b: Brain, p: any)
 		b.markAt, b.mark, b.bumps = now, at, 0
 	end
 
-	pickTarget(b, p, if b.role == "fight" then RULES.sightRange elseif b.role == "defend" then 130 else 110)
+	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "defend" then 130 else 110
+	if ctx.Surprises.active() == "blackout" then
+		sight = min(sight, Config.Surprises.blackout.botSight)
+	end
+	pickTarget(b, p, sight)
 	useSpecial(b, p, tier, look)
 	local enemy = if b.target > 0 then target(b.target) else nil
 
@@ -566,7 +585,7 @@ local function think(b: Brain, p: any)
 		b.job = "blast"
 		local room, roomCost = nil :: string?, math.huge
 		for id, owner in ctx.Rooms.owners do
-			if owner ~= 0 and owner ~= p.team then
+			if owner ~= p.team then
 				local cost = CALM.cost[ringNodes[id]][nodeOf(b.n)]
 				if cost < roomCost then
 					room, roomCost = id, cost
@@ -661,7 +680,7 @@ local function think(b: Brain, p: any)
 	for _, q in ctx.Planes.list do
 		if q.team ~= p.team and q.alive then
 			local cost = CALM.cost[nodeOf(q.n)][nodeOf(b.n)] + (q.n * 13 + b.n * 29) % 80 -- not all after the same one
-			if chasers(q.n, b.n) >= RULES.attackersPerHuman then
+			if chasers(q.n, b.n) >= min(attackers(q.n), RULES.attackersPerHuman) then
 				cost += 300
 			end
 			if cost < bestCost then

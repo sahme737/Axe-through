@@ -1,6 +1,6 @@
 --!strict
 -- The house breathing: kettle steam, ceiling fan, front door, rain on the glass, dust in the sun, tea steam, train smoke, clock.
--- Room events follow the match clock alone (Config.Match.RoomEvents), so every player sees the same thing, late joiners too.
+-- Room events follow the match clock alone (RoomRules.events, by MatchState.Timetable), so every player sees the same thing, late joiners too.
 --
 --   Ambience.event(kind): (string, number)    "off" | "cue" | "on" and 0..1 strength, for "steam" | "fan" | "door"
 --   Ambience.train(engine: Model?)            whoever draws the train hands over the engine (attachment "Smoke"); nil when it leaves
@@ -21,7 +21,7 @@ local BULK = Enum.BulkMoveMode.FireCFrameChanged
 
 -- Turns every part of a model about its pivot point, in world axes (the pivot part itself may lie on its side).
 type Mover = { parts: { BasePart }, offsets: { CFrame }, targets: { CFrame }, pivot: Vector3, centre: Vector3 }
-type Source = { emitter: ParticleEmitter, rate: number, at: Vector3, quiet: boolean }
+type Source = { emitter: ParticleEmitter, rate: number, at: Vector3, quiet: boolean, sun: boolean }
 type Event = { kind: string, room: string, at: Vector3, state: string, power: number }
 
 local Ambience = {}
@@ -30,6 +30,7 @@ local ctx: any = nil
 local state: Instance? = nil
 local eye = Vector3.zero
 local clock = 0
+local timetable: number? = nil -- which of the three this match uses
 local rng = Random.new()
 local folder: Folder? = nil
 
@@ -145,7 +146,7 @@ local function emitter(parent: Instance, look: Look): ParticleEmitter
 end
 
 local function source(parent: Instance, at: Vector3, rate: number, look: Look): Source
-	return { emitter = emitter(parent, look), rate = rate, at = at, quiet = true }
+	return { emitter = emitter(parent, look), rate = rate, at = at, quiet = true, sun = false }
 end
 
 -- A source is on when it should be and somebody is near enough to see it.
@@ -211,44 +212,34 @@ local function buildSteam()
 	if not e then
 		return
 	end
-	local rule = Match.RoomEvents.steam
+	local rule = RoomRules.events(timetable).steam
 	local rise = rule.height - 52
 	local at = v3(e.at.X, 54, e.at.Z)
 	local mouth = box("SteamColumn", at, v3(rule.radius, 1, rule.radius))
 	local life = rise / rule.lift
 	driven.steam = {
-		source(
-			mouth,
-			at,
-			A.steam.on,
-			{
-				texture = "puff",
-				color = WHITE,
-				size = { 6, 15 },
-				clear = A.steam.clear,
-				life = { life * 0.8, life * 1.1 },
-				speed = { rule.lift * 0.85, rule.lift * 1.05 },
-				spread = 7,
-			}
-		),
+		source(mouth, at, A.steam.on, {
+			texture = "puff",
+			color = WHITE,
+			size = { 6, 15 },
+			clear = A.steam.clear,
+			life = { life * 0.8, life * 1.1 },
+			speed = { rule.lift * 0.85, rule.lift * 1.05 },
+			spread = 7,
+		}),
 		-- thin rising lines read as "this lifts you"
-		source(
-			mouth,
-			at,
-			A.steam.streaks,
-			{
-				texture = "spark",
-				color = AIR,
-				size = { 1, 0.4 },
-				clear = 0.35,
-				life = { life * 0.7, life },
-				speed = { rule.lift * 1.2, rule.lift * 1.5 },
-				spread = 1,
-				glow = 0.5,
-				squash = 3,
-				streak = true,
-			}
-		),
+		source(mouth, at, A.steam.streaks, {
+			texture = "spark",
+			color = AIR,
+			size = { 1, 0.4 },
+			clear = 0.35,
+			life = { life * 0.7, life },
+			speed = { rule.lift * 1.2, rule.lift * 1.5 },
+			spread = 1,
+			glow = 0.5,
+			squash = 3,
+			streak = true,
+		}),
 	}
 end
 
@@ -257,28 +248,23 @@ local function buildFan()
 	if not e then
 		return
 	end
-	local rule = Match.RoomEvents.fan
+	local rule = RoomRules.events(timetable).fan
 	local at = v3(e.at.X, 94, e.at.Z)
 	local ring = box("FanAir", at, v3(rule.radius * 1.3, 1, rule.radius * 1.3))
 	driven.fan = {
-		source(
-			ring,
-			at,
-			A.fan.dust,
-			{
-				texture = "spark",
-				color = AIR,
-				size = { 0.9, 0.3 },
-				clear = 0.4,
-				life = { 1.6, 2.6 },
-				speed = { 16, 26 },
-				spread = 14,
-				glow = 0.4,
-				squash = 3,
-				streak = true,
-				face = Enum.NormalId.Bottom,
-			}
-		),
+		source(ring, at, A.fan.dust, {
+			texture = "spark",
+			color = AIR,
+			size = { 0.9, 0.3 },
+			clear = 0.4,
+			life = { 1.6, 2.6 },
+			speed = { 16, 26 },
+			spread = 14,
+			glow = 0.4,
+			squash = 3,
+			streak = true,
+			face = Enum.NormalId.Bottom,
+		}),
 	}
 end
 
@@ -292,28 +278,23 @@ local function buildDoor()
 	if not where then
 		return
 	end
-	local rule = Match.RoomEvents.door
+	local rule = RoomRules.events(timetable).door
 	local at = where + v3(0, 0, 4)
 	local mouth = box("DoorDraft", at, v3(60, 60, 1))
 	driven.door = {
-		source(
-			mouth,
-			at,
-			A.door.streaks,
-			{
-				texture = "spark",
-				color = AIR,
-				size = { 1.2, 0.4 },
-				clear = 0.4,
-				life = { 2, 3 },
-				speed = { rule.gust * 1.6, rule.gust * 2.4 },
-				spread = 4,
-				glow = 0.4,
-				squash = 4,
-				streak = true,
-				face = Enum.NormalId.Back,
-			}
-		), -- Back is +Z: down the hall
+		source(mouth, at, A.door.streaks, {
+			texture = "spark",
+			color = AIR,
+			size = { 1.2, 0.4 },
+			clear = 0.4,
+			life = { 2, 3 },
+			speed = { rule.gust * 1.6, rule.gust * 2.4 },
+			spread = 4,
+			glow = 0.4,
+			squash = 4,
+			streak = true,
+			face = Enum.NormalId.Back,
+		}), -- Back is +Z: down the hall
 	}
 end
 
@@ -339,24 +320,18 @@ local function buildCalm()
 	end
 	for _, zone in A.dust do
 		local p = box("SunDust", zone.center, zone.size)
-		table.insert(
-			sources,
-			source(
-				p,
-				zone.center,
-				A.dustRate,
-				{
-					texture = "spark",
-					color = Fx.Colors.cream,
-					size = { 0.35, 0.3 },
-					clear = 0.45,
-					life = { 5, 8 },
-					speed = { 0.3, 1.2 },
-					spread = 180,
-					glow = 0.7,
-				}
-			)
-		)
+		local dust = source(p, zone.center, A.dustRate, {
+			texture = "spark",
+			color = Fx.Colors.cream,
+			size = { 0.35, 0.3 },
+			clear = 0.45,
+			life = { 5, 8 },
+			speed = { 0.3, 1.2 },
+			spread = 180,
+			glow = 0.7,
+		})
+		dust.sun = true -- gone in a blackout
+		table.insert(sources, dust)
 	end
 end
 
@@ -375,21 +350,16 @@ local cupsNamed = false
 local function addHouse(d: Instance)
 	local name = d.Name
 	if name == "KettleSpout" and d:IsA("BasePart") then
-		wisp = source(
-			d,
-			d.CFrame.Position,
-			1,
-			{
-				texture = "puff",
-				color = WHITE,
-				size = { 0.7, 3 },
-				clear = 0.7,
-				life = { 0.7, 1.4 },
-				speed = { 5, 10 },
-				spread = 10,
-				accel = v3(0, 6, 0),
-			}
-		)
+		wisp = source(d, d.CFrame.Position, 1, {
+			texture = "puff",
+			color = WHITE,
+			size = { 0.7, 3 },
+			clear = 0.7,
+			life = { 0.7, 1.4 },
+			speed = { 5, 10 },
+			spread = 10,
+			accel = v3(0, 6, 0),
+		})
 	elseif name == "RainOutside" then
 		rainOutside = d:FindFirstChildWhichIsA("ParticleEmitter")
 	elseif name == "CupSteam" and d:IsA("BasePart") then
@@ -436,21 +406,16 @@ function Ambience.train(engine: Model?)
 	end
 	local top = engine and engine:FindFirstChild("Smoke", true)
 	if top then
-		smoke = source(
-			top,
-			eye,
-			A.trainRate,
-			{
-				texture = "puff",
-				color = WHITE,
-				size = { 1, 4 },
-				clear = 0.5,
-				life = { 0.8, 1.6 },
-				speed = { 6, 10 },
-				spread = 12,
-				accel = v3(0, 3, 0),
-			}
-		)
+		smoke = source(top, eye, A.trainRate, {
+			texture = "puff",
+			color = WHITE,
+			size = { 1, 4 },
+			clear = 0.5,
+			life = { 0.8, 1.6 },
+			speed = { 6, 10 },
+			spread = 12,
+			accel = v3(0, 3, 0),
+		})
 	end
 end
 
@@ -527,7 +492,7 @@ local function stepDoor(dt: number)
 		leafOwed += dt * A.door.leaves * pick(A.scale) * (if e.state == "on" then 1 else 0.3)
 		while leafOwed >= 1 do
 			leafOwed -= 1
-			local gust = Match.RoomEvents.door.gust
+			local gust = RoomRules.events(timetable).door.gust
 			local on = e.state == "on"
 			effects.chips("leaves", v3(0, if on then 34 else 3, -144), { A.leafColors[rng:NextInteger(1, #A.leafColors)] }, 1, {
 				area = if on then v3(56, 56, 2) else v3(36, 2, 2),
@@ -549,8 +514,10 @@ local function step(dt: number)
 		eye = camera.CFrame.Position
 	end
 	local t = playTime()
+	local table_ = state and state:GetAttribute("Timetable")
+	timetable = if type(table_) == "number" then table_ else nil
 	for kind, e in events do
-		local on, power, warning, left = RoomRules.event(kind, t)
+		local on, power, warning, left = RoomRules.event(kind, t, timetable)
 		-- no false alarm for something that would start after the match
 		warning = warning and t + left < Match.Phases.playing + Match.Phases.finale
 		e.state = if on then "on" elseif warning then "cue" else "off"
@@ -565,8 +532,10 @@ local function step(dt: number)
 	stepSteam(dt)
 	stepFan(dt)
 	stepDoor(dt)
+	local effects = ctx and ctx.Effects
+	local sunlight = 1 - (if effects and effects.dark then effects.dark() else 0)
 	for _, s in sources do
-		run(s, true, 1)
+		run(s, true, if s.sun then sunlight else 1)
 	end
 	if smoke then
 		local mount = smoke.emitter.Parent

@@ -1,6 +1,8 @@
 --!strict
 -- Everything that is fired. Your own shots leave the muzzle at once and are matched with the server's `Shot` later;
 -- everyone else's are flown from the event. Nothing here decides a hit: `ShotEnd` and `Hit` do.
+-- Your own hits are shown from here, when the tracer lands on your screen: Hud.hit(slot, damage, total, streak),
+-- Effects.hit(data), Audio.hit(streak), a light tap. The rest must not also react to a raw `Hit` with your own slot in `by`.
 -- Projectiles are pooled by weapon and capped by quality. Pellets and bands that hit the house end here, by our own
 -- cast: the server sends nothing for those.
 --   Shots.stats(): counts, for tests.   Shots.clear(): new match
@@ -12,6 +14,7 @@ local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Flight)
+local HitMark = require(Shared.Config.Flight).HitMark
 local MatchConfig = require(Shared.Config.Match)
 local Net = require(Shared.Net)
 local Paints = require(Shared.Paints)
@@ -48,6 +51,8 @@ type Proj = {
 	gone: boolean,
 	key: string, -- names its sound loop
 }
+type Held = { data: any, at: number } -- a `Hit` of yours whose tracer is still on its way
+type Combo = { total: number, streak: number, at: number }
 type Press = { weapon: string, origin: Vector3, at: number, shots: { Proj }, serials: { number } }
 
 local Shots = {}
@@ -63,6 +68,8 @@ local byId: { [number]: Proj } = {}
 local pools: { [string]: { Proj } } = {}
 local made = 0
 local pending: { Press } = {}
+local held: { Held } = {}
+local combos: { [number]: Combo } = {} -- by target slot
 local side = 0
 local nextFire, lastFire, lastSpecial = 0, -10, -10
 local serial: { [Proj]: number } = {} -- goes up each time a pooled projectile is used again
@@ -395,7 +402,8 @@ local function shot(data: any)
 	end
 	local target = if type(data.target) == "number" then data.target else nil
 	local own = data.slot == ctx.Pilot.slot
-	if own then
+	local late = data.late == true -- it was already lying there when we joined
+	if own and not late then
 		local press = confirm(weapon.id, data.origin)
 		if press then
 			for i, p in press.shots do
@@ -408,19 +416,22 @@ local function shot(data: any)
 			return
 		end
 	end
-	local offset = if weapon.kind == "mine" then Vector3.zero else muzzle(data.slot, data.origin)
+	local offset = if late or weapon.kind == "mine" then Vector3.zero else muzzle(data.slot, data.origin)
 	local velocity = data.dir * (if type(data.vel) == "number" then data.vel else 0)
 	local drew = false
 	for i, way in Ballistics.fan(weapon, data.dir) do
 		local p = launch(weapon, data.slot, data.origin, way, own, offset, velocity)
 		if p then
 			drew = true
+			if late and p.sim and type(data.age) == "number" and data.age >= 0 then
+				p.age, p.sim.age = data.age, data.age
+			end
 			p.id = data.id + i - 1
 			p.target = target
 			byId[p.id] = p
 		end
 	end
-	if drew then
+	if drew and not late then
 		ctx.Effects.muzzle(data.slot, weapon.id, data.origin + offset, data.dir)
 	end
 end
@@ -460,7 +471,67 @@ local function shotEnd(data: any)
 	end
 end
 
+-- Your hits ----------------------------------------------------------------------------------------------------------------
+
+local function landed(data: any)
+	local slot, damage = data.slot, data.damage
+	local combo = combos[slot]
+	if not combo or clock - combo.at > HitMark.reset then
+		combo = { total = 0, streak = 0, at = 0 }
+		combos[slot] = combo
+	end
+	combo.total += damage
+	combo.streak += 1
+	combo.at = clock
+	ctx.Hud.hit(slot, damage, combo.total, combo.streak)
+	ctx.Effects.hit(data)
+	ctx.Audio.hit(combo.streak)
+	ctx.Haptics.pulse("light")
+end
+
+local function hit(data: any)
+	local me = ctx.Pilot.slot
+	if not me or data.by ~= me or data.slot == me or type(data.slot) ~= "number" or type(data.damage) ~= "number" then
+		return
+	end
+	if type(data.id) == "number" and byId[data.id] then
+		table.insert(held, { data = data, at = clock })
+	else
+		landed(data) -- its tracer has landed already, or it never had one
+	end
+end
+
+local function release(dt: number) -- dt: until we look again
+	local i = 1
+	while i <= #held do
+		local h = held[i]
+		if not byId[h.data.id] or clock + dt - h.at > HitMark.hold then
+			table.remove(held, i)
+			landed(h.data)
+		else
+			i += 1
+		end
+	end
+end
+
+local function down(slot: any) -- news of a plane falling never waits, so neither do the hits before it
+	local i = 1
+	while i <= #held do
+		if held[i].data.slot == slot then
+			local h = table.remove(held, i) :: Held
+			landed(h.data)
+		else
+			i += 1
+		end
+	end
+	if type(slot) == "number" then
+		combos[slot] = nil :: any
+	end
+end
+
 function Shots.clear()
+	table.clear(held)
+	table.clear(combos)
 	for i = #live, 1, -1 do
 		retire(i)
 	end
@@ -556,6 +627,7 @@ local function step(dt: number)
 			end
 		end
 	end
+	release(dt)
 	trigger() -- after the flying, so a new shot is drawn at the gun
 	table.clear(parts)
 	table.clear(places)
@@ -611,7 +683,11 @@ function Shots.start(_: any)
 			shot(data)
 		elseif kind == "ShotEnd" then
 			shotEnd(data)
-		elseif kind == "Phase" and data.phase == "Warmup" then
+		elseif kind == "Hit" then
+			hit(data)
+		elseif kind == "Down" then
+			down(data.slot)
+		elseif kind == "Phase" and data.phase == "Warmup" and not data.late then
 			Shots.clear()
 		end
 	end)

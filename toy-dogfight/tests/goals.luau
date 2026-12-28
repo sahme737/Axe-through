@@ -86,7 +86,7 @@ do
 		w.progress = s.Economy.goal(w.id).target
 	end
 	s.wait(40)
-	assert(d.parts == 200 + 250 + 300 and d.weekly[1].progress == 0)
+	assert(d.parts == 200 + 250 + 300 + 250 and d.weekly[1].progress == 0)
 	assert(s.Profile.view(ann).weekResetAt == monday + 7 * 86400)
 	s.quietCheck()
 end
@@ -167,7 +167,14 @@ do
 			table.insert(steps, e.n)
 		end
 	end
-	assert(table.concat(steps, ",") == "1,2,3,4,5,6,7", table.concat(steps, ","))
+	assert(table.concat(steps, ",") == "1,2,3,4", table.concat(steps, ","))
+	local firsts = {}
+	for _, e in s.log do
+		if e.name == "First" then
+			table.insert(firsts, e.fields.CustomField01 .. "/" .. e.value)
+		end
+	end
+	assert(table.concat(firsts, ",") == "Step - hit/0,Step - capture/0,Step - piece/1", table.concat(firsts, ","))
 	assert(s.count("economy", "sku", "down") == 1 and s.count("economy", "sku", "kit_dart") == 1)
 	-- sources minus sinks is exactly the balance, once this match's earnings are flushed
 	s.Profile.flushLog(ann)

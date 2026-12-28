@@ -89,3 +89,6 @@ Economy.*                                          -- pure reward, price and kit
 
 ## Checks
 `bash tools/check.sh` compiles, lints, type-checks, builds, and runs `tests/` headlessly in lune, where real `CFrame`/`Instance` types exist. It must end with "All checks passed." Studio is not available to agents: say what has not been seen running.
+
+## Added in the polish pass
+New remotes, events and attributes: `docs/POLISH.md`. Also: controller `Haptics` (after Audio); `CameraRig.punch(degrees, seconds)`, `.target()`, `.targetDistance()`; `Input.roll(-1|1)` for the ROLL button; `Input.away()`. A shooter's own hits are shown only by Shots (`Hud.hit`, `Effects.hit`, `Audio.hit`), never from the raw `Hit` event. Effects sends every camera kick. Only Quality writes `Lighting.Brightness`; only Effects writes `Ambient`, `OutdoorAmbient`, `ClockTime`. All broadcasts go through `server/Broadcast`.

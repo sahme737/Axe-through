@@ -4,25 +4,24 @@
 -- Nothing here may ever sell parts, planes, XP or strength (docs/PLAN.md criterion 37).
 -- Promo codes are NOT here, because every client can read this file. They are in src/server/Services/Shop.luau.
 
-export type Product = {
+-- Everything we sell is bought once, so everything is a pass, which Roblox never sells twice to the same person.
+export type Pass = {
 	key: string, -- what the client sends in Prompt {product = key}
-	id: number, -- developer product id from the Creator Dashboard; 0 = hidden
+	id: number, -- pass id from the Creator Dashboard; 0 = hidden
 	name: string,
 	text: string,
 	grants: { string }, -- cosmetic ids, listed in full to the buyer. Never random, never Trophy gold or House crown
 	order: number,
 }
 
-export type Pass = {
-	key: string,
-	id: number, -- pass id; 0 = hidden
-	name: string,
-	text: string,
-	order: number,
-}
+-- Developer products, for things bought again and again. We sell none; Shop.receipt is ready and tested if that ever changes.
+export type Product = { key: string, id: number, name: string, text: string, grants: { string }, order: number }
+local Products: { Product } = {}
 
-local Products: { Product } = {
-	{
+local Passes: { [string]: Pass } = {
+	-- VIP: every look marked `vip = true` in Config.Kits, at any level, and a VIP mark by the name. No bonus parts or XP.
+	vip = { key = "vip", id = 0, name = "VIP", text = "Six VIP looks and a VIP mark by your name", grants = {}, order = 0 },
+	set_picnic = {
 		key = "set_picnic",
 		id = 0,
 		name = "Picnic set",
@@ -30,7 +29,7 @@ local Products: { Product } = {
 		grants = { "p_picnic", "r_petal", "b_leaves" },
 		order = 1,
 	},
-	{
+	set_sweets = {
 		key = "set_sweets",
 		id = 0,
 		name = "Sweet shop set",
@@ -38,7 +37,7 @@ local Products: { Product } = {
 		grants = { "p_bubblegum", "t_bubbles", "b_confetti" },
 		order = 2,
 	},
-	{
+	set_kitchen = {
 		key = "set_kitchen",
 		id = 0,
 		name = "Kitchen drawer set",
@@ -46,11 +45,6 @@ local Products: { Product } = {
 		grants = { "p_tin", "r_spoon", "b_paint" },
 		order = 3,
 	},
-}
-
-local Passes: { [string]: Pass } = {
-	-- VIP: every look marked `vip = true` in Config.Kits, at any level, and a VIP mark by the name. No bonus parts or XP.
-	vip = { key = "vip", id = 0, name = "VIP", text = "Six VIP looks and a VIP mark by your name", order = 0 },
 }
 
 -- Medal id (Config.Goals.Medals) -> badge id. 0 = no badge yet. Already-earned medals are awarded once an id is set.
@@ -89,7 +83,9 @@ return {
 
 	Squad = {
 		size = 4,
+		leaveAlone = 600, -- seconds TeamUp won't pull back someone who left a squad with you
 		codeLength = 5,
+		inviteLife = 7200, -- seconds an invite's squad code is looked at
 		codeLetters = "BCDFGHJKLMNPQRSTVWXZ", -- no vowels, so no words
 	},
 }

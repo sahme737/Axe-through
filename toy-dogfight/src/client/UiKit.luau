@@ -14,6 +14,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
@@ -152,10 +153,10 @@ function UiKit.tween(inst: any, time: number, goal: { [string]: any }, style: st
 end
 
 -- A quick swell and back, for anything that just got better
-function UiKit.pop(inst: any, size: number?)
+function UiKit.pop(inst: any, size: number?, time: number?)
 	local scale = inst:FindFirstChild("Pop") or new("UIScale", { Name = "Pop" }, inst)
 	scale.Scale = size or 1.14
-	UiKit.tween(scale, 0.35, { Scale = 1 }, "Back")
+	UiKit.tween(scale, time or 0.35, { Scale = 1 }, "Back")
 end
 
 -- Runs fn(value) every frame until it reaches `to`. Returns a cancel function.
@@ -180,8 +181,8 @@ function UiKit.count(from: number, to: number, time: number, fn: (number) -> (),
 end
 
 -- Paper confetti in kit colours over a frame; cleans itself up
-function UiKit.confetti(parent: Instance, count: number)
-	local colors = { Ui.Team[1].main, Ui.Team[2].main, C.brassUp, C.cream, C.goodUp }
+function UiKit.confetti(parent: Instance, count: number, only: { Color3 }?)
+	local colors = only or { Ui.Team[1].main, Ui.Team[2].main, C.brassUp, C.cream, C.goodUp }
 	for i = 1, count do
 		local x = (i * 0.618) % 1
 		local piece = new("Frame", {
@@ -316,8 +317,13 @@ function UiKit.focus(button: any)
 end
 
 -- Tells the kit a screen is open. `close` runs on B or Backspace while it is on top.
-function UiKit.open(name: string, close: () -> (), focus: any?)
+-- `under`: slides in below whatever is open already.
+function UiKit.open(name: string, close: () -> (), focus: any?, under: boolean?)
 	UiKit.closed(name)
+	if under then
+		table.insert(stack, 1, { name = name, close = close })
+		return
+	end
 	table.insert(stack, { name = name, close = close })
 	UiKit.focus(focus)
 end
@@ -402,6 +408,81 @@ function UiKit.canvas(props: { [string]: any }, parent: Instance?, a: Color3, b:
 	return box, UiKit.gradient(paint, a, b)
 end
 
+-- Big moulded letters: a face with a gradient, a dark edge and a lip below, like the name on a trophy
+export type Prize = { gui: any, set: (text: string, up: Color3?, down: Color3?, size: number?) -> (), width: () -> number }
+function UiKit.prize(text: string, size: number, props: { [string]: any }, parent: Instance?, up: Color3?, down: Color3?, align: string?): Prize
+	local box = UiKit.group(props, parent)
+	local drop = UiKit.text(text, { Name = "Drop", Position = UDim2.fromOffset(0, size * 0.075), Size = UDim2.fromScale(1, 1) }, box, "display", size, C.ink, align or "Center")
+	local rim = UiKit.outline(drop, size * 0.075, C.ink, 0)
+	local face = UiKit.text(text, { Name = "Label", Size = UDim2.fromScale(1, 1), ZIndex = 2 }, box, "display", size, Color3.new(1, 1, 1), align or "Center")
+	local edge = UiKit.outline(face, size * 0.045, C.brassDown, 0)
+	local paint = new("UIGradient", { Rotation = 90 }, face)
+	local shown = size
+	local function dress(a: Color3, b: Color3)
+		-- a hard break in the middle, the way light sits on polished metal
+		paint.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a:Lerp(Color3.new(1, 1, 1), 0.55)),
+			ColorSequenceKeypoint.new(0.46, a),
+			ColorSequenceKeypoint.new(0.54, b),
+			ColorSequenceKeypoint.new(1, b:Lerp(a, 0.45)),
+		})
+		edge.Color = b:Lerp(C.ink, 0.62)
+	end
+	dress(up or C.brassUp, down or C.brass)
+	return {
+		gui = box,
+		set = function(next: string, a: Color3?, b: Color3?, newSize: number?)
+			drop.Text, face.Text = next, next
+			if newSize then
+				shown = newSize
+				drop.TextSize, face.TextSize = newSize, newSize
+				drop.Position = UDim2.fromOffset(0, newSize * 0.075)
+				rim.Thickness, edge.Thickness = newSize * 0.075, newSize * 0.045
+			end
+			if a and b then
+				dress(a, b)
+			end
+		end,
+		width = function(): number
+			return #face.Text * shown * 0.47
+		end,
+	}
+end
+
+-- A rubber stamp that slams down: NEW BEST, FOUND, YOURS
+function UiKit.stamp(text: string, size: number, color: Color3, props: { [string]: any }, parent: Instance?, onNavy: boolean?): any
+	props.Rotation = props.Rotation or -7
+	props.Size = props.Size or UDim2.fromOffset(#text * size * 0.5 + size * 1.1, size * 1.5)
+	local box = UiKit.group(props, parent)
+	local plate = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = if onNavy then C.ink else C.cream, BackgroundTransparency = if onNavy then 0.1 else 0.15 }, box)
+	UiKit.corner(plate, size * 0.25)
+	UiKit.stroke(plate, color, math.max(2, size * 0.11), 0)
+	UiKit.text(text, { Size = UDim2.fromScale(1, 0.97), ZIndex = 2 }, box, "display", size, color, "Center")
+	return box
+end
+
+-- Mastery: five wing stripes, filled up to `rank`
+function UiKit.rank(rank: number, props: { [string]: any }, parent: Instance?, onCard: boolean?): (any, (number) -> ())
+	props.Size = props.Size or UDim2.fromOffset(58, 12)
+	local box = UiKit.group(props, parent)
+	local bars: { any } = {}
+	for i = 1, 5 do
+		local bar = new("Frame", { Position = UDim2.new((i - 1) / 5, 0, 0, 0), Size = UDim2.new(0.2, -3, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1) }, box)
+		UiKit.corner(bar, 2)
+		UiKit.gradient(bar, if onCard then C.brass else C.brassUp, if onCard then C.brassDown else C.brass)
+		bars[i] = bar
+	end
+	local function set(n: number)
+		for i, bar in bars do
+			bar.UIGradient.Enabled = i <= n
+			bar.BackgroundColor3 = if i <= n then Color3.new(1, 1, 1) elseif onCard then C.paperLine else C.navyLine
+			bar.BackgroundTransparency = if i <= n then 0 else 0.45
+		end
+	end
+	set(rank)
+	return box, set
+end
+
 -- The three-band stripe printed on every box: red, cream, blue
 function UiKit.stripes(props: { [string]: any }, parent: Instance?, vertical: boolean?): any
 	local box = UiKit.group(props, parent)
@@ -460,6 +541,19 @@ function UiKit.setMark(mark: any, team: number)
 	local colors = UiKit.teamColors(team)
 	mark.Round.CornerRadius = if team == 1 then UDim.new(0.18, 0) else UDim.new(1, 0)
 	mark.Paint.Color = ColorSequence.new(colors.up, colors.main)
+end
+
+-- A padlock, `size` tall
+function UiKit.padlock(size: number, color: Color3, props: { [string]: any }, parent: Instance?): any
+	props.Size = UDim2.fromOffset(size * 0.8, size)
+	local lock = UiKit.group(props, parent)
+	local line = math.max(1.5, size * 0.14)
+	local shackle = new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, line), Size = UDim2.fromOffset(size * 0.36, size * 0.7), BackgroundTransparency = 1 }, lock)
+	UiKit.corner(shackle)
+	UiKit.stroke(shackle, color, line)
+	local body = new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.56), BackgroundColor3 = color, ZIndex = 2 }, lock)
+	UiKit.corner(body, math.max(2, size * 0.14))
+	return lock
 end
 
 -- Progress bar: a milled groove with a glossy fill
@@ -943,14 +1037,28 @@ function UiKit.slot(n: number?): any
 	return if slots and n then slots:FindFirstChild(tostring(n)) else nil
 end
 
--- Owner (0, 1, 2), progress (-1 Red .. +1 Blue) and contested of a room
-function UiKit.room(id: string): (number, number, boolean)
+-- Someone you came with: same squad, or a Roblox friend on your team
+function UiKit.isMate(n: number?): boolean
+	local mine, other = UiKit.slot(UiKit.mySlot()), UiKit.slot(n)
+	if not mine or not other or mine == other or other:GetAttribute("UserId") == 0 or mine:GetAttribute("Team") ~= other:GetAttribute("Team") then
+		return false
+	end
+	local squad = mine:GetAttribute("Squad") or 0
+	if squad ~= 0 and other:GetAttribute("Squad") == squad then
+		return true
+	end
+	local view = UiKit.profile
+	return view ~= nil and type(view.friends) == "table" and table.find(view.friends, tostring(other:GetAttribute("Name"))) ~= nil
+end
+
+-- Owner (0, 1, 2), progress (-1 Red .. +1 Blue) and the seconds a room stays locked, 0 = open
+function UiKit.room(id: string): (number, number, number)
 	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
 	local data: any = folder and folder:FindFirstChild(id)
 	if not data then
-		return 0, 0, false
+		return 0, 0, 0
 	end
-	return data:GetAttribute("Owner") or 0, data:GetAttribute("Progress") or 0, data:GetAttribute("Contested") == true
+	return data:GetAttribute("Owner") or 0, data:GetAttribute("Progress") or 0, math.max((data:GetAttribute("LockedUntil") or 0) - UiKit.now(), 0)
 end
 
 local seat: number? = nil
@@ -990,13 +1098,39 @@ function UiKit.lookOf(slot: number?): (string, Types.Look)
 		return (s and s:GetAttribute(key)) or ""
 	end
 	return read("PlaneId"),
-		{ paint = read("Paint"), decal = read("Decal"), trail = read("Trail"), burst = read("Burst"), propeller = read("Propeller"), team = UiKit.teamOf(slot) }
+		{ paint = read("Paint"), decal = read("Decal"), trail = read("Trail"), burst = read("Burst"), propeller = read("Propeller"), team = UiKit.teamOf(slot), mastery = (s and s:GetAttribute("Mastery")) or 0 }
+end
+
+-- The plane at your next launch: your own, or the one you borrowed
+function UiKit.flyingPlane(): string
+	local view = UiKit.profile
+	if not view then
+		return Kits.Defaults.Plane
+	end
+	return if Kits.Planes[view.flying] then view.flying else view.equipped.Plane
+end
+
+function UiKit.mastery(planeId: string): number
+	local view = UiKit.profile
+	return (view and view.mastery and view.mastery[planeId]) or 0
+end
+
+-- Is there a free flight waiting in a plane that is not yours? "loaner", "test" or nil
+function UiKit.freeFlight(planeId: string): string?
+	local view = UiKit.profile
+	if not view or view.owned[planeId] then
+		return nil
+	elseif view.loaner == planeId and view.loanerLeft > 0 then
+		return "loaner"
+	end
+	return if view.testFlights and table.find(view.testFlights, planeId) then "test" else nil
 end
 
 -- What you wear, from the profile
 function UiKit.myLook(team: number?): (string, Types.Look)
 	local e: any = (UiKit.profile and UiKit.profile.equipped) or Kits.Defaults
-	return e.Plane, { paint = e.Paint, decal = e.Decal, trail = e.Trail, burst = e.Burst, propeller = e.Propeller, team = team or UiKit.myTeam() }
+	local id = UiKit.flyingPlane()
+	return id, { mastery = UiKit.mastery(id), paint = e.Paint, decal = e.Decal, trail = e.Trail, burst = e.Burst, propeller = e.Propeller, team = team or UiKit.myTeam() }
 end
 
 function UiKit.myTeam(): number
@@ -1140,6 +1274,39 @@ function UiKit.start(ctx: any)
 			task.wait(1)
 		end
 	end)
+end
+
+-- Roblox decides who may invite (age, parents, device). Yields
+function UiKit.canInvite(): boolean
+	local ok, can = pcall(function()
+		return SocialService:CanSendGameInviteAsync(Players.LocalPlayer)
+	end)
+	return ok and can == true
+end
+
+-- Roblox's own invite window. The way into your squad travels with it as LaunchData, so a friend who taps it lands in your squad. Yields
+local inviting = false
+function UiKit.invite()
+	if inviting then
+		return
+	end
+	inviting = true
+	if not UiKit.canInvite() then
+		UiKit.toast("Roblox does not let you send invites right now")
+	else
+		local data = UiKit.action("InviteData", nil, true).data -- makes the squad first if there is none
+		local ok = pcall(function()
+			local options = Instance.new("ExperienceInviteOptions")
+			if type(data) == "string" then
+				options.LaunchData = data
+			end
+			SocialService:PromptGameInvite(Players.LocalPlayer, options)
+		end)
+		if not ok then
+			UiKit.toast("The invite window did not open. Try again in a moment")
+		end
+	end
+	inviting = false
 end
 
 return UiKit

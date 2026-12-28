@@ -32,7 +32,7 @@ if mode == "match" then
 	while Match.id <= rounds do
 		h.step(DT)
 		if Match.phase == "Results" and phase ~= "Results" then
-			print("score", Match.score(1), Match.score(2), Match.home(1))
+			print("score", Match.score(1), Match.score(2), Match.home(1), h.game:GetService("ReplicatedStorage").MatchState:GetAttribute("Surprise") or "-")
 		end
 		phase = Match.phase
 		g.drain(function(kind, d)

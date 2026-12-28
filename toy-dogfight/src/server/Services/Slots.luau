@@ -3,7 +3,9 @@
 --   Slots.list[n], Slots.get(n), Slots.of(player), Slots.player(n), Slots.set(slot, attribute, value), Slots.add(slot, attribute, n)
 --   Slots.join(player), Slots.leave(player, notice?), Slots.refreshLook(player) (called by itself when equipment changes)
 --   Slots.limiter(rate, burst) -> allowed(player): a rate limit for one remote
--- Calls out: Kits.equipped(player), Kits.onChange(fn), Shop.isVip(player), Profile.get(player).stats, Profile.level(player),
+--   Slots.mates(a, b): two people who are friends or in one squad.  Slots.mercy(n): a person having a bad time, see Config.Match.Mercy
+--   slot.tally, slot.losses: counts that no attribute shows
+-- Calls out: Profile.flyingPlane(player), Profile.mastery(player, planeId), Match.recount(), Moments.forget(slot), Kits.equipped(player), Kits.onChange(fn), Shop.isVip(player), Profile.get(player).stats, Profile.level(player),
 --   Social.squadOf(player), Social.groups(players), Social.onChange(fn), Match.seated(slot), Match.score(team),
 --   Planes.occupantChanged(slot), Weapons.forget(slot), Bots.reset(slot)
 local Players = game:GetService("Players")
@@ -13,9 +15,11 @@ local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local FlightConfig = require(Shared.Config.Flight)
+local GoalsConfig = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
 local Net = require(Shared.Net)
 
+export type Tally = { damage: number, parts: number, drops: number, dodges: number, guards: number, streak: number }
 export type Slot = {
 	n: number,
 	team: number,
@@ -24,6 +28,9 @@ export type Slot = {
 	tier: Config.BotTier,
 	attrs: { [string]: any }, -- what the folder's attributes hold, for cheap reads
 	streak: number, -- shoot-downs since the last time down
+	busy: boolean, -- at the workbench: their client says so (`Busy`)
+	losses: number, -- times down since the last shoot-down or capture of their own
+	tally: Tally, -- this match
 	pilot: number, -- goes up whenever someone else takes the seat
 }
 
@@ -33,12 +40,18 @@ Slots.list = {} :: { Slot }
 local ctx: { [string]: any } = {}
 local bySeat: { [Player]: Slot } = {}
 local waiting: { Player } = {}
+local benched: { [Player]: boolean } = {} -- at the workbench; survives a change of seat
 local random = Random.new()
 local botNames: { string } = {}
 local botPlane = { 0, 3 } -- per team, so each side flies every kind
 
+local EXPLORER = GoalsConfig.Secrets.look
 local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
 local STATS = { "Kills", "Deaths", "Assists", "Captures", "Score" }
+
+local function noTally(): Tally
+	return { damage = 0, parts = 0, drops = 0, dodges = 0, guards = 0, streak = 0 }
+end
 
 function Slots.other(team: number): number
 	return 3 - team
@@ -86,6 +99,19 @@ function Slots.clearStats(s: Slot)
 		Slots.set(s, key, 0)
 	end
 	s.streak = 0
+	s.losses = 0
+	s.tally = noTally()
+end
+
+-- Friends on Roblox or in one squad
+function Slots.mates(a: number, b: number): boolean
+	local x, y = Slots.list[a].player, Slots.list[b].player
+	return x ~= nil and y ~= nil and x ~= y and #ctx.Social.groups({ x, y }) == 1
+end
+
+function Slots.mercy(n: number): boolean
+	local s = Slots.list[n]
+	return s.player ~= nil and s.losses >= Config.Mercy.downs
 end
 
 -- One token bucket per player; forgets players who left
@@ -142,11 +168,14 @@ end
 
 local function makeBot(s: Slot)
 	s.player = nil
+	s.busy = false
 	s.pilot += 1
 	Slots.set(s, "Name", freeName())
 	Slots.set(s, "UserId", 0)
 	Slots.set(s, "Squad", 0)
 	Slots.set(s, "Vip", false)
+	Slots.set(s, "Mastery", 0)
+	Slots.set(s, "Explorer", false)
 end
 
 local function botPlaneFor(s: Slot)
@@ -198,12 +227,27 @@ function Slots.refreshLook(player: Player, plane: boolean?)
 	end
 	local equipped = ctx.Kits.equipped(player)
 	if plane then
-		Slots.set(s, "PlaneId", if FlightConfig.Planes[equipped.Plane] then equipped.Plane else FlightConfig.DefaultPlane)
+		local id = ctx.Profile.flyingPlane(player) -- a loaner or test flight comes before their own
+		Slots.set(s, "PlaneId", if FlightConfig.Planes[id] then id else FlightConfig.DefaultPlane)
+		Slots.set(s, "Mastery", ctx.Profile.mastery(player, s.attrs.PlaneId))
 	end
 	for _, kind in LOOKS do
 		Slots.set(s, kind, equipped[kind] or (Kits.Defaults :: any)[kind])
 	end
+	Slots.set(s, "Explorer", s.attrs.Decal == EXPLORER)
 	Slots.set(s, "Vip", ctx.Shop.isVip(player) == true)
+end
+
+-- The only person here, about to fly their very first match
+function Slots.newcomer(): boolean
+	if Slots.humans() ~= 1 then
+		return false
+	end
+	for player in bySeat do
+		local data = ctx.Profile.get(player)
+		return data ~= nil and ctx.Profile.status(player) ~= "loading" and ((data.stats and data.stats.match) or 0) < 1
+	end
+	return false
 end
 
 local function squadOf(player: Player): number
@@ -260,6 +304,7 @@ end
 local function sit(s: Slot, player: Player)
 	bySeat[player] = s
 	s.player = player
+	s.busy = benched[player] == true
 	s.pilot += 1
 	Slots.set(s, "Name", player.DisplayName)
 	Slots.set(s, "UserId", player.UserId)
@@ -267,6 +312,7 @@ local function sit(s: Slot, player: Player)
 	Slots.clearStats(s)
 	Slots.refreshLook(player, true)
 	ctx.Weapons.forget(s.n)
+	ctx.Moments.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 end
 
@@ -289,6 +335,7 @@ function Slots.join(player: Player)
 	sit(s, player)
 	Slots.retier()
 	ctx.Match.seated(s.n)
+	ctx.Match.recount()
 end
 
 function Slots.leave(player: Player, notice: string?)
@@ -301,11 +348,17 @@ function Slots.leave(player: Player, notice: string?)
 		return
 	end
 	bySeat[player] = nil
+	benched[player] = nil
 	makeBot(s) -- keeps the plane, the score and the fight it is in
+	s.losses = 0
 	ctx.Weapons.forget(s.n)
+	ctx.Moments.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 	ctx.Bots.reset(s.n)
+	ctx.Planes.bench(s.n)
 	Slots.retier()
+	ctx.Match.recount()
+	ctx.Match.benches()
 	if notice and player.Parent then
 		Broadcast.to(player, "Notice", { text = notice })
 	end
@@ -415,6 +468,9 @@ function Slots.init(context: { [string]: any })
 			tier = Config.BotTiers.rookie,
 			attrs = {},
 			streak = 0,
+			busy = false,
+			losses = 0,
+			tally = noTally(),
 			pilot = 0,
 		}
 		Slots.list[n] = s
@@ -422,7 +478,7 @@ function Slots.init(context: { [string]: any })
 		makeBot(s)
 		botPlaneFor(s)
 		Slots.clearStats(s)
-		for key, value in { Alive = false, Health = 0, MaxHealth = 100, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0 } :: { [string]: any } do
+		for key, value in { Alive = false, Health = 0, MaxHealth = 100, Special = "", SpecialAmmo = 0, Protected = false, Parked = false, RespawnAt = 0 } :: { [string]: any } do
 			Slots.set(s, key, value)
 		end
 		folder.Parent = root
@@ -436,6 +492,16 @@ function Slots.start(_: any)
 		if allowed(player) then
 			Broadcast.ready(player) -- nobody presses Play before their screen works
 			Slots.join(player)
+		end
+	end)
+	local allowedBusy = Slots.limiter(2, 6)
+	Net.event("Busy").OnServerEvent:Connect(function(player: Player, busy: any)
+		local s = bySeat[player]
+		if s and type(busy) == "boolean" and s.busy ~= busy and allowedBusy(player) then
+			s.busy = busy
+			benched[player] = if busy then true else nil
+			ctx.Planes.bench(s.n)
+			ctx.Match.benches()
 		end
 	end)
 	Net.event("Leave").OnServerEvent:Connect(function(player: Player)

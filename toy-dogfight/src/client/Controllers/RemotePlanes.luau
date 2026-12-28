@@ -68,7 +68,7 @@ local match: Instance
 local home: Folder
 local planes: { Plane } = {}
 local spots: { Spot } = {}
-local idle: { [string]: { Model } } = {} -- pickup models by kind
+local idle: { [string]: { Model } } = {} -- pickup models by kind, the gold ones apart
 local pickupModels = 0
 local detail = true
 local clock = 0
@@ -170,8 +170,13 @@ local function readLook(p: Plane)
 		look[KEYS[i]] = if type(value) == "string" then value else (Kits.Defaults :: any)[name]
 	end
 	look.team = (p.n + 1) % 2 + 1
+	local rank = f:GetAttribute("Mastery")
+	look.mastery = if type(rank) == "number" then math.clamp(rank, 0, 5) else 0
+	if f:GetAttribute("Explorer") == true then
+		look.decal = "explorer"
+	end
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{detail}`
+	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{detail}`
 end
 
 local function buildPlane(p: Plane)
@@ -218,13 +223,17 @@ local function buildTrain()
 	end
 end
 
-local function takePickup(kind: string): Model
-	local list = idle[kind]
+local function poolOf(kind: string, bonus: boolean): string
+	return if bonus then kind .. "+" else kind
+end
+
+local function takePickup(kind: string, bonus: boolean): Model
+	local list = idle[poolOf(kind, bonus)]
 	if list and #list > 0 then
 		return table.remove(list) :: Model
 	end
 	pickupModels += 1
-	return PickupModel.build(kind, { detail = detail })
+	return PickupModel.build(kind, { detail = detail, bonus = bonus })
 end
 
 local function buildOne()
@@ -241,15 +250,16 @@ local function buildOne()
 	end
 	for _, spot in spots do
 		if spot.kind ~= spot.shown then
-			local old = spot.model
+			local old, bonus = spot.model, spot.info.bonus == true
 			if old then
-				idle[spot.shown] = idle[spot.shown] or {}
-				table.insert(idle[spot.shown], old)
+				local pool = poolOf(spot.shown, bonus)
+				idle[pool] = idle[pool] or {}
+				table.insert(idle[pool], old)
 				PickupModel.place(old, parking(30))
 			end
 			spot.model = nil
 			if spot.kind ~= "" then
-				local model = takePickup(spot.kind)
+				local model = takePickup(spot.kind, bonus)
 				PickupModel.place(model, CFrame.new(spot.info.position))
 				if model.Parent ~= home then
 					model.Parent = home

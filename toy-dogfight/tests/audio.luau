@@ -4,14 +4,17 @@ local H = require("../tools/harness")
 local roblox = require("@lune/roblox")
 
 local plays, stops = 0, 0
-roblox.implementMethod("Sound", "Play", function()
+local log = {} -- what played, for part 5
+local idOf
+roblox.implementMethod("Sound", "Play", function(self)
 	plays += 1
+	table.insert(log, { name = (string.gsub(idOf(self), "rbxassetid://test%-", "")), pitch = self.PlaybackSpeed })
 end)
 roblox.implementMethod("Sound", "Stop", function()
 	stops += 1
 end)
 
-local function idOf(sound) -- lune errors on a SoundId nobody set
+function idOf(sound) -- lune errors on a SoundId nobody set
 	local ok, id = pcall(function()
 		return sound.SoundId
 	end)
@@ -61,12 +64,14 @@ local function boot(fake, tweak)
 			def.id = "rbxassetid://test-music-" .. name
 		end
 	end
+	h.require("Shared/Layout").Pickups[1].bonus = true
 	if tweak then
 		tweak(Sounds)
 	end
 	local Audio = h.require("Client/Controllers/Audio")
-	Audio.start({})
-	return h, Audio, Sounds, state, slots
+	local pilot = { state = nil }
+	Audio.start({ Pilot = pilot })
+	return h, Audio, Sounds, state, slots, pilot
 end
 
 local function game(h, kind, data)
@@ -117,6 +122,15 @@ local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 			game(h, "Reward", { reason = "x", amount = 1 })
 			game(h, "Streak", { slot = 1, count = slot })
 			game(h, "Notice", { text = "x" })
+			for _, m in { "double", "triple", "storm", "payback", "ender", "slipped", "thread", "last", "wingmates", "Hat trick" } do
+				game(h, "Moment", { kind = m, slot = 1, other = 2 })
+			end
+			game(h, "Moment", {})
+			game(h, "Secret", { slot = 1, id = "duct", count = 2, total = 6 })
+			game(h, "Record", { list = {} })
+			state:SetAttribute("Surprise", ({ "blackout", "golden", "rockets", "" })[1 + frame // 20 % 4])
+			state:SetAttribute("SurpriseAt", h.epoch + h.now + 0.2)
+			state:SetAttribute("SurpriseEnds", h.epoch + h.now + 0.4)
 			game(h, "Nonsense", {})
 			game(h, "Shot", nil)
 			for _, kind in { "Shot", "ShotEnd", "Hit", "Down", "Capture", "Results", "Bounce", "Streak", "RoomEvent" } do
@@ -136,6 +150,7 @@ local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 		end
 		Audio.loop("train", "TrainLoop", V.new(frame, 0, 0))
 		Audio.shot("Pellet")
+		Audio.hit(frame % 12)
 		h.step(1 / 30)
 		if check then
 			check()
@@ -150,6 +165,7 @@ do
 		assert(def.id == "", name .. " has an id that Syed has not approved")
 		assert(Sounds.Buses[def.bus] and Sounds.Ranges[def.range], name .. " bus or range")
 		assert(def.duck == nil or Sounds.Ducks[def.duck], name .. " duck")
+		assert(def.like == nil or (Sounds.List[def.like] and not Sounds.List[def.like].like), name .. " like")
 		assert(def.pitchMin <= def.pitchMax and def.voices >= 1, name .. " numbers")
 	end
 	for name, def in Sounds.Music do
@@ -187,7 +203,7 @@ do
 	assert(#h.errors == 0, h.errors[1])
 	assert(topShots == Sounds.ShotVoices and topLoops == Sounds.LoopVoices, "the test never reached the caps")
 	assert(count(h.game, "Sound") <= cap + 2, "leaked sounds")
-	assert(count(h.game, "SoundGroup") == 5 and count(h.workspace, "Attachment") <= cap, "leaked instances")
+	assert(count(h.game, "SoundGroup") == 6 and count(h.workspace, "Attachment") <= cap, "leaked instances")
 	state:SetAttribute("Phase", "Playing")
 	h.step(1 / 30, 30 * 65)
 	local s = Audio.stats()
@@ -269,7 +285,7 @@ do
 	assert(Audio.stats().loops == 0, "engines kept running")
 	Audio.setVolume("Sfx", 0)
 	h.step(1 / 30, 30)
-	assert(volume("Engines") == 0 and volume("Alerts") == 0 and music.Volume > 0.3, "sfx slider")
+	assert(volume("Engines") == 0 and volume("Key") == 0 and music.Volume > 0.3, "sfx slider")
 	Audio.setVolume("Sfx", 1)
 
 	-- own shots play once: at the trigger, not again on the server's echo
@@ -299,5 +315,189 @@ do
 	state:SetAttribute("Phase", "Finale")
 	h.step(1 / 30, 60)
 	assert(plays == before and #h.errors == 0, "track restarted for the finale")
+end
+
+-- 5. Polish pass: hits climb, the kill sting owns its moment, one Moment at a time, late news is silent
+do
+	log = {}
+	local function heard(name)
+		local n, pitch = 0, nil
+		for _, e in log do
+			if e.name == name then
+				n += 1
+				pitch = e.pitch
+			end
+		end
+		return n, pitch
+	end
+	local function close(a, b)
+		return a and math.abs(a - b) < 0.005
+	end
+	local h, Audio, Sounds, state, slots, pilot = boot(true)
+	local V = h.env.Vector3
+	local service = h.game:GetService("SoundService")
+	h.step(1 / 30, 30)
+	log = {}
+
+	-- the raw event is silent for your own hits; Audio.hit climbs 3% a step for 8 steps
+	game(h, "Hit", { slot = 2, by = 1, damage = 7, pos = V.zero, weapon = "pellet", id = 1 })
+	assert(heard("HitMark") == 0, "own hit played from the raw event")
+	for streak, want in { [1] = 1, [2] = 1.03, [9] = 1.24, [30] = 1.24 } do
+		h.step(1 / 30, 3)
+		Audio.hit(streak)
+		local _, pitch = heard("HitMark")
+		assert(close(pitch, want), "hit pitch at " .. streak)
+	end
+	Audio.hit(nil)
+	Audio.hit(0 / 0)
+
+	-- somebody else's down has no sting; yours has, and ducks the rest for 0.2 s
+	game(h, "Down", { slot = 2, by = 4, pos = V.zero })
+	h.step(1 / 30, 45)
+	assert(heard("Takedown") == 0 and heard("PlaneBurst") == 1, "others' down")
+	log = {}
+	game(h, "Down", { slot = 2, by = 1, pos = V.zero })
+	game(h, "Moment", { kind = "payback", slot = 1, other = 2 })
+	game(h, "Moment", { kind = "triple", slot = 1 })
+	game(h, "Moment", { kind = "thread", slot = 1 })
+	game(h, "Moment", { kind = "storm", slot = 3 })
+	assert(heard("Takedown") == 1, "kill sting")
+	h.step(1 / 30, 5)
+	assert(service:FindFirstChild("World").Volume < Sounds.Buses.World * 0.4, "kill did not duck the fight")
+	assert(service:FindFirstChild("Key").Volume == Sounds.Buses.Key, "the kill sting ducked itself")
+	assert(heard("MomentTriple") == 0, "moment on top of the kill sting")
+	h.step(1 / 30, 25)
+	assert(service:FindFirstChild("World").Volume > Sounds.Buses.World * 0.95, "kill duck held too long")
+	assert(heard("MomentTriple") == 1 and heard("MomentPayback") == 0 and heard("MomentStorm") == 0, "best own moment only")
+	game(h, "Moment", { kind = "wingmates", slot = 3, other = 1 })
+	h.step(1 / 30, 10)
+	assert(heard("MomentWingmates") == 1, "wingmates counts for both")
+
+	-- a gold pickup has its own sound
+	local spots = h.require("Shared/Layout").Pickups
+	local plain
+	for _, spot in spots do
+		plain = plain or (not spot.bonus and spot)
+	end
+	game(h, "Pickup", { slot = 1, id = spots[1].id, kind = "rocket" })
+	assert(heard("PickupGold") == 1 and heard("PickupWeapon") == 0, "gold pickup")
+	game(h, "Pickup", { slot = 1, id = plain.id, kind = "rocket" })
+	assert(heard("PickupGold") == 1 and heard("PickupWeapon") == 1, "plain pickup")
+
+	-- late news
+	log = {}
+	game(h, "Spawn", { slot = 1, late = true })
+	game(h, "Capture", { room = "Kitchen", team = 1, late = true })
+	game(h, "Train", { state = "coming", late = true })
+	game(h, "Shot", { slot = 2, weapon = "tack", origin = V.zero, dir = V.xAxis, id = "t", late = true })
+	assert(#log == 0, "late event made a sound")
+	game(h, "ShotEnd", { id = "t", pos = V.zero, hit = 3 })
+	assert(heard("TackPop") == 1, "late tack is forgotten")
+
+	-- room locks, the early pass, the dome and gold pickups
+	log = {}
+	local rooms = h.env.Instance.new("Folder")
+	rooms.Name = "Rooms"
+	local kitchen = h.env.Instance.new("Folder")
+	kitchen.Name = "Kitchen"
+	kitchen:SetAttribute("LockedUntil", 0)
+	kitchen.Parent = rooms
+	rooms.Parent = state
+	local train = h.env.Instance.new("Folder")
+	train.Name = "Train"
+	train:SetAttribute("OpensAt", 0)
+	train.Parent = state
+	local Layout = h.require("Shared/Layout")
+	for _, switch in Layout.Switches do
+		if switch.room == "Kitchen" then
+			h.camera.CFrame = h.env.CFrame.new(switch.cf.Position)
+		end
+	end
+	h.step(1 / 30, 10)
+	assert(#log == 0, "open room made a sound")
+	kitchen:SetAttribute("LockedUntil", h.epoch + h.now + 8)
+	h.step(1 / 30, 30)
+	assert(heard("RoomLock") == 1 and heard("RoomUnlock") == 0 and heard("FireworkRoom") == 0, "lock click")
+	game(h, "Blocked", { slot = 2, room = "Kitchen" })
+	assert(heard("RoomBlocked") == 0, "someone else's early pass")
+	game(h, "Blocked", { slot = 1, room = "Kitchen" })
+	assert(heard("RoomBlocked") == 1, "early pass")
+	h.step(1 / 30, 30 * 8)
+	assert(heard("RoomLock") == 1 and heard("RoomUnlock") == 1, "lock ending")
+	kitchen:SetAttribute("LockedUntil", h.epoch + h.now + 20)
+	h.step(1 / 30, 10)
+	assert(heard("RoomLock") == 2 and heard("FireworkRoom") == 1, "firework room")
+	kitchen:SetAttribute("LockedUntil", 0)
+	h.step(1 / 30, 30 * 21)
+	assert(heard("RoomUnlock") == 1, "a cleared lock clicked")
+	train:SetAttribute("OpensAt", h.epoch + h.now + 2)
+	h.step(1 / 30, 45)
+	assert(heard("DomePop") == 0, "dome early")
+	h.step(1 / 30, 60)
+	assert(heard("DomePop") == 1, "dome pop")
+	train:SetAttribute("OpensAt", h.epoch + h.now + 2)
+	h.step(1 / 30, 10)
+	train:SetAttribute("OpensAt", 0)
+	h.step(1 / 30, 90)
+	assert(heard("DomePop") == 1, "dome of a train that left")
+	h.camera.CFrame = h.env.CFrame.new()
+
+	-- the pilot's own state
+	log = {}
+	pilot.state = { rollTime = 0, boost = 0.5, stun = 0 }
+	h.step(1 / 30)
+	pilot.state.rollTime, pilot.state.boost, pilot.state.stun = 0.5, 0, 0.6
+	h.step(1 / 30)
+	pilot.state.rollTime, pilot.state.stun = 0.4, 0.5
+	h.step(1 / 30, 20)
+	assert(heard("Roll") == 1 and heard("BoostEmpty") == 1 and heard("CrashOwn") == 1, "pilot cues")
+
+	-- surprise: warning, start, end, once each; joining in the middle is quiet
+	log = {}
+	state:SetAttribute("SurpriseAt", h.epoch + h.now + 6)
+	state:SetAttribute("SurpriseEnds", h.epoch + h.now + 10)
+	state:SetAttribute("Surprise", "golden")
+	h.step(1 / 30, 60)
+	assert(heard("SurpriseWarning") == 1 and heard("SurpriseGolden") == 0, "surprise warning")
+	h.step(1 / 30, 30 * 10)
+	assert(heard("SurpriseWarning") == 1 and heard("SurpriseGolden") == 1 and heard("SurpriseEnd") == 1, "surprise once each")
+	log = {}
+	state:SetAttribute("SurpriseAt", h.epoch + h.now - 5)
+	state:SetAttribute("SurpriseEnds", h.epoch + h.now + 50)
+	h.step(1 / 30, 30)
+	assert(heard("SurpriseWarning") == 0 and heard("SurpriseGolden") == 0, "joined mid-surprise")
+
+	-- last ten seconds, then the end beat; a level gained rings after it
+	log = {}
+	h.receive("Profile", { level = 3 })
+	state:SetAttribute("EndsAt", h.epoch + h.now + 12)
+	state:SetAttribute("Phase", "Finale")
+	h.step(1 / 30, 30 * 12)
+	assert(heard("Countdown") == 7 and heard("CountdownLast") == 3, "count")
+	state:SetAttribute("Phase", "Results")
+	game(h, "Results", { winner = 1 })
+	h.receive("Profile", { level = 4 })
+	h.step(1 / 30, 60)
+	assert(heard("Win") == 1 and heard("LevelUp") == 0, "end beat")
+	h.step(1 / 30, 60)
+	assert(heard("LevelUp") == 1, "level up after the beat")
+	game(h, "Secret", { slot = 1, id = "duct", count = 1, total = 6 })
+	assert(heard("SecretFound") == 1, "secret")
+	assert(#h.errors == 0, h.errors[1])
+
+	-- borrowed sounds: one approved Moment covers the family, each higher than the last
+	local h2, _, Sounds2 = boot(false, function(c)
+		c.List.MomentMedal.id = "rbxassetid://test-one"
+	end)
+	h2.step(1 / 30, 5)
+	local last = 0
+	for _, m in Sounds2.Moments do
+		log = {}
+		game(h2, "Moment", { kind = m.kind, slot = 1 })
+		h2.step(1 / 30, 40)
+		local n, pitch = heard("one")
+		assert(n == 1 and pitch > last, "moment family " .. m.kind)
+		last = pitch
+	end
 end
 print("audio ok")

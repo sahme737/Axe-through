@@ -5,6 +5,9 @@
 --       Move it with PlaneModel.place(model, cf) or model:PivotTo(cf). Never anchor the other parts.
 --       Every part has the attribute "Piece". Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special.
 --   PlaneModel.spin(model, angle)                      turns the propeller(s); call it every frame.
+--       `look.mastery` 0-5 adds, one on top of the other: 1 a painted stripe down the back, 2 a bronze nameplate, 3 the
+--       attribute "TrailTint" (Color3, for the trail), 4 the nameplate in gold, 5 gold wing tips. Attribute "Mastery".
+--       Decal "d_explorer" (or "explorer"): map-paper wings, compass roses, and a brass compass behind the pilot.
 --   PlaneModel.pieces(planeId): {PieceInfo}            in building order.
 --   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
 --   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
@@ -52,6 +55,10 @@ type Plane = {
 	nose: Paints.Nose,
 	hull: Paints.Hull,
 	team: number,
+	tips: { { piece: string, cf: CFrame, chord: number, thick: number } }, -- right at the wing tips, X along the wing
+	plate: Vector2, -- height and z of the nameplate
+	back: Paints.Hull?, -- a raised back that covers the hull's own
+	dial: Vector3, -- where the explorer's compass stands
 }
 
 local function at(x: number, y: number, z: number): CFrame
@@ -71,6 +78,9 @@ local function new(team: number): Plane
 		nose = { center = Vector3.zero, radius = 1, back = 0 },
 		hull = { center = Vector3.zero, size = Vector3.one },
 		team = team,
+		tips = {},
+		plate = Vector2.zero,
+		dial = Vector3.zero,
 	}
 end
 
@@ -79,6 +89,13 @@ local function detail(list: List, fn: () -> ())
 	list.detail = true
 	fn()
 	list.detail = false
+end
+
+-- Marks parts that go only when a very busy look would otherwise break the part budget.
+local function spare(list: List, fn: () -> ())
+	list.detail, list.group = true, "spare"
+	fn()
+	list.detail, list.group = false, nil
 end
 
 -- Wings ---------------------------------------------------------------------------------------------
@@ -201,6 +218,13 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		})
 	end
 	if tag == nil then
+		table.insert(p.tips, {
+			piece = piece,
+			cf = CFrame.fromMatrix(pt(w.span + chord * 0.27, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.24), out * side, up, Z)
+				* CFrame.Angles(math.atan(w.thick / (t1 - l1)) * 0.8, 0, 0),
+			chord = chord,
+			thick = w.thick,
+		})
 		p.marks[if side < 0 then "WingL" else "WingR"] = pt(w.span + chord * 0.45, (l1 + t1) / 2)
 	end
 end
@@ -243,7 +267,9 @@ local function pilot(list: List, x: number, y: number, z: number, s: number)
 	ball(list, "Leather", v3(0.74, 0.74, 0.74) * s, at(x, y + 0.03 * s, z + 0.04 * s))
 	ball(list, "Skin", v3(0.62, 0.6, 0.6) * s, at(x, y - 0.04 * s, z - 0.09 * s))
 	for _, side in SIDES do
-		drum(list, "Goggles", v3(x + side * 0.16 * s, y + 0.07 * s, z - 0.37 * s), Z, 0.27 * s, 0.14 * s)
+		spare(list, function()
+			drum(list, "Goggles", v3(x + side * 0.16 * s, y + 0.07 * s, z - 0.37 * s), Z, 0.27 * s, 0.14 * s)
+		end)
 	end
 	detail(list, function()
 		drum(list, "Scarf", v3(x, y - 0.34 * s, z), Y, 0.56 * s, 0.16 * s)
@@ -326,6 +352,8 @@ function BUILDERS.sprout(team: number): Plane
 	end)
 	p.marks.Tail = v3(0, 0.1, 4.1)
 	p.marks.Special = v3(0, -1.0, -0.4)
+	p.plate = Vector2.new(0.22, 1.25)
+	p.dial = v3(0, 1.36, 1.75)
 	return p
 end
 
@@ -334,7 +362,9 @@ function BUILDERS.dart(team: number): Plane
 	local p = new(team)
 	local f = p.lists.fuselage
 	hull(p, v3(1.35, 1.35, 8.0), v3(0, 0, 0.3), v3(0, 0.02, -2.75), 0.62, -1.9)
-	ball(f, "Trim", v3(1.0, 0.85, 6.4), at(0, -0.3, 0))
+	spare(f, function()
+		ball(f, "Trim", v3(1.0, 0.85, 6.4), at(0, -0.3, 0))
+	end)
 	band(p, "Team", 1.6, 0.34)
 	ball(f, "Paint", v3(0.62, 0.9, 3.4), at(0, 0.55, 1.35))
 	wings(p, {
@@ -359,10 +389,14 @@ function BUILDERS.dart(team: number): Plane
 	ball(t, "Team", v3(0.9, 0.9, 1.5), at(0, 0.05, 3.6))
 	local e = p.lists.engine
 	ball(e, "Team", v3(1.32, 1.32, 3.6), at(0, 0, -2.1))
-	drum(e, "Brass", v3(0, 0, -1.95), Z, 1.36, 0.14)
+	spare(e, function()
+		drum(e, "Brass", v3(0, 0, -1.95), Z, 1.36, 0.14)
+	end)
 	drum(e, "Trim", v3(0, 0, -3.1), Z, 1.1, 0.24)
 	for _, side in SIDES do
-		ball(e, "Dark", v3(0.34, 0.5, 1.0), at(side * 0.55, -0.32, -2.2))
+		spare(e, function()
+			ball(e, "Dark", v3(0.34, 0.5, 1.0), at(side * 0.55, -0.32, -2.2))
+		end)
 		detail(e, function()
 			rod(e, "Brass", v3(side * 0.44, 0.24, -2.1), v3(side * 0.74, 0.24, -1.4), 0.24)
 		end)
@@ -388,6 +422,9 @@ function BUILDERS.dart(team: number): Plane
 	end)
 	p.marks.Tail = v3(0, 0.05, 4.4)
 	p.marks.Special = v3(0, -0.7, -0.4)
+	p.plate = Vector2.new(0.12, 0.85)
+	p.dial = v3(0, 1.2, 2.2)
+	p.back = { size = v3(0.62, 0.9, 3.4), center = v3(0, 0.55, 1.35) }
 	return p
 end
 
@@ -434,17 +471,25 @@ function BUILDERS.bumble(team: number): Plane
 	for i = 0, 4 do -- chunky radial cylinders
 		local a = i / 5 * math.pi * 2
 		local dir = v3(math.sin(a), math.cos(a), 0)
-		rod(e, "Steel", v3(0, 0.1, -2.92) + dir * 0.4, v3(0, 0.1, -2.92) + dir * 1.12, 0.46)
+		spare(e, function()
+			rod(e, "Steel", v3(0, 0.1, -2.92) + dir * 0.4, v3(0, 0.1, -2.92) + dir * 1.12, 0.46)
+		end)
 	end
-	drum(e, "Brass", v3(0, 0.1, -2.98), Z, 0.9, 0.4)
+	spare(e, function()
+		drum(e, "Brass", v3(0, 0.1, -2.98), Z, 0.9, 0.4)
+	end)
 	propeller(p, v3(0, 0.1, -3.4), 4.6, 3, Vector2.new(0.8, 0.8))
 	local w = p.lists.wheels
 	for _, side in SIDES do
 		rod(w, "Trim", v3(side * 1.0, -0.9, -0.8), v3(side * 1.45, -1.95, -1.0), 0.3)
 		wheel(w, side * 1.6, -2.0, -1.0, 1.5, 0.62)
 	end
-	drum(w, "Rubber", v3(0, -0.85, 3.3), X, 0.62, 0.3)
-	rod(w, "Steel", v3(0, -0.3, 3.1), v3(0, -0.85, 3.3), 0.16)
+	spare(w, function()
+		drum(w, "Rubber", v3(0, -0.85, 3.3), X, 0.62, 0.3)
+	end)
+	spare(w, function()
+		rod(w, "Steel", v3(0, -0.3, 3.1), v3(0, -0.85, 3.3), 0.16)
+	end)
 	local c = p.lists.cockpit
 	drum(c, "Dark", v3(0, 1.3, -0.85), Y, 1.5, 0.6)
 	pilot(c, 0, 1.85, -0.75, 1.1)
@@ -456,6 +501,8 @@ function BUILDERS.bumble(team: number): Plane
 	end)
 	p.marks.Tail = v3(0, 0.2, 4.3)
 	p.marks.Special = v3(0, -1.5, -0.2)
+	p.plate = Vector2.new(0.5, 0.95)
+	p.dial = v3(0, 2.0, 1.55)
 	return p
 end
 
@@ -497,7 +544,9 @@ function BUILDERS.loop(team: number): Plane
 	for _, side in SIDES do
 		local list = p.lists[if side < 0 then "wingL" else "wingR"]
 		for _, z in { -0.5, 0.2 } do
-			rod(list, "Wood", v3(side * 2.75, -0.35, z + 0.3), v3(side * 2.75, 1.72, z - 0.25), 0.17)
+			spare(list, function()
+				rod(list, "Wood", v3(side * 2.75, -0.35, z + 0.3), v3(side * 2.75, 1.72, z - 0.25), 0.17)
+			end)
 		end
 		detail(list, function()
 			rod(list, "Wood", v3(side * 0.55, 0.5, -0.75), v3(side * 0.75, 1.68, -0.85), 0.15)
@@ -547,9 +596,13 @@ function BUILDERS.loop(team: number): Plane
 	c.keep = true
 	block(c, "Glass", v3(0.95, 0.6, 0.08), at(0, 1.1, -0.1) * CFrame.Angles(math.rad(25), 0, 0))
 	c.keep = false
-	block(c, "Brass", v3(1.05, 0.1, 0.12), at(0, 0.84, -0.22))
+	spare(c, function()
+		block(c, "Brass", v3(1.05, 0.1, 0.12), at(0, 0.84, -0.22))
+	end)
 	p.marks.Tail = v3(0, 0.1, 4.2)
 	p.marks.Special = v3(0, -0.9, -0.2)
+	p.plate = Vector2.new(0.3, 1.15)
+	p.dial = v3(0, 1.36, 1.75)
 	return p
 end
 
@@ -584,9 +637,15 @@ function BUILDERS.comet(team: number): Plane
 	local e = p.lists.engine
 	drum(e, "Team", v3(0, 0, -2.0), Z, 1.76, 3.0)
 	ball(e, "Team", v3(1.76, 1.76, 2.4), at(0, 0, -3.45))
-	drum(e, "Trim", v3(0, 0, -3.55), Z, 1.82, 0.2)
-	drum(e, "Trim", v3(0, 0, -0.62), Z, 1.86, 0.2)
-	ball(e, "Dark", v3(0.8, 0.7, 2.2), at(0, -0.85, -2.3)) -- scoop
+	spare(e, function()
+		drum(e, "Trim", v3(0, 0, -3.55), Z, 1.82, 0.2)
+	end)
+	spare(e, function()
+		drum(e, "Trim", v3(0, 0, -0.62), Z, 1.86, 0.2)
+	end)
+	spare(e, function()
+		ball(e, "Dark", v3(0.8, 0.7, 2.2), at(0, -0.85, -2.3)) -- scoop
+	end)
 	for _, side in SIDES do
 		for i = 0, 2 do
 			detail(e, function()
@@ -620,6 +679,9 @@ function BUILDERS.comet(team: number): Plane
 	end)
 	p.marks.Tail = v3(0, 0.1, 5.1)
 	p.marks.Special = v3(0, -0.9, 0.4)
+	p.plate = Vector2.new(0.1, 2.0)
+	p.dial = v3(0, 1.72, 3.0)
+	p.back = { size = v3(0.9, 1.3, 3.8), center = v3(0, 0.62, 2.9) }
 	return p
 end
 
@@ -628,7 +690,9 @@ function BUILDERS.mallard(team: number): Plane
 	local p = new(team)
 	local f = p.lists.fuselage
 	hull(p, v3(2.1, 2.1, 8.2), v3(0, 0, 0.7), v3(0, 0, -1.9), 0.82, -1.2)
-	ball(f, "Trim", v3(1.75, 1.3, 6.8), at(0, -0.55, 0.3)) -- hull
+	spare(f, function()
+		ball(f, "Trim", v3(1.75, 1.3, 6.8), at(0, -0.55, 0.3)) -- hull
+	end)
 	band(p, "Team", 2.6, 0.38)
 	detail(f, function()
 		for _, side in SIDES do
@@ -653,7 +717,9 @@ function BUILDERS.mallard(team: number): Plane
 	local t = p.lists.tail
 	ball(t, "Paint", v3(0.5, 2.4, 1.6), at(0, 0.8, 4.0))
 	ball(t, "Team", v3(3.9, 0.28, 1.25), at(0, 1.85, 4.15)) -- T tail
-	ball(t, "Team", v3(0.6, 0.6, 1.7), at(0, 1.85, 4.1))
+	spare(t, function()
+		ball(t, "Team", v3(0.6, 0.6, 1.7), at(0, 1.85, 4.1))
+	end)
 	local flat = CFrame.Angles(0, 0, math.rad(-90))
 	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, 0.55)
 	finStripes(p, t, v3(0.28, 3.9, 1.25), at(0, 1.85, 4.15) * flat, -0.55)
@@ -662,8 +728,12 @@ function BUILDERS.mallard(team: number): Plane
 	local e = p.lists.engine
 	for _, side in SIDES do
 		ball(e, "Team", v3(1.3, 1.3, 3.4), at(side * 1.95, 1.18, -0.6))
-		drum(e, "Trim", v3(side * 1.95, 1.18, -1.65), Z, 1.34, 0.6)
-		drum(e, "Dark", v3(side * 1.95, 1.18, -1.98), Z, 1.0, 0.14)
+		spare(e, function()
+			drum(e, "Trim", v3(side * 1.95, 1.18, -1.65), Z, 1.34, 0.6)
+		end)
+		spare(e, function()
+			drum(e, "Dark", v3(side * 1.95, 1.18, -1.98), Z, 1.0, 0.14)
+		end)
 		detail(e, function()
 			rod(e, "Brass", v3(side * 1.95, 0.6, -1.2), v3(side * 2.05, 0.55, -0.2), 0.24)
 		end)
@@ -679,7 +749,9 @@ function BUILDERS.mallard(team: number): Plane
 			tri(w, "Team", v3(side * 1.75, -1.7, 2.7), v3(side * 1.75, -1.7, 2.0), v3(side * 1.75, -0.95, 2.7), 0.14)
 		end)
 		rod(w, "Steel", v3(side * 0.7, -0.3, -1.1), v3(side * 1.7, -1.5, -1.3), 0.17)
-		rod(w, "Steel", v3(side * 0.7, -0.3, 0.8), v3(side * 1.7, -1.5, 0.9), 0.17)
+		spare(w, function()
+			rod(w, "Steel", v3(side * 0.7, -0.3, 0.8), v3(side * 1.7, -1.5, 0.9), 0.17)
+		end)
 	end
 	detail(w, function()
 		rod(w, "Steel", v3(-1.75, -1.6, -0.9), v3(1.75, -1.6, -0.9), 0.14)
@@ -695,6 +767,8 @@ function BUILDERS.mallard(team: number): Plane
 	end)
 	p.marks.Tail = v3(0, 0.1, 4.8)
 	p.marks.Special = v3(0, -1.0, -0.6)
+	p.plate = Vector2.new(0.25, 1.8)
+	p.dial = v3(0, 1.55, 1.75)
 	return p
 end
 
@@ -714,6 +788,94 @@ local function addPropellers(p: Plane, id: string)
 	list.spin = nil
 end
 
+-- What a well-flown plane wears. Never on the nose, tail or the inner half of the tips: those are the team's.
+local function addMastery(p: Plane, rank: number, look: Types.Look)
+	local fuselage = p.lists.fuselage
+	local size, center = p.hull.size, p.hull.center
+	fuselage.keep = true
+	if rank >= 1 then
+		if Paints.designOf(look.decal) == "stripe" then -- the sticker already runs down the back: go round instead
+			band(p, "Mastery", p.plate.Y + 0.62, 0.16)
+			fuselage.specs[#fuselage.specs].name = "MasteryStripe"
+		else
+			local on = p.back or p.hull
+			local wide, tall = if p.back then 0.74 else 0.56, if p.back then 1.18 else 1.08 -- a narrow back needs a prouder stripe
+			ball(fuselage, "Mastery", v3(on.size.X * wide, on.size.Y * tall, on.size.Z * 1.006), CFrame.new(on.center), "MasteryStripe")
+		end
+	end
+	if rank >= 2 then -- one plate right through the body shows on both sides
+		local y, z, long = p.plate.X, p.plate.Y, 0.78
+		local fy = y / (size.Y / 2)
+		local fz = math.max(math.abs(z - long / 2 - center.Z), math.abs(z + long / 2 - center.Z)) / (size.Z / 2)
+		local wide = size.X * math.sqrt(math.max(1 - fy * fy - fz * fz, 0.1)) + 0.14
+		block(fuselage, "Plate", v3(wide, 0.44, long), at(0, center.Y + y, z), "MasteryPlate")
+		fuselage.group, fuselage.detail = "mastery", true
+		block(fuselage, "PlateInk", v3(wide + 0.05, 0.1, long * 0.66), at(0, center.Y + y, z)) -- engraved line
+		if rank >= 4 then
+			for _, dz in SIDES do -- round ends
+				drum(fuselage, "Plate", v3(0, center.Y + y, z + dz * long / 2), X, 0.44, wide - 0.02)
+			end
+		end
+		fuselage.group, fuselage.detail = nil, false
+	end
+	fuselage.keep = false
+	if rank >= 5 then
+		for _, tip in p.tips do
+			local list = p.lists[tip.piece]
+			list.keep = true
+			ball(list, "Gold", v3(tip.chord * 0.5, tip.thick * 0.95, tip.chord * 0.72), tip.cf, "MasteryTip" .. string.sub(tip.piece, -1))
+			list.group, list.detail = "mastery", true
+			for i = -1, 1 do -- three pearls across the tip
+				local d = tip.thick * (if i == 0 then 0.62 else 0.46)
+				ball(list, "Pearl", v3(d, d, d), tip.cf * at(0, tip.thick * (if i == 0 then 0.42 else 0.34), i * tip.chord * 0.2))
+			end
+			list.group, list.detail = nil, false
+			list.keep = false
+		end
+	end
+end
+
+-- A brass compass standing behind the pilot, facing whoever is chasing.
+local function addDial(p: Plane)
+	local list = p.lists.cockpit
+	local face = CFrame.new(p.dial) * CFrame.Angles(math.rad(-28), 0, 0)
+	list.keep = true
+	drum(list, "Gold", face.Position, face.ZVector, 1.42, 0.22, "ExplorerDial")
+	drum(list, "Pearl", face * v3(0, 0, 0.03), face.ZVector, 1.18, 0.24)
+	ball(list, "DecalB", v3(0.26, 1.16, 0.16), face * at(0, 0, 0.15))
+	ball(list, "DecalA", v3(1.16, 0.26, 0.14), face * at(0, 0, 0.15))
+	list.group, list.detail = "pattern", true
+	ball(list, "Gold", v3(0.2, 0.2, 0.2), face * at(0, 0, 0.2))
+	rod(list, "Gold", face * v3(0, -0.6, 0), face * v3(0, -1.0, -0.1), 0.24)
+	list.group, list.detail = nil, false
+	list.keep = false
+end
+
+local function rankOf(look: any): number
+	local rank = look.mastery
+	return if type(rank) == "number" and rank == rank then math.clamp(math.floor(rank), 0, 5) else 0
+end
+
+-- Slots that change colour with the look, by piece. Works for parts and uploaded meshes alike.
+local function recolorFor(look: Types.Look): { [string]: string }
+	local out: { [string]: string } = {}
+	-- Gold stripes on golden map paper would drown the team colour, so an explorer keeps white ones.
+	local explorer = Paints.designOf(look.decal) == "explorer"
+	local gold = rankOf(look) >= 5 and not explorer
+	for _, piece in { "wingL", "wingR" } do
+		if explorer then
+			out[piece .. ".Paint"] = "Map"
+		end
+		if gold then
+			out[piece .. ".Stripe"] = "Gold"
+			if look.team ~= 2 then
+				out[piece .. ".StripeMid"] = "Gold"
+			end
+		end
+	end
+	return out
+end
+
 local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 	local make = BUILDERS[planeId] or BUILDERS.sprout
 	local p = make(look.team)
@@ -725,11 +887,18 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 	fuselage.detail, fuselage.group = false, nil
 	Paints.noseDecal(engine, fuselage, look.decal, p.nose, p.hull)
 	fuselage.keep, engine.keep = false, false
+	local explorer = Paints.designOf(look.decal) == "explorer"
+	if explorer then
+		addDial(p)
+	end
+	addMastery(p, rankOf(look), look)
 	for _, spot in p.spots do
 		local list = p.lists[spot.piece]
 		list.keep = true
 		list.detail, list.group = true, "pattern"
-		Paints.pattern(list, look.paint, spot.cf, spot.size, spot.belly)
+		if not explorer then -- the map covers the wing paint
+			Paints.pattern(list, look.paint, spot.cf, spot.size, spot.belly)
+		end
 		list.detail, list.group = false, nil
 		Paints.decal(list, look.decal, spot.cf, spot.size, spot.lift)
 		list.keep = false
@@ -741,8 +910,8 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		end
 	end
 	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
-	-- paint pattern, the round wing edges last
-	for _, pass in { "bits", "pattern", "edge" } do
+	-- paint pattern and the small mastery trim, the round wing edges last
+	for _, pass in { "bits", "pattern", "mastery", "spare", "edge" } do
 		local i = 1
 		while #specs > PlaneModel.MaxParts and i <= #specs do
 			local spec = specs[i]
@@ -758,14 +927,16 @@ end
 
 local function fullLook(look: any): Types.Look
 	local l = look or {}
-	return {
+	local full: any = {
 		paint = l.paint or "",
 		decal = l.decal or "",
 		trail = l.trail or "",
 		burst = l.burst or "",
 		propeller = l.propeller or "",
 		team = l.team or 0,
+		mastery = rankOf(l),
 	}
+	return full
 end
 
 export type BuildOptions = { detail: boolean?, scale: number? }
@@ -779,7 +950,11 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 		detail = opt.detail,
 		scale = scale,
 		meshes = planeId,
+		recolor = recolorFor(full),
 	})
+	local rank = rankOf(full)
+	model:SetAttribute("Mastery", rank)
+	model:SetAttribute("TrailTint", Paints.trailTint(rank))
 	model:SetAttribute("PlaneId", planeId)
 	model:SetAttribute("Team", full.team)
 	local body = model.PrimaryPart :: BasePart
@@ -835,7 +1010,7 @@ function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOpti
 	local out: { [string]: Model } = {}
 	for _, piece in PlaneModel.Order do
 		local mine, center = PlaneModel.pieceSpecs(specs, piece)
-		local model = MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root" })
+		local model = MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root", recolor = recolorFor(full) })
 		model:SetAttribute("Piece", piece)
 		local offset = CFrame.new(center * scale)
 		for _, d in model:GetChildren() do
@@ -959,7 +1134,7 @@ function PlaneModel.sprue(planeId: string, built: any, look: Types.Look?): Model
 	local model = MeshKit.build(planeId .. "Kit", frame.specs, frameFinishes, { root = "Root" })
 	local root = model.PrimaryPart :: BasePart
 	for _, entry in pieces do
-		local sub = MeshKit.build(entry.cell.piece, entry.specs, finishes, { scale = entry.scale, root = "Root" })
+		local sub = MeshKit.build(entry.cell.piece, entry.specs, finishes, { scale = entry.scale, root = "Root", recolor = recolorFor(full) })
 		sub:SetAttribute("Piece", entry.cell.piece)
 		local where = CFrame.new(entry.cell.x, entry.cell.y, 0) * entry.turn
 		for _, d in sub:GetChildren() do

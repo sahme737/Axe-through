@@ -6,6 +6,7 @@
 --   local train = TrainModel.build(options?)   -> { engine, coach1, coach2, prize }
 --   TrainModel.roll(train, distance)           turns wheels and rods for a distance travelled (studs)
 --   TrainModel.setPrize(train, shown)          shows or hides the firework on the wagon
+--   TrainModel.setDome(train, shown)           the glass cloche over it: parts Dome, DomeNeck and DomeKnob. Built shown.
 --   TrainModel.Offsets[car]                    how far each car's centre rides behind the engine's
 -- Attachments: engine "Smoke" (chimney top), "Lamp", "Steam"; prize "Prize" (centre of the firework).
 local MeshKit = require(script.Parent.MeshKit)
@@ -222,22 +223,21 @@ local function wagonSpecs(): List
 	axle(w, 2, 2.9, 1.5, false)
 	block(w, "Black", v3(3.2, 0.6, 9.6), at(0, 1.45, 0))
 	block(w, "Plank", v3(4.6, 0.4, 10), at(0, 1.95, 0))
-	detail(w, function()
-		for i = -1, 1 do
-			block(w, "Wood", v3(4.64, 0.44, 1.5), at(0, 1.95, i * 3.2))
-		end
-	end)
 	for _, side in SIDES do
 		block(w, "Green", v3(0.24, 0.8, 10.1), at(side * 2.3, 2.2, 0))
 		block(w, "Brass", v3(0.3, 0.14, 10.2), at(side * 2.3, 2.62, 0))
 	end
 	-- cradle
-	for _, z in { -2.4, 2.4 } do
-		block(w, "Plum", v3(2.8, 0.9, 0.6), at(0, 2.5, z))
+	for _, z in { -1.3, 1.5 } do
 		for _, side in SIDES do
-			block(w, "Plum", v3(0.5, 1.3, 0.72), at(side * 1.2, 3.1, z) * CFrame.Angles(0, 0, math.rad(side * -24)))
+			block(w, "Plum", v3(0.5, 1.4, 0.72), at(side * 0.95, 3.25, z) * CFrame.Angles(0, 0, math.rad(side * -24)))
 		end
 	end
+	-- the cloche: the brass dish stays when the glass goes. Its lower half is sunk in the wagon.
+	ball(w, "Brass", v3(4.95, 0.9, 10), at(0, 2.65, 0), "DomeBase")
+	ball(w, "Glass", v3(4.6, 6.2, 9.5), at(0, 3.6, 0), "Dome")
+	drum(w, "Brass", v3(0, 6.75, 0), Y, 1.0, 0.24, "DomeNeck")
+	ball(w, "Brass", v3(0.95, 0.95, 0.95), at(0, 7.2, 0), "DomeKnob")
 	buffers(w, 5.0, 1, 1.5)
 	return w
 end
@@ -263,9 +263,9 @@ function TrainModel.build(options: Options?): Train
 	local prize = car("prize", wagonSpecs(), nil)
 	mark(prize, "Prize", v3(0, 4.1, 0))
 	-- the firework lies in the cradle, tip forward
-	local lie = at(0, 3.95, 0.7) * CFrame.Angles(math.rad(-90), 0, 0)
+	local lie = at(0, 3.95, 0.25) * CFrame.Angles(math.rad(-90), 0, 0)
 	local wagonRoot = prize.PrimaryPart :: BasePart
-	local firework = PickupModel.build("firework", { scale = 1.35 })
+	local firework = PickupModel.build("firework", { scale = 1.2 })
 	for _, d in firework:GetChildren() do
 		if d:IsA("BasePart") then
 			d.CFrame = lie * d.CFrame
@@ -291,6 +291,15 @@ end
 
 TrainModel.place = MeshKit.place
 
+local function show(part: BasePart, shown: boolean)
+	local clear = part:GetAttribute("Clear")
+	if type(clear) ~= "number" then
+		clear = part.Transparency
+		part:SetAttribute("Clear", clear)
+	end
+	part.Transparency = if shown then clear :: number else 1
+end
+
 function TrainModel.setPrize(train: Train, shown: boolean)
 	local firework = train.prize:FindFirstChild("Firework")
 	if not firework then
@@ -298,12 +307,16 @@ function TrainModel.setPrize(train: Train, shown: boolean)
 	end
 	for _, d in firework:GetDescendants() do
 		if d:IsA("BasePart") and d ~= (firework :: Model).PrimaryPart then
-			local clear = d:GetAttribute("Clear")
-			if type(clear) ~= "number" then
-				clear = d.Transparency
-				d:SetAttribute("Clear", clear)
-			end
-			d.Transparency = if shown then clear :: number else 1
+			show(d, shown)
+		end
+	end
+end
+
+function TrainModel.setDome(train: Train, shown: boolean)
+	for _, name in { "Dome", "DomeNeck", "DomeKnob" } do
+		local part = train.prize:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			show(part, shown)
 		end
 	end
 end

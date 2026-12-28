@@ -6,6 +6,8 @@
 -- Quality.onChange(fn): () -> ()      fn(level); returns a function that stops it
 -- Quality.pick(tier)                  tier[level]
 -- Quality.shake(): number             1, or 0 with reduced shake: multiply camera kicks by it
+-- Quality.flash(): boolean            false with reduced shake (or a ReduceFlash setting): no white flashes
+-- Quality.dim(share)                  Effects only: share of the daylight left. Lighting.Brightness is written nowhere else
 -- Quality.device(): "phone" | "console" | "computer" ; Quality.fps(): number
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -38,6 +40,8 @@ local blockedUntil: { [number]: number } = {}
 local blockTime: { [number]: number } = {}
 local settingTimer = 0
 local calm = false
+local steady = false
+local daylight = 1
 
 function Quality.level(): Level
 	return ORDER[manual or index]
@@ -49,6 +53,21 @@ end
 
 function Quality.shake(): number
 	return if calm then 0 else 1
+end
+
+function Quality.flash(): boolean
+	return not (calm or steady)
+end
+
+local function setSun()
+	Lighting.Brightness = sun * Quality.pick(Q.brightness) * daylight
+end
+
+function Quality.dim(share: number)
+	if share ~= daylight then
+		daylight = share
+		setSun()
+	end
 end
 
 function Quality.device(): string
@@ -75,7 +94,7 @@ local function apply()
 	end
 	shown = now
 	Lighting.GlobalShadows = Quality.pick(Q.globalShadows)
-	Lighting.Brightness = sun * Quality.pick(Q.brightness)
+	setSun()
 	local lamps = Quality.pick(Q.lampShadows)
 	for light in lampShadows do
 		light.Shadows = lamps
@@ -105,6 +124,7 @@ local function readSettings()
 		slowFor, fastFor = 0, 0
 	end
 	calm = settings.get(Effects.Settings.reducedShake) == true
+	steady = settings.get(Effects.Settings.reducedFlash) == true
 end
 
 local function judge(seconds: number)

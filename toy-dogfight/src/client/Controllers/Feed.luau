@@ -1,10 +1,16 @@
 --!strict
--- Who got whom (three quiet lines, top right) and the big moments (one banner at a time, upper middle).
---   Feed.banner(title, sub?, team?, priority?)     team colors the plate; 0 or nil is brass
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- Who got whom (three quiet lines, top right) and the one place for big moments, just under the score.
+--   Feed.banner(title, sub?, team?, priority?)     news: colors by team, 0 or nil is brass
+--   Feed.mine(entry)                               something you did. Never waits and is never lost: whatever you do within
+--                                                  Config.Ui.Time.merge seconds becomes one callout, the best one as headline
+--   Feed.busy()                                    the place is taken: the HUD keeps its own line back
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Goals = require(Shared.Config.Goals)
+local Layout = require(Shared.Layout)
 local Match = require(Shared.Config.Match)
 local Net = require(Shared.Net)
 local Ui = require(Shared.Config.Ui)
@@ -14,55 +20,25 @@ local C = Ui.Color
 local V2 = Vector2.new
 local Feed = {}
 
+type Moment = { title: string, sub: string, team: number, priority: number, born: number, up: Color3?, down: Color3? }
+-- size 0: a slim plate; 1-3: big letters. `short` is how it reads when something better is the headline.
+export type Mine = { title: string, sub: string?, short: string, rank: number, size: number, parts: number, points: string?, up: Color3?, down: Color3? }
+
+local ctx: any
 local screen: UiKit.Screen
 local lines: any
-local banner: { box: any, body: any, paint: any, edge: any, title: any, sub: any }
-type Moment = { title: string, sub: string, team: number, priority: number, born: number }
+local banner: { box: any, body: any, paint: any, edge: any, title: any, sub: any, chip: any, chipText: any }
+local prize: { box: any, letters: UiKit.Prize, glow: any, lines: { any }, tag: any, sub: any, reward: any, setReward: (string, Color3?) -> (), coin: any, bits: any, scale: any }
 local queue: { Moment } = {}
 local showing, lowered = false, false
+local mine: { Mine } = {} -- on screen now, when it is yours
+local since, serial = 0, 0
 local order = 0
 local live: { any } = {}
 
 -- Kill feed --------------------------------------------------------------------------------------------------
 
-local function addLine(by: number?, victim: number, weapon: string)
-	order += 1
-	local me = UiKit.mySlot()
-	local victimName = UiKit.nameOf(victim)
-	local name = if by and by ~= victim and by ~= 0 then (UiKit.nameOf(by)) else ""
-	local mine = me ~= nil and (by == me or victim == me)
-	local row = UiKit.new("Frame", {
-		LayoutOrder = order,
-		Size = UDim2.fromOffset(0, 26),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = if mine then C.navyUp else C.ink,
-		BackgroundTransparency = if mine then 0.1 else 0.45,
-	}, lines)
-	UiKit.corner(row, 6)
-	if mine then
-		UiKit.stroke(row, C.brass, 1.25, 0.2)
-	end
-	UiKit.pad(row, 9, 0)
-	UiKit.list(row, true, 7, "Start", "Center")
-	local function who(slot: number, label: string, at: number)
-		local team = UiKit.teamOf(slot)
-		UiKit.mark(team, 10, { LayoutOrder = at }, row)
-		UiKit.text(label, { LayoutOrder = at + 1, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X }, row, "body", 14, UiKit.teamColors(team).up:Lerp(Color3.new(1, 1, 1), 0.5))
-	end
-	local how = "crashed"
-	if name ~= "" and by then
-		who(by, name, 1)
-		local def = Ui.Special[weapon]
-		how = if def then string.lower(def.short) else "got"
-		if weapon == "pellet" then
-			how = "got"
-		end
-		UiKit.text(how, { LayoutOrder = 4, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X }, row, "head", 14, C.mute)
-		who(victim, victimName, 5)
-	else
-		who(victim, victimName, 1)
-		UiKit.text(how, { LayoutOrder = 4, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X }, row, "head", 14, C.mute)
-	end
+local function pushLine(row: any)
 	table.insert(live, row)
 	while #live > 3 do
 		table.remove(live, 1):Destroy()
@@ -76,14 +52,239 @@ local function addLine(by: number?, victim: number, weapon: string)
 	end)
 end
 
--- Banners -------------------------------------------------------------------------------------------------------
+local function blankLine(yours: boolean): any
+	order += 1
+	local row = UiKit.new("Frame", {
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = if yours then C.navyUp else C.ink,
+		BackgroundTransparency = if yours then 0.1 else 0.45,
+	}, lines)
+	UiKit.corner(row, 6)
+	if yours then
+		UiKit.stroke(row, C.brass, 1.25, 0.2)
+	end
+	UiKit.pad(row, 9, 0)
+	UiKit.list(row, true, 7, "Start", "Center")
+	return row
+end
+
+local function who(row: any, slot: number, at: number)
+	local team = UiKit.teamOf(slot)
+	UiKit.mark(team, 10, { LayoutOrder = at }, row)
+	UiKit.text((UiKit.nameOf(slot)), { LayoutOrder = at + 1, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X }, row, "body", 14, UiKit.teamColors(team).up:Lerp(Color3.new(1, 1, 1), 0.5))
+end
+
+local function how(row: any, words: string, color: Color3)
+	UiKit.text(words, { LayoutOrder = 4, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X }, row, "head", 14, color)
+end
+
+-- Somebody else's great moment: worth a line, not your screen
+local function praise(slot: number, words: string)
+	local row = blankLine(false)
+	who(row, slot, 1)
+	how(row, words, C.brassUp)
+	pushLine(row)
+end
+
+local function addLine(by: number?, victim: number, weapon: string)
+	local me = UiKit.mySlot()
+	local row = blankLine(me ~= nil and (by == me or victim == me))
+	if by and by ~= victim and by ~= 0 and (UiKit.nameOf(by)) ~= "" then
+		who(row, by, 1)
+		local def = Ui.Special[weapon]
+		how(row, if def and weapon ~= "pellet" then string.lower(def.short) else "got", C.mute)
+		who(row, victim, 5)
+	else
+		who(row, victim, 1)
+		how(row, "crashed", C.mute)
+	end
+	pushLine(row)
+end
+
+-- The place under the score ---------------------------------------------------------------------------------------
+
+local GOLD_INK = Color3.fromRGB(52, 30, 6)
+local nextUp: () -> ()
+
+local function phone(): boolean
+	return screen.height < 600
+end
 
 -- On a phone there is no room for a tutorial line and a banner above the aim: news waits for the line to go
 local function held(): boolean
-	return lowered and screen.height < 600
+	return lowered and phone()
 end
 
-local function nextBanner()
+local function clear()
+	serial += 1
+	showing = false
+	table.clear(mine)
+	banner.box.Visible = false
+	prize.box.Visible = false
+	ctx.Tutorial.cover(false)
+end
+
+-- Keeps what is on screen for `time`, then puts it away and brings the next
+local function hold(time: number, away: () -> ())
+	serial += 1
+	local now = serial
+	task.delay(time, function()
+		if now ~= serial then
+			return
+		end
+		away()
+		task.wait(0.14)
+		if now == serial then
+			clear()
+			nextUp()
+		end
+	end)
+end
+
+local function plate(title: string, sub: string, team: number, chip: string?, time: number)
+	local colors = if team == 0 then { up = C.brassUp, main = C.brass, down = C.brassDown } else UiKit.teamColors(team)
+	local ink = if team == 0 then GOLD_INK else C.light
+	prize.box.Visible = false
+	banner.paint.Color = if team == 0 then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(colors.main, colors.down)
+	banner.edge.Color = if team == 0 then Color3.fromRGB(255, 244, 212) else colors.up
+	banner.title.Text, banner.title.TextColor3 = title, ink
+	banner.sub.Text, banner.sub.TextColor3 = sub, ink
+	local small = sub == ""
+	-- on a phone the aim is close: thinner plates, gone sooner
+	local tight = phone()
+	local tall = if small then (if tight then 32 else 40) else (if tight then 54 else 62)
+	local letter = if small then (if tight then 19 else 23) else (if tight then 27 else 32)
+	local extra = if chip then #chip * 9 + 22 else 0
+	banner.chip.Visible = chip ~= nil
+	banner.chip.Size = UDim2.new(0, extra, 1, 0)
+	banner.chipText.Text = chip or ""
+	banner.title.Position = UDim2.fromOffset(20, if tight or small then 0 else 3)
+	banner.title.Size = UDim2.new(1, -40 - (if chip then extra - 8 else 0), 0, if small then tall - 2 else (if tight then 34 else 40))
+	banner.title.TextSize = letter
+	banner.sub.Position = UDim2.fromOffset(20, if tight then 31 else 38)
+	local width = math.clamp(math.max(#title * letter * 0.55, #sub * 9.5) + 64, 140, 560) + extra
+	banner.box.Position = UDim2.new(0.5, 0, 0, if lowered and #mine == 0 then 182 else 108)
+	banner.box.Visible = true
+	banner.box.Size = UDim2.fromOffset(width * 0.7, tall)
+	banner.body.GroupTransparency = 0.4
+	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, tall) }, "Back")
+	UiKit.tween(banner.body, 0.15, { GroupTransparency = 0 })
+	hold(time, function()
+		UiKit.tween(banner.body, 0.12, { GroupTransparency = 1 })
+	end)
+end
+
+type Call = { title: string, sub: string, reward: string, coin: boolean, size: number, up: Color3, down: Color3, joined: boolean }
+-- Big letters that land, throw sparks and leave
+local function callout(call: Call)
+	local size, up = call.size, call.up
+	local tight = phone()
+	local letter = (if tight then Ui.Callout.phone else Ui.Callout.desk)[size]
+	banner.box.Visible = false
+	prize.box.Position = UDim2.new(0.5, 0, 0, if lowered and #mine == 0 then 176 else 100)
+	prize.box.Visible = true
+	prize.letters.gui.Size = UDim2.new(1, 0, 0, letter * 1.2)
+	prize.letters.set(call.title, up, call.down, letter)
+	local wide = prize.letters.width()
+	prize.glow.Size = UDim2.fromOffset(wide + 300, letter * 1.35)
+	for i, line in prize.lines do
+		line.BackgroundColor3 = up
+		line.Position = UDim2.new(0.5, (if i == 1 then -1 else 1) * (wide / 2 + 16), 0, letter * 0.64)
+		line.Size = UDim2.fromOffset(0, 4)
+		UiKit.tween(line, 0.35, { Size = UDim2.fromOffset(if tight then 54 else 84, 4) })
+	end
+	local sub, reward = call.sub, call.reward
+	local worth = if reward == "" then 0 elseif call.coin then 66 else #reward * 9 + 16
+	prize.tag.Visible = sub ~= "" or reward ~= ""
+	prize.tag.Position = UDim2.new(0.5, 0, 0, letter * 1.2 + 1)
+	prize.tag.Size = UDim2.fromOffset((if sub ~= "" then #sub * 8.6 + 24 else 0) + worth, 25)
+	prize.sub.Text = sub
+	prize.sub.Size = UDim2.new(1, -worth - 14, 1, -1)
+	prize.setReward(reward)
+	prize.reward.Visible = reward ~= ""
+	prize.reward.Position = if sub == "" then UDim2.fromScale(1, 0) else UDim2.new(1, -4, 0, 0)
+	prize.reward.Size = UDim2.new(0, worth, 1, 0)
+	prize.coin.Visible = call.coin
+	UiKit.pop(prize.box, if call.joined then 1.22 else 1.5 + size * 0.12)
+	-- sparks: little brass filings, more of them for bigger moments
+	for _, old in prize.bits:GetChildren() do
+		old:Destroy()
+	end
+	for i = 1, size * 8 do
+		local a = i * 2.39996
+		local reach = letter * (1.1 + (i * 7 % 5) * 0.28)
+		local bit = UiKit.new("Frame", {
+			AnchorPoint = V2(0.5, 0.5),
+			Position = UDim2.new(0.5, math.cos(a) * wide * 0.4, 0, letter * 0.6 + math.sin(a) * 8),
+			Size = UDim2.fromOffset(5 + i % 3 * 4, 4),
+			Rotation = math.deg(a),
+			BackgroundColor3 = if i % 3 == 0 then C.light else up,
+		}, prize.bits)
+		UiKit.tween(bit, 0.45 + (i % 4) * 0.08, {
+			Position = UDim2.new(0.5, math.cos(a) * (wide * 0.5 + reach), 0, letter * 0.6 + math.sin(a) * reach * 0.6),
+			BackgroundTransparency = 1,
+		}, "Quad")
+	end
+	hold(Ui.Time.callout[size], function()
+		UiKit.tween(prize.scale, 0.13, { Scale = 0 }, "Quad", "In")
+	end)
+end
+
+local function drawMine(joined: boolean)
+	local best = mine[1]
+	local parts, points = 0, nil :: string?
+	for _, entry in mine do
+		if entry.rank > best.rank then
+			best = entry
+		end
+		parts += entry.parts
+	end
+	local also: { string } = {}
+	if best.sub then
+		table.insert(also, best.sub)
+	end
+	points = best.points
+	for _, entry in mine do
+		if entry ~= best and not table.find(also, entry.short) then
+			table.insert(also, entry.short)
+		end
+		points = points or entry.points
+	end
+	showing = true
+	ctx.Tutorial.cover(true)
+	if best.size == 0 then
+		plate(best.title, "", 0, points, if phone() then Ui.Time.bannerPhone else Ui.Time.banner)
+		return
+	end
+	callout({
+		title = best.title,
+		sub = table.concat(also, "  +  ", 1, math.min(#also, 2)), -- the headline says it, the tag only adds
+		reward = if parts > 0 then `+{parts}` else (points or ""),
+		coin = parts > 0,
+		size = best.size,
+		up = best.up or C.brassUp,
+		down = best.down or C.brass,
+		joined = joined,
+	})
+end
+
+function Feed.mine(entry: Mine)
+	if not screen.gui.Enabled then
+		return
+	end
+	local now = UiKit.now()
+	local joined = #mine > 0 and now - since < Ui.Time.merge
+	if not joined then
+		table.clear(mine)
+		since = now
+	end
+	table.insert(mine, entry)
+	drawMine(joined)
+end
+
+nextUp = function()
 	local now = UiKit.now()
 	local pick: Moment? = nil
 	for i = #queue, 1, -1 do
@@ -97,61 +298,90 @@ local function nextBanner()
 		end
 	end
 	if not pick or held() then
-		showing = false
-		banner.box.Visible = false
 		return
 	end
 	table.remove(queue, table.find(queue, pick) :: number)
 	showing = true
-	local team = pick.team
-	local colors = if team == 0 then { up = C.brassUp, main = C.brass, down = C.brassDown } else UiKit.teamColors(team)
-	banner.paint.Color = if team == 0 then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(colors.main, colors.down)
-	banner.edge.Color = if team == 0 then Color3.fromRGB(255, 244, 212) else colors.up
-	local ink = if team == 0 then Color3.fromRGB(52, 30, 6) else C.light
-	banner.title.Text, banner.title.TextColor3 = pick.title, ink
-	banner.sub.Text, banner.sub.TextColor3 = pick.sub, ink
-	-- everyday news stays small; only the big moments take the big plate
-	local small = pick.sub == ""
-	-- on a phone the aim is close: thinner plates, gone sooner
-	local phone = screen.height < 600
-	local tall = if small then (if phone then 32 else 42) else (if phone then 54 else 62)
-	local letter = if small then (if phone then 19 else 23) else (if phone then 27 else 32)
-	banner.title.Position = UDim2.fromOffset(20, if phone then 0 else 3)
-	banner.title.Size = UDim2.new(1, -40, 0, if small then tall - 2 else (if phone then 34 else 40))
-	banner.title.TextSize = letter
-	banner.sub.Position = UDim2.fromOffset(20, if phone then 31 else 38)
-	local width = math.clamp(math.max(#pick.title * letter * 0.55, #pick.sub * 9.5) + 64, 140, 560)
-	banner.box.Visible = true
-	banner.box.Size = UDim2.fromOffset(width * 0.7, tall)
-	banner.body.GroupTransparency = 0.4
-	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, tall) }, "Back")
-	UiKit.tween(banner.body, 0.15, { GroupTransparency = 0 })
-	task.delay(if phone and small then Ui.Time.bannerPhone else Ui.Time.banner, function()
-		UiKit.tween(banner.body, 0.18, { GroupTransparency = 1 })
-		task.wait(0.2)
-		nextBanner()
-	end)
+	if pick.up and pick.down then
+		callout({ title = pick.title, sub = pick.sub, reward = "", coin = false, size = 2, up = pick.up, down = pick.down, joined = false })
+	else
+		plate(pick.title, pick.sub, pick.team, nil, Ui.Time.banner)
+	end
 end
 
-function Feed.banner(title: string, sub: string?, team: number?, priority: number?)
-	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now() })
+function Feed.banner(title: string, sub: string?, team: number?, priority: number?, up: Color3?, down: Color3?)
+	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now(), up = up, down = down })
 	if #queue > 4 then
 		table.remove(queue, 1)
 	end
 	if not showing and not held() then
-		nextBanner()
+		nextUp()
 	end
 end
 
+-- What happens in the match ---------------------------------------------------------------------------------------
+
 local WAITS: { [string]: (any, number?) -> () } = {}
+
+local function scoring(): boolean
+	local phase = UiKit.get("Phase")
+	return phase == "Playing" or phase == "Finale"
+end
 
 function WAITS.Down(data, me)
 	addLine(data.by, data.slot, tostring(data.weapon or ""))
 	if me and data.by == me and data.slot ~= me then
-		Feed.banner(string.upper((UiKit.nameOf(data.slot))) .. " DOWN", "", 0, 2)
-	elseif me and data.assist == me then
+		local name = UiKit.nameOf(data.slot)
+		Feed.mine({ title = string.upper(name) .. " DOWN", short = name .. " down", rank = 20, size = 0, parts = 0, points = if scoring() then `+{Match.Score.down} TEAM` else nil })
+	elseif me and data.assist == me and not showing then
 		Feed.banner("ASSIST", "", 0, 1)
 	end
+end
+
+function WAITS.Moment(data, me)
+	local def = Ui.Moments[data.kind]
+	local yours = me ~= nil and (data.slot == me or (data.kind == "wingmates" and data.other == me))
+	if not yours then
+		if def and def.size >= 2 and data.slot then
+			praise(data.slot, def.text)
+		end
+		return
+	end
+	if def then
+		local rule = Match.Moments[data.kind]
+		local short = string.upper(string.sub(def.text, 1, 1)) .. string.lower(string.sub(def.text, 2))
+		local with: string? = nil
+		if data.kind == "wingmates" then
+			local other = UiKit.nameOf(if data.slot == me then data.other else data.slot)
+			with, short = `You and {other}`, `Wingmate: {other}`
+		end
+		Feed.mine({
+			title = def.text,
+			sub = with,
+			short = short,
+			rank = def.rank,
+			size = def.size,
+			parts = data.parts or (rule and rule.parts) or 0,
+			points = if rule and rule.score > 0 then `+{rule.score} POINTS` else nil,
+		})
+		return
+	end
+	for _, medal in Goals.Medals do
+		if medal.id == data.kind then
+			Feed.mine({ title = "MEDAL WON", sub = medal.text, short = "Medal won", rank = 65, size = 2, parts = data.parts or medal.reward })
+			return
+		end
+	end
+end
+
+function WAITS.Secret(data, _me)
+	local name = "A secret line"
+	for _, line: any in (Layout :: any).Secrets or {} do
+		if line.id == data.id then
+			name = line.name
+		end
+	end
+	Feed.mine({ title = `SECRET FOUND {data.count}/{data.total}`, sub = name, short = "Secret found", rank = 95, size = 2, parts = Goals.Secrets.parts, up = Color3.fromRGB(222, 255, 226), down = C.good })
 end
 
 function WAITS.Capture(data, me)
@@ -159,33 +389,54 @@ function WAITS.Capture(data, me)
 	if team == 0 then
 		return
 	end
-	local name = string.upper(Ui.RoomNames[data.room] or tostring(data.room))
-	local helped = me ~= nil and type(data.slots) == "table" and table.find(data.slots, me) ~= nil
-	Feed.banner(`{name} IS {string.upper(Ui.Team[team].name)}`, if helped then "You turned it" else "", team, 4)
+	local room = Ui.RoomNames[data.room] or tostring(data.room)
+	local title = `{string.upper(room)} IS {string.upper(Ui.Team[team].name)}`
+	if me ~= nil and type(data.slots) == "table" and table.find(data.slots, me) then
+		local colors = UiKit.teamColors(team)
+		Feed.mine({
+			title = title,
+			sub = "You turned it",
+			short = `{room} is {Ui.Team[team].name}`,
+			rank = 40,
+			size = 1,
+			parts = 0,
+			points = `+{Match.Score.capture} TEAM`,
+			up = colors.up:Lerp(Color3.new(1, 1, 1), 0.35),
+			down = colors.main,
+		})
+	else
+		Feed.banner(title, "", team, 4)
+	end
 end
 
 function WAITS.Streak(data, me)
-	local name = ""
 	for _, streak in Match.Streaks do
 		if streak.count == data.count then
-			name = streak.text
-		end
-	end
-	if name ~= "" then
-		if data.slot == me then
-			Feed.banner(string.upper(name), `{data.count} planes without going down`, 0, 3)
-		else
-			Feed.banner(string.upper(name), (UiKit.nameOf(data.slot)), UiKit.teamOf(data.slot), 0)
+			if data.slot == me then
+				Feed.mine({
+					title = string.upper(streak.text),
+					sub = `{streak.count} without going down`,
+					short = streak.text,
+					rank = 68,
+					size = if streak.count >= 8 then 3 else 2,
+					parts = streak.parts,
+				})
+			elseif data.slot then
+				praise(data.slot, string.upper(streak.text))
+			end
 		end
 	end
 end
 
 function WAITS.Train(data, me)
 	if data.state == "coming" then
-		Feed.banner("THE TRAIN IS COMING", "First plane to it wins the big firework", 0, 4)
+		Feed.banner("THE TRAIN IS COMING", "Be there when the glass dome pops", 0, 4)
 	elseif data.state == "taken" and data.slot then
-		local mine = data.slot == me
-		Feed.banner(if mine then "YOU HAVE THE FIREWORK" else "FIREWORK TAKEN", if mine then "Burst it in an enemy room" else (UiKit.nameOf(data.slot)), if mine then 0 else UiKit.teamOf(data.slot), 4)
+		if data.slot == me then
+			Feed.mine({ title = "YOU HAVE THE FIREWORK", sub = "Burst it in a room to take the room", short = "You have the firework", rank = 66, size = 1, parts = 0, up = Color3.fromRGB(255, 226, 190), down = C.warn })
+		else
+			Feed.banner("FIREWORK TAKEN", (UiKit.nameOf(data.slot)), UiKit.teamOf(data.slot), 4)
+		end
 	end
 end
 
@@ -204,16 +455,30 @@ function WAITS.Notice(data)
 	end
 end
 
--- Moves banners down while the tutorial uses their place
-function Feed.lower(on: boolean)
-	lowered = on
-	banner.box.Position = UDim2.new(0.5, 0, 0, if on then 182 else 108)
-	if not on and not showing then
-		nextBanner()
+-- The House Surprise begins: read from the clock, so everyone agrees and nothing has to be sent
+local surpriseSeen = 0
+local function watchSurprise()
+	local kind, at = UiKit.get("Surprise") or "", UiKit.get("SurpriseAt") or 0
+	local def = Ui.Surprises[kind]
+	local now = UiKit.now()
+	if not def or at <= 0 or at == surpriseSeen or now < at or not scoring() then
+		return
+	end
+	surpriseSeen = at
+	if now - at < 2 then
+		local gold = Ui.RoomNames[UiKit.get("GoldenRoom") or ""]
+		Feed.banner(def.name, if kind == "golden" and gold then `{gold} scores triple` else def.line, 0, 7, def.up, def.down)
 	end
 end
 
--- Something is using the place under the score
+-- The tutorial line is on: news moves below it, or waits
+function Feed.lower(on: boolean)
+	lowered = on
+	if not on and not showing then
+		nextUp()
+	end
+end
+
 function Feed.busy(): boolean
 	return showing or lowered
 end
@@ -222,14 +487,13 @@ function Feed.visible(on: boolean)
 	screen.show(on)
 	if not on then
 		table.clear(queue)
+		clear()
 	end
 end
 
-function Feed.init(context: any)
-	UiKit.start(context)
-	screen = UiKit.screen("Feed", 7)
-	lines = UiKit.group({ Name = "Lines", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 82), Size = UDim2.fromOffset(330, 90) }, screen.root)
-	UiKit.list(lines, false, 4, "Start", "End")
+-- Page --------------------------------------------------------------------------------------------------------------
+
+local function buildPlate()
 	local box = UiKit.group({ Name = "Banner", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 108), Size = UDim2.fromOffset(420, 62), Visible = false }, screen.root)
 	local body, paint = UiKit.canvas({ Size = UDim2.fromScale(1, 1) }, box, C.brassUp, C.brass, 10)
 	local edge = UiKit.stroke(body, C.light, 1.5, 0.2)
@@ -237,6 +501,7 @@ function Feed.init(context: any)
 	for i = 0, 1 do
 		UiKit.new("Frame", { Position = UDim2.new(i, if i == 0 then 10 else -14, 0, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.55 }, body)
 	end
+	local chip = UiKit.new("Frame", { AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), BackgroundColor3 = C.navy, ZIndex = 3, Visible = false }, body)
 	banner = {
 		box = box,
 		body = body,
@@ -244,15 +509,73 @@ function Feed.init(context: any)
 		edge = edge,
 		title = UiKit.text("", { Position = UDim2.fromOffset(20, 3), Size = UDim2.new(1, -40, 0, 40) }, body, "display", 32, C.light, "Center"),
 		sub = UiKit.text("", { Position = UDim2.fromOffset(20, 38), Size = UDim2.new(1, -40, 0, 18) }, body, "body", 15, C.light, "Center"),
+		chip = chip,
+		chipText = UiKit.text("", { Size = UDim2.new(1, 0, 1, -1) }, chip, "head", 17, C.brassUp, "Center"),
 	}
+end
+
+local function buildPrize()
+	local box = UiKit.group({ Name = "Callout", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 100), Size = UDim2.fromOffset(620, 96), Visible = false }, screen.root)
+	-- a soft dark band that fades out at both ends: letters stay readable over a white window
+	local glow = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), BackgroundColor3 = C.ink, ZIndex = -1 }, box)
+	UiKit.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.3, 0.58),
+			NumberSequenceKeypoint.new(0.7, 0.58),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, glow)
+	local bits = UiKit.group({ Name = "Sparks", Size = UDim2.fromScale(1, 1) }, box)
+	local ruled = {}
+	for i = 1, 2 do
+		ruled[i] = UiKit.new("Frame", { AnchorPoint = V2(if i == 1 then 1 else 0, 0.5) }, box)
+		UiKit.fade(ruled[i], if i == 1 then 1 else 0, if i == 1 then 0 else 1)
+	end
+	local letters = UiKit.prize("", 44, { Size = UDim2.new(1, 0, 0, 52), ZIndex = 3 }, box)
+	local tag = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0), BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, ZIndex = 2 }, box)
+	UiKit.corner(tag, 7)
+	UiKit.stroke(tag, C.brass, 1.25, 0.25)
+	local sub = UiKit.text("", { Position = UDim2.fromOffset(10, 0) }, tag, "body", 15, C.light, "Center")
+	local reward, setReward = UiKit.price("", 19, C.brassUp, { AnchorPoint = V2(1, 0), Size = UDim2.new(0, 60, 1, 0) }, tag)
+	UiKit.pop(box, 1)
+	prize = {
+		box = box,
+		letters = letters,
+		glow = glow,
+		lines = ruled,
+		tag = tag,
+		sub = sub,
+		reward = reward,
+		setReward = setReward,
+		coin = reward:FindFirstChildOfClass("ViewportFrame"),
+		bits = bits,
+		scale = box:FindFirstChild("Pop"),
+	}
+end
+
+function Feed.init(context: any)
+	ctx = context
+	UiKit.start(context)
+	screen = UiKit.screen("Feed", 7)
+	lines = UiKit.group({ Name = "Lines", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 82), Size = UDim2.fromOffset(330, 90) }, screen.root)
+	UiKit.list(lines, false, 4, "Start", "End")
+	buildPlate()
+	buildPrize()
 	screen.show(false)
 end
 
 function Feed.start(_context: any)
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
 		local handler = WAITS[kind]
-		if handler and type(data) == "table" and (screen.gui.Enabled or kind == "Notice") then
+		-- late = replayed for someone who just joined: old news
+		if handler and type(data) == "table" and not data.late and (screen.gui.Enabled or kind == "Notice") then
 			handler(data, UiKit.mySlot())
+		end
+	end)
+	RunService.Heartbeat:Connect(function()
+		if screen.gui.Enabled then
+			watchSurprise()
 		end
 	end)
 	-- friends arriving is worth knowing: they fly on your side and both of you earn more

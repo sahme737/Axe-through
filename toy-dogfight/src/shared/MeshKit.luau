@@ -177,7 +177,7 @@ export type Options = {
 	scale: number?,
 	meshes: string?, -- mesh set name in Config/Models.luau, e.g. "sprout"
 	root: string?, -- name for the PrimaryPart
-	numbered: boolean?, -- names parts piece1, piece2 ...
+	recolor: { [string]: string }?, -- "piece.Slot" -> the slot whose finish it takes instead
 }
 
 local function hinge(root: BasePart, part: BasePart, offset: CFrame, class: "Weld" | "Motor6D"): JointInstance
@@ -194,6 +194,7 @@ end
 function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, options: Options?): Model
 	local opt: Options = options or {}
 	local scale = opt.scale or 1
+	local recolor: { [string]: string } = opt.recolor or {}
 	local model = Instance.new("Model")
 	model.Name = name
 	local root = Instance.new("Part")
@@ -219,10 +220,11 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 				local part = entry.template:Clone()
 				part.Name = piece .. "_" .. entry.slot
 				part.Size = entry.size * scale
-				dress(part, finishOf(entry.slot))
+				local slot = recolor[piece .. "." .. entry.slot] or entry.slot
+				dress(part, finishOf(slot))
 				part.Anchored = false
 				part:SetAttribute("Piece", piece)
-				part:SetAttribute("Slot", entry.slot)
+				part:SetAttribute("Slot", slot)
 				local at = CFrame.new(entry.center * scale)
 				part.CFrame = at
 				part.Parent = model
@@ -245,12 +247,13 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 		if (spec.detail and not spec.group and opt.detail == false) or (meshed[spec.piece] and not spec.keep) then
 			continue
 		end
-		local part = makePart(spec, finishOf(spec.slot), scale)
+		local slot = recolor[spec.piece .. "." .. spec.slot] or spec.slot
+		local part = makePart(spec, finishOf(slot), scale)
 		local n = (count[spec.piece] or 0) + 1
 		count[spec.piece] = n
 		part.Name = spec.name or (spec.piece .. n)
 		part:SetAttribute("Piece", spec.piece)
-		part:SetAttribute("Slot", spec.slot)
+		part:SetAttribute("Slot", slot)
 		part.Anchored = false
 		local cf = CFrame.new(spec.cf.Position * scale) * spec.cf.Rotation
 		part.CFrame = cf

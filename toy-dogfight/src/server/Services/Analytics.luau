@@ -2,27 +2,38 @@
 -- Roblox Analytics: first-session funnel, parts in and out, match events. Never throws, never yields, stays under the rate limit.
 -- Events only arrive from published games, not from Studio. API checked against create.roblox.com on 2026-12-28.
 --
---   Analytics.step(player, step)     first-session funnel, each step sent once per player for ever. Steps, in order:
---                                    "join" | "fly" | "hit" | "capture" | "match" | "piece" | "match2"
---                                    GAMEPLAY CODE CALLS ONLY: Analytics.step(player, "hit") when a player first damages an enemy
---                                    (cheap enough to call on every hit). All the others are sent by the data services.
+--   Analytics.step(player, step)     first-session steps, each sent once per player for ever. GAMEPLAY CODE CALLS ONLY "hit", when a
+--                                    player damages an enemy (cheap enough to call on every hit); the data services send the rest.
+--       Funnel, in order: "join" | "fly" | "match" | "match2". Everyone who gets further did these, so its drop-off is true
+--       Custom event `First`: "hit" | "capture" | "piece". Not in the funnel: Roblox marks skipped steps as done, which would hide them
+--   Analytics.crash(player)          their plane hit a wall hard enough to count. Sent as one `Crashes` per match; only play counts
+--   Analytics.moment(player, kind)   a skill moment (docs/POLISH.md B). Counted, and sent as one event at the end of the match
 --   Analytics.event(player, name, value?, field1?, field2?, field3?)    custom event; at most 100 names in the whole game
 --   Analytics.economy(player, isSource, kind, sku, parts, balance)      only Profile calls this
 --   Analytics.match(player, finished, won, score, planeId, level)       only Profile calls this
+--
+-- Custom events: MatchResult (score), SessionMatch (nth match since joining), Moments (how many in the match, and the House Surprise),
+-- Moment (by kind), FlyAgain (once a match, divide by MatchResult), ReturnDay (days since the first visit, once a day),
+-- First (see step), Crashes (0 counts too; field 1 first match yes/no, field 2 finished or left),
+-- SecretFound, LookPicked, FreeFlight, PlaneFinished, GoalClaimed, GiftClaimed, SquadJoined, LooksBought.
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Economy = require(ReplicatedStorage.Shared.Economy)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 -- Order is the funnel's step number on the dashboard: never reorder, only add at the end.
-local STEPS = { "join", "fly", "hit", "capture", "match", "piece", "match2" }
-local LABELS =
-	{ "Joined", "Pressed Fly", "First hit", "First room captured", "Finished a match", "Built a kit piece", "Played a second match" }
+local STEPS = { "join", "fly", "match", "match2" }
+local LABELS = { "Joined", "Pressed Fly", "Finished a match", "Played a second match" }
+local FIRSTS = { "hit", "capture", "piece" }
 
 local Analytics = {}
 local ctx: { [string]: any } = {}
 local early: { [Player]: { [string]: boolean } } = {} -- steps reached before the save had loaded
+local moments: { [Player]: { [string]: number } } = {}
+local session: { [Player]: { first: boolean, matches: number } } = {}
+local crashes: { [Player]: number } = {} -- this match; nil = not flying
 local windowStart, sent = 0, 0
 
 -- Roblox allows 120 + 20 x players a minute. Custom events stop at 70% so the funnel and economy always fit.
@@ -48,7 +59,7 @@ end
 function Analytics.step(player: Player, step: string)
 	local number = table.find(STEPS, step)
 	local data = ctx.Profile and ctx.Profile.get(player)
-	if not number or not data then
+	if (not number and not table.find(FIRSTS, step)) or not data then
 		return
 	end
 	if ctx.Profile.status(player) ~= "ready" then
@@ -61,7 +72,12 @@ function Analytics.step(player: Player, step: string)
 	end
 	data.steps[step] = true
 	try(function()
-		AnalyticsService:LogOnboardingFunnelStepEvent(player, number, LABELS[number])
+		if number then
+			AnalyticsService:LogOnboardingFunnelStepEvent(player, number, LABELS[number])
+		else -- value: matches finished before it happened
+			local field = { [Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = "Step - " .. step }
+			AnalyticsService:LogCustomEvent(player, "First", data.stats.match or 0, field)
+		end
 	end)
 end
 
@@ -89,22 +105,95 @@ function Analytics.economy(player: Player, isSource: boolean, kind: string, sku:
 	end)
 end
 
+local function playing(): boolean
+	local state = ReplicatedStorage:FindFirstChild("MatchState")
+	local phase = if state then state:GetAttribute("Phase") else nil
+	return phase == "Playing" or phase == "Finale"
+end
+
+function Analytics.crash(player: Player)
+	if playing() then
+		crashes[player] = (crashes[player] or 0) + 1
+	end
+end
+
+local function sendCrashes(player: Player, how: string, first: boolean)
+	Analytics.event(player, "Crashes", crashes[player] or 0, "First match - " .. (if first then "Yes" else "No"), "How - " .. how)
+end
+
+-- Out of a running match, by the button or by closing the game
+local function quit(player: Player)
+	local data = ctx.Profile.get(player)
+	if crashes[player] and data and playing() and ctx.Profile.once(player, "quit") then
+		sendCrashes(player, "Left", (data.stats.match or 0) == 0)
+	end
+	crashes[player] = nil
+end
+
 function Analytics.match(player: Player, finished: boolean, won: boolean, score: number, planeId: string, level: number)
 	local band = if level < 3 then "1-2" elseif level < 6 then "3-5" elseif level < 11 then "6-10" elseif level < 21 then "11-20" else "21+"
 	local result = if not finished then "Part" elseif won then "Win" else "Loss"
 	Analytics.event(player, "MatchResult", score, "Result - " .. result, "Plane - " .. planeId, "Level - " .. band)
+	local matches = ctx.Profile.get(player).stats.match or 0 -- a finished one is already in it
+	sendCrashes(player, if finished then "Finished" else "Joined late", matches <= (if finished then 1 else 0))
+	crashes[player] = 0
+	local total = 0
+	for kind, count in moments[player] or {} do
+		total += count
+		Analytics.event(player, "Moment", count, "Moment - " .. kind)
+	end
+	moments[player] = nil
+	local state = ReplicatedStorage:FindFirstChild("MatchState")
+	local surprise = if state then state:GetAttribute("Surprise") else nil
+	Analytics.event(player, "Moments", total, "Surprise - " .. (if type(surprise) == "string" and surprise ~= "" then surprise else "none"))
+end
+
+function Analytics.moment(player: Player, kind: string)
+	if type(kind) ~= "string" then
+		return
+	end
+	local mine = moments[player]
+	if not mine then
+		mine = {}
+		moments[player] = mine
+	end
+	mine[kind] = (mine[kind] or 0) + 1
+end
+
+function Analytics.played(player: Player)
+	local s = session[player]
+	if s then
+		s.matches += 1
+		Analytics.event(player, "SessionMatch", s.matches, if s.first then "First session - Yes" else "First session - No")
+	end
+end
+
+local function visit(player: Player, data: any)
+	local today = Economy.day(os.time())
+	session[player] = { first = data.firstDay == 0 and (data.stats.match or 0) == 0, matches = 0 }
+	if data.firstDay == 0 then
+		data.firstDay = today
+	elseif today > data.lastDay then
+		local days = today - data.firstDay
+		local band = if days <= 7 then tostring(days) elseif days <= 14 then "8-14" elseif days <= 30 then "15-30" else "31+"
+		Analytics.event(player, "ReturnDay", days, "Day - " .. band)
+	end
+	data.lastDay = math.max(today, data.lastDay)
 end
 
 function Analytics.init(context: { [string]: any })
 	ctx = context
-	ctx.Profile.onReady(function(player: Player)
+	ctx.Profile.onReady(function(player: Player, data: any)
+		visit(player, data)
 		Analytics.step(player, "join")
 		local waiting = early[player]
 		early[player] = nil
 		if waiting then
-			for _, step in STEPS do
-				if waiting[step] then
-					Analytics.step(player, step)
+			for _, list in { STEPS, FIRSTS } do
+				for _, step in list do
+					if waiting[step] then
+						Analytics.step(player, step)
+					end
 				end
 			end
 		end
@@ -114,9 +203,20 @@ end
 function Analytics.start(_: any)
 	Net.event("Play").OnServerEvent:Connect(function(player: Player)
 		Analytics.step(player, "fly")
+		crashes[player] = crashes[player] or 0
+	end)
+	Net.event("Leave").OnServerEvent:Connect(quit)
+	Net.event("Again").OnServerEvent:Connect(function(player: Player)
+		local state = ReplicatedStorage:FindFirstChild("MatchState")
+		if ctx.Profile.get(player) and state and state:GetAttribute("Phase") == "Results" and ctx.Profile.once(player, "again") then
+			Analytics.event(player, "FlyAgain", 1)
+		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
+		quit(player)
 		early[player] = nil
+		moments[player] = nil
+		session[player] = nil
 	end)
 end
 

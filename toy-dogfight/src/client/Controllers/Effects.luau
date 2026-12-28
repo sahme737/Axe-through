@@ -7,6 +7,9 @@
 --                                                             splat. hit = truthy when it ended on a plane (no splat; `Hit` does the rest).
 --                                                             Rockets, marbles and fireworks blast from here too: do not also call blast
 --   Effects.dress(part, weapon, team, on)                     sparks, smoke or streak on a flying projectile; call with on = false when it ends
+--   Effects.hit(slot, position?, weapon?)                     your own confirmed hit, when the tracer lands: white pop, paint, the plane
+--                                                             flashes. Also takes the `Hit` event's table. The event itself draws only other
+--                                                             people's hits, so without this call your hits show nothing
 -- ANYONE MAY CALL (all are pooled and capped; none errors when full, it just does less):
 --   Effects.emit(kind, position, dir?, color, count, important?)          kind: "spray" | "spark" | "puff" | "glitter"
 --   Effects.chips(style, position, colors, count, options?)               style: a key of Config.Effects.Chips
@@ -15,6 +18,9 @@
 --   Effects.blast(weapon, position, team)
 --   Effects.burst(slot, position, velocity, by?)                          plane falls into its kit pieces; hide the real model first
 --   Effects.kick(amount)                                                  0..1 camera kick with reduced shake already applied: calls CameraRig.kick
+--   Effects.dark(): number                                                0..1, how far into a blackout we are
+-- Camera kicks for being hit, your own shoot-down, a boost start, bumps and blasts are all sent from here: do not kick again.
+-- Events that carry `late = true` (told to someone who has just joined) leave no burst.
 -- NOT HERE: drawing planes, projectiles, pickups and the train. Hiding a plane on `Down` is RemotePlanes' job.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +37,8 @@ local Net = require(Shared.Net)
 local Paints = require(Shared.Paints)
 local PickupModel = require(Shared.PickupModel)
 local PlaneModel = require(Shared.PlaneModel)
+local TrainModel = require(Shared.TrainModel)
+local TrainPath = require(Shared.TrainPath)
 local Types = require(Shared.Types)
 
 type Colors = { Color3 }
@@ -92,6 +100,8 @@ type PlaneRig = {
 	made: { Instance },
 	switch: { [string]: { on: boolean, items: { any } } },
 	muzzles: { ParticleEmitter },
+	trails: { { trail: Trail, light: number } },
+	glowing: boolean,
 	side: number,
 	style: string,
 	bubbles: Colors?,
@@ -101,7 +111,20 @@ type PlaneRig = {
 	rollUntil: number,
 	boosting: boolean,
 }
-type RoomItem = { inst: any, light: boolean, color: Color3, brightness: number, delay: number, from: Color3, fromPower: number }
+type RoomItem = {
+	inst: any,
+	light: boolean,
+	kind: string, -- Lamp, Glow, Fire or Window: how it takes the dark
+	tinted: boolean, -- shows the room's owner; the rest only turn gold or dark
+	now: Color3, -- its colour and power with the lights on; what you see is this through the dark
+	power: number,
+	color: Color3,
+	brightness: number,
+	delay: number,
+	where: Vector3,
+	from: Color3,
+	fromPower: number,
+}
 type HoopItem = { part: BasePart, share: number }
 type RoomState = {
 	folder: Instance?,
@@ -117,10 +140,21 @@ type RoomState = {
 	progress: number,
 	contested: boolean,
 	hoopKey: string,
+	look: string, -- what its lamps show now: owner, gold or the winner
+	lit: Color3?, -- the colour of that look
+	gold: boolean,
 	sweep: number, -- seconds since the colour set off; negative = done
+	lead: number, -- seconds the colour needs to get here from the room it started in
 	longest: number,
 	lever: number,
+	lockedUntil: number, -- server time; 0 = open
+	locked: boolean,
+	lock: Padlock?,
+	pulse: number, -- seconds since the lock let go; negative = not pulsing
+	shake: number, -- seconds left of the buzz after a pass that did nothing
 }
+type Padlock = { body: Part, plate: Part, bow: { Part }, shown: boolean }
+type Ribbon = { a: number, b: number, left: number, beam: Beam, from: Attachment, to: Attachment }
 type Drop = { model: Model, position: Vector3, floor: number, age: number, glint: number }
 
 local Effects = {}
@@ -140,6 +174,25 @@ local state: Instance? = nil
 local clock = 0
 local eye = Vector3.zero
 local params = RaycastParams.new()
+local dark = 0 -- 0..1 blackout
+local houseWinner = 0 -- team whose colour fills the house after the match
+local goldenRoom = ""
+local later: { { at: number, run: () -> () } } = {} -- the rest of a flourish
+
+local function after(seconds: number, run: () -> ())
+	if #later < 40 then
+		table.insert(later, { at = clock + seconds, run = run })
+	end
+end
+local function stepLater()
+	for i = #later, 1, -1 do
+		if later[i].at <= clock then
+			local run = later[i].run
+			table.remove(later, i)
+			run()
+		end
+	end
+end
 
 local cosmetics: { [string]: Kits.Cosmetic } = {}
 for _, item in Kits.Cosmetics do
@@ -166,6 +219,10 @@ local function teamColor(team: number?): Color3
 end
 local function me(): number?
 	return ctx and ctx.Pilot and ctx.Pilot.slot
+end
+local function mayFlash(): boolean
+	local quality: any = ctx and ctx.Quality
+	return if quality then quality.flash() else true
 end
 local function planeModel(slot: number): Model?
 	local planes = ctx and ctx.RemotePlanes
@@ -606,7 +663,11 @@ local function readSlot(i: number)
 	local look = info.look
 	look.paint, look.decal, look.trail = text("Paint"), text("Decal"), text("Trail")
 	look.burst, look.propeller, look.team = text("Burst"), text("Propeller"), info.team
-	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{info.team}|{level() ~= "Low"}`
+	look.mastery = math.clamp(number("Mastery", 0), 0, 5)
+	if f:GetAttribute("Explorer") == true then
+		look.decal = "explorer"
+	end
+	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{info.team}|{level() ~= "Low"}`
 end
 
 local function isSlot(n: any): boolean
@@ -662,6 +723,8 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 		made = {},
 		switch = {},
 		muzzles = {},
+		trails = {},
+		glowing = false,
 		side = 0,
 		style = "",
 		bubbles = nil,
@@ -700,6 +763,7 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 		t.WidthScale = NumberSequence.new(1, 0.2)
 		t.Parent = body
 		table.insert(rig.made, t)
+		table.insert(rig.trails, { trail = t, light = light })
 		group(name, t)
 	end
 	local function stream(name: string, mark: string, def: Fx.Emitter, color: ColorSequence, rate: number): ParticleEmitter
@@ -712,6 +776,13 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 
 	local item = cosmetics[info.look.trail] or cosmetics[Kits.Defaults.Trail]
 	local colors = item.colors or { WHITE }
+	local tint = model:GetAttribute("TrailTint") -- mastery rank 3 and up
+	if typeof(tint) == "Color3" then
+		colors = table.clone(colors)
+		for i, c in colors do
+			colors[i] = c:Lerp(tint, Fx.TrailTint)
+		end
+	end
 	local width, life, light = item.width or 0.5, math.min(item.life or 0.5, 0.9), item.glow or 0
 	rig.style = item.style or "twin"
 	if rig.style == "ribbon" then
@@ -785,6 +856,107 @@ local function clearTrails(slot: number)
 	end
 end
 
+-- In a blackout every trail shines by itself
+local function setGlow(rig: PlaneRig, on: boolean)
+	if rig.glowing ~= on then
+		rig.glowing = on
+		for _, t in rig.trails do
+			local light = if on then 1 else t.light
+			t.trail.LightEmission = light
+			t.trail.LightInfluence = 1 - light
+		end
+	end
+end
+
+local highlights: { Highlight } = {} -- one per seat: the white flash and the blackout outline
+local engines: { Part } = {}
+local whiteUntil: { number } = {}
+local whiteAgain: { number } = {}
+
+local function makeMarks()
+	for i = 1, 12 do
+		local h = Instance.new("Highlight")
+		h.Name = "Mark"
+		h.Enabled = false
+		h.DepthMode = Enum.HighlightDepthMode.Occluded -- never through walls
+		h.FillColor = WHITE
+		h.Parent = folder
+		highlights[i] = h
+		local e = newPart("Engine")
+		e.Shape = Enum.PartType.Ball
+		e.Material = Enum.Material.Neon
+		engines[i] = e
+		whiteUntil[i], whiteAgain[i] = 0, 0
+	end
+end
+
+local function flashWhite(slot: number)
+	if clock >= whiteAgain[slot] and mayFlash() then
+		whiteUntil[slot] = clock + Fx.White.time
+		whiteAgain[slot] = clock + Fx.White.gap
+	end
+end
+
+local markState: { string } = {}
+local markOn: { [number]: Model? } = {}
+local engineOn: { boolean } = {}
+local function stepMark(slot: number, model: Model?, cf: CFrame?)
+	local info = slots[slot]
+	local shown = model ~= nil and cf ~= nil and info.alive
+	local white = shown and clock < whiteUntil[slot]
+	local own = me()
+	local line = shown and dark > 0.25 and own ~= nil and slots[own] ~= nil and slots[own].team ~= info.team
+	local h = highlights[slot]
+	local key = if white then "white" elseif line then `line{info.team}` else ""
+	if key ~= (markState[slot] or "") then
+		markState[slot] = key
+		h.FillTransparency = if white then Fx.White.clear else 1
+		h.OutlineTransparency = if line then Fx.Blackout.outline else 1
+		h.OutlineColor = Fx.Colors.lit[info.team] or WHITE
+		h.Enabled = key ~= ""
+	end
+	if key ~= "" and markOn[slot] ~= model then
+		markOn[slot] = model
+		h.Adornee = model
+	end
+	-- a light at the back of every plane, so it reads even where the device draws no outlines
+	local e = engines[slot]
+	if shown and dark > 0.02 and cf and model then
+		local body = model.PrimaryPart
+		local tail = body and body:FindFirstChild("Tail")
+		local back = if tail and tail:IsA("Attachment") then tail.CFrame.Position else v3(0, 0, 4)
+		if not engineOn[slot] then
+			engineOn[slot] = true
+			e.Color = (Fx.Colors.lit[info.team] or WHITE):Lerp(WHITE, 0.2)
+			e.Size = Vector3.one * Fx.Blackout.engine
+		end
+		e.Transparency = 1 - dark * 0.95
+		e.CFrame = cf * CFrame.new(back)
+	elseif engineOn[slot] then
+		engineOn[slot] = false
+		e.CFrame = PARK
+	end
+end
+
+local function speedLines(cf: CFrame)
+	local camera = workspace.CurrentCamera
+	if not camera or not mayFlash() then
+		return -- the same people who switch off shaking do not want the world rushing at them
+	end
+	local L = Fx.SpeedLines
+	local waves = 5
+	for wave = 0, waves - 1 do
+		after(L.seconds * wave / waves, function()
+			local view = camera.CFrame
+			for _ = 1, math.ceil(scaled(L.count) / waves) do
+				local a, r = rng:NextNumber() * TAU, rng:NextNumber(L.near, L.far)
+				local at = view * CFrame.new(math.cos(a) * r, math.sin(a) * r, -L.ahead * rng:NextNumber(0.6, 1))
+				Effects.chips("lines", at.Position, { WHITE, Fx.Colors.air }, 1, { velocity = -cf.LookVector * L.speed, important = true })
+			end
+		end)
+	end
+end
+
 local function stepPlane(slot: number, dt: number)
 	local info = slots[slot]
 	local model = planeModel(slot)
@@ -794,6 +966,7 @@ local function stepPlane(slot: number, dt: number)
 		rig = nil :: any
 	end
 	local cf, speed = poseSpeed(slot)
+	stepMark(slot, model, cf)
 	local shell = shells[slot]
 	if not model or not cf or not info.alive then
 		if rig then
@@ -841,6 +1014,10 @@ local function stepPlane(slot: number, dt: number)
 	end
 	if boosting and not rig.boosting and seen then
 		Effects.emit("puff", cf.Position - cf.LookVector * 5, -cf.LookVector, Fx.Colors.air, Fx.Boost.startPuff)
+		if mine then
+			Effects.kick(Fx.Kick.boost)
+			speedLines(cf)
+		end
 	end
 	rig.boosting = boosting
 
@@ -850,7 +1027,8 @@ local function stepPlane(slot: number, dt: number)
 		turnOn(rig, "dashA", seen and beat == 0)
 		turnOn(rig, "dashB", seen and beat == 2)
 	end
-	turnOn(rig, "streak", seen and (boosting or rolling))
+	setGlow(rig, dark > 0.4)
+	turnOn(rig, "streak", seen and (boosting or rolling or dark > 0.4))
 	turnOn(rig, "jet", seen and boosting)
 	local hurt = info.health > 0 and info.health < Combat.HitFeedback.lowHealth
 	turnOn(rig, "sputter", seen and hurt)
@@ -954,18 +1132,26 @@ function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: n
 	local vel = if isVector(velocity) then velocity else Vector3.zero
 	local B = Fx.Burst
 	local color = teamColor(slots[slot].team)
-	local mineToSee = slot == me() or by == me()
-	Effects.pop(position, 6, WHITE, 0.14, true)
+	local myKill = by ~= nil and by == me() and by ~= slot
+	local mineToSee = slot == me() or myKill
+	Effects.pop(position, 6, if mayFlash() then WHITE else color, 0.14, true)
+	if myKill then
+		-- your own: bigger, golden, and it keeps falling for a moment
+		Effects.pop(position, B.own.pop, Fx.Colors.gold, B.own.popTime, true)
+		Effects.emit("spark", position, nil, Fx.Colors.gold, B.own.sparks, true)
+		Effects.emit("glitter", position, nil, Fx.Colors.gold, B.own.glitter, true)
+	end
+	local many = B.chips * (if myKill then B.own.chips else 1)
 	Effects.emit("puff", position, nil, Fx.Colors.cream, 9, true)
 	Effects.emit("spark", position, nil, color:Lerp(WHITE, 0.3), 14, true)
 
 	-- the owner's look, and the shooter's flourish on top
 	local style, colors = burstLook(slot)
 	local options: ChipOptions = { velocity = vel * 0.4, important = mineToSee }
-	Effects.chips(style, position, colors, B.chips, options)
+	Effects.chips(style, position, colors, many, options)
 	if by and by ~= slot and isSlot(by) then
 		local theirs, theirColors = burstLook(by)
-		Effects.chips(theirs, position, theirColors, B.chips, options)
+		Effects.chips(theirs, position, theirColors, many, options)
 		if theirs == "stars" or theirs == "sparks" then
 			Effects.emit("glitter", position, nil, theirColors[1], 12, mineToSee)
 		end
@@ -1123,6 +1309,7 @@ function Effects.muzzle(slot: number, weapon: string, origin: Vector3?, dir: Vec
 	end
 end
 
+local paintRoom: (position: Vector3, team: number) -> () = function() end -- set with the rooms, below
 function Effects.blast(weapon: string, position: Vector3, team: number?)
 	local def = Fx.Blast[weapon]
 	if not def or not isVector(position) then
@@ -1144,6 +1331,9 @@ function Effects.blast(weapon: string, position: Vector3, team: number?)
 	end
 	if def.light > 0 then
 		glow(position, def.light, colors[1])
+	end
+	if weapon == "firework" and team then
+		paintRoom(position, team)
 	end
 	local distance = (position - eye).Magnitude
 	if distance < Fx.Kick.blastRange and weapon ~= "rocket" then
@@ -1219,6 +1409,8 @@ function Effects.dress(part: BasePart, weapon: string, team: number?, on: boolea
 		if on then
 			t:Clear()
 			t.Color = ColorSequence.new(color:Lerp(WHITE, 0.4), color)
+			t.LightEmission = if dark > 0.3 then 1 else 0.4
+			t.LightInfluence = if dark > 0.3 then 0 else 1
 		end
 		t.Enabled = on
 	end
@@ -1234,6 +1426,8 @@ end
 
 -- Rooms: lamps, hoops and levers show who holds them ----------------------------------------------------------------------------------
 
+local phase = ""
+local surprise = "" -- the one that is on right now, set by readSurprise
 local rooms: { [string]: RoomState } = {}
 for _, room in Layout.Rooms do
 	rooms[room.id] = {
@@ -1250,9 +1444,18 @@ for _, room in Layout.Rooms do
 		progress = 0,
 		contested = false,
 		hoopKey = "",
+		look = "",
+		lit = nil,
+		gold = false,
 		sweep = -1,
+		lead = 0,
 		longest = 0,
 		lever = 0,
+		lockedUntil = 0,
+		locked = false,
+		lock = nil,
+		pulse = -1,
+		shake = 0,
 	}
 end
 for _, s in Layout.Switches do
@@ -1260,30 +1463,68 @@ for _, s in Layout.Switches do
 	rooms[s.room].facing = s.cf
 end
 
+-- What the lamps show. One rule: blackout over golden over capture colour (and after the match, the winner's colour over
+-- them all). A blackout holds every look as it was and only turns it down; captures made in the dark show in the ring and
+-- the lever at once and reach the lamps when the light comes back.
 local function goalOf(room: RoomState, item: RoomItem): (Color3, number)
-	local lit = Fx.Colors.lit[room.owner]
-	if item.light then
+	local lit = room.lit
+	if item.kind == "Fire" then
+		return item.color, item.brightness -- the fire stays fire-coloured
+	elseif item.kind == "Window" then
+		return if room.gold and lit then item.color:Lerp(lit, Fx.Golden.window) else item.color, 0
+	elseif not item.tinted and not room.gold then
+		return item.color, item.brightness
+	elseif item.light then
 		if lit then
-			return lit:Lerp(WHITE, 0.25), item.brightness * Fx.Capture.litBrightness
+			local power = if room.gold then Fx.Golden.power else Fx.Capture.litBrightness
+			return lit:Lerp(WHITE, 0.25), item.brightness * power
 		end
 		return item.color, item.brightness * Fx.Capture.unlitBrightness
 	end
 	return lit or Fx.Colors.unlit, 0
 end
 
-local function show(item: RoomItem, color: Color3, power: number)
-	item.inst.Color = color
+local lampDark = 0 -- how far a blackout has turned everything down
+local function draw(item: RoomItem)
+	local B = Fx.Blackout
+	local share = 1 + (B.keep[item.kind] - 1) * lampDark
 	if item.light then
-		item.inst.Brightness = power
+		item.inst.Color = item.now
+		item.inst.Brightness = item.power * share
+	elseif lampDark == 0 then
+		item.inst.Color = item.now
+	elseif item.kind == "Window" then
+		item.inst.Color = item.now:Lerp(B.window, 1 - share)
+	else
+		item.inst.Color = Color3.new(item.now.R * share, item.now.G * share, item.now.B * share)
 	end
 end
 
-local function startSweep(room: RoomState)
+local function show(item: RoomItem, color: Color3, power: number)
+	item.now, item.power = color, power
+	draw(item)
+end
+
+local function setLamps(amount: number)
+	if amount ~= lampDark then
+		lampDark = amount
+		for _, room in rooms do
+			for _, item in room.items do
+				draw(item)
+			end
+		end
+	end
+end
+
+-- `from`: where the colour sets off, if not at the switch
+local function startSweep(room: RoomState, lead: number?, from: Vector3?)
 	room.sweep = 0
+	room.lead = lead or 0
 	room.longest = 0
 	for _, item in room.items do
-		item.from = item.inst.Color
-		item.fromPower = if item.light then item.inst.Brightness else 0
+		item.from = item.now
+		item.fromPower = item.power
+		item.delay = (item.where - (from or room.switch)).Magnitude / Fx.Capture.sweep
 		room.longest = math.max(room.longest, item.delay)
 	end
 end
@@ -1295,14 +1536,15 @@ local function stepRooms(dt: number)
 			local before = room.sweep
 			room.sweep += dt
 			for _, item in room.items do
-				local k = (room.sweep - item.delay) / C.fade
-				if k > 0 and (before - item.delay) / C.fade < 1 then
+				local due = item.delay + room.lead
+				local k = (room.sweep - due) / C.fade
+				if k > 0 and (before - due) / C.fade < 1 then
 					local color, power = goalOf(room, item)
 					local e = math.min(k, 1)
-					show(item, item.from:Lerp(color, e), item.fromPower + (power - item.fromPower) * e)
+					show(item, if e == 1 then color else item.from:Lerp(color, e), item.fromPower + (power - item.fromPower) * e)
 				end
 			end
-			if room.sweep > room.longest + C.fade then
+			if room.sweep > room.longest + room.lead + C.fade then
 				room.sweep = -1
 			end
 		end
@@ -1329,16 +1571,131 @@ local function showHoop(room: RoomState)
 	if room.contested then
 		pulse = 0.5 - 0.5 * math.cos(clock * TAU * Fx.Capture.pulse)
 	end
-	local key = `{side}|{math.floor(share * 24 + 0.5)}|{math.floor(pulse * 6 + 0.5)}`
+	if houseWinner ~= 0 then
+		side, lit, share, pulse = houseWinner, Fx.Colors.lit[houseWinner], 1, 0
+	end
+	local solid = room.locked and houseWinner == 0
+	if solid then
+		share, pulse = 1, 0 -- shut: one steady colour, whatever anybody does
+		lit = Fx.Colors.lit[room.owner] or Fx.Colors.cream
+		lit = lit:Lerp(WHITE, Fx.Lock.bright)
+	elseif room.pulse >= 0 then
+		pulse = math.sin(math.min(1, room.pulse / Fx.Lock.pulse) * math.pi) -- one soft swell: open again
+	end
+	local empty = if goldenRoom == room.id then Fx.Colors.golden else Fx.Colors.unlit:Lerp(WHITE, 0.35)
+	local key = `{if solid then "lock" .. room.owner else side}|{goldenRoom == room.id}|{math.floor(share * 24 + 0.5)}|{math.floor(
+		pulse * 6 + 0.5
+	)}`
 	if key == room.hoopKey then
 		return
 	end
 	room.hoopKey = key
 	for _, h in room.hoop do
-		local color = if h.share <= share + 0.01 and share > 0.02 then lit else Fx.Colors.unlit:Lerp(WHITE, 0.35)
+		local color = if h.share <= share + 0.01 and share > 0.02 then lit else empty
 		h.part.Color = color:Lerp(WHITE, pulse * 0.75)
 	end
 end
+
+-- A padlock hangs in the top of the ring while the room is locked; it springs open and goes when the time is up.
+local function placeLock(room: RoomState, open: number)
+	local L = Fx.Lock
+	local lock = room.lock
+	if not lock then
+		return
+	end
+	local sway = if room.shake > 0 then math.sin(room.shake * L.buzzRate) * L.buzzSway * room.shake / L.buzz else 0
+	local at = room.facing * CFrame.new(sway, L.height, 0)
+	lock.body.CFrame = at
+	lock.plate.CFrame = at * CFrame.new(0, -0.3, 0)
+	for i, part in lock.bow do
+		part.CFrame = at * CFrame.new(0, open * L.lift, 0) * L.bow[i].at
+	end
+	lock.shown = true
+end
+
+local function hideLock(room: RoomState)
+	local lock = room.lock
+	if lock and lock.shown then
+		lock.shown = false
+		lock.body.CFrame, lock.plate.CFrame = PARK, PARK
+		for _, part in lock.bow do
+			part.CFrame = PARK
+		end
+	end
+end
+
+local function makeLocks()
+	local L = Fx.Lock
+	local function piece(size: Vector3, color: Color3): Part
+		local part = newPart("Padlock")
+		part.Size, part.Color, part.Reflectance = size, color, 0.12
+		return part
+	end
+	for _, room in rooms do
+		local bow = {}
+		for _, b in L.bow do
+			table.insert(bow, piece(b.size, L.steel))
+		end
+		room.lock = { body = piece(L.body, L.brass), plate = piece(L.plate, L.dark), bow = bow, shown = false }
+	end
+end
+
+local function readLock(room: RoomState, untilTime: any)
+	local ends = if type(untilTime) == "number" and untilTime == untilTime then untilTime else 0
+	local now = workspace:GetServerTimeNow()
+	local locked = ends > now and houseWinner == 0
+	if locked and not room.locked then
+		room.pulse = -1
+		placeLock(room, 0)
+	elseif room.locked and not locked then
+		-- its time is up (not: wiped by a new match): one clear pulse, and the lock springs open
+		if now >= room.lockedUntil - 0.5 and houseWinner == 0 and (phase == "Playing" or phase == "Finale") then
+			room.pulse = 0
+			Effects.emit("spark", room.facing:PointToWorldSpace(v3(0, Fx.Lock.height, 0)), nil, Fx.Colors.gold, Fx.Lock.sparks, true)
+		else
+			hideLock(room)
+		end
+	end
+	if ends > 0 then
+		room.lockedUntil = ends
+	end
+	room.locked = locked
+end
+
+local function stepLocks(dt: number)
+	for _, room in rooms do
+		local buzzing = room.shake > 0
+		room.shake = math.max(0, room.shake - dt)
+		if room.pulse >= 0 then
+			room.pulse += dt
+			if room.pulse >= Fx.Lock.pulse then
+				room.pulse = -1
+				hideLock(room)
+			else
+				placeLock(room, math.min(1, room.pulse / 0.15))
+			end
+			showHoop(room)
+		elseif buzzing and room.locked then
+			placeLock(room, 0)
+		end
+	end
+end
+
+-- A firework that takes a room paints it from where it burst. Burst and capture may arrive in either order.
+local burst: { room: string, at: Vector3, time: number, team: number }? = nil
+local function fireworkIn(position: Vector3, team: number)
+	for id, room in rooms do
+		if position.X >= room.min.X and position.X <= room.max.X and position.Z >= room.min.Z and position.Z <= room.max.Z then
+			burst = { room = id, at = position, time = clock, team = team }
+			if room.owner == team and room.look == tostring(team) and room.sweep >= 0 and room.sweep < Fx.Lock.fireworkWait then
+				startSweep(room, 0, position)
+			end
+			return
+		end
+	end
+end
+
+paintRoom = fireworkIn
 
 local function readRooms()
 	local all = state and state:FindFirstChild("Rooms")
@@ -1352,13 +1709,30 @@ local function readRooms()
 			local held = if type(owner) == "number" then owner else 0
 			room.progress = if type(progress) == "number" and progress == progress then math.clamp(progress, -1, 1) else 0
 			room.contested = f:GetAttribute("Contested") == true
+			readLock(room, f:GetAttribute("LockedUntil"))
 			if held ~= room.owner then
 				local first = room.owner == -1
 				room.owner = held
-				startSweep(room)
 				if not first and held == 0 then
 					Effects.emit("puff", room.switch, nil, Fx.Colors.cream, 8, true) -- the light goes out with a clunk
 				end
+			end
+			local look = if houseWinner ~= 0 then "won" .. houseWinner elseif goldenRoom == id then "gold" else tostring(held)
+			local waits = surprise == "blackout" and houseWinner == 0 and room.look ~= ""
+			if look ~= room.look and not waits then
+				room.look = look
+				room.gold = look == "gold"
+				room.lit = if houseWinner ~= 0
+					then Fx.Colors.lit[houseWinner]
+					elseif room.gold then Fx.Colors.golden
+					else Fx.Colors.lit[held]
+				-- the winner's colour starts where you are and runs through the house
+				local from: Vector3? = nil
+				local b = burst
+				if b and b.room == id and b.team == held and clock - b.time < Fx.Lock.fireworkWait and houseWinner == 0 then
+					from = b.at
+				end
+				startSweep(room, if houseWinner ~= 0 then math.min(2, (room.switch - eye).Magnitude / Fx.Capture.sweep) else 0, from)
 			end
 			showHoop(room)
 		end
@@ -1380,7 +1754,12 @@ local function addHouse(d: Instance)
 		end
 		return
 	end
+	-- RoomLight: takes the owner's colour. The tag HouseLight: everything that glows, see HouseBuilder.
 	local id = d:GetAttribute("RoomLight")
+	local tinted = type(id) == "string"
+	if not tinted and d:HasTag("HouseLight") then
+		id = d:GetAttribute("Room")
+	end
 	local room = if type(id) == "string" then rooms[id] else nil
 	if not room then
 		return
@@ -1404,18 +1783,31 @@ local function addHouse(d: Instance)
 	elseif home and home:IsA("Attachment") then
 		where = home.WorldPosition
 	end
+	local kind: any = d:GetAttribute("Kind")
+	if Fx.Blackout.fire[d.Name] then
+		kind = "Fire"
+	elseif type(kind) ~= "string" or not Fx.Blackout.keep[kind] then
+		kind = if isLight then "Lamp" else "Glow"
+	end
 	local item: RoomItem = {
 		inst = inst,
 		light = isLight,
+		kind = kind,
+		tinted = tinted,
+		now = inst.Color,
+		power = if isLight then inst.Brightness else 0,
 		color = inst.Color,
 		brightness = if isLight then inst.Brightness else 0,
 		delay = (where - room.switch).Magnitude / Fx.Capture.sweep,
+		where = where,
 		from = inst.Color,
 		fromPower = 0,
 	}
 	table.insert(room.items, item)
-	if room.owner >= 0 then
+	if room.look ~= "" then
 		show(item, goalOf(room, item))
+	else
+		draw(item)
 	end
 end
 
@@ -1427,7 +1819,10 @@ local shownAmbient = baseAmbient
 local here: RoomState? = nil
 local grade: ColorCorrectionEffect? = nil
 local gradeNow = 0
-local phase = ""
+local baseOutdoor = Color3.new(0.5, 0.52, 0.56)
+local baseHour = 11
+local shownDark = 0
+local darkGoal = 0
 
 local function apart(a: Color3, b: Color3): number
 	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
@@ -1441,26 +1836,53 @@ local function stepMood(dt: number)
 		end
 	end
 	local want = baseAmbient
-	if here and here.owner >= 0 then
-		local tint = Fx.Colors.ambient[here.owner]
+	if here and here.id == goldenRoom and houseWinner == 0 then
+		want = baseAmbient:Lerp(Fx.Golden.ambient, Fx.Golden.mix)
+	elseif here and here.owner >= 0 then
+		local tint = Fx.Colors.ambient[if houseWinner ~= 0 then houseWinner else here.owner]
 		local u = Fx.Capture.unlitAmbient
 		want = if tint
 			then baseAmbient:Lerp(tint, Fx.Capture.ambientMix)
 			else Color3.new(baseAmbient.R * u, baseAmbient.G * u, baseAmbient.B * u)
 	end
 	ambient = ambient:Lerp(want, math.min(1, dt * Fx.Capture.ambientSpeed))
-	if apart(ambient, shownAmbient) > 0.008 then
-		shownAmbient = ambient
-		Lighting.Ambient = ambient
+	if apart(ambient, want) < 0.004 then
+		ambient = want
+	end
+	-- blackout: one number, `dark`, drives everything, and at 0 every value is exactly what it was
+	local B = Fx.Blackout
+	if dark ~= darkGoal then
+		local move = dt / (if darkGoal > dark then B.fadeIn else B.fadeOut)
+		dark = if darkGoal > dark then math.min(darkGoal, dark + move) else math.max(darkGoal, dark - move)
+	end
+	local air = ambient:Lerp(B.ambient, dark)
+	if apart(air, shownAmbient) > 0.008 or (air == ambient and air ~= shownAmbient and ambient == want) then
+		shownAmbient = air
+		Lighting.Ambient = air
+	end
+	local moved = math.abs(dark - shownDark) >= 0.02 or (dark ~= shownDark and dark == darkGoal)
+	if moved then
+		shownDark = dark
+		Lighting.OutdoorAmbient = baseOutdoor:Lerp(B.outdoor, dark)
+		local night = dark > 0.6 -- the sky changes when it is nearly dark, not in plain daylight
+		if (Lighting.ClockTime ~= baseHour) ~= night then
+			Lighting.ClockTime = if night then B.night else baseHour
+		end
+		local quality: any = ctx.Quality
+		if quality then
+			quality.dim(1 + (B.sun - 1) * dark)
+		end
+		setLamps(dark)
 	end
 	local goal = if phase == "Finale" then 1 else 0
-	if grade and gradeNow ~= goal then
+	if grade and (gradeNow ~= goal or moved) then
 		local move = dt / Fx.Finale.seconds
 		gradeNow = if goal > gradeNow then math.min(goal, gradeNow + move) else math.max(goal, gradeNow - move)
-		grade.TintColor = WHITE:Lerp(Fx.Finale.tint, gradeNow)
+		grade.TintColor = WHITE:Lerp(Fx.Finale.tint, gradeNow):Lerp(B.tint, dark)
+		grade.Brightness = B.brightness * dark
 		grade.Saturation = Fx.Finale.saturation * gradeNow
 		grade.Contrast = Fx.Finale.contrast * gradeNow
-		grade.Enabled = gradeNow > 0
+		grade.Enabled = gradeNow > 0 or dark > 0
 	end
 end
 
@@ -1518,8 +1940,12 @@ local function endDrop(id: string)
 	end
 end
 
-local function startDrop(id: string, position: Vector3, floor: number)
+local function startDrop(id: string, position: Vector3, floor: number, age: number)
 	endDrop(id)
+	if age >= Combat.Drop.life then
+		return
+	end
+	position = v3(position.X, math.max(math.min(floor, position.Y), position.Y - Combat.Drop.sink * age), position.Z)
 	local model = table.remove(idleDrops)
 	if not model then
 		if dropModels >= Combat.Drop.maxInWorld then
@@ -1540,7 +1966,7 @@ local function startDrop(id: string, position: Vector3, floor: number)
 		end
 	end
 	if model then
-		drops[id] = { model = model, position = position, floor = floor, age = 0, glint = 0 }
+		drops[id] = { model = model, position = position, floor = floor, age = age, glint = 0 }
 		PickupModel.place(model, CFrame.new(position))
 		model.Parent = folder
 	end
@@ -1579,9 +2005,113 @@ local function stepDrops(dt: number)
 	end
 end
 
+-- The ribbon between two wingmates -----------------------------------------------------------------------------------------------------------
+
+local ribbons: { Ribbon } = {}
+
+local function makeRibbons()
+	for _ = 1, Fx.Wingmates.pairs do
+		local from, to = Instance.new("Attachment"), Instance.new("Attachment")
+		from.Name, to.Name = "RibbonA", "RibbonB"
+		from.Parent, to.Parent = holder, holder
+		local beam = Instance.new("Beam")
+		beam.Name = "Wingmates"
+		beam.Enabled = false
+		beam.Attachment0, beam.Attachment1 = from, to
+		beam.FaceCamera = true
+		beam.Segments = 16
+		beam.LightEmission = 0.7
+		beam.LightInfluence = 0
+		beam.Parent = holder
+		table.insert(ribbons, { a = 0, b = 0, left = 0, beam = beam, from = from, to = to })
+	end
+end
+
+function Effects.ribbon(a: number, b: number)
+	if not isSlot(a) or not isSlot(b) or a == b then
+		return
+	end
+	local use: Ribbon? = nil
+	for _, r in ribbons do
+		if r.left > 0 and ((r.a == a and r.b == b) or (r.a == b and r.b == a)) then
+			use = r -- both of them get the news: one ribbon
+			break
+		elseif not use or r.left < use.left then
+			use = r
+		end
+	end
+	if use then
+		use.a, use.b, use.left = a, b, Fx.Wingmates.seconds
+		use.beam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, teamColor(slots[a].team):Lerp(WHITE, 0.35)),
+			ColorSequenceKeypoint.new(0.5, Fx.Colors.gold),
+			ColorSequenceKeypoint.new(1, teamColor(slots[b].team):Lerp(WHITE, 0.35)),
+		})
+	end
+end
+
+local function stepRibbons(dt: number)
+	local W = Fx.Wingmates
+	for _, r in ribbons do
+		if r.left <= 0 then
+			continue
+		end
+		r.left -= dt
+		local a, b = pose(r.a), pose(r.b)
+		if
+			r.left <= 0
+			or not a
+			or not b
+			or not slots[r.a].alive
+			or not slots[r.b].alive
+			or (a.Position - b.Position).Magnitude > W.reach
+		then
+			r.left = 0
+			r.beam.Enabled = false
+			continue
+		end
+		r.from.CFrame, r.to.CFrame = CFrame.new(a.Position), CFrame.new(b.Position)
+		local k = math.min(1, r.left / 0.5, (W.seconds - r.left) / 0.2 + 0.05)
+		local wave = math.sin(clock * 5) * W.sag
+		-- its ends pull along X; a gentle wave through the middle
+		r.from.CFrame *= CFrame.Angles(0, 0, math.pi / 2)
+		r.to.CFrame *= CFrame.Angles(0, 0, math.pi / 2)
+		r.beam.CurveSize0, r.beam.CurveSize1 = wave, wave
+		r.beam.Width0, r.beam.Width1 = W.width * k, W.width * k
+		r.beam.Transparency = NumberSequence.new(1 - 0.8 * k)
+		r.beam.Enabled = true
+	end
+end
+
 -- Events ------------------------------------------------------------------------------------------------------------------------------------------
 
 local ON: { [string]: (any) -> () } = {}
+
+-- Your own hit, landing
+function Effects.hit(what: any, position: Vector3?, weapon: string?)
+	local slot = what
+	if type(what) == "table" then
+		slot, position, weapon = what.slot, what.pos, what.weapon
+	end
+	if not isSlot(slot) then
+		return
+	end
+	local cf = pose(slot)
+	local at: Vector3? = if isVector(position) then position elseif cf then cf.Position else nil
+	if not at then
+		return
+	end
+	local own = me()
+	local color = teamColor(if own and slots[own] then slots[own].team else 3 - slots[slot].team)
+	local H = Fx.Hit
+	local back = eye - at
+	back = if back.Magnitude > 1 then back.Unit else UP
+	flashWhite(slot)
+	Effects.pop(at, H.flash, if mayFlash() then WHITE else color:Lerp(WHITE, 0.3), H.flashTime, true)
+	Effects.emit("spray", at, back, color, H.spray, true)
+	Effects.emit("spark", at, back, WHITE, H.sparks, true)
+	Effects.chips("paint", at, { color }, H.chips, { velocity = if cf then cf.LookVector * 30 else nil, speed = 0.7, important = true })
+end
 
 function ON.Hit(data)
 	local by, slot = data.by, data.slot
@@ -1593,23 +2123,18 @@ function ON.Hit(data)
 	if not at then
 		return
 	end
-	local mine = isSlot(by) and by == me()
-	local color = teamColor(if isSlot(by) then slots[by].team else 0)
-	local H = Fx.Hit
-	if mine then
-		local back = eye - at
-		back = if back.Magnitude > 1 then back.Unit else UP
-		Effects.pop(at, H.flash, WHITE, H.flashTime, true)
-		Effects.emit("spray", at, back, color, H.spray, true)
-		Effects.emit("spark", at, back, WHITE, H.sparks, true)
-		Effects.chips("paint", at, { color }, H.chips, { velocity = if cf then cf.LookVector * 30 else nil, speed = 0.7, important = true })
-	else
-		Effects.emit("spray", at, nil, color, Fx.Impact.spray)
+	local own = me()
+	local mine = isSlot(by) and by == own and by ~= slot
+	if not mine then -- yours wait for the tracer: Shots calls Effects.hit
+		Effects.emit("spray", at, nil, teamColor(if isSlot(by) then slots[by].team else 0), Fx.Impact.spray)
 	end
-	if slot == me() then
-		Effects.kick(if (tonumber(data.damage) or 0) >= 20 then Fx.Kick.bigHitTaken else Fx.Kick.hitTaken)
+	if slot == own then
+		flashWhite(slot)
+		Effects.kick(if (tonumber(data.damage) or 0) >= Fx.Kick.bigHit then Fx.Kick.bigHitTaken else Fx.Kick.hitTaken)
 	end
 end
+
+local lastDown: { [number]: Vector3 } = {}
 
 function ON.Down(data)
 	if not isSlot(data.slot) then
@@ -1619,11 +2144,16 @@ function ON.Down(data)
 	slots[data.slot].alive = false
 	local cf = pose(data.slot)
 	local at = if isVector(data.pos) then data.pos elseif cf then cf.Position else nil
-	if at then
+	if at and not data.late then
+		lastDown[data.slot] = at
 		Effects.burst(data.slot, at, if isVector(data.vel) then data.vel else Vector3.zero, if isSlot(data.by) then data.by else nil)
 	end
-	if data.slot == me() then
+	if data.late then
+		return
+	elseif data.slot == me() then
 		Effects.kick(Fx.Kick.down)
+	elseif isSlot(data.by) and data.by == me() then
+		Effects.kick(Fx.Kick.ownDown)
 	end
 end
 
@@ -1657,14 +2187,27 @@ function ON.Capture(data)
 	glow(room.switch, 60, lit)
 end
 
+-- You flew the ring of a locked room: the lock rattles, a few sparks, nothing more.
+function ON.Blocked(data)
+	local room = if type(data.room) == "string" then rooms[data.room] else nil
+	if not room or room.shake > 0 or (data.slot ~= nil and data.slot ~= me()) then
+		return
+	end
+	room.shake = Fx.Lock.buzz
+	local at = room.facing:PointToWorldSpace(v3(0, Fx.Lock.height, 0))
+	Effects.emit("spark", at, nil, Fx.Colors.lit[room.owner] or Fx.Colors.cream, Fx.Lock.buzzSparks, true)
+end
+
 function ON.Pickup(data)
 	if not isSlot(data.slot) then
 		return
 	end
 	local at: Vector3? = nil
+	local bonus = false
 	for _, spot in Layout.Pickups do
 		if spot.id == data.id then
 			at = spot.position
+			bonus = (spot :: any).bonus == true
 		end
 	end
 	local cf = pose(data.slot)
@@ -1674,13 +2217,16 @@ function ON.Pickup(data)
 		local mine = data.slot == me()
 		Effects.chips("gears", from, { color, WHITE }, Fx.Collect.chips, { home = data.slot, important = mine })
 		Effects.emit("spark", from, nil, color, Fx.Collect.sparks, mine)
-		Effects.pop(from, 4, color, 0.18, mine)
+		Effects.pop(from, 4, if bonus then Fx.Colors.gold else color, 0.18, mine)
+		if bonus then
+			Effects.emit("glitter", from, nil, Fx.Colors.gold, Fx.Bonus.taken, mine)
+		end
 	end
 end
 
 function ON.Drop(data)
 	if data.id ~= nil and isVector(data.pos) then
-		startDrop(tostring(data.id), data.pos, tonumber(data.floor) or Combat.Drop.floor)
+		startDrop(tostring(data.id), data.pos, tonumber(data.floor) or Combat.Drop.floor, math.max(0, tonumber(data.age) or 0))
 	end
 end
 
@@ -1741,7 +2287,263 @@ function ON.Streak(data)
 end
 
 function ON.Results(data)
-	startConfetti(data.winner)
+	houseWinner = if data.winner == 1 or data.winner == 2 then data.winner else 0
+	if not data.late then
+		startConfetti(data.winner)
+		for _, room in rooms do
+			Effects.chips("confetti", room.switch, confettiColors, Fx.Confetti.perRoom, { important = true, speed = 1.2 })
+			Effects.emit("glitter", room.switch, UP, confettiColors[1]:Lerp(WHITE, 0.4), 20, true)
+		end
+	end
+	readRooms()
+end
+
+-- Moments: small, and no two alike
+local MOMENT: { [string]: (slot: number, cf: CFrame, other: number?) -> () } = {}
+
+function MOMENT.triple(slot, cf)
+	-- three fans of stars, one after the other
+	local M = Fx.Moment.triple
+	for i = 0, M.fans - 1 do
+		after(i * M.gap, function()
+			local now = pose(slot) or cf
+			local side = now.RightVector * (i - 1) + now.UpVector * 0.8
+			Effects.chips("stars", now.Position, { Fx.Colors.gold, WHITE }, M.stars, {
+				dir = side.Unit,
+				spread = 0.28,
+				velocity = now.LookVector * 50,
+				important = slot == me(),
+			})
+		end)
+	end
+end
+
+function MOMENT.storm(slot, cf)
+	-- the toy box turns over: rings of bricks, marbles and stars around the plane
+	local M = Fx.Moment.storm
+	local styles = { "bricks", "marbles", "stars", "confetti", "marbles" }
+	local mine = slot == me()
+	for i = 0, M.rings - 1 do
+		after(i * M.gap, function()
+			local now = pose(slot) or cf
+			for k = 1, scaled(M.toys) do
+				local a = k / scaled(M.toys) * TAU + i
+				local out = now.RightVector * math.cos(a) + now.UpVector * math.sin(a)
+				Effects.chips(styles[i % #styles + 1], now.Position + out * 4, { Fx.BlastColors[(k + i) % #Fx.BlastColors + 1] }, 1, {
+					dir = out,
+					spread = 0.05,
+					velocity = now.LookVector * 48,
+					life = 1,
+					important = mine,
+				})
+			end
+		end)
+	end
+	Effects.emit("glitter", cf.Position, nil, Fx.Colors.gold, M.glitter, mine)
+end
+
+function MOMENT.payback(slot, cf, other)
+	-- what they took flies back to you
+	local M = Fx.Moment.payback
+	local from = other and lastDown[other] or cf.Position + cf.LookVector * 60
+	local color = teamColor(if other then slots[other].team else 3 - slots[slot].team)
+	Effects.chips("stars", from, { color, Fx.Colors.gold }, M.chips, { home = slot, important = slot == me() })
+	Effects.emit("spark", cf.Position, nil, color:Lerp(WHITE, 0.3), M.sparks, slot == me())
+end
+
+function ON.Moment(data)
+	if not isSlot(data.slot) or data.late then
+		return
+	end
+	local other = if isSlot(data.other) and data.other ~= data.slot then data.other else nil
+	if data.kind == "wingmates" then
+		if other then
+			Effects.ribbon(data.slot, other)
+		end
+		return
+	end
+	local fn = if type(data.kind) == "string" then MOMENT[data.kind] else nil
+	local cf = pose(data.slot)
+	if fn and cf then
+		fn(data.slot, cf, other)
+	end
+end
+
+function ON.Secret(data)
+	local slot = if isSlot(data.slot) then data.slot else me()
+	local cf = if slot then pose(slot) else nil
+	if not cf then
+		return
+	end
+	local S = Fx.Secret
+	local count, total = tonumber(data.count) or 0, tonumber(data.total) or 0
+	local much = if total > 0 and count >= total then S.all else 1
+	Effects.pop(cf.Position, S.pop, Fx.Colors.gold, 0.35, true)
+	Effects.chips(
+		"stars",
+		cf.Position,
+		{ Fx.Colors.gold, WHITE, Fx.Colors.gold },
+		S.chips * much,
+		{ velocity = cf.LookVector * 45, important = true }
+	)
+	Effects.emit("glitter", cf.Position, nil, Fx.Colors.gold, S.glitter * much, true)
+end
+
+-- The house surprise, read from MatchState every tick. Nothing is remembered: if the match ends, or you arrive in the
+-- middle, or the attributes vanish, the next tick simply says "off" and everything eases home.
+local surpriseTimer = 0
+
+local function readSurprise()
+	local kind, at, ends, room = nil :: any, nil :: any, nil :: any, nil :: any
+	if state then
+		kind, at = state:GetAttribute("Surprise"), state:GetAttribute("SurpriseAt")
+		ends, room = state:GetAttribute("SurpriseEnds"), state:GetAttribute("GoldenRoom")
+	end
+	local now = workspace:GetServerTimeNow()
+	local playing = phase == "Playing" or phase == "Finale"
+	local timed = playing and type(at) == "number" and type(ends) == "number"
+	local on = timed and now >= at and now < ends
+	local before = surprise
+	surprise = if on and type(kind) == "string" then kind else ""
+
+	darkGoal = 0
+	if timed and kind == "blackout" then
+		if on then
+			darkGoal = 1
+		elseif now < at and at - now <= Fx.Blackout.cue then
+			darkGoal = Fx.Blackout.cueDip * (1 - (at - now) / Fx.Blackout.cue)
+		end
+	end
+	local lastRoom = goldenRoom
+	goldenRoom = if playing and type(room) == "string" and rooms[room] then room else ""
+
+	if goldenRoom ~= lastRoom and goldenRoom ~= "" then
+		local at_ = rooms[goldenRoom].switch
+		Effects.chips("stars", at_, { Fx.Colors.golden, WHITE }, Fx.Golden.stars, { important = true })
+		Effects.emit("glitter", at_, nil, Fx.Colors.golden, 30, true)
+	end
+	if surprise ~= before then
+		surpriseTimer = 0
+		if surprise == "rockets" then
+			for _, spot in Layout.Pickups do
+				if (spot.position - eye).Magnitude < Fx.Rockets.reach then
+					Effects.emit("glitter", spot.position, UP, Fx.Colors.pickup.rocket, Fx.Rockets.start)
+				end
+			end
+		end
+	end
+end
+
+local function stepSurprise(dt: number)
+	if surprise ~= "golden" and surprise ~= "rockets" then
+		return
+	end
+	surpriseTimer -= dt
+	if surpriseTimer > 0 then
+		return
+	end
+	if surprise == "golden" then
+		-- gold dust in the air of the room
+		surpriseTimer = Fx.Golden.gap
+		local room = rooms[goldenRoom]
+		if room then
+			local span = room.max - room.min
+			local at = room.min
+				+ v3(span.X * rng:NextNumber(0.1, 0.9), span.Y * rng:NextNumber(0.3, 0.9), span.Z * rng:NextNumber(0.1, 0.9))
+			Effects.emit("glitter", at, nil, Fx.Colors.golden, Fx.Golden.glitter)
+		end
+	else
+		-- sparks rain on a spot near you: rockets are there
+		surpriseTimer = Fx.Rockets.gap
+		local close: { Vector3 } = {}
+		for _, spot in Layout.Pickups do
+			if (spot.position - eye).Magnitude < Fx.Rockets.reach then
+				table.insert(close, spot.position)
+			end
+		end
+		if #close > 0 then
+			local at = close[rng:NextInteger(1, #close)]
+			local top = v3(at.X, math.min(at.Y + Fx.Rockets.above, 116), at.Z)
+			Effects.chips(
+				"sparks",
+				top,
+				{ Fx.Colors.pickup.rocket, Fx.Colors.gold },
+				Fx.Rockets.sparks,
+				{ dir = -UP, spread = 0.12, speed = 0.7, area = v3(8, 4, 8) }
+			)
+		end
+	end
+end
+
+-- Gold pickups glint in turn while they are there
+local bonusSpots: { { id: string, at: Vector3 } } = {}
+for _, spot in Layout.Pickups do
+	if (spot :: any).bonus then
+		table.insert(bonusSpots, { id = spot.id, at = spot.position })
+	end
+end
+local bonusTimer, bonusTurn = 0, 0
+local function stepBonus(dt: number)
+	bonusTimer -= dt
+	if bonusTimer > 0 or #bonusSpots == 0 then
+		return
+	end
+	bonusTimer = Fx.Bonus.gap
+	local all = state and state:FindFirstChild("Pickups")
+	for _ = 1, #bonusSpots do
+		bonusTurn = bonusTurn % #bonusSpots + 1
+		local spot = bonusSpots[bonusTurn]
+		local seat = all and all:FindFirstChild(spot.id)
+		if seat and seat:GetAttribute("Available") == true and (spot.at - eye).Magnitude < Fx.Bonus.reach then
+			Effects.emit("glitter", spot.at, nil, Fx.Colors.gold, Fx.Bonus.glitter)
+			return
+		end
+	end
+end
+
+-- The glass dome over the train's prize. RemotePlanes draws the wagon; here the dome is shown until
+-- Train.OpensAt and then pop. Someone who joins later just finds it gone.
+local prizeCar: Instance? = nil
+local domePart: BasePart? = nil
+local domeSeen: boolean? = nil -- what the model shows now; nil = not told yet
+local domeShut = false
+local domeLook = 0
+local function findDome()
+	local planes = workspace:FindFirstChild("Planes")
+	local prize = planes and planes:FindFirstChild("prize")
+	local dome = prize and prize:FindFirstChild("Dome")
+	prizeCar, domeSeen = prize, nil
+	domePart = if dome and dome:IsA("BasePart") then dome else nil
+end
+
+local function readDome()
+	local train = state and state:FindFirstChild("Train")
+	local active = train ~= nil and train:GetAttribute("Active") == true
+	local opens = if train and active then train:GetAttribute("OpensAt") else nil
+	local now = workspace:GetServerTimeNow()
+	local shut = type(opens) == "number" and opens > 0 and now < opens
+	if active and (not domePart or not domePart:IsDescendantOf(workspace)) and clock >= domeLook then
+		domeLook = clock + 1
+		findDome()
+	end
+	if prizeCar and domePart and domeSeen ~= shut then
+		domeSeen = shut
+		TrainModel.setDome({ prize = prizeCar } :: any, shut)
+	end
+	if domeShut and not shut and active then
+		local at: Vector3? = if domePart then domePart.CFrame.Position else nil
+		local started = train and train:GetAttribute("StartedAt")
+		if not at and type(started) == "number" then
+			at = TrainPath.prize(now - started)
+		end
+		if at then
+			local D = Fx.Dome
+			Effects.pop(at, D.pop, D.color, 0.2, true)
+			Effects.chips("glass", at, { D.color, WHITE }, D.chips, { important = true })
+			Effects.emit("glitter", at, nil, D.color, D.glitter, true)
+		end
+	end
+	domeShut = shut
 end
 
 local function setPhase(now: string)
@@ -1752,6 +2554,7 @@ local function setPhase(now: string)
 	phase = now
 	if now ~= "Results" then
 		confettiLeft = 0
+		houseWinner = 0
 	end
 	if now == "Finale" and before ~= "" then
 		for _, room in rooms do
@@ -1799,29 +2602,39 @@ local function step(dt: number)
 		for i in slots do
 			readSlot(i)
 		end
-		readRooms()
-		tickSplats()
 		local now = state and state:GetAttribute("Phase")
 		if type(now) == "string" then
 			setPhase(now)
 		end
+		readSurprise()
+		readRooms()
+		readDome()
+		tickSplats()
 	end
+	stepLater()
 	for i in slots do
 		stepPlane(i, dt)
 	end
 	stepBursts(dt)
+	stepRibbons(dt)
+	stepSurprise(dt)
 	prebuild(dt)
 	stepDrops(dt)
 	stepConfetti(dt)
 	stepChips(dt)
 	stepPops(dt)
 	stepRooms(dt)
+	stepLocks(dt)
+	stepBonus(dt)
 	stepMood(dt)
 end
 
 -- For tests: what is in use right now.
 function Effects.stats(): { [string]: number }
-	local drop, live, splat = 0, 0, 0
+	local drop, live, splat, tied = 0, 0, 0, 0
+	for _, r in ribbons do
+		tied += if r.left > 0 then 1 else 0
+	end
 	for _ in drops do
 		drop += 1
 	end
@@ -1839,7 +2652,13 @@ function Effects.stats(): { [string]: number }
 		bursts = live,
 		drops = drop,
 		dropModels = dropModels,
+		ribbons = tied,
+		later = #later,
 	}
+end
+
+function Effects.dark(): number
+	return dark
 end
 
 function Effects.init(c: any)
@@ -1866,6 +2685,11 @@ function Effects.start(c: any)
 	g.Parent = Lighting
 	grade = g
 
+	baseOutdoor, baseHour = Lighting.OutdoorAmbient, Lighting.ClockTime
+
+	makeMarks()
+	makeRibbons()
+	makeLocks()
 	resize()
 	local quality: any = c.Quality
 	if quality then

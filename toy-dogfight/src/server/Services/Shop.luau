@@ -1,5 +1,5 @@
 --!strict
--- Looks for parts, looks for Robux, VIP, and promo codes. Nothing here can ever make a plane stronger or give parts for Robux.
+-- Looks for parts, passes (VIP and sets of looks), and promo codes. Nothing here can ever make a plane stronger or give parts for Robux.
 --
 --   Shop.isVip(player): boolean            for the slot's Vip attribute (changes are announced through Kits.onChange)
 --   Shop.receipt(info)                     MarketplaceService.ProcessReceipt
@@ -41,41 +41,49 @@ function Shop.isVip(player: Player): boolean
 	return data ~= nil and (data.vip or vip[player] == true)
 end
 
--- VIP ----------------------------------------------------------------------------------------------------------------
+-- Passes --------------------------------------------------------------------------------------------------------------
 
-local function setVip(player: Player, value: boolean)
+-- The looks are never written into the save as owned: they are there while Roblox says the pass is (a refund or the end of a free
+-- trial takes them off again). The save only remembers the last answer, for when Roblox can't be asked.
+local function setPass(player: Player, key: string, value: boolean): boolean
 	local data = ctx.Profile.get(player)
 	if not data then
-		return
+		return false
 	end
-	vip[player] = value
-	if data.vip ~= value then
+	local before = data.passes[key] == true
+	data.passes[key] = value or nil
+	if key == "vip" then
+		vip[player] = value
 		data.vip = value
-		ctx.Kits.refresh(player) -- takes VIP looks off when it ended, and tells the slot either way
 	end
+	if before ~= value then
+		ctx.Kits.refresh(player) -- takes looks off when it ended, and tells the slot either way
+	end
+	return before ~= value
 end
 
-local function ownsPass(player: Player, id: number): boolean?
-	local ok, owned = pcall(function()
-		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
+local function ask(player: Player, id: number): any -- { Owned, Active } or nil
+	local ok, answer = pcall(function()
+		return MarketplaceService:GetPassOwnershipAsync(player, id)
 	end)
-	return if ok then owned == true else nil
+	return if ok and type(answer) == "table" then answer else nil
 end
 
 -- `bought`: Roblox just reported a purchase. Ask Roblox again rather than trusting the event alone.
-local function checkVip(player: Player, bought: boolean)
-	local id = Config.Passes.vip.id
-	if id == 0 then
-		setVip(player, false)
+local function checkPass(player: Player, pass: Config.Pass, bought: boolean)
+	if pass.id == 0 then
+		setPass(player, pass.key, false)
 		return
 	end
 	for try = 1, 6 do
-		local owned = ownsPass(player, id)
+		local answer = ask(player, pass.id)
 		if ctx.Profile.get(player) == nil then
 			return
 		end
-		if owned == true or (owned == false and not bought) then
-			setVip(player, owned)
+		if answer and (answer.Active or not bought) then
+			if setPass(player, pass.key, answer.Active == true) and bought then
+				ctx.Analytics.event(player, "LooksBought", 1, "Pass - " .. pass.key)
+			end
 			return
 		end
 		task.wait(2 * try)
@@ -125,6 +133,8 @@ local function buy(player: Player, data: any, args: { [string]: any }): (any, st
 	end
 	if ctx.Profile.owns(data, item.id) then
 		return nil, "You already own that"
+	elseif item.earn then
+		return nil, item.earn
 	end
 	if Economy.level(data.xp).level < item.level then
 		return nil, "Reach level " .. item.level .. " first"
@@ -146,24 +156,23 @@ local function prompt(player: Player, data: any, args: { [string]: any }): (any,
 	if pass then
 		if pass.id == 0 then
 			return nil, "Not available yet"
-		elseif data.vip then
+		end
+		local spare = #pass.grants > 0 -- never let anyone pay for looks they already earned
+		for _, look in pass.grants do
+			spare = spare and data.owned[look] == true
+		end
+		local answer = ask(player, pass.id)
+		local owned = if answer then answer.Owned == true else data.passes[key] == true -- someone on a free trial may still buy
+		if owned or spare then
 			return nil, "You already own that"
 		end
 		MarketplaceService:PromptGamePassPurchase(player, pass.id)
 		return {}
 	end
 	for _, item in Config.Products do
-		if item.key == key then
-			if item.id == 0 then
-				return nil, "Not available yet"
-			end
-			for _, look in item.grants do
-				if not data.owned[look] then
-					MarketplaceService:PromptProductPurchase(player, item.id)
-					return {}
-				end
-			end
-			return nil, "You already own all of it" -- never let anyone pay twice for the same looks
+		if item.key == key and item.id ~= 0 then
+			MarketplaceService:PromptProductPurchase(player, item.id)
+			return {}
 		end
 	end
 	return nil, "Unknown item"
@@ -197,7 +206,9 @@ end
 function Shop.init(context: { [string]: any })
 	ctx = context
 	ctx.Profile.onReady(function(player: Player)
-		task.spawn(checkVip, player, false)
+		for _, pass in Config.Passes do
+			task.spawn(checkPass, player, pass, false)
+		end
 	end)
 	ctx.Profile.action("BuyCosmetic", buy, { rate = 2, burst = 6 })
 	ctx.Profile.action("Prompt", prompt, { rate = 1, burst = 3 })
@@ -207,8 +218,10 @@ end
 
 function Shop.start(_: any)
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
-		if bought and passId ~= 0 and passId == Config.Passes.vip.id then
-			checkVip(player, true)
+		for _, pass in Config.Passes do
+			if bought and passId ~= 0 and passId == pass.id then
+				checkPass(player, pass, true)
+			end
 		end
 	end)
 	game:GetService("Players").PlayerRemoving:Connect(function(player: Player)

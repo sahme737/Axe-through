@@ -81,7 +81,7 @@ end
 
 local length = C.Phases.playing + C.Phases.finale + C.Phases.results
 -- bots only -------------------------------------------------------------------------------------------------------------------
-run(C.Phases.firstMatchWarmup + 0.1, 1 / 30)
+run(C.Phases.warmup + 0.1, 1 / 30)
 local baseInstances
 local homes = {}
 local function oneMatch(dt)
@@ -126,7 +126,7 @@ for i = 1, MATCHES do
 		baseInstances = instances()
 	end
 end
-assert(homes[0] ~= homes[1], "homes swap")
+assert(homes[0] ~= homes[1], "homes change")
 local kinds = { {}, {} }
 for _, s in Slots.list do
 	kinds[s.team][s.attrs.PlaneId] = true

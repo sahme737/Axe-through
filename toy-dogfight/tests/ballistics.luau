@@ -43,7 +43,7 @@ assert(B.sweep(z, V.new(0, 0, -100), V.new(-50, 0, -50), V.new(50, 0, -50), 4), 
 assert(not B.sweep(z, V.new(0, 0, -100), V.new(-50, 0, -50), V.new(-30, 0, -50), 4), "miss")
 assert(B.sweep(z, z, V.new(1, 0, 0), V.new(1, 0, 0), 4) == 0, "inside")
 -- splash
-assert(B.splash(W.marble, 0) == 50 and math.abs(B.splash(W.marble, 20) - 15) < 0.01 and B.splash(W.marble, 20.1) == 0, "marble")
+assert(B.splash(W.marble, 0) == 50 and math.abs(B.splash(W.marble, W.marble.splash) - 15) < 0.01 and B.splash(W.marble, W.marble.splash + 0.1) == 0, "marble")
 assert(B.splash(W.firework, 16) == 85 and math.abs(B.splash(W.firework, 48) - 85 * 0.35) < 0.01, "firework")
 -- the band fan
 local fan = B.fan(W.band, nose)

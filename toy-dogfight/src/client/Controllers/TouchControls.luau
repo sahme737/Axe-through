@@ -1,6 +1,7 @@
 --!strict
 -- Thumbs. Left: a stick that appears where the thumb lands. Right: fire, boost, special, nothing else.
--- A flick anywhere on the right rolls. Sliding from FIRE onto BOOST (or back) holds both with one thumb.
+-- ROLL is always there: towards the stick, or towards the half you press. A flick anywhere on the right rolls too.
+-- Sliding from FIRE onto BOOST (or back) holds both with one thumb.
 -- Every frame: ctx.Input.setTouch(steer, fire, boost, special, roll). `special` is true while held; `roll` is -1 or 1
 -- for exactly one call per flick.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Flight = require(Shared.Config.Flight)
+local Net = require(Shared.Net)
 local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -28,7 +30,8 @@ local boostFill: any
 local specialView: UiKit.View
 local specialEmpty: any
 local pips: { any } = {}
-local rollHint: any
+local rollButton: { box: any, face: any, paint: any, fill: any, label: any, arrows: { any }, edge: any, look: string }
+local litUntil = 0 -- someone is shooting at you
 local steer = Vector2.zero
 local roll = 0
 local lastSpecial = "none"
@@ -107,15 +110,28 @@ local function build()
 	end
 
 	local r = Ui.RollButton
-	rollHint = UiKit.group({ Name = "Roll", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -r.x, 1, -r.y), Size = UDim2.fromOffset(r.w, r.h), Visible = false }, root)
-	UiKit.shadow(rollHint, 14, 0.8)
-	local face = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, rollHint)
-	UiKit.corner(face, 14)
-	UiKit.gradient(face, C.brassUp, C.brass)
-	UiKit.stroke(face, C.light, 2, 0.2)
-	UiKit.chevron(22, C.paperInk, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0, 22, 0.5, 0), Rotation = 180 }, face)
-	UiKit.chevron(22, C.paperInk, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -22, 0.5, 0) }, face)
-	UiKit.text("ROLL", { Size = UDim2.new(1, 0, 1, -2) }, face, "display", 30, C.paperInk, "Center")
+	local box = UiKit.group({ Name = "Roll", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -r.x, 1, -r.y), Size = UDim2.fromOffset(r.w, r.h) }, root)
+	UiKit.shadow(box, 16, 0.8)
+	local rim = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45 }, box)
+	UiKit.corner(rim, 16)
+	local edge = UiKit.stroke(rim, C.cream, 2, 0.45)
+	local face, paint = UiKit.canvas({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -10, 1, -10), GroupTransparency = 0.12 }, box, C.navyUp, C.navy, 12)
+	local shine = UiKit.new("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 4 }, face)
+	UiKit.fade(shine, 0.7, 0.96, 90)
+	rollButton = {
+		box = box,
+		face = face,
+		paint = paint,
+		edge = edge,
+		-- fills up again while it cools down
+		fill = UiKit.new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = C.brassUp, ZIndex = 5 }, face),
+		label = UiKit.text("ROLL", { Size = UDim2.new(1, 0, 1, -2), ZIndex = 5 }, face, "display", 27, C.light, "Center"),
+		arrows = {
+			UiKit.chevron(21, C.cream, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0, 21, 0.5, 0), Rotation = 180, ZIndex = 5 }, face),
+			UiKit.chevron(21, C.cream, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -21, 0.5, 0), ZIndex = 5 }, face),
+		},
+		look = "",
+	}
 	screen.show(false)
 end
 
@@ -169,9 +185,10 @@ local function began(input: InputObject, used: boolean)
 	end
 	local p = V2(input.Position.X, input.Position.Y)
 	local touch: Touch = { from = p, at = os.clock(), stick = false, held = {}, flicked = false, roll = 0 }
-	if rollHint.Visible and within(rollHint, p) then
-		-- away from the side the thumb is on: left half rolls left
-		roll = if p.X < rollHint.AbsolutePosition.X + rollHint.AbsoluteSize.X / 2 then -1 else 1
+	local rolls = rollButton.box
+	if rolls.Visible and within(rolls, p) then
+		ctx.Input.roll(if p.X < rolls.AbsolutePosition.X + rolls.AbsoluteSize.X / 2 then -1 else 1) -- it prefers the stick's side
+		UiKit.pop(rolls, 0.9)
 		touch.flicked = true
 	elseif within(stick.zone, p) then
 		for _, other in touches do
@@ -257,6 +274,36 @@ local function letGo()
 	roll = 0
 end
 
+-- Dark when it is just there, brass when you need it, faded while it cools down
+local function drawRoll(up: boolean)
+	local b = rollButton
+	b.box.Visible = up
+	local state = ctx.Pilot.state
+	local cooling: number = (state and state.rollCooldown) or 0
+	b.fill.Visible = cooling > 0
+	if cooling > 0 then
+		b.fill.Size = UDim2.new(1 - math.clamp(cooling / Flight.Roll.cooldown, 0, 1), 0, 0, 5)
+	end
+	local lit = os.clock() < litUntil or ctx.Hud.rocketComing()
+	local look = if cooling > 0 then "cool" elseif lit then "lit" else "ready"
+	if look == b.look then
+		return
+	end
+	b.look = look
+	local hot = look == "lit"
+	b.paint.Color = if hot then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(C.navyUp, C.navy)
+	b.label.TextColor3 = if hot then C.paperInk else C.light
+	b.edge.Color, b.edge.Transparency = if hot then C.brassUp else C.cream, if hot then 0 else 0.45
+	b.edge.Thickness = if hot then 4 else 2
+	b.face.GroupTransparency = if look == "cool" then 0.55 else if hot then 0 else 0.12
+	for _, arrow in b.arrows do
+		UiKit.paintChevron(arrow, if hot then C.paperInk else C.cream)
+	end
+	if hot then
+		UiKit.pop(b.box, 1.16)
+	end
+end
+
 local function draw()
 	local slot = UiKit.slot(UiKit.mySlot())
 	local state = ctx.Pilot.state
@@ -269,7 +316,7 @@ local function draw()
 	for _, b in buttons do
 		b.gui.Visible = up
 	end
-	rollHint.Visible = ctx.Hud.rocketComing() and up
+	drawRoll(up)
 	if slot then
 		local special = slot:GetAttribute("Special") or ""
 		local ammo = slot:GetAttribute("SpecialAmmo") or 0
@@ -313,6 +360,11 @@ function TouchControls.init(context: any)
 end
 
 function TouchControls.start(_context: any)
+	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
+		if kind == "Hit" and type(data) == "table" and data.slot == UiKit.mySlot() and data.by ~= data.slot and data.by and data.by ~= 0 then
+			litUntil = os.clock() + Ui.Time.hitLit
+		end
+	end)
 	UserInputService.InputBegan:Connect(began)
 	UserInputService.InputChanged:Connect(moved)
 	UserInputService.InputEnded:Connect(ended)

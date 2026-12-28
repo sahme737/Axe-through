@@ -145,9 +145,13 @@ for _, s in Layout.Switches do
 		sweep("ring edge " .. s.room, c + off - axis * 60, c + off + axis * 60, 4)
 	end
 end
+local gold = { K1 = true, H1 = true, L1 = true, L2 = true, L3 = true } -- the shortcuts
 local kinds = { rocket = true, band = true, marble = true, tack = true, glue = true }
 for _, p in Layout.Pickups do
 	rooms[p.room].pickups += 1
+	if (p.bonus == true) ~= (gold[p.id] == true) or (p.id == "L3" and table.concat(p.kinds) ~= "rocket") then
+		bad("pickup", p.id, "gold or not?")
+	end
 	local d, s = nearest(p.position, 6)
 	if s then
 		bad("pickup", p.id, string.format("%.1f from", d), name(s))
@@ -196,7 +200,7 @@ for _, p in Layout.Nav do
 end
 for id, r in rooms do
 	print(string.format("%s: %d shelves, %d pickups, %d switch, %d nav points", id, r.shelves, r.pickups, r.switches, r.nav))
-	if r.shelves < 6 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 1 then
+	if r.shelves < 7 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 1 then
 		bad("room counts", id)
 	end
 end
@@ -265,6 +269,41 @@ local spout = house:FindFirstChild("KettleSpout", true)
 for _, e in Layout.Events do
 	if e.kind == "steam" and spout and (spout.CFrame.Position - e.position).Magnitude > 1.5 then
 		bad("steam starts at", show(e.position), "but the spout is at", show(spout.CFrame.Position))
+	end
+end
+-- lights a client may dim or recolour: tagged, with a room and what to go back to
+local dim = {}
+local kindsOfLight = { Lamp = true, Fire = true, Glow = true, Window = true }
+for _, d in house:GetDescendants() do
+	if d:IsA("Light") and not d:HasTag("HouseLight") then
+		bad("light without the tag HouseLight:", d:GetFullName())
+	end
+	if d:HasTag("HouseLight") then
+		local room, kind = d:GetAttribute("Room"), d:GetAttribute("Kind")
+		if not rooms[room] or not kindsOfLight[kind] or d:GetAttribute("BaseColor") ~= d.Color then
+			bad("HouseLight attributes", d:GetFullName())
+		elseif d:IsA("Light") and d:GetAttribute("BaseBrightness") ~= d.Brightness then
+			bad("HouseLight brightness", d:GetFullName())
+		else
+			dim[room .. kind] = (dim[room .. kind] or 0) + 1
+			if d:GetAttribute("RoomLight") and d:GetAttribute("RoomLight") ~= room then
+				bad("HouseLight in another room", d:GetFullName())
+			end
+		end
+	end
+end
+for id in rooms do
+	print(
+		string.format(
+			"HouseLight %s: %d lamps, %d glowing, %d windows",
+			id,
+			dim[id .. "Lamp"] or 0,
+			dim[id .. "Glow"] or 0,
+			dim[id .. "Window"] or 0
+		)
+	)
+	if not (dim[id .. "Lamp"] and dim[id .. "Glow"] and dim[id .. "Window"]) then
+		bad("no HouseLight of some kind in", id)
 	end
 end
 local levers, tinted = 0, {}

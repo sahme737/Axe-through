@@ -70,7 +70,7 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		ammo = 3,
 		count = 1,
 		spread = 0,
-		splash = 20, -- a bit wider than the 14-stud switch ring
+		splash = 26, -- wider than the 14-stud switch ring, so guarding one has a price
 		gravity = 70, -- drops 35 studs in the first second
 		homing = 0,
 		arm = 0.15,
@@ -93,7 +93,7 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		homing = 0,
 		arm = 0.8, -- the dropper is 51 studs away by then
 	},
-	-- The train prize. Also knocks the room it bursts in back to neutral.
+	-- The train prize. Also takes the room it bursts in.
 	firework = {
 		id = "firework",
 		name = "Big firework",
@@ -131,18 +131,19 @@ return {
 	},
 	BlastCore = 16, -- studs of full firework damage
 	BlastEdge = 0.35, -- share of firework damage at the rim
-	FireworkNeutralsRoom = true, -- the room it bursts in goes to owner 0, progress 0
+	FireworkTakesRoom = true, -- the room it bursts in turns your colour and is locked (Match.Capture.fireworkLock)
+	BonusAmmo = 2, -- x ammo from the gold pickups in the shortcuts (PickupSpot.bonus)
 	MarbleBounces = 2,
 	MarbleBounceKeep = 0.65, -- speed kept each bounce
-	MarbleFuse = 9, -- studs from an enemy that sets it off
+	MarbleFuse = 14, -- studs from an enemy that sets it off
 	MinesPerPlane = 4, -- the oldest vanishes; keeps doorways passable
 
 	-- The shot bends towards the lead point of the best target inside this cone. Never homes afterwards.
 	AimHelp = {
 		range = 170, -- studs; further shots are pure skill
-		degrees = { touch = 5, gamepad = 4, mouse = 2 } :: { [string]: number },
-		strength = { touch = 0.75, gamepad = 0.65, mouse = 0.4 } :: { [string]: number }, -- share of the gap closed
-		serverMax = 6, -- degrees between plane nose and shot the server accepts as help
+		degrees = { touch = 8, gamepad = 4, mouse = 2 } :: { [string]: number },
+		strength = { touch = 0.85, gamepad = 0.65, mouse = 0.4 } :: { [string]: number }, -- share of the gap closed
+		serverMax = 8, -- degrees between plane nose and shot the server accepts as help: the widest cone above
 		needsSight = true,
 	},
 
@@ -183,6 +184,7 @@ return {
 		window = 10, -- seconds
 		minDamage = 20, -- a fifth of a Sprout
 	},
+	DealtWindow = 20, -- seconds: "You took 62 off them" on the down card
 
 	HitFeedback = {
 		lowHealth = 0.35, -- share of health where smoke and the glue hint start

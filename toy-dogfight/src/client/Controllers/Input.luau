@@ -7,6 +7,7 @@
 --   Input.firing(): boolean                           trigger held
 --   Input.takeSpecial(): boolean                      true once per press
 --   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
+--   Input.roll(half)                                  the ROLL button: towards the stick, else by which half was pressed, -1 or 1
 --   Input.stick(): Vector2                            the shaped stick, for a cursor line on screen
 --   Input.park()                                      ignore where the cursor rests until it moves (launch, menu closed)
 --   Input.away(): boolean                             hands are elsewhere: our menu, Roblox's menu, chat, another window
@@ -26,7 +27,8 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local Input = {}
 
 local KEEP = 0.3 -- seconds a roll or special press waits for its moment
-local KEY_ON, KEY_OFF = 6, 10 -- 1/s: how fast a key becomes full stick, and lets go
+local KEY_ON = 14 -- 1/s: how fast a key becomes full stick; short taps stay small. Letting go is at once: Flight eases it
+local LEAN = 0.25 -- stick this far over decides which way the ROLL button rolls
 local WAKE = 10 -- px the cursor must move before it steers again
 local BLEND = 0.35 -- seconds until a woken cursor has full say
 local K, T = Enum.KeyCode, Enum.UserInputType
@@ -120,6 +122,12 @@ function Input.setTouch(steer: Vector2, firing: boolean, boost: boolean, special
 	if firing or boost or special or way ~= 0 or steer ~= Vector2.zero then
 		active = true
 	end
+end
+
+function Input.roll(half: number)
+	local x = out.steer.X
+	active = true
+	roll(if math.abs(x) >= LEAN then math.sign(x) elseif half < 0 then -1 else 1)
 end
 
 local function menuOpen(): boolean
@@ -227,8 +235,10 @@ local function setting(key: string, default: any): any
 end
 
 local function towards(from: number, to: number, dt: number): number
-	local rate = if to == 0 or to * from < 0 then KEY_OFF else KEY_ON
-	return from + math.clamp(to - from, -rate * dt, rate * dt)
+	if to == 0 or to * from < 0 then
+		from = 0
+	end
+	return from + math.clamp(to - from, -KEY_ON * dt, KEY_ON * dt)
 end
 
 local function is(action: string): boolean

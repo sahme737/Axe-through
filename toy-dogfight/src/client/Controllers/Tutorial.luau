@@ -1,5 +1,6 @@
 --!strict
 -- Flight school: five short lines inside the real first match, then single hints the first time something matters.
+--   Tutorial.cover(on)     the line steps aside while something you did is on screen (Feed)
 -- It never pauses or blocks the game. SKIP is always there. Finishing and skipping both send TutorialDone, once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +26,8 @@ local finished = false
 local hintUntil = 0
 local hinted: { [string]: boolean } = {}
 local clock = 0
+local placed, covered = false, false
+local taken = 0 -- hits from other planes
 
 local POINT: { [string]: string } = { steer = "stick", fire = "fire", boost = "boost", special = "special" }
 
@@ -33,7 +36,8 @@ local function words(entry: any): string
 end
 
 local function place(on: boolean)
-	card.box.Visible = on
+	placed = on
+	card.box.Visible = on and not covered
 	ctx.Feed.lower(on)
 end
 
@@ -87,6 +91,11 @@ local function advance()
 	end
 end
 
+function Tutorial.cover(on: boolean)
+	covered = on
+	card.box.Visible = placed and not covered
+end
+
 function Tutorial.running(): boolean
 	return step > 0
 end
@@ -114,7 +123,7 @@ end
 
 local function onGame(kind: string, data: any)
 	local me = UiKit.mySlot()
-	if type(data) ~= "table" or not me then
+	if type(data) ~= "table" or not me or data.late then
 		return
 	end
 	local id = if step > 0 then STEPS[step].id else ""
@@ -128,11 +137,18 @@ local function onGame(kind: string, data: any)
 	if kind == "Shot" and data.weapon == "rocket" and data.target == me then
 		Tutorial.hint("rocket")
 	elseif kind == "Down" and data.slot == me then
-		Tutorial.hint("down")
+		-- the one plane that wins every turning fight
+		local by = UiKit.slot(data.by)
+		Tutorial.hint(if by and data.by ~= me and by:GetAttribute("PlaneId") == "loop" then "loop" else "down")
+	elseif kind == "Hit" and data.slot == me and data.by and data.by ~= 0 and data.by ~= me then
+		taken += 1
+		if taken >= 3 then
+			Tutorial.hint("roll")
+		end
 	elseif kind == "Hit" and data.slot == me and (data.by == nil or data.by == 0 or data.by == me) then
 		Tutorial.hint("crash")
-	elseif kind == "Capture" and type(data.slots) == "table" and table.find(data.slots, me) then
-		Tutorial.hint("room")
+	elseif kind == "Blocked" and data.slot == me then
+		Tutorial.hint("locked")
 	end
 end
 
@@ -147,7 +163,7 @@ local function update(dt: number)
 		return
 	end
 	if step == 0 then
-		if card.box.Visible and clock > hintUntil then
+		if placed and clock > hintUntil then
 			place(false)
 		end
 		-- wait for the real save: a returning player must never see this twice
@@ -161,8 +177,6 @@ local function update(dt: number)
 			local health, most = slot:GetAttribute("Health") or 100, slot:GetAttribute("MaxHealth") or 100
 			if health / math.max(most, 1) < Combat.HitFeedback.lowHealth then
 				Tutorial.hint("glue")
-			elseif UiKit.get("Underdog") == slot:GetAttribute("Team") then
-				Tutorial.hint("underdog")
 			end
 		end
 		return

@@ -4,9 +4,10 @@
 -- FOR GAMEPLAY CODE:
 --   Goals.count(slot, event, amount?)      something countable happened (Config.Goals Event names). Bots and bad input are ignored,
 --                                          so call it for any slot. Goals and medals only: the parts for the act itself still
---                                          go through Profile.reward. "match", "win", "mvp" and "score" are counted by
+--                                          go through Profile.reward. "match", "win", "mvp", "friendMatch" and "score" are counted by
 --                                          Profile.finishMatch; calling them here does nothing.
 --   Goals.countFor(player, event, amount?) the same, when you hold a Player
+--   Goals.onMedal(fn(player, medal))       a medal just landed; medal = { id, text, reward }
 --
 -- Used by Profile: Goals.finish(player, eligible, won, mvp, score, planeId): number   mastery parts paid
 -- Actions: ClaimGoal {id} -> {parts, bonus} · ClaimDaily -> {parts, streak} · TutorialDone -> {parts}
@@ -39,12 +40,14 @@ local EVENTS: { [string]: boolean } = {
 	eventRide = true,
 	mvp = true,
 	score = true,
+	friendMatch = true,
 }
-local MATCH_END: { [string]: boolean } = { match = true, win = true, mvp = true, score = true }
+local MATCH_END: { [string]: boolean } = { match = true, win = true, mvp = true, score = true, friendMatch = true }
 local HITS: { [string]: boolean } = { down = true, assist = true, special = true }
 
 local Goals = {}
 local ctx: { [string]: any } = {}
+local medalHooks: { (Player, any) -> () } = {}
 
 local function finished(state: any): boolean
 	local def = Economy.goal(state.id)
@@ -106,6 +109,23 @@ local function roll(player: Player, data: any)
 		data.week = week
 		data.weekly = start(Economy.weekly(week, level))
 		ctx.Profile.changed(player)
+	elseif #data.weekly < #Config.WeeklySlots then -- a kind of goal added by an update in mid-week
+		for _, slot in Config.WeeklySlots do
+			local there = false
+			for _, def in Config.Weekly[slot] do
+				for _, state in data.weekly do
+					there = there or state.id == def.id
+				end
+			end
+			if not there then
+				for _, def in Economy.weekly(week, level) do
+					if table.find(Config.Weekly[slot], def) then
+						table.insert(data.weekly, start({ def })[1])
+						ctx.Profile.changed(player)
+					end
+				end
+			end
+		end
 	end
 end
 
@@ -135,6 +155,12 @@ local function medals(player: Player, data: any)
 			data.medals[medal.id] = true
 			ctx.Profile.grant(player, "medal", medal.reward, 0, "Gameplay")
 			badge(player, medal.id)
+			for _, fn in medalHooks do
+				local ok, err = pcall(fn, player, medal)
+				if not ok then
+					warn("Goals: " .. tostring(err))
+				end
+			end
 		end
 	end
 end
@@ -180,6 +206,10 @@ function Goals.count(slot: number, event: string, amount: number?)
 	end
 end
 
+function Goals.onMedal(fn: (Player, any) -> ())
+	table.insert(medalHooks, fn)
+end
+
 function Goals.finish(player: Player, eligible: boolean, won: boolean, mvp: boolean, score: number, planeId: string): number
 	local data = ctx.Profile.get(player)
 	if not data then
@@ -193,6 +223,9 @@ function Goals.finish(player: Player, eligible: boolean, won: boolean, mvp: bool
 		if mvp then
 			add(player, "mvp", 1)
 		end
+		if ctx.Social and ctx.Social.together(player) then
+			add(player, "friendMatch", 1)
+		end
 	end
 	local paid = 0
 	if score > 0 then
@@ -200,7 +233,7 @@ function Goals.finish(player: Player, eligible: boolean, won: boolean, mvp: bool
 		if Kits.Planes[planeId] and ctx.Profile.status(player) == "ready" then
 			local key = "mastery_" .. planeId
 			local old = data.stats[key] or 0
-			local new = old + score / 100
+			local new = old + score / 100 * (if ctx.Kits.doubleMastery(player, planeId) then Kits.Loaner.ownedMastery else 1)
 			data.stats[key] = new
 			for rank = Economy.masteryRank(old) + 1, Economy.masteryRank(new) do
 				paid += ctx.Profile.grant(player, "mastery", Config.Mastery.parts[rank], 0, "Gameplay")

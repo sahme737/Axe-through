@@ -7,12 +7,18 @@
 --   Social.groups(players): { { Player } }  everyone given, exactly once, in groups that belong on one team: squads first, then
 --                                           Roblox friends, at most Config.Match.TeamSize each. Biggest first. Seat a group at a time
 --   Social.friendsBonus(player): boolean    a Roblox friend is on this server (Profile.finishMatch already uses it)
+--   Social.together(player): boolean        a Roblox friend or a squad mate is on this server: counts for the weekly friend goal
 --
+-- Action TeamUp -> {count, code}: every Roblox friend here who is in no squad joins yours, up to the size limit. `count` = how many
+--   joined now. Fails when that would leave you alone. Someone who walked out of a squad with you is left alone for a while.
+-- Action InviteData -> {data, code}: put `data` in ExperienceInviteOptions.LaunchData. Makes a squad first if there is none. A friend
+--   who joins this server through that invite lands in the squad. Old, full or unknown ones are ignored without a word.
 -- Actions: SquadCreate -> {code} · SquadJoin {code} -> {code} · SquadLeave
 -- The profile view gets `squad = { code, members = {names} }?` and `friends = { names of friends here who are not in it }`.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(ReplicatedStorage.Shared.Config.Shop)
 local Match = require(ReplicatedStorage.Shared.Config.Match)
 
@@ -24,6 +30,7 @@ local byCode: { [string]: Squad } = {}
 local squads: { [Player]: Squad } = {}
 local friends: { [Player]: { [Player]: boolean } } = {} -- both ways, players on this server only
 local hooks: { (Player) -> () } = {}
+local walked: { [number]: { [number]: number } } = {} -- who left (UserId) -> squad mate (UserId) -> when; outlives a rejoin
 local count = 0
 local random = Random.new()
 
@@ -50,6 +57,11 @@ function Social.friendsBonus(player: Player): boolean
 	return friends[player] ~= nil and next(friends[player]) ~= nil
 end
 
+function Social.together(player: Player): boolean
+	local squad = squads[player]
+	return Social.friendsBonus(player) or (squad ~= nil and #squad.members > 1)
+end
+
 local function leave(player: Player)
 	local squad = squads[player]
 	if not squad then
@@ -67,6 +79,28 @@ local function leave(player: Player)
 	for _, other in squad.members do
 		ctx.Profile.changed(other)
 	end
+end
+
+-- Leaving on purpose, as opposed to a lost connection
+local function walkOut(player: Player)
+	local squad = squads[player]
+	if not squad then
+		return
+	end
+	local now = os.clock()
+	local mine: { [number]: number } = {}
+	for id, at in walked[player.UserId] or {} do
+		if now - at < Config.Squad.leaveAlone then
+			mine[id] = at
+		end
+	end
+	for _, other in squad.members do
+		if other ~= player then
+			mine[other.UserId] = now
+		end
+	end
+	walked[player.UserId] = if next(mine) then mine else nil
+	leave(player)
 end
 
 local function newCode(): string
@@ -96,6 +130,55 @@ local function create(player: Player): (any, string?)
 	return { code = squad.code }
 end
 
+local function enter(player: Player, squad: Squad, how: string): string?
+	if squads[player] == squad then
+		return nil
+	elseif #squad.members >= Config.Squad.size then
+		return "That squad is full"
+	end
+	walkOut(player)
+	table.insert(squad.members, player)
+	squads[player] = squad
+	announce(player)
+	for _, other in squad.members do
+		ctx.Profile.changed(other)
+	end
+	ctx.Analytics.event(player, "SquadJoined", #squad.members, how)
+	return nil
+end
+
+local function invite(player: Player): (any, string?)
+	create(player)
+	local code = squads[player].code
+	return { data = `squad:{code}:{os.time()}`, code = code }
+end
+
+-- Launch data is written by the inviter's device, so it is worth exactly as much as a typed code
+local function invited(player: Player)
+	for _ = 1, 10 do -- Roblox may take a few seconds to hand it over
+		local ok, info = pcall(function()
+			return player:GetJoinData()
+		end)
+		local text: any = if ok and type(info) == "table" then info.LaunchData else nil
+		if type(text) == "string" and text ~= "" then
+			local code, at = string.match(string.sub(text, 1, 200), "^squad:(%u+):(%d+)$")
+			local age = os.time() - (tonumber(at) or 0)
+			local squad = if code then byCode[code] else nil
+			if squad and age <= Config.Squad.inviteLife and age >= -300 and not squads[player] then
+				local host = squad.members[1]
+				if not enter(player, squad, "How - Invite") then
+					Broadcast.to(player, "Notice", { text = `You are in {host.DisplayName}'s squad` })
+				end
+			end
+			return
+		end
+		task.wait(1)
+		if not friends[player] then
+			return -- gone
+		end
+	end
+end
+
 local function join(player: Player, _: any, args: { [string]: any }): (any, string?)
 	local text = args.code
 	if type(text) ~= "string" or #text > 20 then
@@ -105,21 +188,44 @@ local function join(player: Player, _: any, args: { [string]: any }): (any, stri
 	if not squad then
 		return nil, "No squad with that code here"
 	end
-	if squads[player] == squad then
-		return { code = squad.code }
+	local problem = enter(player, squad, "How - Code")
+	if problem then
+		return nil, problem
 	end
-	if #squad.members >= Config.Squad.size then
-		return nil, "That squad is full"
-	end
-	leave(player)
-	table.insert(squad.members, player)
-	squads[player] = squad
-	announce(player)
-	for _, other in squad.members do
-		ctx.Profile.changed(other)
-	end
-	ctx.Analytics.event(player, "SquadJoined", #squad.members)
 	return { code = squad.code }
+end
+
+local function teamUp(player: Player): (any, string?)
+	local own = squads[player]
+	local room = Config.Squad.size - (if own then #own.members else 1)
+	local coming: { Player } = {}
+	for other in friends[player] or {} do
+		local left = walked[other.UserId]
+		local at = if left then left[player.UserId] else nil
+		if #coming < room and not squads[other] and not (at and os.clock() - at < Config.Squad.leaveAlone) then
+			table.insert(coming, other)
+		end
+	end
+	if #coming == 0 and (not own or #own.members < 2) then
+		return nil, "No friends here to team up with"
+	end
+	create(player)
+	local squad = squads[player]
+	for _, other in coming do
+		table.insert(squad.members, other)
+		squads[other] = squad
+	end
+	for _, other in coming do
+		announce(other)
+		Broadcast.to(other, "Notice", { text = player.DisplayName .. " teamed up with you" })
+	end
+	for _, member in squad.members do
+		ctx.Profile.changed(member)
+	end
+	if #coming > 0 then
+		ctx.Analytics.event(player, "SquadJoined", #squad.members, "How - Team up")
+	end
+	return { count = #coming, code = squad.code }
 end
 
 function Social.groups(players: { Player }): { { Player } }
@@ -168,6 +274,7 @@ local function added(player: Player)
 		return
 	end
 	friends[player] = {}
+	task.spawn(invited, player)
 	for _, other in Players:GetPlayers() do
 		if other ~= player then
 			task.spawn(function()
@@ -223,8 +330,10 @@ function Social.init(context: { [string]: any })
 	end)
 	ctx.Profile.action("SquadCreate", create, { rate = 0.5, burst = 3, any = true })
 	ctx.Profile.action("SquadJoin", join, { rate = 0.5, burst = 4, any = true })
+	ctx.Profile.action("InviteData", invite, { rate = 0.5, burst = 3, any = true })
+	ctx.Profile.action("TeamUp", teamUp, { rate = 0.2, burst = 2, any = true })
 	ctx.Profile.action("SquadLeave", function(player: Player)
-		leave(player)
+		walkOut(player)
 		return {}
 	end, { rate = 1, burst = 4, any = true })
 end

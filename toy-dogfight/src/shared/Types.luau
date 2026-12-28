@@ -65,7 +65,7 @@ export type Room = {
 
 export type Shelf = { room: string, cf: CFrame } -- launch points, several per room
 export type Switch = { room: string, cf: CFrame, radius: number } -- ring centre, ring faces LookVector
-export type PickupSpot = { id: string, room: string, position: Vector3, kinds: { string } }
+export type PickupSpot = { id: string, room: string, position: Vector3, kinds: { string }, bonus: boolean? }
 export type SecretLine = { id: string, name: string, hint: string, gates: { { cf: CFrame, radius: number } } } -- fly the gates in order, either way round; gate faces LookVector
 export type NavPoint = { id: number, position: Vector3, room: string, links: { number }, tight: boolean }
 
@@ -76,6 +76,7 @@ export type Look = {
 	burst: string,
 	propeller: string,
 	team: number,
+	mastery: number?, -- 0-5: rank of the plane being flown
 }
 
 export type PieceInfo = { name: string, label: string, parts: { string } }
@@ -106,7 +107,7 @@ export type ProfileView = {
 	dailyDay: number,
 	dailyParts: number,
 	firstWinReady: boolean,
-	medals: { [string]: number },
+	medals: { [string]: boolean },
 	squad: any?,
 	friends: { string }, -- names of friends in this server
 	-- Polish pass (docs/POLISH.md)
@@ -114,6 +115,8 @@ export type ProfileView = {
 	mastery: { [string]: number }, -- mastery rank 0-5 per plane
 	masteryPoints: { [string]: number },
 	secrets: { [string]: boolean }, -- stunt lines found
+	flying: string, -- the plane at the next launch
+	testFlights: { string }, -- planes with a free test flight ready
 	loaner: string?, -- today's free plane
 	loanerLeft: number, -- matches left in it today
 	tomorrow: string?,

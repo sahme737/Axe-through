@@ -224,12 +224,37 @@ do
 		game("Shot", { slot = 2, weapon = "rocket", target = 1, id = 5 })
 		game("ShotEnd", { id = 5 })
 		game("Down", { slot = 4, by = 1, weapon = "pellet", pos = pos })
+		-- a locked room: padlock and seconds on its chip, and a word when you fly it too early
+		local room, train = h.state.Rooms.Kitchen, h.state.Train
+		room:SetAttribute("LockedUntil", h.epoch + h.now + 5)
+		h.step(1 / 60, 2)
+		assert(h.find("Hud", "Locked").Visible and not h.find("Hud", "Blocked").Visible, "padlock on the chip")
+		game("Blocked", { slot = 2, room = "Kitchen" })
+		assert(not h.find("Hud", "Blocked").Visible, "somebody else's ring")
+		game("Blocked", { slot = 1, room = "Kitchen" })
+		assert(h.find("Hud", "Blocked").Visible, "LOCKED 5")
+		h.step(1 / 60, 90)
+		assert(not h.find("Hud", "Blocked").Visible and h.find("Hud", "Locked").Visible, "one word, the padlock stays")
+		h.step(1 / 60, 240)
+		assert(not h.find("Hud", "Locked").Visible, "open again")
 		game("Down", { slot = 1, by = 1, weapon = "", pos = pos })
 		game("Streak", { slot = 1, count = 3 })
 		game("Reward", { reason = "down", amount = 4 })
 		game("Train", { state = "coming" })
 		game("Train", { state = "taken", slot = 1 })
 		game("Capture", { room = "Hallway", team = 1, slots = { 1 } })
+		-- the firework waits under its dome, then anyone can take it
+		train:SetAttribute("StartedAt", h.epoch + h.now)
+		train:SetAttribute("OpensAt", h.epoch + h.now + 2)
+		train:SetAttribute("HasPrize", true)
+		train:SetAttribute("Active", true)
+		h.step(1 / 60, 2)
+		local prize, wait = h.C("Hud").prize(h.epoch + h.now)
+		assert(prize and wait > 1.5, "dome shut")
+		h.step(1 / 60, 125)
+		prize, wait = h.C("Hud").prize(h.epoch + h.now)
+		assert(prize and wait == 0, "dome open")
+		train:SetAttribute("Active", false)
 		for _, special in { "rocket", "band", "marble", "firework", "" } do
 			h.slot(1):SetAttribute("Special", special)
 			h.slot(1):SetAttribute("SpecialAmmo", 2)
@@ -282,6 +307,223 @@ do
 	clean(h, "leaving")
 end
 print("ui: three matches in a row, nothing left behind")
+
+-- Polish pass: moments, marks, surprises, the finish, building on the card, the kept seat, choices
+do
+	local h = boot({ profile = Env.profile({ stats = { match = 5 }, tutorialDone = false }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.step(1 / 60, 20)
+	local card, call, plate = h.find("Tutorial", "Card"), h.find("Feed", "Callout"), h.find("Feed", "Banner")
+	assert(card.Visible, "the tutorial line is on")
+	local function game(kind, data, frames)
+		h.receive("Game", kind, data)
+		h.step(1 / 60, frames or 2)
+	end
+	game("Down", { slot = 2, by = 1, weapon = "pellet" })
+	assert(plate.Visible and not card.Visible, "your own kill takes the line's place")
+	game("Moment", { kind = "payback", slot = 1, parts = 2 })
+	game("Moment", { kind = "double", slot = 1, parts = 2 })
+	local function says(root, words)
+		for _, d in root:GetDescendants() do
+			if d.ClassName == "TextLabel" and d.Visible and string.find(d.Text, words, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	assert(call.Visible and not plate.Visible, "one place, one thing")
+	assert(says(call, "PAYBACK") and says(call, "Double down") and says(call, "+4"), "merged, best one first, parts added up")
+	h.step(1 / 60, 240)
+	assert(not call.Visible and card.Visible, "and the line comes back")
+	h.C("Tutorial").cover(false)
+	game("Down", { slot = 4, by = 1, weapon = "pellet", late = true })
+	game("Moment", { kind = "storm", slot = 1, parts = 8, late = true })
+	assert(not call.Visible and not plate.Visible, "old news is no news")
+	game("Moment", { kind = "storm", slot = 3, parts = 8 })
+	assert(not call.Visible, "other people's moments stay in the feed")
+	game("Moment", { kind = "firstPrize", slot = 1 })
+	game("Moment", { kind = "nonsense", slot = 1 })
+	game("Secret", { slot = 1, id = "sofa", count = 2, total = 6 })
+	assert(says(call, "SECRET FOUND 2/6"))
+	h.step(1 / 60, 240)
+
+	h.C("RemotePlanes").pose = function(n)
+		return h.env.CFrame.new(n * 3, 50, -40), 60
+	end
+	for i = 1, 9 do
+		h.C("Hud").hit(2, 7, i * 7, i)
+		h.step(1 / 60, 3)
+	end
+	local shownTotals = 0
+	for _, d in h.gui.Marks:GetDescendants() do
+		if d.Name == "Damage" and d.Text ~= "" then
+			shownTotals += 1
+			assert(d.Text == "63")
+		end
+	end
+	assert(shownTotals == 1, "one running total for one plane")
+
+	-- surprises and the last ten seconds
+	local state = h.state
+	for _, kind in { "blackout", "golden", "rockets" } do
+		state:SetAttribute("Surprise", kind)
+		state:SetAttribute("SurpriseAt", h.epoch + h.now + 3)
+		state:SetAttribute("SurpriseEnds", h.epoch + h.now + 23)
+		h.C("Tutorial").cover(false)
+		h.step(1 / 60, 30)
+		assert(not h.C("Feed").busy() == h.find("Hud", "Surprise").Visible, "counted in")
+		state:SetAttribute("GoldenRoom", kind == "golden" and "Living" or "")
+		h.step(1 / 60, 300)
+		state:SetAttribute("SurpriseAt", 0)
+	end
+	clean(h, "moments")
+
+	h = boot({ profile = Env.profile({ stats = { match = 5 }, parts = 900 }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.step(1 / 60, 20)
+	h.state:SetAttribute("Phase", "Finale")
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 6)
+	h.state:SetAttribute("RedScore", 500)
+	h.state:SetAttribute("BlueScore", 530)
+	h.step(1 / 60, 5)
+	assert(h.find("Hud", "Count").Visible and h.find("Hud", "Plea").Visible, "ten seconds, 30 behind")
+	h.state:SetAttribute("BlueScore", 545)
+	h.step(1 / 60, 5)
+	assert(not h.find("Hud", "Plea").Visible, "not when it is out of reach")
+
+	local played = {}
+	local Audio = h.C("Audio")
+	local realPlay = Audio.play
+	Audio.play = function(name, ...)
+		played[name] = (played[name] or 0) + 1
+		return realPlay(name, ...)
+	end
+	local function finish(record)
+		h.state:SetAttribute("Phase", "Results")
+		h.state:SetAttribute("EndsAt", h.epoch + h.now + 21)
+		h.state:SetAttribute("AgainNeed", 3)
+		if record then
+			h.receive("Game", "Record", { list = record })
+		end
+		local rows = {}
+		for i = 1, 12 do
+			table.insert(rows, { slot = i, name = "P" .. i, bot = i ~= 1, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 5, deaths = 3, assists = 1, captures = 1, score = 800, damage = 300, parts = 20 })
+		end
+		h.receive("Game", "Results", { winner = 2, red = 500, blue = 545, rows = rows, mvp = 2, titles = { "Ace" }, moment = { slot = 2, kind = "storm" } })
+	end
+	finish({ { key = "captures", value = 1, old = 0 }, { key = "score", value = 800, old = 700 } })
+	h.step(1 / 60, 90)
+	assert(shown(h, "Beat") and not shown(h, "Results"), "the winner's three seconds first")
+	assert(says(h.gui.Beat, "BLUE WINS") and says(h.gui.Beat, "HOUSE STORM"))
+	h.step(1 / 60, 240)
+	assert(h.gui:FindFirstChild("Beat") == nil and shown(h, "Results"))
+	assert(says(h.gui.Results, "1 ROOMS TURNED") or says(h.gui.Results, "1 ROOM TURNED"), "the losing side reads its own best first")
+	assert(played.NewBest == 2, "a stamp for every record")
+	h.click(h.find("Results", "Again"))
+	h.click(h.find("Results", "Again"))
+	assert(sent(h, "Again") == 1, "FLY AGAIN once")
+	h.state:SetAttribute("AgainCount", 2)
+	h.step(1 / 60, 3)
+	assert(says(h.find("Results", "Again"), "READY 2 OF 3"))
+
+	-- the last piece snaps on right there
+	h.view.kits = { dart = 8, bumble = 7 }
+	h.push()
+	h.answer = function(name)
+		if name == "BuildPiece" then
+			h.view.owned.bumble = true
+			h.push()
+			return { ok = true, pieces = 8, finished = true }
+		end
+		return name == "TeamUp" and { ok = false } or name == "SquadCreate" and { ok = true, code = "KRBTM" } or nil
+	end
+	h.click(h.find("Results", "Kit"))
+	h.click(h.find("Results", "Kit"))
+	h.step(1 / 60, 120)
+	assert(asked(h, "BuildPiece") == 1 and played.PieceSnap == 1 and shown(h, "KitComplete") and played.KitDone == 1, "built on the card")
+	key(h, "Backspace")
+	h.click(h.find("Results", "Extra"))
+	h.step(1 / 60, 3)
+	assert(says(h.find("Results", "Extra"), "KRBTM"), "team up falls back to a code")
+
+	-- at the bench when the next match warms up: the seat stays, closing flies, and a bot has it only once it counts
+	h.C("Workbench").open()
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 12)
+	h.state:SetAttribute("Phase", "Warmup")
+	h.step(1 / 60, 30)
+	assert(h.C("Home").benched() and sent(h, "Leave") == 0 and h.C("Workbench").isOpen(), "seat kept")
+	assert(sent(h, "Busy") == 1, "the server knows you are building")
+	h.step(1 / 60, 40)
+	h.click(h.find("Workbench", "Close"))
+	h.step(1 / 60, 5)
+	assert(shown(h, "Hud") and not shown(h, "Home") and sent(h, "Leave") == 0, "and straight into the match")
+	assert(sent(h, "Busy") == 2, "and that you are done")
+	finish()
+	h.step(1 / 60, 240)
+	h.C("ShopUi").open()
+	h.state:SetAttribute("Phase", "Warmup")
+	h.step(1 / 60, 30)
+	h.state:SetAttribute("Phase", "Playing")
+	h.step(1 / 60, 5)
+	assert(sent(h, "Leave") == 1 and h.C("ShopUi").isOpen() and not h.C("Home").flying(), "too long at the bench")
+	h.C("ShopUi").close()
+	h.step(1 / 60, 5)
+	assert(shown(h, "Home") and h.Kit.top() == "Home")
+	clean(h, "finish")
+
+	-- inviting: only when Roblox allows it, with the squad's code along
+	h.answer = function(name)
+		return name == "InviteData" and { ok = true, data = "squad:KRBTM", code = "KRBTM" } or nil
+	end
+	h.Kit.invite()
+	assert(#h.invites == 1 and h.invites[1] == "squad:KRBTM", "launch data")
+	h.mayInvite = false
+	h.Kit.invite()
+	assert(#h.invites == 1, "not allowed: no window")
+
+	-- a free plane, a choice of looks
+	h.answer = nil
+	local offer = h.find("Home", "Offer")
+	h.click(offer:FindFirstChild("Offer", true))
+	local _, tried = asked(h, "TryPlane")
+	assert(tried and tried.planeId == "loop", "today's plane")
+	h.push({ flying = "loop" })
+	h.step(1 / 60, 3)
+	assert(says(h.gui.Home, "LOOP") and not offer:FindFirstChild("Offer", true).Visible)
+	h.push({ picks = 2, pickOffer = { "p_sky", "t_sunset" } })
+	h.click(offer:FindFirstChild("Offer", true))
+	h.step(1 / 60, 30)
+	assert(shown(h, "Pick"))
+	h.answer = function(name)
+		if name == "PickLook" then
+			h.push({ picks = 1, pickOffer = { "b_confetti" } })
+			return { ok = true, picks = 1 }
+		end
+		return nil
+	end
+	h.click(h.find("Pick", "Pick2"))
+	h.click(h.find("Pick", "Pick1"))
+	h.step(1 / 60, 30)
+	local picks, which = asked(h, "PickLook")
+	assert(picks == 1 and which.id == "t_sunset" and played.LevelPick == 1, "one choice, one look")
+	h.click(h.find("Pick", "Later"))
+	h.step(1 / 60, 10)
+	assert(h.find("Pick", "Pick1") and not h.find("Pick", "Pick2"), "a single look left to offer")
+	key(h, "Backspace")
+	h.step(1 / 60, 5)
+	assert(not shown(h, "Pick") and shown(h, "Home"))
+	h.C("Goals").open("secrets")
+	h.step(1 / 60, 5)
+	assert(says(h.gui.Goals, "2 of 6 found") and says(h.gui.Goals, "Cupboard Run") and not says(h.gui.Goals, "Duct Dash"), "names only once found")
+	h.C("Goals").close()
+	clean(h, "choices")
+end
+print("ui: moments, surprises, finish, kept seat, choices")
 
 -- After the very first match: the workbench, once, and FLY AGAIN from there
 do
@@ -432,6 +674,26 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	for name, s in spots do
 		assert(s.x + s.r <= gx0 or s.x - s.r >= gx1 or s.y + s.r <= gy0, `{at} {name} covers the health`)
 	end
+
+	-- ROLL is always there, big enough, and clear of every other button
+	local rx0, ry0, rx1, ry1 = box("Touch", "Roll")
+	assert(h.find("Touch", "Roll").Visible and rx1 - rx0 >= 44 and ry1 - ry0 >= 44 and rx1 <= size[1], at .. " roll button")
+	for name, s in spots do
+		local dx, dy = math.max(rx0 - s.x, 0, s.x - rx1), math.max(ry0 - s.y, 0, s.y - ry1)
+		assert(dx * dx + dy * dy > s.r * s.r, `{at} ROLL touches {name}`)
+	end
+	local pressed
+	local realRoll = Input.roll
+	Input.roll = function(half)
+		pressed = half
+	end
+	h.touch(9, "Begin", rx0 + 8, (ry0 + ry1) / 2)
+	h.touch(9, "End", rx0 + 8, (ry0 + ry1) / 2)
+	assert(pressed == -1, at .. " left half")
+	h.touch(9, "Begin", rx1 - 8, (ry0 + ry1) / 2)
+	h.touch(9, "End", rx1 - 8, (ry0 + ry1) / 2)
+	assert(pressed == 1, at .. " right half")
+	Input.roll = realRoll
 
 	-- the stick lands under the thumb, and full push is full steer
 	h.touch(1, "Begin", 120, size[2] - 100)

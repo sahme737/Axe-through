@@ -58,21 +58,22 @@ Layout.Shelves = {
 	{ room = "Kitchen", cf = face(v3(-326, 48, 58), v3(1, 0.05, -0.25)) },
 	{ room = "Kitchen", cf = face(v3(-76, 101, 77), v3(-1, 0, -0.15)) }, -- on the dresser
 	{ room = "Kitchen", cf = face(v3(-150, 50, 86), v3(0, 0.08, -1)) }, -- window sill
-	{ room = "Kitchen", cf = face(v3(-284, 50, 86), v3(-0.1, 0.08, -1)) },
+	{ room = "Kitchen", cf = face(v3(-262, 50, 86), v3(0.3, 0.12, -1)) },
 
 	{ room = "Hallway", cf = face(v3(48, 44, -93), v3(-0.1, 0, 1)) }, -- telephone table
 	{ room = "Hallway", cf = face(v3(47, 86, -133), v3(-0.2, 0, 1)) }, -- on the grandfather clock
-	{ room = "Hallway", cf = face(v3(-49, 86, -128), v3(0.1, 0, 1)) }, -- hat shelf
+	{ room = "Hallway", cf = face(v3(-49, 86, -128), v3(0, 0, 1)) }, -- hat shelf
+	{ room = "Hallway", cf = face(v3(-49, 86, -104), v3(0.45, 0, 1)) }, -- the other end of it
 	{ room = "Hallway", cf = face(v3(0, 82, 138), v3(0, 0, -1)) }, -- stair landing
-	{ room = "Hallway", cf = face(v3(-43, 66, 136), v3(0.1, 0.05, -1)) },
+	{ room = "Hallway", cf = face(v3(-43, 72, 136), v3(0.1, 0.05, -1)) },
 	{ room = "Hallway", cf = face(v3(22, 94, 138), v3(-0.1, -0.05, -1)) },
 	{ room = "Hallway", cf = face(v3(-22, 94, 138), v3(0.1, -0.05, -1)) },
 
 	{ room = "Living", cf = face(v3(125, 112, -110), v3(0, -0.05, 1)) }, -- tall bookcases
 	{ room = "Living", cf = face(v3(312, 112, -110), v3(-0.05, -0.05, 1)) },
 	{ room = "Living", cf = face(v3(331, 58, -30), v3(-1, 0, -0.05)) }, -- mantelpiece
-	{ room = "Living", cf = face(v3(331, 58, 30), v3(-1, 0, 0.05)) },
-	{ room = "Living", cf = face(v3(78, 60, -85), v3(1, 0, 0.1)) }, -- piano
+	{ room = "Living", cf = face(v3(331, 58, 30), v3(-1, 0.12, 0.05)) },
+	{ room = "Living", cf = face(v3(78, 58, -58), v3(1, 0, 0)) }, -- piano
 	{ room = "Living", cf = face(v3(224, 78, -91), v3(0, 0, 1)) }, -- on the television
 	{ room = "Living", cf = face(v3(74, 62, 92), v3(1, 0, -0.1)) }, -- gramophone sideboard
 } :: { Types.Shelf }
@@ -85,28 +86,89 @@ Layout.Switches = {
 	{ room = "Living", cf = face(v3(205, 60, 96), v3(1, 0, 0)), radius = 14 }, -- along the window wall
 } :: { Types.Switch }
 
--- Pickups float here ---------------------------------------------------------------------------------
+-- Stunt lines ------------------------------------------------------------------------------------------
+-- Fly the gates in order, either way round. A gate faces the way the line runs; its disc never touches anything
+-- solid. House/Secrets.luau draws the reward and the hint for each; tests/secrets.luau flies them all.
+Layout.Secrets = {
+	{
+		id = "cupboard",
+		name = "Cupboard Run",
+		hint = "Someone dropped biscuit crumbs by the kitchen cupboards. Follow them.",
+		gates = {
+			{ cf = face(v3(-140, 19.4, -86), v3(-1, 0, 0)), radius = 10 },
+			{ cf = face(v3(-204, 19.4, -86), v3(-1, 0, 0)), radius = 10 },
+			{ cf = face(v3(-272, 19.4, -74), v3(-0.8, 0, 1)), radius = 13 },
+		},
+	},
+	{
+		id = "duct",
+		name = "Duct Dash",
+		hint = "A red ribbon flutters high on the wall. Where is the wind coming from?",
+		gates = {
+			{ cf = face(v3(-50, 106, -49), v3(1, 0, 0)), radius = 10 },
+			{ cf = face(v3(50, 106, -49), v3(1, 0, 0)), radius = 10 },
+		},
+	},
+	{
+		id = "chimney",
+		name = "Up the Chimney",
+		hint = "Fairy lights hang out above the fireplace. Start down where the logs are kept.",
+		gates = {
+			{ cf = face(v3(361, 52, 2), v3(0, 0.8, 1)), radius = 17 },
+			{ cf = face(v3(363, 92, 42), v3(0, 0, 1)), radius = 15 },
+		},
+	},
+	{
+		id = "sofa",
+		name = "Under the Sofa",
+		hint = "Marbles always roll to the same dark place.",
+		gates = {
+			{ cf = face(v3(176, 9.4, 32), v3(1, 0, 0)), radius = 9 },
+			{ cf = face(v3(272, 9.4, 32), v3(1, 0, 0)), radius = 9 },
+		},
+	},
+	{
+		id = "tv",
+		name = "Behind the TV",
+		hint = "A crayon line runs along the living room wall. It goes somewhere.",
+		gates = {
+			{ cf = face(v3(192, 45, -108.3), v3(1, 0, 0)), radius = 10.5 },
+			{ cf = face(v3(256, 45, -108.3), v3(1, 0, 0)), radius = 10.5 },
+		},
+	},
+	{
+		id = "chair",
+		name = "Chair Threader",
+		hint = "One kitchen chair was left askew, with a ribbon on it. What does it point at?",
+		gates = {
+			{ cf = face(v3(-132, 35.6, 67), v3(1, 0, -0.5)), radius = 10 },
+			{ cf = face(v3(-66, 60, 34), v3(1, 0, -0.35)), radius = 16 },
+		},
+	},
+} :: { Types.SecretLine }
+
+-- Pickups float here. `bonus`: gold, double ammo, only on the shortcuts ---------------------------------------------------------------------------------
 Layout.Pickups = {
-	{ id = "K1", room = "Kitchen", position = v3(-190, 19, -85), kinds = { "rocket", "tack" } }, -- inside the cabinets
+	{ id = "K1", room = "Kitchen", position = v3(-190, 19, -85), kinds = { "rocket", "tack" }, bonus = true }, -- inside the cabinets
 	{ id = "K2", room = "Kitchen", position = v3(-296, 60, 0), kinds = { "glue" } }, -- in front of the hood
 	{ id = "K3", room = "Kitchen", position = v3(-204, 13, 14), kinds = { "band", "marble" } }, -- under the table
-	{ id = "K4", room = "Kitchen", position = v3(-120, 39, 72), kinds = { "band" } }, -- through the chair back
+	{ id = "K4", room = "Kitchen", position = v3(-132, 35.6, 67), kinds = { "band" } }, -- through the chair back
 	{ id = "K5", room = "Kitchen", position = v3(-262, 74, 60), kinds = { "rocket", "marble" } },
 	{ id = "K6", room = "Kitchen", position = v3(-130, 100, -36), kinds = { "glue", "tack" } },
-	{ id = "K7", room = "Kitchen", position = v3(-230, 52, -54), kinds = { "marble", "band" } },
+	{ id = "K7", room = "Kitchen", position = v3(-108, 15, -44), kinds = { "marble", "band" } }, -- low, where the crumbs lead in
 
-	{ id = "H1", room = "Hallway", position = v3(-30, 106, -49), kinds = { "rocket" } }, -- in the duct
+	{ id = "H1", room = "Hallway", position = v3(-30, 106, -49), kinds = { "rocket" }, bonus = true }, -- in the duct
 	{ id = "H2", room = "Hallway", position = v3(0, 40, -122), kinds = { "glue" } },
 	{ id = "H3", room = "Hallway", position = v3(0, 20, 134), kinds = { "tack", "marble" } }, -- under the landing
 	{ id = "H4", room = "Hallway", position = v3(0, 88, 128), kinds = { "band", "rocket" } }, -- over the landing
 	{ id = "H5", room = "Hallway", position = v3(0, 13, -40), kinds = { "band" } },
 	{ id = "H6", room = "Hallway", position = v3(-28, 62, -90), kinds = { "tack", "marble" } },
 
-	{ id = "L1", room = "Living", position = v3(224, 40, -109), kinds = { "rocket" } }, -- behind the television
-	{ id = "L2", room = "Living", position = v3(224, 7.6, 32), kinds = { "marble", "tack" } }, -- under the sofa
-	{ id = "L3", room = "Living", position = v3(361, 54, 0), kinds = { "glue", "rocket" } }, -- up the chimney
+	{ id = "L1", room = "Living", position = v3(224, 40, -109), kinds = { "rocket" }, bonus = true }, -- behind the television
+	{ id = "L2", room = "Living", position = v3(224, 9.4, 32), kinds = { "marble", "tack" }, bonus = true }, -- under the sofa
+	{ id = "L3", room = "Living", position = v3(361, 54, 0), kinds = { "rocket" }, bonus = true }, -- up the chimney
 	{ id = "L4", room = "Living", position = v3(120, 70, -70), kinds = { "band" } },
-	{ id = "L5", room = "Living", position = v3(140, 92, 88), kinds = { "glue" } },
+	{ id = "L5", room = "Living", position = v3(312, 20, 4), kinds = { "glue" } }, -- low, between the hearth and the sofa
 	{ id = "L6", room = "Living", position = v3(306, 80, -60), kinds = { "band", "marble" } },
 	{ id = "L7", room = "Living", position = v3(130, 60, 60), kinds = { "tack", "band" } },
 	{ id = "L8", room = "Living", position = v3(224, 32, -56), kinds = { "marble", "rocket" } },
@@ -209,8 +271,8 @@ local POINTS: { { any } } = {
 	{ "kT4", -286, 19, -56, "Kitchen" },
 	{ "kT5", -204, 19, -62, "Kitchen" },
 	-- through the pulled-out chair
-	{ "kCh1", -120, 39, 83, "Kitchen" },
-	{ "kCh2", -120, 39, 58, "Kitchen", true },
+	{ "kCh1", -156, 35.6, 78, "Kitchen" },
+	{ "kCh2", -108, 38, 55, "Kitchen", true },
 	-- openings between kitchen and hall
 	{ "door", -62, 62, 34, "Kitchen" },
 	{ "doorLow", -62, 13, 34, "Kitchen", true },
@@ -263,9 +325,9 @@ local POINTS: { { any } } = {
 	{ "lLS", 224, 9, 78, "Living" },
 	{ "lLSW", 142, 14, 84, "Living" },
 	-- under the sofa
-	{ "sofaW", 140, 8, 32, "Living" },
-	{ "sofa", 224, 7.6, 32, "Living", true },
-	{ "sofaE", 298, 8, 32, "Living" },
+	{ "sofaW", 140, 9.4, 32, "Living" },
+	{ "sofa", 224, 9.4, 32, "Living", true },
+	{ "sofaE", 298, 9.4, 32, "Living" },
 	-- behind the television
 	{ "tv0", 160, 46, -80, "Living" },
 	{ "tv1", 184, 42, -109, "Living", true },

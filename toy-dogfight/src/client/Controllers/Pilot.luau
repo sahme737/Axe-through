@@ -23,6 +23,7 @@ local Types = require(Shared.Types)
 local STEP = 1 / 120
 local MAX_LAG = 0.25 -- seconds caught up after a hitch; the rest is dropped
 local NEAR = 40 -- studs: a correction closer than this is blended, further is a jump
+local PARKED: Types.FlightInput = { steer = Vector2.zero, boost = false, roll = 0, brake = false }
 local GRACE = 1 -- seconds the slot's `Alive` may disagree with what events said
 
 local Pilot = {}
@@ -161,9 +162,17 @@ function ON.Spawn(data)
 end
 
 function ON.Down(data)
-	if data.slot ~= Pilot.slot or not Pilot.slot then
+	local me = Pilot.slot
+	if not me then
+		return
+	elseif data.slot ~= me then
+		if data.by == me then -- yours: felt before it is read
+			ctx.CameraRig.punch(Config.Camera.punch.degrees, Config.Camera.punch.seconds)
+			ctx.Haptics.pulse("strong")
+		end
 		return
 	end
+	ctx.Haptics.pulse("strong")
 	local at = drawn
 	ground()
 	changedAt = clock
@@ -172,9 +181,19 @@ function ON.Down(data)
 	ctx.CameraRig.mode("watch", Pilot.downBy, pos)
 end
 
+-- The end beat: three seconds on the best pilot, before the cards
+function ON.Results(data)
+	if Pilot.slot and type(data.mvp) == "number" and data.mvp > 0 then
+		ctx.CameraRig.mode("watch", data.mvp)
+	end
+end
+
 -- A ram or the fan blades throw you; you fly the plane, so you apply it
 function ON.Hit(data)
 	local s = Pilot.state
+	if s and data.slot == Pilot.slot then
+		ctx.Haptics.pulse("medium")
+	end
 	if s and data.slot == Pilot.slot and (data.weapon == "ram" or data.weapon == "fan") and typeof(data.pos) == "Vector3" then
 		local away = s.position - data.pos
 		Flight.push(s, (if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis) * Combat.Crash.ramKnock)
@@ -219,7 +238,12 @@ local function step(dt: number)
 	end
 	local stats = Pilot.stats()
 	local wish: Types.FlightInput = input.read()
-	local help = input.away() -- flying on by itself behind a menu or a chat message
+	local over = match:GetAttribute("Phase") == "Results" -- hands off: it flies on by itself while you watch the winner
+	if over then
+		wish = PARKED
+	end
+	local help = over
+		or input.away() -- flying on by itself behind a menu or a chat message
 		or (input.kind() ~= "mouse" and (not ctx.Settings or ctx.Settings.get("WallHelp") ~= false))
 	if help then
 		wish = Flight.assist(s, wish, stats, Collide.cast)

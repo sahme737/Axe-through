@@ -4,9 +4,13 @@
 --   Match.phase, Match.clock() (seconds of play, -1 = not playing), Match.live() (counts now), Match.score(team), Match.underdog
 --   Match.award(n, reason, parts, xp, score): player score for anyone, parts and XP for people. Match.teamScore(team, points)
 --   `ctx.<Service>.step(dt, now)` of the services in STEPS run in that order, each guarded, so one fault never stops the match.
--- MatchState attribute besides the contract: Underdog (0, 1 or 2: the team being helped).
--- `Results` rows: {slot, name, userId, bot, team, plane, kills, deaths, assists, captures, score}, best first.
+-- MatchState attributes: Underdog (0, 1 or 2: the team being helped), AgainCount and AgainNeed (FLY AGAIN, during Results).
+-- `Results` comes at once; its first Config.Match.Phases.endBeat seconds are the winner's, before any card. rows, best first:
+--   {slot, name, userId, bot, team, plane, kills, deaths, assists, captures, score, parts, damage, streak}. `parts` = made in flight, before
+--   the finish rewards. titles[slot] = text for all twelve; moment = Moments.best.
+-- Also loads the services the bootstrap does not name: Moments, Surprises, Secrets.
 -- Calls out: Profile.reward(player, reason, parts, xp), Profile.finishMatch(player, {eligible, won, mvp, score, planeId}) -> `Results`.rewards,
+--   Profile.records(player, stats),
 --   Goals.count(n, "down"|"assist"|"guardDown"|"streak3")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,9 +20,12 @@ local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
+local Goals = require(Shared.Config.Goals)
+local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 
-local STEPS = { "Bots", "Planes", "Rooms", "Train", "Pickups", "Weapons" }
+local STEPS = { "Bots", "Planes", "Rooms", "Train", "Pickups", "Weapons", "Surprises", "Secrets" }
+local EXTRA = { "Moments", "Surprises", "Secrets" }
 
 local Match = {}
 Match.phase = "Warmup"
@@ -35,6 +42,9 @@ local fraction = { 0, 0 }
 local secondAt = 0
 local joined: { [number]: number } = {} -- slot -> play second its pilot joined
 local faultAt: { [string]: number } = {}
+local again: { [Player]: boolean } = {} -- pressed FLY AGAIN
+local beatEnds = 0
+local warmupAt, warmupEnds = 0, 0 -- its start, and its end if nobody is at the workbench
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -83,8 +93,12 @@ function Match.award(n: number, reason: string, parts: number, xp: number, point
 	end
 	local slot = ctx.Slots.list[n]
 	ctx.Slots.add(slot, "Score", points)
-	if slot.player and (parts > 0 or xp > 0) then
-		ctx.Profile.reward(slot.player, reason, parts, xp)
+	if slot.player then
+		if parts > 0 or xp > 0 then
+			slot.tally.parts += ctx.Profile.reward(slot.player, reason, parts, xp) or 0
+		end
+	else
+		slot.tally.parts = math.min(slot.tally.parts + parts, Goals.Parts.actionCap)
 	end
 end
 
@@ -102,8 +116,10 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 	ctx.Slots.add(victim, "Deaths", 1)
 	local ended = victim.streak
 	victim.streak = 0
+	victim.losses += 1
 	if by ~= 0 then
 		local killer = ctx.Slots.list[by]
+		killer.losses = 0
 		ctx.Slots.add(killer, "Kills", 1)
 		Match.teamScore(killer.team, Config.Score.down)
 		earn(by, "down", Config.PlayerScore.down)
@@ -111,9 +127,11 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 		if ctx.Rooms.near(pos, Config.Capture.guardRange) then
 			Match.award(by, "guardDown", 0, 0, Config.PlayerScore.guardDown)
 			ctx.Goals.count(by, "guardDown")
+			killer.tally.guards += 1
 		end
 		if ctx.Planes.list[by].alive then
 			killer.streak += 1
+			killer.tally.streak = math.max(killer.tally.streak, killer.streak)
 			for _, s in Config.Streaks do
 				if killer.streak == s.count then
 					Broadcast.all("Streak", { slot = by, count = s.count })
@@ -127,6 +145,7 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 		if ended >= Config.StreakEnder.from then
 			Match.award(by, "streakEnd", Config.StreakEnder.parts, 0, Config.StreakEnder.score)
 		end
+		ctx.Moments.down(by, n, ended)
 	end
 	for _, who in assists do
 		ctx.Slots.add(ctx.Slots.list[who], "Assists", 1)
@@ -141,6 +160,10 @@ function Match.seated(n: number)
 	joined[n] = math.max(0, Match.clock())
 	ctx.Weapons.lost(n)
 	ctx.Planes.spawn(n)
+	if Match.phase == "Warmup" and ctx.Slots.newcomer() then -- their first flight: get on with it
+		warmupEnds = math.min(warmupEnds, now() + Config.Phases.firstMatchWarmup)
+		Match.benches()
+	end
 end
 
 -- Phases ------------------------------------------------------------------------------------------------------------------------
@@ -160,12 +183,58 @@ local function setUnderdog(team: number)
 	end
 end
 
+local function setEnd(at: number)
+	if Match.endsAt ~= at then
+		Match.endsAt = at
+		state:SetAttribute("EndsAt", at)
+	end
+end
+
+-- FLY AGAIN: once every seated person has pressed it, the next match comes in a moment. Called again when somebody sits or leaves.
+function Match.recount()
+	local need, count = 0, 0
+	if Match.phase == "Results" then
+		for _, s in ctx.Slots.list do
+			if s.player then
+				need += 1
+				count += if again[s.player] then 1 else 0
+			end
+		end
+	end
+	state:SetAttribute("AgainNeed", need)
+	state:SetAttribute("AgainCount", count)
+	if need > 0 and count == need then
+		local soon = math.max(now(), beatEnds) + Config.Phases.again
+		if soon < Match.endsAt then
+			setEnd(soon)
+		end
+	end
+end
+
+-- Warmup waits a while for people at the workbench. Called when one opens or closes it, or leaves.
+function Match.benches()
+	if Match.phase ~= "Warmup" then
+		return
+	end
+	local P = Config.Phases
+	local most = warmupAt + P.benchWarmup
+	for _, s in ctx.Slots.list do
+		if s.player and s.busy then
+			setEnd(math.max(warmupEnds, most))
+			return
+		end
+	end
+	setEnd(if Match.endsAt > warmupEnds then math.min(Match.endsAt, math.max(warmupEnds, now() + P.benchClosed)) else warmupEnds)
+end
+
 local function clearField()
 	score = { 0, 0 }
 	fraction = { 0, 0 }
 	state:SetAttribute("RedScore", 0)
 	state:SetAttribute("BlueScore", 0)
 	setUnderdog(0)
+	ctx.Moments.reset()
+	ctx.Surprises.reset()
 	ctx.Weapons.clear()
 	ctx.Train.reset()
 	ctx.Pickups.reset()
@@ -184,12 +253,19 @@ local function warmup()
 	ctx.Slots.rebalance()
 	clearField()
 	local P = Config.Phases
-	setPhase("Warmup", if #Players:GetPlayers() <= 1 then P.firstMatchWarmup else P.warmup)
+	local length = if ctx.Slots.newcomer() then P.firstMatchWarmup else P.warmup
+	warmupAt = now()
+	warmupEnds = warmupAt + length
+	setPhase("Warmup", length)
+	Match.benches()
+	table.clear(again)
+	Match.recount()
 	ctx.Planes.reset()
 end
 
 local function play()
 	clearField()
+	ctx.Surprises.play(now())
 	secondAt = now() + 1
 	for n = 1, Config.Seats do
 		joined[n] = 0
@@ -252,9 +328,45 @@ local function mvp(): number
 	return if star ~= 0 then star else best(false)
 end
 
+-- True or not given: the best of their own team, or tied for it
+local function titles(): { string }
+	local full = Config.Phases.playing / 2
+	local value: { { [string]: number } } = {}
+	for n, s in ctx.Slots.list do
+		local a, t = s.attrs, s.tally
+		value[n] = {
+			kills = a.Kills,
+			captures = a.Captures,
+			assists = a.Assists,
+			guards = t.guards,
+			dodges = t.dodges,
+			drops = t.drops,
+			safe = if (joined[n] or 0) <= full then -a.Deaths else -math.huge,
+		}
+	end
+	local out: { string } = {}
+	for n, s in ctx.Slots.list do
+		out[n] = Config.TitleFallback
+		for _, title in Config.Titles do
+			local mine, best = value[n][title.stat], -math.huge
+			for m, other in ctx.Slots.list do
+				best = if other.team == s.team then math.max(best, value[m][title.stat]) else best
+			end
+			if mine >= title.least and mine == best then
+				out[n] = title.text
+				break
+			end
+		end
+	end
+	return out
+end
+
 local function results()
 	local won, star = winner(), mvp()
+	beatEnds = now() + Config.Phases.endBeat
+	table.clear(again)
 	setPhase("Results", Config.Phases.results)
+	Match.recount()
 	setUnderdog(0)
 	ctx.Weapons.clear()
 	ctx.Train.reset()
@@ -273,6 +385,9 @@ local function results()
 			assists = a.Assists,
 			captures = a.Captures,
 			score = a.Score,
+			parts = s.tally.parts,
+			damage = math.round(s.tally.damage),
+			streak = s.tally.streak, -- best of this match
 		})
 	end
 	table.sort(rows, function(x: any, y: any)
@@ -282,11 +397,25 @@ local function results()
 		return x.slot < y.slot
 	end)
 	local length = Config.Phases.playing + Config.Phases.finale
+	local named, moment = titles(), ctx.Moments.best
 	for _, player in Players:GetPlayers() do
 		local n = ctx.Slots.of(player)
 		local rewards = nil
 		if n then
 			local s = ctx.Slots.list[n]
+			local good, err = pcall(function()
+				ctx.Profile.records(player, { -- tells them itself
+					downs = s.attrs.Kills,
+					captures = s.attrs.Captures,
+					score = s.attrs.Score,
+					streak = s.tally.streak,
+					damage = math.round(s.tally.damage),
+				})
+			end)
+			if not good then
+				Match.faults += 1
+				warn("records: " .. tostring(err))
+			end
 			local ok, summary = pcall(ctx.Profile.finishMatch, player, {
 				eligible = length - (joined[n] or length) >= Config.Seating.lateJoinShare,
 				won = won == s.team or won == 0,
@@ -301,7 +430,7 @@ local function results()
 				warn("finishMatch: " .. tostring(summary))
 			end
 		end
-		Broadcast.to(player, "Results", { winner = won, red = score[1], blue = score[2], rows = rows, rewards = rewards, mvp = star })
+		Broadcast.to(player, "Results", { winner = won, red = score[1], blue = score[2], rows = rows, rewards = rewards, mvp = star, titles = named, moment = moment })
 	end
 end
 
@@ -319,9 +448,9 @@ end
 
 local function everySecond()
 	local scale = if Match.phase == "Finale" then Config.Score.finaleScale else 1
-	for _, owner in ctx.Rooms.owners do
+	for id, owner in ctx.Rooms.owners do
 		if owner ~= 0 then
-			Match.teamScore(owner, Config.Score.perRoomSecond * scale)
+			Match.teamScore(owner, Config.Score.perRoomSecond * scale * ctx.Surprises.scale(id))
 		end
 	end
 	local gap = score[1] - score[2]
@@ -357,6 +486,12 @@ end
 
 function Match.init(context: { [string]: any })
 	ctx = context
+	for _, name in EXTRA do
+		if not ctx[name] then
+			ctx[name] = (require :: any)(script.Parent:FindFirstChild(name))
+			ctx[name].init(ctx)
+		end
+	end
 	state = ReplicatedStorage:WaitForChild("MatchState")
 	state:SetAttribute("Underdog", 0)
 	-- hooked up here, before any other service: clients clear the field on `Phase`, so it must come first
@@ -366,6 +501,17 @@ function Match.init(context: { [string]: any })
 end
 
 function Match.start(_: any)
+	ctx.Moments.start(ctx)
+	local allowed = ctx.Slots.limiter(1, 3)
+	Net.event("Again").OnServerEvent:Connect(function(player: Player)
+		if Match.phase == "Results" and not again[player] and allowed(player) and ctx.Slots.of(player) then
+			again[player] = true
+			Match.recount()
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		again[player] = nil
+	end)
 	warmup()
 	RunService.Heartbeat:Connect(step)
 end

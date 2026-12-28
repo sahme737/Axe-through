@@ -347,7 +347,7 @@ local s = ann.state
 ann.send("Special", s.position, Flight.look(s), ann.renderTime()) -- the second press
 run(0.3)
 assert(count("ShotEnd") == 1 and harmed("firework") == 1, "firework")
-assert(Rooms.owners[enemyRoom] == 0 and Slots.list[me].attrs.Special == "", "the room goes dark")
+assert(Rooms.owners[enemyRoom] == Planes.list[me].team and Rooms.state[enemyRoom].lock > 15 and Slots.list[me].attrs.Special == "", "the room is hers, and locked")
 
 -- walls protect -----------------------------------------------------------------------------------------------------------------------------
 duel(60)
@@ -438,7 +438,7 @@ do
 		assert(e.data.late, e.kind .. " says it is old news")
 		tally[e.kind] = (tally[e.kind] or 0) + 1
 	end
-	assert(got[1].kind == "Phase" and tally.Shot == mines and tally.Drop == drops, "the world so far, the phase first")
+	assert(got[1].kind == "Phase" and (tally.Shot or 0) == mines and (tally.Drop or 0) == drops, "the world so far, the phase first")
 	h.fire(cat, "Ready")
 	local again = 0
 	g.drain(function(_, _, m)
