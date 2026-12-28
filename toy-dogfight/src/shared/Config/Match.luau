@@ -109,8 +109,10 @@ return {
 		prize = 75, -- took the firework from the train
 		drop = 10,
 	},
-	-- Highest player score of either team; ties: more captures, more downs, fewer deaths. Bots only if no human scored.
+	-- Highest player score of either team; ties: more captures, more downs, fewer deaths. A person comes before
+	-- any bot from `MvpLeast` points up (about two rooms); below that the highest score wins, bot or not.
 	MvpBotsAllowed = false,
+	MvpLeast = 300,
 
 	-- Light switch rule: first pass turns the enemy's light off (neutral), second turns yours on.
 	Capture = {

@@ -162,7 +162,7 @@ Wind is added to position, not to the plane's own speed, by the same code on cli
 | MVP | 15 | 25 | |
 
 - Finish and win need 60 s played and being there at the end. Leave early and you keep only what you did. In-match parts are capped at 160 a match, against farming.
-- **MVP:** highest player score on either team; ties by captures, then shoot-downs, then fewer deaths. A bot only if no human scored.
+- **MVP:** highest player score on either team; ties by captures, then shoot-downs, then fewer deaths. A person comes before any bot once they have 300 points; below that the highest score wins, so nobody is Best pilot for one pickup.
 - **Streaks** without going down: 3 Hat trick +4 parts, 5 High flyer +8, 8 House ace +15. Ending someone's streak of 3 or more: +4 parts, +50 score.
 - **Moments** are paid inside the 160 cap too. DOUBLE DOWN +2 parts, TRIPLE +4, HOUSE STORM +8 for the fourth and each after it (each within 6 s of the last); PAYBACK +2 and +50 score (whoever last got you, within 60 s); SLIPPED IT +25 score; BY A THREAD +25 (a down with under 20% health); LAST SECOND +50 (a capture in the last 10 s); WINGMATES +2 parts each (a friend or squad mate hit the same plane in the last 10 s). The best one is the moment of the match; a person's beats a bot's of about the same rank.
 - **Titles.** One each, and always true: you were the best of your team at it (ties share). First that fits of Ace (4+ downs), Switch master (2+ captures), Door guard, Best helper, Rocket dodger, Parts collector, Hard to hit (3 times down or fewer in a full match). Else "Good flying".

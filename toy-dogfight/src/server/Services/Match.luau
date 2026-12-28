@@ -301,11 +301,12 @@ local function winner(): number
 	return 0
 end
 
-local function mvp(): number
+-- The slot of the best pilot so far, 0 while nobody has scored
+function Match.star(): number
 	local function best(people: boolean): number
 		local list: { any } = {}
 		for _, s in ctx.Slots.list do
-			if s.attrs.Score > 0 and (not people or s.player) then
+			if s.attrs.Score > 0 and (not people or (s.player and s.attrs.Score >= Config.MvpLeast)) then
 				table.insert(list, s)
 			end
 		end
@@ -362,7 +363,7 @@ local function titles(): { string }
 end
 
 local function results()
-	local won, star = winner(), mvp()
+	local won, star = winner(), Match.star()
 	beatEnds = now() + Config.Phases.endBeat
 	table.clear(again)
 	setPhase("Results", Config.Phases.results)

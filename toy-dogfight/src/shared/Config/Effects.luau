@@ -247,8 +247,8 @@ return {
 	Emitters = Emitters,
 
 	Colors = {
-		-- light colours of a held room; plane and paint-splat colours come from Paints.Team
-		lit = { [1] = rgb(255, 104, 84), [2] = rgb(92, 150, 255) } :: { [number]: Color3 },
+		-- light colours of a held room; plane colours come from Paints.Team, splats from Splat.paint
+		lit = { [1] = rgb(232, 26, 24), [2] = rgb(92, 150, 255) } :: { [number]: Color3 },
 		ambient = { [1] = rgb(190, 92, 78), [2] = rgb(78, 112, 196) } :: { [number]: Color3 },
 		unlit = rgb(84, 80, 74), -- a lampshade with the light off
 		nobody = rgb(150, 158, 170),
@@ -357,7 +357,7 @@ return {
 		glitter = 14,
 		unlitBrightness = 0.5, -- of a lamp's own brightness while nobody holds the room
 		litBrightness = 1.35,
-		lampMix = 0.3, -- how far a lamp's light turns to the owner's colour. In Roblox 0.75 drowned the whole room
+		lampMix = { 0.3, 0.5 }, -- Red, Blue: how far a lamp's light turns to the owner's colour. 0.75 drowned the room; warm bulbs need more to look blue
 		ambientMix = 0.14, -- how much the room you are in takes its owner's colour
 		unlitAmbient = 0.88,
 		ambientSpeed = 2.4, -- 1/s
@@ -368,7 +368,7 @@ return {
 
 	-- A captured room is shut for a while: solid ring, a padlock in the top of it, one pulse when it opens
 	Lock = {
-		bright = 0.3, -- towards white
+		bright = 0.12, -- towards white. At 0.3 a locked red ring looked cream
 		height = 12.4, -- above the ring's middle: planes go under it
 		body = v3(5, 4, 1.8),
 		plate = v3(1, 1.7, 2),

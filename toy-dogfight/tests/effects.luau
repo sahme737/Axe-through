@@ -41,7 +41,7 @@ end
 
 -- What a lamp shows for a colour: its own light, part of the way to it
 local function lampWant(t, lamp, color)
-	local mix = if color == t.Fx.Colors.golden then 0.75 else t.Fx.Capture.lampMix
+	local mix = if color == t.Fx.Colors.golden then 0.75 else t.Fx.Capture.lampMix[if color == t.Fx.Colors.lit[2] then 2 else 1]
 	return lamp:GetAttribute("TestBase"):Lerp(color, mix)
 end
 
@@ -57,7 +57,7 @@ local function boot(options)
 	h.localPlayer = h.addPlayer("Ann", 101)
 	local I, V, CF = h.env.Instance, h.env.Vector3, h.env.CFrame
 	local Lighting = h.game:GetService("Lighting")
-	Lighting.Ambient = h.env.Color3.new(0.65, 0.63, 0.6)
+	Lighting.Ambient = h.env.Color3.new(0.8, 0.77, 0.73)
 	Lighting.Brightness = 3
 	Lighting.GlobalShadows = true
 	Lighting.OutdoorAmbient = h.env.Color3.new(0.5, 0.52, 0.56)

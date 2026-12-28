@@ -1476,7 +1476,7 @@ local function goalOf(room: RoomState, item: RoomItem): (Color3, number)
 	elseif item.light then
 		if lit then
 			local power = if room.gold then Fx.Golden.power else Fx.Capture.litBrightness
-			return item.color:Lerp(lit, if room.gold then 0.75 else Fx.Capture.lampMix), item.brightness * power
+			return item.color:Lerp(lit, if room.gold then 0.75 else Fx.Capture.lampMix[if lit == Fx.Colors.lit[2] then 2 else 1]), item.brightness * power
 		end
 		return item.color, item.brightness * Fx.Capture.unlitBrightness
 	end

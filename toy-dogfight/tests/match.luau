@@ -212,7 +212,16 @@ for _, r in results do
 	end
 end
 assert(mine == 4, "one results page each: " .. mine)
-assert(#people == 4 and not Slots.isBot(results[#results].data.mvp), "a person is MVP before any bot")
+-- a person comes before any bot, once they have earned it
+assert(#people == 4, "four left")
+for _, one in Slots.list do
+	Slots.add(one, "Score", (if one.player then 0 else 2000) - one.attrs.Score)
+end
+local ace = Slots.list[people[1].slot()]
+Slots.add(ace, "Score", C.MvpLeast - 1)
+assert(Slots.isBot(Match.star()), "best pilot for next to nothing")
+Slots.add(ace, "Score", 1)
+assert(Match.star() == ace.n, "a person comes before any bot")
 h.removePlayer(people[4].player)
 people[4] = nil
 do -- somebody arrives while the results are up
