@@ -217,7 +217,8 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	s.boosting = boosting
 
 	-- turning
-	local scale = if boosting then H.boostTurn elseif input.brake then H.brakeTurn else 1
+	local lever = clean(input.throttle or 0)
+	local scale = if boosting then H.boostTurn elseif input.brake then H.brakeTurn elseif lever < 0 then 1 - lever * (H.slowTurn - 1) else 1 + lever * (H.fastTurn - 1)
 	if s.rollTime > 0 then
 		scale *= R.turnScale
 	end
@@ -267,7 +268,7 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	end
 
 	-- speed
-	local target = if boosting then stats.boostSpeed elseif input.brake then stats.speed * H.brakeSpeed else stats.speed
+	local target = if boosting then stats.boostSpeed elseif input.brake then stats.speed * H.brakeSpeed elseif lever < 0 then stats.speed * (1 + lever * (1 - H.slow)) else stats.speed * (1 + lever * (H.fast - 1))
 	local slope = sin(s.pitch)
 	target *= if slope < 0 then 1 - slope * H.diveSpeed else 1 - slope * H.climbSpeed
 	target = max(target, H.minSpeed)
@@ -331,13 +332,14 @@ function Flight.assist(s: State, input: Types.FlightInput, stats: Types.PlaneSta
 		local dr = if r then (r - s.position).Magnitude else reach
 		x += if dl > dr then -amount else amount
 	end
-	return { steer = Vector2.new(clamp(x, -1, 1), clamp(y, -1, 1)), boost = input.boost, roll = input.roll, brake = input.brake }
+	return { steer = Vector2.new(clamp(x, -1, 1), clamp(y, -1, 1)), boost = input.boost, roll = input.roll, brake = input.brake, throttle = input.throttle }
 end
 
 -- A light hand on the stick towards `goal`: an enemy's lead point or the middle of a ring. It also calms the stick close to
 -- the goal, where people swing past it. Steering clearly the other way switches it off at once. Returns a new input.
-function Flight.guide(s: State, input: Types.FlightInput, stats: Types.PlaneStats, goal: Vector3): Types.FlightInput
+function Flight.guide(s: State, input: Types.FlightInput, stats: Types.PlaneStats, goal: Vector3, strength: number?): Types.FlightInput
 	local G = Config.LineUp
+	local most = strength or G.steer
 	local yaw, pitch = Flight.angles(goal - s.position)
 	local offX, offY = wrap(s.yaw - yaw), pitch - s.pitch -- + is right, + is up: the way the stick points
 	local close = 1 - clamp(math.sqrt(offX * offX + offY * offY) / rad(G.calmAngle), 0, 1)
@@ -345,7 +347,7 @@ function Flight.guide(s: State, input: Types.FlightInput, stats: Types.PlaneStat
 		if stick * off < 0 and abs(stick) > G.letGo then
 			return stick
 		end
-		local pull = clamp(off / rad(rate) / G.settle, -G.steer, G.steer)
+		local pull = clamp(off / rad(rate) / G.settle, -most, most)
 		return clamp(stick * (1 - G.calm * close) + pull * (1 - 0.5 * abs(stick)), -1, 1)
 	end
 	return {
@@ -353,6 +355,7 @@ function Flight.guide(s: State, input: Types.FlightInput, stats: Types.PlaneStat
 		boost = input.boost,
 		roll = input.roll,
 		brake = input.brake,
+		throttle = input.throttle,
 	}
 end
 

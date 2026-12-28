@@ -210,7 +210,7 @@ local function chaos(t, seconds, check)
 			local a = now * 1.5 + i
 			t.poses[i] = CF.new(-180 + math.cos(a) * 70, 50, math.sin(a) * 60)
 				* CF.Angles(0, -a, if frame % 60 < 16 then frame * 0.4 else 0)
-			t.speeds[i] = if frame % 50 < 20 then 60 else 38
+			t.speeds[i] = if frame % 50 < 20 then 64 else 38
 			local weapon = WEAPONS[(frame + i) % 7 + 1]
 			local p = t.poses[i].Position
 			Effects.muzzle(i, weapon, p, t.poses[i].LookVector)
@@ -518,7 +518,7 @@ do
 			end
 			assert(most > 0, c.id .. " shows nothing")
 			local calmLit = most
-			t.speeds[1] = 60
+			t.speeds[1] = 64
 			t.h.step(1 / 30, 3)
 			t.speeds[1] = 38
 			assert(lit("ParticleEmitter") > 0 and lit("Trail") + lit("ParticleEmitter") > calmLit - 1, c.id .. " boost")
@@ -814,7 +814,7 @@ do
 	-- boost: lines once, one kick
 	t.h.step(1 / 30, 150)
 	t.kicks = 0
-	t.speeds[1] = 60
+	t.speeds[1] = 64
 	t.h.step(1 / 30, 4)
 	assert(E.stats().chips > 0 and t.kicks == 1, "boost start")
 	t.h.step(1 / 30, 30)

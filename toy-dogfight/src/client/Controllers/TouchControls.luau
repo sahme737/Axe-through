@@ -1,6 +1,7 @@
 --!strict
 -- Thumbs. Left: a stick that appears where the thumb lands. Right: fire, boost, special, nothing else.
 -- ROLL is always there: towards the stick, or towards the half you press. A flick anywhere on the right rolls too.
+-- LOCK holds on to an enemy in range. The lever beside the stick is the speed: it stays where the thumb leaves it.
 -- Sliding from FIRE onto BOOST (or back) holds both with one thumb.
 -- Every frame: ctx.Input.setTouch(steer, fire, boost, special, roll). `special` is true while held; `roll` is -1 or 1
 -- for exactly one call per flick.
@@ -18,7 +19,7 @@ local C = Ui.Color
 local V2 = Vector2.new
 local TouchControls = {}
 
-type Touch = { from: Vector2, at: number, stick: boolean, held: { [string]: boolean }, flicked: boolean, roll: number }
+type Touch = { from: Vector2, at: number, stick: boolean, held: { [string]: boolean }, flicked: boolean, roll: number, lever: boolean }
 
 local ctx: any
 local screen: UiKit.Screen
@@ -31,6 +32,8 @@ local specialView: UiKit.View
 local specialEmpty: any
 local pips: { any } = {}
 local rollButton: { box: any, face: any, paint: any, fill: any, label: any, arrows: { any }, edge: any, look: string }
+local lever: { box: any, track: any, fill: any, handle: any, label: any }
+local lockLook: { text: any, edge: any, paint: any, state: string }
 local litUntil = 0 -- someone is shooting at you
 local steer = Vector2.zero
 local roll = 0
@@ -45,7 +48,7 @@ local function disc(name: string, spec: any, up: Color3, low: Color3): any
 	}, screen.root)
 	local scale = UiKit.new("UIScale", {}, gui)
 	UiKit.shadow(gui, spec.size / 2, 0.8)
-	local rim = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45 }, gui)
+	local rim = UiKit.new("Frame", { Name = "Rim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45 }, gui)
 	UiKit.corner(rim)
 	UiKit.stroke(rim, C.cream, 2, 0.45)
 	local face = UiKit.canvas({
@@ -101,13 +104,41 @@ local function build()
 	UiKit.outline(UiKit.text("BOOST", { Size = UDim2.fromScale(1, 0.98), ZIndex = 5 }, boost, "display", 23, C.light, "Center"), 2, C.ink, 0.25)
 	local special = disc("special", Ui.TouchButtons.special, C.navyUp, C.navy)
 	specialView = UiKit.view({ Name = "Model", Position = UDim2.fromOffset(9, 4), Size = UDim2.fromOffset(64, 60) }, nil, { yaw = 215, tilt = 16 }, special)
-	specialEmpty = UiKit.text("EMPTY", { Size = UDim2.fromScale(1, 0.98) }, special, "head", 17, C.mute, "Center")
+	specialEmpty = UiKit.text("LOADING", { Size = UDim2.fromScale(1, 0.98) }, special, "head", 17, C.mute, "Center")
 	local row = UiKit.group({ AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -9), Size = UDim2.new(1, 0, 0, 9) }, special)
 	UiKit.list(row, true, 4, "Center", "Center")
 	for i = 1, 6 do
 		pips[i] = UiKit.new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(9, 9), BackgroundColor3 = C.brassUp, Visible = false }, row)
 		UiKit.corner(pips[i])
 	end
+
+	local lock = disc("lock", Ui.TouchButtons.lock, C.navyUp, C.navy)
+	lockLook = {
+		text = UiKit.text("LOCK", { Size = UDim2.fromScale(1, 0.98), ZIndex = 5 }, lock, "display", 25, C.light, "Center"),
+		paint = lock:FindFirstChild("Paint"):FindFirstChildOfClass("UIGradient"),
+		edge = buttons.lock.gui:FindFirstChild("Rim"):FindFirstChildOfClass("UIStroke"),
+		state = "",
+	}
+
+	local v = Ui.Lever
+	local slide = UiKit.group({ Name = "Lever", AnchorPoint = V2(0.5, 1), Position = UDim2.new(0, v.x, 1, -v.y), Size = UDim2.fromOffset(v.w, v.h) }, root)
+	UiKit.shadow(slide, 16, 0.8)
+	local slot = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45 }, slide)
+	UiKit.corner(slot, 16)
+	UiKit.stroke(slot, C.cream, 2, 0.45)
+	local track = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 14, 1, -v.handle - 12), BackgroundColor3 = C.navy }, slide)
+	UiKit.corner(track, 7)
+	local fill = UiKit.new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1) }, track)
+	UiKit.corner(fill, 7)
+	UiKit.gradient(fill, C.brassUp, C.brass)
+	-- cruise: a notch half way up
+	UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(34, 3), BackgroundColor3 = C.cream, BackgroundTransparency = 0.4, ZIndex = 2 }, track)
+	local handle = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -10, 0, v.handle), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 3 }, track)
+	handle.Size = UDim2.fromOffset(v.w - 10, v.handle)
+	UiKit.corner(handle, 10)
+	UiKit.gradient(handle, C.cream, C.creamDown, 90)
+	UiKit.stroke(handle, C.brass, 3, 0.1)
+	lever = { box = slide, track = track, fill = fill, handle = handle, label = UiKit.text("SPEED", { Size = UDim2.fromScale(1, 1), ZIndex = 4 }, handle, "display", 17, C.paperInk, "Center") }
 
 	local r = Ui.RollButton
 	local box = UiKit.group({ Name = "Roll", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -r.x, 1, -r.y), Size = UDim2.fromOffset(r.w, r.h) }, root)
@@ -173,6 +204,13 @@ local function placeStick(at: Vector2?, knob: Vector2)
 	stick.base.BackgroundTransparency = if at then 0.5 else 0.72
 end
 
+local function pull(p: Vector2) -- the lever follows the thumb
+	local at, size = lever.track.AbsolutePosition, lever.track.AbsoluteSize
+	local up = 1 - (p.Y - at.Y) / math.max(size.Y, 1)
+	local value = math.clamp(up * 2 - 1, -1, 1)
+	ctx.Input.setThrottle(if math.abs(value) < 0.12 then 0 else value) -- drops into the notch
+end
+
 local function press(name: string, on: boolean)
 	local b = buttons[name]
 	b.disc.GroupTransparency = if on then 0 else 0.12
@@ -184,12 +222,15 @@ local function began(input: InputObject, used: boolean)
 		return
 	end
 	local p = V2(input.Position.X, input.Position.Y)
-	local touch: Touch = { from = p, at = os.clock(), stick = false, held = {}, flicked = false, roll = 0 }
+	local touch: Touch = { from = p, at = os.clock(), stick = false, held = {}, flicked = false, roll = 0, lever = false }
 	local rolls = rollButton.box
 	if rolls.Visible and within(rolls, p) then
 		ctx.Input.roll(if p.X < rolls.AbsolutePosition.X + rolls.AbsoluteSize.X / 2 then -1 else 1) -- it prefers the stick's side
 		UiKit.pop(rolls, 0.9)
 		touch.flicked = true
+	elseif lever.box.Visible and within(lever.box, p) then
+		touch.lever = true
+		pull(p)
 	elseif within(stick.zone, p) then
 		for _, other in touches do
 			if other.stick then
@@ -203,6 +244,9 @@ local function began(input: InputObject, used: boolean)
 		if name then
 			touch.held[name] = true
 			press(name, true)
+			if name == "lock" then
+				ctx.Input.lock()
+			end
 		end
 	end
 	touches[input] = touch
@@ -214,7 +258,10 @@ local function moved(input: InputObject)
 		return
 	end
 	local p = V2(input.Position.X, input.Position.Y)
-	if touch.stick then
+	if touch.lever then
+		pull(p)
+		return
+	elseif touch.stick then
 		local reach = Flight.Input.stickRadius * math.max(screen.scale, 0.75)
 		local d = (p - touch.from) / reach
 		if d.Magnitude > 1 then
@@ -317,6 +364,22 @@ local function draw()
 		b.gui.Visible = up
 	end
 	drawRoll(up)
+	lever.box.Visible = up
+	local value = ctx.Input.throttle()
+	lever.handle.Position = UDim2.fromScale(0.5, 0.5 - value / 2)
+	lever.fill.Size = UDim2.fromScale(1, 0.5 + value / 2)
+	local look = if ctx.Lock.slot ~= 0 then "on" elseif ctx.Lock.ready() ~= 0 then "ready" else "none"
+	if look ~= lockLook.state then
+		lockLook.state = look
+		lockLook.text.Text = if look == "on" then "LOCKED" else "LOCK"
+		lockLook.text.TextSize = if look == "on" then 20 else 25
+		lockLook.text.TextColor3 = if look == "on" then C.paperInk elseif look == "ready" then C.light else C.mute
+		lockLook.paint.Color = if look == "on" then ColorSequence.new(C.brassUp, C.brass) elseif look == "ready" then ColorSequence.new(C.warn, Ui.Team[1].down) else ColorSequence.new(C.navyUp, C.navy)
+		lockLook.edge.Color, lockLook.edge.Transparency = if look == "none" then C.cream else C.brassUp, if look == "none" then 0.45 else 0
+		if look ~= "none" then
+			UiKit.pop(buttons.lock.gui, 1.12)
+		end
+	end
 	if slot then
 		local special = slot:GetAttribute("Special") or ""
 		local ammo = slot:GetAttribute("SpecialAmmo") or 0
@@ -325,7 +388,7 @@ local function draw()
 			local def = Ui.Special[special]
 			local model = if def then UiKit.pickup(special) else nil
 			specialView.set(model)
-			specialEmpty.Text = if model then "" elseif def then def.short else "EMPTY"
+			specialEmpty.Text = if model then "" elseif def then def.short else "LOADING"
 			specialEmpty.TextColor3 = if def then C.light else C.mute
 			if def then
 				buttons.special.scale.Scale = 1.2
@@ -345,7 +408,7 @@ function TouchControls.point(name: string?)
 		ring:Destroy()
 		ring = nil
 	end
-	local at = if name == "stick" then stick.base elseif name and buttons[name] then buttons[name].gui else nil
+	local at = if name == "stick" then stick.base elseif name == "lever" then lever.box elseif name and buttons[name] then buttons[name].gui else nil
 	if at and enabled then
 		ring = UiKit.new("Frame", { Name = "Ring", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 18, 1, 18), BackgroundTransparency = 1 }, at)
 		UiKit.corner(ring)

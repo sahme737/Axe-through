@@ -336,6 +336,7 @@ local lost: any -- what the last hits took, running out
 local shownShare = 1
 local gauge: any
 local specialBox: any
+local speedBox: { box: any, bar: any, notch: any, number: any, key: any }
 local specialView: UiKit.View?
 local specialName: any
 local specialKey: any
@@ -367,6 +368,22 @@ local function buildOwn(root: any)
 		UiKit.corner(pip, 3)
 		pips[i] = pip
 	end
+
+	-- how fast you fly, and where the lever stands: on touch the lever is on screen already
+	local left = group({ Name = "Speed", AnchorPoint = V2(1, 1), Position = UDim2.new(0.5, -152, 1, -18), Size = UDim2.fromOffset(176, 58) }, root)
+	local plate2 = UiKit.plate({ Size = UDim2.fromScale(1, 1) }, left, 10, 0.3, 0.5)
+	text("SPEED", { Position = UDim2.fromOffset(12, 5), Size = UDim2.fromOffset(60, 26) }, plate2.body, "head", 18)
+	local track = UiKit.bar({ Position = UDim2.fromOffset(12, 37), Size = UDim2.new(1, -24, 0, 10) }, plate2.body, C.brassUp, C.brass)
+	local notch = new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 20), BackgroundColor3 = C.light, ZIndex = 6 }, new("Frame", { Name = "Notches", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 37), Size = UDim2.new(1, -24, 0, 10) }, plate2.body))
+	UiKit.corner(notch, 3)
+	UiKit.stroke(notch, C.ink, 1.25, 0.3)
+	speedBox = {
+		box = left,
+		bar = track,
+		notch = notch,
+		number = text("", { Position = UDim2.fromOffset(70, 5), Size = UDim2.fromOffset(34, 26) }, plate2.body, "number", 20, C.brassUp, "Center"),
+		key = UiKit.key("W  S", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -8, 0, 7), Size = UDim2.fromOffset(62, 24) }, plate2.body),
+	}
 
 	down = {} :: any
 	local card = UiKit.plate({ Name = "Down", AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -78), Size = UDim2.fromOffset(400, 104), Visible = false }, root, 12, 0.08, 1)
@@ -419,6 +436,7 @@ local function updateOwn(now: number)
 	gauge.Visible = alive
 	local touch = UiKit.device() == "touch"
 	specialBox.Visible = alive and not touch
+	speedBox.box.Visible = alive and not touch
 	local hurt = false
 	if slot and alive then
 		local health, most = slot:GetAttribute("Health") or 0, slot:GetAttribute("MaxHealth") or 100
@@ -443,6 +461,16 @@ local function updateOwn(now: number)
 		if pilot.state then
 			boostBar.set(pilot.state.boost, true)
 			boostBar.color(if pilot.state.boosting then C.light else C.brassUp, C.brass)
+			if not touch then
+				local stats, H = pilot.stats(), Flight.Handling
+				local slow, fast = stats.speed * H.slow, stats.boostSpeed
+				local lever = ctx.Input.throttle()
+				local want = stats.speed * (if lever < 0 then 1 + lever * (1 - H.slow) else 1 + lever * (H.fast - 1))
+				speedBox.bar.set(math.clamp((pilot.state.speed - slow * 0.75) / (fast - slow * 0.75), 0, 1), true)
+				speedBox.notch.Position = UDim2.fromScale(math.clamp((want - slow * 0.75) / (fast - slow * 0.75), 0, 1), 0.5)
+				speedBox.number.Text = tostring(math.floor(pilot.state.speed + 0.5))
+				speedBox.key.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).speed
+			end
 		end
 	end
 	for _, edge in glow do
@@ -454,7 +482,7 @@ local function updateOwn(now: number)
 		if special ~= shownSpecial then
 			shownSpecial = special
 			local def = Ui.Special[special]
-			specialName.Text = if def then def.short else "NO PICKUP"
+			specialName.Text = if def then def.short else "LOADING"
 			specialName.TextColor3 = if def then C.light else C.mute
 			if specialView then
 				specialView.set(if def then UiKit.pickup(special) else nil)
@@ -491,6 +519,7 @@ local hitMark: any
 local hitUntil, downUntil = 0, 0
 local lead: any
 local bracket: any
+local lockLabel: any
 local target: { box: any, name: any, bar: UiKit.Bar }
 type NameTag = { box: any, mark: any, label: any, bot: any, wing: any, slot: number }
 local names: { NameTag } = {}
@@ -536,6 +565,9 @@ local function buildMarks(root: any)
 		new("Frame", { Size = UDim2.fromOffset(20, 4), BackgroundColor3 = C.warn }, corner)
 		new("Frame", { Size = UDim2.fromOffset(4, 20), BackgroundColor3 = C.warn }, corner)
 	end
+
+	lockLabel = text("LOCKED", { Name = "LockLabel", AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(120, 22), Visible = false }, root, "display", 19, C.brassUp, "Center")
+	UiKit.outline(lockLabel, 2)
 
 	local box = group({ Name = "Target", AnchorPoint = V2(0.5, 1), Size = UDim2.fromOffset(120, 30), Visible = false }, root)
 	target = {
@@ -836,7 +868,28 @@ local function updateMarks(now: number)
 	elseif not wants or now - lockSeen > L.keep then
 		lockSlot = 0
 	end
+	local held: number = ctx.Lock.slot
+	if held ~= 0 then -- the LOCK button: it holds whoever it was pressed on, and a missile knows them already
+		lockSlot, lockSince, lockSeen = held, math.min(ctx.Lock.since, now), now
+	end
 	bracket.Visible = lockSlot ~= 0
+	local ready: number = if mine then ctx.Lock.ready() else 0
+	lockLabel.Visible = false
+	if held ~= 0 or ready ~= 0 then
+		local cf = ctx.RemotePlanes.pose(if held ~= 0 then held else ready)
+		if cf then
+			local x, y, front = UiKit.project(cam, fov, size, cf.Position)
+			lockLabel.Visible = front
+			lockLabel.Position = UDim2.fromOffset(x / scale, y / scale + 68)
+			lockLabel.Text = if held ~= 0 then "LOCKED" elseif UiKit.device() == "touch" then "LOCK" else `[{(if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).lock}] LOCK`
+			lockLabel.TextColor3 = if held ~= 0 then C.brassUp else C.light
+		end
+	end
+	for _, side in bracket:GetChildren() do
+		for _, bar in side:GetChildren() do
+			(bar :: any).BackgroundColor3 = if held ~= 0 then C.brassUp else C.warn
+		end
+	end
 	if lockSlot ~= 0 then
 		local cf = ctx.RemotePlanes.pose(lockSlot)
 		if cf then

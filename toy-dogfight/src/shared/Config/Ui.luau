@@ -99,8 +99,11 @@ return {
 		fire = { x = 104, y = 116, size = 136 },
 		boost = { x = 232, y = 70, size = 96 },
 		special = { x = 232, y = 186, size = 96 },
+		lock = { x = 340, y = 122, size = 96 },
 	},
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
+	-- The speed lever: middle of its foot, from the bottom left, clear of the stick at rest
+	Lever = { x = 284, y = 40, w = 62, h = 196, handle = 40 },
 	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- always there, clear of FIRE
 
 	-- Skill callouts (docs/POLISH.md, B). `size` 1-3 is how loud, `rank` decides which one is the headline when several land
@@ -151,7 +154,7 @@ return {
 	RoomShort = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living" } :: { [string]: string }, -- beside a padlock or x3
 
 	Special = {
-		rocket = { name = "Bottle rocket", short = "ROCKET" },
+		rocket = { name = "Bottle rocket", short = "MISSILE" },
 		band = { name = "Rubber bands", short = "BANDS" },
 		marble = { name = "Marble bomb", short = "MARBLE" },
 		tack = { name = "Thumbtacks", short = "TACKS" },
@@ -164,8 +167,8 @@ return {
 	Chat = { desk = Vector2.new(0.75, 0.55), touch = Vector2.new(0.65, 0.5) },
 
 	Keys = {
-		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", roll = "Q  E", brake = "C", menu = "M" },
-		gamepad = { fire = "RT", boost = "A", special = "X", roll = "LB  RB", brake = "LT", menu = "BACK" },
+		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", lock = "R", roll = "Q  E", speed = "W  S", menu = "M" },
+		gamepad = { fire = "RT", boost = "A", special = "X", lock = "LT", roll = "LB  RB", speed = "R STICK", menu = "BACK" },
 	},
 
 	-- Tutorial: one line at a time, at most eight words
@@ -176,9 +179,10 @@ return {
 			{ id = "goal", touch = GOAL, mouse = GOAL, gamepad = GOAL },
 			{ id = "steer", touch = "Pull the stick down to climb", mouse = "Pull the mouse down to climb", gamepad = "Pull the left stick down to climb" },
 			{ id = "fire", touch = "Hold FIRE to shoot enemy planes", mouse = "Hold click to shoot enemy planes", gamepad = "Hold right trigger to shoot enemy planes" },
-			{ id = "boost", touch = "Hold BOOST to go faster", mouse = "Hold Shift to go faster", gamepad = "Hold A to go faster" },
+			{ id = "lock", touch = "Near an enemy? Tap LOCK to auto-aim", mouse = "Near an enemy? Right-click to auto-aim", gamepad = "Near an enemy? Left trigger to auto-aim" },
+			{ id = "speed", touch = "Slide the lever: faster or slower", mouse = "W is faster, S is slower", gamepad = "Right stick: faster or slower" },
 			{ id = "ring", touch = "Fly through the ring, light your room", mouse = "Fly through the ring, light your room", gamepad = "Fly through the ring, light your room" },
-			{ id = "special", touch = "Grab a pickup, then tap SPECIAL", mouse = "Grab a pickup, then press F", gamepad = "Grab a pickup, then press X" },
+			{ id = "special", touch = "Tap the missile button to fire it", mouse = "Press F to fire your missile", gamepad = "Press X to fire your missile" },
 		} :: { Step },
 		steerPlain = "Steer up to climb, down to dive", -- when "Pull back to climb" is off
 		done = "You know it all. Have fun!",

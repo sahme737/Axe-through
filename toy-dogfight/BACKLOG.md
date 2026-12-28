@@ -13,6 +13,7 @@
 - [x] Growth review (`docs/STORE.md`), fixes in
 - [x] Tester PASS, headless (2026-12-28)
 - [x] First full match in Studio (2026-12-28): no script errors; lighting, splats, switch rings and best pilot fixed
+- [x] Speed lever, propellers that show the speed, LOCK with auto-aim, refilling missiles (Syed, 2026-12-28; `tests/lock`). Not yet flown in Studio
 - [~] Real players fly as their own mini avatar, with a parachute when shot down (`tests/avatars`). Seen in Studio with a real avatar on all six planes and under the parachute. Still to see there: the later fixes (3D jacket sleeves, tall hats, long hair, Loop seat, locked blue ring) and phone frame rate
 - [ ] Syed's playtest in Studio (`docs/PLAN.md`, playtest list). Watch: steering 12/18, 12 s room lock, blackout on a phone, frame rate
 

@@ -292,6 +292,7 @@ local function step(dt: number)
 	input.poll(dt)
 	local s = Pilot.state
 	if not s then
+		ctx.Lock.step(nil, dt)
 		return
 	end
 	if folder and folder:GetAttribute("Parked") == true then
@@ -307,7 +308,11 @@ local function step(dt: number)
 	local help = over
 		or input.away() -- flying on by itself behind a menu or a chat message
 		or on("WallHelp")
-	if not over and not input.away() and on("LineUp") then
+	ctx.Lock.step(if over then nil else s, dt)
+	local held = ctx.Lock.target()
+	if held and not input.away() then
+		wish = Flight.guide(s, wish, stats, Ballistics.lead(s.position, held.position, held.velocity, PELLET), Combat.LockOn.steer)
+	elseif not over and not input.away() and on("LineUp") then
 		local goal = lineUp(s, dt, input.firing())
 		if goal then
 			wish = Flight.guide(s, wish, stats, goal)

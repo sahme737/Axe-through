@@ -35,7 +35,7 @@ type Live = Ballistics.Shot & {
 	targetLife: number,
 	press: Press,
 }
-type Gun = { tokens: number, at: number, specialAt: number, holdUntil: number?, cone: { number }, coneSeen: { number }, coneLife: { number } }
+type Gun = { tokens: number, at: number, specialAt: number, holdUntil: number?, emptyAt: number?, cone: { number }, coneSeen: { number }, coneLife: { number } }
 
 local Weapons = {}
 Weapons.live = {} :: { Live } -- pellets, bands, rockets, marbles, fireworks
@@ -495,11 +495,29 @@ local function locks(dt: number)
 	end
 end
 
+-- A person with nothing to fire gets a missile back after a while
+local function refill()
+	local M = Config.Missiles
+	for _, p in ctx.Planes.list do
+		local gun, slot = guns[p.n], ctx.Slots.list[p.n]
+		if not p.alive or p.parked or slot.attrs.Special ~= "" or ctx.Slots.isBot(p.n) then
+			gun.emptyAt = nil
+		elseif not gun.emptyAt then
+			gun.emptyAt = now
+		elseif now - gun.emptyAt >= (if gun.emptyAt - p.spawnedAt < 1 then M.first else M.refill) then
+			gun.emptyAt = nil
+			ctx.Slots.set(slot, "Special", M.id)
+			ctx.Slots.set(slot, "SpecialAmmo", M.ammo)
+		end
+	end
+end
+
 function Weapons.step(dt: number, time: number)
 	now = time
 	if now >= lockAt then
 		lockAt = now + 0.1
 		locks(math.max(0.1, dt))
+		refill()
 	end
 	for i = 1, #Weapons.live do
 		local shot = Weapons.live[i]

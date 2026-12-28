@@ -11,7 +11,7 @@ roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 	end
 end)
 
-local ORDER = { "Haptics", "Input", "CameraRig", "Pilot", "RemotePlanes", "Shots" }
+local ORDER = { "Haptics", "Input", "CameraRig", "Lock", "Pilot", "RemotePlanes", "Shots" }
 
 local function boot(options)
 	options = options or {}
@@ -450,14 +450,14 @@ do
 	end, menu = function(on)
 		gui.MenuIsOpen = on
 	end } do
-		key(E.KeyCode.W, true)
+		key(E.KeyCode.Up, true)
 		key(E.KeyCode.Space, true)
 		h.step(1 / 60, 15)
 		assert(In.firing() and In.read().steer.Y == 1, name .. ": flies before")
 		set(true)
 		h.step(1 / 60)
 		assert(not In.firing() and In.read().steer.Magnitude == 0, name .. " lets go")
-		for _, code in { "W", "A", "Space", "F", "Q", "M", "LeftShift" } do
+		for _, code in { "Up", "W", "A", "Space", "F", "Q", "M", "LeftShift" } do
 			key(E.KeyCode[code], true)
 		end
 		h.step(1 / 60, 10)

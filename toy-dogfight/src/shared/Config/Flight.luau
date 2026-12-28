@@ -95,8 +95,12 @@ return {
 		bankResponse = 6, -- 1/s ease of the lean
 		diveSpeed = 0.12, -- up to +12% speed nose fully down; x sin(pitch)
 		climbSpeed = 0.1, -- up to -10% nose fully up
-		minSpeed = 22, -- slowest a plane ever flies on its own; below this it looks parked
-		brakeSpeed = 0.7, -- cruise multiplier while braking
+		slow = 0.55, -- throttle right back: x cruise
+		fast = 1.3, -- throttle right open: x cruise. Boost is still faster
+		slowTurn = 1.12, -- turning at the slowest: tight little circles
+		fastTurn = 0.94,
+		minSpeed = 18, -- slowest a plane ever flies on its own; below this it looks parked
+		brakeSpeed = 0.55, -- cruise multiplier while braking
 		brakeTurn = 1.12, -- turn multiplier while braking: radius shrinks to 62%, at the price of being slow
 		boostTurn = 0.85, -- turn multiplier while boosting: straight lines pay
 		boostMinStart = 0.15, -- of the tank, so a drained boost does not stutter
@@ -145,6 +149,8 @@ return {
 	},
 
 	Input = {
+		throttleRate = 0.8, -- of the whole lever a second, on keys and gamepad
+		throttleWheel = 0.12, -- one notch of the mouse wheel
 		stickDeadzone = 0.1,
 		stickCurve = 1.7, -- exponent: fine near the centre
 		stickRadius = 60, -- px at 1x scale on a phone

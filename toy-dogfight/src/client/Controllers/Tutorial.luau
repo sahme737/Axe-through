@@ -29,7 +29,7 @@ local clock = 0
 local placed, covered = false, false
 local taken = 0 -- hits from other planes
 
-local POINT: { [string]: string } = { steer = "stick", fire = "fire", boost = "boost", special = "special" }
+local POINT: { [string]: string } = { steer = "stick", fire = "fire", lock = "lock", speed = "lever", special = "special" }
 
 local function words(entry: any): string
 	return entry[UiKit.device()] or entry.mouse
@@ -187,7 +187,7 @@ local function update(dt: number)
 	local input = ctx.Input.read()
 	local id = STEPS[step].id
 	local need = if id == "goal" then Ui.Tutorial.readTime else 0.8
-	local trying = id == "goal" or (id == "steer" and input.steer.Magnitude > 0.35) or (id == "boost" and ctx.Pilot.state and ctx.Pilot.state.boosting)
+	local trying = id == "goal" or (id == "steer" and input.steer.Magnitude > 0.35) or (id == "speed" and math.abs(ctx.Input.throttle()) > 0.3) or (id == "lock" and ctx.Lock.slot ~= 0)
 	if trying then
 		effort += dt
 	end

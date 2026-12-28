@@ -32,7 +32,8 @@ local Avatars = require(script.Parent.Parent.Avatars)
 local N = Config.Net
 local KEPT = 8 -- snapshots per plane
 local TRUST = 0.5 -- seconds an event beats the slot's `Alive`
-local SPIN, SPIN_BOOST = 26, 38 -- radians/s of the propeller
+local SPIN_SLOW, SPIN_FAST = 5, 40 -- radians/s of the propeller, from the slowest a plane flies to full boost
+local BLUR_ON, BLUR_OFF = 0.4, 0.34 -- share of that range: above it a soft disc, below it you can count the blades
 local SPIN_RANGE: { [string]: number } = { Low = 70, Medium = 150, High = 260 }
 local PICKUP_RANGE: { [string]: number } = { Low = 110, Medium = 190, High = 320 } -- further away they hang still
 local TELEPORT = 260 -- studs/s no plane can do: it was put there
@@ -60,6 +61,7 @@ type Plane = {
 	guessed: boolean, -- drawn past the newest snapshot
 	ease: Vector3, -- what is left of the jump back from a guess
 	angle: number,
+	blur: boolean, -- propeller drawn as a disc
 	parked: boolean,
 	seen: boolean,
 	rider: number?, -- whose avatar the model carries
@@ -108,6 +110,7 @@ for n = 1, MatchConfig.Seats do
 		guessed = false,
 		ease = Vector3.zero,
 		angle = n,
+		blur = true,
 		parked = true,
 		seen = true,
 		rider = nil,
@@ -215,6 +218,7 @@ local function buildPlane(p: Plane)
 	local old = p.model
 	local model = Avatars.build(p.planeId, p.look, p.wantRider, { detail = detail })
 	PlaneModel.spin(model, 0, true) -- motion blur discs on
+	p.blur = true
 	model.Name = "Plane" .. p.n
 	local root = model.PrimaryPart :: BasePart
 	table.clear(p.hubs)
@@ -469,7 +473,15 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 	if model then
 		PlaneModel.place(model, cf)
 		if (cf.Position - eye).Magnitude < spinRange then
-			p.angle = (p.angle + (if p.boosting then SPIN_BOOST else SPIN) * dt) % (2 * math.pi)
+			local stats = Config.Planes[p.planeId] or Config.Planes[Config.DefaultPlane]
+			local slow = stats.speed * Config.Handling.slow
+			local share = math.clamp((p.speed - slow) / (stats.boostSpeed - slow), 0, 1)
+			p.angle = (p.angle + (SPIN_SLOW + (SPIN_FAST - SPIN_SLOW) * share) * dt) % (2 * math.pi)
+			local blur = share > (if p.blur then BLUR_OFF else BLUR_ON)
+			if blur ~= p.blur then
+				p.blur = blur
+				PlaneModel.blur(model, blur)
+			end
 			for _, hub in p.hubs do
 				hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, p.angle)
 			end

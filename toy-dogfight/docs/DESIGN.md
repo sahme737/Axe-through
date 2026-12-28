@@ -1,5 +1,12 @@
 # Design: rules and numbers
 
+> **2026-12-28, Syed: "speed should be controllable... the fans move slower... a missile lock button... it auto aims".** Built, and it wins over anything older below.
+> - **Speed lever.** Any speed from 0.55 to 1.3 of cruise, and it stays where you leave it (slower turns a little tighter). Phone: a lever beside the stick. Keys: W faster, S slower, or the mouse wheel. Gamepad: right stick or d-pad up and down. Steering keys are now A, D and the arrows. Boost still goes past the lever.
+> - **Propellers show it:** single blades you can see turning when slow, a blur when fast. Desktop and gamepad also get a speed gauge.
+> - **LOCK.** Lights up with an enemy within 180 studs and 60 degrees in front of you, in sight. Pressing it holds them: the nose leans after them, shots within 25 degrees go to their lead point, missiles home on them. Press again for the next enemy, or to let go. It breaks after 1.5 s out of sight, range or view. Phone: LOCK button. Mouse: right button or R. Gamepad: left trigger. The server accepts up to 25 degrees of aim help from people; robots keep 12 and have no lock.
+> - **Missiles come back.** People get one 2 s after launch and another 8 s after the Special is empty. Robots do not. Pickups still replace it.
+> - Numbers: `Config.Combat.LockOn`, `.Missiles`, `Config.Flight.Handling`. `tests/lock.luau` flies somebody who never aims, only locks and fires: about 120 hits in 71 s.
+
 > **2026-12-28, after Syed played it: "so SO fast... I can't get the planes in line to shoot or go through the circles".** Planes are about 40% slower (Sprout 40 studs/s, boost 58, radius 29, kitchen in 7 s), turn 20% slower, and rockets, wind, train and crash speeds follow. Rings are 17 studs in radius and count 5 beyond the rim. Pellets are 2.2 thick. Aim help is about 12 degrees and 90% on every device. New: `LineUp`, a light pull towards the enemy or ring you are nearly pointing at, which also calms the stick close to it; steering the other way lets go, and a settings switch turns it off. Wall help now works with a mouse too. Robots are all Rookies up to level 3. `tests/average_pilot.luau` flies a clumsy pilot: rings at the first try went from 58% to 100%, shoot-downs in 25 s from 0 of 60 (mouse) and 3% (touch) to about 95%. Tables and simulations below that quote speeds, radii or times are from before this change.
 
 Numbers live in `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau`; this file says what they mean and why. If the two disagree, the config wins. Studs, seconds, degrees; 40 studs = 1 m.
@@ -60,7 +67,7 @@ Time to kill if every pellet hits = (shots - 1) / 8.
 | Bumble | 20 | 2.4 s | 6.1 s |
 
 **Lead:** against a plane crossing at 64 studs/s, aim ahead by 64/320 = one fifth of the distance.
-**Aim help:** when an enemy's lead point is within 12 degrees (11 with a mouse) and 170 studs, the shot closes about 90% of the gap when fired. It never curves later. The server accepts at most 12 degrees of help.
+**Aim help:** when an enemy's lead point is within 12 degrees (11 with a mouse) and 170 studs, the shot closes about 90% of the gap when fired. It never curves later. The server accepts at most 12 degrees of help from robots and 25 from people (LOCK).
 **Fairness:** a shot is tested against where you saw the target, up to 0.35 s ago. Beyond that you must lead.
 
 Simulated lone duels, Sprout against Sprout with no roll, specials or teammates: middle result 18 s for good pilots, 46 s for ordinary ones; most beginner duels had no winner in 90 s. That is why the game leans on specials, teammates and rooms: in simulated 6 v 6 a life lasts 38 s.

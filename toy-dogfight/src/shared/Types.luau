@@ -18,6 +18,7 @@ export type FlightInput = {
 	boost: boolean,
 	roll: number, -- -1 left, 0 none, 1 right (edge triggered by the caller)
 	brake: boolean,
+	throttle: number?, -- -1 slowest, 0 or nil cruise, 1 fastest
 }
 
 export type FlightState = {

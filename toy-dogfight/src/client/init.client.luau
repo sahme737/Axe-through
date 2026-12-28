@@ -8,6 +8,7 @@ local ORDER = {
 	"Input",
 	"TouchControls",
 	"CameraRig",
+	"Lock",
 	"Pilot",
 	"RemotePlanes",
 	"Shots",

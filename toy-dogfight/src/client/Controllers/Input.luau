@@ -5,15 +5,17 @@
 --   Input.poll(dt)                                    once a frame, by Pilot; everyone else reads
 --   Input.read(): FlightInput                         same table every time, do not keep it. `roll` stays set until it starts
 --   Input.firing(): boolean                           trigger held
---   Input.takeSpecial(): boolean                      true once per press
+--   Input.takeSpecial(): boolean                      true once per press; Input.takeLock() the same for LOCK
+--   Input.setThrottle(-1..1), Input.throttle()        the speed lever, which stays where it is left
 --   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
 --   Input.roll(half)                                  the ROLL button: towards the stick, else by which half was pressed, -1 or 1
 --   Input.stick(): Vector2                            the shaped stick, for a cursor line on screen
 --   Input.park()                                      ignore where the cursor rests until it moves (launch, menu closed)
 --   Input.away(): boolean                             hands are elsewhere: our menu, Roblox's menu, chat, another window
 --   Input.takeActive(): boolean                       did a hand do anything since the last call
--- Mouse and keys: left button or Space fires, Shift boosts, F special, Q/E roll, right button or C brakes, WASD or arrows
--- steer, M menu. Gamepad: left stick, RT fire, A boost, X special, bumpers roll, LT brake, Back menu.
+-- Mouse and keys: left button or Space fires, Shift boosts, F special, Q/E roll, right button or R locks on, W/S or the
+-- wheel set the speed, C brakes, A/D and the arrows steer, M menu. Gamepad: left stick, RT fire, LT lock, A boost, B brake,
+-- X special, bumpers roll, right stick or d-pad up and down for speed, Back menu.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,9 +36,9 @@ local BLEND = 0.35 -- seconds until a woken cursor has full say
 local K, T = Enum.KeyCode, Enum.UserInputType
 
 local ACTIONS: { [string]: string } = { -- by KeyCode name
-	W = "up",
+	W = "faster",
 	Up = "up",
-	S = "down",
+	S = "slower",
 	Down = "down",
 	A = "left",
 	Left = "left",
@@ -46,13 +48,17 @@ local ACTIONS: { [string]: string } = { -- by KeyCode name
 	LeftShift = "boost",
 	RightShift = "boost",
 	C = "brake",
+	R = "lock",
 	F = "special",
 	Q = "rollLeft",
 	E = "rollRight",
 	M = "menu",
 	ButtonR2 = "fire",
 	ButtonA = "boost",
-	ButtonL2 = "brake",
+	ButtonL2 = "lock",
+	ButtonB = "brake",
+	DPadUp = "faster",
+	DPadDown = "slower",
 	ButtonX = "special",
 	ButtonL1 = "rollLeft",
 	ButtonR1 = "rollRight",
@@ -62,7 +68,10 @@ local ACTIONS: { [string]: string } = { -- by KeyCode name
 local ctx: { [string]: any } = {}
 local kind = "mouse"
 local held: { [string]: string } = {}
-local mouseFire, mouseBrake = false, false
+local mouseFire = false
+local throttle = 0 -- -1..1, stays where you leave it
+local padThrottle = 0
+local lockAge = math.huge
 local touch = { steer = Vector2.zero, fire = false, boost = false, special = false }
 local pad = Vector2.zero
 local keys = Vector2.zero
@@ -99,7 +108,7 @@ end
 
 local function letGo()
 	table.clear(held)
-	mouseFire, mouseBrake = false, false
+	mouseFire, padThrottle, lockAge = false, 0, math.huge
 	pad, keys = Vector2.zero, Vector2.zero
 	rollWish, specialAge = 0, math.huge
 	Input.park()
@@ -167,7 +176,7 @@ local function began(input: InputObject, used: boolean)
 		if input.UserInputType == T.MouseButton1 then
 			mouseFire = true
 		else
-			mouseBrake = true
+			lockAge = 0
 		end
 		return
 	end
@@ -190,6 +199,8 @@ local function began(input: InputObject, used: boolean)
 	held[input.KeyCode.Name] = action
 	if action == "special" then
 		specialAge = 0
+	elseif action == "lock" then
+		lockAge = 0
 	elseif action == "rollLeft" then
 		roll(-1)
 	elseif action == "rollRight" then
@@ -200,14 +211,26 @@ end
 local function ended(input: InputObject)
 	if input.UserInputType == T.MouseButton1 then
 		mouseFire = false
-	elseif input.UserInputType == T.MouseButton2 then
-		mouseBrake = false
 	else
 		held[input.KeyCode.Name] = nil
 	end
 end
 
-local function changed(input: InputObject)
+local function changed(input: InputObject, used: boolean)
+	if input.UserInputType == T.MouseWheel then
+		if not used and not Input.away() then
+			Input.setThrottle(throttle + math.sign(input.Position.Z) * Config.throttleWheel * 2)
+			active = true
+		end
+		return
+	elseif input.KeyCode == K.Thumbstick2 then
+		padThrottle = if math.abs(input.Position.Y) > 0.35 then input.Position.Y else 0
+		if padThrottle ~= 0 then
+			kind = "gamepad"
+			active = true
+		end
+		return
+	end
 	if input.KeyCode == K.Thumbstick1 then
 		pad = Vector2.new(input.Position.X, input.Position.Y)
 		if pad.Magnitude > 0.3 then
@@ -283,6 +306,7 @@ function Input.poll(dt: number)
 	end
 	rollAge += dt
 	specialAge += dt
+	lockAge += dt
 	if rollAge > KEEP then
 		rollWish = 0
 	end
@@ -296,7 +320,7 @@ function Input.poll(dt: number)
 	local wantX = (if is("right") then 1 else 0) - (if is("left") then 1 else 0)
 	local wantY = (if is("up") then 1 else 0) - (if is("down") then 1 else 0)
 	keys = Vector2.new(towards(keys.X, wantX, dt), towards(keys.Y, wantY, dt))
-	if next(held) ~= nil or mouseFire or mouseBrake then
+	if next(held) ~= nil or mouseFire then
 		active = true
 	end
 
@@ -316,7 +340,12 @@ function Input.poll(dt: number)
 	end
 	out.steer = steer
 	out.boost = touch.boost or is("boost")
-	out.brake = mouseBrake or is("brake")
+	local push = (if is("faster") then 1 else 0) - (if is("slower") then 1 else 0) + padThrottle
+	if push ~= 0 then
+		Input.setThrottle(throttle + math.clamp(push, -1, 1) * Config.throttleRate * 2 * dt)
+	end
+	out.throttle = throttle
+	out.brake = is("brake")
 	out.roll = rollWish
 	fire = touch.fire or mouseFire or is("fire")
 end
@@ -345,6 +374,26 @@ end
 function Input.takeSpecial(): boolean
 	local yes = Input.specialWaiting()
 	specialAge = math.huge
+	return yes
+end
+
+-- The throttle: -1 slowest, 0 cruise, 1 fastest.
+function Input.setThrottle(value: number)
+	throttle = math.clamp(value, -1, 1)
+end
+
+function Input.throttle(): number
+	return throttle
+end
+
+function Input.lock() -- the LOCK button on a phone
+	lockAge = 0
+	active = true
+end
+
+function Input.takeLock(): boolean
+	local yes = lockAge <= KEEP and not stopped
+	lockAge = math.huge
 	return yes
 end
 

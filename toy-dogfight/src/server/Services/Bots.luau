@@ -728,7 +728,7 @@ local function shoot(b: Brain, p: any, tier: Config.BotTier, look: Vector3, dt: 
 		b.burstEnd = now + (if b.firing then tier.burst else tier.pause) * (0.7 + random:NextNumber() * 0.6)
 	end
 	if b.firing and onTarget and now - p.firedAt >= 1 / w.rate then
-		ctx.Weapons.fire(b.n, at + look * Combat.MuzzleGap, Ballistics.turn(look, wish, Combat.AimHelp.serverMax), nil)
+		ctx.Weapons.fire(b.n, at + look * Combat.MuzzleGap, Ballistics.turn(look, wish, Combat.AimHelp.robots), nil)
 	end
 	return wish
 end

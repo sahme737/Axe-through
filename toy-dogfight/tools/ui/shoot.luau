@@ -348,6 +348,17 @@ scene("start", "fly", function(h)
 	h.state:SetAttribute("EndsAt", h.epoch + h.now + 234)
 	go(h, 20)
 end)
+scene("locked-on", "fly", function(h)
+	play(h)
+	h.slot(1):SetAttribute("Special", "rocket")
+	h.slot(1):SetAttribute("SpecialAmmo", 1)
+	local ctx = h.C
+	ctx("Input").setThrottle(-0.7)
+	ctx("Lock").slot = 2
+	go(h, 20)
+	ctx("Lock").slot = 2
+	go(h, 1)
+end)
 scene("hud-hurt", "fly", function(h)
 	play(h)
 	local s = h.slot(1)

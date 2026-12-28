@@ -143,15 +143,35 @@ return {
 		range = 170, -- studs; further shots are pure skill
 		degrees = { touch = 12, gamepad = 12, mouse = 11 } :: { [string]: number },
 		strength = { touch = 0.92, gamepad = 0.92, mouse = 0.9 } :: { [string]: number }, -- share of the gap closed
-		serverMax = 12, -- degrees between plane nose and shot the server accepts as help: the widest cone above
+		serverMax = 25, -- degrees between plane nose and shot the server accepts as help: a locked shot (LockOn.shotCone)
+		robots = 12, -- robots get no more help than an unlocked player
 		needsSight = true,
+	},
+
+	-- The LOCK button (client): holds on to one enemy, aims your shots at them and leans the nose after them
+	LockOn = {
+		range = 180, -- studs
+		cone = 60, -- degrees from the nose to take somebody
+		keepRange = 1.2, -- x range before it starts to slip
+		keepCone = 110,
+		keepTime = 1.5, -- seconds out of sight, range or view before it lets go
+		shotCone = 25, -- degrees a locked shot leaves the nose by
+		steer = 0.75, -- stick it adds; steering clearly the other way still wins
+	},
+
+	-- Every person's plane grows a missile back when it carries nothing. Robots do not.
+	Missiles = {
+		id = "rocket",
+		ammo = 1,
+		first = 2, -- seconds after a launch
+		refill = 8, -- seconds after the last special was used up
 	},
 
 	-- Rocket lock
 	Lock = {
 		range = 180,
 		minRange = 20,
-		cone = 16, -- degrees half angle
+		cone = 25, -- degrees half angle
 		time = 0.55, -- seconds to lock: long enough to see it coming
 		keep = 0.4, -- seconds a lock survives outside the cone
 		unlockedDamage = 1, -- it can be fired without a lock and just flies straight
@@ -162,7 +182,7 @@ return {
 	Rewind = {
 		max = 0.35, -- seconds: interpolation 0.12 + 230 ms round trip. Worse connections must lead their shots
 		originSlack = 14, -- studs between the claimed muzzle and where the server has you
-		directionSlack = 28, -- degrees between plane nose and claimed shot
+		directionSlack = 40, -- degrees between plane nose and claimed shot
 		rateSlack = 1.15, -- allowed over weapon rate, measured with a token bucket
 		rateBurst = 3,
 	},

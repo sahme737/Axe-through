@@ -462,7 +462,7 @@ local function hear(player: Player, data: any)
 	-- boost can not last for ever: the long run allows cruise plus what one tank refills
 	local extra = stats.boostSpeed - stats.speed
 	local duty = stats.boostTime / (stats.boostTime + stats.boostRefill)
-	local reserve = math.min(p.reserve + (stats.speed * dive * 1.1 + extra * duty * 1.2 + wind) * gap, extra * stats.boostTime * 1.4 + 80)
+	local reserve = math.min(p.reserve + (stats.speed * Config.Handling.fast * dive * 1.1 + extra * duty * 1.2 + wind) * gap, extra * stats.boostTime * 1.4 + 80)
 	local box = Layout.Bounds
 	local at = own.position
 	local inside = at.X > box.min.X and at.X < box.max.X and at.Y > box.min.Y and at.Y < box.max.Y and at.Z > box.min.Z and at.Z < box.max.Z

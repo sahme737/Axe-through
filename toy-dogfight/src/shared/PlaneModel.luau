@@ -1009,6 +1009,10 @@ PlaneModel.place = MeshKit.place
 -- `fast` shows the soft blur disc instead of leaving sharp blades to strobe.
 function PlaneModel.spin(model: Model, angle: number, fast: boolean?)
 	MeshKit.spin(model, angle)
+	PlaneModel.blur(model, fast == true)
+end
+
+function PlaneModel.blur(model: Model, fast: boolean)
 	local shown = if fast then 0.82 else 1
 	for i = 1, 2 do
 		local blur = model:FindFirstChild("Blur" .. i)

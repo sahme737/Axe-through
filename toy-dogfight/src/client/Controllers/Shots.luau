@@ -319,6 +319,21 @@ local function unconfirmed(weapon: string): number
 	return n
 end
 
+-- Where a shot goes: at the locked enemy if there is one and the nose is near enough, else with the usual help
+local LOCKED: Ballistics.Help = { degrees = Combat.LockOn.shotCone, strength = 1 }
+local only: { Ballistics.Target } = {}
+local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): Vector3
+	local held = ctx.Lock.target()
+	if held then
+		only[1] = held
+		local dir, got = Ballistics.aim(origin, look, only, weapon, LOCKED)
+		if got then
+			return dir
+		end
+	end
+	return (Ballistics.aim(origin, look, gatherTargets(), weapon, helps[ctx.Input.kind()]))
+end
+
 local function trigger()
 	local state: Flight.State?, slot: number? = ctx.Pilot.state, ctx.Pilot.slot
 	if not state or not slot or match:GetAttribute("Phase") == "Results" then
@@ -347,9 +362,12 @@ local function trigger()
 				lastSpecial = clock
 				local dir, target = look, nil :: number?
 				if weapon.kind == "spread" then
-					dir = Ballistics.aim(origin, look, gatherTargets(), weapon, helps[input.kind()])
+					dir = aimed(origin, look, weapon)
 				elseif weapon.kind == "rocket" then
 					target = ctx.Hud.lockTarget()
+					if target and target == ctx.Lock.slot then
+						dir = aimed(origin, look, weapon)
+					end
 				end
 				specialEvent:FireServer(origin, dir, ctx.RemotePlanes.time(), target)
 				if weapon.kind == "mine" then
@@ -368,7 +386,7 @@ local function trigger()
 			nextFire = clock + 1 / weapon.rate
 		end
 		lastFire = clock
-		local dir = Ballistics.aim(origin, look, gatherTargets(), weapon, helps[input.kind()])
+		local dir = aimed(origin, look, weapon)
 		fireEvent:FireServer(origin, dir, ctx.RemotePlanes.time())
 		predict(weapon, slot, origin, dir)
 	end

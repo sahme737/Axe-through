@@ -208,9 +208,9 @@ local function build()
 			end
 		end
 		if name == "Flying" then
-			keysBox = UiKit.group({ Position = UDim2.fromOffset(18, y + 4), Size = UDim2.new(1, -36, 0, 140) }, card.body)
-			for n, what in { "fire", "boost", "special", "roll", "brake", "menu" } do
-				local cell = UiKit.group({ Position = UDim2.new(((n - 1) % 2) / 2, 0, 0, math.floor((n - 1) / 2) * 42), Size = UDim2.new(0.5, -8, 0, 36) }, keysBox)
+			keysBox = UiKit.group({ Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 100) }, card.body)
+			for n, what in { "fire", "lock", "special", "speed", "boost", "roll" } do
+				local cell = UiKit.group({ Position = UDim2.new(((n - 1) % 2) / 2, 0, 0, math.floor((n - 1) / 2) * 34), Size = UDim2.new(0.5, -8, 0, 32) }, keysBox)
 				UiKit.text(string.upper(string.sub(what, 1, 1)) .. string.sub(what, 2), { Size = UDim2.new(1, -62, 1, 0) }, cell, "body", 16, C.paperMute)
 				keyCaps[what] = UiKit.key("", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(62, 28) }, cell)
 			end
