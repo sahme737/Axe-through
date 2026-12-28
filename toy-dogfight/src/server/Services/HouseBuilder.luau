@@ -1,10 +1,11 @@
 --!strict
 -- Builds the whole house into workspace.House, once, before anything else starts. See docs/TECH.md.
 -- Names other systems use: "FanBlades" and "FrontDoor" (models, pivot on the axle / hinge), "KettleSpout" and "KettleLid",
--- "SwitchLever", "RainOutside", "FireEmbers". Tag HouseLight: see tagLights. Anything with the attribute RoomLight = <room id> may be tinted.
+-- "Fort_<room>" (the solid box of a base), "RainOutside", "FireEmbers". Tag HouseLight: see tagLights. Anything with the attribute RoomLight = <room id> may be tinted.
 local Lighting = game:GetService("Lighting")
 
 local House = script.Parent.Parent.House
+local Layout = require(game:GetService("ReplicatedStorage").Shared.Layout)
 local Kit = require(House.Kit)
 local Shell = require(House.Shell)
 local Garden = require(House.Garden)
@@ -13,6 +14,7 @@ local Kitchen = require(House.Kitchen)
 local Hall = require(House.Hall)
 local Living = require(House.Living)
 local Secrets = require(House.Secrets)
+local Mess = require(House.Mess)
 
 local HouseBuilder = {}
 
@@ -26,7 +28,7 @@ end
 -- Everything that lights the house or shows daylight gets the tag HouseLight, so a client can dim or recolour it
 -- (blackout, golden room). Attributes: Room = room id; Kind = Lamp (a Light), Fire (a Light), Glow (neon part) or
 -- Window (glass part); BaseColor and, for lights, BaseBrightness = what to go back to when no tint is running.
--- Left out, because they should stay lit in the dark: the switch rings, the train and the glow stars.
+-- Left out, because they should stay lit in the dark: the train and the glow stars.
 local function tagLights(house: Folder)
 	for _, d in house:GetDescendants() do
 		local kind: string? = nil
@@ -55,6 +57,17 @@ local function tagLights(house: Folder)
 	end
 end
 
+-- Each base is solid: an invisible box, the client draws the fort inside it. A soft lamp in front keeps it easy to see.
+local function forts(house: Folder)
+	for _, base in Layout.Bases do
+		local k = section(house, "Fort" .. base.room, base.room)
+		local clear: Kit.Look = { c = Color3.new(1, 1, 1), m = Enum.Material.SmoothPlastic, t = 1 }
+		k:box(base.half * 2, base.cf, clear, { q = true, shadow = false, name = "Fort_" .. base.room })
+		local spot = k:box(Vector3.one * 0.4, base.cf * CFrame.new(0, 16, -base.half.Z - 14), clear, { shadow = false, name = "FortLight" })
+		k:lamp(spot, 46, 0.9, Color3.fromRGB(255, 236, 206))
+	end
+end
+
 function HouseBuilder.build(): Folder
 	local house = Instance.new("Folder")
 	house.Name = "House"
@@ -64,9 +77,10 @@ function HouseBuilder.build(): Folder
 	Hall.build(section(house, "Hallway", "Hallway"))
 	Living.build(section(house, "Living", "Living"))
 	Secrets.build(section(house, "Secrets", "None"))
+	Mess.build(section(house, "Mess", "None"))
+	forts(house)
 	tagLights(house)
 	Railway.build(section(house, "Railway", "None"))
-	Railway.switches(section(house, "Switches", "None"))
 	return house
 end
 

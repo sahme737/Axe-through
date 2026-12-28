@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local Missions = require(ReplicatedStorage.Shared.Config.Missions)
 local Ui = require(ReplicatedStorage.Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -31,7 +32,11 @@ for _, def in Ui.Settings do
 	listeners[def.key] = {}
 end
 
+local chosen = false -- they have set "Shoot when locked" themselves
 function Settings.get(key: string): any
+	if key == "AutoFire" and not chosen then
+		return Missions.Controls.autoFire[UiKit.device()] == true -- until then it goes with what is in your hands
+	end
 	return values[key]
 end
 
@@ -41,10 +46,14 @@ function Settings.onChange(key: string, fn: (any) -> ())
 end
 
 local function apply(key: string, value: any)
-	if values[key] == value then
+	if key == "AutoFire" then
+		chosen = true
+	end
+	local same = values[key] == value
+	values[key] = value
+	if same and key ~= "AutoFire" then
 		return
 	end
-	values[key] = value
 	if refresh[key] then
 		refresh[key](value)
 	end
@@ -86,7 +95,7 @@ local function switch(row: any, key: string)
 	end
 	hit.Activated:Connect(function()
 		UiKit.sound("UiTap")
-		Settings.set(key, not values[key])
+		Settings.set(key, not Settings.get(key))
 	end)
 	return hit
 end
@@ -188,7 +197,7 @@ local function build()
 	}, header.gui)
 
 	local page = UiKit.group({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92), Size = UDim2.new(1, -40, 1, -108) }, root)
-	UiKit.new("UISizeConstraint", { MaxSize = Vector2.new(1200, 480) }, page)
+	UiKit.new("UISizeConstraint", { MaxSize = Vector2.new(1200, 540) }, page)
 	for i, name in { "Flying", "Comfort", "Sound" } do
 		local card = UiKit.card({ Position = UDim2.new((i - 1) / 3, if i == 1 then 0 else 6 * (i - 1), 0, 0), Size = UDim2.new(1 / 3, -12, 1, 0) }, page, 12)
 		UiKit.text(string.upper(name), { Position = UDim2.fromOffset(18, 10), Size = UDim2.new(1, -36, 0, 34) }, card.body, "head", Ui.Text.big + 2, C.paperInk)
@@ -202,16 +211,16 @@ local function build()
 				local control = if def.kind == "switch" then switch(row, def.key) elseif def.kind == "slider" then slider(row, def.key) else choice(row, def.key, def.options or {})
 				firstControl = firstControl or control
 				refresh[def.key](values[def.key])
-				y += tall + 6
-				UiKit.rule({ Position = UDim2.fromOffset(18, y - 1), Size = UDim2.new(1, -36, 0, 1) }, card.body)
-				y += 4
+				local gap = if name == "Flying" then 2 else 9 -- five rows and the keys, against a phone's height
+				UiKit.rule({ Position = UDim2.fromOffset(18, y + tall + gap // 2), Size = UDim2.new(1, -36, 0, 1) }, card.body)
+				y += tall + gap
 			end
 		end
 		if name == "Flying" then
-			keysBox = UiKit.group({ Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 100) }, card.body)
+			keysBox = UiKit.group({ Position = UDim2.fromOffset(18, y + 6), Size = UDim2.new(1, -36, 0, 100) }, card.body)
 			for n, what in { "fire", "lock", "special", "speed", "boost", "roll" } do
 				local cell = UiKit.group({ Position = UDim2.new(((n - 1) % 2) / 2, 0, 0, math.floor((n - 1) / 2) * 34), Size = UDim2.new(0.5, -8, 0, 32) }, keysBox)
-				UiKit.text(string.upper(string.sub(what, 1, 1)) .. string.sub(what, 2), { Size = UDim2.new(1, -62, 1, 0) }, cell, "body", 16, C.paperMute)
+				UiKit.text(if what == "special" then "Missile" else string.upper(string.sub(what, 1, 1)) .. string.sub(what, 2), { Size = UDim2.new(1, -62, 1, 0) }, cell, "body", 16, C.paperMute)
 				keyCaps[what] = UiKit.key("", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(62, 28) }, cell)
 			end
 		end
@@ -272,7 +281,8 @@ function Settings.open()
 	leaveButton.gui.Visible = ctx.Home.flying()
 	-- what the buttons do, for whatever is in your hands
 	local keys: any = (Ui.Keys :: any)[UiKit.device()]
-	keysBox.Visible = keys ~= nil
+	keysBox.Visible = keys ~= nil and screen.height > 630 -- no room for them on anything lower
+	refresh.AutoFire(Settings.get("AutoFire"))
 	for what, cap in keyCaps do
 		cap.Label.Text = if keys then keys[what] else ""
 	end

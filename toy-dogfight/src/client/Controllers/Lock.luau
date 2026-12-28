@@ -1,11 +1,13 @@
 --!strict
--- The LOCK button. In range of an enemy in front of you it holds on to them: your shots and missiles go for them and the nose
+-- The LOCK button. In range of an enemy in front of you it holds on to them (planes first, but also toys, their base and job
+-- things: Config.Missions.Controls): your shots and missiles go for them and the nose
 -- leans after them, until you press it again, lose sight of them, they barrel roll, or one of you goes down. You still fly and pull the trigger.
---   Lock.slot: number            who is locked, 0 = nobody
+--   Lock.slot: number            who is locked, 0 = nobody. 1-12 a plane, above that a target number (TargetRules)
 --   Lock.since: number           server time it began
 --   Lock.ready(): number         who the button would lock now, 0 = nobody in range
 --   Lock.press()                 lock; again: the next enemy in front, or let go once you have been through them all
 --   Lock.target(): Target?       the locked enemy, as Shots.targets() has them
+--   Lock.near(): boolean         in range, in sight and close to the nose: the AutoFire setting may shoot
 --   Lock.clear(): boolean        near enough to the nose for a missile to home
 -- Pilot calls Lock.step(state, dt) once a frame, before it steers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,10 +17,14 @@ local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Flight)
+local MatchConfig = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Types = require(Shared.Types)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local L = Combat.LockOn
+local C = Missions.Controls
+local PELLET = Combat.Weapons[Combat.Primary].speed
 local LOOK = 0.1 -- seconds between looks for somebody to lock
 
 local Lock = {}
@@ -37,15 +43,25 @@ local pressedAt = 0
 local function choose(s: Types.FlightState, except: { [number]: boolean }?): number
 	local look = Flight.look(s)
 	local best, score = 0, math.huge
-	for _, t in ctx.Shots.targets() do
+	local function consider(t: any, group: string)
 		local d = t.position - s.position
 		local far = d.Magnitude
-		if not (except and except[t.slot]) and not ctx.RemotePlanes.rolling(t.slot) and far <= L.range and far > 1 then
+		if not (except and except[t.slot]) and far <= L.range and far > math.max(1, C.lockLetGo[group] or 0) then
 			local angle = Ballistics.angle(look, d)
-			local points = far + angle * 2.5 -- near beats dead ahead, but not by much
+			local points = far + angle * 2.5 + C.lockRank[group] -- near beats dead ahead, but not by much
 			if angle <= L.cone and points < score and not Collide.blocked(s.position, t.position) then
 				best, score = t.slot, points
 			end
+		end
+	end
+	for _, t in ctx.Shots.targets() do
+		if not ctx.RemotePlanes.rolling(t.slot) then
+			consider(t, "plane")
+		end
+	end
+	for _, t in ctx.Things.targets() do
+		if C.lockRank[t.group] then -- never smashables
+			consider(t, t.group)
 		end
 	end
 	return best
@@ -60,7 +76,9 @@ function Lock.ready(): number
 end
 
 function Lock.target(): Ballistics.Target?
-	if Lock.slot ~= 0 then
+	if Lock.slot > MatchConfig.Seats then
+		return ctx.Things.aim(Lock.slot)
+	elseif Lock.slot ~= 0 then
 		for _, t in ctx.Shots.targets() do
 			if t.slot == Lock.slot then
 				return t
@@ -73,6 +91,15 @@ end
 function Lock.clear(): boolean
 	local s, t = flying, Lock.target()
 	return s ~= nil and t ~= nil and Ballistics.lockable(s.position, Flight.look(s), t.position, L.missileSlack)
+end
+
+function Lock.near(): boolean
+	local s, t = flying, Lock.target()
+	if not s or not t or lostFor > 0 or (t.position - s.position).Magnitude > C.autoFireRange then
+		return false
+	end
+	local lead = Ballistics.lead(s.position, t.position, t.velocity, PELLET) - s.position
+	return Ballistics.angle(Flight.look(s), lead) <= C.autoFireCone
 end
 
 function Lock.press()
@@ -111,6 +138,12 @@ function Lock.step(s: Types.FlightState?, dt: number)
 	end
 	if Lock.slot ~= 0 and ctx.RemotePlanes.rolling(Lock.slot) then
 		Lock.release() -- a barrel roll shakes it off
+	end
+	if Lock.slot > MatchConfig.Seats then -- too close to a toy or a base: you fly on, not into it
+		local t: any = Lock.target()
+		if not t or (t.position - s.position).Magnitude < (C.lockLetGo[t.group] or 0) then
+			Lock.release()
+		end
 	end
 	sinceLook += dt
 	if sinceLook < LOOK then

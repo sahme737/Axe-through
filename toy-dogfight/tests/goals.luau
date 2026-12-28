@@ -46,7 +46,7 @@ do
 		s.wait(2)
 	end
 	assert(total == 40 + 60 + 90 + 40 and d.parts == before + total)
-	assert(goal(s, ann, d.daily[1].id).claimed and not s.act(ann, "ClaimGoal", { id = "w_down" }).ok)
+	assert(goal(s, ann, d.daily[1].id).claimed and not s.act(ann, "ClaimGoal", { id = "w_shot" }).ok)
 	s.quietCheck()
 end
 
@@ -115,11 +115,11 @@ do
 	s.Config.Badges.firstDown = 777
 	local ann = s.join("Ann", 1)
 	local d = s.Profile.get(ann)
-	s.Profile.finishMatch(ann, { eligible = true, won = false, mvp = false, score = 2900, planeId = "sprout" })
-	assert(d.stats.mastery_sprout == 29 and d.stats.score == 2900)
+	s.Profile.finishMatch(ann, { eligible = true, won = false, mvp = false, score = 4350, planeId = "sprout" })
+	assert(d.stats.mastery_sprout == 29 and d.stats.score == 4350)
 	s.state:SetAttribute("MatchId", 2)
 	local before = d.parts
-	local sum = s.Profile.finishMatch(ann, { eligible = false, won = false, mvp = false, score = 100, planeId = "sprout" })
+	local sum = s.Profile.finishMatch(ann, { eligible = false, won = false, mvp = false, score = 150, planeId = "sprout" })
 	assert(d.stats.mastery_sprout == 30 and d.parts == before + 60 and sum.parts == 60)
 	s.Goals.countFor(ann, "down")
 	s.wait(1)
@@ -156,7 +156,12 @@ do
 		s.Analytics.step(ann, "hit")
 		s.Profile.reward(ann, "down", 4, 12)
 	end
-	s.Goals.countFor(ann, "capture")
+	s.Goals.countFor(ann, "basePercent", 0.4) -- not a whole percent yet
+	s.Goals.countFor(ann, "smash")
+	s.Goals.countFor(ann, "battery", 3)
+	s.Goals.countFor(ann, "basePercent", 2)
+	s.Goals.countFor(ann, "capture") -- gone: ignored
+	assert(s.Profile.get(ann).stats.battery == 3 and s.Profile.get(ann).stats.basePercent == 2 and not s.Profile.get(ann).stats.capture)
 	s.Profile.finishMatch(ann, { eligible = true, won = true, mvp = false, score = 500, planeId = "sprout" })
 	assert(s.act(ann, "BuildPiece", { planeId = "dart" }).ok)
 	s.state:SetAttribute("MatchId", 2)
@@ -174,7 +179,10 @@ do
 			table.insert(firsts, e.fields.CustomField01 .. "/" .. e.value)
 		end
 	end
-	assert(table.concat(firsts, ",") == "Step - hit/0,Step - capture/0,Step - piece/1", table.concat(firsts, ","))
+	assert(
+		table.concat(firsts, ",") == "Step - hit/0,Step - smash/0,Step - battery/0,Step - baseHit/0,Step - piece/1",
+		table.concat(firsts, ",")
+	)
 	assert(s.count("economy", "sku", "down") == 1 and s.count("economy", "sku", "kit_dart") == 1)
 	-- sources minus sinks is exactly the balance, once this match's earnings are flushed
 	s.Profile.flushLog(ann)

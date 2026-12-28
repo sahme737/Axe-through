@@ -9,6 +9,10 @@
 --       `look.mastery` 0-5 adds, one on top of the other: 1 a painted stripe down the back, 2 a bronze nameplate, 3 the
 --       attribute "TrailTint" (Color3, for the trail), 4 the nameplate in gold, 5 gold wing tips. Attribute "Mastery".
 --       Decal "d_explorer" (or "explorer"): map-paper wings, compass roses, and a brass compass behind the pilot.
+--       `look.toys` = POWER (0 or 1 plain) bolts on toy upgrades, one on top of the other: 2 fat pop-guns and cotton-reel
+--       pods, 3 a brass nose ring, 4 twin kazoo boosters, 5 a big wind-up key at the back. For show: hit sizes never change.
+--       The key turns with PlaneModel.wind(model, angle); PlaneModel.spin does it too.
+--       Attribute "Toys"; parts are named ToyGun, ToyPod, ToyRing, ToyKazoo, ToyKey.
 --   PlaneModel.pieces(planeId): {PieceInfo}            in building order.
 --   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
 --   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
@@ -881,6 +885,94 @@ local function addDial(p: Plane)
 	list.keep = false
 end
 
+-- Toy upgrades. Everything sits on the plane's own guns, wings, nose and tail, so it fits all six.
+-- Finishing touches (group "toy") go first when a plane wears everything at once.
+local function addToys(p: Plane, level: number)
+	local function touch(list: List, fn: () -> ())
+		list.detail, list.group = true, "toy"
+		fn()
+		list.detail, list.group = false, nil
+	end
+	local engine, tail, fuselage = p.lists.engine, p.lists.tail, p.lists.fuselage
+	for _, side in SIDES do
+		local list = p.lists[if side < 0 then "wingL" else "wingR"]
+		local gun = p.marks[if side < 0 then "MuzzleL" else "MuzzleR"]
+		list.keep = true
+		if level >= 2 and gun then
+			for i = #list.specs, 1, -1 do -- instead of the thin gun it came with
+				if list.specs[i].slot == "Brass" then
+					table.remove(list.specs, i)
+				end
+			end
+			rod(list, "ToyGold", gun + v3(0, 0, 1.5), gun, 0.46, "ToyGun")
+			rod(list, "ToyBright", gun + v3(0, 0, 0.1), gun - Z * 0.3, 0.74, "ToyGun")
+			spare(list, function() -- the bore: without it the gun looks plugged, so it goes late
+				drum(list, "Dark", gun - Z * 0.28, Z, 0.46, 0.08, "ToyGun")
+			end)
+		end
+		if level >= 2 then
+			local tip = p.marks[if side < 0 then "WingL" else "WingR"]
+			local out = tip.X * 0.56
+			local at0 = v3(out, (if gun then gun.Y else 0) + (tip.Y - (if gun then gun.Y else 0)) * 0.4 - 0.62, tip.Z * 0.6 + 0.1)
+			rod(list, "ToyBright", at0 - Z * 0.8, at0 + Z * 0.8, 0.72, "ToyPod")
+			ball(list, "ToyCork", v3(0.66, 0.66, 1.0), CFrame.new(at0 - Z * 0.85), "ToyPod")
+			touch(list, function()
+				drum(list, "ToyWood", at0 + Z * 0.8, Z, 0.96, 0.2, "ToyPod")
+			end)
+		end
+		list.keep = false
+	end
+	if level >= 3 then
+		engine.keep = true
+		drum(engine, "ToyGold", v3(p.nose.center.X, p.nose.center.Y, p.nose.center.Z), Z, p.nose.radius * 2 + 0.26, 0.42, "ToyRing")
+		engine.keep = false
+	end
+	if level >= 4 then
+		fuselage.keep = true
+		for _, list in { fuselage, p.lists.cockpit } do -- half hidden by the kazoos and the key: these may go if they must
+			for _, spec in list.specs do
+				if
+					spec.name == "MasteryPlate"
+					or spec.name == "MasteryStripe"
+					or (list ~= fuselage and (spec.slot == "DecalA" or spec.slot == "DecalB"))
+				then
+					spec.detail, spec.group = true, "edge"
+				end
+			end
+		end
+		local h = p.hull
+		local z = h.center.Z + h.size.Z * 0.2
+		local x = h.size.X * 0.5 * 0.92 + 0.16
+		for _, side in SIDES do
+			local a = v3(h.center.X + side * x, h.center.Y - h.size.Y * 0.1, z)
+			rod(fuselage, "ToyBright", a - Z, a + Z * 1.1, 0.54, "ToyKazoo")
+			touch(fuselage, function()
+				rod(fuselage, "ToyGold", a + Z * 0.9, a + Z * 1.35, 0.8, "ToyKazoo")
+			end)
+		end
+		fuselage.keep = false
+	end
+	if level >= 5 then
+		tail.keep = true
+		local a = p.marks.Tail
+		local s = 1.9
+		tail.spin, tail.axis = "ToyKey", Z
+		rod(tail, "ToyGold", a - Z * 0.4, a + Z * s * 0.55, 0.3, "ToyKey")
+		for _, side in SIDES do
+			drum(tail, "ToyGold", a + v3(side * s * 0.3, 0, s * 0.45), Y, s * 0.56, 0.24)
+			touch(tail, function()
+				drum(tail, "Dark", a + v3(side * s * 0.32, 0, s * 0.45), Y, s * 0.24, 0.28)
+			end)
+		end
+		tail.spin, tail.axis = nil, nil
+		tail.keep = false
+	end
+end
+
+local function levelOf(value: any): number
+	return if type(value) == "number" and value == value then math.clamp(math.floor(value), 0, 5) else 0
+end
+
 local function rankOf(look: any): number
 	local rank = look.mastery
 	return if type(rank) == "number" and rank == rank then math.clamp(math.floor(rank), 0, 5) else 0
@@ -925,6 +1017,7 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		addDial(p)
 	end
 	addMastery(p, rankOf(look), look)
+	addToys(p, levelOf((look :: any).toys))
 	for _, spot in p.spots do
 		local list = p.lists[spot.piece]
 		list.keep = true
@@ -933,7 +1026,14 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 			Paints.pattern(list, look.paint, spot.cf, spot.size, spot.belly)
 		end
 		list.detail, list.group = false, nil
+		local first = #list.specs + 1
 		Paints.decal(list, look.decal, spot.cf, spot.size, spot.lift)
+		for i = first, #list.specs do
+			local spec = list.specs[i]
+			if not spec.detail then
+				spec.detail, spec.group = true, "sticker"
+			end
+		end
 		list.keep = false
 	end
 	local specs: { Spec } = {}
@@ -944,7 +1044,7 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 	end
 	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
 	-- paint pattern and the small mastery trim, the round wing edges last
-	for _, pass in { "bits", "pattern", "mastery", "spare", "edge" } do
+	for _, pass in { "bits", "pattern", "toy", "mastery", "spare", "edge" } do
 		local i = 1
 		while #specs > PlaneModel.MaxParts and i <= #specs do
 			local spec = specs[i]
@@ -952,6 +1052,13 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 				table.remove(specs, i)
 			else
 				i += 1
+			end
+		end
+	end
+	if #specs > PlaneModel.MaxParts then -- everything at once: the wing stickers go, as a pair
+		for i = #specs, 1, -1 do
+			if specs[i].group == "sticker" then
+				table.remove(specs, i)
 			end
 		end
 	end
@@ -968,6 +1075,7 @@ local function fullLook(look: any): Types.Look
 		propeller = l.propeller or "",
 		team = l.team or 0,
 		mastery = rankOf(l),
+		toys = levelOf(l.toys),
 		rider = l.rider == true,
 	}
 	return full
@@ -987,8 +1095,13 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 		parts = if full.rider then { cockpit = true } else nil, -- an uploaded cockpit has the peg pilot in it
 		recolor = recolorFor(full),
 	})
+	local keyJoint = (model.PrimaryPart :: BasePart):FindFirstChild("ToyKey")
+	if keyJoint then -- not a propeller: it winds at its own slow pace
+		keyJoint:SetAttribute("Spin", nil)
+	end
 	local rank = rankOf(full)
 	model:SetAttribute("Mastery", rank)
+	model:SetAttribute("Toys", (full :: any).toys)
 	model:SetAttribute("TrailTint", Paints.trailTint(rank))
 	model:SetAttribute("PlaneId", planeId)
 	model:SetAttribute("Team", full.team)
@@ -1010,6 +1123,16 @@ PlaneModel.place = MeshKit.place
 function PlaneModel.spin(model: Model, angle: number, fast: boolean?)
 	MeshKit.spin(model, angle)
 	PlaneModel.blur(model, fast == true)
+	PlaneModel.wind(model, os.clock() * 3)
+end
+
+-- Turns the wind-up key of POWER 5; does nothing on other planes.
+function PlaneModel.wind(model: Model, angle: number)
+	local root = model.PrimaryPart
+	local joint = root and root:FindFirstChild("ToyKey")
+	if joint and joint:IsA("Motor6D") then
+		joint.C0 = CFrame.new(joint.C0.Position) * CFrame.Angles(0, 0, angle)
+	end
 end
 
 function PlaneModel.blur(model: Model, fast: boolean)
@@ -1051,7 +1174,8 @@ function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOpti
 	local out: { [string]: Model } = {}
 	for _, piece in PlaneModel.Order do
 		local mine, center = PlaneModel.pieceSpecs(specs, piece)
-		local model = MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root", recolor = recolorFor(full) })
+		local model =
+			MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root", recolor = recolorFor(full) })
 		model:SetAttribute("Piece", piece)
 		local offset = CFrame.new(center * scale)
 		for _, d in model:GetChildren() do
@@ -1064,33 +1188,7 @@ function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOpti
 	return out
 end
 
--- The specs of one piece moved so its bounding box is centred on the origin; also returns that centre and the box size.
-function PlaneModel.pieceSpecs(specs: { Spec }, piece: string): ({ Spec }, Vector3, Vector3)
-	local lo, hi = v3(1e9, 1e9, 1e9), v3(-1e9, -1e9, -1e9)
-	local mine: { Spec } = {}
-	for _, spec in specs do
-		if spec.piece == piece and spec.slot ~= "Blur" then
-			local h, cf = spec.size / 2, spec.cf
-			local r, u, b = cf.XVector * h.X, cf.YVector * h.Y, cf.ZVector * h.Z
-			local e = v3(
-				math.abs(r.X) + math.abs(u.X) + math.abs(b.X),
-				math.abs(r.Y) + math.abs(u.Y) + math.abs(b.Y),
-				math.abs(r.Z) + math.abs(u.Z) + math.abs(b.Z)
-			)
-			lo = lo:Min(cf.Position - e)
-			hi = hi:Max(cf.Position + e)
-			table.insert(mine, spec)
-		end
-	end
-	local center = (lo + hi) / 2
-	local out: { Spec } = {}
-	for _, spec in mine do
-		local copy = table.clone(spec)
-		copy.cf = CFrame.new(-center) * spec.cf
-		table.insert(out, copy)
-	end
-	return out, center, hi - lo
-end
+PlaneModel.pieceSpecs = MeshKit.pieceSpecs
 
 -- The kit frame -------------------------------------------------------------------------------------
 
@@ -1175,7 +1273,8 @@ function PlaneModel.sprue(planeId: string, built: any, look: Types.Look?): Model
 	local model = MeshKit.build(planeId .. "Kit", frame.specs, frameFinishes, { root = "Root" })
 	local root = model.PrimaryPart :: BasePart
 	for _, entry in pieces do
-		local sub = MeshKit.build(entry.cell.piece, entry.specs, finishes, { scale = entry.scale, root = "Root", recolor = recolorFor(full) })
+		local sub =
+			MeshKit.build(entry.cell.piece, entry.specs, finishes, { scale = entry.scale, root = "Root", recolor = recolorFor(full) })
 		sub:SetAttribute("Piece", entry.cell.piece)
 		local where = CFrame.new(entry.cell.x, entry.cell.y, 0) * entry.turn
 		for _, d in sub:GetChildren() do

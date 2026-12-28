@@ -7,7 +7,6 @@
 -- Quality.pick(tier)                  tier[level]
 -- Quality.shake(): number             1, or 0 with reduced shake: multiply camera kicks by it
 -- Quality.flash(): boolean            false with reduced shake (or a ReduceFlash setting): no white flashes
--- Quality.dim(share)                  Effects only: share of the daylight left. Lighting.Brightness is written nowhere else
 -- Quality.device(): "phone" | "console" | "computer" ; Quality.fps(): number
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -41,7 +40,6 @@ local blockTime: { [number]: number } = {}
 local settingTimer = 0
 local calm = false
 local steady = false
-local daylight = 1
 
 function Quality.level(): Level
 	return ORDER[manual or index]
@@ -60,14 +58,7 @@ function Quality.flash(): boolean
 end
 
 local function setSun()
-	Lighting.Brightness = sun * Quality.pick(Q.brightness) * daylight
-end
-
-function Quality.dim(share: number)
-	if share ~= daylight then
-		daylight = share
-		setSun()
-	end
+	Lighting.Brightness = sun * Quality.pick(Q.brightness)
 end
 
 function Quality.device(): string

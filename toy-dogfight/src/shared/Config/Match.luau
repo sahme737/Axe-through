@@ -1,5 +1,6 @@
 --!strict
--- Match rules, scoring, rooms, train, room events, seats and bots. Maths: docs/DESIGN.md sections 1, 6, 7, 8, 9.
+-- Match rules, launches, train, seats and bots. What a match is about: Config.Missions and docs/MISSIONS.md.
+local Missions = require(script.Parent.Missions)
 
 export type BotTier = {
 	id: string,
@@ -81,9 +82,9 @@ return {
 
 	Phases = {
 		warmup = 12, -- free flying, nothing scores; long enough to load, short enough not to wait
-		playing = 240,
-		finale = 60, -- playing + finale = five minutes
-		endBeat = 3, -- first part of results: the winner's colours, before any card
+		playing = Missions.Match.playing,
+		finale = Missions.Match.finale,
+		endBeat = Missions.Match.endBeat, -- first part of results: the winner's colours, before any card. After a knock-out Missions.Match.koBeat
 		results = 21, -- endBeat, then three result pages of 5 s and a breath
 		again = 3, -- everybody pressed FLY AGAIN: seconds until the next match
 		firstMatchWarmup = 6, -- before somebody's very first match, when they are the only person
@@ -91,70 +92,22 @@ return {
 		benchClosed = 3, -- and at least this long after the last one is done
 	},
 
-	Score = {
-		perRoomSecond = 1, -- three rooms: 3 points a second in total to fight for
-		finaleScale = 2, -- rooms only
-		capture = 10, -- team points when a room turns your colour
-		down = 2, -- team points per shoot-down: about a seventh of the total, rooms decide
-		tieBreak = { "rooms", "captures", "downs" }, -- then a draw: both teams get the winner's reward
-	},
-
-	-- Player score: the results table and MVP. Never team points.
-	PlayerScore = {
-		down = 100,
-		assist = 50,
-		pass = 50, -- each switch pass that moved the room
-		capture = 100, -- the pass that finished it, on top of `pass`
-		guardDown = 50, -- on top of `down`, when the enemy was within Capture.guardRange of a switch
-		prize = 75, -- took the firework from the train
-		drop = 10,
-	},
-	-- Highest player score of either team; ties: more captures, more downs, fewer deaths. A person comes before
-	-- any bot from `MvpLeast` points up (about two rooms); below that the highest score wins, bot or not.
+	-- Highest player score of either team; ties: more base damage, more downs, fewer deaths. A person comes before
+	-- any bot from `MvpLeast` points up; below that the highest score wins, bot or not.
 	MvpBotsAllowed = false,
 	MvpLeast = 300,
 
-	-- Light switch rule: first pass turns the enemy's light off (neutral), second turns yours on.
-	Capture = {
-		step = 1, -- progress per pass; -1 is full Red, +1 full Blue
-		lock = 12, -- seconds a freshly captured room cannot be passed by the other team: every capture is worth something
-		fireworkLock = 20, -- the same after the big firework took it
-		guardRange = 45, -- studs from the ring centre: shoot-downs in here are guards, and both teams in here make it contested
-		passCooldown = 1.5, -- seconds per plane; flying back through takes 6 to 11 s anyway
-		ringForgive = 5, -- studs added to Layout switch radius, so a near miss counts
-		ringRadius = 17, -- what Layout switches should use: four wingspans across
-		driftDelay = 15, -- seconds without a pass before half-done progress starts sliding back
-		driftRate = 0.1, -- per second, towards the owner's full colour; a neutral room slides to 0
-		protectedCanCapture = true, -- a pass that did nothing felt like a bug; it ends the protection instead
-	},
-
-	-- Home rooms, Red's and Blue's. These three take turns, then again with the sides swapped. The Hallway joins the other two, and
-	-- as a home it won 3 matches in 4: whoever faces it starts with the third room lit too. Otherwise the third is dark.
-	Homes = { { "Kitchen", "Living" }, { "Hallway", "Living" }, { "Kitchen", "Hallway" } },
+	Homes = Missions.Match.homes, -- Red's and Blue's; then the same with the sides swapped
 
 	Respawn = {
 		time = 3,
-		finaleTime = 3, -- same at the end: no surprise rule
 		protection = 3.5, -- seconds; ends early when you fire. 140 studs: clear of the shelf
-		protectionNoRooms = 4.5, -- when your team holds nothing you launch from home anyway
 		wingTime = 3, -- a friend or squad mate who launched this recently: take the shelf next to theirs
 		launchSpeed = 1.2, -- x cruise, so nobody hangs off the shelf
 		enemyClear = 80, -- prefer a shelf with no enemy this close; else the shelf furthest from any enemy
 	},
 
-	-- Help for the team that is behind. Shown to both teams as "Underdog". Checked every second. Rooms change hands as slowly for
-	-- them as for anyone; what they hold and take is worth more.
-	Comeback = {
-		gap = 120, -- points behind to start. Simulated: 90 made strong and weak teams win equally often, 120 keeps skill ahead
-		clearGap = 75, -- points behind to stop, so it does not flicker
-		step = 1, -- progress per pass is x this. 2 let one pass flip a room and made leads worthless
-		roomScale = 2, -- their rooms' points a second are x this
-		captureScale = 2, -- and the team points of their captures
-		respawn = 2.2, -- seconds
-	},
-
 	Train = {
-		runs = { 70, 236 }, -- seconds of play: the second opens in the last minute
 		openAfter = 13, -- the prize rides under a glass dome until then, so it is a race and not luck
 		warning = 8, -- "coming" call
 		speed = 30, -- slower than every plane
@@ -170,16 +123,6 @@ return {
 		timetable({ first = 25, every = 45, length = 12 }, { first = 40, every = 60, length = 16 }, { first = 55, every = 50, length = 10 }),
 		timetable({ first = 50, every = 70, length = 18 }, { first = 20, every = 50, length = 12 }, { first = 35, every = 60, length = 14 }), -- long steam, early fan
 		timetable({ first = 15, every = 55, length = 12 }, { first = 65, every = 75, length = 20 }, { first = 30, every = 40, length = 8 }), -- short gusts, long fan
-	},
-
-	-- One big change at 2:00, a different one every match
-	Surprises = {
-		at = 120, -- seconds of play: after the first train, well before the second
-		warning = 5, -- clients count it in
-		order = { "blackout", "golden", "rockets" },
-		blackout = { length = 20, botSight = 110 }, -- robots see no further than a person in the dark
-		golden = { length = 30, scale = 3 }, -- one room's points a second x this
-		rockets = { length = 20, respawn = 6 }, -- every launch and every pickup spot; spots come back this fast
 	},
 
 	-- Skill callouts. The only table of what they need and pay. `rank`: which one is the moment of the match.
@@ -204,7 +147,7 @@ return {
 
 	-- Quiet help for a person having a bad time. Never announced, never touches what people do to each other.
 	Mercy = {
-		downs = 3, -- times down since their own last shoot-down or capture
+		downs = 3, -- times down since they last shot a plane down or popped a toy
 		damage = 0.6, -- x what robots do to them
 		chasers = 1, -- robots after them at once
 		special = "rocket", -- waiting on their next launch
@@ -213,11 +156,11 @@ return {
 	-- Results titles: true or not given. Yours when you are the best of your team at it; the first that fits, in this order.
 	Titles = {
 		{ stat = "kills", text = "Ace", least = 4 },
-		{ stat = "captures", text = "Switch master", least = 2 },
+		{ stat = "base", text = "Base basher", least = 5 }, -- percent
 		{ stat = "guards", text = "Door guard", least = 2 },
 		{ stat = "assists", text = "Best helper", least = 2 },
 		{ stat = "dodges", text = "Rocket dodger", least = 1 },
-		{ stat = "drops", text = "Parts collector", least = 3 },
+		{ stat = "smashed", text = "House wrecker", least = 15 },
 		{ stat = "safe", text = "Hard to hit", least = -3 }, -- minus the times down; only after a full match
 	},
 	TitleFallback = "Good flying",
@@ -254,14 +197,10 @@ return {
 	BotRules = {
 		think = 0.25, -- seconds between decisions, spread over frames
 		attackersPerHuman = 2, -- bots allowed to chase the same person at once
-		capturers = 2, -- per team, bots heading for a switch
-		defenders = 1,
 		sightRange = 220,
 		keepTarget = 5, -- seconds before switching without a reason
 		glueBelow = 0.4, -- share of health where it looks for glue
-		wantPrize = 2, -- bots per team that go for the train
 		avoidAhead = 0.8, -- seconds of wall look-ahead
-		leaveHumanCaptures = 3, -- seconds a bot holds off a switch a human teammate is lining up for
 	},
 	BotPlanes = { "sprout", "dart", "bumble", "loop", "comet", "mallard" }, -- cycled, so players meet every kit
 	-- Shown with a small robot icon: we never pretend a bot is a person.

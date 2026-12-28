@@ -3,10 +3,11 @@
 --   Slots.list[n], Slots.get(n), Slots.of(player), Slots.player(n), Slots.set(slot, attribute, value), Slots.add(slot, attribute, n)
 --   Slots.join(player), Slots.leave(player, notice?), Slots.refreshLook(player) (called by itself when equipment changes)
 --   Slots.limiter(rate, burst) -> allowed(player): a rate limit for one remote
+--   Slots.newcomer(n): a person below pilot level Newcomer.level. Slots.first(): the only person here is about to fly their very first match
 --   Slots.mates(a, b): two people who are friends or in one squad.  Slots.mercy(n): a person having a bad time, see Config.Match.Mercy
 --   slot.tally, slot.losses: counts that no attribute shows
 -- Calls out: Profile.flyingPlane(player), Profile.mastery(player, planeId), Match.recount(), Moments.forget(slot), Kits.equipped(player), Kits.onChange(fn), Shop.isVip(player), Profile.get(player).stats, Profile.level(player),
---   Social.squadOf(player), Social.groups(players), Social.onChange(fn), Match.seated(slot), Match.score(team),
+--   Social.squadOf(player), Social.groups(players), Social.onChange(fn), Match.seated(slot), Bases.share(team), Bases.forget(slot),
 --   Planes.occupantChanged(slot), Weapons.forget(slot), Bots.reset(slot)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,9 +18,10 @@ local Config = require(Shared.Config.Match)
 local FlightConfig = require(Shared.Config.Flight)
 local GoalsConfig = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 
-export type Tally = { damage: number, parts: number, drops: number, dodges: number, guards: number, streak: number }
+export type Tally = { damage: number, parts: number, dodges: number, guards: number, streak: number, base: number }
 export type Slot = {
 	n: number,
 	team: number,
@@ -29,7 +31,8 @@ export type Slot = {
 	attrs: { [string]: any }, -- what the folder's attributes hold, for cheap reads
 	streak: number, -- shoot-downs since the last time down
 	busy: boolean, -- at the workbench: their client says so (`Busy`)
-	losses: number, -- times down since the last shoot-down or capture of their own
+	losses: number, -- times down since they last shot a plane down or popped a toy
+	learning: boolean, -- a person whose pilot level is still below Newcomer.level
 	tally: Tally, -- this match
 	pilot: number, -- goes up whenever someone else takes the seat
 }
@@ -47,10 +50,10 @@ local botPlane = { 0, 3 } -- per team, so each side flies every kind
 
 local EXPLORER = GoalsConfig.Secrets.look
 local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
-local STATS = { "Kills", "Deaths", "Assists", "Captures", "Score" }
+local STATS = { "Kills", "Deaths", "Assists", "Toys", "Smashed", "BaseDamage", "Jobs", "Score" }
 
 local function noTally(): Tally
-	return { damage = 0, parts = 0, drops = 0, dodges = 0, guards = 0, streak = 0 }
+	return { damage = 0, parts = 0, dodges = 0, guards = 0, streak = 0, base = 0 }
 end
 
 function Slots.other(team: number): number
@@ -114,6 +117,10 @@ function Slots.mercy(n: number): boolean
 	return s.player ~= nil and s.losses >= Config.Mercy.downs
 end
 
+function Slots.newcomer(n: number): boolean
+	return Slots.list[n].learning
+end
+
 -- One token bucket per player; forgets players who left
 function Slots.limiter(rate: number, burst: number): (Player) -> boolean
 	local buckets: { [Player]: { left: number, at: number } } = setmetatable({}, { __mode = "k" }) :: any
@@ -169,6 +176,7 @@ end
 local function makeBot(s: Slot)
 	s.player = nil
 	s.busy = false
+	s.learning = false
 	s.pilot += 1
 	Slots.set(s, "Name", freeName())
 	Slots.set(s, "UserId", 0)
@@ -225,6 +233,7 @@ function Slots.refreshLook(player: Player, plane: boolean?)
 	if not s then
 		return
 	end
+	s.learning = ctx.Profile.level(player) < Missions.Newcomer.level
 	local equipped = ctx.Kits.equipped(player)
 	if plane then
 		local id = ctx.Profile.flyingPlane(player) -- a loaner or test flight comes before their own
@@ -239,7 +248,7 @@ function Slots.refreshLook(player: Player, plane: boolean?)
 end
 
 -- The only person here, about to fly their very first match
-function Slots.newcomer(): boolean
+function Slots.first(): boolean
 	if Slots.humans() ~= 1 then
 		return false
 	end
@@ -278,7 +287,7 @@ local function pickSeat(player: Player): Slot?
 	local red, blue = humansOn(1), humansOn(2)
 	local team = if red < blue then 1 elseif blue < red then 2 else nil
 	if not team then -- even: help the side that is losing
-		team = if ctx.Match.score(1) <= ctx.Match.score(2) then 1 else 2
+		team = if ctx.Bases.share(1) <= ctx.Bases.share(2) then 1 else 2
 	end
 	if Config.Seating.partySameTeam then -- squad or friends already flying: join them if they have room
 		local everyone = { player }
@@ -313,6 +322,7 @@ local function sit(s: Slot, player: Player)
 	Slots.refreshLook(player, true)
 	ctx.Weapons.forget(s.n)
 	ctx.Moments.forget(s.n)
+	ctx.Bases.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 end
 
@@ -353,6 +363,7 @@ function Slots.leave(player: Player, notice: string?)
 	s.losses = 0
 	ctx.Weapons.forget(s.n)
 	ctx.Moments.forget(s.n)
+	ctx.Bases.forget(s.n)
 	ctx.Planes.occupantChanged(s.n)
 	ctx.Bots.reset(s.n)
 	ctx.Planes.bench(s.n)
@@ -470,6 +481,7 @@ function Slots.init(context: { [string]: any })
 			streak = 0,
 			busy = false,
 			losses = 0,
+			learning = false,
 			tally = noTally(),
 			pilot = 0,
 		}

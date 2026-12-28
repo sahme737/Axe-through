@@ -5,6 +5,7 @@
 --   Input.poll(dt)                                    once a frame, by Pilot; everyone else reads
 --   Input.read(): FlightInput                         same table every time, do not keep it. `roll` stays set until it starts
 --   Input.firing(): boolean                           trigger held
+--   Input.auto(): boolean                             "Shoot when locked" pulls it now (setting AutoFire; until it is set: phones only)
 --   Input.takeSpecial(): boolean                      true once per press; Input.takeLock() the same for LOCK
 --   Input.setThrottle(-1..1), Input.throttle()        the speed lever, which stays where it is left
 --   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
@@ -23,6 +24,7 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Flight).Input
+local Controls = require(ReplicatedStorage.Shared.Config.Missions).Controls
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -360,6 +362,17 @@ end
 
 function Input.firing(): boolean
 	return fire
+end
+
+function Input.auto(): boolean
+	if stopped or ctx.Lock.slot == 0 then
+		return false
+	end
+	local on = ctx.Settings.get("AutoFire")
+	if type(on) ~= "boolean" then
+		on = Controls.autoFire[kind]
+	end
+	return on and ctx.Lock.near()
 end
 
 function Input.rolled() -- the roll has begun

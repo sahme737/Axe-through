@@ -53,13 +53,18 @@ Sounds.Buses = {
 	Music = 0.5,
 	Engines = 0.55,
 	World = 0.85,
+	Smash = 0.9, -- household things and toys breaking
 	Ui = 0.7,
 	Alerts = 1,
-	Key = 1, -- your downs, Moments and the rocket warning: nothing ever ducks these
+	Key = 1, -- your downs, POWER UP, Moments, the knock-out and the rocket warning: nothing ever ducks these
 } :: { [string]: number }
 
 -- One-shots at once on a bus. When it is full, the least important one on it gives way.
-Sounds.BusVoices = { Key = 3, Alerts = 5, Ui = 4, World = 12 } :: { [string]: number }
+Sounds.BusVoices = { Key = 3, Alerts = 5, Ui = 4, World = 10, Smash = 4 } :: { [string]: number }
+
+-- Each sound already playing on the bus makes the next one this much softer, so five things at once are a crash, not a roar.
+Sounds.Crowd = { Smash = 0.72 } :: { [string]: number }
+Sounds.OwnBreak = { priority = 25, volume = 1.25 } -- what YOU broke comes first and a little louder
 
 -- Studs. Full volume up to min, silent and not even started beyond max.
 Sounds.Ranges = {
@@ -70,21 +75,21 @@ Sounds.Ranges = {
 
 -- Multipliers on other buses while a cue plays.
 Sounds.Ducks = {
-	Kill = { Music = 0.3, Engines = 0.3, World = 0.3, Ui = 0.4, Alerts = 0.4 },
-	Warning = { Music = 0.45, Engines = 0.5, World = 0.8 },
-	Cue = { Music = 0.35, Engines = 0.6, World = 0.75 },
-	Big = { Music = 0.12, Engines = 0.4, World = 0.6 },
+	Kill = { Music = 0.3, Engines = 0.3, World = 0.3, Smash = 0.35, Ui = 0.4, Alerts = 0.4 },
+	Warning = { Music = 0.45, Engines = 0.5, World = 0.8, Smash = 0.7 },
+	Cue = { Music = 0.35, Engines = 0.6, World = 0.75, Smash = 0.6 },
+	Big = { Music = 0.12, Engines = 0.4, World = 0.6, Smash = 0.45 },
 } :: { [string]: { [string]: number } }
 Sounds.DuckHold = { Kill = 0.2 } :: { [string]: number } -- fixed seconds; the others last as long as their sound
 Sounds.DuckAttack = 0.06 -- seconds to go down
 Sounds.DuckRelease = 0.5 -- seconds to come back
 
 Sounds.Engine = {
-	ownPitch = { 0.8, 1.35 }, -- at speed 0 and at full boost speed
-	otherPitch = { 0.75, 1.25 },
-	ownVolume = { 0.55, 1 },
+	ownPitch = { 0.65, 1.6 }, -- at the slowest and at full boost speed: you hear the speed lever
+	otherPitch = { 0.65, 1.45 },
+	ownVolume = { 0.45, 1 },
 	otherVolume = { 0.6, 1 },
-	boostPitch = 1.08, -- extra, while boosting
+	boostPitch = 1.1, -- extra, while boosting
 	response = 7, -- how fast pitch follows speed, 1/s
 	doppler = 0.12, -- largest pitch change as a plane passes
 	dopplerSpeed = 1400, -- closing speed that would shift pitch by 1
@@ -102,7 +107,48 @@ Sounds.Warning = {
 }
 
 Sounds.Whiz = { distance = 14, range = 220 } -- enemy pellets passing this close to the camera
-Sounds.RoomEvents = { steam = "KettleOn", fan = "FanOn", door = "DoorOpen" } :: { [string]: string } -- by `kind` of the RoomEvent
+
+-- What each household thing sounds like when it breaks: six groups, so there are few sounds to choose; pitch tells kinds apart.
+Sounds.Smash = {
+	cereal = { "SmashCardboard", 1 },
+	parcels = { "SmashCardboard", 0.92 },
+	crate = { "SmashCardboard", 0.8 },
+	blocks = { "SmashCardboard", 1.12 },
+	chess = { "SmashCardboard", 1.25 },
+	popcorn = { "SmashCardboard", 1.35 },
+	plates = { "SmashCrockery", 1 },
+	teapot = { "SmashCrockery", 0.88 },
+	cookies = { "SmashCrockery", 0.94 },
+	fruitbowl = { "SmashCrockery", 1.1 },
+	vase = { "SmashGlass", 1 },
+	lamp = { "SmashGlass", 1.12 },
+	candles = { "SmashGlass", 1.25 },
+	jar = { "SmashGlass", 0.85 },
+	duck = { "SmashSqueak", 1 },
+	teddy = { "SmashSqueak", 0.8 },
+	ball = { "SmashSqueak", 1.2 },
+	clock = { "SmashSpring", 1 },
+	gramophone = { "SmashSpring", 0.82 },
+	globe = { "SmashSpring", 1.15 },
+	can = { "SmashSpring", 1.3 },
+	books = { "SmashPaper", 0.88 },
+	hats = { "SmashPaper", 1.1 },
+	umbrella = { "SmashPaper", 1 },
+	plant = { "SmashPaper", 1.2 },
+	cushion = { "SmashPaper", 0.75 },
+	tank = { "ToyPop", 1 },
+	gun = { "ToyPop", 1.15 },
+	popgun = { "ToyPop", 1.15 },
+	toaster = { "ToyPop", 0.85 },
+	boat = { "ToyPop", 1.3 },
+	blimp = { "BlimpPop", 1 },
+	bomber = { "BlimpPop", 0.85 },
+} :: { [string]: { any } }
+Sounds.SmashOther = { "SmashCardboard", 1 } :: { any } -- a kind not listed
+
+Sounds.StagePitch = { 1, 0.93, 0.86 } -- a base topples lower and heavier each time
+Sounds.Battery = { top = 1.6, notes = 4, gap = 0.07 } -- pitch at a full bar (1 at an empty one), notes per bundle, seconds between them
+Sounds.PowerStep = 0.06 -- each POWER is this much higher
 Sounds.LowHealth = 0.35 -- same share as the smoke in Config.Combat
 Sounds.CountdownWarmup = 3
 Sounds.CountdownFinale = 10
@@ -118,17 +164,19 @@ Sounds.Moments = {
 	{ kind = "wingmates", sound = "MomentWingmates" },
 	{ kind = "payback", sound = "MomentPayback" },
 	{ kind = "ender", sound = "MomentEnder" },
+	{ kind = "wrecker", sound = "MomentWrecker" },
 	{ kind = "double", sound = "MomentDouble" },
+	{ kind = "saved", sound = "MomentSaved" },
 	{ kind = "last", sound = "MomentLast" },
 	{ kind = "triple", sound = "MomentTriple" },
 	{ kind = "storm", sound = "MomentStorm" },
+	{ kind = "ko", sound = "" }, -- the knock-out is its own sound
 }
 Sounds.MomentGather = 0.06 -- seconds to wait for a better one
 Sounds.MomentAfterKill = 0.22 -- lets the kill sting speak first
 
-Sounds.Surprises = { blackout = "SurpriseBlackout", golden = "SurpriseGolden", rockets = "SurpriseRockets" } :: { [string]: string }
-Sounds.SurpriseWarning = 5 -- seconds before MatchState.SurpriseAt
-Sounds.FireworkLock = 14 -- a room locked for longer than this was taken by the firework (a pass locks 8 s, the firework 20)
+Sounds.KoFanfare = 1.5 -- seconds of crashing before win or lose, after a knock-out
+Sounds.KoBeat = 5.2
 Sounds.EndBeat = 3.2 -- a level gained in the end beat rings after it
 
 -- First entry whose key is found in the weapon id (lower case) wins. The last is the default.
@@ -137,8 +185,8 @@ Sounds.Weapons = {
 	{ key = "rocket", fire = "RocketLaunch", own = "RocketLaunch", boom = "RocketBoom" },
 	{ key = "band", fire = "BandTwang", own = "BandTwang", boom = "BandSnap" },
 	{ key = "marble", fire = "MarbleDrop", own = "MarbleDrop", boom = "MarbleBoom" },
-	{ key = "tack", fire = "TackDrop", own = "TackDrop", boom = "TackPop" },
-	{ key = "mine", fire = "TackDrop", own = "TackDrop", boom = "TackPop" },
+	{ key = "tack", fire = "BandSnap", own = "BandSnap", boom = "BandSnap" }, -- no longer handed out
+	{ key = "cork", fire = "Cork", own = "Cork", boom = "" },
 	{ key = "", fire = "Gun", own = "GunOwn", boom = "" },
 }
 
@@ -149,9 +197,6 @@ Sounds.List = {
 	EngineOther = sound("Engines", 40, 0.6, 0, { range = "Room" }),
 	RocketLoop = sound("World", 60, 0.5, 0, { range = "Room" }),
 	TrainLoop = sound("World", 45, 0.6, 0, { range = "House" }),
-	SteamLoop = sound("World", 30, 0.4, 0, { range = "Room" }),
-	FanLoop = sound("World", 30, 0.4, 0, { range = "Room" }),
-	WindLoop = sound("World", 30, 0.5, 0, { range = "Room" }),
 
 	-- Flying
 	BoostStart = sound("World", 55, 0.45, 0.5, { pitchMin = 0.97, pitchMax = 1.05, voices = 1, cooldown = 0.3 }),
@@ -173,12 +218,47 @@ Sounds.List = {
 	BandSnap = sound("World", 25, 0.4, 0.2, { pitchMin = 0.9, pitchMax = 1.15, voices = 3, range = "Close" }),
 	MarbleDrop = sound("World", 50, 0.5, 0.6, { pitchMin = 0.95, pitchMax = 1.05 }),
 	MarbleBoom = sound("World", 68, 0.8, 1.1, { pitchMin = 0.92, pitchMax = 1.05 }),
-	TackDrop = sound("World", 45, 0.45, 0.4, { pitchMin = 0.95, pitchMax = 1.1, range = "Close" }),
-	TackPop = sound("World", 55, 0.65, 0.4, { pitchMin = 0.95, pitchMax = 1.08 }),
 	FireworkLaunch = sound("World", 75, 0.75, 1.2, { cooldown = 0.2, range = "House" }),
 	FireworkBoom = sound("World", 85, 0.95, 2.2, { voices = 1, cooldown = 0.3, range = "House", duck = "Cue" }),
 	PelletHit = sound("World", 8, 0.3, 0.12, { pitchMin = 0.85, pitchMax = 1.2, voices = 3, cooldown = 0.05, range = "Close" }),
 	PlaneHit = sound("World", 22, 0.4, 0.15, { pitchMin = 0.92, pitchMax = 1.12, voices = 3, cooldown = 0.04, range = "Close" }),
+
+	-- Things that break. An empty one borrows a neighbour, so two ids already cover most of the house
+	SmashCardboard = sound("Smash", 40, 0.65, 0.8, { pitchMin = 0.95, pitchMax = 1.06, voices = 2, cooldown = 0.06 }),
+	SmashCrockery = sound("Smash", 42, 0.6, 1, { pitchMin = 0.95, pitchMax = 1.06, voices = 2, cooldown = 0.06 }),
+	SmashGlass = sound(
+		"Smash",
+		42,
+		0.55,
+		0.8,
+		{ pitchMin = 0.95, pitchMax = 1.06, voices = 2, cooldown = 0.06, like = "SmashCrockery", likePitch = 1.3 }
+	),
+	SmashPaper = sound(
+		"Smash",
+		38,
+		0.55,
+		0.8,
+		{ pitchMin = 0.95, pitchMax = 1.06, voices = 2, cooldown = 0.06, like = "SmashCardboard", likePitch = 1.3 }
+	),
+	SmashSqueak = sound("Smash", 44, 0.6, 0.5, { pitchMin = 0.97, pitchMax = 1.04, voices = 2, cooldown = 0.06 }),
+	SmashSpring = sound("Smash", 43, 0.6, 1, { pitchMin = 0.96, pitchMax = 1.05, voices = 2, cooldown = 0.06 }),
+	ToyPop = sound(
+		"Smash",
+		50,
+		0.7,
+		1,
+		{ pitchMin = 0.96, pitchMax = 1.05, voices = 2, cooldown = 0.06, like = "SmashSpring", likePitch = 0.9 }
+	),
+	BlimpPop = sound("Smash", 55, 0.8, 1.6, { voices = 1, cooldown = 0.3, range = "House" }),
+
+	-- Toys and bases
+	Cork = sound("World", 30, 0.5, 0.2, { pitchMin = 0.94, pitchMax = 1.08, voices = 3, cooldown = 0.05 }),
+	CorkHit = sound("Alerts", 77, 0.45, 0.25, { pitchMin = 0.96, pitchMax = 1.06, cooldown = 0.1 }),
+	ToyHit = sound("World", 48, 0.45, 0.15, { pitchMin = 0.94, pitchMax = 1.08, voices = 2, cooldown = 0.07 }),
+	BaseHit = sound("World", 50, 0.5, 0.25, { pitchMin = 0.92, pitchMax = 1.08, voices = 3, cooldown = 0.07 }),
+	PillowHit = sound("World", 50, 0.5, 0.25, { pitchMin = 0.92, pitchMax = 1.08, voices = 3, cooldown = 0.07 }),
+	BaseStage = sound("World", 80, 0.85, 1.8, { cooldown = 0.5, range = "House", like = "SmashCrockery", likePitch = 0.75 }),
+	KnockOut = sound("Key", 99, 1, 4.5, { voices = 1, cooldown = 3, duck = "Big" }),
 
 	-- Fight feedback for you
 	HitMark = sound("Alerts", 72, 0.4, 0.12, { voices = 3, cooldown = 0.03 }), -- no random pitch: Audio.hit climbs instead
@@ -193,31 +273,37 @@ Sounds.List = {
 
 	-- Moments: one family, rising. With only MomentMedal approved the rest are that sound, higher each time
 	MomentMedal = sound("Key", 94, 0.55, 0.9, { voices = 1, cooldown = 0.2 }),
-	MomentSlipped = sound("Key", 94, 0.5, 0.7, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.06 }),
-	MomentThread = sound("Key", 94, 0.55, 0.8, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.12 }),
-	MomentWingmates = sound("Key", 94, 0.55, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.19 }),
-	MomentPayback = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.26 }),
-	MomentEnder = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.33 }),
-	MomentDouble = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.41 }),
-	MomentLast = sound("Key", 94, 0.65, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.5 }),
-	MomentTriple = sound("Key", 94, 0.7, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.59 }),
-	MomentStorm = sound("Key", 94, 0.8, 1.6, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.78, duck = "Cue" }),
+	MomentSlipped = sound("Key", 94, 0.5, 0.7, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.05 }),
+	MomentThread = sound("Key", 94, 0.55, 0.8, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.11 }),
+	MomentWingmates = sound("Key", 94, 0.55, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.17 }),
+	MomentPayback = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.24 }),
+	MomentEnder = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.31 }),
+	MomentWrecker = sound("Key", 94, 0.6, 1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.38 }),
+	MomentDouble = sound("Key", 94, 0.6, 0.9, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.45 }),
+	MomentSaved = sound("Key", 94, 0.65, 1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.53 }),
+	MomentLast = sound("Key", 94, 0.65, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.62 }),
+	MomentTriple = sound("Key", 94, 0.7, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.71 }),
+	MomentStorm = sound("Key", 94, 0.8, 1.6, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.80, duck = "Cue" }),
+
+	-- Batteries and POWER
+	Battery = sound("Alerts", 71, 0.45, 0.2, { voices = 3, cooldown = 0.04 }),
+	PowerUp = sound("Key", 95, 0.8, 1.3, { voices = 1, cooldown = 0.5, duck = "Cue" }),
+	PowerMax = sound("Key", 95, 0.9, 2, { voices = 1, cooldown = 0.5, duck = "Big", like = "PowerUp", likePitch = 1.12 }),
+
+	-- Calls: one toy-band family. Good news goes up, bad news goes down
+	BaseAlarm = sound("Alerts", 83, 0.5, 0.8, { voices = 1, cooldown = 14 }),
+	BreakingTheirs = sound("Alerts", 93, 0.7, 1.3, { voices = 1, cooldown = 3, duck = "Cue" }),
+	BreakingOurs = sound("Alerts", 93, 0.7, 1.3, { voices = 1, cooldown = 3, duck = "Cue" }),
+	PillowsUp = sound("Alerts", 85, 0.6, 1, { voices = 1, cooldown = 3 }),
+	JobComing = sound("Alerts", 89, 0.6, 1, { voices = 1, cooldown = 3, duck = "Cue" }),
+	JobWon = sound("Alerts", 92, 0.7, 1.3, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingTheirs", likePitch = 1.12 }),
+	JobLost = sound("Alerts", 91, 0.6, 1.2, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingOurs", likePitch = 1.12 }),
+	JobNobody = sound("Alerts", 70, 0.45, 0.6, { voices = 1, cooldown = 1, like = "Notice", likePitch = 0.85 }),
 
 	-- Match
-	CaptureOurs = sound("Alerts", 92, 0.75, 1.3, { cooldown = 0.4, duck = "Cue" }),
-	CaptureTheirs = sound("Alerts", 91, 0.65, 1, { cooldown = 0.4, duck = "Cue" }),
-	RoomLock = sound("World", 62, 0.6, 0.35, { voices = 2, cooldown = 0.1 }),
-	RoomUnlock = sound("World", 58, 0.6, 0.5, { voices = 2, cooldown = 0.1 }),
-	RoomBlocked = sound("Alerts", 77, 0.4, 0.3, { voices = 1, cooldown = 0.6 }),
-	FireworkRoom = sound("Alerts", 94, 0.75, 1.6, { voices = 1, cooldown = 1, duck = "Cue" }),
 	DomePop = sound("Alerts", 90, 0.65, 0.8, { voices = 1, cooldown = 2, duck = "Cue" }),
 	Countdown = sound("Alerts", 88, 0.5, 0.15, { voices = 1, cooldown = 0.3 }),
 	CountdownLast = sound("Alerts", 93, 0.6, 0.25, { voices = 1, cooldown = 0.3, like = "Countdown", likePitch = 1.3 }),
-	SurpriseWarning = sound("Alerts", 93, 0.7, 1.5, { voices = 1, cooldown = 2, duck = "Cue" }),
-	SurpriseBlackout = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
-	SurpriseGolden = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
-	SurpriseRockets = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
-	SurpriseEnd = sound("Alerts", 80, 0.45, 0.8, { voices = 1, cooldown = 2 }),
 	SecretFound = sound("Alerts", 92, 0.7, 1.6, { voices = 1, cooldown = 0.5, duck = "Cue" }),
 	MatchStart = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
 	FinaleStart = sound("Alerts", 97, 0.85, 2, { voices = 1, cooldown = 2, duck = "Big" }),
@@ -232,13 +318,6 @@ Sounds.List = {
 	PickupWeapon = sound("Alerts", 76, 0.5, 0.5, { voices = 1, cooldown = 0.1 }),
 	PickupGold = sound("Alerts", 79, 0.6, 0.8, { voices = 1, cooldown = 0.1 }),
 	PickupRepair = sound("Alerts", 76, 0.5, 0.6, { voices = 1, cooldown = 0.1 }),
-	PartsGrab = sound("Alerts", 70, 0.45, 0.35, { pitchMin = 0.96, pitchMax = 1.12, voices = 3, cooldown = 0.06 }),
-
-	-- House changes
-	KettleOn = sound("World", 48, 0.5, 1.5, { voices = 1, cooldown = 1 }),
-	FanOn = sound("World", 48, 0.5, 1, { voices = 1, cooldown = 1 }),
-	DoorOpen = sound("World", 48, 0.6, 1.3, { voices = 1, cooldown = 1 }),
-	RoomEventOff = sound("World", 28, 0.35, 0.6, { voices = 1, cooldown = 1 }),
 
 	-- Menus. UI code asks for these with Audio.play(name)
 	UiTap = sound("Ui", 80, 0.35, 0.1, { pitchMin = 0.98, pitchMax = 1.03, voices = 2, cooldown = 0.03 }),

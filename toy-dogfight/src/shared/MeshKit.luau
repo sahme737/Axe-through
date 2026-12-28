@@ -25,8 +25,22 @@ export type Spec = {
 	spin: string?, -- name of the spinning part this one turns with
 	axis: Vector3?, -- the axis a spinning hub turns about; Z when missing
 	group: string?, -- free label for the maker of the list
+	on: string?, -- for a hub: the hub it rides on (a barrel on its turret); the body when missing
+	from: number?, -- damage stages this part is seen in (attributes From and To; see ToyModel.stage)
+	to: number?,
 }
-export type List = { specs: { Spec }, piece: string, detail: boolean, keep: boolean, spin: string?, axis: Vector3?, group: string? }
+export type List = {
+	specs: { Spec },
+	piece: string,
+	detail: boolean,
+	keep: boolean,
+	spin: string?,
+	axis: Vector3?,
+	group: string?,
+	on: string?,
+	from: number?,
+	to: number?,
+}
 
 local EPS = 1e-4
 
@@ -49,6 +63,9 @@ local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CF
 		spin = list.spin,
 		axis = list.axis,
 		group = list.group,
+		on = list.on,
+		from = list.from,
+		to = list.to,
 	}
 	table.insert(list.specs, spec)
 	return spec
@@ -258,6 +275,10 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 		part.Name = spec.name or (spec.piece .. n)
 		part:SetAttribute("Piece", spec.piece)
 		part:SetAttribute("Slot", slot)
+		if spec.from or spec.to then
+			part:SetAttribute("From", spec.from)
+			part:SetAttribute("To", spec.to)
+		end
 		part.Anchored = false
 		local cf = CFrame.new(spec.cf.Position * scale) * spec.cf.Rotation
 		part.CFrame = cf
@@ -266,7 +287,8 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 		if spec.spin and spec.name == spec.spin then
 			-- the hub: turns about its axis through its own centre
 			local pivot = CFrame.new(cf.Position)
-			local joint = hinge(root, part, pivot, "Motor6D")
+			local under = if spec.on then hubs[spec.on] else nil
+			local joint = hinge(if under then under.part else root, part, if under then under.cf:Inverse() * pivot else pivot, "Motor6D")
 			joint.C1 = cf:Inverse() * pivot
 			joint:SetAttribute("Spin", spec.axis or Vector3.zAxis)
 			hubs[spec.spin] = { part = part, cf = cf }
@@ -370,6 +392,44 @@ function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 		cached[set] = out
 	end
 	return out
+end
+
+-- The two corners of the upright box round one spec.
+function MeshKit.box(spec: Spec): (Vector3, Vector3)
+	local h, cf = spec.size / 2, spec.cf
+	local r, u, b = cf.XVector, cf.YVector, cf.ZVector
+	local function reach(x: number, y: number, z: number): number
+		if spec.shape == "Ball" then
+			return math.sqrt((x * h.X) ^ 2 + (y * h.Y) ^ 2 + (z * h.Z) ^ 2)
+		elseif spec.shape == "Cyl" then
+			return math.abs(x * h.X) + h.Y * math.sqrt(math.max(1 - x * x, 0))
+		end
+		return math.abs(x * h.X) + math.abs(y * h.Y) + math.abs(z * h.Z)
+	end
+	local e = Vector3.new(reach(r.X, u.X, b.X), reach(r.Y, u.Y, b.Y), reach(r.Z, u.Z, b.Z))
+	return cf.Position - e, cf.Position + e
+end
+
+-- The specs of one piece moved so its bounding box is centred on the origin; also returns that centre and the box size.
+function MeshKit.pieceSpecs(specs: { Spec }, piece: string): ({ Spec }, Vector3, Vector3)
+	local lo, hi = Vector3.new(1e9, 1e9, 1e9), Vector3.new(-1e9, -1e9, -1e9)
+	local mine: { Spec } = {}
+	for _, spec in specs do
+		if spec.piece == piece and spec.slot ~= "Blur" then
+			local a, b = MeshKit.box(spec)
+			lo = lo:Min(a) :: Vector3
+			hi = hi:Max(b) :: Vector3
+			table.insert(mine, spec)
+		end
+	end
+	local center = (lo + hi) / 2
+	local out: { Spec } = {}
+	for _, spec in mine do
+		local copy = table.clone(spec)
+		copy.cf = CFrame.new(-center) * spec.cf
+		table.insert(out, copy)
+	end
+	return out, center, hi - lo
 end
 
 return MeshKit

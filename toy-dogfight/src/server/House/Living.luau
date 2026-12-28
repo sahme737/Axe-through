@@ -2,6 +2,7 @@
 -- Living room: x 64..384, z -120..120. Fireplace and flue on the east wall, television and books to the north,
 -- sofa in the middle, piano and gramophone by the hall, window ledge with the railway to the south.
 local Kit = require(script.Parent.Kit)
+local Mess = require(script.Parent.Mess)
 local Props = require(script.Parent.Props)
 local Railway = require(script.Parent.Railway)
 type Kit = Kit.Kit
@@ -124,9 +125,6 @@ local SOFA_LIFT = 18.8 -- room to fly underneath: Layout.Secrets
 local function seating(root: Kit)
 	local s = sofa(root, CFrame.new(224, 0, 32), 112, SOFA_LIFT, L.leather, "Sofa", 3)
 	s = s:at(v3(0, SOFA_LIFT - 14.6, 0)) -- things lying on it were placed for a lower sofa
-	pillow(s, CFrame.new(-38, 33, 3) * CFrame.Angles(rad(-18), 0, rad(12)), 14, L.velvet)
-	pillow(s, CFrame.new(36, 33, 3) * CFrame.Angles(rad(-18), 0, rad(-10)), 14, L.mustard)
-	pillow(s, CFrame.new(25, 32, 1) * CFrame.Angles(rad(-24), rad(8), rad(7)), 11, { c = rgb(196, 92, 72), m = M.Fabric })
 	-- knitted throw over one arm
 	for i = 0, 6 do
 		local look = if i % 2 == 0 then L.linen else Kit.paint(L.linen, rgb(150, 176, 164))
@@ -136,25 +134,6 @@ local function seating(root: Kit)
 	-- reading chair by the books
 	local chair = sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, L.velvet, "Armchair", 1)
 	pillow(chair, CFrame.new(0, 26, 3) * CFrame.Angles(rad(-18), 0, 0.1), 13, L.linen)
-	-- teddy on the sofa
-	local t = s:group("Teddy", CFrame.new(-18, 27.6, -1) * CFrame.Angles(0, math.pi, 0))
-	local fur: Look = { c = rgb(188, 134, 80), m = M.Fabric }
-	local pale: Look = { c = rgb(230, 194, 142), m = M.Fabric }
-	t:egg(v3(8, 9, 7), v3(0, 4.4, 0), fur)
-	t:egg(v3(5, 6, 2), v3(0, 4.2, 2.9), pale)
-	t:ball(v3(0, 10.8, 0), 3.7, fur)
-	t:egg(v3(3.6, 2.8, 2.4), v3(0, 10, 3.1), pale)
-	t:ball(v3(0, 10.6, 4.3), 0.6, L.black)
-	for _, x in { -1, 1 } do
-		t:ball(v3(x * 2.9, 13.8, 0), 1.5, fur)
-		t:ball(v3(x * 2.9, 13.8, 0.9), 0.9, pale)
-		t:ball(v3(x * 1.4, 11.7, 3.3), 0.45, L.black)
-		t:egg(v3(3, 6.4, 3), CFrame.new(x * 4.6, 5.6, 1) * CFrame.Angles(0.5, 0, x * 0.7), fur)
-		t:egg(v3(3.6, 3.6, 7.4), CFrame.new(x * 3, 1.4, 4) * CFrame.Angles(0, x * 0.3, 0), fur)
-		t:rod(v3(x * 3.7, 1.5, 7.3), v3(x * 3.8, 1.5, 7.8), 1.3, pale)
-	end
-	t:box(v3(4.4, 1.6, 0.7), v3(0, 7.8, 3), L.red)
-
 	-- coffee table
 	local c = root:group("CoffeeTable", v3(224, 0, -22))
 	c:span(-31, 14.6, -12, 31, 17, 12, L.oak, { q = true })
@@ -166,12 +145,9 @@ local function seating(root: Kit)
 	end
 	c:span(-28, 3.4, -9.4, 28, 4.6, 9.4, Kit.shade(L.oak, 0.9))
 	Props.bookStack(c, v3(-12, 4.6, 0), 3, 14, 10)
-	local h = Props.bookStack(c, v3(-17, 17, -2), 3, 15, 11, true)
-	Props.teacup(c, v3(-17, 17 + h, -2), 0.6)
-	c:span(6, 17, -7, 24, 17.7, 7, L.brass)
-	c:span(7, 17.7, -6, 23, 17.9, 6, L.walnut)
-	Props.candle(c, v3(11, 17.9, 0), 0.9)
-	Props.candle(c, v3(18, 17.9, 2), 0.66)
+	local pile = c:group("Books"):smash("Living_books")
+	local h = Props.bookStack(pile, v3(-17, 17, -2), 3, 15, 11, true)
+	Props.teacup(pile, v3(-17, 17 + h, -2), 0.6)
 	for i = 0, 3 do
 		c:cyl(v3(1 + (i % 2) * 4.6, 17 + math.floor(i / 3), 5 - (i % 3) * 1.6), 2, 0.8, { c = rgb(212, 156, 88), m = M.Sand })
 	end
@@ -190,7 +166,7 @@ local function seating(root: Kit)
 			n:lathe(v3(x, 0, z), { { 1, 5 }, { 1.4, 1 }, { 1.1, 12 }, { 1.6, 1.4 }, { 1.3, 5.6 } }, L.walnut, { q = true })
 		end
 	end
-	-- drum table with a game of chess inside the railway curve
+	-- drum table inside the railway curve
 	local g = Railway.GamesTable
 	local r = root:group("GamesTable", v3(g.x, 0, g.z))
 	r:cyl(v3(0, 28.4, 0), g.r, 1.6, L.mahogany, { q = true })
@@ -203,42 +179,6 @@ local function seating(root: Kit)
 		r:bar(dir * 3 + v3(0, 6, 0), dir * 17 + v3(0, 1.4, 0), 3, 2.6, L.mahogany)
 		r:ball(dir * 17 + v3(0, 1.4, 0), 1.8, L.brass)
 		r:rod(dir * (g.r - 1.6) + v3(0, 26.4, 0), dir * (g.r - 0.9) + v3(0, 26.4, 0), 0.9, L.brass)
-	end
-	local b = r:group("Chess", CFrame.new(0, 30.05, 0) * CFrame.Angles(0, 0.4, 0))
-	b:span(-12.6, 0, -12.6, 12.6, 1, 12.6, L.walnut)
-	b:span(-11.2, 1, -11.2, 11.2, 1.1, 11.2, L.oakLight, { shadow = false })
-	for i = 0, 7 do
-		for j = 0, 7 do
-			if (i + j) % 2 == 0 then
-				b:span(-11.2 + i * 2.8, 1.1, -11.2 + j * 2.8, -8.4 + i * 2.8, 1.16, -8.4 + j * 2.8, L.walnut, { shadow = false })
-			end
-		end
-	end
-	for i, p in
-		{
-			{ 0, 0 },
-			{ 2, 0 },
-			{ 3, 0 },
-			{ 4, 1 },
-			{ 6, 0 },
-			{ 1, 2 },
-			{ 5, 2 },
-			{ 3, 3 },
-			{ 4, 4 },
-			{ 2, 5 },
-			{ 5, 5 },
-			{ 0, 6 },
-			{ 6, 6 },
-			{ 3, 7 },
-			{ 4, 7 },
-			{ 7, 7 },
-		}
-	do
-		local look = if p[2] < 4 then L.cream else L.enamel
-		local at = v3(-9.8 + p[1] * 2.8, 1.16, -9.8 + p[2] * 2.8)
-		local tall = 2 + (i * 3 % 4) * 0.7
-		b:lathe(at, { { 1, 0.5 }, { 0.5, tall }, { 0.8, 0.3 } }, look)
-		b:ball(at + v3(0, tall + 1.3, 0), 0.65, look)
 	end
 end
 
@@ -332,10 +272,6 @@ local function fireplace(root: Kit)
 	end
 	-- on the mantel: clock in the middle and candles
 	local top = k:group("Mantel", v3(0, 47, face + 4))
-	top:span(-6, 0, -3, 6, 2, 3, L.walnut)
-	top:span(-5, 2, -2.6, 5, 11, 2.6, L.walnut)
-	top:egg(v3(10, 6, 5.2), v3(0, 11, 0), L.walnut)
-	Props.clock(top:at(v3(0, 0, 2.6)), 0, 7.4, 3.9, L.brass)
 	Props.candle(top, v3(-11, 0, 0), 0.9)
 	Props.candle(top, v3(11, 0, 0), 0.9)
 	Props.picture(k:at(CFrame.new(0, 0, face)), 0, 66, 34, 11, "sea")
@@ -488,9 +424,9 @@ local function piano(root: Kit)
 				{ shadow = false }
 			)
 		end
-		Props.candle(k, v3(s * 22, 50, 8), 0.8)
 		k:span(s * 3.4, 1, 14, s * 1.6, 1.8, 18, L.brass)
 	end
+	Props.candle(k, v3(22, 50, 8), 0.8)
 	-- stool
 	local s = k:group("Stool", v3(0, 0, 38))
 	s:cyl(v3(0, 17, 0), 8, 2, w, { q = true })
@@ -516,37 +452,6 @@ local function gramophone(root: Kit)
 		Props.panel(k, a, a + 14.7, 21, 27.4, 19, w, 1.2)
 		Props.knob(k, a + 7.3, 24.2, 20)
 		Props.knob(k, if i % 2 == 0 then a + 13.4 else a + 1.3, 13, 20.2)
-	end
-	local g = k:group("Gramophone", CFrame.new(15, 30, 10) * CFrame.Angles(0, rad(-28), 0))
-	g:span(-7.4, 0, -7.4, 7.4, 1, 7.4, L.oakDark)
-	g:span(-6.8, 1, -6.8, 6.8, 6.6, 6.8, L.oak, { q = true })
-	g:span(-7.4, 6.6, -7.4, 7.4, 7.4, 7.4, L.oakDark)
-	g:cyl(v3(0, 7.4, 0.4), 6, 0.6, L.black)
-	g:cyl(v3(0, 8, 0.4), 1.9, 0.08, L.red)
-	g:cyl(v3(0, 8, 0.4), 0.3, 0.7, L.brass)
-	g:rod(v3(7, 4, 0), v3(10, 4, 0), 0.4, L.brass)
-	g:rod(v3(10, 4, 0), v3(10, 6.4, 0), 0.4, L.brass)
-	-- horn: rings that swell out of the back towards the room
-	local path = {
-		v3(0, 9, -7),
-		v3(0, 13, -8),
-		v3(0, 16.6, -6.6),
-		v3(0, 19, -3.6),
-		v3(0, 21, 0),
-		v3(0, 22.8, 3.6),
-		v3(0, 24.2, 6.6),
-		v3(0, 25.2, 8.8),
-	}
-	local radii = { 0.9, 1.2, 1.7, 2.4, 3.5, 5.1, 7.4 }
-	for i = 1, #path - 1 do
-		local dir = (path[i + 1] - path[i]).Unit
-		g:rod(path[i] - dir * 0.3, path[i + 1] + dir * 0.3, radii[i], L.brass)
-	end
-	local mouth = path[8]
-	local into = (path[7] - mouth).Unit
-	g:hoop(Kit.along(mouth + into * 0.01, mouth - into * 0.01), 8.6, 1.6, 18, L.brass)
-	for i, r in { 7.2, 4.4, 2 } do
-		g:rod(mouth - into * (0.3 + i * 0.12), mouth + into * 0.2, r, Kit.shade(L.brass, 0.9 - i * 0.22))
 	end
 	-- records and a lamp
 	local sleeves = { L.red, L.cream, L.velvet, L.mustard, L.navy }
@@ -607,7 +512,9 @@ local function fan(root: Kit)
 		f:box(v3(8.8, 0.8, 18), spin * CFrame.new(0, 0, 18.6) * CFrame.Angles(0, 0, rad(10)), L.oakDark, { name = "Blade" })
 		f:cyl((spin * CFrame.new(0, -0.3, 27.6)).Position, 4.4, 0.7, L.oakDark)
 	end
-	(f.parent :: Model).PrimaryPart = hub
+	Mess.sock(f, CFrame.new(0, -0.6, 25) * CFrame.Angles(0, 0, 0.1), 0.8, L.mustard, L.blue) -- it goes round with the blades
+	local blades = f.parent :: Model
+	blades.PrimaryPart = hub
 	still:cyl(v3(0, 98.4, 0), 6.4, 1.2, L.brass)
 	for i = 0, 2 do
 		still:cyl(v3(0, 97.4 - i * 1.2, 0), 6 - i * 1.3, 1.25, L.shade, { light = true })
@@ -629,7 +536,7 @@ end
 
 local function corners(root: Kit)
 	-- floor lamp behind the reading chair
-	local k = root:group("FloorLamp", v3(334, 0, -90))
+	local k = root:group("FloorLamp", v3(334, 0, -90)):smash("Living_lamp")
 	k:lathe(Vector3.zero, { { 7, 1.4 }, { 5, 1 }, { 0.8, 56 } }, L.brass, { q = true })
 	for i = 0, 5 do
 		k:cyl(v3(0, 56 + i * 2.2, 0), 11 - i * 0.9, 2.24, Kit.shade(L.shade, 0.94), { light = true, q = i == 2 })
@@ -638,7 +545,7 @@ local function corners(root: Kit)
 	local b = k:ball(v3(0, 60, 0), 1.2, L.bulb, { light = true })
 	k:lamp(b, 60, 1.2)
 	-- globe in the south-east corner
-	local g = root:group("Globe", v3(364, 0, 98))
+	local g = root:group("Globe", v3(364, 0, 98)):smash("Living_globe")
 	g:lathe(Vector3.zero, { { 8, 1.4 }, { 1.8, 10 }, { 3, 2 }, { 1.4, 12 } }, L.walnut, { q = true })
 	g:ball(v3(0, 37, 0), 11, { c = rgb(96, 148, 168), m = M.SmoothPlastic, r = 0.08 }, { q = true })
 	local land: Look = { c = rgb(196, 170, 104), m = M.SmoothPlastic }
@@ -657,9 +564,6 @@ local function corners(root: Kit)
 	Props.plant(root, v3(76, 0, 41), 1.0, "bush", Kit.paint(L.china, rgb(70, 104, 96)))
 	-- toys on the floor
 	local toys = root:group("Toys", v3(258, 0.7, -66))
-	for i, p in { { 0, 0, 0 }, { 7, 0, 2 }, { 3, 6, 1 }, { -8, 0, 6 }, { 14, 0, -4 } } do
-		Props.toyBlock(toys, CFrame.new(p[1], 3 + p[2], p[3]) * CFrame.Angles(0, i * 0.7, 0), 6, i)
-	end
 	toys:ball(v3(-22, 5, 4), 5, L.yellow)
 	toys:hoop(CFrame.new(-22, 5, 4) * CFrame.Angles(0.4, 0.3, 0), 4.7, 0.9, 16, L.red)
 	local east = root:group("SconceEast", Kit.wallFrame(v3(384, 0, 0), -Vector3.xAxis))

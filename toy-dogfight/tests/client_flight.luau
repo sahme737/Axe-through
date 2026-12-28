@@ -11,7 +11,7 @@ roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 	end
 end)
 
-local ORDER = { "Haptics", "Input", "CameraRig", "Lock", "Pilot", "RemotePlanes", "Shots" }
+local ORDER = { "Haptics", "Input", "CameraRig", "Lock", "Pilot", "RemotePlanes", "Things", "Shots" }
 
 local function boot(options)
 	options = options or {}
@@ -69,6 +69,13 @@ local function boot(options)
 	for _, spot in Layout.Pickups do
 		folder(spot.id, pickups, { Kind = spot.kinds[1], Available = true })
 	end
+	local broken = {} -- open air: nothing to shoot but planes. tests/things.luau is about the rest
+	for _, target in h.require("Shared/TargetRules").list do
+		broken[target.id] = 0
+	end
+	folder("Targets", state, broken)
+	state:SetAttribute("RedBase", 0)
+	state:SetAttribute("BlueBase", 0)
 	local trainState = folder("Train", state, { Active = false, StartedAt = 0, HasPrize = false })
 	state.Parent = h.game:GetService("ReplicatedStorage")
 

@@ -6,6 +6,8 @@
 --                                          so call it for any slot. Goals and medals only: the parts for the act itself still
 --                                          go through Profile.reward. "match", "win", "mvp", "friendMatch" and "score" are counted by
 --                                          Profile.finishMatch; calling them here does nothing.
+--                                          Whole numbers only: "battery" takes the bundle's size, "basePercent" whole percents
+--                                          (keep the fraction yourself until it makes one).
 --   Goals.countFor(player, event, amount?) the same, when you hold a Player
 --   Goals.onMedal(fn(player, medal))       a medal just landed; medal = { id, text, reward }
 --
@@ -28,8 +30,13 @@ local EVENTS: { [string]: boolean } = {
 	down = true,
 	assist = true,
 	guardDown = true,
-	pass = true,
-	capture = true,
+	battery = true,
+	smash = true,
+	toy = true,
+	basePercent = true,
+	power5 = true,
+	ko = true,
+	jobWin = true,
 	drop = true,
 	special = true,
 	pickup = true,
@@ -37,12 +44,13 @@ local EVENTS: { [string]: boolean } = {
 	prize = true,
 	dodge = true,
 	streak3 = true,
-	eventRide = true,
 	mvp = true,
 	score = true,
 	friendMatch = true,
 }
 local MATCH_END: { [string]: boolean } = { match = true, win = true, mvp = true, score = true, friendMatch = true }
+-- goal event -> first-session step
+local FIRSTS: { [string]: string } = { smash = "smash", battery = "battery", basePercent = "baseHit", match = "match" }
 local HITS: { [string]: boolean } = { down = true, assist = true, special = true }
 
 local Goals = {}
@@ -84,6 +92,26 @@ local function start(defs: { any }): { any }
 	return list
 end
 
+-- An update took a goal out of the game: the new one in its place, already ticked off if the old one was
+local function renew(list: { any }, defs: { any })
+	for i = #list, 1, -1 do
+		if not Economy.goal(list[i].id) then
+			local def = defs[i]
+			for _, other in list do
+				if def and other.id == def.id then
+					def = nil
+				end
+			end
+			if def then
+				local done = list[i].claimed
+				list[i] = { id = def.id, progress = if done then def.target else 0, claimed = done }
+			else
+				table.remove(list, i)
+			end
+		end
+	end
+end
+
 -- New day or week: pay what was finished but not claimed, then hand out new goals. Never runs backwards.
 local function roll(player: Player, data: any)
 	if ctx.Profile.status(player) ~= "ready" then
@@ -92,6 +120,8 @@ local function roll(player: Player, data: any)
 	local t = os.time()
 	local day, week = Economy.day(t), Economy.week(t)
 	local level = Economy.level(data.xp).level
+	renew(data.daily, Economy.daily(data.day, level))
+	renew(data.weekly, Economy.weekly(data.week, level))
 	if day > data.day then
 		for _, state in data.daily do
 			payGoal(player, state)
@@ -184,8 +214,8 @@ local function add(player: Player, event: string, amount: number)
 	if ctx.Analytics then
 		if HITS[event] then
 			ctx.Analytics.step(player, "hit")
-		elseif event == "capture" or event == "match" then
-			ctx.Analytics.step(player, event)
+		elseif FIRSTS[event] then
+			ctx.Analytics.step(player, FIRSTS[event])
 		end
 	end
 	ctx.Profile.changed(player)
@@ -193,7 +223,7 @@ end
 
 function Goals.countFor(player: Player, event: string, amount: number?)
 	local n: any = if amount == nil then 1 else amount
-	if type(n) ~= "number" or n ~= n or n <= 0 or n > 1e6 or not EVENTS[event] or MATCH_END[event] then
+	if type(n) ~= "number" or n ~= n or n < 1 or n > 1e6 or not EVENTS[event] or MATCH_END[event] then
 		return
 	end
 	add(player, event, math.floor(n))
@@ -233,7 +263,8 @@ function Goals.finish(player: Player, eligible: boolean, won: boolean, mvp: bool
 		if Kits.Planes[planeId] and ctx.Profile.status(player) == "ready" then
 			local key = "mastery_" .. planeId
 			local old = data.stats[key] or 0
-			local new = old + score / 100 * (if ctx.Kits.doubleMastery(player, planeId) then Kits.Loaner.ownedMastery else 1)
+			local new = old
+				+ score / Config.Mastery.divide * (if ctx.Kits.doubleMastery(player, planeId) then Kits.Loaner.ownedMastery else 1)
 			data.stats[key] = new
 			for rank = Economy.masteryRank(old) + 1, Economy.masteryRank(new) do
 				paid += ctx.Profile.grant(player, "mastery", Config.Mastery.parts[rank], 0, "Gameplay")

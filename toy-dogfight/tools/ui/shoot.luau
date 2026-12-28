@@ -164,13 +164,15 @@ local function boot(size, touch, profile)
 end
 
 -- Puts planes in front of the camera without the server
-local function fight(h)
+local function fight(h, where)
 	local env = h.env
 	local v, CF = env.Vector3.new, env.CFrame
 	h.sit()
 	local Pilot = h.require("Client/Controllers/Pilot")
 	local Remote = h.require("Client/Controllers/RemotePlanes")
-	local cam = CF.lookAt(v(0, 57, 24), v(0, 50, -30))
+	local W = where or CF.new()
+	local cam = W * CF.lookAt(v(0, 57, 24), v(0, 50, -30))
+	local at = (W * CF.new(0, 50, 0)).Position
 	h.require("Client/Controllers/CameraRig").mode = function() end
 	local poses = {
 		[1] = { CF.new(0, 50, 0), 64 },
@@ -180,6 +182,9 @@ local function fight(h)
 		[6] = { CF.new(90, 40, 60), 60 },
 		[3] = { CF.new(-150, 60, 40), 60 },
 	}
+	for _, p in poses do
+		p[1] = W * p[1]
+	end
 	Remote.pose = function(n)
 		local p = poses[n]
 		if p then
@@ -193,7 +198,7 @@ local function fight(h)
 	Pilot.alive = function()
 		return h.slot(1):GetAttribute("Alive")
 	end
-	Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0), rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
+	Pilot.state = { boost = 0.62, boosting = false, position = at, rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
 	Pilot.slot = 1
 	for n = 8, 12 do
 		h.slot(n):SetAttribute("Alive", false)
@@ -207,7 +212,7 @@ local function fight(h)
 	h.camera.CFrame, h.camera.FieldOfView = cam, 72
 	h.freeze = function()
 		h.camera.CFrame, h.camera.FieldOfView = cam, 72
-		Pilot.state = { boost = 0.62, boosting = false, position = v(0, 50, 0), rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
+		Pilot.state = { boost = 0.62, boosting = false, position = at, rollTime = 0, rollCooldown = h.rollCooldown or 0, speed = 64, bank = 0, stun = 0 }
 	end
 	return poses
 end
@@ -236,10 +241,28 @@ scene("squad", "house", function(h)
 	h.push()
 	h.click(h.find("Home", "SQUAD"))
 end)
-local function play(h)
+local function play(h, where)
 	h.click(h.find("Home", "Fly"))
-	fight(h)
+	fight(h, where)
 	go(h, 10)
+end
+-- in front of Blue's base in the living room, nose towards it
+local function atTheirs(h)
+	return h.env.CFrame.new(224, 0, -96) * h.env.CFrame.Angles(0, math.pi, 0)
+end
+local function power(h, batteries)
+	local level = math.min(5, batteries // 10 + 1)
+	h.slot(1):SetAttribute("Batteries", batteries)
+	h.slot(1):SetAttribute("Power", level)
+end
+local function base(h, team, share)
+	h.state:SetAttribute(team == 1 and "RedBase" or "BlueBase", share)
+	h.state:SetAttribute("BaseHitAt" .. team, h.epoch + h.now)
+end
+local function job(h, values)
+	for key, value in values do
+		h.state.Job:SetAttribute(key, value)
+	end
 end
 scene("hud", "fly", function(h)
 	play(h)
@@ -249,8 +272,7 @@ scene("hud", "fly", function(h)
 	s:SetAttribute("Health", 71)
 	s:SetAttribute("MaxHealth", 76)
 	h.slot(2):SetAttribute("Health", 48)
-	local rooms = h.state.Rooms
-	rooms.Living:SetAttribute("LockedUntil", h.epoch + h.now + 5.6)
+	power(h, 17)
 	h.receive("Game", "Down", { slot = 4, by = 7, weapon = "pellet" })
 	h.receive("Game", "Down", { slot = 8, by = 1, weapon = "marble" })
 	h.receive("Game", "Down", { slot = 9, by = 9, weapon = "" })
@@ -276,67 +298,96 @@ mine("storm", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment",
 mine("slipped", { { "Moment", { kind = "slipped", slot = 1, parts = 0 } } })
 mine("wing", { { "Down", { slot = 2, by = 1, weapon = "pellet" } }, { "Moment", { kind = "wingmates", slot = 1, other = 7, parts = 2 } } })
 mine("secret", { { "Secret", { slot = 1, id = "chimney", count = 3, total = 6 } } })
-mine("capture", { { "Capture", { room = "Hallway", team = 1, slots = { 1 } } } })
-mine("other", { { "Moment", { kind = "storm", slot = 7, parts = 8 } }, { "Capture", { room = "Hallway", team = 2, slots = { 2 } } } })
-scene("surprise-soon", "fly", function(h)
+mine("toy", { { "TargetDown", { n = 115, by = 1, how = "shot" } } })
+mine("wrecker", { { "Moment", { kind = "wrecker", slot = 1, parts = 2 } } })
+mine("other", { { "Moment", { kind = "storm", slot = 7, parts = 8 } }, { "PowerUp", { slot = 2, power = 5 } } })
+-- the locked thing can be a plane or their base
+scene("hud-locked", "fly", function(h)
+	play(h, atTheirs(h))
+	h.slot(1):SetAttribute("Special", "rocket")
+	h.slot(1):SetAttribute("SpecialAmmo", 1)
+	power(h, 24)
+	h.C("Lock").slot = 102
+	go(h, 12)
+	h.C("Lock").slot = 102
+	h.C("Hud").hit(102, 14, 126, 9)
+	base(h, 2, 0.61)
+	go(h, 5)
+end)
+scene("base-breaking", "fly", function(h)
+	play(h, atTheirs(h))
+	power(h, 33)
+	base(h, 2, 0.31)
+	go(h, 5)
+	base(h, 2, 0.24)
+	go(h, 14)
+end)
+scene("base-ours-breaking", "fly", function(h)
 	play(h)
-	h.state:SetAttribute("Surprise", "blackout")
-	h.state:SetAttribute("SurpriseAt", h.epoch + h.now + 2.8)
-	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 22.8)
+	power(h, 12)
+	go(h, 5)
+	base(h, 1, 0.22)
+	go(h, 14)
+end)
+scene("pillows", "fly", function(h)
+	play(h)
+	power(h, 26)
+	h.state:SetAttribute("RedBase", 0.41)
+	h.state:SetAttribute("BlueBase", 0.68)
+	go(h, 5)
+	h.state:SetAttribute("Pillows", 1)
+	go(h, 14)
+end)
+scene("pillows-quiet", "fly", function(h)
+	play(h)
+	h.state:SetAttribute("RedBase", 0.41)
+	h.state:SetAttribute("Pillows", 1)
+	go(h, 260)
+end)
+scene("power-up", "fly", function(h)
+	play(h)
+	h.slot(1):SetAttribute("Special", "rocket")
+	h.slot(1):SetAttribute("SpecialAmmo", 2)
+	power(h, 19)
+	go(h, 5)
+	power(h, 22)
+	h.receive("Game", "PowerUp", { slot = 1, power = 3 })
+	go(h, 9)
+end)
+-- a shot-down plane costs their base: the little fort on its way up
+scene("base-chip", "fly", function(h)
+	play(h)
+	h.measure()
+	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = h.env.Vector3.new(38, 62, -100) })
 	go(h, 8)
 end)
-scene("surprise-start", "fly", function(h)
+-- stage 2, already in place
+scene("job-coming", "fly", function(h)
 	play(h)
-	h.state:SetAttribute("Surprise", "rockets")
-	h.state:SetAttribute("SurpriseAt", h.epoch + h.now + 0.1)
-	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 20)
-	go(h, 16)
+	job(h, { Kind = "bomber", State = "coming", Owner = 1, StartsAt = h.epoch + h.now + 2.6 })
+	go(h, 20)
 end)
-scene("surprise-golden", "fly", function(h)
+scene("job-on", "fly", function(h)
 	play(h)
-	h.slot(1):SetAttribute("Squad", 3)
-	h.slot(7):SetAttribute("Squad", 3)
-	h.state:SetAttribute("SurpriseAt", h.epoch + h.now - 5)
-	h.state:SetAttribute("SurpriseEnds", h.epoch + h.now + 25)
-	h.state:SetAttribute("GoldenRoom", "Hallway")
-	go(h, 30)
+	job(h, { Kind = "toaster", State = "on", Owner = 2, EndsAt = h.epoch + h.now + 24, Share = 0.58 })
+	go(h, 20)
 end)
--- a locked room flown too early, then the train with its dome shut and open
-scene("locked", "fly", function(h)
+scene("job-race", "fly", function(h)
 	play(h)
-	local living = h.state.Rooms.Living
-	living:SetAttribute("LockedUntil", h.epoch + h.now + 5.2)
-	h.state.Rooms.Hallway:SetAttribute("Owner", 1)
-	h.state.Rooms.Hallway:SetAttribute("Progress", -1)
-	h.state.Rooms.Hallway:SetAttribute("LockedUntil", h.epoch + h.now + 7.4)
-	h.receive("Game", "Blocked", { slot = 1, room = "Living" })
-	go(h, 30)
+	job(h, { Kind = "boats", State = "on", Owner = 0, EndsAt = h.epoch + h.now + 24, Red = 2, Blue = 1 })
+	go(h, 20)
 end)
-for id, wait in { shut = 6.4, open = -0.5 } do
-	scene("train-" .. id, "fly", function(h)
-		play(h)
-		local train = h.state.Train
-		train:SetAttribute("StartedAt", h.epoch + h.now - (9 - wait))
-		train:SetAttribute("OpensAt", h.epoch + h.now + wait)
-		train:SetAttribute("HasPrize", true)
-		train:SetAttribute("Active", true)
-		go(h, 40)
-	end)
-end
-scene("firework", "fly", function(h)
+scene("carrier", "fly", function(h)
 	play(h)
-	h.slot(1):SetAttribute("Special", "firework")
-	h.slot(1):SetAttribute("SpecialAmmo", 1)
-	h.state:SetAttribute("GoldenRoom", "Living")
-	h.state.Rooms.Living:SetAttribute("LockedUntil", h.epoch + h.now + 19)
-	go(h, 40)
+	job(h, { Kind = "plan", State = "on", Owner = 0, EndsAt = h.epoch + h.now + 24, Carrier1 = 1 })
+	go(h, 20)
 end)
 scene("last-ten", "fly", function(h)
 	play(h)
 	h.state:SetAttribute("Phase", "Finale")
 	h.state:SetAttribute("EndsAt", h.epoch + h.now + 7.5)
-	h.state:SetAttribute("RedScore", 541)
-	h.state:SetAttribute("BlueScore", 566)
+	h.state:SetAttribute("RedBase", 0.34)
+	h.state:SetAttribute("BlueBase", 0.29)
 	go(h, 12)
 end)
 scene("hud-quiet", "fly", function(h)
@@ -345,7 +396,10 @@ scene("hud-quiet", "fly", function(h)
 end)
 scene("start", "fly", function(h)
 	play(h)
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 234)
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 268)
+	h.state:SetAttribute("RedBase", 1)
+	h.state:SetAttribute("BlueBase", 1)
+	h.receive("Game", "Phase", { phase = "Playing" })
 	go(h, 20)
 end)
 scene("locked-on", "fly", function(h)
@@ -367,9 +421,6 @@ scene("hud-hurt", "fly", function(h)
 	s:SetAttribute("Health", 19)
 	h.receive("Game", "Shot", { slot = 6, weapon = "rocket", target = 1, id = 5 })
 	h.receive("Game", "Hit", { slot = 1, by = 6, damage = 7, pos = h.env.Vector3.new(0, 50, 0) })
-	h.receive("Game", "Capture", { room = "Hallway", team = 2, slots = { 2 } })
-	h.state.Rooms.Hallway:SetAttribute("Owner", 2)
-	h.state.Rooms.Hallway:SetAttribute("Progress", 1)
 	go(h, 8)
 end)
 scene("finale", "fly", function(h)
@@ -377,9 +428,21 @@ scene("finale", "fly", function(h)
 	h.state:SetAttribute("Phase", "Finale")
 	h.state:SetAttribute("EndsAt", h.epoch + h.now + 58)
 	h.receive("Game", "Phase", { phase = "Finale" })
-	h.slot(1):SetAttribute("Special", "firework")
-	h.slot(1):SetAttribute("SpecialAmmo", 1)
 	go(h, 20)
+end)
+scene("last-minute", "fly", function(h)
+	play(h)
+	power(h, 38)
+	h.state:SetAttribute("Phase", "Finale")
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 41)
+	h.state:SetAttribute("BlueBase", 0.38)
+	go(h, 20)
+end)
+scene("warmup", "fly", function(h)
+	play(h)
+	h.state:SetAttribute("Phase", "Warmup")
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 5.4)
+	go(h, 10)
 end)
 scene("down", "fly", function(h)
 	play(h)
@@ -390,30 +453,45 @@ scene("down", "fly", function(h)
 	h.slot(1):SetAttribute("RespawnAt", h.epoch + h.now + 2.4)
 	go(h, 2)
 end)
-scene("tutorial", "fly", function(h)
+for i, id in { "steer", "fire", "base" } do
+	scene(i == 3 and "tutorial" or "tutorial-" .. id, "fly", function(h)
+		play(h, i == 3 and atTheirs(h) or nil)
+		go(h, 40)
+		if i >= 2 then
+			h.C("Input").read = function()
+				return { steer = h.env.Vector2.new(1, 0), fire = false, boost = false, roll = 0 }
+			end
+			go(h, 70)
+		end
+		if i == 3 then
+			h.receive("Game", "TargetDown", { n = 141, by = 1, how = "shot", pos = h.env.Vector3.new(0, 40, -60) })
+			go(h, 30)
+		end
+	end, { tutorialDone = false, level = 1 })
+end
+scene("hint", "fly", function(h)
 	play(h)
-	go(h, 20)
-	for _ = 1, 40 do
-		h.freeze()
-		h.step(1 / 60)
+	h.C("Lock").ready = function()
+		return 2
 	end
-end, { tutorialDone = false })
+	go(h, 60)
+end, { level = 1, settings = {} })
 local function results(h, winner, change, record, frames)
 	h.sit()
 	h.click(h.find("Home", "Fly"))
 	h.step(1 / 60, 10)
 	h.state:SetAttribute("Phase", "Results")
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 21)
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 18 + (change and change.ko and 5 or 3))
 	h.state:SetAttribute("AgainNeed", 3)
 	local rows = {}
 	for i = 1, 12 do
-		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = i % 4, captures = i % 5, score = 1650 - i * 110, damage = 700 - i * 30, parts = 40 })
+		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = i % 4, base = (14 - i) * 0.6, smashed = (i * 5) % 19, toys = i % 4, jobs = 0, power = 3, score = 1650 - i * 110, damage = 700 - i * 30, parts = 40 })
 	end
 	h.slot(7):SetAttribute("Mastery", 5)
 	if record then
 		h.receive("Game", "Record", { list = record })
 	end
-	local data = { winner = winner, red = 612, blue = winner == 2 and 676 or 548, rows = rows, mvp = 1, titles = { ["1"] = "Rocket dodger" }, moment = { slot = 7, kind = "triple", count = 3 }, rewards = {
+	local data = { winner = winner, red = winner == 2 and 23 or 58, blue = winner == 2 and 41 or 31, ko = false, rows = rows, mvp = 1, titles = { ["1"] = "Rocket dodger" }, moment = { slot = 7, kind = "triple", count = 3 }, rewards = {
 		rows = { { reason = "actions", parts = 58, xp = 120 }, { reason = "finish", parts = 30, xp = 70 }, { reason = "win", parts = 30, xp = 40 }, { reason = "mvp", parts = 15, xp = 25 }, { reason = "firstWin", parts = 50, xp = 0 }, { reason = "level", parts = 25, xp = 0 } },
 		parts = 208, xp = 255, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
 	} }
@@ -430,8 +508,17 @@ scene("beat-moment", "fly", function(h)
 	results(h, 2, nil, nil, 110)
 end)
 local BEST = { { key = "score", value = 1540, old = 1310 }, { key = "downs", value = 12, old = 9 } }
-scene("results", "fly", function(h)
+scene("results-time", "fly", function(h)
 	results(h, 1, nil, BEST)
+end)
+scene("results-ko", "fly", function(h)
+	results(h, 1, { ko = true, blue = 0, moment = { slot = 1, kind = "ko" } }, BEST)
+end)
+scene("beat-ko", "fly", function(h)
+	results(h, 1, { ko = true, blue = 0, moment = { slot = 1, kind = "ko" } }, nil, 110)
+end)
+scene("beat-ko-lost", "fly", function(h)
+	results(h, 2, { ko = true, red = 0 }, nil, 24)
 end)
 scene("results-lost", "fly", function(h)
 	results(h, 2, nil, BEST, 420)

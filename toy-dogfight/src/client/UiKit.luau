@@ -23,8 +23,11 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Kits = require(Shared.Config.Kits)
 local MeshKit = require(Shared.MeshKit)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local PickupModel = require(Shared.PickupModel)
+local TargetRules = require(Shared.TargetRules)
+local ToyModel = require(Shared.ToyModel)
 local Types = require(Shared.Types)
 local Ui = require(Shared.Config.Ui)
 
@@ -543,19 +546,6 @@ function UiKit.setMark(mark: any, team: number)
 	mark.Paint.Color = ColorSequence.new(colors.up, colors.main)
 end
 
--- A padlock, `size` tall
-function UiKit.padlock(size: number, color: Color3, props: { [string]: any }, parent: Instance?): any
-	props.Size = UDim2.fromOffset(size * 0.8, size)
-	local lock = UiKit.group(props, parent)
-	local line = math.max(1.5, size * 0.14)
-	local shackle = new("Frame", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, line), Size = UDim2.fromOffset(size * 0.36, size * 0.7), BackgroundTransparency = 1 }, lock)
-	UiKit.corner(shackle)
-	UiKit.stroke(shackle, color, line)
-	local body = new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.56), BackgroundColor3 = color, ZIndex = 2 }, lock)
-	UiKit.corner(body, math.max(2, size * 0.14))
-	return lock
-end
-
 -- Progress bar: a milled groove with a glossy fill
 export type Bar = { gui: any, set: (number, boolean?) -> (), color: (Color3, Color3) -> () }
 function UiKit.bar(props: { [string]: any }, parent: Instance?, a: Color3, b: Color3, onCard: boolean?): Bar
@@ -847,6 +837,53 @@ function UiKit.view(props: { [string]: any }, model: any, opts: any?, parent: In
 	return view
 end
 
+-- What a knocked-out fort leaves: its own pieces in a heap
+local function rubble(team: number): { Model }
+	local pieces = ToyModel.split("base", { team = team, detail = false })
+	for i, piece in pieces do
+		local p, turn = (piece.PrimaryPart :: BasePart).CFrame.Position, i * 2.39996
+		if p.Y < 4 then
+			continue -- the book it all stood on lies where it lay
+		end
+		UiKit.place(piece, CFrame.new(p.X * 1.15 + math.cos(turn) * 5, p.Y * 0.22 + 4, p.Z * 1.15 + math.sin(turn) * 5) * CFrame.Angles(math.sin(turn * 3) * 1.1, turn, math.cos(turn * 2) * 1.1))
+	end
+	return pieces
+end
+
+-- A team's fort, the real model, looking as battered as its share of health says
+export type Fort = { gui: any, view: View, share: (number) -> () }
+function UiKit.fort(team: number, props: { [string]: any }, parent: Instance?, opts: any?): Fort
+	local model = ToyModel.build("base", { team = team, detail = false })
+	local view = UiKit.view(props, model, opts or { yaw = 205, tilt = 14, margin = 1, fov = 20 }, parent)
+	local stage, fallen = 0, false
+	return {
+		gui = view.frame,
+		view = view,
+		share = function(share: number)
+			if (share <= 0) ~= fallen then
+				fallen = share <= 0
+				model.Parent = nil
+				view.set(if fallen then rubble(team) else model)
+			end
+			local now = 0
+			for i, at in Missions.Base.stages do
+				if share <= at then
+					now = i
+				end
+			end
+			if now ~= stage then
+				stage = now
+				ToyModel.stage(model, now)
+			end
+		end,
+	}
+end
+
+-- Any toy as a little picture; nil for one that has no model yet
+function UiKit.toy(kind: string, look: any?): Model?
+	return if ToyModel.Kinds[kind] then ToyModel.build(kind, look or { detail = false }) else nil
+end
+
 local FINISH = {
 	Gear = MeshKit.finish(C.brass, 0.2),
 	Hub = MeshKit.finish(C.brassDown, 0.1),
@@ -1051,14 +1088,44 @@ function UiKit.isMate(n: number?): boolean
 	return view ~= nil and type(view.friends) == "table" and table.find(view.friends, tostring(other:GetAttribute("Name"))) ~= nil
 end
 
--- Owner (0, 1, 2), progress (-1 Red .. +1 Blue) and the seconds a room stays locked, 0 = open
-function UiKit.room(id: string): (number, number, number)
-	local folder = UiKit.state and UiKit.state:FindFirstChild("Rooms")
-	local data: any = folder and folder:FindFirstChild(id)
-	if not data then
-		return 0, 0, 0
+-- What is left of a team's base, 0 to 1
+function UiKit.base(team: number): number
+	return math.clamp(UiKit.get(if team == 1 then "RedBase" else "BlueBase") or 1, 0, 1)
+end
+
+-- The top middle of a team's fort: where its marker stands
+function UiKit.baseTop(team: number): Vector3
+	local spot = TargetRules.spot(team)
+	return spot.cf.Position + V3(0, spot.half.Y + 5, 0)
+end
+
+-- Where anything with a number is now: planes 1 to 12, then bases, toys and job things (docs/MISSIONS.md 11)
+function UiKit.pose(n: number): Vector3?
+	if n <= 12 then
+		local cf = UiKit.ctx.RemotePlanes.pose(n)
+		return cf and cf.Position
 	end
-	return data:GetAttribute("Owner") or 0, data:GetAttribute("Progress") or 0, math.max((data:GetAttribute("LockedUntil") or 0) - UiKit.now(), 0)
+	local things = UiKit.ctx.Things
+	local at: any = things and things.pose(n)
+	if at then
+		return if typeof(at) == "CFrame" then at.Position else at
+	end
+	local target = TargetRules.byNumber[n]
+	return target and TargetRules.at(target, UiKit.now())
+end
+
+-- The team job, or nil: its folder (MatchState.Job) and its row in Missions.Jobs
+function UiKit.job(): (any, any)
+	local folder = UiKit.state and UiKit.state:FindFirstChild("Job")
+	local kind = folder and folder:GetAttribute("Kind") or ""
+	local def = (Missions.Jobs :: any)[kind]
+	return if def then folder else nil, def
+end
+
+-- The ROLL button and its hint come at this pilot level; keys, bumpers and the flick always work
+function UiKit.canRoll(): boolean
+	local view = UiKit.profile
+	return view ~= nil and view.level >= Missions.Controls.rollLevel
 end
 
 local seat: number? = nil
@@ -1246,6 +1313,7 @@ function UiKit.start(ctx: any)
 	end
 	ready = true
 	UiKit.state = ReplicatedStorage:WaitForChild("MatchState")
+	TargetRules.follow(UiKit.state)
 	-- the score, the results and the health bar are ours; there is nothing in the backpack
 	for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
 		core(function()

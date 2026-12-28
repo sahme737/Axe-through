@@ -101,6 +101,15 @@ local function chase(dt: number)
 				end
 			end
 		end
+		if not chased then -- no plane to shoot at: the aim circle sits on the toy, fort or snack ahead
+			for _, t in ctx.Things.targets() do
+				local to = t.position - cf.Position
+				if to.Magnitude > 1 and to.Magnitude < Ui.Hud.leadRange and cf.LookVector:Dot(to.Unit) > best then
+					best = cf.LookVector:Dot(to.Unit)
+					want = math.clamp(to.Magnitude, Aim.near, Aim.far)
+				end
+			end
+		end
 	end
 	aimDistance += (want - aimDistance) * ease(Aim.response, dt)
 end

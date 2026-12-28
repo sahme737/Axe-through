@@ -17,13 +17,14 @@ local function bump(key)
 	tally[key] = (tally[key] or 0) + 1
 end
 local trail, worstStuck, longest = {}, 0, 0
-local lastPhase, underdogs = nil, 0
+local pillows = 0
+local ends = {}
 
 local function instances()
 	return #h.game:GetService("ReplicatedStorage").MatchState:GetDescendants() + #h.workspace:GetDescendants()
 end
 local function held() -- everything that could pile up
-	return #ctx.Weapons.live + #ctx.Weapons.mines + #ctx.Pickups.drops
+	return #ctx.Weapons.live + #ctx.Weapons.mines + #ctx.Batteries.drops
 end
 
 local tick = 0
@@ -34,12 +35,10 @@ local function run(seconds, dt)
 			bump(kind)
 			if kind == "Results" then
 				table.insert(results, { data = data, to = m.to })
-			elseif kind == "Capture" and data.team ~= 0 then
-				bump("captured" .. data.team)
+			elseif kind == "BaseDown" then
+				ends.team = data.team
 			elseif kind == "Down" then
 				bump("down by " .. data.weapon)
-			elseif kind == "Train" then
-				bump("train " .. data.state)
 			elseif kind == "Shot" then
 				bump("shot " .. data.weapon)
 			end
@@ -73,13 +72,12 @@ local function run(seconds, dt)
 				end
 			end
 		end
-		if Match.underdog ~= 0 then
-			underdogs += dt
+		if ctx.Bases.pillows ~= 0 then
+			pillows += dt
 		end
 	end
 end
 
-local length = C.Phases.playing + C.Phases.finale + C.Phases.results
 -- bots only -------------------------------------------------------------------------------------------------------------------
 run(C.Phases.warmup + 0.1, 1 / 30)
 local baseInstances
@@ -88,31 +86,42 @@ local function oneMatch(dt)
 	assert(Match.phase == "Playing", "playing, not " .. Match.phase)
 	homes[Match.id % 2] = g.state:GetAttribute("RedHome")
 	tally = {}
-	run(length - C.Phases.results - 0.5, dt)
-	assert(Match.phase == "Finale" and #ctx.Bots.brains == 12)
-	local id = Match.id
-	run(1, dt)
-	assert(Match.phase == "Results" and Match.id == id, "results")
-	local red, blue = Match.score(1), Match.score(2)
-	local kills, deaths, captures, score = 0, 0, 0, 0
+	ends = {}
+	local id, clock = Match.id, 0
+	local shared = { 1, 1 }
+	while Match.phase ~= "Results" do
+		clock = Match.clock()
+		run(dt, dt)
+		for team = 1, 2 do
+			local now = ctx.Bases.share(team)
+			assert(now <= shared[team], "a base never mends itself")
+			shared[team] = now
+		end
+	end
+	assert(Match.id == id and clock >= 180, `over after {clock} s`)
+	local red, blue = ctx.Bases.share(1), ctx.Bases.share(2)
+	local ko = math.min(red, blue) <= 0
+	assert(ko == (ends.team ~= nil) and (not ko or ctx.Bases.share(ends.team) == 0), "BaseDown when a base falls, and only then")
+	assert(ko or clock > 269.8, "else the clock decides")
+	local kills, deaths, toys, smashed, base = 0, 0, 0, 0, 0
 	for _, s in Slots.list do
 		kills += s.attrs.Kills
 		deaths += s.attrs.Deaths
-		captures += s.attrs.Captures
-		score += s.attrs.Score
+		toys += s.attrs.Toys
+		smashed += s.attrs.Smashed
+		base += s.attrs.BaseDamage
 	end
-	assert(red + blue > 700 and red > 100 and blue > 100, `scores {red}:{blue}`)
-	assert(captures >= 8 and tally.captured1 and tally.captured2, "both teams capture")
+	assert(red < 0.95 and blue < 0.95 and base > 20, `both bases are fought over {red}:{blue}`)
+	assert(toys >= 2 and smashed >= 10, `{toys} toys, {smashed} smashed`)
 	assert(kills >= 25 and deaths >= kills, `{kills} downs, {deaths} deaths`)
-	assert(tally["train coming"] == 2 and tally["train start"] == 2 and (tally["train taken"] or 0) >= 1, "the train ran twice")
-	assert((tally.Pickup or 0) > 30 and (tally.DropTaken or 0) > 10, "pickups are used")
+	assert((tally.Pickup or 0) > 20 and (tally.DropTaken or 0) > 30 and not tally.Train, "pickups and batteries are used, no train yet")
 	assert(held() < 25, "field cleared")
-	print(`  match {id}: {red}:{blue}, {captures} captures, {kills} shot down of {deaths}, {tally.Shot} shots, {tally.Pickup} pickups, {tally.Bounce or 0} bumps`)
+	print(`  match {id}: {math.round(red * 100)}:{math.round(blue * 100)} after {math.round(clock)} s, {toys} toys, {smashed} smashed, {kills} shot down of {deaths}, {tally.Shot} shots, {tally.Pickup} pickups, {tally.Bounce or 0} bumps`)
 	local waited = 0
 	while Match.phase ~= "Playing" do
 		run(dt, dt)
 		waited += dt
-		assert(waited < C.Phases.results + C.Phases.warmup + 1, "stuck in " .. Match.phase)
+		assert(waited < C.Phases.results + C.Phases.warmup + 4, "stuck in " .. Match.phase)
 	end
 	assert(Match.id == id + 1, "the next match starts by itself")
 	g.healthy()
@@ -136,7 +145,7 @@ for id in kinds[1] do
 end
 assert(instances() == baseInstances, `instances grew from {baseInstances} to {instances()}`)
 assert(Planes.escaped == 0, "nobody left the house")
-print(`{MATCHES} bot matches, Red won {redWins}: longest anyone hung around one spot {math.round(longest * 10) / 10} s, {ctx.Bots.freed} freed, underdog help {math.round(underdogs)} s`)
+print(`{MATCHES} bot matches, Red won {redWins}: longest anyone hung around one spot {math.round(longest * 10) / 10} s, {ctx.Bots.freed} freed, pillows {math.round(pillows)} s`)
 
 -- what a step costs, at 60 a second, in a full fight ------------------------------------------------------------------------------
 local spent, worst, steps = 0, 0, 0
@@ -151,7 +160,7 @@ for _ = 1, 40 do
 	g.drain()
 end
 print(`server step in the harness: {math.round(spent / steps * 1e5) / 100} ms average, {math.round(worst * 1e5) / 100} ms worst quarter second`)
-assert(spent / steps < 0.005, "over 5 ms a step")
+assert(spent / steps < 0.004, "over 4 ms a step")
 trail = {} -- nobody watched the clock run above
 
 -- people: join late, leave at every bad moment, play to the end -------------------------------------------------------------------

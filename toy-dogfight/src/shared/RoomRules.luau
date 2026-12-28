@@ -1,71 +1,17 @@
 --!strict
--- Rules of rooms, the match clock and the changing house. Pure, so server, HUD and effects always agree.
---   RoomRules.clock(phase, endsAt, now) -> seconds since play began (0..300), or -1 when not playing
---   RoomRules.events(timetable?) -> this match's { steam, fan, door }: times, sizes, strengths
---   RoomRules.event(kind, t, timetable?) -> on, strength 0..1, warning, seconds until it changes
---   RoomRules.wind(position, t, timetable?) -> studs/s to add to a plane; the client passes it to Flight.step
---   Leave `timetable` out in the game: it is then the one of this match, MatchState.Timetable. Tests pass their own.
+-- Rules of rooms, launches and the match clock. Pure, so server, HUD and effects always agree.
+--   RoomRules.clock(phase, endsAt, now) -> seconds since play began, or -1 when not playing
+--   RoomRules.homes(matchId) -> Red's and Blue's room      RoomRules.side(room) -> -1 or 1: its end of the Hallway
+--   RoomRules.shelf(...) -> where to launch      RoomRules.roomAt(position)
+--   RoomRules.events(timetable?), .event(kind, t, timetable?): when kettle, fan and front door do their show. Decoration only: nothing
+--     pushes or hurts a plane any more, and RoomRules.wind is always zero.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent.Config.Match)
 local Layout = require(script.Parent.Layout)
 local Types = require(script.Parent.Types)
 
-export type RoomState = { progress: number, owner: number, quiet: number, lock: number } -- quiet: seconds since the last pass; lock: seconds the other team still has to wait
-export type PassResult = { moved: boolean, captured: boolean, darkened: boolean, blocked: boolean }
-
 local RoomRules = {}
-local EPS = 1e-6
-
-function RoomRules.sign(team: number): number -- Red pulls to -1, Blue to +1
-	return if team == 1 then -1 elseif team == 2 then 1 else 0
-end
-
-function RoomRules.new(owner: number): RoomState
-	return { progress = RoomRules.sign(owner), owner = owner, quiet = 0, lock = 0 }
-end
-
-function RoomRules.pass(r: RoomState, team: number, underdog: boolean): PassResult
-	local s = RoomRules.sign(team)
-	local before = r.progress
-	local step = Config.Capture.step * (if underdog then Config.Comeback.step else 1)
-	local after = math.clamp(before + s * step, -1, 1)
-	local result = { moved = math.abs(after - before) > EPS, captured = false, darkened = false, blocked = false }
-	if r.lock > 0 and r.owner ~= team then
-		result.moved = false
-		result.blocked = true
-		return result
-	end
-	if not result.moved then
-		return result
-	end
-	r.progress = after
-	r.quiet = 0
-	if s * after >= 1 - EPS then
-		result.captured = r.owner ~= team
-		if result.captured then
-			r.lock = Config.Capture.lock
-		end
-		r.owner = team
-	elseif r.owner ~= 0 and r.owner ~= team and s * after >= -EPS then
-		r.owner = 0
-		result.darkened = true
-	end
-	return result
-end
-
-function RoomRules.drift(r: RoomState, dt: number)
-	r.quiet += dt
-	r.lock = math.max(0, r.lock - dt)
-	if r.quiet < Config.Capture.driftDelay then
-		return
-	end
-	local home = RoomRules.sign(r.owner)
-	local d = home - r.progress
-	local step = Config.Capture.driftRate * dt
-	r.progress = if math.abs(d) <= step then home else r.progress + math.sign(d) * step
-end
-
 -- Did a plane's path go through this disc, from either side?
 function RoomRules.through(from: Vector3, to: Vector3, cf: CFrame, radius: number): boolean
 	local centre, axis = cf.Position, cf.LookVector
@@ -75,10 +21,6 @@ function RoomRules.through(from: Vector3, to: Vector3, cf: CFrame, radius: numbe
 	end
 	local at = from + (to - from) * (a / (a - b))
 	return (at - centre).Magnitude <= radius
-end
-
-function RoomRules.crossed(from: Vector3, to: Vector3, switch: Types.Switch): boolean
-	return RoomRules.through(from, to, switch.cf, switch.radius + Config.Capture.ringForgive)
 end
 
 -- Red's and Blue's room this match
@@ -91,42 +33,14 @@ function RoomRules.homes(matchId: number): (string, string)
 	return pair[1], pair[2]
 end
 
--- Who starts with the third room: the team facing the Hallway, 0 when nobody lives there
-function RoomRules.third(redHome: string, blueHome: string): number
-	return if redHome == "Hallway" then 2 elseif blueHome == "Hallway" then 1 else 0
-end
-
--- What this match brings. `seed` differs per server. Neither ever comes twice running, and over 27 matches every surprise meets
--- every timetable and every pair of homes.
-function RoomRules.variety(matchId: number, seed: number): (string, number) -- surprise, timetable
-	local order, tables = Config.Surprises.order, #Config.RoomEvents
-	local n = matchId + seed
-	return order[(n + n // #order) % #order + 1], (n + n // (#order * tables)) % tables + 1
-end
-
--- The room that turns gold: a dark one, or one the trailing team holds; with neither, any. Points decide who trails, then rooms.
-function RoomRules.goldenRoom(owners: { [string]: number }, red: number, blue: number, roll: number): string
-	local held = { 0, 0 }
-	for _, owner in owners do
-		if owner ~= 0 then
-			held[owner] += 1
+-- Which end of the Hallway a home is at, as the sign of x
+function RoomRules.side(home: string): number
+	for _, r in Layout.Rooms do
+		if r.id == home then
+			return math.sign(r.min.X + r.max.X)
 		end
 	end
-	local behind = if red ~= blue then (if red < blue then 1 else 2) elseif held[1] ~= held[2] then (if held[1] < held[2] then 1 else 2) else 0
-	local fair: { string }, all: { string } = {}, {}
-	for _, room in Layout.Rooms do
-		local owner = owners[room.id] or 0
-		table.insert(all, room.id)
-		if owner == 0 or owner == behind then
-			table.insert(fair, room.id)
-		end
-	end
-	local list = if #fair > 0 then fair else all
-	return list[math.clamp(math.ceil(roll * #list), 1, #list)]
-end
-
-function RoomRules.underdog(behind: number, already: boolean): boolean
-	return behind >= (if already then Config.Comeback.clearGap + EPS else Config.Comeback.gap)
+	return 0
 end
 
 function RoomRules.clock(phase: string, endsAt: number, now: number): number
@@ -169,66 +83,13 @@ function RoomRules.event(kind: string, t: number, timetable: number?): (boolean,
 end
 
 local places: { [string]: Vector3 } = {}
-local halls: { min: Vector3, max: Vector3, dir: Vector3 } = { min = Vector3.zero, max = Vector3.zero, dir = Vector3.zAxis }
 for _, e in Layout.Events do
 	places[e.kind] = e.position
-	if e.kind == "door" then
-		halls = { min = e.min, max = e.max, dir = Vector3.new(e.push.X, 0, e.push.Z).Unit }
-	end
 end
 RoomRules.EventPlace = places
 
-local function rim(distance: number, radius: number): number -- full inside, soft over the last third
-	return math.clamp((radius - distance) / (radius / 3), 0, 1)
-end
-
-function RoomRules.wind(p: Vector3, t: number, timetable: number?): (Vector3, string?)
-	if t < 0 then
-		return Vector3.zero, nil
-	end
-	local E = RoomRules.events(timetable)
-	if p.X < -62 then
-		local on, power = RoomRules.event("steam", t, timetable)
-		local at = places.steam
-		if on and at and p.Y > at.Y - 6 and p.Y < E.steam.height then
-			local d = math.sqrt((p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2)
-			if d < E.steam.radius then
-				return Vector3.new(0, E.steam.lift * power * rim(d, E.steam.radius) * math.clamp((E.steam.height - p.Y) / 12, 0, 1), 0), "steam"
-			end
-		end
-	elseif p.X > 62 then
-		local on, power = RoomRules.event("fan", t, timetable)
-		local at = places.fan
-		if on and at and p.Y < at.Y + 4 and p.Y > at.Y - E.fan.height then
-			local x, z = p.X - at.X, p.Z - at.Z
-			local d = math.sqrt(x * x + z * z)
-			if d < E.fan.radius then
-				local k = power * rim(d, E.fan.radius)
-				local swirl = E.fan.swirl * k * math.min(1, d / 12) / math.max(d, 1) -- calm in the very middle
-				local air = Vector3.new(-z * swirl, -E.fan.down * k, x * swirl)
-				return air, "fan"
-			end
-		end
-	else
-		local on, power = RoomRules.event("door", t, timetable)
-		if on and p.Z > halls.min.Z and p.Z < halls.max.Z and p.Y < halls.max.Y then
-			local fade = math.clamp((halls.max.Z - p.Z) / 20, 0, 1)
-			local push: number = E.door.gust * power * fade
-			return Vector3.new(halls.dir.X * push, 0, halls.dir.Z * push), "door"
-		end
-	end
+function RoomRules.wind(_position: Vector3, _t: number, _timetable: number?): (Vector3, string?)
 	return Vector3.zero, nil
-end
-
--- Touching the turning blades of the ceiling fan
-function RoomRules.blades(p: Vector3, t: number, radius: number, timetable: number?): boolean
-	local at = places.fan
-	local E = RoomRules.events(timetable).fan
-	if not at or math.abs(p.Y - at.Y) > E.bladeHeight / 2 + radius then
-		return false
-	end
-	local on = RoomRules.event("fan", t, timetable)
-	return on and (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < (E.bladeRadius + radius) ^ 2
 end
 
 function RoomRules.roomAt(p: Vector3): string? -- doorways belong to the nearer room
@@ -247,31 +108,14 @@ function RoomRules.distance(r: Types.Room, p: Vector3): number -- studs to the r
 	return (p - c).Magnitude
 end
 
--- Which room a team launches from: the nearest it lights, else home.
-function RoomRules.launchRoom(team: number, from: Vector3?, owners: { [string]: number }, home: string): string
-	local best, bestD = home, math.huge
-	local at = from
-	if not at then
-		return home
-	end
-	for _, r in Layout.Rooms do
-		if owners[r.id] == team then
-			local d = RoomRules.distance(r, at)
-			if d < bestD then
-				best, bestD = r.id, d
-			end
-		end
-	end
-	return best
-end
-
 -- A launch shelf in `room` with no enemy near; `used` scores how recently each was taken (higher = avoid).
--- `beside`: a friend just launched from there, so take the free shelf closest to it.
-function RoomRules.shelf(room: string, enemies: { Vector3 }, roll: number, used: { [number]: number }?, beside: Vector3?): number
+-- `beside`: a friend just launched from there, so take the free shelf closest to it. `side`: only shelves at this end of the room
+-- (sign of x) or in its middle.
+function RoomRules.shelf(room: string, enemies: { Vector3 }, roll: number, used: { [number]: number }?, beside: Vector3?, side: number?): number
 	local clear: { number } = {}
 	local far, farD = 1, -math.huge
 	for i, s in Layout.Shelves do
-		if s.room == room then
+		if s.room == room and (not side or s.cf.Position.X * side >= 0) then
 			local near = math.huge
 			for _, e in enemies do
 				near = math.min(near, (e - s.cf.Position).Magnitude)

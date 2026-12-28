@@ -142,36 +142,4 @@ function Railway.build(root: Kit)
 	end
 end
 
--- A brass hoop hanging from a giant light switch. `up` is where the chain starts.
-local HANG: { [string]: number } = { Kitchen = 114.4, Hallway = 120, Living = 120 }
-function Railway.switches(root: Kit)
-	for _, s in Layout.Switches do
-		local k = Kit.new(root.parent, s.room):group("Switch_" .. s.room, s.cf)
-		local r = s.radius + 1
-		local top = HANG[s.room] - s.cf.Position.Y
-		k:hoop(CFrame.identity, r, 1.5, 22, L.brass, { name = "Hoop" })
-		-- glowing inner bands on both sides, tinted by whoever holds the room
-		for _, z: number in { -0.62, 0.62 } do
-			k:hoop(v3(0, 0, z), r - 0.45, 0.6, 18, L.bulb, { light = true, name = "HoopGlow" })
-		end
-		for i = 0, 3 do
-			local a = math.pi / 4 + i * math.pi / 2
-			k:ball(v3(math.cos(a), math.sin(a), 0) * r, 1.3, L.brass)
-		end
-		-- switch plate, with a lever that reads from both sides
-		local y = r + 5.4
-		k:box(v3(8, 9.6, 1.8), v3(0, y, 0), L.china)
-		k:box(v3(8.8, 10.4, 1), v3(0, y, 0), L.brass)
-		for _, z in { -1, 1 } do
-			k:box(v3(3.4, 5, 0.3), v3(0, y, z * 1), Kit.shade(L.china, 0.72), { shadow = false })
-			for _, sy in { -3.9, 3.9 } do
-				k:rod(v3(0, y + sy, z * 0.9), v3(0, y + sy, z * 1.2), 0.45, L.brass)
-			end
-		end
-		k:box(v3(1.8, 2.4, 5.4), CFrame.new(0, y, 0) * CFrame.Angles(math.rad(-24), 0, 0), L.brass, { name = "SwitchLever" })
-		k:rod(v3(0, y + 5, 0), v3(0, top, 0), 0.5, L.brass)
-		k:lathe(v3(0, top - 2, 0), { { 1.6, 1 }, { 3, 1 } }, L.brass)
-	end
-end
-
 return Railway

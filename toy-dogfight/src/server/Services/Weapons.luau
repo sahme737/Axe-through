@@ -6,9 +6,12 @@
 --   Weapons.give(n, id, double?) -> boolean: false = already full. Weapons.locked(n) -> slot a rocket could lock now
 -- Events: `Shot` for every trigger pull. `ShotEnd` {id, pos, normal?, hit = slot or false} for everything that hits a plane, and for
 --   rockets, marbles, tacks and fireworks however they end. Pellets and bands that hit walls or run out send nothing: clients see the same wall.
--- `Shot` {slot, weapon, origin, dir, id, target?, vel?}: vel = the plane's speed (marbles add dir * vel). `Hit` may also say "crash", "ram", "fan".
+-- `Shot` {slot, weapon, origin, dir, id, target?, vel?}: vel = the plane's speed (marbles add dir * vel). `Hit` may also say "crash", "ram".
+-- Things (Targets, numbers above 100) are hit here too: a straight shot asks once which are near its line, the others look every step.
+--   A pellet that ends on a thing sends no `ShotEnd`: every client finds the same end with TargetRules.sweep. `target` and `hit` may be things.
+--   Weapons.cork(n, origin, dir): toy n shoots. `Shot` {slot = 0, weapon = "cork", from = n}
 -- `Hit`.id = the id of the shot; bands and pellets of one press have their own each.
--- Calls out: Slots.mercy(n), Moments.slipped(n, by), Match.phase, Match.live(), Rooms.take(room, n, team), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
+-- Calls out: Slots.mercy(n), Moments.slipped(n, by), Match.phase, Match.live(), Match.celebrating(team), Targets.near/first/behind/hurt, Batteries.power(n), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -17,8 +20,9 @@ local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Config = require(Shared.Config.Combat)
 local MatchConfig = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
-local RoomRules = require(Shared.RoomRules)
+local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
 type Press = { counted: boolean }
@@ -27,7 +31,9 @@ type Live = Ballistics.Shot & {
 	by: number, -- slot, 0 once its pilot has left
 	team: number,
 	time: number, -- server time it has been flown to
-	scale: number, -- damage multiplier
+	scale: number, -- damage multiplier of the plane that fired
+	power: number, -- and of its POWER, against planes
+	things: { number }?, -- straight shots: targets near the line
 	wallAt: number, -- straight shots: age at which the wall is reached
 	wall: Vector3?,
 	wallNormal: Vector3?,
@@ -74,7 +80,11 @@ local function finish(shot: Live, pos: Vector3, normal: Vector3?, hit: number?)
 end
 
 local function damage(shot: Live, n: number, amount: number, pos: Vector3)
-	local scale = shot.scale
+	local scale = shot.scale * shot.power
+	if shot.weapon.id == Missions.Cork.id then
+		local p = ctx.Planes.list[n]
+		amount = math.min(amount * (if ctx.Slots.newcomer(n) then Missions.Guards.newcomer else 1), p.health - p.stats.health * Missions.Guards.least)
+	end
 	if shot.by ~= 0 and ctx.Slots.isBot(shot.by) and not ctx.Slots.isBot(n) then
 		scale *= ctx.Slots.list[shot.by].tier.damageToPlayers * (if ctx.Slots.mercy(n) then MatchConfig.Mercy.damage else 1)
 	end
@@ -99,10 +109,12 @@ local function burst(shot: Live, pos: Vector3, normal: Vector3?, direct: number?
 			end
 		end
 	end
-	if w.kind == "blast" and Config.FireworkTakesRoom then
-		local room = RoomRules.roomAt(pos)
-		if room then
-			ctx.Rooms.take(room, shot.by, shot.team)
+	for _, e in ctx.Targets.list do
+		if e.alive and e.team ~= shot.team and e.target.n ~= direct then
+			local amount = Ballistics.splash(w, TargetRules.distance(e.target, pos, now))
+			if amount > 0 and not (Config.Splash.needsSight and not TargetRules.sees(e.target, eye, now)) then
+				ctx.Targets.hurt(e.target.n, shot.by, amount * shot.scale, w.id, pos, shot.id, "splash")
+			end
 		end
 	end
 end
@@ -113,6 +125,13 @@ local function targetPosition(shot: Live, time: number): Vector3?
 	local n = shot.target
 	if not n then
 		return nil
+	end
+	if n > MatchConfig.Seats then
+		if not ctx.Targets.up(n) then
+			shot.target = nil
+			return nil
+		end
+		return TargetRules.aim(ctx.Targets.byNumber[n].target, time)
 	end
 	local p = ctx.Planes.list[n]
 	if not p.alive or p.life ~= shot.targetLife then
@@ -180,6 +199,27 @@ local function advance(shot: Live, to: number)
 			end
 		end
 	end
+	-- or the first thing, whichever comes sooner
+	local straight = w.kind == "gun" or w.kind == "spread"
+	if armed and w.id ~= Missions.Cork.id and (not straight or shot.things) then
+		local thing, t = ctx.Targets.first(shot.things, p0, p1, w.radius, shot.team, to)
+		if not thing and straight and ended == "wall" then
+			thing, t = ctx.Targets.behind(shot.things, p1, shot.team, to), 1
+		end
+		if thing and t < bestT then
+			bestP = p0 + (p1 - p0) * t
+			if straight then
+				shot.age = math.huge
+				ctx.Targets.hurt(thing, shot.by, w.damage * shot.scale, w.id, bestP, shot.id)
+			elseif w.kind == "rocket" then
+				ctx.Targets.hurt(thing, shot.by, w.damage * shot.scale, w.id, bestP, shot.id)
+				burst(shot, bestP, nil, thing)
+			else
+				burst(shot, bestP, nil, nil)
+			end
+			return
+		end
+	end
 	if best then
 		if w.kind == "bomb" or w.kind == "blast" then
 			burst(shot, bestP, nil, nil)
@@ -212,14 +252,18 @@ local function launch(shot: Live)
 	end
 end
 
-local function make(n: number, w: Types.WeaponDef, origin: Vector3, dir: Vector3, time: number, id: number, press: Press): Live
-	local p = ctx.Planes.list[n]
-	local shot = Ballistics.new(w, origin, dir, ctx.Planes.velocity(n)) :: any
+-- n 0: a toy of `team`
+local function make(n: number, w: Types.WeaponDef, origin: Vector3, dir: Vector3, time: number, id: number, press: Press, team: number?): Live
+	local shot = Ballistics.new(w, origin, dir, if n > 0 then ctx.Planes.velocity(n) else nil) :: any
 	shot.id = id
 	shot.by = n
-	shot.team = p.team
+	shot.team = team or ctx.Planes.list[n].team
 	shot.time = time
-	shot.scale = if w.id == Config.Primary then p.stats.damage else 1
+	shot.scale, shot.power = 1, 1
+	if n > 0 and w.id == Config.Primary then
+		shot.scale = ctx.Planes.list[n].stats.damage
+		shot.power = Missions.Power.plane[ctx.Batteries.power(n)]
+	end
 	shot.targetLife = 0
 	shot.press = press
 	shot.wallAt = math.huge
@@ -228,6 +272,9 @@ local function make(n: number, w: Types.WeaponDef, origin: Vector3, dir: Vector3
 		if hit then
 			shot.wallAt = (hit - origin).Magnitude / w.speed
 			shot.wall, shot.wallNormal = hit, normal
+		end
+		if n > 0 then
+			shot.things = ctx.Targets.near(origin, dir, w.speed * math.min(w.life, shot.wallAt), shot.team)
 		end
 	end
 	return shot
@@ -262,7 +309,7 @@ end
 local function canShoot(n: number): boolean
 	local phase = ctx.Match.phase
 	local p = ctx.Planes.list[n]
-	return p.alive == true and not p.parked and (phase == "Warmup" or phase == "Playing" or phase == "Finale")
+	return p.alive == true and not p.parked and (phase == "Warmup" or phase == "Playing" or phase == "Finale" or ctx.Match.celebrating(p.team))
 end
 
 local function spend(gun: Gun, rate: number): boolean
@@ -300,8 +347,19 @@ function Weapons.fire(n: number, origin: Vector3, dir: Vector3, time: number?): 
 end
 
 local function lockOf(n: number, wanted: any): number?
-	if type(wanted) ~= "number" or wanted % 1 ~= 0 or wanted < 1 or wanted > MatchConfig.Seats then
+	if type(wanted) ~= "number" or wanted % 1 ~= 0 or wanted < 1 then
 		return nil
+	end
+	if wanted > MatchConfig.Seats then -- a thing: no time needed, it is not going anywhere
+		local e = ctx.Targets.byNumber[wanted]
+		local p = ctx.Planes.list[n]
+		if not e or not e.alive or e.team == p.team then
+			return nil
+		end
+		local at, slack = p.state.position, Config.LockOn.serverSlack
+		local d = TargetRules.aim(e.target, now) - at
+		local good = d.Magnitude <= Config.Lock.range + slack * 2 and Ballistics.angle(ctx.Planes.look(n), d) <= Config.Lock.cone + slack
+		return if good and TargetRules.sees(e.target, at, now) then wanted else nil
 	end
 	local me, it = ctx.Planes.list[n], ctx.Planes.list[wanted]
 	if it.team == me.team or not it.alive or it.protectedUntil > now or guns[n].coneLife[wanted] ~= it.life then
@@ -393,14 +451,26 @@ function Weapons.special(n: number, origin: Vector3, dir: Vector3, time: number?
 		local shot = make(n, w, from, pellet, at, id + i - 1, press)
 		if lock then
 			shot.target = lock
-			shot.targetLife = ctx.Planes.list[lock].life
-			if ctx.Slots.isBot(lock) then
-				ctx.Bots.threat(lock, shot)
+			if lock <= MatchConfig.Seats then
+				shot.targetLife = ctx.Planes.list[lock].life
+				if ctx.Slots.isBot(lock) then
+					ctx.Bots.threat(lock, shot)
+				end
 			end
 		end
 		launch(shot)
 	end
 	return true
+end
+
+function Weapons.cork(from: number, origin: Vector3, dir: Vector3)
+	now = workspace:GetServerTimeNow()
+	local w = Missions.Cork
+	local a, b = random:NextNumber() * 2 * math.pi, math.sqrt(random:NextNumber()) * math.rad(w.spread)
+	dir = (dir + (CFrame.lookAt(Vector3.zero, dir) * Vector3.new(math.cos(a) * b, math.sin(a) * b, 0))).Unit
+	local id = takeId(1)
+	Broadcast.all("Shot", { slot = 0, weapon = w.id, from = from, origin = origin, dir = dir, id = id })
+	launch(make(0, w, origin, dir, now, id, { counted = true }, ctx.Targets.team(from)))
 end
 
 -- Carrying -----------------------------------------------------------------------------------------------------------------------
@@ -498,7 +568,7 @@ local function locks(dt: number)
 	end
 end
 
--- A person with nothing to fire gets a missile back after a while
+-- A person with nothing to fire gets missiles back after a while: more with POWER
 local function refill()
 	local M = Config.Missiles
 	for _, p in ctx.Planes.list do
@@ -510,7 +580,7 @@ local function refill()
 		elseif now - gun.emptyAt >= (if gun.emptyAt - p.spawnedAt < 1 then M.first else M.refill) then
 			gun.emptyAt = nil
 			ctx.Slots.set(slot, "Special", M.id)
-			ctx.Slots.set(slot, "SpecialAmmo", math.ceil(M.ammo * (Config.AmmoScale[slot.attrs.PlaneId] or 1)))
+			ctx.Slots.set(slot, "SpecialAmmo", math.ceil(M.ammo * Missions.Power.missiles[ctx.Batteries.power(p.n)] * (Config.AmmoScale[slot.attrs.PlaneId] or 1)))
 		end
 	end
 end

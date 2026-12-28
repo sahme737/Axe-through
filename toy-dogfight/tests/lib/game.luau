@@ -7,7 +7,7 @@ function Game.new(options)
 	local h = H.new({ side = "server", quiet = options and options.quiet, seed = options and options.seed })
 	local g = { h = h, ctx = {}, count = {}, games = {} }
 	h.bootServer()
-	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Surprises", "Secrets" } do
+	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Secrets", "Targets", "Bases", "Toys", "Batteries" } do
 		g.ctx[name] = h.require("Server/Services/" .. name)
 	end
 	g.state = h.game:GetService("ReplicatedStorage").MatchState
@@ -89,7 +89,7 @@ function Game.pilot(g, name, id, latency)
 				me.corrections += 1
 			elseif m.kind == "Down" and m.data.slot == me.slot() then
 				me.state = nil
-			elseif m.kind == "Hit" and me.state and m.data.slot == me.slot() and (m.data.weapon == "ram" or m.data.weapon == "fan") then
+			elseif m.kind == "Hit" and me.state and m.data.slot == me.slot() and m.data.weapon == "ram" then
 				Flight.push(me.state, (me.state.position - m.data.pos).Unit * 32)
 			end
 			if me.onMessage then
@@ -99,7 +99,7 @@ function Game.pilot(g, name, id, latency)
 		local s, n = me.state, me.slot()
 		if s and n then
 			local stats = ctx.Planes.list[n].stats
-			local c = Flight.step(s, me.steer(s, dt), stats, dt, Collide.cast, RoomRules.wind(s.position, ctx.Match.clock()))
+			local c = Flight.step(s, me.steer(s, dt), stats, dt, Collide.cast, nil)
 			if c then
 				me.crash = math.max(me.crash, c.speed)
 			end

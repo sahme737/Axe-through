@@ -1,7 +1,8 @@
 --!nocheck
 local H = require("../tools/harness")
 local h = H.new({ side = "shared" })
-local E, G, K, S = h.require("Shared/Economy"), h.require("Shared/Config/Goals"), h.require("Shared/Config/Kits"), h.require("Shared/Config/Shop")
+local E, G, K, S =
+	h.require("Shared/Economy"), h.require("Shared/Config/Goals"), h.require("Shared/Config/Kits"), h.require("Shared/Config/Shop")
 
 -- calendar: Monday 29 December 2025 00:00 UTC
 local monday = 1766966400
@@ -44,7 +45,7 @@ do
 	local level = 0
 	for match = 1, 6 do
 		local before = level
-		level += 200
+		level += 195 -- a match without jobs; with them it goes faster
 		parts += 30 + (match % 2) * 30 + 60 + E.levelParts(before, level) + (match == 1 and G.FirstWin or 0)
 		if at == 0 and parts >= 450 then
 			at = match
@@ -70,7 +71,37 @@ for level = 1, 6 do
 		assert(#week == 4 and week[4].id == "w_friends" and week[1].id:sub(1, 2) == "w_")
 	end
 end
-assert(E.goal("w_down").target == 50 and E.goal("zzz") == nil)
+assert(E.goal("w_shot").target == 150 and E.goal("zzz") == nil)
+-- stage 1 has no jobs and no train: nothing may ask for them, or for anything of the old game
+local GONE = { jobWin = true, prize = true, pass = true, capture = true, eventRide = true }
+for _, lists in { G.Daily, G.Weekly, { G.Medals } } do
+	for _, list in lists do
+		for _, def in list do
+			assert(not GONE[def.event], def.id)
+			for _, word in { "ring", "room", "light", "underdog", "capture" } do
+				assert(not (" " .. def.text:lower() .. " "):find("[^%a]" .. word .. "s?[^%a]"), def.text)
+			end
+		end
+	end
+end
+
+-- docs/MISSIONS.md section 12: what an average match pays
+do
+	local function pay(jobs)
+		local parts, xp = 6, 0 -- moments: 6
+		for name, n in { finish = 1, win = 0.5, down = 14, assist = 6, toy = 3, smash = 15, basePercent = 8, jobWin = jobs } do
+			local p, x = E.action(name)
+			parts += p * n
+			xp += x * n
+		end
+		return parts, xp
+	end
+	local parts, xp = pay(2)
+	assert(parts == 117 and xp == 219, `average match {parts} {xp}`)
+	parts, xp = pay(0)
+	assert(parts == 105 and xp == 195, `stage 1 match {parts} {xp}`)
+	assert(E.action("capture") == 0 and E.action("pass") == 0)
+end
 
 -- streak
 local function streak(last, today, n, ready, new, parts)
@@ -114,7 +145,9 @@ end
 assert(vip == 6, "the VIP text says six looks")
 
 -- plane of the day: never one you own (until you own all), never the same two days running, and tomorrow's promise is kept
-for _, own in { {}, { "dart" }, { "dart", "bumble", "loop" }, { "dart", "bumble", "loop", "comet" }, { "dart", "bumble", "loop", "comet", "mallard" } } do
+for _, own in
+	{ {}, { "dart" }, { "dart", "bumble", "loop" }, { "dart", "bumble", "loop", "comet" }, { "dart", "bumble", "loop", "comet", "mallard" } }
+do
 	local owned = { sprout = true }
 	for _, id in own do
 		owned[id] = true

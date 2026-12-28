@@ -146,7 +146,7 @@ for _, s in Layout.Switches do
 	end
 end
 local gold = { K1 = true, H1 = true, L1 = true, L2 = true, L3 = true } -- the shortcuts
-local kinds = { rocket = true, band = true, marble = true, tack = true, glue = true }
+local kinds = { rocket = true, band = true, marble = true, glue = true }
 for _, p in Layout.Pickups do
 	rooms[p.room].pickups += 1
 	if (p.bonus == true) ~= (gold[p.id] == true) or (p.id == "L3" and table.concat(p.kinds) ~= "rocket") then
@@ -200,7 +200,7 @@ for _, p in Layout.Nav do
 end
 for id, r in rooms do
 	print(string.format("%s: %d shelves, %d pickups, %d switch, %d nav points", id, r.shelves, r.pickups, r.switches, r.nav))
-	if r.shelves < 7 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 1 then
+	if r.shelves < 7 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 0 then
 		bad("room counts", id)
 	end
 end
@@ -316,8 +316,8 @@ for _, d in house:GetDescendants() do
 		tinted[room] = (tinted[room] or 0) + 1
 	end
 end
-if levers ~= 3 then
-	bad("levers", tostring(levers))
+if levers ~= 0 then
+	bad("a light switch is still there")
 end
 for id in rooms do
 	if (tinted[id] or 0) < 10 then

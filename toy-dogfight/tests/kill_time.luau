@@ -12,7 +12,7 @@ local none = { steer = h.env.Vector2.zero, boost = false, roll = 0, brake = fals
 ctx.Bots.input = function()
 	return none
 end
-ctx.Pickups.step, ctx.Rooms.step, ctx.Train.step = function() end, function() end, function() end
+ctx.Pickups.step, ctx.Toys.step, ctx.Batteries.step = function() end, function() end, function() end
 ctx.Match.endsAt = math.huge -- or a new match starts in the middle
 local aim = shelf.LookVector
 local function hold(n, at) -- both hang still, 40 studs apart, nose on tail

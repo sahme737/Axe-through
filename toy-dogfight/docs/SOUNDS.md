@@ -1,18 +1,18 @@
 # Sounds: what Syed needs to choose
 
 ## First eight
-Pick these first: together they are most of what a fight sounds like. Send each as slot name plus id.
+Choose these first: they are most of what "Smash their base!" sounds like, and four of them also fill in for sounds not chosen yet. Send each as slot name plus id.
 
 | # | Slot | Listen for | Search the Creator Store for |
 |---|---|---|---|
-| 1 | `GunOwn` (your pellet) | A tight, dry toy "pop" with no tail. It repeats many times a second, so it must never annoy | `pop short`, `bubble pop dry`, `cork pop small`, `toy cap gun` |
-| 2 | `HitMark` (you hit) | A crisp, high tick that feels good. The game raises it 3% per hit in a row, so pick a clean single note | `hit marker`, `tick bright`, `wood block high`, `click high` |
-| 3 | `Takedown` (you shoot one down) | A bright "ta-DING!" you would chase again. Everything else drops for a blink so it stands alone | `success ding`, `bell win short`, `arcade bonus ding`, `xylophone two notes` |
-| 4 | `HitTaken` (you are hit) | A low, hollow plastic knock. The opposite of number 2, so you never mix them up | `plastic thud`, `hollow plastic hit`, `toy block knock` |
-| 5 | `BoostStart` (boost) | A quick puff opening into a whoosh: a push in the back | `boost whoosh`, `whoosh start`, `air burst whoosh` |
-| 6 | `Roll` (barrel roll) | One fast twirl of air, light and round | `twirl whoosh`, `fast swoosh`, `swish spin` |
-| 7 | `CaptureOurs` (your team lights a room) | A big light-switch *clunk*, then a short proud rise | `light switch big`, `short fanfare up`, `victory sting short` |
-| 8 | `RocketWarning` (a rocket is on you) | One short clean beep, mid-high. It repeats faster and higher as the rocket nears, and must cut through all of it on a phone | `lock on beep`, `radar beep`, `beep short` |
+| 1 | `GunOwn` (your pellets) | A tight, dry toy "pop" with no tail. It repeats many times a second, so it must never annoy | `pop short`, `bubble pop dry`, `cork pop small`, `toy cap gun` |
+| 2 | `HitMark` (you hit) | A crisp, high tick that feels good. It climbs 3% per hit in a row, so pick one clean note | `hit marker`, `tick bright`, `wood block high`, `click high` |
+| 3 | `SmashCardboard` (cereal box, crate, popcorn, parcels) | A box bursting with stuff rattling out: the first laugh of the match. Also covers paper things | `cardboard box crush`, `cereal box spill`, `box burst`, `popcorn spill` |
+| 4 | `SmashCrockery` (plates, teapot, fruit bowl) | A cartoon clatter of plates, more slapstick than accident. Also covers glass, and a fort toppling | `plates crash cartoon`, `dishes clatter`, `crockery break comedy` |
+| 5 | `Battery` (you collect one) | One bright plink. The game plays up to four in a run, higher as the bar fills, so a single clean note again | `coin plink`, `collect ding short`, `marimba note`, `pickup blip` |
+| 6 | `PowerUp` (your plane grows) | The best feeling in the match: a wind-up key cranking, then a big happy "ta-daa" | `power up arcade`, `wind up toy then fanfare`, `level up big` |
+| 7 | `Takedown` (you shoot a plane down) | A bright "ta-DING!" you would chase again. Everything else drops for a blink | `success ding`, `bell win short`, `arcade bonus ding` |
+| 8 | `KnockOut` (a whole base falls) | The longest, silliest crash there is: tins, spoons, plates, and one last wobbling lid | `kitchen crash long`, `cartoon crash pots`, `pan lid wobble`, `everything falls comedy` |
 
 **Nothing is chosen yet. Every id is empty and the game is silent until Syed has listened to a sound and said yes.** No agent can hear, so everything here is a brief: what the sound is for and what to search. No candidate ids are listed because none have been looked up yet.
 
@@ -28,21 +28,18 @@ Slots and numbers: `src/shared/Config/Sounds.luau`. Playback: `src/client/Contro
 **Style:** toys in a house. Plastic, springs, corks, tin, marbles, wind-up motors, a toy brass band. Bright and funny, never real guns, real explosions, screams or sirens. Short and dry: the game adds distance itself.
 
 ## The next few
-`EngineOwn`, `EngineOther`, `PlaneBurst`, `MomentMedal` (covers all the Moments), `CaptureTheirs`, `Win`, `UiTap`, and music `Match`.
+`RocketWarning`, `HitTaken`, `BaseHit`, `SmashSqueak`, `SmashSpring` (also covers the wind-up toys), `BreakingTheirs` and `BreakingOurs` (also cover jobs won and lost), `EngineOwn`, `EngineOther`, `PlaneBurst`, `MomentMedal` (covers all the Moments), `Win`, `UiTap`, and music `Match`.
 
 ## Engines and loops
 Must loop with no click or audible seam.
 
 | Slot | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
-| `EngineOwn` | Your plane, all the time | Small wind-up or rubber-band motor purr, warm, not whiny: you hear it for hours. Must sound right from 0.8x to 1.45x speed | 1-4 s loop | `toy motor loop`, `small propeller loop`, `rc plane loop`, `electric fan motor loop` |
+| `EngineOwn` | Your plane, all the time | Small wind-up or rubber-band motor purr, warm, not whiny: you hear it for hours. Its pitch is your speed lever, so it must sound right from 0.65x (slow, lazy putter) to 1.75x (full boost) | 1-4 s loop | `toy motor loop`, `small propeller loop`, `rc plane loop`, `electric fan motor loop` |
 | `EngineBoost` | On top of your engine while boosting | Rushing air, light flutter | 1-3 s loop | `wind rush loop`, `air whoosh loop`, `turbine light loop` |
 | `EngineOther` | Other planes, from where they are | Same family as yours, a bit buzzier so you can place it by ear | 1-3 s loop | `propeller buzz loop`, `toy plane loop`, `rc airplane` |
 | `RocketLoop` | A flying bottle rocket | Fizzing sparkler | 1-2 s loop | `fuse loop`, `sparkler loop`, `fizz loop` |
 | `TrainLoop` | The model train | Little electric train clicking over track | 2-6 s loop | `model train loop`, `toy train`, `train track clicks small` |
-| `SteamLoop` | Kettle steam | Soft steam hiss | 2-4 s loop | `kettle steam loop`, `steam hiss soft` |
-| `FanLoop` | Ceiling fan running | Slow whup-whup | 2-4 s loop | `ceiling fan loop`, `fan whoosh slow` |
-| `WindLoop` | Front door open | Gusty draft | 3-6 s loop | `wind gust loop`, `draft wind indoor` |
 
 ## Flying
 
@@ -70,12 +67,58 @@ Must loop with no click or audible seam.
 | `BandSnap` | A band lands | Little slap | 0.2 s | `rubber band snap`, `elastic slap` |
 | `MarbleDrop` | Marble bomb released | Glassy clink and falling slide | 0.6 s | `marble drop`, `glass marble`, `slide whistle down short` |
 | `MarbleBoom` | It bursts | Many marbles scattering on wood | 1.1 s | `marbles spill`, `glass beads scatter`, `marbles floor` |
-| `TackDrop` | Tacks left behind | Metal sprinkle | 0.4 s | `pins drop`, `thumbtacks`, `small metal scatter` |
-| `TackPop` | Someone hits one | Balloon pop | 0.4 s | `balloon pop`, `pop sharp` |
 | `FireworkLaunch` | Train prize fired | Huge fizzing take-off, heard everywhere | 1.2 s | `firework launch`, `rocket whistle rise` |
 | `FireworkBoom` | It bursts | Deep pop, then glittering crackle. The biggest bang in the game | 2.2 s | `firework burst crackle`, `firework explosion glitter` |
 | `PelletHit` | A pellet hits the house | Dry tick on wood or plastic | 0.12 s | `tick wood`, `plastic tick`, `pebble hit` |
 | `PlaneHit` | A pellet hits any plane | Hollow plastic tock | 0.15 s | `plastic hit hollow`, `toy block knock` |
+
+## Smashing things
+Everything that breaks uses one of these. The game changes the pitch per thing, so one good sound serves a whole group. Always funny, never a real accident. When many break at once, at most four play and each extra one is softer; what **you** broke comes first.
+
+| Slot | When | Should feel like | Length | Search words |
+|---|---|---|---|---|
+| `SmashCardboard` | cereal, parcels, crate, blocks, chess, popcorn | Box bursting, light things rattling out | 0.8 s | `cardboard box crush`, `cereal spill`, `popcorn spill` |
+| `SmashCrockery` | plates, teapot, cookie jar, fruit bowl | Slapstick clatter, last plate spinning | 1 s | `plates crash cartoon`, `dishes clatter` |
+| `SmashGlass` | vase, lamp, candles, jam jar. Empty: `SmashCrockery`, higher | Light tinkle, no scary shatter | 0.8 s | `glass tinkle small`, `glass clink break light` |
+| `SmashPaper` | books, hats, umbrella, plant, cushions. Empty: `SmashCardboard`, higher | Flap, flutter, soft flop | 0.8 s | `paper flutter`, `book drop flop`, `pages flap`, `pillow hit` |
+| `SmashSqueak` | rubber duck, teddy, ball | One proud squeak | 0.5 s | `rubber duck squeak`, `squeaky toy` |
+| `SmashSpring` | clock, gramophone, globe, watering can | "Boi-oi-oing" with a few loose gears | 1 s | `spring boing`, `cuckoo spring`, `clock break cartoon` |
+| `ToyPop` | Wind-up tank, cork gun, toaster, boats. Empty: `SmashSpring`, lower | Wind-up motor lets go, tin pieces fly | 1 s | `wind up toy break`, `tin toy crash`, `spring release` |
+| `BlimpPop` | Blimp, bomber | Big balloon: a bang, then a long raspberry as it flies off | 1.6 s | `balloon deflate fly`, `balloon pop big`, `raspberry deflate` |
+
+## Toys and bases
+
+| Slot | When | Should feel like | Length | Search words |
+|---|---|---|---|---|
+| `Cork` | A toy fires a cork | Bottle cork "thup" | 0.2 s | `cork pop`, `pop gun` |
+| `CorkHit` | A cork bops you | Soft "bonk": silly, not a worry | 0.25 s | `bonk soft`, `cartoon bop` |
+| `ToyHit` | Your shots hit a toy or a job thing | Tin "tink" | 0.15 s | `tin hit`, `metal tink small` |
+| `BaseHit` | Your shots hit their fort | Hollow biscuit-tin "tonk" | 0.25 s | `biscuit tin hit`, `tin box thud` |
+| `PillowHit` | The same while it has pillows | "Pff", feathers: you hear that it does less | 0.25 s | `pillow hit`, `soft thud cushion` |
+| `BaseStage` | A fort loses a quarter and something topples; lower each time. Empty: `SmashCrockery`, lower | Tins and cotton reels tumbling, a creak | 1.8 s | `stack of cans fall`, `tin tower collapse` |
+| `KnockOut` | A base is smashed, for everybody. Win or lose follows 1.5 s later | Endless silly crash, one last wobbling lid | 4-5 s | `kitchen crash long`, `cartoon crash pots`, `pan lid wobble` |
+
+## Batteries and POWER
+
+| Slot | When | Should feel like | Length | Search words |
+|---|---|---|---|---|
+| `Battery` | You collect batteries: one note each, up to four, higher as the bar fills (1x to 1.6x) | One clean, bright plink | 0.2 s | `coin plink`, `marimba note`, `collect ding short` |
+| `PowerUp` | POWER 2, 3, 4, a little higher each time | Key cranking, then "ta-daa!" | 1.3 s | `power up arcade`, `level up big` |
+| `PowerMax` | POWER 5. Empty: `PowerUp`, higher | The same with the whole toy band and a ratcheting golden key | 2 s | `power up max`, `epic power up`, `fanfare big short` |
+
+## Calls
+One toy-band family, short and clear on a phone: good news goes up, bad news goes down.
+
+| Slot | When | Should feel like | Length | Search words |
+|---|---|---|---|---|
+| `BreakingTheirs` | THEIR BASE IS BREAKING! | Bright rising brass: "go, go!" | 1.3 s | `short fanfare up`, `charge bugle` |
+| `BreakingOurs` | OUR BASE IS BREAKING! | Wobbly falling brass: "uh-oh" | 1.3 s | `uh oh sting`, `brass down short`, `trouble cartoon` |
+| `BaseAlarm` | Your base is being hit (at most every 14 s) | Kitchen timer or toy bell going "ding-ding-ding" | 0.8 s | `kitchen timer ring short`, `toy alarm bell` |
+| `PillowsUp` | PILLOWS UP! for either team | Several soft "poomf"s | 1 s | `poof several`, `pillow fluff`, `cartoon inflate` |
+| `JobComing` | A job is three seconds away | Referee whistle or toy telephone: "listen!" | 1 s | `whistle attention`, `toy phone ring short` |
+| `JobWon` | Your team won the job. Empty: `BreakingTheirs`, higher | Happy little "we did it" | 1.3 s | `mission complete short`, `success jingle` |
+| `JobLost` | The other team won it. Empty: `BreakingOurs`, higher | Light "aww" | 1.2 s | `fail jingle light`, `aww trombone short` |
+| `JobNobody` | TIME'S UP! Empty: `Notice`, lower | A shrug of a "clunk" | 0.6 s | `timer end soft`, `buzzer soft` |
 
 ## Your fight
 These play loud and clear and must never be confused with each other.
@@ -103,36 +146,27 @@ One family: the same toy instrument, each a step higher and richer than the one 
 | `MomentWingmates` | You and a friend together | Two notes in harmony | 0.9 s | `two note chime`, `harmony bell` |
 | `MomentPayback` | You got the one who got you | Same, with a wink | 0.9 s | `cheeky sting`, `ta da small` |
 | `MomentEnder` | You ended a streak | A stamp and a chime | 0.9 s | `stamp chime`, `impact bell short` |
+| `MomentWrecker` | HOUSE WRECKER: five things in 12 s | A clatter that turns into a tune | 1 s | `clatter chime`, `drum fill cartoon` |
 | `MomentDouble` | Two downs | Two quick rising notes | 0.9 s | `two notes up`, `combo two` |
-| `MomentLast` | Capture in the last 10 s | Alarm-clock bell and a rise | 1.1 s | `bell rise short`, `clutch win sting` |
+| `MomentSaved` | You saved the day (the pilot, or your base) | Warm rising chime | 1 s | `rescue chime`, `warm success` |
+| `MomentLast` | A job won or a base finished in the last 10 s | Alarm-clock bell and a rise | 1.1 s | `bell rise short`, `clutch win sting` |
 | `MomentTriple` | Three downs | Three quick rising notes | 1.1 s | `three notes up`, `combo three` |
 | `MomentStorm` | Four or more: HOUSE STORM | The whole toy band at once | 1.6 s | `mini fanfare big`, `toy band hit`, `epic combo` |
 
-## House surprises and secrets
+## Secrets
 
 | Slot | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
-| `SurpriseWarning` | 5 s before a surprise | "What's that?": a wobbling, rising toy tremble | 1.5 s | `suspense riser short`, `mystery rise`, `marimba tremolo` |
-| `SurpriseBlackout` | The lights go out | Big switch off, power sagging, one night-time owl or chime. Magical, not scary | 1.5 s | `power down`, `lights off`, `night chime` |
-| `SurpriseGolden` | A room turns gold | Shower of golden sparkle | 1.5 s | `gold shimmer`, `magic sparkle big`, `treasure reveal` |
-| `SurpriseRockets` | Rockets for everybody | Fuses lighting, several whistles | 1.5 s | `fireworks whistle several`, `fuse light` |
-| `SurpriseEnd` | Back to normal | Soft reverse of the above | 0.8 s | `sparkle down`, `power up soft` |
 | `SecretFound` | You flew a secret stunt line | Hush, then a delighted "aha!" of chimes | 1.6 s | `secret found`, `discovery chime`, `puzzle solved` |
 
 ## Match
 
 | Slot | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
-| `CaptureOurs` | Your team takes a room | Big light-switch *clunk*, then a proud rising sting | 1.3 s | `light switch big`, `short fanfare up`, `victory sting short` |
-| `CaptureTheirs` | The enemy takes a room | The same *clunk*, then a falling sting. Tell them apart without looking | 1 s | `fail sting short`, `brass down short` |
-| `RoomLock` | A taken room locks, just after the capture sting; from its switch | Small padlock snapping shut | 0.35 s | `padlock close`, `lock click`, `latch snap` |
-| `RoomUnlock` | The lock runs out: the room can be taken again | The same padlock springing open, brighter, a little "go!" | 0.5 s | `padlock open`, `unlock click`, `latch open` |
-| `RoomBlocked` | You fly the ring of a room that is still locked | Soft, dull buzz: "not yet", never a telling-off | 0.3 s | `buzz soft short`, `denied soft`, `wrong gentle` |
-| `FireworkRoom` | The firework takes the room it bursts in, over the capture sting | Crackle turning into a shower of sparkles and a proud note | 1.6 s | `firework crackle sparkle`, `magic burst`, `grand reveal short` |
 | `Countdown` | Last 3 s of warmup; 10 to 4 before the end | Kitchen-timer tick, wooden | 0.15 s | `wood block`, `clock tick loud`, `kitchen timer tick` |
 | `CountdownLast` | 3, 2, 1. Empty: `Countdown`, higher | The same tick with a bell on top | 0.25 s | `timer tick bell`, `countdown beep final` |
 | `MatchStart` | The fight begins | Referee whistle or tiny bugle | 1.5 s | `toy bugle`, `whistle start`, `race start horn` |
-| `FinaleStart` | Last minute, double points | Alarm clock ring into a drum roll: "now it counts!" | 2 s | `alarm clock ring short`, `drum roll hit`, `final round` |
+| `FinaleStart` | LAST MINUTE: hits on bases count double | Alarm clock ring into a drum roll: "now it counts!" | 2 s | `alarm clock ring short`, `drum roll hit`, `final round` |
 | `Win` | End beat, your team wins: camera on the best pilot, confetti | Toy marching band triumph. The first 3 s must be the good part | 3-4 s | `victory fanfare`, `marching band win`, `triumph short` |
 | `Lose` | End beat, your team loses | Friendly "aww, next time", not gloomy, ends looking up | 2-3 s | `game over light`, `trombone sad short` |
 | `Draw` | A tie | A shrug: ends on an unresolved note | 2 s | `neutral jingle`, `result jingle` |
@@ -141,18 +175,13 @@ One family: the same toy instrument, each a step higher and richer than the one 
 | `TrainPrize` | Someone grabbed the firework | Latch pop and a sparkle | 1 s | `prize sparkle`, `chest pop`, `item special` |
 | `Notice` | A small message appears | Soft blip | 0.4 s | `notification soft`, `blip` |
 
-## Pickups and house changes
+## Pickups
 
 | Slot | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
 | `PickupWeapon` | You get a special | Click-clack, loaded | 0.5 s | `item pickup click`, `toy load`, `equip click` |
 | `PickupGold` | You get a gold pickup with double ammo | The `PickupWeapon` click twice, with a golden shimmer | 0.8 s | `gold pickup`, `power up shimmer`, `rare item` |
 | `PickupRepair` | You get glue | Squelchy squeeze and a happy note | 0.6 s | `glue squeeze`, `squelch short`, `heal chime` |
-| `PartsGrab` | You collect parts | Plastic bricks rattling into a cup. Often repeated | 0.35 s | `plastic pieces pick up`, `lego like click`, `coin plastic` |
-| `KettleOn` | Kettle starts steaming | Whistle building up | 1.5 s | `kettle whistle short`, `kettle boil` |
-| `FanOn` | Ceiling fan switches on | Pull-cord click and spin-up | 1 s | `pull chain click`, `fan start` |
-| `DoorOpen` | Front door blows open | Door bang and a gust | 1.3 s | `door burst open`, `door wind slam` |
-| `RoomEventOff` | Any of these ends | Quiet wind-down | 0.6 s | `power down soft`, `wind down short` |
 
 ## Menus
 UI code plays these with `Audio.play("<slot>")`. One family: wood and plastic taps.
@@ -186,9 +215,9 @@ Loops, no vocals, instrumental, light enough to hear a fight over. An empty `Fin
 | `Results` | After the match | Relaxed, happy | 0.5-2 min | `happy light loop`, `celebration easy` |
 
 ## The mix
-- **Buses:** Music, Engines, World, Ui, Alerts, and Key (your downs, Moments, the rocket warning), which nothing ducks. Settings has two sliders: `Music` and `Sfx` (everything but music).
-- **Ducking:** the rocket warning halves engines and music. Your own down drops everything else for 0.2 s. Captures and the train push music to a third. Start, finale, win and lose nearly mute it.
+- **Buses:** Music, Engines, World, Smash (everything that breaks), Ui, Alerts, and Key (your downs, POWER UP, Moments, the knock-out, the rocket warning), which nothing ducks. Settings has two sliders: `Music` and `Sfx` (everything but music).
+- **Ducking:** the rocket warning halves engines and music. Your own down drops everything else for 0.2 s. POWER UP and the calls push music to a third. Start, last minute, knock-out, win and lose nearly mute it.
 - **Voices:** at most 18 short sounds and 7 loops at once, plus music. When full, less important sounds give way: wall ticks first, warnings never to a lesser sound.
-- **Crowding:** at most 3 Key, 5 Alerts, 4 menu and 12 world sounds at once.
-- **Engines:** yours is always heard; of the others only the nearest few. Pitch follows speed and bends as a plane passes.
+- **Crowding:** at most 3 Key, 5 Alerts, 4 menu, 10 world and 4 breaking sounds at once. Every further crash is 28% softer than the one before, so a marble in the breakfast is one big crash and your own hits stay clear.
+- **Engines:** yours is always heard; of the others only the nearest few. Pitch follows speed over a wide range (0.65x to 1.75x), so you hear the lever, and bends as a plane passes.
 - All volumes were set without hearing them. Expect a tuning pass once real sounds are in.

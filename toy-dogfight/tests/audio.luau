@@ -107,15 +107,25 @@ local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 			local slot = 1 + (frame // 20) % 12
 			game(h, "Down", { slot = slot, by = 1 + slot % 12, weapon = "Pellet", pos = p, vel = p, assist = 1 })
 			game(h, "Spawn", { slot = slot })
-			game(h, "Capture", { room = "Kitchen", team = 1 + slot % 2, slots = { 1 } })
+			for _, n in { 101, 102, 111, 115, 141, 150, 167, 201, 203, 212, 999 } do
+				game(h, "TargetHit", { n = n, damage = 7, pos = p, shot = 1 })
+				game(h, "TargetDown", { n = n, by = slot, how = "shot", pos = p })
+			end
+			game(h, "BaseDown", { team = 1, by = slot, how = "shot" })
+			game(h, "PowerUp", { slot = 1, power = 1 + slot % 5 })
+			for _, s in { "coming", "start", "taken", "dropped", "back", "slice", "end" } do
+				game(h, "Job", { kind = slot % 2 == 0 and "train" or "jar", state = s, winner = slot % 3 })
+			end
+			state:SetAttribute("RedBase", 1 - (frame % 100) / 100)
+			state:SetAttribute("BlueBase", 1 - (frame % 80) / 80)
+			state:SetAttribute("Pillows", slot % 3)
+			state:SetAttribute("BaseHitAt1", h.now)
+			slots["1"]:SetAttribute("Batteries", frame % 41)
 			game(h, "Pickup", { slot = 1, id = "a", kind = slot % 2 == 0 and "Glue" or "BottleRocket" })
-			game(h, "Drop", { id = 1, pos = p, parts = 3 })
+			game(h, "Drop", { id = 1, pos = p, batteries = 3 })
 			game(h, "DropTaken", { id = 1, slot = 1 })
 			for _, s in { "coming", "start", "taken", "gone" } do
 				game(h, "Train", { state = s })
-			end
-			for _, r in { "Kitchen", "Hallway", "Living" } do
-				game(h, "RoomEvent", { room = r, kind = ({ "steam", "fan", "door", "x" })[1 + frame // 20 % 4], on = slot % 2 == 0 })
 			end
 			game(h, "Phase", { phase = "Playing", endsAt = 0 })
 			game(h, "Results", { winner = slot % 3, rows = {} })
@@ -128,12 +138,24 @@ local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 			game(h, "Moment", {})
 			game(h, "Secret", { slot = 1, id = "duct", count = 2, total = 6 })
 			game(h, "Record", { list = {} })
-			state:SetAttribute("Surprise", ({ "blackout", "golden", "rockets", "" })[1 + frame // 20 % 4])
-			state:SetAttribute("SurpriseAt", h.epoch + h.now + 0.2)
-			state:SetAttribute("SurpriseEnds", h.epoch + h.now + 0.4)
 			game(h, "Nonsense", {})
 			game(h, "Shot", nil)
-			for _, kind in { "Shot", "ShotEnd", "Hit", "Down", "Capture", "Results", "Bounce", "Streak", "RoomEvent" } do
+			for _, kind in
+				{
+					"Shot",
+					"ShotEnd",
+					"Hit",
+					"Down",
+					"Results",
+					"Bounce",
+					"Streak",
+					"TargetHit",
+					"TargetDown",
+					"PowerUp",
+					"Job",
+					"DropTaken",
+				}
+			do
 				game(h, kind, {})
 			end
 			h.receive("Profile", { level = frame })
@@ -174,6 +196,23 @@ do
 	for _, w in Sounds.Weapons do
 		assert(Sounds.List[w.fire] and Sounds.List[w.own] and (w.boom == "" or Sounds.List[w.boom]), "weapon " .. w.key)
 	end
+	for _, m in Sounds.Moments do
+		assert(m.sound == "" or Sounds.List[m.sound], "moment " .. m.kind)
+	end
+	for kind, row in Sounds.Smash do
+		assert(Sounds.List[row[1]] and row[2] > 0.5 and row[2] < 1.5, "smash " .. kind)
+	end
+	local kinds =
+		"cereal plates teapot cookies duck popcorn vase parcels hats ball fruitbowl crate can umbrella lamp books chess blocks teddy cushion clock gramophone globe candles plant tank gun blimp"
+	for kind in string.gmatch(kinds, "%a+") do
+		assert(Sounds.Smash[kind], "no sound for " .. kind)
+	end
+	local Layout = h.require("Shared/Layout")
+	for _, list in { Layout.Smash or {}, Layout.Toys or {} } do
+		for _, target in list do
+			assert(Sounds.Smash[target.kind], "no sound for the layout's " .. target.kind)
+		end
+	end
 	chaos(h, Audio, Sounds, state, slots, 8)
 	for _, name in { "Menu", "Match", "Finale", "Results", "Nope" } do
 		Audio.music(name)
@@ -203,7 +242,7 @@ do
 	assert(#h.errors == 0, h.errors[1])
 	assert(topShots == Sounds.ShotVoices and topLoops == Sounds.LoopVoices, "the test never reached the caps")
 	assert(count(h.game, "Sound") <= cap + 2, "leaked sounds")
-	assert(count(h.game, "SoundGroup") == 6 and count(h.workspace, "Attachment") <= cap, "leaked instances")
+	assert(count(h.game, "SoundGroup") == 7 and count(h.workspace, "Attachment") <= cap, "leaked instances")
 	state:SetAttribute("Phase", "Playing")
 	h.step(1 / 30, 30 * 65)
 	local s = Audio.stats()
@@ -258,14 +297,6 @@ do
 	assert(Audio.stats().threats == 0, "warned about another's rocket")
 	assert(not Audio.at("Gun", V.new(5000, 0, 0)) and not Audio.at("Gun", V.new(0 / 0, 0, 0)), "far or NaN sound started")
 
-	-- a room event is heard from its room
-	local room = h.require("Shared/Layout").Rooms[1]
-	h.camera.CFrame = h.env.CFrame.new((room.min + room.max) / 2)
-	h.step(1 / 30)
-	game(h, "RoomEvent", { room = room.id, kind = "steam", on = true })
-	assert(playing("KettleOn").Parent.ClassName == "Attachment", "room event")
-	h.camera.CFrame = h.env.CFrame.new()
-
 	-- pitch follows speed, own engine is 2D, volumes follow the settings
 	for _ = 1, 40 do
 		Audio.engine(1, V.zero, 0, false)
@@ -279,7 +310,7 @@ do
 		Audio.engine(1, V.zero, 1, true)
 		h.step(1 / 30)
 	end
-	assert(own.PlaybackSpeed > slow * 1.4 and playing("EngineBoost"), "engine pitch")
+	assert(own.PlaybackSpeed > slow * 2 and playing("EngineBoost"), "engine pitch")
 	Audio.stopEngine(1)
 	h.step(1 / 30, 30)
 	assert(Audio.stats().loops == 0, "engines kept running")
@@ -387,49 +418,20 @@ do
 	-- late news
 	log = {}
 	game(h, "Spawn", { slot = 1, late = true })
-	game(h, "Capture", { room = "Kitchen", team = 1, late = true })
+	game(h, "TargetDown", { n = 141, by = 1, pos = V.zero, late = true })
 	game(h, "Train", { state = "coming", late = true })
-	game(h, "Shot", { slot = 2, weapon = "tack", origin = V.zero, dir = V.xAxis, id = "t", late = true })
+	game(h, "Shot", { slot = 2, weapon = "marble", origin = V.zero, dir = V.xAxis, id = "t", late = true })
 	assert(#log == 0, "late event made a sound")
 	game(h, "ShotEnd", { id = "t", pos = V.zero, hit = 3 })
-	assert(heard("TackPop") == 1, "late tack is forgotten")
+	assert(heard("MarbleBoom") == 1, "late marble is forgotten")
 
-	-- room locks, the early pass, the dome and gold pickups
+	-- the dome over the train's prize
 	log = {}
-	local rooms = h.env.Instance.new("Folder")
-	rooms.Name = "Rooms"
-	local kitchen = h.env.Instance.new("Folder")
-	kitchen.Name = "Kitchen"
-	kitchen:SetAttribute("LockedUntil", 0)
-	kitchen.Parent = rooms
-	rooms.Parent = state
 	local train = h.env.Instance.new("Folder")
 	train.Name = "Train"
 	train:SetAttribute("OpensAt", 0)
 	train.Parent = state
-	local Layout = h.require("Shared/Layout")
-	for _, switch in Layout.Switches do
-		if switch.room == "Kitchen" then
-			h.camera.CFrame = h.env.CFrame.new(switch.cf.Position)
-		end
-	end
 	h.step(1 / 30, 10)
-	assert(#log == 0, "open room made a sound")
-	kitchen:SetAttribute("LockedUntil", h.epoch + h.now + 8)
-	h.step(1 / 30, 30)
-	assert(heard("RoomLock") == 1 and heard("RoomUnlock") == 0 and heard("FireworkRoom") == 0, "lock click")
-	game(h, "Blocked", { slot = 2, room = "Kitchen" })
-	assert(heard("RoomBlocked") == 0, "someone else's early pass")
-	game(h, "Blocked", { slot = 1, room = "Kitchen" })
-	assert(heard("RoomBlocked") == 1, "early pass")
-	h.step(1 / 30, 30 * 8)
-	assert(heard("RoomLock") == 1 and heard("RoomUnlock") == 1, "lock ending")
-	kitchen:SetAttribute("LockedUntil", h.epoch + h.now + 20)
-	h.step(1 / 30, 10)
-	assert(heard("RoomLock") == 2 and heard("FireworkRoom") == 1, "firework room")
-	kitchen:SetAttribute("LockedUntil", 0)
-	h.step(1 / 30, 30 * 21)
-	assert(heard("RoomUnlock") == 1, "a cleared lock clicked")
 	train:SetAttribute("OpensAt", h.epoch + h.now + 2)
 	h.step(1 / 30, 45)
 	assert(heard("DomePop") == 0, "dome early")
@@ -440,7 +442,6 @@ do
 	train:SetAttribute("OpensAt", 0)
 	h.step(1 / 30, 90)
 	assert(heard("DomePop") == 1, "dome of a train that left")
-	h.camera.CFrame = h.env.CFrame.new()
 
 	-- the pilot's own state
 	log = {}
@@ -452,20 +453,104 @@ do
 	h.step(1 / 30, 20)
 	assert(heard("Roll") == 1 and heard("BoostEmpty") == 1 and heard("CrashOwn") == 1, "pilot cues")
 
-	-- surprise: warning, start, end, once each; joining in the middle is quiet
-	log = {}
-	state:SetAttribute("SurpriseAt", h.epoch + h.now + 6)
-	state:SetAttribute("SurpriseEnds", h.epoch + h.now + 10)
-	state:SetAttribute("Surprise", "golden")
+	-- five things break at once: a crash, not a roar, and yours is the one you hear
 	h.step(1 / 30, 60)
-	assert(heard("SurpriseWarning") == 1 and heard("SurpriseGolden") == 0, "surprise warning")
-	h.step(1 / 30, 30 * 10)
-	assert(heard("SurpriseWarning") == 1 and heard("SurpriseGolden") == 1 and heard("SurpriseEnd") == 1, "surprise once each")
 	log = {}
-	state:SetAttribute("SurpriseAt", h.epoch + h.now - 5)
-	state:SetAttribute("SurpriseEnds", h.epoch + h.now + 50)
+	for i = 1, 5 do
+		game(h, "TargetDown", { n = 110 + i, by = 2, how = "splash", pos = V.new(i, 0, 0) })
+		game(h, "TargetDown", { n = 210 + i, by = 2, how = "splash", pos = V.new(i, 0, 0) })
+		Audio.at("SmashSqueak", V.new(i, 0, 0))
+		Audio.at("SmashCrockery", V.new(i, 0, 0))
+		h.step(1 / 30, 3)
+		assert(Audio.stats().shots <= Sounds.BusVoices.Smash, "too many crashes at once")
+	end
+	assert(#log >= 6, "crashes missing")
+	h.step(1 / 30, 60)
+	log = {}
+	game(h, "TargetDown", { n = 212, by = 1, how = "ram", pos = V.zero })
+	local _, pitch = heard("ToyPop")
+	assert(pitch and pitch > 1.2, "a boat pops higher than a tank")
+	game(h, "TargetDown", { n = 101, by = 1, how = "shot", pos = V.zero })
+	assert(#log == 1, "a base has its own event")
+
+	-- what your shots land on
+	log = {}
+	state:SetAttribute("Pillows", 0)
+	game(h, "TargetHit", { n = 102, damage = 7, pos = V.zero, shot = 1 })
+	state:SetAttribute("Pillows", 2)
+	game(h, "TargetHit", { n = 102, damage = 7, pos = V.zero, shot = 2 })
+	game(h, "TargetHit", { n = 111, damage = 7, pos = V.zero, shot = 3 })
+	game(h, "TargetHit", { n = 145, damage = 7, pos = V.zero, shot = 4 })
+	assert(heard("BaseHit") == 1 and heard("PillowHit") == 1 and heard("ToyHit") == 1 and #log == 3, "target hits")
+	game(h, "Hit", { slot = 1, by = 0, damage = 5, pos = V.zero, weapon = "cork" })
+	assert(heard("CorkHit") == 1 and heard("HitTaken") == 0, "cork")
+	game(h, "Shot", { slot = 0, weapon = "cork", from = 111, origin = V.new(0, 0, 50), dir = -V.zAxis, id = 5000 })
+	assert(heard("Cork") == 1 and heard("Whiz") == 0, "cork shot")
+
+	-- bases: the first look is silent, each stage once, the last one is called, repairs are silent
+	h.step(1 / 30, 60)
+	log = {}
+	state:SetAttribute("Pillows", 0)
+	state:SetAttribute("RedBase", 0.9)
+	state:SetAttribute("BlueBase", 0.6)
+	state:SetAttribute("BaseHitAt1", 10)
 	h.step(1 / 30, 30)
-	assert(heard("SurpriseWarning") == 0 and heard("SurpriseGolden") == 0, "joined mid-surprise")
+	assert(#log == 0, "first look at the bars made a sound")
+	state:SetAttribute("RedBase", 0.7)
+	state:SetAttribute("BaseHitAt1", 11)
+	h.step(1 / 30, 30)
+	assert(heard("BaseStage") == 1 and heard("BaseAlarm") == 1 and heard("BreakingOurs") == 0, "first stage")
+	state:SetAttribute("BaseHitAt1", 12)
+	state:SetAttribute("RedBase", 0.72)
+	state:SetAttribute("BlueBase", 0.2)
+	h.step(1 / 30, 30)
+	assert(heard("BaseStage") == 2 and heard("BreakingTheirs") == 1 and heard("BaseAlarm") == 1, "their base is breaking")
+	state:SetAttribute("RedBase", 0.24)
+	state:SetAttribute("Pillows", 1)
+	h.step(1 / 30, 30)
+	assert(heard("BreakingOurs") == 1 and heard("PillowsUp") == 1, "ours, and pillows")
+	state:SetAttribute("Pillows", 0)
+	h.step(1 / 30, 10)
+	assert(heard("PillowsUp") == 1, "pillows going away")
+
+	-- batteries climb with the bar; POWER UP is the end of the climb
+	slots["1"]:SetAttribute("Batteries", 0)
+	h.step(1 / 30, 10)
+	log = {}
+	slots["1"]:SetAttribute("Batteries", 1)
+	h.step(1 / 30, 15)
+	local n1, low = heard("Battery")
+	slots["1"]:SetAttribute("Batteries", 9)
+	h.step(1 / 30, 30)
+	local n2, high = heard("Battery")
+	assert(n1 == 1 and n2 == 5 and high > low + 0.4, "battery climb")
+	for i = 3, #log do
+		assert(log[i].pitch > log[i - 1].pitch, "battery run goes up")
+	end
+	slots["1"]:SetAttribute("Batteries", 4) -- shot down
+	h.step(1 / 30, 15)
+	assert(heard("Battery") == 5, "losing batteries")
+	game(h, "PowerUp", { slot = 2, power = 2 })
+	game(h, "PowerUp", { slot = 1, power = 2 })
+	h.step(1 / 30, 30)
+	game(h, "PowerUp", { slot = 1, power = 3 })
+	assert(heard("PowerUp") == 2 and select(2, heard("PowerUp")) > 1.05, "power up")
+	h.step(1 / 30, 30)
+	game(h, "PowerUp", { slot = 1, power = 5 })
+	assert(heard("PowerMax") == 1, "power 5")
+	slots["1"]:SetAttribute("Batteries", 40)
+	h.step(1 / 30, 30)
+	local top = heard("Battery")
+	game(h, "DropTaken", { id = 3, slot = 1 })
+	assert(heard("Battery") == top + 1, "bundle on a full bar")
+
+	-- jobs
+	log = {}
+	game(h, "Job", { kind = "jar", state = "coming" })
+	game(h, "Job", { kind = "jar", state = "end", winner = 1 })
+	game(h, "Job", { kind = "jar", state = "end", winner = 2 })
+	game(h, "Job", { kind = "jar", state = "end", winner = 0 })
+	assert(heard("JobComing") == 1 and heard("JobWon") == 1 and heard("JobLost") == 1 and heard("JobNobody") == 1, "jobs")
 
 	-- last ten seconds, then the end beat; a level gained rings after it
 	log = {}
@@ -481,6 +566,14 @@ do
 	assert(heard("Win") == 1 and heard("LevelUp") == 0, "end beat")
 	h.step(1 / 30, 60)
 	assert(heard("LevelUp") == 1, "level up after the beat")
+	log = {}
+	game(h, "BaseDown", { team = 2, by = 1, how = "shot" })
+	game(h, "Moment", { kind = "ko", slot = 1 })
+	game(h, "Results", { winner = 1, ko = true })
+	h.step(1 / 30, 30)
+	assert(heard("KnockOut") == 1 and heard("Win") == 0, "the crash goes first")
+	h.step(1 / 30, 30)
+	assert(heard("Win") == 1 and #log == 2, "then the fanfare")
 	game(h, "Secret", { slot = 1, id = "duct", count = 1, total = 6 })
 	assert(heard("SecretFound") == 1, "secret")
 	assert(#h.errors == 0, h.errors[1])
@@ -492,6 +585,9 @@ do
 	h2.step(1 / 30, 5)
 	local last = 0
 	for _, m in Sounds2.Moments do
+		if m.sound == "" then
+			continue
+		end
 		log = {}
 		game(h2, "Moment", { kind = m.kind, slot = 1 })
 		h2.step(1 / 30, 40)

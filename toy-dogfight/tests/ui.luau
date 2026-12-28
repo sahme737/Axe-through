@@ -187,12 +187,12 @@ print("ui: workbench, shop, settings follow the server")
 -- Play, fight, results, next match
 local function results(h)
 	h.state:SetAttribute("Phase", "Results")
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 18)
+	h.state:SetAttribute("EndsAt", h.epoch + h.now + 23)
 	local rows = {}
 	for i = 1, 12 do
-		table.insert(rows, { slot = i, name = "P" .. i, bot = i ~= 1, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = 1, captures = 1, score = 1650 - i * 110 })
+		table.insert(rows, { slot = i, name = "P" .. i, bot = i ~= 1, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = 1, base = 3.4, smashed = 1, toys = 1, jobs = 0, score = 1650 - i * 110 })
 	end
-	h.receive("Game", "Results", { winner = 1, red = 612, blue = 548, rows = rows, mvp = 1, rewards = {
+	h.receive("Game", "Results", { winner = 1, red = 61, blue = 0, ko = true, rows = rows, mvp = 1, rewards = {
 		rows = { { reason = "actions", parts = 58, xp = 120 }, { reason = "level", parts = 25, xp = 0 } },
 		parts = 83, xp = 120, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
 	} })
@@ -224,37 +224,65 @@ do
 		game("Shot", { slot = 2, weapon = "rocket", target = 1, id = 5 })
 		game("ShotEnd", { id = 5 })
 		game("Down", { slot = 4, by = 1, weapon = "pellet", pos = pos })
-		-- a locked room: padlock and seconds on its chip, and a word when you fly it too early
-		local room, train = h.state.Rooms.Kitchen, h.state.Train
-		room:SetAttribute("LockedUntil", h.epoch + h.now + 5)
-		h.step(1 / 60, 2)
-		assert(h.find("Hud", "Locked").Visible and not h.find("Hud", "Blocked").Visible, "padlock on the chip")
-		game("Blocked", { slot = 2, room = "Kitchen" })
-		assert(not h.find("Hud", "Blocked").Visible, "somebody else's ring")
-		game("Blocked", { slot = 1, room = "Kitchen" })
-		assert(h.find("Hud", "Blocked").Visible, "LOCKED 5")
-		h.step(1 / 60, 90)
-		assert(not h.find("Hud", "Blocked").Visible and h.find("Hud", "Locked").Visible, "one word, the padlock stays")
-		h.step(1 / 60, 240)
-		assert(not h.find("Hud", "Locked").Visible, "open again")
 		game("Down", { slot = 1, by = 1, weapon = "", pos = pos })
 		game("Streak", { slot = 1, count = 3 })
 		game("Reward", { reason = "down", amount = 4 })
-		game("Train", { state = "coming" })
-		game("Train", { state = "taken", slot = 1 })
-		game("Capture", { room = "Hallway", team = 1, slots = { 1 } })
-		-- the firework waits under its dome, then anyone can take it
-		train:SetAttribute("StartedAt", h.epoch + h.now)
-		train:SetAttribute("OpensAt", h.epoch + h.now + 2)
-		train:SetAttribute("HasPrize", true)
-		train:SetAttribute("Active", true)
-		h.step(1 / 60, 2)
-		local prize, wait = h.C("Hud").prize(h.epoch + h.now)
-		assert(prize and wait > 1.5, "dome shut")
-		h.step(1 / 60, 125)
-		prize, wait = h.C("Hud").prize(h.epoch + h.now)
-		assert(prize and wait == 0, "dome open")
-		train:SetAttribute("Active", false)
+		game("TargetHit", { n = 102, damage = 14, pos = pos, shot = 3 })
+		game("TargetDown", { n = 115, by = 1, how = "shot", pos = pos })
+		game("TargetDown", { n = 141, by = 0, how = "ram", pos = pos })
+		game("Drop", { id = 1, pos = pos, batteries = 3 })
+		h.C("Hud").hit(102, 14, 28, 2)
+		-- the bases: what is left, a flash, pillows
+		h.state:SetAttribute("BlueBase", 0.5)
+		h.state:SetAttribute("BaseHitAt2", h.epoch + h.now)
+		h.state:SetAttribute("Pillows", 2)
+		h.step(1 / 60, 30)
+		local blue = h.find("Hud", "BlueBase")
+		assert(math.abs(blue:FindFirstChild("Fill", true).Size.X.Scale - 0.5) < 0.01, "half a base")
+		assert(blue:FindFirstChild("Pillows", true).Visible and not h.find("Hud", "RedBase"):FindFirstChild("Pillows", true).Visible, "pillows on their side")
+		h.state:SetAttribute("Pillows", 0)
+		h.state:SetAttribute("BlueBase", 1)
+		-- ten batteries, one POWER
+		h.slot(1):SetAttribute("Batteries", 13)
+		h.slot(1):SetAttribute("Power", 2)
+		game("PowerUp", { slot = 1, power = 2 })
+		local function lit()
+			local n = 0
+			for i = 1, 10 do
+				n += h.find("Hud", "Battery" .. i).Cap.BackgroundColor3 == h.require("Shared/Config/Ui").Color.brass and 1 or 0
+			end
+			return n
+		end
+		assert(lit() == 3, "three batteries lit: " .. lit())
+		h.slot(1):SetAttribute("Batteries", 40)
+		h.slot(1):SetAttribute("Power", 5)
+		h.step(1 / 60, 3)
+		assert(lit() == 10, "full at the top")
+		h.slot(1):SetAttribute("Batteries", 0)
+		h.slot(1):SetAttribute("Power", 1)
+		-- no job, no line; then one of each, whatever is missing
+		assert(not h.find("Hud", "JobLine").Visible, "quiet without a job")
+		for kind in h.require("Shared/Config/Missions").Jobs do
+			local job = h.state.Job
+			for key, value in { Kind = kind, State = "coming", Owner = 2, StartsAt = h.epoch + h.now + 2, EndsAt = h.epoch + h.now + 40 } do
+				job:SetAttribute(key, value)
+			end
+			game("Job", { kind = kind, state = "coming", owner = 2 })
+			job:SetAttribute("State", "on")
+			job:SetAttribute("Carrier1", 1)
+			game("Job", { kind = kind, state = "taken", owner = 2, slot = 1 })
+			for _ = 1, 12 do -- it waits its turn behind the news
+				if h.C("Feed").busy() then
+					h.step(1 / 60, 60)
+				end
+			end
+			assert(h.find("Hud", "JobLine").Visible, "the job line: " .. kind)
+			job:SetAttribute("Carrier1", 0)
+			game("Job", { kind = kind, state = "end", owner = 2, winner = 1 })
+			job:SetAttribute("Kind", "")
+			h.step(1 / 60, 3)
+			assert(not h.find("Hud", "JobLine").Visible, "and quiet again")
+		end
 		for _, special in { "rocket", "band", "marble", "firework", "" } do
 			h.slot(1):SetAttribute("Special", special)
 			h.slot(1):SetAttribute("SpecialAmmo", 2)
@@ -275,6 +303,7 @@ do
 		key(h, "M")
 		h.step(1 / 60, 5)
 		assert(not h.C("Settings").isOpen(), "M shuts it")
+		game("BaseDown", { team = 2, by = 1, how = "shot" })
 		results(h)
 		h.step(1 / 60, 400)
 		assert(h.C("Results").isOpen() and not shown(h, "Hud"), "results")
@@ -308,7 +337,7 @@ do
 end
 print("ui: three matches in a row, nothing left behind")
 
--- Polish pass: moments, marks, surprises, the finish, building on the card, the kept seat, choices
+-- Polish pass: moments, marks, the finish, building on the card, the kept seat, choices
 do
 	local h = boot({ profile = Env.profile({ stats = { match = 5 }, tutorialDone = false }) })
 	h.click(h.find("Home", "Fly"))
@@ -345,7 +374,7 @@ do
 	assert(not call.Visible and not plate.Visible, "old news is no news")
 	game("Moment", { kind = "storm", slot = 3, parts = 8 })
 	assert(not call.Visible, "other people's moments stay in the feed")
-	game("Moment", { kind = "firstPrize", slot = 1 })
+	game("Moment", { kind = "firstDown", slot = 1 })
 	game("Moment", { kind = "nonsense", slot = 1 })
 	game("Secret", { slot = 1, id = "sofa", count = 2, total = 6 })
 	assert(says(call, "SECRET FOUND 2/6"))
@@ -367,19 +396,28 @@ do
 	end
 	assert(shownTotals == 1, "one running total for one plane")
 
-	-- surprises and the last ten seconds
+	-- said once: a base in its last quarter, and pillows
 	local state = h.state
-	for _, kind in { "blackout", "golden", "rockets" } do
-		state:SetAttribute("Surprise", kind)
-		state:SetAttribute("SurpriseAt", h.epoch + h.now + 3)
-		state:SetAttribute("SurpriseEnds", h.epoch + h.now + 23)
-		h.C("Tutorial").cover(false)
-		h.step(1 / 60, 30)
-		assert(not h.C("Feed").busy() == h.find("Hud", "Surprise").Visible, "counted in")
-		state:SetAttribute("GoldenRoom", kind == "golden" and "Living" or "")
-		h.step(1 / 60, 300)
-		state:SetAttribute("SurpriseAt", 0)
-	end
+	h.step(1 / 60, 240)
+	h.C("Tutorial").cover(false)
+	h.click(h.find("Tutorial", "Skip"))
+	h.step(1 / 60, 5)
+	state:SetAttribute("BlueBase", 0.24)
+	h.step(1 / 60, 4)
+	assert(plate.Visible and says(plate, "THEIR BASE IS BREAKING!"), "their last quarter")
+	h.step(1 / 60, 240)
+	state:SetAttribute("BlueBase", 0.2)
+	h.step(1 / 60, 4)
+	assert(not plate.Visible, "once")
+	state:SetAttribute("RedBase", 0.25)
+	state:SetAttribute("Pillows", 1)
+	h.step(1 / 60, 4)
+	assert(says(plate, "OUR BASE IS BREAKING!"), "the more urgent one first")
+	h.step(1 / 60, 110)
+	assert(says(plate, "PILLOWS UP!"), "then the other")
+	h.step(1 / 60, 120)
+	game("BaseDown", { team = 2, by = 1, how = "shot" })
+	assert(call.Visible and says(call, "BASE SMASHED!") and says(call, "SkyBiscuit"), "who did it")
 	clean(h, "moments")
 
 	h = boot({ profile = Env.profile({ stats = { match = 5 }, parts = 900 }) })
@@ -388,13 +426,8 @@ do
 	h.step(1 / 60, 20)
 	h.state:SetAttribute("Phase", "Finale")
 	h.state:SetAttribute("EndsAt", h.epoch + h.now + 6)
-	h.state:SetAttribute("RedScore", 500)
-	h.state:SetAttribute("BlueScore", 530)
 	h.step(1 / 60, 5)
-	assert(h.find("Hud", "Count").Visible and h.find("Hud", "Plea").Visible, "ten seconds, 30 behind")
-	h.state:SetAttribute("BlueScore", 545)
-	h.step(1 / 60, 5)
-	assert(not h.find("Hud", "Plea").Visible, "not when it is out of reach")
+	assert(h.find("Hud", "Count").Visible and h.find("Hud", "Double").Visible, "the last ten seconds, hits x2")
 
 	local played = {}
 	local Audio = h.C("Audio")
@@ -412,17 +445,17 @@ do
 		end
 		local rows = {}
 		for i = 1, 12 do
-			table.insert(rows, { slot = i, name = "P" .. i, bot = i ~= 1, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 5, deaths = 3, assists = 1, captures = 1, score = 800, damage = 300, parts = 20 })
+			table.insert(rows, { slot = i, name = "P" .. i, bot = i ~= 1, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 5, deaths = 3, assists = 1, base = 3.4, smashed = 1, toys = 1, jobs = 0, score = 800, damage = 300, parts = 20 })
 		end
-		h.receive("Game", "Results", { winner = 2, red = 500, blue = 545, rows = rows, mvp = 2, titles = { "Ace" }, moment = { slot = 2, kind = "storm" } })
+		h.receive("Game", "Results", { winner = 2, red = 40, blue = 45, ko = false, rows = rows, mvp = 2, titles = { "Ace" }, moment = { slot = 2, kind = "storm" } })
 	end
-	finish({ { key = "captures", value = 1, old = 0 }, { key = "score", value = 800, old = 700 } })
+	finish({ { key = "base", value = 3.4, old = 0 }, { key = "score", value = 800, old = 700 } })
 	h.step(1 / 60, 90)
 	assert(shown(h, "Beat") and not shown(h, "Results"), "the winner's three seconds first")
-	assert(says(h.gui.Beat, "BLUE WINS") and says(h.gui.Beat, "HOUSE STORM"))
+	assert(says(h.gui.Beat, "BLUE WINS") and says(h.gui.Beat, "HOUSE STORM") and says(h.gui.Beat, "45%"))
 	h.step(1 / 60, 240)
 	assert(h.gui:FindFirstChild("Beat") == nil and shown(h, "Results"))
-	assert(says(h.gui.Results, "1 ROOMS TURNED") or says(h.gui.Results, "1 ROOM TURNED"), "the losing side reads its own best first")
+	assert(says(h.gui.Results, "3% BASE DAMAGE") and says(h.gui.Results, "45%"), "the losing side reads its own best first")
 	assert(played.NewBest == 2, "a stamp for every record")
 	h.click(h.find("Results", "Again"))
 	h.click(h.find("Results", "Again"))
@@ -557,14 +590,63 @@ do
 	h.push({ status = "ready" })
 	h.step(1 / 60, 10)
 	assert(T.running(), "starts in the first match")
-	h.step(0.25, 40)
-	assert(asked(h, "TutorialDone") == 0, "takes its time")
-	h.step(0.25, 360)
+	local words = h.find("Tutorial", "Card")
+	local function line(text)
+		for _, d in words:GetDescendants() do
+			if d.ClassName == "TextLabel" and d.Text == text then
+				return true
+			end
+		end
+		return false
+	end
+	assert(line("Drag to steer"))
+	local read = h.C("Input").read
+	h.C("RemotePlanes").pose = function()
+		return h.env.CFrame.new(-200, 50, 0), 60
+	end
+	h.C("Input").read = function()
+		return { steer = h.env.Vector2.new(1, 0), fire = false, boost = false, roll = 0 }
+	end
+	h.step(1 / 60, 65)
+	h.C("Input").read = read
+	assert(line("Hold FIRE!") and type(h.C("Hud").guide) == "number", "a second of steering is enough; the marker is on something that breaks")
+	h.receive("Game", "TargetDown", { n = h.C("Hud").guide, by = 2, how = "shot", pos = h.env.Vector3.zero })
+	h.step(1 / 60, 3)
+	assert(line("Hold FIRE!"), "somebody else's cereal")
+	h.receive("Game", "TargetDown", { n = h.C("Hud").guide, by = 1, how = "shot", pos = h.env.Vector3.zero })
+	h.step(1 / 60, 3)
+	assert(line("Smash their base!") and h.C("Hud").guide == nil and asked(h, "TutorialDone") == 0)
+	h.receive("Game", "TargetHit", { n = 101, damage = 7, pos = h.env.Vector3.zero, shot = 1 })
+	h.step(1 / 60, 3)
+	assert(T.running(), "not our own base")
+	h.receive("Game", "TargetHit", { n = 102, damage = 7, pos = h.env.Vector3.zero, shot = 1 })
+	h.step(1 / 60, 10)
 	assert(not T.running() and asked(h, "TutorialDone") == 1, "ends by itself")
 	h.push({ tutorialDone = true })
 	h.step(1 / 60, 200)
 	assert(not T.running() and not h.find("Tutorial", "Card").Visible, "never twice")
+	-- then a hint the first time something is of use, once
+	h.push({ settings = {}, level = 1 })
+	h.C("Lock").ready = function()
+		return 2
+	end
+	T.hint("lock")
+	assert(line("Tap LOCK!"))
+	h.step(1 / 60, 300)
+	T.hint("lock")
+	assert(not h.find("Tutorial", "Card").Visible or not line("Tap LOCK!"), "once")
 	clean(h, "tutorial")
+
+	-- nobody touches anything: twenty to forty seconds, then it is over
+	h = boot({ touch = true, size = { 844, 390 }, profile = Env.profile({ tutorialDone = false }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.step(0.1, 380)
+	assert(not h.C("Tutorial").running() and asked(h, "TutorialDone") == 1, "ends by itself")
+	clean(h, "tutorial alone")
 
 	h = boot({ profile = Env.profile({ tutorialDone = false }) })
 	h.click(h.find("Home", "Fly"))
@@ -633,6 +715,81 @@ do
 end
 print("ui: chat, core screens, loading")
 
+-- Every line in flight is six words at most, and nothing is left of the game this was
+do
+	local h = boot({})
+	local Ui, Missions = h.require("Shared/Config/Ui"), h.require("Shared/Config/Missions")
+	local function short(text)
+		local n = 0
+		for word in string.gmatch(text, "%S+") do
+			n += string.find(word, "%w") and 1 or 0
+		end
+		assert(n <= 6, `too long to read in a fight: {text}`)
+	end
+	local lines = { Missions.Goal }
+	for _, step in Ui.Tutorial.steps do
+		for _, way in { "touch", "mouse", "gamepad" } do
+			table.insert(lines, step[way])
+		end
+	end
+	for i, step in Missions.Tutorial do
+		assert(Ui.Tutorial.steps[i].id == step.id and Ui.Tutorial.steps[i].touch == step.text, "one set of words")
+	end
+	for id, hint in Missions.Hints do
+		assert(Ui.Hints[id].touch == hint, "one set of words: " .. id)
+		for _, text in Ui.Hints[id] do
+			table.insert(lines, text)
+		end
+	end
+	for _, job in Missions.Jobs do
+		for _, text in { job.ours, job.theirs or job.ours, job.won, job.lost } do
+			table.insert(lines, text)
+		end
+	end
+	for _, moment in Ui.Moments do
+		table.insert(lines, moment.text)
+	end
+	for _, text in lines do
+		short(text)
+	end
+	local OLD = { "ring", "rings", "room", "rooms", "light", "lights", "switch", "underdog", "locked room", "golden", "blackout" }
+	local function look(value, where)
+		if type(value) == "table" then
+			for key, inner in value do
+				if key ~= "kind" and key ~= "id" then
+					look(inner, `{where}.{key}`)
+				end
+			end
+		elseif type(value) == "string" then
+			for word in string.gmatch(string.lower(value), "%a+") do
+				assert(not table.find(OLD, word), `an old word at {where}: {value}`)
+			end
+		end
+	end
+	for _, key in { "Tutorial", "Hints", "Tips", "Titles", "Stats", "Reward", "Moments", "Special" } do
+		look(Ui[key], key)
+	end
+	-- "Shoot when locked" goes with what is in your hands until they choose
+	assert(h.C("Settings").get("AutoFire") == false, "mouse: off")
+	h.C("Settings").open()
+	h.click(h.find("Settings", "AutoFire"))
+	h.C("Settings").close()
+	h.step(1 / 60, 70)
+	local _, last = asked(h, "SetSetting")
+	assert(h.C("Settings").get("AutoFire") == true and last.key == "AutoFire" and last.value == true)
+	assert(boot({ touch = true, size = { 844, 390 } }).C("Settings").get("AutoFire") == true, "phone: on")
+	-- secrets come later
+	h.push({ level = 3 })
+	h.C("Goals").open("secrets")
+	h.step(1 / 60, 3)
+	assert(not h.find("Goals", "Tabsecrets").Visible, "not before level 4")
+	h.push({ level = 4 })
+	h.step(1 / 60, 3)
+	assert(h.find("Goals", "Tabsecrets").Visible)
+	clean(h, "words")
+end
+print("ui: words, settings, secrets")
+
 -- Thumbs
 for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	local at = `{size[1]}x{size[2]}`
@@ -675,8 +832,13 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 		assert(s.x + s.r <= gx0 or s.x - s.r >= gx1 or s.y + s.r <= gy0, `{at} {name} covers the health`)
 	end
 
-	-- ROLL is always there, big enough, and clear of every other button
+	-- ROLL comes at pilot level 3: big enough, and clear of every other button
 	local rx0, ry0, rx1, ry1 = box("Touch", "Roll")
+	h.push({ level = 2 })
+	h.step(1 / 60, 2)
+	assert(not h.find("Touch", "Roll").Visible, "one button less for a beginner")
+	h.push({ level = 3 })
+	h.step(1 / 60, 2)
 	assert(h.find("Touch", "Roll").Visible and rx1 - rx0 >= 44 and ry1 - ry0 >= 44 and rx1 <= size[1], at .. " roll button")
 	for name, s in spots do
 		local dx, dy = math.max(rx0 - s.x, 0, s.x - rx1), math.max(ry0 - s.y, 0, s.y - ry1)

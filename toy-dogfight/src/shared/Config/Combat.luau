@@ -131,7 +131,6 @@ return {
 	},
 	BlastCore = 16, -- studs of full firework damage
 	BlastEdge = 0.35, -- share of firework damage at the rim
-	FireworkTakesRoom = true, -- the room it bursts in turns your colour and is locked (Match.Capture.fireworkLock)
 	BonusAmmo = 2, -- x ammo from the gold pickups in the shortcuts (PickupSpot.bonus)
 	MarbleBounces = 2,
 	MarbleBounceKeep = 0.65, -- speed kept each bounce

@@ -32,7 +32,7 @@ if mode == "match" then
 	while Match.id <= rounds do
 		h.step(DT)
 		if Match.phase == "Results" and phase ~= "Results" then
-			print("score", Match.score(1), Match.score(2), Match.home(1), h.game:GetService("ReplicatedStorage").MatchState:GetAttribute("Surprise") or "-")
+			print("bases", ctx.Bases.share(1), ctx.Bases.share(2), Match.home(1))
 		end
 		phase = Match.phase
 		g.drain(function(kind, d)
@@ -55,15 +55,15 @@ if mode == "match" then
 	return
 end
 
--- duels: everybody else is parked, no pickups, no train, no switches
+-- duels: everybody else is parked, no pickups, no train, no toys
 while Match.phase ~= "Playing" do
 	h.step(DT)
 end
 Match.endsAt = math.huge
 local nothing = function() end
-ctx.Pickups.step, ctx.Train.step, ctx.Rooms.step = nothing, nothing, nothing
+ctx.Pickups.step, ctx.Train.step, ctx.Toys.step = nothing, nothing, nothing
 Match.clock = function()
-	return 0 -- no fan, no storm
+	return 100 -- past the quiet first seconds
 end
 local function duel(a, b)
 	Slots.set(Slots.list[1], "PlaneId", a)
@@ -79,7 +79,7 @@ local function duel(a, b)
 	while not winner and h.now - from < LIMIT do
 		h.step(DT)
 		for n = 1, 2 do
-			Bots.brains[n].role, Bots.brains[n].room = "fight", ""
+			Bots.brains[n].role = "fight"
 		end
 		g.drain(function(kind, d)
 			if kind == "Hit" and d.weapon == "pellet" then

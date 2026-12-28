@@ -103,8 +103,9 @@ local function build()
 	UiKit.gradient(boostFill, C.brassUp, C.brass)
 	UiKit.outline(UiKit.text("BOOST", { Size = UDim2.fromScale(1, 0.98), ZIndex = 5 }, boost, "display", 23, C.light, "Center"), 2, C.ink, 0.25)
 	local special = disc("special", Ui.TouchButtons.special, C.navyUp, C.navy)
-	specialView = UiKit.view({ Name = "Model", Position = UDim2.fromOffset(9, 4), Size = UDim2.fromOffset(64, 60) }, nil, { yaw = 215, tilt = 16 }, special)
-	specialEmpty = UiKit.text("LOADING", { Size = UDim2.fromScale(1, 0.98) }, special, "head", 17, C.mute, "Center")
+	specialView = UiKit.view({ Name = "Model", Position = UDim2.fromOffset(15, 4), Size = UDim2.fromOffset(52, 46) }, nil, { yaw = 215, tilt = 16 }, special)
+	specialEmpty = UiKit.text("LOADING", { Size = UDim2.fromScale(1, 0.98), ZIndex = 5 }, special, "head", 17, C.mute, "Center")
+	UiKit.outline(specialEmpty, 1.75, C.ink, 0.25)
 	local row = UiKit.group({ AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -9), Size = UDim2.new(1, 0, 0, 9) }, special)
 	UiKit.list(row, true, 4, "Center", "Center")
 	for i = 1, 6 do
@@ -324,7 +325,7 @@ end
 -- Dark when it is just there, brass when you need it, faded while it cools down
 local function drawRoll(up: boolean)
 	local b = rollButton
-	b.box.Visible = up
+	b.box.Visible = up and UiKit.canRoll()
 	local state = ctx.Pilot.state
 	local cooling: number = (state and state.rollCooldown) or 0
 	b.fill.Visible = cooling > 0
@@ -388,7 +389,10 @@ local function draw()
 			local def = Ui.Special[special]
 			local model = if def then UiKit.pickup(special) else nil
 			specialView.set(model)
-			specialEmpty.Text = if model then "" elseif def then def.short else "LOADING"
+			-- the thing itself, and its name under it
+			specialEmpty.Text = if def then def.short else "LOADING"
+			specialEmpty.Position = UDim2.fromOffset(0, if model then 17 else 0)
+			specialEmpty.TextSize = if #specialEmpty.Text > 7 then 15 else 17
 			specialEmpty.TextColor3 = if def then C.light else C.mute
 			if def then
 				buttons.special.scale.Scale = 1.2
@@ -408,7 +412,7 @@ function TouchControls.point(name: string?)
 		ring:Destroy()
 		ring = nil
 	end
-	local at = if name == "stick" then stick.base elseif name == "lever" then lever.box elseif name and buttons[name] then buttons[name].gui else nil
+	local at = if name == "stick" then stick.base elseif name == "roll" then rollButton.box elseif name and buttons[name] then buttons[name].gui else nil
 	if at and enabled then
 		ring = UiKit.new("Frame", { Name = "Ring", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 18, 1, 18), BackgroundTransparency = 1 }, at)
 		UiKit.corner(ring)

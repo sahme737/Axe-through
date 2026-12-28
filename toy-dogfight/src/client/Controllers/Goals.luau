@@ -28,6 +28,11 @@ local streakLabel: any
 local busy = false
 local wasDone: { [string]: boolean }? = nil
 
+local function secretsOpen(): boolean
+	local view = UiKit.profile
+	return view ~= nil and view.level >= Ui.SecretsLevel
+end
+
 local function weekly(goal: Types.GoalView): boolean
 	return string.sub(goal.id, 1, 2) == "w_"
 end
@@ -163,6 +168,10 @@ local function draw()
 		end
 	end
 	list.CanvasPosition = Vector2.zero
+	tabs.secrets.gui.Visible = secretsOpen()
+	if tab == "secrets" and not secretsOpen() then
+		tab = "today"
+	end
 	if tab == "secrets" then
 		local lines: { Types.SecretLine } = (Layout :: any).Secrets or {}
 		local found = 0
@@ -263,7 +272,7 @@ local function build()
 				tab = spec[1]
 				draw()
 			end,
-			props = { Position = UDim2.fromOffset((i - 1) * 110, 0), Size = UDim2.fromOffset(103, 61) },
+			props = { Name = "Tab" .. spec[1], Position = UDim2.fromOffset((i - 1) * 110, 0), Size = UDim2.fromOffset(103, 61) },
 		}, side)
 	end
 	resetLabel = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(1, -460, 0, 61), TextWrapped = true }, side, "body", 15, C.mute, "Right")

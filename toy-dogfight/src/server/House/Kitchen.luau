@@ -450,8 +450,8 @@ local function dining(root: Kit)
 	k:span(-254.4, 30, 2.2, -151.6, 30.18, 3, L.check, { shadow = false })
 	k:span(-254.4, 30, 25, -151.6, 30.18, 25.8, L.check, { shadow = false })
 	-- trivet and the big kettle that steams
-	k:cyl(v3(-234, 30.36, 14), 9, 0.9, L.oakDark)
-	local kettle, tip = Props.kettle(k, v3(-234, 31.2, 14), 1, true)
+	k:cyl(v3(-241, 30.36, 14), 9, 0.9, L.oakDark)
+	local kettle, tip = Props.kettle(k, v3(-241, 31.2, 14), 1, true)
 	kettle:span(
 		tip.X - 0.4,
 		tip.Y - 0.4,
@@ -463,13 +463,8 @@ local function dining(root: Kit)
 		{ name = "KettleSpout", shadow = false }
 	)
 	-- breakfast
-	Props.teacup(k, v3(-206, 30.36, 9), 0.95, true)
-	Props.teacup(k, v3(-172, 30.36, 20), 0.95)
-	local milk = v3(-196, 30.36, 20.5)
-	k:lathe(milk, { { 1.8, 0.5 }, { 2.4, 2.4 }, { 1.7, 1.6 }, { 2, 1 } }, L.china)
-	k:cyl(milk + v3(0, 1, 0), 2.45, 0.6, L.chinaBlue)
-	-- loaf on a board
-	local bread = k:group("Bread", CFrame.new(-184, 30.36, 10) * CFrame.Angles(0, rad(14), 0))
+	-- loaf on a board, on the window sill
+	local bread = root:group("Bread", CFrame.new(-234, 36, 94) * CFrame.Angles(0, rad(4), 0))
 	bread:span(-9, 0, -5, 9, 1, 5, L.oakLight, { q = true })
 	bread:span(9, 0, -1.4, 13, 1, 1.4, L.oakLight)
 	local crust: Look = { c = rgb(196, 128, 62), m = M.Sand }
@@ -484,24 +479,11 @@ local function dining(root: Kit)
 	end
 	bread:box(v3(1, 5, 6), CFrame.new(6.4, 3.4, 0) * CFrame.Angles(0, 0, -0.25), Kit.paint(crust, rgb(244, 224, 176)))
 	-- jam, butter, eggs
-	k:cyl(v3(-160, 30.36, 9), 2.3, 5, L.glassJar)
-	k:cyl(v3(-160, 30.4, 9), 2, 3.9, { c = rgb(162, 28, 42), m = M.SmoothPlastic, r = 0.1 })
-	k:cyl(v3(-160, 35.24, 9), 2.4, 1, Kit.paint(L.check, rgb(196, 62, 62)))
-	k:box(v3(9, 0.5, 6), v3(-161, 30.5, 19), L.china)
-	k:box(v3(6, 2, 3), v3(-161, 31.6, 19), { c = rgb(250, 222, 122), m = M.SmoothPlastic, r = 0.05 })
-	-- pumpkin
-	local pumpkin = v3(-250, 30.36, 11)
-	for i = 0, 7 do
-		local a = i * math.pi / 4
-		k:egg(
-			v3(5, 6.4, 5),
-			pumpkin + v3(math.cos(a) * 2, 3.2, math.sin(a) * 2),
-			{ c = rgb(222, 120, 40), m = M.SmoothPlastic, r = 0.04 },
-			{ shadow = false }
-		)
-	end
-	k:rod(pumpkin + v3(0, 6, 0), pumpkin + v3(0.8, 8.4, 0.4), 0.6, L.leafDark)
-
+	k:cyl(v3(-163, 30.36, 6), 2.3, 5, L.glassJar)
+	k:cyl(v3(-163, 30.4, 6), 2, 3.9, { c = rgb(162, 28, 42), m = M.SmoothPlastic, r = 0.1 })
+	k:cyl(v3(-163, 35.24, 6), 2.4, 1, Kit.paint(L.check, rgb(196, 62, 62)))
+	k:box(v3(9, 0.5, 6), v3(-163, 30.5, 22), L.china)
+	k:box(v3(6, 2, 3), v3(-163, 31.6, 22), { c = rgb(250, 222, 122), m = M.SmoothPlastic, r = 0.05 })
 	-- chairs: two tucked on the north side, one on the south, one pulled out to fly through
 	chair(root, CFrame.new(-232, 0, -21), L.oakDark)
 	chair(root, CFrame.new(-172, 0, -21) * CFrame.Angles(0, rad(-6), 0), L.oakDark)
@@ -560,24 +542,12 @@ local function counterThings(root: Kit)
 	boards(n, -270)
 	Props.pot(n, v3(-242, 0, 11), 5, 6)
 	Props.kettle(n, v3(-318, 0, 13), 0.72)
-	Props.flowers(n, v3(-292, 0, 10), 1.05, rgb(96, 124, 204), rgb(150, 126, 206))
-	Props.plates(n, v3(-222, 0, 12), 5.4, 7)
 	for i = 0, 3 do
 		Props.mug(n, v3(-206 + i * 6.4, 0, 9 + (i % 2) * 2), 1, if i % 2 == 0 then L.china else Kit.paint(L.china, rgb(104, 142, 134)))
 	end
-	-- stand mixer
-	local mint: Look = { c = rgb(150, 196, 178), m = M.SmoothPlastic, r = 0.12 }
-	local mix = n:group("Mixer", CFrame.new(-172, 0, 13) * CFrame.Angles(0, rad(-35), 0))
-	mix:span(-7, 0, -3.6, 6, 1.6, 3.6, mint)
-	mix:span(-7, 1.6, -2.4, -3.4, 11, 2.4, mint)
-	mix:egg(v3(17, 6.4, 6), v3(-0.6, 13, 0), mint)
-	mix:rod(v3(7.2, 13, 0), v3(8.2, 13, 0), 1.5, L.steel)
-	mix:rod(v3(3.4, 10, 0), v3(3.4, 5.6, 0), 0.7, L.steel)
-	mix:lathe(v3(3.2, 1.6, 0), { { 2, 0.8 }, { 3.2, 1.6 }, { 3.9, 3.4 } }, L.steel)
 	Props.canister(n, v3(-152, 0, 8), 3.6, 9, "blue")
 	Props.canister(n, v3(-144, 0, 8), 3, 7.4, "blue")
 	Props.canister(n, v3(-137.4, 0, 8), 2.5, 6, "blue")
-	Props.pot(n, v3(-108, 0, 10), 4.8, 6)
 	-- top of the wall cabinets: ferns and copper
 	local t = root:group("CabinetTops", v3(0, 100.6, -100))
 	Props.plant(t, v3(-334, 0, 8), 0.75, "fern")
@@ -602,8 +572,7 @@ local function counterThings(root: Kit)
 		w:egg(v3(2, 3, 0.9), tip, if i % 2 == 0 then L.oakLight else L.steel)
 	end
 	Props.pot(w, v3(48, 0, 13), 6.2, 7)
-	Props.canister(w, v3(62, 0, 9), 3.4, 9, "copper")
-	Props.canister(w, v3(70, 0, 9), 3, 8, "copper")
+	Props.canister(w, v3(79, 0, 7), 3, 8, "copper")
 	Props.plates(w, v3(-32, 0, 13), 5, 5)
 	Props.plant(w, v3(-80, 0, 11), 0.8, "herb")
 	-- soap, brush and tea towel by the sink
@@ -629,24 +598,7 @@ local function windowSill(root: Kit)
 	Props.plant(k, v3(-262, 0, -6), 0.7, "herb")
 	Props.plant(k, v3(-250, 0, -6), 0.7, "herb", L.china)
 	Props.plant(k, v3(-180, 0, -6), 1.25, "bush")
-	-- peaches in a bowl
-	k:lathe(v3(-216, 0, -6), { { 2.4, 0.7 }, { 4.6, 1 }, { 5.8, 1.6 } }, L.china)
-	for i = 0, 5 do
-		local a = i * 1.05
-		k:ball(
-			v3(-216 + math.cos(a) * 2.9, 4.2, -6 + math.sin(a) * 2.9),
-			2,
-			{ c = if i % 2 == 0 then rgb(238, 146, 84) else rgb(222, 96, 72), m = M.SmoothPlastic, r = 0.03 }
-		)
-	end
-	k:ball(v3(-216, 6.6, -6), 2, { c = rgb(240, 166, 92), m = M.SmoothPlastic })
 	Props.plant(k, v3(-106, 0, -6), 0.8, "fern")
-	-- a little watering can
-	local can = k:group("WateringCan", v3(-146, 0, -6))
-	can:cyl(Vector3.zero, 3.2, 6, L.red)
-	can:rod(v3(2.6, 1.6, 0), v3(8, 7, 0), 0.6, L.red)
-	can:rod(v3(7.6, 6.6, 0), v3(8.8, 7.8, 0), 1.3, L.brass)
-	can:hoop(v3(-3.6, 3.6, 0), 2.4, 0.5, 8, L.red, nil, 10, 170)
 end
 
 local function eastWall(root: Kit)
@@ -691,7 +643,6 @@ local function eastWall(root: Kit)
 	e:span(x0 - 2, 90, 0, x1 + 2, 91.4, 13.4, L.sage)
 	Props.plant(e, v3(67, 91.4, 6), 0.6, "fern", L.china)
 	Props.canister(e, v3(92, 91.4, 6), 2.6, 6, "copper")
-	Props.flowers(e, v3(70, 35.6, 13), 0.8, rgb(236, 138, 150), rgb(246, 222, 160))
 	Props.canister(e, v3(88, 35.6, 14), 2.8, 7, "blue")
 	-- clock over the door
 	Props.clock(e, 34, 104, 9, L.oakDark)
@@ -711,7 +662,7 @@ local function eastWall(root: Kit)
 		end
 	end
 	-- vegetable crate and dog bowl
-	local crate = root:group("Crate", v3(-74, 0, -14))
+	local crate = root:group("Crate", v3(-74, 0, -14)):smash("Kitchen_crate")
 	for i = 0, 2 do
 		for _, s in { -1, 1 } do
 			crate:span(s * 8, 1 + i * 4, -10, s * 8.8, 4 + i * 4, 10, L.oakLight, { q = true })

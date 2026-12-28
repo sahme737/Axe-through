@@ -6,6 +6,7 @@
 --   Pilot.cframe(): CFrame?      as drawn this frame, lean and rolls included
 --   Pilot.stats(): PlaneStats, Pilot.clock(): seconds since play began, -1 = not playing
 --   Pilot.downBy: number?        who shot you down, while you wait
+--   Pilot.over(): boolean        the match has ended and the controls are off; the side that smashed a base flies on
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,12 +17,13 @@ local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Flight)
 local Flight = require(Shared.Flight)
-local Layout = require(Shared.Layout)
+local MatchConfig = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 local Snapshot = require(Shared.Snapshot)
+local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
-local UiKit = require(script.Parent.Parent.UiKit)
 
 local PELLET = Combat.Weapons[Combat.Primary].speed
 
@@ -29,6 +31,11 @@ local STEP = 1 / 120
 local MAX_LAG = 0.25 -- seconds caught up after a hitch; the rest is dropped
 local NEAR = 40 -- studs: a correction closer than this is blended, further is a jump
 local PARKED: Types.FlightInput = { steer = Vector2.zero, boost = false, roll = 0, brake = false }
+local DODGE = 0.3 -- seconds a dodge goes on after the way ahead is clear
+local MAX_PITCH = math.rad(Config.Handling.maxPitch)
+local LOOK = 0.08 -- seconds between looks ahead
+local RETHINK = 0.2 -- seconds between looks for a better side
+local WAYS = { Vector2.new(0, 1), Vector2.new(1, 0), Vector2.new(-1, 0), Vector2.new(0, -1) }
 local GRACE = 1 -- seconds the slot's `Alive` may disagree with what events said
 
 local Pilot = {}
@@ -75,6 +82,11 @@ function Pilot.clock(): number
 		return -1
 	end
 	return RoomRules.clock(phase, ends, workspace:GetServerTimeNow())
+end
+
+local koBy = 0 -- the team that smashed a base this match
+function Pilot.over(): boolean
+	return match:GetAttribute("Phase") == "Results" and not (koBy ~= 0 and koBy == Pilot.team())
 end
 
 local function remember(s: Flight.State)
@@ -187,19 +199,37 @@ function ON.Down(data)
 end
 
 -- The end beat: three seconds on the best pilot, before the cards
+-- A base came down: its own side watches it go, the others may fly on through the mess
+function ON.BaseDown(data)
+	if type(data.team) ~= "number" or not Pilot.slot then
+		return
+	end
+	koBy = 3 - data.team
+	if data.team == Pilot.team() then
+		local at = TargetRules.byNumber[TargetRules.BASE + data.team].position
+		ctx.CameraRig.mode("watch", nil, at)
+	end
+end
+
+function ON.Phase(data)
+	if data.phase ~= "Results" then
+		koBy = 0
+	end
+end
+
 function ON.Results(data)
-	if Pilot.slot and type(data.mvp) == "number" and data.mvp > 0 then
+	if koBy == 0 and data.ko ~= true and Pilot.slot and type(data.mvp) == "number" and data.mvp > 0 then
 		ctx.CameraRig.mode("watch", data.mvp)
 	end
 end
 
--- A ram or the fan blades throw you; you fly the plane, so you apply it
+-- A ram throws you; you fly the plane, so you apply it
 function ON.Hit(data)
 	local s = Pilot.state
 	if s and data.slot == Pilot.slot then
 		ctx.Haptics.pulse("medium")
 	end
-	if s and data.slot == Pilot.slot and (data.weapon == "ram" or data.weapon == "fan") and typeof(data.pos) == "Vector3" then
+	if s and data.slot == Pilot.slot and data.weapon == "ram" and typeof(data.pos) == "Vector3" then
 		local away = s.position - data.pos
 		Flight.push(s, (if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis) * Combat.Crash.ramKnock)
 	end
@@ -225,7 +255,7 @@ local function send(s: Flight.State, dt: number)
 		return
 	end
 	sinceSend = if sinceSend > gap * 2 then 0 else sinceSend - gap
-	info.firing = ctx.Input.firing()
+	info.firing = ctx.Input.firing() or ctx.Input.auto()
 	info.crash = crash
 	info.active = ctx.Input.takeActive()
 	crash = 0
@@ -236,53 +266,127 @@ local function on(key: string): boolean
 	return not ctx.Settings or ctx.Settings.get(key) ~= false
 end
 
--- What you are nearly pointing at: an enemy's lead point, or a ring worth flying through. Chosen a few times a second,
--- followed every frame. With the trigger held, planes come first.
-local wanted: { slot: number, ring: Vector3? }? = nil
+-- What you are nearly pointing at: an enemy's lead point, a job thing, a toy, something to smash or their base. Chosen a few
+-- times a second, followed every frame. With the trigger held, planes come first. It stops leaning before you are on top of it.
+local EXTRA: { [string]: number } = { plane = 0, job = 0, toy = 3, smash = 5, base = 8 } -- degrees it counts as further off the nose
+local STOP: { [string]: number } = { plane = 8, job = 8, toy = 22, smash = 2, base = 40 } -- studs
+local wanted = 0 -- target number, 0 = nothing
 local sinceChoice = 0
 local function lineUp(s: Flight.State, dt: number, firing: boolean): Vector3?
 	local L = Config.LineUp
-	local targets = ctx.Shots.targets()
+	local planes = ctx.Shots.targets()
 	sinceChoice += dt
 	if sinceChoice >= 0.12 then
 		sinceChoice = 0
-		wanted = nil
-		local look, best = Flight.look(s), L.cone
-		for _, t in targets do
+		wanted = 0
+		local look, best = Flight.look(s), math.huge
+		local function consider(t: any, group: string)
 			local far = (t.position - s.position).Magnitude
-			if far <= L.range and far > 8 then
+			if far <= L.range and far > STOP[group] then
 				local angle = Ballistics.angle(look, Ballistics.lead(s.position, t.position, t.velocity, PELLET) - s.position)
-				if angle < best and not Collide.blocked(s.position, t.position) then
-					best, wanted = angle, { slot = t.slot }
+				local score = angle + EXTRA[group]
+				if angle < L.cone and score < best and not Collide.blocked(s.position, t.position) then
+					best, wanted = score, t.slot
 				end
 			end
 		end
-		if not (firing and wanted) and Pilot.clock() >= 0 then -- before the start rings count for nothing
-			for _, switch in Layout.Switches do
-				local to = switch.cf.Position - s.position
-				local owner, _, locked = UiKit.room(switch.room)
-				if to.Magnitude <= L.ringRange and to.Magnitude > switch.radius and owner ~= Pilot.team() and locked <= 0 then
-					local angle = Ballistics.angle(look, to)
-					local through = math.abs(to.Unit:Dot(switch.cf.LookVector)) -- edge on there is nothing to fly through
-					if angle < best and through > 0.45 and not Collide.blocked(s.position, switch.cf.Position) then
-						best, wanted = angle, { slot = 0, ring = switch.cf.Position }
-					end
-				end
+		for _, t in planes do
+			consider(t, "plane")
+		end
+		if not (firing and wanted ~= 0) then
+			for _, t in ctx.Things.targets() do
+				consider(t, t.group)
 			end
 		end
 	end
-	local now = wanted
-	if not now then
+	if wanted == 0 then
 		return nil
-	elseif now.ring then
-		return if (now.ring - s.position):Dot(Flight.look(s)) > 6 then now.ring else nil
 	end
-	for _, t in targets do
-		if t.slot == now.slot then
-			return Ballistics.lead(s.position, t.position, t.velocity, PELLET)
+	local now: any = if wanted > MatchConfig.Seats then ctx.Things.aim(wanted) else nil
+	for _, t in planes do
+		if t.slot == wanted then
+			now = t
 		end
 	end
-	return nil
+	if not now or (now.position - s.position).Magnitude <= STOP[now.group or "plane"] then
+		return nil
+	end
+	return Ballistics.lead(s.position, now.position, now.velocity, PELLET)
+end
+
+-- Hands off the stick (only holding FIRE, or watching something): the plane pulls up or turns away in time by itself.
+-- It waits as long as the turn allows, so there is time to shoot; steering yourself always wins.
+local HANDS_OFF = 0.3 -- stick below this
+local way: Vector2? = nil -- which way it is dodging
+local wayFor = 0
+local sinceWay = 0
+local PATH = 1.6 -- seconds looked ahead along a turn
+local function heading(yaw: number, pitch: number): Vector3
+	return Vector3.new(-math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
+end
+
+-- Seconds of free flight when it goes that way after `wait`, up to PATH + 1
+local function room(s: Flight.State, stats: Types.PlaneStats, try: Vector2, wait: number): number
+	local at, yaw, pitch = s.position, s.yaw, s.pitch
+	local time = 0
+	while time < PATH - 0.01 do
+		local turning = math.clamp(time + 0.2 - wait, 0, 0.2)
+		yaw -= try.X * math.rad(stats.turn) * turning
+		pitch = math.clamp(pitch + try.Y * math.rad(stats.pitch) * turning, -MAX_PITCH, MAX_PITCH)
+		local way = heading(yaw, pitch) * s.speed
+		local hit = Collide.cast(at, way * 0.2, stats.radius + 1)
+		if hit then
+			return time + (hit - at).Magnitude / s.speed
+		end
+		at += way * 0.2
+		time += 0.2
+	end
+	local ahead = heading(yaw, pitch) * s.speed
+	local hit = Collide.cast(at, ahead, stats.radius)
+	return PATH + (if hit then (hit - at).Magnitude / s.speed else 1)
+end
+
+local function choose(s: Flight.State, stats: Types.PlaneStats, wait: number): (Vector2, number)
+	local best, free, score = WAYS[1], 0, -1
+	for _, try in WAYS do
+		local got = room(s, stats, try, wait)
+		local points = got + (if way == try then 0.35 elseif try.Y > 0 then 0.1 elseif try.Y < 0 then -0.1 else 0)
+		if points > score then
+			best, free, score = try, got, points
+		end
+	end
+	return best, free
+end
+
+local function dodge(s: Flight.State, wish: Types.FlightInput, stats: Types.PlaneStats, stick: Vector2, dt: number): Types.FlightInput
+	wayFor -= dt
+	if stick.Magnitude > HANDS_OFF then
+		way, wayFor = nil, 0
+		return wish
+	end
+	sinceWay += dt
+	if sinceWay >= (if way then RETHINK else LOOK) then
+		sinceWay = 0
+		-- only when something is ahead: could it still turn away a moment later? If not, now
+		if Collide.cast(s.position, Flight.look(s) * s.speed * PATH, stats.radius + 1) then
+			local _, later = choose(s, stats, 0.3)
+			if later < PATH then
+				way = choose(s, stats, 0.1)
+				wayFor = DODGE
+			end
+		end
+	end
+	if wayFor <= 0 then
+		way = nil
+	end
+	local go = way
+	if not go then
+		return wish
+	end
+	local out = table.clone(wish)
+	out.steer = go
+	out.boost = false
+	return out
 end
 
 local function step(dt: number)
@@ -302,7 +406,7 @@ local function step(dt: number)
 	end
 	local stats = Pilot.stats()
 	local wish: Types.FlightInput = input.read()
-	local over = match:GetAttribute("Phase") == "Results" -- hands off: it flies on by itself while you watch the winner
+	local over = Pilot.over() -- hands off: it flies on by itself while you watch the winner
 	if over then
 		wish = PARKED
 	end
@@ -322,14 +426,20 @@ local function step(dt: number)
 	if help then
 		wish = Flight.assist(s, wish, stats, Collide.cast)
 	end
-	local wind = RoomRules.wind(s.position, Pilot.clock())
+	if on("WallHelp") or input.away() then
+		wish = dodge(s, wish, stats, input.read().steer, dt)
+	end
+	if wish.boost and Pilot.slot and not Missions.JobRules.carrierBoost and ctx.Things.carrying(Pilot.slot) then
+		wish = table.clone(wish) -- hands full
+		wish.boost = false
+	end
 	local rolling = s.rollTime > 0
 
 	left = math.min(left + dt, MAX_LAG)
 	while left >= STEP do
 		left -= STEP
 		remember(s)
-		local contact = Flight.step(s, wish, stats, STEP, Collide.cast, wind)
+		local contact = Flight.step(s, wish, stats, STEP, Collide.cast)
 		if contact then
 			crash = math.max(crash, contact.speed)
 		end

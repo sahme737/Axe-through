@@ -1,11 +1,11 @@
 --!nocheck
 -- Can an ordinary player line things up? A clumsy pilot (sees 0.3 s late, moves the thumb 6 times a second, oversteers,
--- shakes) flies at rings and chases a wandering plane in open air, with the real flight code, guns and help.
+-- shakes) flies at toys, their base and things that smash, and chases a wandering plane in open air, with the real flight code, guns and help.
 -- It checks proportions between settings; it is no proof that the game feels right.
 local h = require("../tools/harness").new({ side = "server" })
 local V2, V3, CF = h.env.Vector2.new, h.env.Vector3.new, h.env.CFrame
 local Flight, Ballistics = h.require("Shared/Flight"), h.require("Shared/Ballistics")
-local F, C, M = h.require("Shared/Config/Flight"), h.require("Shared/Config/Combat"), h.require("Shared/Config/Match")
+local F, C, Missions = h.require("Shared/Config/Flight"), h.require("Shared/Config/Combat"), h.require("Shared/Config/Missions")
 local DT = 1 / 60
 local gun = C.Weapons.pellet
 
@@ -31,22 +31,31 @@ local function pilot(rng) -- where to look -> what the thumb does
 	end
 end
 
-local function rings(help, tries)
-	local stats, through, total = F.Planes.sprout, 0, 0
+-- One pass at a thing that stands still, from 130 studs away and up to 40 degrees off: pellets that hit it before it is too close
+local function pass(help, tries, radius, stop, device)
+	local stats, hits, any = F.Planes.sprout, 0, 0
 	for i = 1, tries do
 		local rng = h.env.Random.new(i)
-		local s = Flight.new(CF.new(rng:NextNumber(-60, 60), rng:NextNumber(-25, 25), 130) * CF.Angles(0, rng:NextNumber(-0.7, 0.7), 0), stats.speed)
-		local fly, r = pilot(rng), h.require("Shared/Layout").Switches[1].radius + M.Capture.ringForgive
-		for k = 1, 60 * 8 do
-			local z = s.position.Z
-			Flight.step(s, fly(k * DT, s, V3(0, 0, if z > 12 then 0 else -40), help and z > 0), stats, DT)
-			if z > 0 and s.position.Z <= 0 then
-				through += if V2(s.position.X, s.position.Y).Magnitude <= r then 1 else 0
+		local s = Flight.new(CF.new(rng:NextNumber(-60, 60), rng:NextNumber(10, 45), 130) * CF.Angles(0, rng:NextNumber(-0.7, 0.7), 0), stats.speed)
+		local fly, fireAt, got, goal = pilot(rng), 0, 0, V3(0, 0, 0)
+		for k = 1, 60 * 6 do
+			local t = k * DT
+			Flight.step(s, fly(t, s, goal, help), stats, DT)
+			local to = goal - s.position
+			if to.Magnitude < stop then
 				break
 			end
+			local look = Flight.look(s)
+			if t >= fireAt and Ballistics.angle(look, to) < 14 then
+				fireAt = t + 1 / gun.rate
+				local dir = Ballistics.aim(s.position, look, { { slot = 111, position = goal, velocity = V3(0, 0, 0) } }, gun, { degrees = C.AimHelp.degrees[device], strength = C.AimHelp.strength[device] })
+				got += if Ballistics.sweep(s.position, s.position + dir * gun.speed * gun.life, goal, goal, gun.radius + radius) then 1 else 0
+			end
 		end
+		hits += got
+		any += if got > 0 then 1 else 0
 	end
-	return through / tries
+	return hits / tries, any / tries
 end
 
 local function chase(help, tries, device)
@@ -98,9 +107,13 @@ local function chase(help, tries, device)
 end
 
 for _, help in { false, true } do
-	local got = rings(help, 120)
-	print(`{if help then "with" else "no"} help: ring first try {math.round(got * 100)}%`)
-	assert(got > (if help then 0.9 else 0.8), "an ordinary player misses the ring")
+	print(if help then "with help" else "no help")
+	for _, case in { { "smash", 7, 10 }, { "gun", Missions.Toys.gun.radius, Missions.Controls.lockLetGo.toy }, { "base", 15, Missions.Controls.lockLetGo.base } } do
+		local hits, any = pass(help, 120, case[2], case[3], "touch")
+		print(`  one pass at a {case[1]}: {math.round(hits * 10) / 10} pellets hit, {math.round(any * 100)}% hit at all`)
+		assert(any > (if help then 0.9 else 0.8), "an ordinary player misses the " .. case[1])
+		assert(not help or hits * gun.damage >= (if case[1] == "smash" then Missions.Smash.health else 5 * gun.damage), "a pass does too little to the " .. case[1])
+	end
 	for _, device in { "touch", "mouse" } do
 		local d, hit, t = chase(help, 40, device)
 		print(`  {device}: downs in 25 s {math.round(d * 100)}%, pellets that hit {math.round(hit * 100)}%, {math.round(t * 10) / 10} s`)

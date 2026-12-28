@@ -90,11 +90,6 @@ local function boot(options)
 	state.Name = "MatchState"
 	state:SetAttribute("Phase", "Playing")
 	state:SetAttribute("EndsAt", h.epoch + 240)
-	if options.dark then
-		state:SetAttribute("Surprise", "blackout")
-		state:SetAttribute("SurpriseAt", h.epoch - 5)
-		state:SetAttribute("SurpriseEnds", h.epoch + 8)
-	end
 	local slots, rooms = I.new("Folder"), I.new("Folder")
 	slots.Name, rooms.Name = "Slots", "Rooms"
 	slots.Parent, rooms.Parent = state, state
@@ -134,6 +129,7 @@ local function boot(options)
 		r.Parent = rooms
 	end
 	state.Parent = h.game:GetService("ReplicatedStorage")
+	h.track(state)
 
 	local PlaneModel = h.require("Shared/PlaneModel")
 	local models = {}
@@ -152,6 +148,10 @@ local function boot(options)
 			kick = function(n)
 				assert(n > 0 and n <= 1, "kick")
 				t.kicks += 1
+			end,
+			punch = function(degrees, seconds)
+				assert(degrees > 0 and degrees < 15 and seconds < 1, "punch")
+				t.punches = (t.punches or 0) + 1
 			end,
 		},
 		RemotePlanes = {
@@ -190,6 +190,8 @@ local function boot(options)
 	end
 	t.h, t.ctx, t.state, t.slots, t.rooms, t.models, t.world, t.dressSlot = h, ctx, state, slots, rooms, models, world, dressSlot
 	t.Fx = h.require("Shared/Config/Effects")
+	t.list = h.require("Shared/TargetRules").list
+	t.by = h.require("Shared/TargetRules").byNumber
 	t.V, t.CF = V, CF
 	t.effects = h.workspace:FindFirstChild("Effects")
 	t.ambience = h.workspace:FindFirstChild("Ambience")
@@ -200,11 +202,12 @@ local function game(t, kind, data)
 	t.h.receive("Game", kind, data)
 end
 
-local WEAPONS = { "pellet", "rocket", "band", "marble", "tack", "firework", "nonsense" }
+local WEAPONS = { "pellet", "rocket", "band", "marble", "cork", "firework", "nonsense" }
 
 local function chaos(t, seconds, check)
 	local V, CF, Effects = t.V, t.CF, t.ctx.Effects
 	local dressed = t.h.env.Instance.new("Part")
+	local smashed = 0
 	dressed.Parent = t.world
 	for frame = 1, seconds * 30 do
 		local now = frame / 30
@@ -222,6 +225,8 @@ local function chaos(t, seconds, check)
 			Effects.dress(dressed, weapon, i % 2 + 1, frame % 4 ~= 0)
 			game(t, "Hit", { slot = i, by = frame % 12 + 1, damage = 30, pos = p, weapon = weapon })
 			game(t, "Bounce", { slot = i, pos = p })
+			local thing = t.list[(frame + i) % #t.list + 1]
+			Effects.thingHit(thing.n, thing.position, if frame % 9 == 0 then 45 else 7)
 			local s = t.slots:FindFirstChild(tostring(i))
 			s:SetAttribute("Health", if frame % 90 < 45 then 20 else 100)
 			s:SetAttribute("Protected", (frame + i * 5) % 80 < 30)
@@ -231,10 +236,19 @@ local function chaos(t, seconds, check)
 			local i = (frame // 7) % 12 + 1
 			local p = t.poses[i].Position
 			game(t, "Down", { slot = i, by = i % 12 + 1, pos = p, vel = V.new(60, 0, 10) })
-			game(t, "Drop", { id = frame, pos = p, parts = 4 })
-			game(t, "DropTaken", { id = frame - 35, slot = i })
+			game(t, "Drop", { id = frame, pos = p, batteries = 4 })
+			game(t, "DropTaken", { id = frame - 35, slot = i, batteries = 4 })
 			game(t, "Spawn", { slot = i % 12 + 1, cf = t.poses[i] })
-			game(t, "Capture", { room = "Kitchen", team = i % 2 + 1, slots = { 1 } })
+			game(t, "PowerUp", { slot = i, power = frame % 4 + 2 })
+			for _ = 1, 2 do
+				smashed += 1
+				local target = t.list[smashed % #t.list + 1]
+				local how = ({ "shot", "splash", "ram" })[smashed % 3 + 1]
+				Effects.thingDown(target.n, target, CF.new(target.position), i, how)
+			end
+			Effects.baseStage(i % 2 + 1, frame % 5)
+			t.state:SetAttribute("Pillows", frame % 3)
+			t.state:SetAttribute("RedHome", if frame % 2 == 0 then "Kitchen" else "Living")
 			game(t, "Pickup", { slot = i, id = "K1", kind = "rocket" })
 			game(t, "Train", { state = "taken", slot = i })
 			game(t, "Streak", { slot = i, count = 3 })
@@ -242,14 +256,6 @@ local function chaos(t, seconds, check)
 			local moment = ({ "double", "triple", "storm", "payback", "ender", "slipped", "thread", "last", "wingmates", "junk" })[i % 10 + 1]
 			game(t, "Moment", { slot = i, kind = moment, other = i % 12 + 1, count = 3 })
 			game(t, "Secret", { slot = i, id = "x", count = i % 7, total = 6 })
-			t.state:SetAttribute("Surprise", ({ "", "blackout", "golden", "rockets" })[frame // 21 % 4 + 1])
-			t.state:SetAttribute("SurpriseAt", t.h.epoch + t.h.now - 1)
-			t.state:SetAttribute("SurpriseEnds", t.h.epoch + t.h.now + 3)
-			t.state:SetAttribute("GoldenRoom", if frame // 21 % 4 == 2 then "Kitchen" else "")
-			local r = t.rooms:FindFirstChild("Kitchen")
-			r:SetAttribute("Owner", i % 3)
-			r:SetAttribute("Progress", (i % 5 - 2) / 2)
-			r:SetAttribute("Contested", i % 2 == 0)
 			t.state:SetAttribute("Phase", ({ "Warmup", "Playing", "Finale", "Results" })[i % 4 + 1])
 			t.dressSlot(i, frame)
 			t.build(i)
@@ -259,7 +265,8 @@ local function chaos(t, seconds, check)
 					"Hit",
 					"Down",
 					"Spawn",
-					"Capture",
+					"PowerUp",
+					"BaseDown",
 					"Pickup",
 					"Drop",
 					"DropTaken",
@@ -283,6 +290,12 @@ local function chaos(t, seconds, check)
 			end
 			Effects.impact("pellet", V.new(0 / 0, 0, 0), V.yAxis, 1)
 			Effects.splat(p, V.zero, t.h.env.Color3.new())
+			Effects.thingDown(999, nil, CF.new(), nil, nil)
+			Effects.thingHit(999, p, 5)
+			Effects.thingHit(141, V.new(0 / 0, 0, 0), 5)
+			Effects.baseStage(7, 1)
+			Effects.powerUp(99, 3)
+			Effects.powerUp(1, 0 / 0)
 		end
 		t.h.step(1 / 30)
 		if check then
@@ -296,8 +309,7 @@ end
 local function calm(t, seconds)
 	t.state:SetAttribute("Phase", "Playing")
 	t.state:SetAttribute("EndsAt", t.h.epoch + t.h.now + 239)
-	t.state:SetAttribute("Surprise", "")
-	t.state:SetAttribute("GoldenRoom", "")
+	t.state:SetAttribute("Pillows", 0)
 	for i = 1, 12 do
 		local s = t.slots:FindFirstChild(tostring(i))
 		s:SetAttribute("Health", 100)
@@ -325,14 +337,15 @@ for _, level in { "Low", "Medium", "High" } do
 	chaos(t, 4)
 	calm(t, 30)
 	local base, baseWorld = count(t.effects), count(t.h.workspace)
-	local top = { chips = 0, bursts = 0, splats = 0, drops = 0 }
+	local top = { chips = 0, bursts = 0, splats = 0, drops = 0, shows = 0 }
 	emitted = 0
 	chaos(t, 12, function()
 		local s = t.ctx.Effects.stats()
 		assert(s.chips <= t.Fx.Caps.chips[level] and s.chipParts == t.Fx.Caps.chips[level], "chips " .. s.chips .. "/" .. s.chipParts)
-		assert(s.pops <= t.Fx.Caps.pops[level] and s.splats <= t.Fx.Caps.splats[level] and s.dropModels <= 14, "caps")
+		assert(s.pops <= t.Fx.Caps.pops[level] and s.splats <= t.Fx.Caps.splats[level] and s.halos <= 40, "caps")
 		-- your own fall and your own shoot-downs always show, on top of the cap
 		assert(s.bursts <= 12, "bursts")
+		assert(s.shows <= t.Fx.Things.shows[level] + 8, "shows " .. s.shows)
 		for k in top do
 			top[k] = math.max(top[k], s[k])
 		end
@@ -354,7 +367,14 @@ for _, level in { "Low", "Medium", "High" } do
 	t.h.step(1 / 30, 120)
 	local s = t.ctx.Effects.stats()
 	assert(
-		s.chips == 0 and s.pops == 0 and s.splats == 0 and s.bursts == 0 and s.drops == 0 and s.ribbons == 0 and s.later == 0,
+		s.chips == 0
+			and s.pops == 0
+			and s.splats == 0
+			and s.bursts == 0
+			and s.drops == 0
+			and s.ribbons == 0
+			and s.later == 0
+			and s.shows == 0,
 		"something never ended"
 	)
 	assert(
@@ -362,7 +382,7 @@ for _, level in { "Low", "Medium", "High" } do
 		`leaked: {base} -> {count(t.effects)}, world {baseWorld} -> {count(t.h.workspace)}`
 	)
 	noErrors(t, level .. " rest")
-	print(`effects {level}: {base} pooled instances, peak {top.chips} chips {top.splats} splats {top.bursts} bursts`)
+	print(`effects {level}: {base} pooled instances, peak {top.chips} chips {top.splats} splats {top.bursts} bursts {top.shows} shows`)
 end
 
 -- 2. Changing level mid-fight shrinks and grows the pools
@@ -446,19 +466,21 @@ do
 	noErrors(t, "collect")
 	quiet()
 	noErrors(t, "collect")
-	-- a wreck's parts hang there, sink, and fly to whoever takes them
-	game(t, "Drop", { id = 7, pos = V.new(-150, 40, 0), parts = 4, floor = 20 })
-	t.h.step(1 / 30, 150)
-	assert(E.stats().drops == 1 and E.stats().chips == 0, "drop")
-	local pile = named("parts")[1] or t.effects:FindFirstChildWhichIsA("Model")
-	assert(pile and math.abs(pile.PrimaryPart.CFrame.Position.Y - 20) < 1, "drop should sink to its floor")
-	game(t, "DropTaken", { id = 7, slot = 1 })
-	assert(E.stats().drops == 0 and E.stats().chips > 0, "drop taken")
+	-- a bundle of batteries glows, rises from what broke, and its bits fly to whoever takes it
+	game(t, "Drop", { id = 7, pos = V.new(-150, 40, 0), batteries = 3, floor = 20 })
+	t.h.step(1 / 30, 2)
+	local halo = named("Halo", true)[1]
+	assert(halo and halo.CFrame.Position.Y < 36, "the glow should come up from below")
+	t.h.step(1 / 30, 60)
+	assert(E.stats().drops == 1 and math.abs(halo.CFrame.Position.Y - 40) < 1.5, "glow")
+	quiet()
+	game(t, "DropTaken", { id = 7, slot = 1, batteries = 3 })
+	assert(E.stats().drops == 0 and E.stats().chips > 3 and #named("Halo", true) == 0, "bundle taken")
 	quiet()
 	-- never collected: it leaves by itself
-	game(t, "Drop", { id = 8, pos = V.new(-150, 40, 0), parts = 4 })
+	game(t, "Drop", { id = 8, pos = V.new(-150, 40, 0), batteries = 3 })
 	t.h.step(1 / 30, 30 * 15)
-	assert(E.stats().drops == 0, "drop stayed for ever")
+	assert(E.stats().drops == 0, "glow stayed for ever")
 
 	-- a miss leaves team paint on the surface, a hit leaves none
 	E.impact("pellet", V.new(-150, 0, 10), V.yAxis, 2)
@@ -543,159 +565,6 @@ do
 	noErrors(t, "one by one")
 end
 
--- 4. The real house: lamps, hoops and levers follow the owner; steam, fan and door follow the clock
-do
-	local t = boot({ house = true })
-	local house = t.h.workspace:FindFirstChild("House")
-	local Colors = t.Fx.Colors
-	local function lamps(room)
-		local list = {}
-		for _, d in house:GetDescendants() do
-			if d:GetAttribute("RoomLight") == room and d:IsA("Light") then
-				table.insert(list, d)
-			end
-		end
-		return list
-	end
-	local function near(a, b)
-		return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.02
-	end
-	local function hoop(room)
-		local lit, all = { 0, 0 }, 0
-		for _, d in house:GetDescendants() do
-			if d.Name == "HoopGlow" and d:GetAttribute("RoomLight") == room then
-				all += 1
-				for team = 1, 2 do
-					if near(d.Color, Colors.lit[team]) then
-						lit[team] += 1
-					end
-				end
-			end
-		end
-		return lit, all
-	end
-	local function lever(room)
-		return house:FindFirstChild("Switch_" .. room, true):FindFirstChild("SwitchLever")
-	end
-	t.h.step(1 / 30, 90)
-	noErrors(t, "boot house")
-	local kitchen, hall = lamps("Kitchen"), lamps("Hallway")
-	assert(#kitchen > 0 and #hall > 0 and #lamps("Living") > 0, "no lamps found")
-	for _, l in kitchen do
-		assert(near(l.Color, lampWant(t, l, Colors.lit[1])), `kitchen starts red: {l:GetFullName()} {l.Color}`)
-	end
-	local lit, all = hoop("Kitchen")
-	assert(lit[1] == all and all > 20, "kitchen hoop")
-	assert(hoop("Hallway")[1] == 0, "hall hoop dark")
-	local dark = hall[1].Brightness
-	local before = lever("Hallway").CFrame
-
-	-- half way: half a hoop, light still off
-	local r = t.rooms:FindFirstChild("Hallway")
-	r:SetAttribute("Progress", 0.5)
-	t.h.step(1 / 30, 30)
-	lit, all = hoop("Hallway")
-	assert(lit[2] > all * 0.4 and lit[2] < all * 0.65, "half a hoop: " .. lit[2])
-	r:SetAttribute("Progress", 1)
-	r:SetAttribute("Owner", 2)
-	game(t, "Capture", { room = "Hallway", team = 2, slots = { 2 } })
-	t.h.step(1 / 30, 3)
-	local far, close = 0, 0
-	for _, l in hall do
-		if near(l.Color, lampWant(t, l, Colors.lit[2])) then
-			close += 1
-		else
-			far += 1
-		end
-	end
-	assert(far > 0, "the colour should sweep, not jump")
-	t.h.step(1 / 30, 120)
-	for _, l in hall do
-		assert(near(l.Color, lampWant(t, l, Colors.lit[2])), "hall lamp not blue")
-	end
-	assert(hall[1].Brightness > dark * 2, "lamp did not come on")
-	assert((lever("Hallway").CFrame.LookVector - before.LookVector).Magnitude > 0.2, "lever did not flip")
-	assert((lever("Hallway").CFrame.Position - before.Position).Magnitude < 0.01, "lever moved away")
-
-	-- the room you are in takes its owner's colour
-	t.h.camera.CFrame = t.CF.new(0, 60, 0)
-	t.h.step(1 / 30, 120)
-	local a = t.h.game:GetService("Lighting").Ambient
-	assert(a.B > a.R, "hall air is not blue")
-	r:SetAttribute("Owner", 0)
-	r:SetAttribute("Progress", 0)
-	t.h.step(1 / 30, 120)
-	assert(hall[1].Brightness < dark * 1.05, "firework or pass leaves the room dark")
-
-	-- events by the clock
-	local rules = t.h.require("Shared/RoomRules").events(1)
-	local function clockTo(at)
-		t.state:SetAttribute("Phase", "Playing")
-		t.state:SetAttribute("EndsAt", t.h.epoch + t.h.now + 240 - at)
-	end
-	local ghost = house:FindFirstChild("DoorGhost", true)
-	assert(ghost and ghost.CanQuery, "nothing blocks the doorway while the door swings")
-	local function air(name)
-		for _, e in t.ambience:FindFirstChild(name):GetChildren() do
-			local ok, on = pcall(function()
-				return e.Enabled
-			end)
-			return ok and on
-		end
-	end
-	local spots = { steam = { -150, 60, 40, "SteamColumn" }, fan = { 224, 60, 0, "FanAir" }, door = { 0, 60, -60, "DoorDraft" } }
-	local moving = {
-		steam = house:FindFirstChild("KettleLid", true):FindFirstChildWhichIsA("BasePart"),
-		fan = house:FindFirstChild("FanBlades", true):FindFirstChild("Blade"),
-		door = house:FindFirstChild("FrontDoor", true):FindFirstChild("Slab"),
-	}
-	for kind, spot in spots do
-		local rule = rules[kind]
-		t.h.camera.CFrame = t.CF.new(spot[1], spot[2], spot[3])
-		clockTo(rule.first - rule.warning - 5)
-		t.h.step(1 / 30, 120) -- whatever ran before settles
-		local rest = moving[kind].CFrame
-		assert(t.ctx.Ambience.event(kind) == "off" and not air(spot[4]), kind .. " early")
-		t.h.step(1 / 30, 75) -- into the warning
-		assert(t.ctx.Ambience.event(kind) == "cue" and not air(spot[4]), kind .. " cue")
-		local function moved()
-			local now = moving[kind].CFrame
-			return (now.Position - rest.Position).Magnitude
-				+ (now.LookVector - rest.LookVector).Magnitude
-				+ (now.UpVector - rest.UpVector).Magnitude
-		end
-		local most = 0
-		for _ = 1, 20 do
-			t.h.step(1 / 30)
-			most = math.max(most, moved())
-		end
-		assert(most > 0.02, kind .. " gives no sign before it starts")
-		t.h.step(1 / 30, 75)
-		local state, power = t.ctx.Ambience.event(kind)
-		assert(state == "on" and power == 1 and air(spot[4]), kind .. " on")
-		if kind == "door" then
-			assert(moved() > 1 and moving.door.CFrame.Position.Z > rest.Position.Z + 10, "door must open inwards")
-			assert(not moving.door.CanQuery, "door leaf blocks")
-		elseif kind == "fan" then
-			assert(math.abs(moving.fan.CFrame.Position.Y - rest.Position.Y) < 0.01, "fan blades must stay level")
-		end
-		t.h.step(1 / 30, math.ceil((rule.length + 8) * 30))
-		assert(t.ctx.Ambience.event(kind) == "off" and not air(spot[4]), kind .. " never stopped")
-		if kind ~= "fan" then
-			assert(moved() < 0.05, kind .. " did not reset: " .. moved())
-		end
-	end
-
-	-- train smoke
-	local train = t.h.require("Shared/TrainModel").build()
-	train.engine.Parent = t.world
-	t.ctx.Ambience.train(train.engine)
-	local mark = train.engine:FindFirstChild("Smoke", true)
-	assert(#mark:GetChildren() == 1, "no smoke")
-	t.ctx.Ambience.train(nil)
-	assert(#mark:GetChildren() == 0, "smoke stayed")
-	noErrors(t, "house")
-end
 -- 5. The polish pass: your own hits, moments, late news
 do
 	local t = boot({})
@@ -755,21 +624,19 @@ do
 	t.settings.ReduceShake = false
 	t.h.step(1 / 30, 60)
 
-	-- late news leaves no burst, and an old wreck is where it has sunk to
+	-- late news leaves no burst, and an old bundle is up in its place already
 	game(t, "Down", { slot = 3, by = 1, pos = spot, vel = V.zero, late = true })
 	game(t, "Moment", { slot = 1, kind = "storm", late = true })
-	game(t, "Drop", { id = 1, pos = V.new(-150, 60, 0), floor = 14, age = 3, late = true })
-	game(t, "Drop", { id = 2, pos = V.new(-150, 60, 0), floor = 14, age = 99, late = true })
+	game(t, "Drop", { id = 1, pos = V.new(-150, 60, 0), batteries = 3, floor = 14, age = 3, late = true })
+	game(t, "Drop", { id = 2, pos = V.new(-150, 60, 0), batteries = 3, floor = 14, age = 99, late = true })
 	t.h.step(1 / 30)
 	local s = E.stats()
 	assert(s.bursts == 0 and s.chips == 0 and s.drops == 1, "late events burst")
-	local pile = nil
-	for _, m in t.effects:GetChildren() do
-		if m.ClassName == "Model" and not m:GetAttribute("Piece") then
-			pile = m
+	for _, d in t.effects:GetChildren() do
+		if d.Name == "Halo" then
+			assert(math.abs(d.CFrame.Position.Y - 60) < 1.5, "late bundle height")
 		end
 	end
-	assert(math.abs(pile.PrimaryPart.CFrame.Position.Y - 36) < 1.5, "late wreck height")
 	game(t, "DropTaken", { id = 1, slot = 0 })
 
 	-- your own shoot-down is the bigger one
@@ -825,440 +692,239 @@ do
 	noErrors(t, "polish")
 end
 
--- 6. The blackout and the golden room always give the house back exactly as it was
+-- 6. Lamps burn in the colour of who lives there; nobody's hall burns in its own; swapping homes and back leaves no trace
 do
 	local t = boot({ house = true })
 	local house = t.h.workspace:FindFirstChild("House")
-	local Lighting = t.h.game:GetService("Lighting")
-	t.settings.Quality = "Medium"
-	local function snapshot()
-		local out = {
-			Ambient = Lighting.Ambient,
-			Outdoor = Lighting.OutdoorAmbient,
-			Hour = Lighting.ClockTime,
-			Sun = Lighting.Brightness,
-			Grade = Lighting:FindFirstChild("FinaleGrade").Enabled,
-		}
-		for i, d in house:GetDescendants() do
-			if d:GetAttribute("RoomLight") or d:HasTag("HouseLight") then
-				out["c" .. i] = d.Color
-				if d:IsA("Light") then
-					out["b" .. i] = d.Brightness
-				end
-			end
-		end
-		for i, m in t.models do
-			for k, d in m:GetDescendants() do
-				if d.ClassName == "Trail" then
-					out[`t{i}_{k}`] = d.LightEmission
-				end
-			end
-		end
-		return out
-	end
-	local function same(a, b, where)
-		for k, v in a do
-			local w = b[k]
-			local ok = if typeof(v) == "Color3"
-				then math.abs(v.R - w.R) + math.abs(v.G - w.G) + math.abs(v.B - w.B) < 1e-3
-				elseif type(v) == "number" then math.abs(v - w) < 1e-4
-				else v == w
-			assert(ok, `{where}: {k} was {v}, is {w}`)
-		end
-	end
-	local function play(left)
-		t.state:SetAttribute("Phase", "Playing")
-		t.state:SetAttribute("EndsAt", t.h.epoch + t.h.now + left)
-	end
-	local function surprise(kind, from, to)
-		t.state:SetAttribute("Surprise", kind)
-		t.state:SetAttribute("SurpriseAt", t.h.epoch + t.h.now + from)
-		t.state:SetAttribute("SurpriseEnds", t.h.epoch + t.h.now + to)
-	end
-	play(1000)
-	t.state:SetAttribute("Timetable", 1)
-	t.h.camera.CFrame = t.CF.new(0, 60, 0)
-	t.h.step(1 / 30, 200)
-	local before = snapshot()
-	local function outlines()
-		local n = 0
-		for _, d in t.effects:GetChildren() do
-			if d.Name == "Mark" and d.Enabled then
-				n += 1
-				assert(
-					d.Adornee and d.OutlineTransparency < 0.2 and d.DepthMode == t.h.env.Enum.HighlightDepthMode.Occluded,
-					"outline must not see through walls"
-				)
-			end
-		end
-		return n
-	end
-	local function isDark(where)
-		assert(t.ctx.Effects.dark() == 1, where .. ": not dark")
-		assert(Lighting.Brightness < before.Sun * 0.3, where .. ": sun")
-		local a = Lighting.Ambient
-		assert(a.B > a.R and a.R + a.G + a.B > 1.1, where .. ": moonlight must be blue and still bright enough on a phone")
-		-- every bulb, shade and pane went down with its lamp; the fire is low but warm
-		local kinds = { Lamp = 0, Glow = 0, Fire = 0, Window = 0 }
-		for i, d in house:GetDescendants() do
-			local was = before["c" .. i]
-			if was and d:HasTag("HouseLight") then
-				local burns = t.Fx.Blackout.fire[d.Name]
-				local kind = if burns then "Fire" else d:GetAttribute("Kind")
-				kinds[kind] += 1
-				local share = if d:IsA("Light")
-					then d.Brightness / before["b" .. i]
-					else (d.Color.R + d.Color.G + d.Color.B) / (was.R + was.G + was.B)
-				if burns then
-					assert(share > 0.4 and share < 0.75 and d.Color.R > d.Color.B, `{where}: fire {share}`)
-				else
-					assert(share < 0.5, `{where}: {d:GetFullName()} still shines: {share}`)
-				end
-			end
-		end
-		for kind, n in kinds do
-			assert(n > 0, `{where}: no {kind}`)
-		end
-		assert(outlines() == 6, where .. ": enemies outlined: " .. outlines())
-		for _, m in t.models do
-			local lit = 0
-			for _, d in m:GetDescendants() do
-				lit += if d.ClassName == "Trail" and d.Enabled and d.LightEmission == 1 then 1 else 0
-			end
-			assert(lit >= 2, where .. ": trails do not glow")
-		end
-	end
-	local function restored(where)
-		assert(t.ctx.Effects.dark() == 0 and outlines() == 0, where .. ": still dark")
-		same(before, snapshot(), where)
-		noErrors(t, where)
-	end
-
-	-- the whole thing: warning, dark, back
-	surprise("blackout", 5, 25)
-	t.h.step(1 / 30, 120)
-	assert(t.ctx.Effects.dark() > 0.1 and t.ctx.Effects.dark() < 0.35, "no warning")
-	-- one smooth way down: never a flicker
-	local last, steps = t.ctx.Effects.dark(), 0
-	for _ = 1, 120 do
-		t.h.step(1 / 30)
-		local now = t.ctx.Effects.dark()
-		assert(now >= last, "flickers on the way down")
-		steps += if now ~= last then 1 else 0
-		last = now
-	end
-	assert(steps > 15, "jumped into the dark")
-	isDark("blackout")
-	t.h.step(1 / 30, 30 * 22)
-	restored("after the blackout")
-
-	-- the match ends in the middle, with the attributes left behind
-	surprise("blackout", 0, 20)
-	t.h.step(1 / 30, 60)
-	isDark("again")
-	t.state:SetAttribute("Phase", "Results")
-	t.h.step(1 / 30, 200)
-	restored("results in the middle")
-	play(1000)
-	t.h.step(1 / 30, 30)
-	assert(t.ctx.Effects.dark() == 1, "goes on where it was")
-	-- the server drops everything at once
-	for _, name in { "Surprise", "SurpriseAt", "SurpriseEnds" } do
-		t.state:SetAttribute(name, nil)
-	end
-	t.h.step(1 / 30, 200)
-	restored("attributes gone")
-
-	-- leaving to the menu and coming back
-	surprise("blackout", 0, 6)
-	t.h.step(1 / 30, 60)
-	t.ctx.Pilot.slot = nil
-	t.h.step(1 / 30, 30)
-	assert(outlines() == 0, "outlines in the menu")
-	t.ctx.Pilot.slot = 1
-	t.h.step(1 / 30, 300)
-	restored("left in the middle")
-
-	-- a new quality level in the dark does not turn the sun back on, and comes back at its own level
-	surprise("blackout", 0, 6)
-	t.h.step(1 / 30, 60)
-	t.settings.Quality = "Low"
-	t.h.step(1 / 30, 30)
-	assert(Lighting.Brightness < before.Sun * 0.3, "quality change lit the house")
-	t.settings.Quality = "Medium"
-	t.h.step(1 / 30, 300)
-	restored("quality change in the dark")
-
-	-- a capture in the dark keeps its colour when the lights come back
-	surprise("blackout", 0, 6)
-	t.h.step(1 / 30, 60)
-	local r = t.rooms:FindFirstChild("Kitchen")
-	r:SetAttribute("Owner", 2)
-	t.h.step(1 / 30, 30)
-	r:SetAttribute("Owner", 1)
-	t.h.step(1 / 30, 300)
-	restored("captures in the dark")
-
-	-- blackout over golden over capture: the lamps wait, then show what is true by then
-	local function kitchen(tag)
-		for _, d in house:GetDescendants() do
-			if d:IsA("Light") and d:GetAttribute("RoomLight") == "Kitchen" then
-				local want = t.Fx.Colors[tag] or t.Fx.Colors.lit[tag]
-				want = lampWant(t, d, want)
-				if math.abs(d.Color.R - want.R) + math.abs(d.Color.B - want.B) > 0.02 then
-					return false
-				end
-			end
-		end
-		return true
-	end
-	surprise("blackout", 0, 6)
-	t.h.step(1 / 30, 60)
-	t.state:SetAttribute("GoldenRoom", "Kitchen")
-	r:SetAttribute("Owner", 2)
-	t.h.step(1 / 30, 60)
-	assert(kitchen(1), "gold or a capture showed through the blackout")
-	isDark("golden in the dark")
-	t.h.step(1 / 30, 200)
-	assert(kitchen("golden"), "gold wins once the light is back")
-	t.state:SetAttribute("GoldenRoom", "")
-	t.h.step(1 / 30, 120)
-	assert(kitchen(2), "the capture made in the dark was lost")
-	r:SetAttribute("Owner", 1)
-	t.h.step(1 / 30, 200)
-	restored("one rule")
-
-	-- golden room, then the winner's colour through the whole house, then a new match
-	surprise("golden", 0, 6)
-	t.state:SetAttribute("GoldenRoom", "Hallway")
-	t.h.step(1 / 30, 90)
-	local golden = t.Fx.Colors.golden
-	local function all(color, room)
-		for _, d in house:GetDescendants() do
-			if
-				d:IsA("Light")
-				and (if room then d:GetAttribute("RoomLight") == room else t.rooms:FindFirstChild(d:GetAttribute("RoomLight") or "?"))
-			then
-				local want = lampWant(t, d, color)
-				if math.abs(d.Color.R - want.R) + math.abs(d.Color.B - want.B) > 0.02 then
-					return false
-				end
-			end
-		end
-		return true
-	end
-	assert(all(golden, "Hallway") and not all(golden), "golden room")
-	for i, d in house:GetDescendants() do
-		if d:HasTag("HouseLight") and d.Name ~= "HoopGlow" then
-			local was = before["c" .. i]
-			local moved = math.abs(d.Color.R - was.R) + math.abs(d.Color.G - was.G) + math.abs(d.Color.B - was.B) > 0.01
-			assert(moved == (d:GetAttribute("Room") == "Hallway"), "gold in the wrong place: " .. d:GetFullName())
-		end
-	end
-	t.state:SetAttribute("GoldenRoom", "")
-	t.h.step(1 / 30, 300)
-	restored("golden room over")
-	t.state:SetAttribute("Phase", "Results")
-	game(t, "Results", { winner = 2 })
-	t.h.step(1 / 30, 3)
-	local blue = t.Fx.Colors.lit[2]
-	assert(not all(blue), "the colour should run through the house, not jump")
-	t.h.step(1 / 30, 120)
-	assert(all(blue), "house not in the winner's colour")
-	play(1000)
-	t.h.step(1 / 30, 300)
-	restored("next match")
-end
-
--- 7. Match flow: locks, the buzz, the dome, a firework's capture
-do
-	local t = boot({ house = true })
-	local E, V, I = t.ctx.Effects, t.V, t.h.env.Instance
-	local function now()
-		return t.h.epoch + t.h.now
-	end
-	local function locks()
-		local n, x = 0, 0
-		for _, d in t.effects:GetChildren() do
-			if d.Name == "Padlock" and d.CFrame.Position.Y < 1000 then
-				n += 1
-				x += d.CFrame.Position.X
-			end
-		end
-		return n, x
-	end
-	local function ring(room)
+	local function lamps()
 		local list = {}
-		for _, d in t.h.workspace:FindFirstChild("House"):GetDescendants() do
-			if d.Name == "HoopGlow" and d:GetAttribute("RoomLight") == room then
-				table.insert(list, d.Color)
+		for i, d in house:GetDescendants() do
+			if d:IsA("Light") or d:GetAttribute("RoomLight") then
+				list[i] = { d:GetAttribute("RoomLight") or "", d.Color, d:IsA("Light") and d.Brightness }
 			end
 		end
 		return list
 	end
-	local function one(list, color)
-		for _, c in list do
-			if math.abs(c.R - color.R) + math.abs(c.G - color.G) + math.abs(c.B - color.B) > 0.02 then
-				return false
+	local plain = lamps()
+	local red, blue = t.Fx.Colors.lit[1], t.Fx.Colors.lit[2]
+	local function check(home, other)
+		t.state:SetAttribute("RedHome", home)
+		t.h.step(1 / 30, 60)
+		local seen = 0
+		for i, now in lamps() do
+			local c = now[2]
+			assert(now[3] == plain[i][3], "brightness changed")
+			if now[1] == home then
+				assert(c.R > c.B, "red home")
+				seen += 1
+			elseif now[1] == other then
+				assert(c.B > c.R, "blue home")
+				seen += 1
+			else
+				assert(c == plain[i][2], "a lamp that belongs to nobody was painted")
 			end
 		end
-		return true
+		assert(seen > 10, "no lamps found")
 	end
-	t.h.step(1 / 30, 90)
-	assert(locks() == 0, "a padlock with no lock")
-	local hall = t.rooms:FindFirstChild("Hallway")
-	local lit = t.Fx.Colors.lit[2]
-	local solid = lit:Lerp(t.Fx.Colors.white, t.Fx.Lock.bright)
-	hall:SetAttribute("Owner", 2)
-	hall:SetAttribute("Progress", 1)
-	hall:SetAttribute("LockedUntil", now() + 8)
-	t.h.step(1 / 30, 30)
-	assert(locks() == 5 and one(ring("Hallway"), solid), "locked room")
-	hall:SetAttribute("Contested", true)
-	t.h.step(1 / 30, 10)
-	assert(one(ring("Hallway"), solid), "a locked ring must not pulse")
-	hall:SetAttribute("Contested", false)
-	-- the buzz: rattles, then hangs where it hung
-	local _, rest = locks()
-	game(t, "Blocked", { slot = 1, room = "Hallway" })
-	t.h.step(1 / 30, 3)
-	local _, moved = locks()
-	assert(math.abs(moved - rest) > 0.05, "no buzz")
-	t.h.step(1 / 30, 30)
-	_, moved = locks()
-	assert(math.abs(moved - rest) < 1e-3, "lock left crooked")
-	game(t, "Blocked", { slot = 1, room = "Nowhere" })
-	-- the end: one swell, up once and down once, then the plain owner's colour and no lock
-	local turns, up, last = 0, true, nil
-	for _ = 1, 30 * 9 do
-		t.h.step(1 / 30)
-		local c = ring("Hallway")[1]
-		if hall:GetAttribute("LockedUntil") < now() - 0.12 then
-			if last and up and c.R < last - 1e-3 then
-				turns, up = turns + 1, false
-			elseif last and not up and c.R > last + 1e-3 then
-				turns, up = turns + 1, true
-			end
-			last = c.R
+	assert(red.R > red.B and blue.B > blue.R)
+	check("Kitchen", "Living")
+	check("Living", "Kitchen")
+	-- the kettle and the fan go on by themselves, and the lid gets back on its pot
+	local lid, fan = house:FindFirstChild("KettleLid", true), house:FindFirstChild("FanBlades", true)
+	if lid and fan then
+		local part = if lid:IsA("BasePart") then lid else lid:FindFirstChildWhichIsA("BasePart")
+		local blade = fan:FindFirstChildWhichIsA("BasePart")
+		local rest, angle, moved = part.CFrame, blade.CFrame, false
+		t.h.camera.CFrame = t.CF.new(-200, 60, 0)
+		for _ = 1, 30 * 26 do
+			t.h.step(1 / 30)
+			moved = moved or (part.CFrame.Position - rest.Position).Magnitude > 0.2
 		end
+		assert(moved, "the kettle never boils")
+		t.h.step(1 / 30, 30 * 6)
+		assert((part.CFrame.Position - rest.Position).Magnitude < 1e-3, "lid left askew")
+		t.h.camera.CFrame = t.CF.new(0, 60, 0)
+		t.h.step(1 / 30, 10)
+		assert(
+			(blade.CFrame.YVector - angle.YVector).Magnitude + (blade.CFrame.ZVector - angle.ZVector).Magnitude > 0.01,
+			"fan stands still"
+		)
 	end
-	assert(turns == 1, "end pulse turned " .. turns .. " times")
-	assert(locks() == 0 and one(ring("Hallway"), lit), "not open again")
-	-- wiped by a new match: goes quietly
-	hall:SetAttribute("LockedUntil", now() + 8)
-	t.h.step(1 / 30, 10)
-	hall:SetAttribute("LockedUntil", 0)
-	t.h.step(1 / 30, 5)
-	assert(locks() == 0, "lock outlived its attribute")
+	noErrors(t, "homes")
+end
 
-	-- the dome: there until OpensAt, one pop, gone; back for the next train; none for a late joiner
-	local function shards()
+-- 7. Every joke, alone, at every level: it starts at once, moves, stays in sight, ends, and puts everything back
+do
+	for _, level in { "Low", "Medium", "High" } do
+		local t = boot({ house = level == "Medium" })
+		local E, V, CF = t.ctx.Effects, t.V, t.CF
+		t.settings.Quality = level
+		for i = 1, 12 do
+			t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")
+		end
+		t.state:SetAttribute("RedHome", "Kitchen")
+		t.h.step(1 / 30, 60)
+		local ToyModel = t.h.require("Shared/ToyModel")
+		local done = {}
+		for _, target in t.list do
+			if target.group ~= "base" and not done[target.kind] then
+				done[target.kind] = true
+				t.h.camera.CFrame = CF.new(target.position + V.new(0, 20, 60), target.position)
+				t.h.step(1 / 30, 5)
+				t.poses[1] = CF.new(target.position + V.new(0, 5, 40), target.position)
+				local kicks = t.kicks
+				E.thingDown(target.n, target, CF.new(target.position), 1, "shot")
+				local s = E.stats()
+				assert(s.pops > 0, target.kind .. ": no answer in the first frame")
+				local known = ToyModel.Kinds[target.kind] ~= nil
+				assert(s.shows == (known and 1 or 0), target.kind .. ": shows " .. s.shows)
+				local most, frames, high, from = 0, 0, 0, {}
+				repeat
+					t.h.step(1 / 30)
+					frames += 1
+					most = math.max(most, E.stats().chips)
+					for _, m in t.effects:GetChildren() do
+						if m.ClassName == "Model" and m:GetAttribute("Piece") and not m:GetAttribute("Slot") then
+							local p = m.PrimaryPart.CFrame.Position
+							assert(p == p and p.Magnitude < 3000, target.kind .. ": a piece got lost")
+							local id = m:GetDebugId()
+							from[id] = from[id] or p
+							high = math.max(high, (p - from[id]).Magnitude)
+						end
+					end
+				until E.stats().shows == 0 or frames > 200
+				assert(frames <= (if target.kind == "blimp" then 185 else 130), `{target.kind}: goes on for {frames / 30} s`)
+				assert(not known or frames >= 40, `{target.kind}: over too soon`)
+				assert(not known or high > 3, target.kind .. ": nothing flew")
+				assert(most >= 2, `{level} {target.kind}: no bits, {most}`)
+				assert(t.kicks == kicks, target.kind .. " shakes the camera")
+				t.h.step(1 / 30, 150)
+				assert(E.stats().chips == 0 and E.stats().pops == 0, target.kind .. " never ends")
+				noErrors(t, target.kind)
+			end
+		end
+	end
+end
+
+-- 8. Forts: stages, pillows and the knock-out
+do
+	local t = boot({ house = true })
+	local E, V, CF = t.ctx.Effects, t.V, t.CF
+	t.settings.Quality = "Medium"
+	for i = 1, 12 do
+		t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")
+	end
+	t.state:SetAttribute("RedHome", "Kitchen")
+	t.h.camera.CFrame = CF.new(V.new(-205, 70, 110), V.new(-205, 40, 14))
+	t.h.step(1 / 30, 60)
+	local function feathers()
 		local n = 0
 		for _, d in t.effects:GetChildren() do
-			local enums = t.h.env.Enum
-			if
-				d.Name == "Chip"
-				and d.CFrame.Position.Y < 1000
-				and d.Material == enums.Material.Glass
-				and d.Shape == enums.PartType.Block
-			then
+			if d.Name == "Chip" and d.CFrame.Position.Y < 1000 and d.Size.Z > d.Size.X * 2 and d.Color.R > 0.9 and d.Color.B > 0.9 then
 				n += 1
 			end
 		end
 		return n
 	end
-	local wagon, dome = I.new("Model"), I.new("Part")
-	wagon.Name, dome.Name = "prize", "Dome"
-	dome.Transparency = 0.6
-	dome.CFrame = t.CF.new(-150, 60, 0)
-	dome.Parent = wagon
-	wagon.Parent = t.world
-	local train = I.new("Folder")
-	train.Name = "Train"
-	train:SetAttribute("Active", false)
-	train.Parent = t.state
-	local function run(wait)
-		train:SetAttribute("StartedAt", now())
-		train:SetAttribute("OpensAt", now() + wait)
-		train:SetAttribute("Active", true)
+	for stage = 1, 3 do
+		t.kicks = 0
+		E.baseStage(1, stage)
+		assert(E.stats().chips > 8 and t.kicks == 1, "stage " .. stage)
+		t.h.step(1 / 30, 120)
 	end
-	for _ = 1, 2 do
-		run(3)
-		t.h.step(1 / 30, 60)
-		assert(math.abs(dome.Transparency - 0.6) < 1e-3 and shards() == 0, `dome missing: {dome.Transparency}, {shards()} chips`)
-		t.h.step(1 / 30, 36)
-		assert(dome.Transparency == 1 and shards() > 5, "dome did not pop")
-		t.h.step(1 / 30, 90)
-		assert(shards() == 0, "dome popped twice")
-		train:SetAttribute("Active", false)
-		t.h.step(1 / 30, 10)
-	end
-	run(-2)
-	t.h.step(1 / 30, 10)
-	assert(dome.Transparency == 1 and shards() == 0, "late joiner sees a pop")
-	run(5)
-	t.h.step(1 / 30, 10)
-	train:SetAttribute("Active", false)
-	t.h.step(1 / 30, 10)
-	assert(shards() == 0, "a train that is called off pops")
+	-- hits: a stream is thinned out, a missile shows more; feathers only with pillows
+	E.thingHit(101, V.new(-205, 45, 26), 7)
+	t.h.step(1 / 30)
+	assert(E.stats().chips > 0 and feathers() == 0, "hit")
+	t.h.step(1 / 30, 120)
+	t.state:SetAttribute("Pillows", 1)
+	t.h.step(1 / 30, 6)
+	assert(feathers() >= 10, "pillows up")
+	t.h.step(1 / 30, 180)
+	E.thingHit(101, V.new(-205, 45, 26), 45)
+	t.h.step(1 / 30)
+	assert(feathers() >= 3, `pillows take a missile: {feathers()} of {E.stats().chips}`)
+	t.h.step(1 / 30, 180)
+	E.thingHit(102, V.new(-205, 45, 26), 45)
+	t.h.step(1 / 30)
+	assert(feathers() == 0, "the other fort has none")
+	t.state:SetAttribute("Pillows", 0)
+	t.h.step(1 / 30, 180)
 
-	-- a firework takes the kitchen: the colour runs from the burst, in whichever order the news comes
-	local kitchen = t.rooms:FindFirstChild("Kitchen")
-	local at = V.new(-300, 40, -80)
-	local function nearest()
-		local lamps = {}
-		for _, d in t.h.workspace:FindFirstChild("House"):GetDescendants() do
-			if d:IsA("Light") and d:GetAttribute("RoomLight") == "Kitchen" then
-				table.insert(lamps, { d, (d.Parent.CFrame.Position - at).Magnitude })
+	-- five seconds; told twice, shown once; the sky is full, the caps hold, and then it is all gone
+	for round, team in { 1, 2 } do
+		if team == 2 then
+			t.h.camera.CFrame = CF.new(V.new(224, 70, -60), V.new(224, 40, 27))
+			t.h.step(1 / 30, 300)
+		end
+		t.kicks, t.punches = 0, 0
+		t.state:SetAttribute("Phase", "Results")
+		game(t, "BaseDown", { team = team, by = 1, how = "shot" })
+		E.thingDown(100 + team, t.by[100 + team], CF.new(t.by[100 + team].position), 1, "shot")
+		game(t, "Results", { winner = 3 - team, ko = true })
+		assert(E.stats().shows == 1, "knock-out shown " .. E.stats().shows .. " times")
+		local most, snow, last, shows = 0, 0, 0, 0
+		for frame = 1, 30 * 12 do
+			t.h.step(1 / 30)
+			local s = E.stats()
+			most, snow, shows = math.max(most, s.chips), math.max(snow, feathers()), math.max(shows, s.shows)
+			assert(s.chips <= t.Fx.Caps.chips.Medium, "caps")
+			if s.shows > 0 then
+				last = frame / 30
+			end
+			if frame == 27 then
+				assert(s.chips == 0, "nothing flies before the bang")
 			end
 		end
-		table.sort(lamps, function(a, b)
-			return a[2] < b[2]
-		end)
-		return lamps[1][1], lamps[#lamps][1]
+		assert(most > 90 and last > 4.6 and last < 5.8, `knock-out: {most} chips, {last} s`)
+		assert(shows >= 3, "nobody came out of the tin")
+		assert((team == 2) == (snow > 40), `feathers belong in the living room: {snow}`)
+		assert(t.kicks >= 1 and t.kicks <= 4 and t.punches == 1, `camera: {t.kicks} kicks, {t.punches} punches`)
+		assert(E.stats().chips == 0 and E.stats().later == 0, "the mess stays")
+		t.state:SetAttribute("Phase", "Playing")
+		noErrors(t, "knock-out " .. round)
 	end
-	local first, final = nearest()
-	for team, order in { [2] = "burst first", [1] = "capture first" } do
-		local function off(d)
-			local goal = lampWant(t, d, t.Fx.Colors.lit[team])
-			return math.abs(d.Color.R - goal.R) + math.abs(d.Color.B - goal.B)
-		end
-		kitchen:SetAttribute("Owner", 3 - team)
-		t.h.step(1 / 30, 120)
-		if order == "burst first" then
-			E.blast("firework", at, team)
-			t.h.step(1 / 30, 5)
-			kitchen:SetAttribute("Owner", team)
-		else
-			kitchen:SetAttribute("Owner", team)
-			t.h.step(1 / 30, 5)
-			E.blast("firework", at, team)
-		end
-		local a, b
-		for i = 1, 120 do
-			t.h.step(1 / 30)
-			a = a or (off(first) < 0.02 and i or nil)
-			b = b or (off(final) < 0.02 and i or nil)
-		end
-		assert(a and b and a < b, order .. ": should run out from the burst")
-	end
-	noErrors(t, "match flow")
+	-- reduced shake: the same mess, no camera
+	t.settings.ReduceShake = true
+	t.h.step(1 / 30, 60)
+	t.kicks = 0
+	game(t, "BaseDown", { team = 2, by = 1 })
+	t.h.step(1 / 30, 60)
+	assert(t.kicks == 0 and E.stats().chips > 30, "reduced shake")
+	noErrors(t, "calm knock-out")
 end
 
--- 8. Someone who joins in the dark gets the light back too
+-- 9. POWER UP: once for two messages, bigger at 5; corks: stars on a plane, dust on a wall, no paint
 do
-	local h2 = boot({ dark = true })
-	h2.h.step(1 / 30, 60)
-	assert(h2.ctx.Effects.dark() == 1, "joined in the dark")
-	h2.h.step(1 / 30, 30 * 12)
-	local L = h2.h.game:GetService("Lighting")
-	assert(
-		h2.ctx.Effects.dark() == 0
-			and L.ClockTime == 11
-			and math.abs(L.Brightness - 3) < 1e-4
-			and math.abs(L.OutdoorAmbient.R - 0.5) < 1e-3,
-		"joiner stays in the dark"
-	)
-	noErrors(h2, "joiner")
+	local t = boot({})
+	local E, V = t.ctx.Effects, t.V
+	for i = 1, 12 do
+		t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")
+	end
+	t.h.step(1 / 30, 60)
+	local function peak(power, both)
+		local most = 0
+		t.kicks = 0
+		game(t, "PowerUp", { slot = 1, power = power })
+		if both then
+			E.powerUp(1, power)
+		end
+		for _ = 1, 40 do
+			t.h.step(1 / 30)
+			most = math.max(most, E.stats().chips)
+		end
+		assert(t.kicks == 1, "power up kicks " .. t.kicks)
+		t.h.step(1 / 30, 120)
+		assert(E.stats().chips == 0, "power up never ends")
+		return most
+	end
+	local two = peak(2, true)
+	assert(two >= 8 and peak(5) > two * 1.5, "POWER 5 must be the big one")
+	E.muzzle(0, "cork", V.new(-150, 40, 0), V.new(0, 1, 0))
+	E.impact("cork", V.new(-150, 40, 0), nil, 1, 1)
+	assert(E.stats().chips >= 3 and E.stats().splats == 0, "cork on a plane")
+	E.impact("cork", V.new(-150, 40, 0), V.yAxis, 1)
+	assert(E.stats().splats == 0, "a cork leaves no paint")
+	noErrors(t, "power")
 end
 print("effects ok")

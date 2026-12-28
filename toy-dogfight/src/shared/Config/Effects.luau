@@ -6,7 +6,7 @@ export type Tier<T> = { Low: T, Medium: T, High: T }
 
 -- A small part flying about: kit bits, confetti, paint drops, leaves.
 export type Chip = {
-	shape: "Block" | "Ball",
+	shape: "Block" | "Ball" | "Disc", -- Disc: size.X is its thickness
 	size: Vector3,
 	vary: number, -- 0..1 random share of size
 	material: Enum.Material,
@@ -171,6 +171,137 @@ local Chips: { [string]: Chip } = {
 		speed = 0,
 		along = true,
 	},
+	-- What falls out of the household. Big and few: a joke has to read from 100 studs on a phone
+	flakes = {
+		shape = "Disc",
+		size = v3(0.3, 1.5, 1.5),
+		vary = 0.35,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 2,
+		gravity = 46,
+		drag = 0.9,
+		spin = 10,
+		flutter = 2,
+		speed = 30,
+	},
+	loops = {
+		shape = "Ball",
+		size = v3(1.2, 1.2, 1.2),
+		vary = 0.25,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 2,
+		gravity = 60,
+		drag = 0.5,
+		spin = 6,
+		flutter = 0,
+		speed = 32,
+	},
+	popcorn = {
+		shape = "Ball",
+		size = v3(1.7, 1.5, 1.7),
+		vary = 0.4,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 2.2,
+		gravity = 52,
+		drag = 0.6,
+		spin = 8,
+		flutter = 1,
+		speed = 40,
+	},
+	feathers = {
+		shape = "Block",
+		size = v3(1.2, 0.14, 3.5),
+		vary = 0.35,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 3.4,
+		gravity = 7,
+		drag = 2.3,
+		spin = 2.4,
+		flutter = 8,
+		speed = 34,
+	},
+	shards = {
+		shape = "Block",
+		size = v3(1.3, 0.2, 1),
+		vary = 0.5,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 1.4,
+		gravity = 62,
+		drag = 0.5,
+		spin = 13,
+		flutter = 0,
+		speed = 34,
+	},
+	drops = {
+		shape = "Ball",
+		size = v3(0.9, 0.9, 0.9),
+		vary = 0.5,
+		material = M.Glass,
+		clear = 0.2,
+		life = 1.2,
+		gravity = 72,
+		drag = 0.3,
+		spin = 0,
+		flutter = 0,
+		speed = 38,
+	},
+	pages = {
+		shape = "Block",
+		size = v3(1.9, 0.06, 2.5),
+		vary = 0.2,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 2.6,
+		gravity = 14,
+		drag = 1.9,
+		spin = 4,
+		flutter = 8,
+		speed = 32,
+	},
+	biscuits = {
+		shape = "Disc",
+		size = v3(0.6, 2.2, 2.2),
+		vary = 0.25,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 1.9,
+		gravity = 60,
+		drag = 0.4,
+		spin = 9,
+		flutter = 0,
+		speed = 42,
+	},
+	petals = {
+		shape = "Ball",
+		size = v3(0.9, 0.3, 0.9),
+		vary = 0.3,
+		material = M.SmoothPlastic,
+		clear = 0,
+		life = 2.6,
+		gravity = 12,
+		drag = 1.8,
+		spin = 4,
+		flutter = 6,
+		speed = 26,
+	},
+	spoons = {
+		shape = "Block",
+		size = v3(0.7, 0.25, 4.2),
+		vary = 0.15,
+		material = M.Metal,
+		clear = 0,
+		life = 2.2,
+		gravity = 58,
+		drag = 0.4,
+		spin = 11,
+		flutter = 0,
+		speed = 44,
+	},
 	marbles = {
 		shape = "Ball",
 		size = v3(0.9, 0.9, 0.9),
@@ -247,16 +378,14 @@ return {
 	Emitters = Emitters,
 
 	Colors = {
-		-- light colours of a held room; plane colours come from Paints.Team, splats from Splat.paint
+		-- light colours of a home; plane colours come from Paints.Team, splats from Splat.paint
 		lit = { [1] = rgb(232, 26, 24), [2] = rgb(18, 84, 255) } :: { [number]: Color3 },
 		ambient = { [1] = rgb(190, 92, 78), [2] = rgb(78, 112, 196) } :: { [number]: Color3 },
-		unlit = rgb(84, 80, 74), -- a lampshade with the light off
 		nobody = rgb(150, 158, 170),
 		white = rgb(255, 255, 255),
 		cream = rgb(255, 246, 224),
 		gold = rgb(255, 208, 92),
 		brass = rgb(226, 178, 86),
-		golden = rgb(255, 200, 76),
 		air = rgb(236, 244, 255),
 		pickup = {
 			glue = rgb(120, 220, 130),
@@ -301,7 +430,11 @@ return {
 	},
 
 	Splat = {
-		life = 22, fade = 2, size = { 1.7, 2.9 }, thick = 0.07, drops = { Low = 0, Medium = 1, High = 2 },
+		life = 22,
+		fade = 2,
+		size = { 1.7, 2.9 },
+		thick = 0.07,
+		drops = { Low = 0, Medium = 1, High = 2 },
 		-- Lighter than the team colours, with cream drops: on dark wood the plain red looked like blood
 		paint = { rgb(255, 128, 98), rgb(84, 170, 255) },
 		drop = rgb(255, 244, 214),
@@ -357,7 +490,6 @@ return {
 	Protect = { size = 12, clear = 0.72 },
 	Spawn = { glitter = 16, puffs = 4 },
 	Prize = { rate = 14 },
-	Drop = { reach = 26, lean = 0.45, glint = 1.6 }, -- a wreck's parts lean towards your plane inside `reach`
 	Streak = { [3] = 14, [5] = 24, [8] = 40 } :: { [number]: number }, -- stars per milestone
 	-- Flourishes for `Game "Moment"`
 	Moment = {
@@ -369,80 +501,201 @@ return {
 	Secret = { chips = 26, glitter = 24, pop = 9, all = 2.2 }, -- all: times as much for the last one
 	Collect = { chips = 7, sparks = 6, pull = 260 }, -- pull: how hard bits chase the plane
 
-	Capture = {
-		sweep = 170, -- studs/s the new colour runs through the room from the switch
-		fade = 0.45,
-		chips = 26,
-		glitter = 14,
-		unlitBrightness = 0.5, -- of a lamp's own brightness while nobody holds the room
-		litBrightness = 1.35,
-		lampMix = { 0.3, 0.4 }, -- Red, Blue: how far a lamp's light turns to the owner's colour. 0.75 drowned the room; warm bulbs need more to look blue
-		ambientMix = 0.14, -- how much the room you are in takes its owner's colour
-		unlitAmbient = 0.88,
-		ambientSpeed = 2.4, -- 1/s
-		leverAngle = 24, -- degrees either way; middle = nobody
-		leverSpeed = 9,
-		pulse = 1, -- slow pulses a second on a contested ring
-	},
-
-	-- A captured room is shut for a while: solid ring, a padlock in the top of it, one pulse when it opens
-	Lock = {
-		bright = 0, -- towards white. Even 0.12 turned a glowing blue ring cyan; the padlock tells it is locked
-		height = 12.4, -- above the ring's middle: planes go under it
-		body = v3(5, 4, 1.8),
-		plate = v3(1, 1.7, 2),
-		bow = {
-			{ size = v3(0.8, 2.6, 0.8), at = CFrame.new(-1.5, 3, 0) },
-			{ size = v3(0.8, 2.6, 0.8), at = CFrame.new(1.5, 3, 0) },
-			{ size = v3(3.8, 0.8, 0.8), at = CFrame.new(0, 4.4, 0) },
-		},
-		brass = rgb(238, 184, 72),
-		steel = rgb(206, 214, 224),
-		dark = rgb(72, 52, 40),
-		lift = 1.3, -- how far the bow springs up
-		pulse = 0.8,
-		sparks = 16,
-		buzz = 0.4,
-		buzzRate = 48, -- radians/s
-		buzzSway = 0.7, -- studs
-		buzzSparks = 5,
-		fireworkWait = 1, -- seconds a firework's burst and the capture it makes may be apart
-	},
+	-- Lamps burn in the colour of the team that lives there; so does the air, a little
+	Home = { pale = 0.25, ambientMix = 0.3, ambientSpeed = 2.4 },
 	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
 	Bonus = { gap = 0.4, reach = 200, glitter = 3, taken = 14 },
 
 	Finale = { tint = rgb(255, 238, 208), saturation = 0.1, contrast = 0.06, seconds = 2.5 },
-	Confetti = { seconds = 6, rate = 26, ahead = 34, width = 46, above = 20, perRoom = 16 },
+	Confetti = { seconds = 6, rate = 26, ahead = 34, width = 46, above = 20 },
 
-	-- HOUSE SURPRISES (docs/POLISH.md D1). Local to this screen and worked out from MatchState alone, so they always end.
-	Blackout = {
-		fadeIn = 0.9,
-		fadeOut = 1.4,
-		cue = 5, -- seconds of warning: the lamps sink slowly to `cueDip` of the way
-		cueDip = 0.3,
-		sun = 0.22, -- share of the daylight left: moonlight
-		ambient = rgb(92, 108, 158), -- blue, and bright enough to see furniture on a phone outdoors
-		outdoor = rgb(76, 92, 140),
-		night = 0.4, -- hour on the clock: the sky outside the windows
-		tint = rgb(206, 218, 255),
-		brightness = 0.03, -- lifts the darkest corners
-		keep = { Lamp = 0.3, Glow = 0.28, Fire = 0.6, Window = 0 } :: { [string]: number }, -- share of its light that stays
-		fire = { Flame = true, FireEmbers = true, FireLight = true } :: { [string]: boolean }, -- glowing parts that burn
-		window = rgb(44, 56, 98), -- the panes at night
-		engine = 1.7, -- studs: the light at the back of every plane
-		outline = 0, -- transparency of the line round enemies
+	-- THINGS THAT BREAK (docs/MISSIONS.md 4; the jokes are in client/Reactions). Seconds from the hit unless noted.
+	Things = {
+		shows = { Low = 3, Medium = 5, High = 8 }, -- at once; more than that burst plainly. Your own always gets one more
+		range = { Low = 190, Medium = 300, High = 420 }, -- further away: a plain burst
+		walls = { Low = false, Medium = true, High = true }, -- pieces bounce off the real furniture
+		sets = 40, -- built toys kept for the next time
+		copies = 2, -- of the same one
+		prebuild = 0.4, -- seconds between two built ahead
+		life = 2.4,
+		poofGap = 0.05,
+		gravity = 62,
+		bounce = 0.5,
+		slide = 0.8,
+		spin = 8,
+		push = 13, -- studs/s the blow adds
+		coin = 1.1, -- seconds a plate or lid rings on the floor
+		tilt = 0.62,
+		partly = { clock = { "hood", "dial", "cuckoo" } } :: { [string]: { string } }, -- furniture of which only these pieces break
+		table = 15, -- studs round it that count as the surface it stood on
+		shakeRange = 230,
+		dust = rgb(255, 246, 224),
+		hit = { gap = 0.1, big = 30, pop = 6, stars = 7, bigFeathers = 7 },
+
+		cereal = { crouch = 0.14, stop = 0.86, bang = 1.12, height = 11, turns = 3, shed = 0.05, flakes = 30, loops = 12 },
+		plates = { hold = 0.72, go = 1.14, gap = 0.13, rate = 10.5, lean = 6.4, shards = 12 },
+		popcorn = { first = { 0.14, 0.34, 0.46 }, go = 0.56, stop = 1.7, last = 2.15, beat = 15, gap = 0.06, gush = 3, speed = 1.15 },
+		duck = { go = 0.18, top = 0.72, fall = 1.24, height = 27, drop = 0.42, hop = 0.5, drops = 12 },
+		teapot = { lift = 0.6, quiet = 1.2, bang = 1.62, high = 6, tea = 12 },
+		books = { start = 0.18, gap = 0.1, fall = 0.26, late = 0.6, lie = 66, pages = 12 },
+		cushion = { go = 0.13, feathers = 34 },
+		fruitbowl = { first = 0.4, gap = 0.13, speed = 17, flip = 1.15 },
+		lamp = { land = 0.75, hop = 8, crooked = 17, faint = 1.75 },
+		alarm = { go = 0.7, reach = 8 },
+		clock = { go = 0.55, reach = 17, bird = 0.85, call = 0.36, jump = 13 },
+		globe = { go = 1.15, speed = 60 },
+		tank = { go = 0.42, key = 62, spring = 4.5, off = 0.95 },
+		gun = { recoil = 2.6, cork = 78, droop = 0.5, fall = 1.25 },
+		blimp = { go = 0.4, flop = 2.9, speed = 74, margin = 14 },
+
+		-- `play`: the borrowed joke, for kinds without their own. `at`: when its bits come out. The rest: what comes out of it
+		gags = {
+			vase = { play = "flip", at = 0.5, style = "petals", colors = "flowers", count = 18 },
+			parcels = { play = "burst", at = 0.1, style = "confetti", colors = "gifts", count = 26 },
+			hats = { play = "float", at = 0.1, style = "pages", colors = "gifts", count = 5 },
+			umbrella = { play = "float", at = 0.1, style = "petals", colors = "gifts", count = 8 },
+			ball = { play = "ping", at = 0.02, style = "stars", colors = "gifts", count = 8 },
+			crate = { play = "burst", at = 0.1, style = "biscuits", colors = "carrots", count = 18 },
+			cookies = { play = "jump", at = 0.75, style = "biscuits", colors = "biscuits", count = 18 },
+			can = { play = "fizz", at = 0.35, style = "drops", colors = "water", count = 10 },
+			chess = { play = "topple", at = 0.2, style = "shards", colors = "chess", count = 10 },
+			blocks = { play = "topple", at = 0.2, style = "bricks", colors = "gifts", count = 12 },
+			teddy = { play = "flip", at = 1.45, style = "feathers", colors = "feathers", count = 12 },
+			gramophone = { play = "spin", at = 1.2, style = "gears", colors = "brass", count = 10 },
+			globe = { play = "spin", at = 1.2, style = "drops", colors = "water", count = 12 },
+			candles = { play = "topple", at = 0.2, style = "drops", colors = "china", count = 8 },
+			plant = { play = "jump", at = 0.75, style = "petals", colors = "leaves", count = 20 },
+			-- the ones with their own joke still need bits for hits, and for when no pieces fit
+			cereal = { play = "jump", at = 0.7, style = "flakes", colors = "flakes", count = 26 },
+			plates = { play = "burst", at = 0.1, style = "shards", colors = "china", count = 20 },
+			popcorn = { play = "burst", at = 0.1, style = "popcorn", colors = "popcorn", count = 26 },
+			duck = { play = "jump", at = 0.1, style = "drops", colors = "water", count = 18 },
+			teapot = { play = "burst", at = 0.1, style = "drops", colors = "tea", count = 16 },
+			books = { play = "topple", at = 0.1, style = "pages", colors = "pages", count = 18 },
+			cushion = { play = "burst", at = 0.1, style = "feathers", colors = "feathers", count = 26 },
+			fruitbowl = { play = "burst", at = 0.1, style = "loops", colors = "fruit", count = 18 },
+			floorlamp = { play = "flip", at = 0.8, style = "shards", colors = "china", count = 12 },
+			lamp = { play = "flip", at = 0.8, style = "shards", colors = "china", count = 12 },
+			clock = { play = "jump", at = 0.7, style = "gears", colors = "brass", count = 14 },
+			tank = { play = "burst", at = 0.1, style = "bricks", colors = "team", count = 18 },
+			gun = { play = "burst", at = 0.1, style = "bricks", colors = "team", count = 18 },
+			blimp = { play = "float", at = 0.1, style = "confetti", colors = "gifts", count = 30 },
+			base = { play = "burst", at = 0.1, style = "bricks", colors = "team", count = 14 },
+			other = { play = "burst", at = 0.1, style = "bricks", colors = "gifts", count = 18 },
+		} :: { [string]: { play: string, at: number, style: string, colors: string, count: number } },
+		colors = {
+			flakes = { rgb(246, 178, 62), rgb(255, 206, 96), rgb(232, 150, 48) },
+			loops = { rgb(240, 74, 86), rgb(92, 190, 92), rgb(154, 96, 214), rgb(255, 206, 60) },
+			popcorn = { rgb(255, 244, 206), rgb(255, 226, 140), rgb(255, 250, 232) },
+			china = { rgb(255, 246, 226), rgb(64, 186, 184), rgb(255, 246, 226), rgb(240, 96, 104) },
+			feathers = { rgb(255, 255, 255), rgb(255, 250, 238), rgb(236, 242, 255) },
+			water = { rgb(120, 206, 255), rgb(196, 236, 255) },
+			tea = { rgb(176, 104, 48), rgb(206, 138, 72) },
+			pages = { rgb(255, 250, 232), rgb(250, 236, 204) },
+			biscuits = { rgb(222, 160, 86), rgb(238, 184, 110), rgb(196, 130, 66) },
+			fruit = { rgb(232, 62, 58), rgb(255, 150, 40), rgb(150, 206, 70), rgb(142, 84, 190) },
+			carrots = { rgb(255, 140, 40), rgb(255, 156, 58), rgb(112, 190, 84) },
+			flowers = { rgb(255, 120, 164), rgb(255, 206, 70), rgb(255, 255, 255), rgb(110, 186, 88) },
+			leaves = { rgb(98, 176, 84), rgb(130, 204, 100), rgb(78, 150, 76) },
+			gifts = { rgb(255, 104, 120), rgb(84, 186, 246), rgb(255, 206, 70), rgb(150, 224, 140) },
+			chess = { rgb(255, 242, 214), rgb(72, 58, 56) },
+			brass = { rgb(238, 184, 72), rgb(214, 222, 230) },
+			spoons = { rgb(222, 230, 238) },
+			wood = { rgb(206, 148, 92), rgb(170, 112, 64) },
+		} :: { [string]: { Color3 } },
+		-- A fort at 75, 50 and 25 percent. `crash`: where (ToyModel "base", unscaled) something goes over
+		stage = {
+			{ crash = { v3(-17, 24, -9) }, pop = 7, bricks = 14, biscuits = 6, kick = 0.3 },
+			{ crash = { v3(-17, 16, -9), v3(9, 21, 4) }, pop = 8, bricks = 16, biscuits = 12, kick = 0.45 },
+			{ crash = { v3(-10, 10, -14), v3(14, 14, 6), v3(0, 6, -13) }, pop = 10, bricks = 18, biscuits = 20, kick = 0.65 },
+		},
 	},
-	Golden = { ambient = rgb(224, 172, 84), mix = 0.5, power = 1.5, window = 0.5, gap = 0.28, glitter = 5, stars = 22 },
-	Rockets = { gap = 0.3, reach = 190, sparks = 5, start = 8, above = 26 },
+
+	-- KNOCK-OUT: five seconds. Chips stay inside Caps.chips like everything else
+	Ko = {
+		length = 5,
+		hop = 0.45, -- shudders until here
+		boom = 0.95, -- hangs in the air until here
+		high = 5,
+		each = 0.045, -- between pieces, from the top down
+		lid = 104, -- studs/s straight up: about 3.3 s of flight
+		pop = 14, -- small on purpose: the pieces are the show, not the flash
+		bricks = 30,
+		shudder = 0.3,
+		punch = 7,
+		punchTime = 0.45,
+		fountain = 2.9,
+		gap = 0.07,
+		rain = 3.3,
+		rainRate = { Low = 12, Medium = 26, High = 48 }, -- chips a second
+		rainRange = 260, -- nearer than this it rains on you too
+		rainAhead = 34,
+		rainWide = 30,
+		confettiAfter = 2.4,
+		guests = { Low = 1, Medium = 3, High = 5 }, -- whole household things that sail out of the tin
+		rooms = {
+			Kitchen = {
+				fountain = { "flakes", "popcorn", "flakes", "spoons", "biscuits" },
+				gush = 2, -- pieces each time
+				speed = 1.25,
+				spread = 0.3,
+				life = 2.2,
+				rain = { "popcorn", "popcorn", "flakes", "loops" },
+				guests = { "cereal", "popcorn", "plates", "duck", "fruitbowl" },
+			},
+			Living = {
+				fountain = { "feathers", "feathers", "feathers", "biscuits", "feathers" },
+				gush = 4, -- a burst pillow: more, wider, and it hangs in the air
+				speed = 3.2,
+				spread = 0.75,
+				life = 3.4,
+				rain = { "feathers" },
+				guests = { "cushion", "books", "cushion", "teapot", "alarm" },
+			},
+		} :: {
+			[string]: {
+				fountain: { string },
+				gush: number,
+				speed: number,
+				spread: number,
+				life: number,
+				rain: { string },
+				guests: { string },
+			},
+		},
+		paint = {} :: { [string]: string }, -- style -> colours, where the names differ
+	},
+
+	-- POWER UP: batteries fly in, then the plane pops. Bigger every time
+	PowerUp = {
+		batteries = 8, -- bits that fly in
+		pop = { 7, 8, 9, 12 }, -- POWER 2 to 5
+		stars = { 10, 13, 16, 30 },
+		glitter = { 12, 16, 20, 34 },
+		after = 0.32, -- seconds until the bits have arrived
+		kick = 0.3,
+		color = rgb(255, 224, 84),
+		spark = rgb(120, 240, 150),
+	},
+	-- The glow round a battery bundle
+	Battery = {
+		glint = 1.6, -- seconds
+		halo = 7,
+		clear = 0.84,
+		pulse = 3, -- radians/s: a slow breath
+		color = rgb(255, 226, 96),
+		colors = { rgb(255, 214, 64), rgb(110, 224, 130), rgb(255, 250, 226) },
+		perBattery = 3, -- bits that fly to whoever takes it
+		most = 14,
+	},
 
 	-- AMBIENCE ---------------------------------------------------------------------------------------------------
 	Ambience = {
 		range = { Low = 190, Medium = 300, High = 600 }, -- a room further away than this stands still
 		scale = { Low = 0.35, Medium = 0.65, High = 1 }, -- of every rate below
-		steam = { idle = 2, cue = 14, on = 34, streaks = 16, clear = 0.8, lid = 14 }, -- clear: never hides a plane
-		fan = { cueSpeed = 7, speed = 17, slow = 1.1, dust = 20 }, -- radians/s; slow: 1/s wind-up and wind-down
-		door = { open = 105, rattle = 2, leaves = 12, streaks = 26, response = 5 }, -- leaves per second
-		leafColors = { rgb(226, 132, 58), rgb(202, 88, 52), rgb(236, 186, 76), rgb(140, 164, 70) },
+		-- the kettle and the fan are only furniture now: no push, no blades, no warnings
+		steam = { idle = 3, boil = 22, every = 24, lasts = 3.6, lid = 14 }, -- seconds between two boils
+		fan = { speed = 1.5 }, -- radians/s
 		rainOutside = { Low = 60, Medium = 130, High = 220 },
 		panes = { -- window glass, as HouseBuilder cuts it: rain runs down the outside
 			{ center = v3(-210, 72, 102.5), size = v3(224, 72, 0.4) },

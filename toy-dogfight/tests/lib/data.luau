@@ -100,7 +100,10 @@ function D.server(options)
 		end,
 		LogEconomyEvent = function(_, p, flow, currency, amount, balance, kind, sku)
 			assert(amount > 0 and currency == "Parts" and type(kind) == "string")
-			table.insert(S.log, { kind = "economy", player = p, flow = flow.Name, amount = amount, balance = balance, type = kind, sku = sku })
+			table.insert(
+				S.log,
+				{ kind = "economy", player = p, flow = flow.Name, amount = amount, balance = balance, type = kind, sku = sku }
+			)
 		end,
 		LogCustomEvent = function(_, p, name, value, fields)
 			for _, v in fields do
@@ -137,28 +140,34 @@ function D.server(options)
 	S.GoalsConfig = h.require("Shared/Config/Goals")
 	S.KitsConfig = h.require("Shared/Config/Kits")
 	for key, id in options.products or {} do -- nothing real is a product; the receipt code is tested with a made-up one
-		table.insert(S.Config.Products, { key = key, id = id, name = "Test", text = "", grants = { "p_picnic", "r_petal", "b_leaves" }, order = 1 })
+		table.insert(
+			S.Config.Products,
+			{ key = key, id = id, name = "Test", text = "", grants = { "p_picnic", "r_petal", "b_leaves" }, order = 1 }
+		)
 	end
 	for key, pass in S.Config.Passes do
 		pass.id = (options.passes or {})[key] or pass.id
 	end
+	S.power = nil :: number? -- of every seat
 	S.slots, S.plane = {}, {} -- seat -> player, seat -> plane being flown
-	local ctx = { Slots = {
-		player = function(n)
-			return S.slots[n]
-		end,
-		of = function(p)
-			for n, other in S.slots do
-				if other == p then
-					return n
+	local ctx = {
+		Slots = {
+			player = function(n)
+				return S.slots[n]
+			end,
+			of = function(p)
+				for n, other in S.slots do
+					if other == p then
+						return n
+					end
 				end
-			end
-			return nil
-		end,
-		get = function(n)
-			return S.slots[n] and { n = n, attrs = { PlaneId = S.plane[n] } }
-		end,
-	} }
+				return nil
+			end,
+			get = function(n)
+				return S.slots[n] and { n = n, attrs = { PlaneId = S.plane[n], Power = S.power } }
+			end,
+		},
+	}
 	S.ctx = ctx
 	local order = { "Analytics", "Profile", "Goals", "Kits", "Shop", "Social" }
 	for _, name in order do

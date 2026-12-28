@@ -20,13 +20,19 @@ local function finish(s, p, plane, extra)
 	return s.Profile.finishMatch(p, info)
 end
 local function put(cloud, data, v)
-	D.put(cloud, 1, { v = v or 2, data = data })
+	D.put(cloud, 1, { v = v or 3, data = data })
 end
 
 -- 1. Cheaper kits: pieces stay, the difference comes back once
 do
 	local cloud = D.cloud()
-	put(cloud, { parts = 100, xp = 500, kits = { loop = 3, comet = 8, mallard = 1, dart = 5 }, owned = { comet = true }, medals = { firstDown = true } }, 1)
+	put(cloud, {
+		parts = 100,
+		xp = 500,
+		kits = { loop = 3, comet = 8, mallard = 1, dart = 5 },
+		owned = { comet = true },
+		medals = { firstDown = true },
+	}, 1)
 	for _ = 1, 2 do
 		local s = D.server({ cloud = cloud, epoch = monday })
 		local ann = s.join("Ann", 1)
@@ -37,7 +43,70 @@ do
 		s.wait(2)
 		s.quietCheck()
 	end
-	assert(D.record(cloud, 1).v == 2)
+	assert(D.record(cloud, 1).v == 3)
+end
+
+-- 1b. The old game's saves: finished goals are paid once under the old rules, the rest swapped, nothing earned is lost
+do
+	local cloud = D.cloud()
+	local E = D.server({}).Economy
+	put(cloud, {
+		parts = 1000,
+		xp = 5000,
+		day = E.day(monday),
+		week = E.week(monday),
+		daily = {
+			{ id = "e_pass", progress = 6 }, -- finished, not claimed: 40
+			{ id = "m_down", progress = 5 }, -- half way
+			{ id = "h_prize", progress = 1 },
+		},
+		weekly = {
+			{ id = "w_score", progress = 15000, claimed = true },
+			{ id = "w_capture", progress = 25 }, -- 250
+			{ id = "w_down", progress = 10 },
+			{ id = "w_friends", progress = 3 },
+		},
+		stats = { capture = 60, down = 90, mastery_sprout = 40 },
+		medals = { firstDown = true, firstCapture = true, capture50 = true, firstPrize = true },
+		records = { captures = 5, score = 9000, downs = 12 },
+	}, 2)
+	for _ = 1, 2 do
+		local s = D.server({ cloud = cloud, epoch = monday })
+		local ann = s.join("Ann", 1)
+		local d = s.Profile.get(ann)
+		assert(d.parts == 1290 and d.xp == 5000, "paid once: " .. d.parts)
+		assert(#d.daily == 3 and #d.weekly == 4 and d.daily[1].claimed and s.Economy.goal(d.daily[1].id))
+		assert(d.daily[2].id == "m_shot" and d.daily[2].progress == 12 and s.Economy.goal(d.daily[3].id) and d.daily[3].progress == 0)
+		assert(d.weekly[1].id == "w_points" and d.weekly[1].claimed and d.weekly[2].id == "w_win" and d.weekly[2].claimed)
+		assert(d.weekly[3].id == "w_shot" and d.weekly[3].progress == 30 and d.weekly[4].progress == 3)
+		for i = 1, 4 do
+			assert(not s.act(ann, "ClaimGoal", { id = d.weekly[i].id }).ok, "claimed twice")
+			s.wait(1)
+		end
+		assert(d.medals.firstCapture and d.medals.capture50 and d.medals.firstPrize and d.stats.mastery_sprout == 40)
+		local view = s.Profile.view(ann)
+		assert(
+			#view.goals == 7
+				and view.records.score == 9000
+				and view.records.downs == 12
+				and not view.records.captures
+				and not view.records.base
+		)
+		assert(s.Profile.records(ann, { base = 34.7 })[1].value == 34)
+		d.records.base = nil
+		s.h.removePlayer(ann)
+		s.wait(2)
+		s.quietCheck()
+	end
+	-- all three finished: the bonus for all comes too, at the next day
+	put(cloud, {
+		day = E.day(monday),
+		daily = { { id = "e_drop", progress = 5 }, { id = "m_event", progress = 6 }, { id = "h_streak", progress = 2 } },
+	}, 2)
+	local s = D.server({ cloud = cloud, epoch = monday + 86400 })
+	local ann = s.join("Ann", 1)
+	assert(s.Profile.get(ann).parts == 40 + 60 + 90 + 40, "all three " .. s.Profile.get(ann).parts)
+	s.quietCheck()
 end
 
 -- 2. Records: only when beaten, never for bad numbers, kept in the save
@@ -45,7 +114,7 @@ do
 	local cloud = D.cloud()
 	local s = D.server({ cloud = cloud, epoch = monday })
 	local ann = s.join("Ann", 1)
-	local list = s.Profile.records(ann, { downs = 7, captures = 0, score = 900.6, streak = 0 / 0, damage = "9", hacked = 5 })
+	local list = s.Profile.records(ann, { downs = 7, captures = 4, base = 0, score = 900.6, streak = 0 / 0, damage = "9", hacked = 5 })
 	assert(#list == 2 and list[1].key == "score" and list[1].value == 900 and list[1].old == 0 and list[2].key == "downs")
 	local sent, to = s.game("Record")
 	assert(sent.list == list and to == ann)
@@ -88,7 +157,10 @@ do
 	assert(not s.Profile.foundSecret(ann, "line1") and s.Profile.view(ann).secrets.line6 and s.Kits.equipped(ann).Decal == "d_explorer")
 	local bob = s.join("Bob", 2)
 	s.Profile.grant(bob, "test", 99999, 5e6)
-	assert(not s.act(bob, "BuyCosmetic", { id = "d_explorer" }).ok and not s.act(bob, "Equip", { slot = "Decal", id = "d_explorer" }).ok, "never sold")
+	assert(
+		not s.act(bob, "BuyCosmetic", { id = "d_explorer" }).ok and not s.act(bob, "Equip", { slot = "Decal", id = "d_explorer" }).ok,
+		"never sold"
+	)
 	assert(not s.Profile.view(bob).owned.d_explorer)
 	s.quietCheck()
 end
@@ -216,17 +288,21 @@ do
 		local ann = s.join("Ann", 1)
 		local d = s.Profile.get(ann)
 		if all then
-			assert(s.Profile.view(ann).loaner and s.Profile.view(ann).loanerLeft == 0 and not s.act(ann, "TryPlane", { planeId = d.loaner }).ok)
+			assert(
+				s.Profile.view(ann).loaner and s.Profile.view(ann).loanerLeft == 0 and not s.act(ann, "TryPlane", { planeId = d.loaner }).ok
+			)
 		else
 			assert(d.loaner == "comet" and s.Profile.view(ann).loanerLeft == 3)
 		end
-		finish(s, ann, d.loaner, { score = 1600 })
+		finish(s, ann, d.loaner, { score = 2400 })
 		assert(d.stats["mastery_" .. d.loaner] == (all and 32 or 16))
 		assert(s.Profile.mastery(ann, d.loaner) == (all and 1 or 0) and s.Profile.view(ann).mastery[d.loaner] == (all and 1 or 0))
 		match(s, 2)
 		local plain = d.loaner == "sprout" and "dart" or "sprout"
-		finish(s, ann, plain, { score = 1600 })
-		assert(d.stats["mastery_" .. plain] == 16 and s.Profile.view(ann).masteryPoints[plain] == 16 and s.Profile.mastery(ann, "nope") == 0)
+		finish(s, ann, plain, { score = 2400 })
+		assert(
+			d.stats["mastery_" .. plain] == 16 and s.Profile.view(ann).masteryPoints[plain] == 16 and s.Profile.mastery(ann, "nope") == 0
+		)
 		s.quietCheck()
 	end
 end
@@ -272,7 +348,10 @@ do
 	local cloud = D.cloud()
 	local s = D.server({ cloud = cloud, epoch = monday })
 	local week = s.Economy.week(monday)
-	put(cloud, { week = week, weekly = { { id = "w_match", progress = 4 }, { id = "w_win", progress = 1 }, { id = "w_down", progress = 9 } } })
+	put(
+		cloud,
+		{ week = week, weekly = { { id = "w_match", progress = 4 }, { id = "w_win", progress = 1 }, { id = "w_shot", progress = 9 } } }
+	)
 	local ann, bob = s.join("Ann", 1), s.join("Bob", 2)
 	local d = s.Profile.get(ann)
 	assert(#d.weekly == 4 and d.weekly[4].id == "w_friends" and d.weekly[1].progress == 4)
@@ -292,8 +371,8 @@ do
 	match(s, 3)
 	finish(s, ann, "sprout", { eligible = false })
 	assert(d.weekly[4].progress == 1)
-	s.Goals.countFor(ann, "capture")
-	assert(landed == "firstCapture")
+	s.Goals.countFor(ann, "ko")
+	assert(landed == "firstKo" and d.medals.firstKo)
 	s.quietCheck()
 end
 
@@ -302,7 +381,6 @@ do
 	local cloud = D.cloud()
 	local s = D.server({ cloud = cloud, epoch = monday })
 	local ann = s.join("Ann", 1)
-	s.state:SetAttribute("Surprise", "golden")
 	match(s, 1)
 	for _, kind in { "double", "double", "payback" } do
 		s.Analytics.moment(ann, kind)
@@ -322,13 +400,23 @@ do
 			end
 		end
 	end
-	local total, kind = event("Moments")
-	assert(total == 3 and kind == "Surprise - golden" and s.count("custom", "name", "Moment") == 2)
+	assert(event("Power") == nil, "no plane, no power")
+	s.Analytics.matchEnd(true, 181.4, 0.12)
+	s.Analytics.job("bomber", 0)
+	local len, how = event("MatchEnd")
+	assert(len == 181 and how == "How - KO" and s.count("custom", "name", "MatchEnd") == 1 and select(2, event("Job")) == "Job - bomber")
+	local total = event("Moments")
+	assert(total == 3 and s.count("custom", "name", "Moment") == 2)
 	local n, first = event("SessionMatch")
 	assert(n == 1 and first == "First session - Yes" and s.count("custom", "name", "ReturnDay") == 0)
 	match(s, 2)
 	finish(s, ann)
 	assert(s.count("custom", "name", "Moments") == 2, "a match without moments counts as none")
+	s.slots[2], s.power = ann, 4
+	match(s, 3)
+	finish(s, ann)
+	assert(event("Power") == 4)
+	s.slots[2], s.power = nil, nil
 	s.h.removePlayer(ann)
 	s.wait(2)
 	s = D.server({ cloud = cloud, epoch = monday + 3 * 86400 })
@@ -350,7 +438,7 @@ do
 		for _, k in { "double", "triple", "payback", "slipped", "thread" } do
 			s.Analytics.moment(p, k)
 		end
-		for _, k in { "down", "assist", "pass", "capture", "drop", "streak" } do
+		for _, k in { "down", "assist", "toy", "basePercent", "drop", "streak" } do
 			s.Profile.reward(p, k, 10, 0)
 		end
 		finish(s, p, "sprout", { won = true, score = 500 })

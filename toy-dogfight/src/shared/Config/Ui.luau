@@ -8,7 +8,8 @@ export type Step = { id: string, touch: string, mouse: string, gamepad: string }
 local OSWALD = "rbxasset://fonts/families/Oswald.json"
 local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
 
-local GOAL = "Shoot planes, light rooms. Top score wins!"
+-- The rules, jobs and hints of a mission have their own words in Config/Missions; what is here is only how they read per device.
+-- In flight every line is at most six words.
 
 return {
 	Title = { "TOY", "DOGFIGHT" }, -- working title: Syed picks the final name
@@ -31,7 +32,7 @@ return {
 		good = rgb(74, 170, 104),
 		goodUp = rgb(142, 220, 150),
 		warn = rgb(255, 126, 58),
-		dark = rgb(108, 116, 134), -- nobody's room
+		dark = rgb(108, 116, 134), -- nobody's
 	},
 	-- [0] nobody, [1] Red, [2] Blue. Red is always a square mark, Blue a round one.
 	Team = {
@@ -62,6 +63,7 @@ return {
 		max = 2.2,
 	},
 	Touch = 62, -- smallest touch target in units: 44 px on a 375 px high phone
+	SecretsLevel = 4, -- the SECRETS tab and everything that mentions it: one thing less to wonder about before that
 	TopLeft = 176, -- units at the top left that belong to Roblox's own buttons
 
 	Time = {
@@ -88,10 +90,13 @@ return {
 		friendRange = 320,
 		leadRange = 170,
 		leadCone = 20, -- degrees
-		closeGap = 40, -- points behind: one more room could still win it
 		arrowInset = 74, -- units from the edge
-		streakFrom = 3,
-		goalTime = 30, -- the aim of the game stays under the score this long at the start of a match
+		thumbs = Vector2.new(240, 300), -- on touch an edge marker stays this far from the right and from the bottom
+		pinTop = 290, -- a marker's pin stands above its thing only below this line: over it are the bars and the news
+		goalHide = 75, -- studs: this near their base you do not need the arrow to it
+		flash = 0.35, -- seconds a base bar flashes when it is hit
+		breaking = 0.25, -- share of a base: its bar glows and pulses
+		fly = 0.75, -- seconds the little fort takes from a shot-down plane up to its bar
 	},
 
 	-- Units from the bottom right corner of the safe area to the middle of each button
@@ -104,13 +109,16 @@ return {
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
 	-- The speed lever: middle of its foot, from the bottom left, clear of the stick at rest
 	Lever = { x = 284, y = 40, w = 62, h = 196, handle = 40 },
-	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- always there, clear of FIRE
+	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- from pilot level Missions.Controls.rollLevel; its place stays empty until then
 
 	-- Skill callouts (docs/POLISH.md, B). `size` 1-3 is how loud, `rank` decides which one is the headline when several land
 	Moments = {
+		ko = { text = "BASE SMASHED", size = 3, rank = 100 },
 		storm = { text = "HOUSE STORM", size = 3, rank = 90 },
 		triple = { text = "TRIPLE DOWN", size = 2, rank = 80 },
 		payback = { text = "PAYBACK", size = 2, rank = 75 },
+		wrecker = { text = "HOUSE WRECKER", size = 2, rank = 74 },
+		saved = { text = "JUST IN TIME", size = 2, rank = 73 },
 		last = { text = "LAST SECOND", size = 2, rank = 72 },
 		double = { text = "DOUBLE DOWN", size = 1, rank = 70 },
 		ender = { text = "STREAK ENDED", size = 1, rank = 60 },
@@ -120,44 +128,32 @@ return {
 	} :: { [string]: { text: string, size: number, rank: number } },
 	Callout = { desk = { 44, 52, 62 }, phone = { 36, 42, 48 } }, -- letter height by size
 
-	-- One a match, at two minutes
-	Surprises = {
-		blackout = { name = "BLACKOUT", line = "Follow the glow", up = rgb(226, 238, 255), down = rgb(120, 158, 236) },
-		golden = { name = "GOLDEN ROOM", line = "One room scores triple", up = rgb(255, 240, 184), down = rgb(240, 176, 52) },
-		rockets = { name = "ROCKET RUSH", line = "Rockets for everyone", up = rgb(255, 222, 170), down = rgb(255, 118, 58) },
-	} :: { [string]: { name: string, line: string, up: Color3, down: Color3 } },
-
 	-- What each mastery rank adds to the plane
 	Mastery = { "Stripe", "Bronze plate", "Trail tint", "Gold plate", "Gold wing tips" },
 
 	-- Results tiles: which number, what to call it, how much one of it is worth when choosing your best
 	Stats = {
 		{ key = "kills", record = "downs", label = "shot down", headline = "SHOT DOWN", weight = 100 },
-		{ key = "captures", record = "captures", label = "rooms turned", headline = "ROOMS TURNED", weight = 120 },
-		{ key = "assists", record = "", label = "assists", headline = "ASSISTS", weight = 50 },
-		{ key = "damage", record = "damage", label = "damage", headline = "DAMAGE", weight = 0.4 },
-		{ key = "streak", record = "streak", label = "in a row", headline = "IN A ROW", weight = 60 },
-	},
+		{ key = "base", record = "base", label = "off their base", headline = "BASE DAMAGE", suffix = "%", weight = 30 },
+		{ key = "smashed", record = "", label = "things smashed", headline = "SMASHED", weight = 18 },
+		{ key = "toys", record = "", label = "toys popped", headline = "TOYS POPPED", weight = 60 },
+		{ key = "jobs", record = "", label = "jobs helped", headline = "JOBS HELPED", weight = 110 },
+	} :: { { key: string, record: string, label: string, headline: string, suffix: string?, weight: number } },
 	Titles = { -- why you got it
-		["Switch master"] = "Most switches flown",
+		["Base basher"] = "Most damage to their base",
+		["House wrecker"] = "Most things smashed",
 		["Best helper"] = "Most assists",
 		["Hard to hit"] = "Fewest times down",
-		["Parts collector"] = "Most parts picked up",
-		["Door guard"] = "Most downs by a switch",
+		["Door guard"] = "Most downs near your base",
 		["Rocket dodger"] = "Most rockets shaken off",
 		["Ace"] = "Most planes shot down",
 		["Good flying"] = "See you up there",
 	} :: { [string]: string },
 
-	Rooms = { "Kitchen", "Hallway", "Living" },
-	RoomNames = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living room" } :: { [string]: string },
-	RoomShort = { Kitchen = "Kitchen", Hallway = "Hallway", Living = "Living" } :: { [string]: string }, -- beside a padlock or x3
-
 	Special = {
 		rocket = { name = "Bottle rocket", short = "MISSILE" },
 		band = { name = "Rubber bands", short = "BANDS" },
 		marble = { name = "Marble bomb", short = "MARBLE" },
-		tack = { name = "Thumbtacks", short = "TACKS" },
 		firework = { name = "Big firework", short = "FIREWORK" },
 		glue = { name = "Glue", short = "GLUE" },
 		pellet = { name = "Pellets", short = "PELLETS" },
@@ -171,32 +167,25 @@ return {
 		gamepad = { fire = "RT", boost = "A", special = "X", lock = "LT", roll = "LB  RB", speed = "R STICK", menu = "BACK" },
 	},
 
-	-- Tutorial: one line at a time, at most eight words
+	-- The first flight: three lines, words from Missions.Tutorial on touch
 	Tutorial = {
-		stepTime = 15, -- moves on by itself
-		readTime = 5, -- the first line has nothing to do, only to read
 		steps = {
-			{ id = "goal", touch = GOAL, mouse = GOAL, gamepad = GOAL },
-			{ id = "steer", touch = "Pull the stick down to climb", mouse = "Pull the mouse down to climb", gamepad = "Pull the left stick down to climb" },
-			{ id = "fire", touch = "Hold FIRE to shoot enemy planes", mouse = "Hold click to shoot enemy planes", gamepad = "Hold right trigger to shoot enemy planes" },
-			{ id = "lock", touch = "Near an enemy? Tap LOCK to auto-aim", mouse = "Near an enemy? Right-click to auto-aim", gamepad = "Near an enemy? Left trigger to auto-aim" },
-			{ id = "speed", touch = "Slide the lever: faster or slower", mouse = "W is faster, S is slower", gamepad = "Right stick: faster or slower" },
-			{ id = "ring", touch = "Fly through the ring, light your room", mouse = "Fly through the ring, light your room", gamepad = "Fly through the ring, light your room" },
-			{ id = "special", touch = "Tap the missile button to fire it", mouse = "Press F to fire your missile", gamepad = "Press X to fire your missile" },
+			{ id = "steer", touch = "Drag to steer", mouse = "Move the mouse to steer", gamepad = "Left stick to steer" },
+			{ id = "fire", touch = "Hold FIRE!", mouse = "Hold click to fire!", gamepad = "Hold RT to fire!" },
+			{ id = "base", touch = "Smash their base!", mouse = "Smash their base!", gamepad = "Smash their base!" },
 		} :: { Step },
-		steerPlain = "Steer up to climb, down to dive", -- when "Pull back to climb" is off
-		done = "You know it all. Have fun!",
+		steer = 1, -- seconds of steering that are enough
 	},
-	-- Shown once each, ever
+	-- Shown once each, ever, the first time it is any use
 	Hints = {
-		rocket = { touch = "Rocket behind! Tap ROLL", mouse = "Rocket behind! Press Q or E to roll", gamepad = "Rocket behind! Use a bumper to roll" },
-		glue = { touch = "Find glue to repair", mouse = "Find glue to repair", gamepad = "Find glue to repair" },
-		crash = { touch = "Turn before the wall", mouse = "Turn before the wall", gamepad = "Turn before the wall" },
-		locked = { touch = "Just turned, so locked. Try another room", mouse = "Just turned, so locked. Try another room", gamepad = "Just turned, so locked. Try another room" },
-		down = { touch = "Your team's rooms launch you again", mouse = "Your team's rooms launch you again", gamepad = "Your team's rooms launch you again" },
-		roll = { touch = "Being shot? Tap ROLL", mouse = "Being shot? Press Q or E", gamepad = "Being shot? Press LB or RB" },
-		loop = { touch = "Can't out-turn it? Boost away", mouse = "Can't out-turn it? Boost away", gamepad = "Can't out-turn it? Boost away" },
+		lock = { touch = "Tap LOCK!", mouse = "Right-click to LOCK!", gamepad = "LT to LOCK!" },
+		missile = { touch = "Tap MISSILE!", mouse = "Press F: missile!", gamepad = "Press X: missile!" },
+		boost = { touch = "Hold BOOST!", mouse = "Hold SHIFT to boost!", gamepad = "Hold A to boost!" },
+		battery = { touch = "Grab batteries!", mouse = "Grab batteries!", gamepad = "Grab batteries!" },
+		roll = { touch = "Tap ROLL to dodge!", mouse = "Press Q or E to dodge!", gamepad = "Bumpers to dodge!" },
 	} :: { [string]: { touch: string, mouse: string, gamepad: string } },
+	HintTime = 4,
+	BatteryNear = 130, -- studs: the first bundle this near gets its hint
 
 	Reward = {
 		finish = "Match finished",
@@ -205,9 +194,10 @@ return {
 		draw = "A draw",
 		down = "Shoot-downs",
 		assist = "Assists",
-		pass = "Switch passes",
-		capture = "Rooms turned",
-		prize = "Train prize",
+		toy = "Toys popped",
+		basePercent = "Base damage",
+		jobWin = "Team jobs won",
+		ko = "Base smashed",
 		drop = "Wreck parts",
 		mvp = "Best pilot",
 		streak = "Streaks",
@@ -226,6 +216,8 @@ return {
 		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = true, group = "Flying" },
 		{ key = "LineUp", label = "Help me line up", kind = "switch", default = true, group = "Flying" },
 		{ key = "WallHelp", label = "Help me miss walls", kind = "switch", default = true, group = "Flying" },
+		-- its default is set per device: Missions.Controls.autoFire
+		{ key = "AutoFire", label = "Shoot when locked", kind = "switch", default = true, group = "Flying" },
 		{ key = "ReduceShake", label = "Less camera shake", kind = "switch", default = false, group = "Comfort" },
 		{ key = "vibration", label = "Vibration", kind = "switch", default = true, group = "Comfort" },
 		{ key = "HighContrast", label = "High contrast markers", kind = "switch", default = false, group = "Comfort" },
@@ -235,13 +227,13 @@ return {
 	} :: { { key: string, label: string, kind: string, default: any, group: string, options: { string }? } },
 
 	Tips = {
-		"Two ways to score: shoot planes down and light up rooms.",
-		"Fly through a light switch to turn the room your color.",
-		"A room that was just turned is locked for a few seconds.",
-		"A roll shakes off a rocket.",
-		"The firework on the train takes any room you burst it in.",
-		"Rooms score double in the last minute.",
-		"Every shot-down plane drops parts. Grab them.",
+		"Smash their base before they smash yours.",
+		"Every shot-down plane costs their base a piece.",
+		"Batteries fill your POWER. More POWER, bigger bangs.",
+		"Fly right through the cereal. It costs you nothing.",
+		"Hits on a base count double in the last minute.",
+		"A POWER you have reached is yours for the match.",
+		"Far behind? Pillows pop up to protect your base.",
 	},
 
 	-- Scales for the comparison bars on the workbench: 0 at `low`, full at `high`

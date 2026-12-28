@@ -16,7 +16,7 @@ do
 	s.wait(2)
 	assert(s.Profile.get(ann) == nil and s.Profile.reward(ann, "down", 4, 12) == 0 and s.Profile.status(ann) == "gone")
 	local r = D.record(cloud, 1)
-	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 2, "saved " .. r.data.parts)
+	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 3, "saved " .. r.data.parts)
 	s.quietCheck()
 	local s2 = D.server({ cloud = cloud })
 	local again = s2.join("Ann", 1)
@@ -82,7 +82,20 @@ end
 -- 4. Wrong types inside a good save are repaired, not fatal
 do
 	local cloud = D.cloud()
-	D.put(cloud, 1, { v = 1, data = { parts = "many", xp = 500.7, owned = { dart = "yes", loop = true }, daily = { 5, { id = "e_match" } }, equipped = { Plane = "loop", Paint = "p_gold" } } })
+	D.put(
+		cloud,
+		1,
+		{
+			v = 1,
+			data = {
+				parts = "many",
+				xp = 500.7,
+				owned = { dart = "yes", loop = true },
+				daily = { 5, { id = "e_match" } },
+				equipped = { Plane = "loop", Paint = "p_gold" },
+			},
+		}
+	)
 	local s = D.server({ cloud = cloud })
 	local ann = s.join("Ann", 1)
 	local d = s.Profile.get(ann)
@@ -224,7 +237,12 @@ do
 	local info = { eligible = true, won = true, mvp = true, score = 2500, planeId = "sprout" }
 	local sum = s.Profile.finishMatch(ann, info)
 	local parts, xp = s.Profile.get(ann).parts, s.Profile.get(ann).xp
-	assert(xp == s.GoalsConfig.Xp.actionCap + 70 + 40 + 25 and sum.levelBefore == 1 and sum.levelAfter == s.Profile.level(ann) and sum.levelAfter > 1)
+	assert(
+		xp == s.GoalsConfig.Xp.actionCap + 70 + 40 + 25
+			and sum.levelBefore == 1
+			and sum.levelAfter == s.Profile.level(ann)
+			and sum.levelAfter > 1
+	)
 	assert(s.Profile.finishMatch(ann, info) == sum and s.Profile.get(ann).parts == parts, "paid twice")
 	local function row(name)
 		for _, r in sum.rows do
@@ -233,7 +251,14 @@ do
 			end
 		end
 	end
-	assert(row("actions") == 160 and row("finish") == 30 and row("win") == 30 and row("mvp") == 15 and row("firstWin") == 50 and not row("friends"))
+	assert(
+		row("actions") == 160
+			and row("finish") == 30
+			and row("win") == 30
+			and row("mvp") == 15
+			and row("firstWin") == 50
+			and not row("friends")
+	)
 	local total = 0
 	for _, r in sum.rows do
 		total += r.parts
@@ -262,7 +287,24 @@ do
 	local ann = s.join("Ann", 1)
 	s.Profile.grant(ann, "test", 1000, 0)
 	local before = s.Profile.get(ann).parts
-	local names = { "BuildPiece", "Equip", "BuyCosmetic", "ClaimGoal", "SetSetting", "RedeemCode", "SquadJoin", "Prompt", "", "init", "__index", string.rep("x", 9999), 5, true, {}, 0 / 0 }
+	local names = {
+		"BuildPiece",
+		"Equip",
+		"BuyCosmetic",
+		"ClaimGoal",
+		"SetSetting",
+		"RedeemCode",
+		"SquadJoin",
+		"Prompt",
+		"",
+		"init",
+		"__index",
+		string.rep("x", 9999),
+		5,
+		true,
+		{},
+		0 / 0,
+	}
 	local values = { 0 / 0, 1 / 0, -1, "", string.rep("x", 100000), {}, true, "nope", "sprout", s.h.env.Vector3.zero }
 	for _, name in names do
 		for _, v in values do

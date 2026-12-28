@@ -11,6 +11,7 @@ local ORDER = {
 	"Lock",
 	"Pilot",
 	"RemotePlanes",
+	"Things",
 	"Shots",
 	"Effects",
 	"Parachutes",

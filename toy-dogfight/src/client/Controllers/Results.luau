@@ -1,5 +1,5 @@
 --!strict
--- After the match. First three seconds of the winner's colors and the moment of the match, then the cards: your best numbers,
+-- After the match. First the winner's colors, both forts as they stand and the moment of the match (a fallen base gets the longer beat), then the cards: your best numbers,
 -- your title, what you earned, and the next kit piece, which snaps on right here.
 -- The next match starts by itself; this page closes when it does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
 local Match = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local PlaneModel = require(Shared.PlaneModel)
 local Ui = require(Shared.Config.Ui)
@@ -28,9 +29,10 @@ local turning = 0 -- pages turning by themselves
 local clock = 0
 local built: { Instance } = {} -- made fresh for every match
 local cancels: { () -> () } = {}
+type FortTag = { fort: UiKit.Fort, label: any }
 local star: { box: any, view: UiKit.View, head: any, name: any, line: any, mark: any, plane: Model? }
 local starReady: ((number) -> ())? = nil -- the best pilot's avatar is still loading
-local banner: { body: any, paint: any, edge: any, title: any, sub: any, red: any, blue: any }
+local banner: { body: any, paint: any, edge: any, title: any, sub: any, [number]: FortTag }
 local tabs: { [string]: UiKit.Button } = {}
 local haul: any
 local table_: any
@@ -70,8 +72,9 @@ local function show(tab: string)
 	tabs.all.set(nil, if tab == "all" then "brass" else "navy")
 end
 
-local function countUp(label: any, to: number, delay: number, prefix: string)
-	label.Text = prefix .. "0"
+local function countUp(label: any, to: number, delay: number, prefix: string, suffix: string?)
+	local tail = suffix or ""
+	label.Text = prefix .. "0" .. tail
 	local mine = serial
 	task.delay(delay, function()
 		if mine ~= serial or not opened then
@@ -80,7 +83,7 @@ local function countUp(label: any, to: number, delay: number, prefix: string)
 		local last = 0
 		table.insert(cancels, UiKit.count(0, to, if to > 20 then Ui.Time.count else Ui.Time.count / 2, function(n)
 			local whole = math.floor(n + 0.5)
-			label.Text = prefix .. UiKit.comma(whole)
+			label.Text = prefix .. UiKit.comma(whole) .. tail
 			if whole ~= last and whole % 4 == 0 then
 				UiKit.sound("UiCount")
 			end
@@ -103,17 +106,13 @@ local function numbers(row: any?): { any }
 	local out: { any } = {}
 	for i, def in Ui.Stats do
 		local value = (row and row[def.key]) or 0
-		if def.key == "streak" then
-			for _, record in records do
-				value = if record.key == "streak" then record.value else value
-			end
-		end
+		value = math.floor(value + 0.5)
 		local rank = value * def.weight + (if value > 0 and beaten(def.record) then 1e5 else 0) - i * 0.001
 		local label, headline = def.label, def.headline
-		if value == 1 then -- "1 room turned"
+		if value == 1 then -- "1 thing smashed"
 			label, headline = (string.gsub(label, "^(%a+)s", "%1")), (string.gsub(headline, "^(%a+)S", "%1"))
 		end
-		table.insert(out, { label = label, headline = headline, record = def.record, value = value, rank = rank })
+		table.insert(out, { label = label, headline = headline, record = def.record, suffix = def.suffix or "", value = value, rank = rank })
 	end
 	table.sort(out, function(a: any, b: any)
 		return a.rank > b.rank
@@ -127,7 +126,10 @@ local function drawHaul(row: any?, rewards: any?)
 	local page = made(UiKit.group({ Size = UDim2.fromScale(1, 1) }, haul))
 	-- four numbers, your best one first and biggest; personal bests get their stamp one after another
 	local stats = numbers(row)
-	local list4 = { stats[1], stats[2], stats[3], { label = "points", record = "score", value = row and row.score or 0 } }
+	local list4 = { stats[1], stats[2], stats[3], stats[4] }
+	if beaten("score") then
+		list4[4] = { label = "points", record = "score", suffix = "", value = row and row.score or 0 }
+	end
 	local stamps = 0
 	for i, stat in list4 do
 		local best = i == 1 and stat.value > 0
@@ -139,8 +141,8 @@ local function drawHaul(row: any?, rewards: any?)
 		end
 		local align = if old then "Left" else "Center"
 		local number = UiKit.text("0", { Position = UDim2.fromOffset(if old then 14 else 0, 4), Size = UDim2.new(1, 0, 0, 42) }, plate.body, "number", 36, if best or old then C.brassUp else C.light, align)
-		countUp(number, stat.value, 0.1 + i * 0.12, "")
-		UiKit.text(if old and old > 0 then `{stat.label}, was {UiKit.comma(old)}` else stat.label, { Position = UDim2.fromOffset(if old then 14 else 0, 45), Size = UDim2.new(1, if old then -14 else 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, C.mute, align)
+		countUp(number, stat.value, 0.1 + i * 0.12, "", stat.suffix)
+		UiKit.text(if old and old > 0 then `{stat.label}, was {UiKit.comma(math.floor(old + 0.5))}{stat.suffix}` else stat.label, { Position = UDim2.fromOffset(if old then 14 else 0, 45), Size = UDim2.new(1, if old then -14 else 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, C.mute, align)
 		if old then
 			stamps += 1
 			local mine = serial
@@ -213,7 +215,7 @@ end
 
 -- Everyone -------------------------------------------------------------------------------------------------------
 
-local COLUMNS: { { any } } = { { "Points", "score", 58 }, { "Rooms", "captures", 50 }, { "Helps", "assists", 48 }, { "Down", "kills", 46 } }
+local COLUMNS: { { any } } = { { "Points", "score", 58 }, { "Base", "base", 52, "%" }, { "Helps", "assists", 48 }, { "Down", "kills", 46 } }
 
 local function drawTable(rows: { any }, me: number?)
 	-- a phone has no room for helps and whole names
@@ -257,7 +259,7 @@ local function drawTable(rows: { any }, me: number?)
 				end
 				local at = 5
 				for _, column in columns do
-					UiKit.text(UiKit.comma(row[column[2]] or 0), { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -at, 0, 0), Size = UDim2.new(0, column[3], 1, 0) }, box, "number", 18, C.paperInk, "Right")
+					UiKit.text(UiKit.comma(math.floor((row[column[2]] or 0) + 0.5)) .. (column[4] or ""), { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -at, 0, 0), Size = UDim2.new(0, column[3], 1, 0) }, box, "number", 18, C.paperInk, "Right")
 					at += column[3]
 				end
 				line += 1
@@ -401,6 +403,17 @@ end
 
 -- Page ------------------------------------------------------------------------------------------------------------------
 
+-- A fort with what is left of it on a plate at its foot
+local function fortWith(team: number, parent: any, wide: number, tall: number, letter: number): FortTag
+	local fort = UiKit.fort(team, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(wide, tall), ZIndex = 5 }, parent, { yaw = if team == 1 then 205 else 155, tilt = 12, margin = 1, fov = 18, ambient = Color3.fromRGB(186, 188, 200) })
+	local colors = Ui.Team[team]
+	local tag = UiKit.new("Frame", { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, letter * 0.3), Size = UDim2.fromOffset(letter * 3.1, letter * 1.35), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6 }, parent)
+	UiKit.corner(tag, 7)
+	UiKit.gradient(tag, colors.main, colors.down)
+	UiKit.stroke(tag, colors.up, 1.25, 0.2)
+	return { fort = fort, label = UiKit.text("", { Size = UDim2.new(1, 0, 1, -1) }, tag, "number", letter, C.light, "Center") }
+end
+
 local function build()
 	screen = UiKit.screen("Results", 20)
 	local root = screen.root
@@ -423,17 +436,11 @@ local function build()
 		title = UiKit.text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(1, -230, 0, 58) }, lid, "display", 44, C.light, "Center"),
 		sub = UiKit.text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 54), Size = UDim2.new(1, -230, 0, 22) }, lid, "body", 16, C.light, "Center"),
 	} :: any
+	-- each fort as it was at the end, on a corner of the lid
 	for team = 1, 2 do
-		local colors = Ui.Team[team]
-		local chip = UiKit.new("Frame", { AnchorPoint = V2(team - 1, 0.5), Position = UDim2.new(team - 1, if team == 1 then 12 else -12, 0.5, 0), Size = UDim2.fromOffset(100, 58), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25 }, lid)
-		UiKit.corner(chip, 8)
-		UiKit.mark(team, 14, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0) }, chip)
-		local label = UiKit.text("0", { Position = UDim2.fromOffset(26, 0), Size = UDim2.new(1, -30, 1, -2) }, chip, "number", 32, colors.up:Lerp(Color3.new(1, 1, 1), 0.6), "Center")
-		if team == 1 then
-			banner.red = label
-		else
-			banner.blue = label
-		end
+		local chip = UiKit.new("Frame", { Name = "Fort" .. team, AnchorPoint = V2(team - 1, 0.5), Position = UDim2.new(team - 1, if team == 1 then 9 else -9, 0.5, 0), Size = UDim2.fromOffset(112, 70), BackgroundColor3 = C.ink, BackgroundTransparency = 0.2 }, lid)
+		UiKit.corner(chip, 9)
+		banner[team] = fortWith(team, chip, 100, 66, 21)
 	end
 
 	-- best pilot
@@ -553,18 +560,16 @@ local function endBeat(data: any, time: number)
 	UiKit.fade(wash, 0.12, 1, 90)
 	local size = if tall then 124 else 88
 	local y = if tall then 104 else 54
-	local title = UiKit.prize(if winner == 0 then "IT'S A DRAW" else `{string.upper(colors.name)} WINS`, size, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), Size = UDim2.new(1, 0, 0, size * 1.2), ZIndex = 4 }, root, up, low)
+	local title = UiKit.prize(if winner == 0 then "IT'S A DRAW" elseif data.ko then "BASE SMASHED!" else `{string.upper(colors.name)} WINS`, size, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), Size = UDim2.new(1, 0, 0, size * 1.2), ZIndex = 4 }, root, up, low)
 	UiKit.pop(title.gui, 2.2, 0.45)
-	-- the score as two numbers in their own colors
-	local row = UiKit.group({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + size * 1.24), Size = UDim2.fromOffset(320, 48), ZIndex = 4 }, root)
+	-- both forts as they stand now
+	local high = if tall then 150 else 96
 	for team = 1, 2 do
-		local c = Ui.Team[team]
-		local chip = UiKit.new("Frame", { Position = UDim2.fromOffset(if team == 1 then 0 else 164, 0), Size = UDim2.fromOffset(156, 46), BackgroundColor3 = Color3.new(1, 1, 1) }, row)
-		UiKit.corner(chip, 9)
-		UiKit.gradient(chip, c.main, c.down)
-		UiKit.stroke(chip, c.up, 1.5, 0.2)
-		UiKit.mark(team, 16, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(if team == 1 then 0 else 1, if team == 1 then 22 else -22, 0.5, 0) }, chip)
-		UiKit.text(tostring(if team == 1 then data.red or 0 else data.blue or 0), { Size = UDim2.new(1, 0, 1, -2) }, chip, "number", 32, C.light, "Center")
+		local spot = UiKit.group({ Name = "Fort" .. team, AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, (if team == 1 then -1 else 1) * high * 0.98, 0, y + size * 1.2), Size = UDim2.fromOffset(high * 1.5, high), ZIndex = 4 }, root)
+		local left = (if team == 1 then data.red else data.blue) or 0
+		local tag = fortWith(team, spot, high * 1.5, high, if tall then 30 else 23)
+		tag.fort.share(left / 100)
+		tag.label.Text = `{math.floor(left + 0.5)}%`
 	end
 	UiKit.confetti(root, 60, if winner == 0 then nil else { colors.main, colors.up, C.cream })
 
@@ -642,24 +647,27 @@ local function cards(data: any)
 
 	-- whoever lost reads their own best number first; the score stands beside it
 	local best = numbers(mine)[1]
-	local gap = math.abs((data.red or 0) - (data.blue or 0))
+	local how = if data.ko then "smashed the base" else "stood stronger"
 	local ink = C.light
 	if winner == 0 then
 		banner.paint.Color, banner.edge.Color = ColorSequence.new(C.navyUp, C.navy), C.navyLine
-		banner.title.Text, banner.sub.Text = "IT'S A DRAW", "Nothing between you. Both teams win parts"
+		banner.title.Text, banner.sub.Text = "IT'S A DRAW", "Both bases still stand. Both teams win parts"
 	elseif winner == myTeam then
 		banner.paint.Color, banner.edge.Color = ColorSequence.new(colors.main, colors.down), colors.up
-		banner.title.Text, banner.sub.Text = `{string.upper(colors.name)} WINS`, `By {gap}. Well flown!`
+		banner.title.Text, banner.sub.Text = if data.ko then "YOU SMASHED IT!" else `{string.upper(colors.name)} WINS`, if data.ko then `{Ui.Team[3 - winner].name}'s base is in pieces` else "Your base stood stronger. Well flown!"
 	else
 		banner.paint.Color, banner.edge.Color = ColorSequence.new(C.brassUp, C.brass), Color3.fromRGB(255, 244, 212)
 		ink = Color3.fromRGB(52, 30, 6)
-		banner.title.Text = if best.value > 0 then `{UiKit.comma(best.value)} {best.headline}` else "GOOD FLYING"
+		banner.title.Text = if best.value > 0 then `{UiKit.comma(best.value)}{best.suffix} {best.headline}` else "GOOD FLYING"
 		local new = best.value > 0 and beaten(best.record) ~= nil
-		banner.sub.Text = if new then `Your best ever. {colors.name} won by {gap}` else `{colors.name} won by {gap}. The next one is yours`
+		banner.sub.Text = if new then `Your best ever. {colors.name} {how}` else `{colors.name} {how}. Next one is yours`
 	end
 	banner.title.TextColor3, banner.sub.TextColor3 = ink, ink
-	countUp(banner.red, data.red or 0, 0.2, "")
-	countUp(banner.blue, data.blue or 0, 0.2, "")
+	for team = 1, 2 do
+		local left = (if team == 1 then data.red else data.blue) or 0
+		banner[team].fort.share(left / 100)
+		countUp(banner[team].label, left, 0.2, "", "%")
+	end
 
 	star.view.frame.Visible, bench.frame.Visible = true, false
 	star.mark.Visible = true
@@ -688,7 +696,7 @@ local function cards(data: any)
 			end
 		end
 		star.name.Text = tostring(top.name)
-		star.line.Text = `{UiKit.comma(top.score or 0)} points, {top.kills or 0} down, {top.captures or 0} {if top.captures == 1 then "room" else "rooms"}`
+		star.line.Text = `{UiKit.comma(top.score or 0)} points, {top.kills or 0} down, {math.floor((top.base or 0) + 0.5)}% base`
 		UiKit.setMark(star.mark, top.team)
 	end
 	local together = company(rows, me, mine)
@@ -740,13 +748,15 @@ function Results.open(data: any)
 	opened, ready, snapping, testing = true, false, false, nil
 	serial += 1
 	UiKit.open("Results", function() end) -- B does nothing here: it closes by itself, and HOME is on screen
+	-- a knock-out has a longer beat, and the phase is that much longer: the cards always get the same time
 	-- the beat ends for everyone at the same moment; whoever came late goes straight to the cards
+	local length: number = if data.ko then Missions.Match.koBeat else Missions.Match.endBeat
 	local left = (UiKit.get("EndsAt") or 0) - UiKit.now() - (Match.Phases.results - Match.Phases.endBeat)
 	if left < 0.5 then
 		cards(data)
 		return
 	end
-	local time = math.min(left, Match.Phases.endBeat)
+	local time = math.min(left, length)
 	endBeat(data, time)
 	local mine = serial
 	task.delay(time, function()

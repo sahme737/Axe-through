@@ -1,6 +1,7 @@
 --!strict
--- Skill callouts: `Moment` {slot, kind, other?, count?, parts?, room?} to everyone. What they need and pay: Config.Match.Moments.
---   Moments.down(by, n, ended): `by` shot down `n`, who was on a streak of `ended`    Moments.capture(n, room)
+-- Skill callouts: `Moment` {slot, kind, other?, count?, parts?, room?} to everyone. What they need and pay: Config.Match.Moments and Config.Missions.Moments.
+--   Moments.down(by, n, ended): `by` shot down `n`, who was on a streak of `ended`
+--   Moments.wrecker(n): one more thing smashed    Moments.ko(by), Moments.finisher(n): finished a base; a job at the very end
 --   Moments.slipped(n, by): a roll shook off a rocket    Moments.reset()    Moments.forget(n): somebody else sits there now
 --   Moments.best -> {slot, kind, other?, count?}: the moment of the match    Moments.count[n] -> how many this match
 -- Calls out: Match.award(n, "moment", parts, 0, score), Match.clock(), Match.live(), Slots.mates(a, b), Planes.list[n].damage,
@@ -11,8 +12,14 @@ local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
 local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 
-local KINDS, RULES = Config.Moments, Config.MomentRules
+type Kind = { count: number?, parts: number, score: number, rank: number }
+local KINDS: { [string]: Kind } = table.clone(Config.Moments)
+for id, kind in Missions.Moments :: any do
+	KINDS[id] = kind
+end
+local RULES, SPREE = Config.MomentRules, Missions.Smash.spree
 local PLAY = Config.Phases.playing + Config.Phases.finale
 
 export type Best = { slot: number, kind: string, other: number?, count: number? }
@@ -24,6 +31,7 @@ Moments.count = {} :: { [number]: number }
 local ctx: { [string]: any } = {}
 local bestRank = 0
 local chain: { [number]: { count: number, at: number } } = {}
+local sprees: { [number]: { number } } = {} -- slot -> when it smashed its last few things
 local grudge: { [number]: { by: number, at: number } } = {} -- slot -> who last shot it down
 
 local function now(): number
@@ -85,10 +93,29 @@ function Moments.down(by: number, n: number, ended: number)
 	end
 end
 
-function Moments.capture(n: number, room: string)
-	if ctx.Match.live() and PLAY - ctx.Match.clock() <= RULES.last then
-		tell(n, "last", nil, nil, room)
+function Moments.wrecker(n: number)
+	local time = now()
+	local list = sprees[n] or {}
+	sprees[n] = list
+	table.insert(list, time)
+	if #list > SPREE.count then
+		table.remove(list, 1)
 	end
+	if #list == SPREE.count and time - list[1] <= SPREE.time then
+		table.clear(list)
+		tell(n, "wrecker", nil, SPREE.count)
+	end
+end
+
+function Moments.finisher(n: number)
+	if PLAY - ctx.Match.clock() <= RULES.last then
+		tell(n, "last")
+	end
+end
+
+function Moments.ko(by: number)
+	Moments.finisher(by)
+	tell(by, "ko")
 end
 
 function Moments.slipped(n: number, by: number)
@@ -98,7 +125,7 @@ function Moments.slipped(n: number, by: number)
 end
 
 function Moments.forget(n: number)
-	chain[n], grudge[n], Moments.count[n] = nil, nil, nil
+	chain[n], grudge[n], sprees[n], Moments.count[n] = nil, nil, nil, nil
 	for who, g in grudge do
 		if g.by == n then
 			grudge[who] = nil
@@ -114,6 +141,7 @@ end
 function Moments.reset()
 	table.clear(chain)
 	table.clear(grudge)
+	table.clear(sprees)
 	table.clear(Moments.count)
 	Moments.best = nil
 	bestRank = 0

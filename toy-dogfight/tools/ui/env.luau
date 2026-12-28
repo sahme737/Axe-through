@@ -80,19 +80,19 @@ function Env.profile(change)
 		kits = { dart = 8, bumble = 3 },
 		equipped = { Plane = "dart", Paint = "p_classic", Decal = "d_star", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard" },
 		goals = {
-			{ id = "e_pass", text = "Fly through 6 light switches", progress = 6, target = 6, reward = 40, claimed = false },
-			{ id = "m_down", text = "Shoot down 10 planes", progress = 7, target = 10, reward = 60, claimed = false },
+			{ id = "e_smash", text = "Smash 25 household things", progress = 25, target = 25, reward = 40, claimed = false },
+			{ id = "m_base", text = "Knock 20% off their base", progress = 13, target = 20, reward = 60, claimed = false },
 			{ id = "h_win", text = "Win 2 matches", progress = 2, target = 2, reward = 90, claimed = true },
 			{ id = "w_match", text = "Finish 12 matches this week", progress = 5, target = 12, reward = 200, claimed = false },
-			{ id = "w_capture", text = "Turn 25 rooms your color this week", progress = 9, target = 25, reward = 250, claimed = false },
+			{ id = "w_smash", text = "Smash 180 household things this week", progress = 64, target = 180, reward = 250, claimed = false },
 			{ id = "w_down", text = "Shoot down 50 planes this week", progress = 31, target = 50, reward = 300, claimed = false },
 			{ id = "w_friends", text = "Finish 5 matches with a friend", progress = 2, target = 5, reward = 250, claimed = false },
 		},
 		goalsResetAt = 1000000 + 18600, weekResetAt = 1000000 + 300000, streak = 3, dailyReady = true, dailyDay = 4, dailyParts = 60,
-		settings = {}, stats = { match = 11, down = 64, capture = 21, prize = 3, win = 6, mvp = 2, dodge = 4 },
+		settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true }, stats = { match = 11, down = 64, smash = 210, toy = 22, win = 6, mvp = 2, dodge = 4 },
 		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0, firstWinReady = true,
-		medals = { firstDown = true, firstCapture = true, firstPrize = true }, friends = { "Mia_Flies" },
-		records = { downs = 9, captures = 5, score = 1310, streak = 4, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },
+		medals = { firstDown = true }, friends = { "Mia_Flies" },
+		records = { downs = 9, base = 12, score = 1310, streak = 4, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },
 		secrets = { cupboard = true, tv = true }, flying = "dart", testFlights = {}, loaner = "loop", loanerLeft = 3, tomorrow = "comet", picks = 0,
 	}
 	for _, item in { "p_classic", "d_none", "d_star", "t_air", "b_bricks", "r_standard", "p_sky" } do
@@ -212,7 +212,7 @@ function Env.new(opts)
 	local state = I.new("Folder")
 	state.Name = "MatchState"
 	h.state = state
-	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedScore = 312, BlueScore = 298, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Underdog = 0, Surprise = "golden", SurpriseAt = 0, SurpriseEnds = 0, GoldenRoom = "", Timetable = 1, AgainCount = 0, AgainNeed = 1 } do
+	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedBase = 0.82, BlueBase = 0.64, Pillows = 0, BaseHitAt1 = 0, BaseHitAt2 = 0, RedScore = 82, BlueScore = 64, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Timetable = 1, AgainCount = 0, AgainNeed = 1 } do
 		state:SetAttribute(key, value)
 	end
 	local slots = I.new("Folder")
@@ -225,7 +225,7 @@ function Env.new(opts)
 		for key, value in {
 			Name = NAMES[i], UserId = i == 7 and 102 or 0, Team = i % 2 == 1 and 1 or 2, PlaneId = planes[(i - 1) % 6 + 1], Paint = "p_classic", Decal = "d_none",
 			Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Squad = 0, Alive = true, Health = 100, MaxHealth = 100, Kills = 0, Deaths = 0,
-			Assists = 0, Captures = 0, Score = 0, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0, Vip = false, Mastery = i == 1 and 3 or 0, Explorer = false,
+			Assists = 0, Score = 0, Batteries = 0, Power = 1, Toys = 0, Smashed = 0, BaseDamage = 0, Jobs = 0, Special = "", SpecialAmmo = 0, Protected = false, RespawnAt = 0, Vip = false, Mastery = i == 1 and 3 or 0, Explorer = false,
 		} do
 			s:SetAttribute(key, value)
 		end
@@ -241,6 +241,14 @@ function Env.new(opts)
 		r:SetAttribute("Progress", owner == 1 and -1 or owner == 2 and 1 or 0)
 		r:SetAttribute("LockedUntil", 0)
 		r.Parent = rooms
+	end
+	for name, values in { Targets = {}, Job = { Kind = "", State = "", Owner = 0, StartsAt = 0, EndsAt = 0, Share = 1, Carrier1 = 0, Carrier2 = 0, Red = 0, Blue = 0 } } do
+		local folder = I.new("Folder")
+		folder.Name = name
+		for key, value in values do
+			folder:SetAttribute(key, value)
+		end
+		folder.Parent = state
 	end
 	local pickups = I.new("Folder")
 	pickups.Name = "Pickups"

@@ -1,6 +1,7 @@
 --!strict
 -- Hallway: x -60..60, z -150..150. Front door north, staircase and landing south, runner down the middle.
 local Kit = require(script.Parent.Kit)
+local Mess = require(script.Parent.Mess)
 local Props = require(script.Parent.Props)
 type Kit = Kit.Kit
 type Look = Kit.Look
@@ -63,6 +64,7 @@ local function frontDoor(root: Kit)
 	end
 	d:span(13, 31.6, 1.4, 30, 35, 2, L.brass)
 	d:span(14.4, 32.6, 2, 28.6, 34, 2.2, Kit.shade(L.brass, 0.6), { shadow = false })
+	Mess.toast(d, CFrame.new(21.5, 33.6, 3) * CFrame.Angles(math.rad(-80), 0, 0), 0.8) -- somebody posted it
 	d:ball(v3(39.6, 44, 3.4), 1.7, L.brass)
 	d:cyl(v3(39.6, 40, 1.5), 0.7, 1.4, L.brass)
 	d:hoop(v3(21.6, 58, 2.4), 2.6, 0.8, 10, L.brass)
@@ -183,8 +185,9 @@ local function stairs(root: Kit)
 		nook:box(v3(2.2, 1.4, 1), v3(x, 12, 138.2), L.brass)
 	end
 	nook:rod(v3(-47, 26.4, 143), v3(-42, 26.4, 143), 0.6, L.leatherDark)
-	nook:ball(v3(50, 6, 142), 6, L.red, { q = true })
-	nook:hoop(CFrame.new(50, 6, 142) * CFrame.Angles(0, 0.5, 0.4), 5.8, 1, 18, L.white)
+	local ball = nook:group("Ball"):smash("Hallway_ball")
+	ball:ball(v3(50, 6, 142), 6, L.red, { q = true })
+	ball:hoop(CFrame.new(50, 6, 142) * CFrame.Angles(0, 0.5, 0.4), 5.8, 1, 18, L.white)
 end
 
 local function coats(root: Kit)
@@ -226,12 +229,6 @@ local function coats(root: Kit)
 	for i = 0, 5 do -- scarf
 		k:box(v3(3.4, 5.2, 1), v3(115, 60 - i * 5, 5 + (i % 2) * 0.1), if i % 2 == 0 then L.mustard else L.linen)
 	end
-	local straw: Look = { c = rgb(220, 188, 126), m = M.Fabric }
-	k:cyl(v3(97, 76, 7), 6.4, 0.7, straw)
-	k:egg(v3(8, 8, 8), v3(97, 77.6, 7), straw)
-	k:cyl(v3(97, 77, 7), 4.1, 1.3, L.red)
-	k:cyl(v3(110, 76, 7), 4.4, 0.6, L.black)
-	k:cyl(v3(110, 76.6, 7), 2.9, 4.4, L.black)
 	-- boot bench
 	k:span(88, 15, 1, 142, 17, 14, L.oak, { q = true })
 	for _, x in { 89, 115, 139 } do
@@ -246,7 +243,7 @@ local function coats(root: Kit)
 		g:span(-2, 0, -3.6, 2, 0.6, 5, Kit.shade(boot, 0.5))
 	end
 	-- umbrella stand by the door
-	local u = root:group("Umbrellas", v3(-49, 0, -142))
+	local u = root:group("Umbrellas", v3(-49, 0, -142)):smash("Hallway_umbrella")
 	u:lathe(Vector3.zero, { { 4.6, 1 }, { 5, 14 }, { 5.6, 1.4 } }, Kit.paint(L.china, rgb(78, 112, 150)), { q = true })
 	for i, c in { L.red, L.navy, L.mustard } do
 		local a = i * 2.1
@@ -285,17 +282,18 @@ local function grandfatherClock(root: Kit)
 		k:cyl(v3(c + s * 3, 40 + s * 4, 5.4), 0.95, 7, L.brass)
 		k:rod(v3(c + s * 3, 47 + s * 4, 5.4), v3(c + s * 3, 56, 5.4), 0.14, L.brass)
 	end
-	k:span(c - 11, 56, 0, c + 11, 57.6, 17, w)
-	k:span(c - 9.6, 57.6, 0, c + 9.6, 75, 15.6, w, { q = true })
+	local head = k:group("ClockHead"):smash("Hallway_clock")
+	head:span(c - 11, 56, 0, c + 11, 57.6, 17, w)
+	head:span(c - 9.6, 57.6, 0, c + 9.6, 75, 15.6, w, { q = true })
 	for _, s in { -1, 1 } do
-		k:lathe(v3(c + s * 9.2, 57.6, 16), { { 1, 1.4 }, { 0.7, 14 }, { 1, 1.6 } }, L.brass)
+		head:lathe(v3(c + s * 9.2, 57.6, 16), { { 1, 1.4 }, { 0.7, 14 }, { 1, 1.6 } }, L.brass)
 	end
-	k:rod(v3(c, 66.6, 15.6), v3(c, 66.6, 16.2), 8, L.brass)
-	Props.clock(k:at(CFrame.new(0, 0, 15.6)), c, 66.6, 7.6, L.brass)
-	k:span(c - 11.4, 75, 0, c + 11.4, 76.6, 18, w, { q = true })
-	k:span(c - 10, 76.6, 0, c + 10, 78, 16, w, { q = true })
+	head:rod(v3(c, 66.6, 15.6), v3(c, 66.6, 16.2), 8, L.brass)
+	Props.clock(head:at(CFrame.new(0, 0, 15.6)), c, 66.6, 7.6, L.brass)
+	head:span(c - 11.4, 75, 0, c + 11.4, 76.6, 18, w, { q = true })
+	head:span(c - 10, 76.6, 0, c + 10, 78, 16, w, { q = true })
 	for _, s in { -1, 0, 1 } do
-		k:ball(v3(c + s * 9, if s == 0 then 79.4 else 79, 13), if s == 0 then 1.4 else 1.2, L.brass)
+		head:ball(v3(c + s * 9, if s == 0 then 79.4 else 79, 13), if s == 0 then 1.4 else 1.2, L.brass)
 	end
 end
 
@@ -326,7 +324,7 @@ local function furniture(root: Kit)
 	end
 	t:span(-110, 6, 2, -78, 7.2, 15.4, L.mahogany)
 	Props.bookStack(t, v3(-102, 7.2, 9), 4, 13, 9)
-	Props.tableLamp(t, v3(-106.5, 32.6, 8), 0.78, L.china, 0.7)
+	Props.tableLamp(t:group("HallLamp"):smash("Hallway_lamp"), v3(-106.5, 32.6, 8), 0.78, L.china, 0.7)
 	local p = t:group("Telephone", v3(-89, 32.6, 9))
 	local black = Kit.paint(L.enamel, rgb(34, 60, 54))
 	p:span(-4.6, 0, -3.6, 4.6, 1.4, 4, black)
@@ -352,7 +350,6 @@ local function furniture(root: Kit)
 	r:rod(v3(68, 0, 4.4), v3(68, 8, 4.4), 0.7, L.brass)
 	r:span(32, 30, 0, 68.6, 31.6, 9, L.white, { q = true })
 	Props.plant(r, v3(40, 31.6, 4.6), 0.55, "herb")
-	r:lathe(v3(60, 31.6, 4.6), { { 1.4, 0.6 }, { 2.4, 2.4 }, { 1, 2 }, { 1.5, 0.5 } }, L.chinaBlue)
 
 	-- pictures up the stairs and along the walls
 	local west = root:group("PicturesWest", Kit.wallFrame(v3(-60, 0, 0), Vector3.xAxis))
@@ -393,7 +390,7 @@ local function furniture(root: Kit)
 	end
 	local glow = g:ball(v3(0, 5, 0), 0.4, L.bulb, { light = true })
 	g:lamp(glow, 60, 1.3, rgb(255, 216, 156), true)
-	Props.plant(root, v3(-48, 54, 142), 1.05, "bush", Kit.paint(L.china, rgb(78, 112, 150)))
+	Props.plant(root:group("LandingPlant"):smash("Hallway_plant"), v3(-48, 54, 142), 1.05, "bush", Kit.paint(L.china, rgb(78, 112, 150)))
 end
 
 function Hall.build(root: Kit)

@@ -1,17 +1,20 @@
 --!strict
--- The endless match: Warmup, Playing, Finale, Results, again. Owns the one server loop, both scores and every reward's reason.
+-- The endless match: Warmup, Playing, Finale, Results, again. Owns the one server loop, who won and every reward's reason.
 --   A warmup hit hurts but counts for nothing; during Results nobody can be hurt.
---   Match.phase, Match.clock() (seconds of play, -1 = not playing), Match.live() (counts now), Match.score(team), Match.underdog
---   Match.award(n, reason, parts, xp, score): player score for anyone, parts and XP for people. Match.teamScore(team, points)
+--   Match.phase, Match.clock() (seconds of play, -1 = not playing), Match.live() (counts now), Match.home(team)
+--   Match.finish(winner, by, how): a base has fallen; Results come at the end of this step. Match.celebrating(team): it may still shoot
+--   Match.award(n, reason, parts, xp, score): player score for anyone, parts and XP for people
 --   `ctx.<Service>.step(dt, now)` of the services in STEPS run in that order, each guarded, so one fault never stops the match.
--- MatchState attributes: Underdog (0, 1 or 2: the team being helped), AgainCount and AgainNeed (FLY AGAIN, during Results).
--- `Results` comes at once; its first Config.Match.Phases.endBeat seconds are the winner's, before any card. rows, best first:
---   {slot, name, userId, bot, team, plane, kills, deaths, assists, captures, score, parts, damage, streak}. `parts` = made in flight, before
---   the finish rewards. titles[slot] = text for all twelve; moment = Moments.best.
--- Also loads the services the bootstrap does not name: Moments, Surprises, Secrets.
+-- MatchState attributes: AgainCount and AgainNeed (FLY AGAIN, during Results).
+-- `BaseDown` {team, by, how} the moment a base falls: `how` is a weapon, "down" (a plane of theirs), "toy" or a job.
+-- `Results` {winner, ko, red, blue, rows, ...} comes at once; its first seconds are the winner's, before any card: Phases.endBeat, or
+--   Missions.Match.koBeat after a knock-out. red, blue = percent of the base left. rows, best first:
+--   {slot, name, userId, bot, team, plane, kills, deaths, assists, toys, smashed, base, power, jobs, score, parts, damage, streak}.
+--   `base` = percent of theirs, one decimal. `parts` = made in flight, before the finish rewards. titles[slot] = text for all twelve; moment = Moments.best.
+-- Also loads the services the bootstrap does not name: EXTRA.
 -- Calls out: Profile.reward(player, reason, parts, xp), Profile.finishMatch(player, {eligible, won, mvp, score, planeId}) -> `Results`.rewards,
 --   Profile.records(player, stats),
---   Goals.count(n, "down"|"assist"|"guardDown"|"streak3")
+--   Goals.count(n, "down"|"assist"|"guardDown"|"streak3"|"ko"), Analytics.matchEnd(ko, seconds, gap)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,25 +24,24 @@ local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 
-local STEPS = { "Bots", "Planes", "Rooms", "Train", "Pickups", "Weapons", "Surprises", "Secrets" }
-local EXTRA = { "Moments", "Surprises", "Secrets" }
+local STEPS = { "Bots", "Planes", "Targets", "Toys", "Train", "Pickups", "Batteries", "Weapons", "Bases", "Secrets" }
+local EXTRA = { "Targets", "Bases", "Toys", "Batteries", "Moments", "Secrets" }
 
 local Match = {}
 Match.phase = "Warmup"
 Match.endsAt = 0
 Match.id = 0
-Match.underdog = 0
 Match.faults = 0
 
 local ctx: { [string]: any } = {}
 local state: Instance
-local score = { 0, 0 }
 local homes = { "", "" }
-local fraction = { 0, 0 }
-local secondAt = 0
+local fallen: { winner: number, by: number, how: string }? = nil -- this match's knock-out
+local partying = 0 -- the team that may still shoot during Results
 local joined: { [number]: number } = {} -- slot -> play second its pilot joined
 local faultAt: { [string]: number } = {}
 local again: { [Player]: boolean } = {} -- pressed FLY AGAIN
@@ -59,32 +61,18 @@ function Match.clock(): number
 	return RoomRules.clock(Match.phase, Match.endsAt, now())
 end
 
-function Match.score(team: number): number
-	return score[team]
-end
-
 function Match.home(team: number): string
 	return homes[team]
 end
 
-function Match.respawnTime(team: number): number
-	if Match.underdog == team then
-		return Config.Comeback.respawn
+function Match.finish(winner: number, by: number, how: string)
+	if scoring() and not fallen then
+		fallen = { winner = winner, by = by, how = how }
 	end
-	return if Match.phase == "Finale" then Config.Respawn.finaleTime else Config.Respawn.time
 end
 
-function Match.teamScore(team: number, points: number)
-	if not scoring() then
-		return
-	end
-	fraction[team] += points
-	local whole = math.floor(fraction[team] + 1e-6)
-	if whole > 0 then
-		fraction[team] -= whole
-		score[team] += whole
-		state:SetAttribute(if team == 1 then "RedScore" else "BlueScore", score[team])
-	end
+function Match.celebrating(team: number): boolean
+	return Match.phase == "Results" and partying == team and now() < beatEnds
 end
 
 function Match.award(n: number, reason: string, parts: number, xp: number, points: number)
@@ -117,15 +105,15 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 	local ended = victim.streak
 	victim.streak = 0
 	victim.losses += 1
+	ctx.Bases.plane(victim.team, by)
 	if by ~= 0 then
 		local killer = ctx.Slots.list[by]
 		killer.losses = 0
 		ctx.Slots.add(killer, "Kills", 1)
-		Match.teamScore(killer.team, Config.Score.down)
-		earn(by, "down", Config.PlayerScore.down)
+		earn(by, "down", Missions.Score.down)
 		ctx.Goals.count(by, "down")
-		if ctx.Rooms.near(pos, Config.Capture.guardRange) then
-			Match.award(by, "guardDown", 0, 0, Config.PlayerScore.guardDown)
+		if ctx.Bases.guarded(killer.team, pos) then
+			Match.award(by, "guardDown", 0, 0, Missions.Score.guardDown)
 			ctx.Goals.count(by, "guardDown")
 			killer.tally.guards += 1
 		end
@@ -149,7 +137,7 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 	end
 	for _, who in assists do
 		ctx.Slots.add(ctx.Slots.list[who], "Assists", 1)
-		earn(who, "assist", Config.PlayerScore.assist)
+		earn(who, "assist", Missions.Score.assist)
 		ctx.Goals.count(who, "assist")
 	end
 end
@@ -159,8 +147,9 @@ end
 function Match.seated(n: number)
 	joined[n] = math.max(0, Match.clock())
 	ctx.Weapons.lost(n)
+	ctx.Batteries.seated(n)
 	ctx.Planes.spawn(n)
-	if Match.phase == "Warmup" and ctx.Slots.newcomer() then -- their first flight: get on with it
+	if Match.phase == "Warmup" and ctx.Slots.first() then -- their first flight: get on with it
 		warmupEnds = math.min(warmupEnds, now() + Config.Phases.firstMatchWarmup)
 		Match.benches()
 	end
@@ -174,13 +163,6 @@ local function setPhase(phase: string, length: number)
 	state:SetAttribute("EndsAt", Match.endsAt)
 	state:SetAttribute("Phase", phase)
 	Broadcast.all("Phase", { phase = phase, endsAt = Match.endsAt })
-end
-
-local function setUnderdog(team: number)
-	if Match.underdog ~= team then
-		Match.underdog = team
-		state:SetAttribute("Underdog", team)
-	end
 end
 
 local function setEnd(at: number)
@@ -228,13 +210,8 @@ function Match.benches()
 end
 
 local function clearField()
-	score = { 0, 0 }
-	fraction = { 0, 0 }
-	state:SetAttribute("RedScore", 0)
-	state:SetAttribute("BlueScore", 0)
-	setUnderdog(0)
+	fallen, partying = nil, 0
 	ctx.Moments.reset()
-	ctx.Surprises.reset()
 	ctx.Weapons.clear()
 	ctx.Train.reset()
 	ctx.Pickups.reset()
@@ -242,6 +219,10 @@ local function clearField()
 	for _, slot in ctx.Slots.list do
 		ctx.Slots.clearStats(slot)
 	end
+	ctx.Targets.reset()
+	ctx.Bases.reset()
+	ctx.Toys.reset()
+	ctx.Batteries.reset()
 end
 
 local function warmup()
@@ -253,7 +234,7 @@ local function warmup()
 	ctx.Slots.rebalance()
 	clearField()
 	local P = Config.Phases
-	local length = if ctx.Slots.newcomer() then P.firstMatchWarmup else P.warmup
+	local length = if ctx.Slots.first() then P.firstMatchWarmup else P.warmup
 	warmupAt = now()
 	warmupEnds = warmupAt + length
 	setPhase("Warmup", length)
@@ -265,37 +246,37 @@ end
 
 local function play()
 	clearField()
-	ctx.Surprises.play(now())
-	secondAt = now() + 1
-	for n = 1, Config.Seats do
+	local seats: { string } = {}
+	for n, slot in ctx.Slots.list do
 		joined[n] = 0
+		seats[n] = if slot.player then "person" else slot.tier.id
 	end
 	setPhase("Playing", Config.Phases.playing)
+	ctx.Bases.start(seats)
 	ctx.Planes.reset()
 end
 
 local function totals(team: number): { [string]: number }
-	local rooms, captures, downs = 0, 0, 0
-	for _, owner in ctx.Rooms.owners do
-		rooms += if owner == team then 1 else 0
-	end
+	local downs, toys = 0, 0
 	for _, s in ctx.Slots.list do
 		if s.team == team then
-			captures += s.attrs.Captures
 			downs += s.attrs.Kills
+			toys += s.attrs.Toys
 		end
 	end
-	return { rooms = rooms, captures = captures, downs = downs }
+	return { downs = downs, toys = toys }
 end
 
+-- Time is up: the healthier base, to a tenth of a percent
 local function winner(): number
-	if score[1] ~= score[2] then
-		return if score[1] > score[2] then 1 else 2
+	local red, blue = math.round(ctx.Bases.share(1) * 1000), math.round(ctx.Bases.share(2) * 1000)
+	if red ~= blue then
+		return if red > blue then 1 else 2
 	end
-	local red, blue = totals(1), totals(2)
-	for _, key in Config.Score.tieBreak do
-		if red[key] ~= blue[key] then
-			return if red[key] > blue[key] then 1 else 2
+	local mine, theirs = totals(1), totals(2)
+	for _, key in Missions.TieBreak do
+		if mine[key] ~= theirs[key] then
+			return if mine[key] > theirs[key] then 1 else 2
 		end
 	end
 	return 0
@@ -314,8 +295,8 @@ function Match.star(): number
 			local a, b = x.attrs, y.attrs
 			if a.Score ~= b.Score then
 				return a.Score > b.Score
-			elseif a.Captures ~= b.Captures then
-				return a.Captures > b.Captures
+			elseif a.BaseDamage ~= b.BaseDamage then
+				return a.BaseDamage > b.BaseDamage
 			elseif a.Kills ~= b.Kills then
 				return a.Kills > b.Kills
 			elseif a.Deaths ~= b.Deaths then
@@ -337,11 +318,11 @@ local function titles(): { string }
 		local a, t = s.attrs, s.tally
 		value[n] = {
 			kills = a.Kills,
-			captures = a.Captures,
+			base = a.BaseDamage,
 			assists = a.Assists,
 			guards = t.guards,
 			dodges = t.dodges,
-			drops = t.drops,
+			smashed = a.Smashed,
 			safe = if (joined[n] or 0) <= full then -a.Deaths else -math.huge,
 		}
 	end
@@ -363,12 +344,25 @@ local function titles(): { string }
 end
 
 local function results()
-	local won, star = winner(), Match.star()
-	beatEnds = now() + Config.Phases.endBeat
+	local ko, seconds = fallen, Match.clock()
+	if ko then
+		Broadcast.all("BaseDown", { team = 3 - ko.winner, by = ko.by, how = ko.how })
+		if ko.by ~= 0 then
+			earn(ko.by, "ko", Missions.Score.ko)
+			ctx.Goals.count(ko.by, "ko")
+			ctx.Moments.ko(ko.by)
+		end
+	end
+	local won, star = if ko then ko.winner else winner(), Match.star()
+	local red, blue = ctx.Bases.share(1), ctx.Bases.share(2)
+	ctx.Bases.tune(ko ~= nil, seconds)
+	ctx.Analytics.matchEnd(ko ~= nil, seconds, math.abs(red - blue))
+	local beat = if ko then Missions.Match.koBeat else Config.Phases.endBeat
+	beatEnds = now() + beat
+	partying = if ko then won else 0
 	table.clear(again)
-	setPhase("Results", Config.Phases.results)
+	setPhase("Results", Config.Phases.results + beat - Config.Phases.endBeat)
 	Match.recount()
-	setUnderdog(0)
 	ctx.Weapons.clear()
 	ctx.Train.reset()
 	local rows: { any } = {}
@@ -384,7 +378,11 @@ local function results()
 			kills = a.Kills,
 			deaths = a.Deaths,
 			assists = a.Assists,
-			captures = a.Captures,
+			toys = a.Toys,
+			smashed = a.Smashed,
+			base = a.BaseDamage,
+			power = a.Power,
+			jobs = a.Jobs,
 			score = a.Score,
 			parts = s.tally.parts,
 			damage = math.round(s.tally.damage),
@@ -397,7 +395,6 @@ local function results()
 		end
 		return x.slot < y.slot
 	end)
-	local length = Config.Phases.playing + Config.Phases.finale
 	local named, moment = titles(), ctx.Moments.best
 	for _, player in Players:GetPlayers() do
 		local n = ctx.Slots.of(player)
@@ -407,7 +404,7 @@ local function results()
 			local good, err = pcall(function()
 				ctx.Profile.records(player, { -- tells them itself
 					downs = s.attrs.Kills,
-					captures = s.attrs.Captures,
+					base = s.attrs.BaseDamage,
 					score = s.attrs.Score,
 					streak = s.tally.streak,
 					damage = math.round(s.tally.damage),
@@ -418,7 +415,7 @@ local function results()
 				warn("records: " .. tostring(err))
 			end
 			local ok, summary = pcall(ctx.Profile.finishMatch, player, {
-				eligible = length - (joined[n] or length) >= Config.Seating.lateJoinShare,
+				eligible = seconds - (joined[n] or seconds) >= Config.Seating.lateJoinShare,
 				won = won == s.team or won == 0,
 				mvp = star == n,
 				score = s.attrs.Score,
@@ -431,7 +428,7 @@ local function results()
 				warn("finishMatch: " .. tostring(summary))
 			end
 		end
-		Broadcast.to(player, "Results", { winner = won, red = score[1], blue = score[2], rows = rows, rewards = rewards, mvp = star, titles = named, moment = moment })
+		Broadcast.to(player, "Results", { winner = won, ko = ko ~= nil, red = math.ceil(red * 100 - 1e-6), blue = math.ceil(blue * 100 - 1e-6), rows = rows, rewards = rewards, mvp = star, titles = named, moment = moment })
 	end
 end
 
@@ -447,30 +444,8 @@ local function advance()
 	end
 end
 
-local function everySecond()
-	local scale = if Match.phase == "Finale" then Config.Score.finaleScale else 1
-	for id, owner in ctx.Rooms.owners do
-		if owner ~= 0 then
-			local help = if Match.underdog == owner then Config.Comeback.roomScale else 1
-			Match.teamScore(owner, Config.Score.perRoomSecond * scale * help * ctx.Surprises.scale(id))
-		end
-	end
-	local gap = score[1] - score[2]
-	if RoomRules.underdog(gap, Match.underdog == 2) then
-		setUnderdog(2)
-	elseif RoomRules.underdog(-gap, Match.underdog == 1) then
-		setUnderdog(1)
-	else
-		setUnderdog(0)
-	end
-end
-
 local function step(dt: number)
 	local time = now()
-	while scoring() and secondAt <= math.min(time, Match.endsAt + 0.01) do -- the last second of a phase still counts
-		secondAt += 1
-		everySecond()
-	end
 	if time >= Match.endsAt then
 		advance()
 	end
@@ -484,6 +459,9 @@ local function step(dt: number)
 			end
 		end
 	end
+	if fallen and scoring() then
+		results()
+	end
 end
 
 function Match.init(context: { [string]: any })
@@ -495,7 +473,6 @@ function Match.init(context: { [string]: any })
 		end
 	end
 	state = ReplicatedStorage:WaitForChild("MatchState")
-	state:SetAttribute("Underdog", 0)
 	-- hooked up here, before any other service: clients clear the field on `Phase`, so it must come first
 	Broadcast.onReady(function(player: Player)
 		Broadcast.to(player, "Phase", { phase = Match.phase, endsAt = Match.endsAt, late = true })
@@ -504,6 +481,7 @@ end
 
 function Match.start(_: any)
 	ctx.Moments.start(ctx)
+	ctx.Batteries.start(ctx)
 	local allowed = ctx.Slots.limiter(1, 3)
 	Net.event("Again").OnServerEvent:Connect(function(player: Player)
 		if Match.phase == "Results" and not again[player] and allowed(player) and ctx.Slots.of(player) then

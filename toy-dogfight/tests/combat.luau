@@ -11,7 +11,7 @@ local Snapshot = h.require("Shared/Snapshot")
 local Combat = h.require("Shared/Config/Combat")
 local MatchConfig = h.require("Shared/Config/Match")
 local FlightConfig = h.require("Shared/Config/Flight")
-local Planes, Slots, Weapons, Match, Rooms = ctx.Planes, ctx.Slots, ctx.Weapons, ctx.Match, ctx.Rooms
+local Planes, Slots, Weapons, Match = ctx.Planes, ctx.Slots, ctx.Weapons, ctx.Match
 
 local events = {}
 local people = {}
@@ -44,7 +44,8 @@ local function count(kind, test)
 	return n
 end
 
--- the bots hold still in their thinking: this test flies them
+-- the bots hold still in their thinking: this test flies them, and the toys keep their corks (tests/targets has those)
+ctx.Toys.step = function() end
 local drive = {}
 local idle = { steer = V2.zero, boost = false, roll = 0, brake = false }
 ctx.Bots.input = function(n)
@@ -338,16 +339,13 @@ run(2)
 assert(harmed("tack") == 1 and #Weapons.mines == 0, "tack")
 
 duel(80)
-local enemyRoom = "Living"
-Rooms.state[enemyRoom] = h.require("Shared/RoomRules").new(Planes.list[foe].team)
-run(1 / 60)
 use("firework")
 run(0.45)
 local s = ann.state
 ann.send("Special", s.position, Flight.look(s), ann.renderTime()) -- the second press
 run(0.3)
 assert(count("ShotEnd") == 1 and harmed("firework") == 1, "firework")
-assert(Rooms.owners[enemyRoom] == Planes.list[me].team and Rooms.state[enemyRoom].lock > 15 and Slots.list[me].attrs.Special == "", "the room is hers, and locked")
+assert(Slots.list[me].attrs.Special == "", "spent")
 
 -- walls protect -----------------------------------------------------------------------------------------------------------------------------
 duel(60)
@@ -359,12 +357,12 @@ assert(harmed("band") == 0, "not through walls")
 
 -- going down, credit, coming back ---------------------------------------------------------------------------------------------------------------
 duel(60)
-local kills, team = Slots.list[me].attrs.Kills, Match.score(Planes.list[me].team)
+local kills, theirs = Slots.list[me].attrs.Kills, ctx.Bases.share(Planes.list[foe].team)
 Planes.list[foe].respawnAt = nil
 Planes.hurt(foe, me, 30, "pellet", server())
 Planes.hurt(foe, 0, 1000, "crash", server()) -- hits a wall right after
 assert(not Planes.list[foe].alive and Slots.list[me].attrs.Kills == kills + 1, "the last attacker gets the crash")
-assert(Match.score(Planes.list[me].team) == team + MatchConfig.Score.down and #ctx.Pickups.drops >= 1, "scored, and left a wreck")
+assert(ctx.Bases.share(Planes.list[foe].team) < theirs and #ctx.Batteries.drops >= 1, "their base pays for it, and it left a wreck")
 run(MatchConfig.Respawn.time + 0.1)
 assert(Planes.list[foe].alive and Slots.list[foe].attrs.Protected and not Planes.hurt(foe, me, 50, "pellet", server()), "back, and protected")
 
@@ -405,8 +403,8 @@ do
 	local target = Planes.list[bob.slot()]
 	ctx.Weapons.give(target.n, "tack")
 	ctx.Weapons.special(target.n, target.state.position, Flight.look(target.state))
-	ctx.Pickups.drop(target.n, target.state.position)
-	assert(#Weapons.mines >= 1 and #ctx.Pickups.drops >= 1, "something lies about")
+	ctx.Batteries.drop(3, target.state.position)
+	assert(#Weapons.mines >= 1 and #ctx.Batteries.drops >= 1, "something lies about")
 	g.drain()
 	local cat = h.addPlayer("Cat", 103)
 	local got = {}
@@ -426,7 +424,7 @@ do
 		assert(e.kind == "Profile", e.kind .. " while loading")
 	end
 	h.fire(cat, "Ready", "junk", {})
-	local mines, drops = #Weapons.mines, #ctx.Pickups.drops
+	local mines, drops = #Weapons.mines, #ctx.Batteries.drops
 	got = {}
 	g.drain(function(kind, data, m)
 		if m.to == cat then

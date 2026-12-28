@@ -2,10 +2,10 @@
 -- Every plane in the air: bot flight, checking what players say about theirs, history for fair hits, health, going down, coming back.
 --   Planes.list[n]: alive, state (Flight), prev, stats, health, life ...    Planes.at(n, time): where it was, nil if not flying then
 --   Planes.hurt(n, by, damage, weapon, pos, shotId?), Planes.heal(n, amount), Planes.spawn(n), Planes.unprotect(n), Planes.occupantChanged(n)
--- `Hit` with weapon "ram" or "fan" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
--- Calls out: Match.clock(), Match.phase, Match.downed(n, by, assists, pos), Match.respawnTime(team), Match.home(team), Rooms.owners,
---   Bots.input(n, dt), Bots.contact(n, contact), Bots.hurt(n, by), Pickups.drop(n, pos), Weapons.lost(n), Slots.leave(player, text),
---   Slots.mates(a, b), Slots.mercy(n), Surprises.launched(n), Goals.count(n, "eventRide"), Analytics.step(player, "hit")
+-- `Hit` with weapon "ram" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
+-- Calls out: Match.clock(), Match.phase, Match.downed(n, by, assists, pos), Match.home(team), Bases.underFire(team), Batteries.lost(n, pos),
+--   Bots.input(n, dt), Bots.contact(n, contact), Bots.hurt(n, by), Targets.soft(pos), Weapons.lost(n), Slots.leave(player, text),
+--   Slots.mates(a, b), Slots.mercy(n), Slots.newcomer(n), Analytics.step(player, "hit")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -16,6 +16,7 @@ local Config = require(Shared.Config.Flight)
 local Flight = require(Shared.Flight)
 local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 local Snapshot = require(Shared.Snapshot)
@@ -48,10 +49,6 @@ export type Plane = {
 	lastBy: number,
 	lastHit: number,
 	ramAt: number,
-	bladeAt: number,
-	rideKind: string?,
-	rideTime: number,
-	rideDone: boolean,
 	-- people only: the last accepted update
 	base: Vector3,
 	baseAt: number, -- when it was accepted
@@ -159,13 +156,42 @@ local function besideMate(n: number): Vector3?
 	return if best then best.shelf else nil
 end
 
+-- Home at the start and while it is being shot at; otherwise our end of the Hallway, seconds from the fight
+local function launchFrom(p: Plane): (string, number?)
+	local home = ctx.Match.home(p.team)
+	if not p.fell or ctx.Bases.underFire(p.team) then
+		return home, nil
+	end
+	return Missions.Launch.front, RoomRules.side(home)
+end
+
+-- A newcomer's first launch: the home shelf that looks at something to smash
+local function firstShelf(room: string, used: { [number]: number }): number?
+	local best, bestScore = nil :: number?, 150
+	for i, s in Layout.Shelves do
+		if s.room == room and not used[i] then
+			for _, thing in Layout.Smash do
+				if thing.room == room then
+					local d = thing.position - s.cf.Position
+					local off = math.deg(math.acos(math.clamp(s.cf.LookVector:Dot(d.Unit), -1, 1)))
+					local score = d.Magnitude + 2.5 * off
+					if score < bestScore and off < 45 and not Collide.blocked(s.cf.Position, thing.position + Vector3.new(0, thing.radius, 0)) then
+						best, bestScore = i, score
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
 function Planes.spawn(n: number)
 	local p, slot = Planes.list[n], slotOf(n)
 	if slot.player then
 		ctx.Slots.refreshLook(slot.player, true) -- a newly equipped plane arrives with the next launch
 	end
 	local stats = Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane]
-	local room = RoomRules.launchRoom(p.team, p.fell, ctx.Rooms.owners, ctx.Match.home(p.team))
+	local room, side = launchFrom(p)
 	local enemies = {}
 	for _, other in Planes.list do
 		if other.alive and other.team ~= p.team then
@@ -188,7 +214,9 @@ function Planes.spawn(n: number)
 			end
 		end
 	end
-	local shelf = RoomRules.shelf(room, enemies, random:NextNumber(), used, besideMate(n))
+	local mate = besideMate(n)
+	local shelf = if not mate and not p.fell and ctx.Slots.newcomer(n) and ctx.Match.live() then firstShelf(room, used) else nil
+	shelf = shelf or RoomRules.shelf(room, enemies, random:NextNumber(), used, mate, side)
 	shelfUsed[shelf] = now
 	local cf = Layout.Shelves[shelf].cf
 	p.shelf = cf.Position
@@ -203,18 +231,13 @@ function Planes.spawn(n: number)
 	p.fell = nil
 	p.damage = {}
 	p.lastBy = 0
-	p.rideKind = nil
 	p.lean = 0
 	p.count, p.head = 0, 0
 	p.base, p.baseAt = cf.Position, now
 	p.heard, p.heardAt = false, now
 	p.tokens = N.positionSlack
 	p.reserve = 1e3
-	local held = 0
-	for _, owner in ctx.Rooms.owners do
-		held += if owner == p.team then 1 else 0
-	end
-	p.protectedUntil = now + (if held > 0 then MatchConfig.Respawn.protection else MatchConfig.Respawn.protectionNoRooms)
+	p.protectedUntil = now + MatchConfig.Respawn.protection
 	p.parked = slot.busy and ctx.Match.phase == "Warmup"
 	if p.parked then
 		p.state.speed = 0
@@ -235,7 +258,6 @@ function Planes.spawn(n: number)
 	if ctx.Slots.mercy(n) then
 		ctx.Weapons.give(n, MatchConfig.Mercy.special)
 	end
-	ctx.Surprises.launched(n)
 	if not slot.player then
 		ctx.Bots.launched(n)
 	end
@@ -310,8 +332,7 @@ local function down(p: Plane, by: number, weapon: string)
 		end
 		dealt = math.round(sum)
 	end
-	local wait = ctx.Match.respawnTime(p.team)
-	p.respawnAt = now + wait
+	p.respawnAt = now + MatchConfig.Respawn.time
 	local set = ctx.Slots.set
 	set(slot, "Health", 0)
 	set(slot, "Alive", false)
@@ -327,7 +348,7 @@ local function down(p: Plane, by: number, weapon: string)
 		dealt = dealt,
 	})
 	ctx.Weapons.lost(p.n)
-	ctx.Pickups.drop(p.n, p.state.position)
+	ctx.Batteries.lost(p.n, p.state.position)
 	ctx.Match.downed(p.n, killer, assists, p.state.position)
 end
 
@@ -379,6 +400,9 @@ local function crash(p: Plane, speed: number, pos: Vector3)
 	end
 	p.crashAt = now
 	Broadcast.all("Bounce", { slot = p.n, pos = pos })
+	if ctx.Targets.soft(pos) then
+		return -- flying into the family's things is free
+	end
 	local C, hard = Combat.Crash, Config.Bounce.hardSpeed
 	if speed >= hard then
 		local player = slotOf(p.n).player
@@ -457,16 +481,15 @@ local function hear(player: Player, data: any)
 	end
 	local gap = math.max(0, now - p.baseAt)
 	local stats = p.stats
-	local wind = RoomRules.wind(p.base, ctx.Match.clock()).Magnitude
 	local dive = 1 + Config.Handling.diveSpeed
-	local top = (stats.boostSpeed * dive + wind) * N.speedSlack
+	local top = (stats.boostSpeed * dive) * N.speedSlack
 	local tokens = math.min(p.tokens + top * gap, N.positionSlack + top * math.clamp(gap, 0.12, 1.5))
 	local moved = (own.position - p.base).Magnitude
 	-- boost can not last for ever: the long run allows cruise plus what one tank refills
 	local extra = stats.boostSpeed - stats.speed
 	local over = math.max(0, stats.boostSpeed - stats.speed * Config.Handling.fast) -- what boost adds to a full lever
 	local duty = stats.boostTime / (stats.boostTime + stats.boostRefill)
-	local reserve = math.min(p.reserve + (stats.speed * Config.Handling.fast * dive * 1.1 + over * duty * 1.2 + wind) * gap, extra * stats.boostTime * 1.4 + 80)
+	local reserve = math.min(p.reserve + (stats.speed * Config.Handling.fast * dive * 1.1 + over * duty * 1.2) * gap, extra * stats.boostTime * 1.4 + 80)
 	local box = Layout.Bounds
 	local at = own.position
 	local inside = at.X > box.min.X and at.X < box.max.X and at.Y > box.min.Y and at.Y < box.max.Y and at.Z > box.min.Z and at.Z < box.max.Z
@@ -515,12 +538,12 @@ end
 
 local NO_INPUT: Types.FlightInput = { steer = Vector2.zero, boost = false, roll = 0, brake = false }
 
-local function stepPerson(p: Plane, dt: number, wind: Vector3)
+local function stepPerson(p: Plane, dt: number)
 	local s = p.state
 	s.rollTime = math.max(0, p.rolledAt + Config.Roll.time - now)
 	local silent = now - p.heardAt
 	if not p.heard or silent > N.staleAfter then
-		Flight.step(s, NO_INPUT, p.stats, dt, Collide.cast, wind) -- fly it on until we hear from them
+		Flight.step(s, NO_INPUT, p.stats, dt, Collide.cast) -- fly it on until we hear from them
 		p.lean = s.bank
 	else
 		local ahead = math.clamp(now - p.stamp - p.lag, 0, AHEAD)
@@ -535,26 +558,6 @@ local function stepPerson(p: Plane, dt: number, wind: Vector3)
 		ctx.Slots.leave(player, "Lost contact with your plane, so a robot took over.")
 	elseif now - p.activeAt > MatchConfig.Seating.idleTime then
 		ctx.Slots.leave(player, "You were away, so a robot is flying for you.")
-	end
-end
-
-local function hazards(p: Plane, dt: number, clock: number, kind: string?)
-	if RoomRules.blades(p.state.position, clock, p.stats.radius) and now - p.bladeAt >= 1 then
-		p.bladeAt = now
-		local hub = RoomRules.EventPlace.fan
-		local pos = Vector3.new(p.state.position.X, hub.Y, p.state.position.Z) + Vector3.new(0, 4, 0)
-		if Planes.hurt(p.n, 0, RoomRules.events().fan.bladeDamage, "fan", pos) then
-			Flight.push(p.state, Vector3.new(0, -Combat.Crash.ramKnock, 0))
-		end
-	end
-	if kind ~= p.rideKind then
-		p.rideKind, p.rideTime, p.rideDone = kind, 0, false
-	elseif kind and not p.rideDone then
-		p.rideTime += dt
-		if p.rideTime >= 1 then
-			p.rideDone = true
-			ctx.Goals.count(p.n, "eventRide")
-		end
 	end
 end
 
@@ -586,7 +589,6 @@ end
 
 function Planes.step(dt: number, time: number)
 	now = time
-	local clock = ctx.Match.clock()
 	local box = Layout.Bounds
 	for _, p in Planes.list do
 		if not p.alive then
@@ -602,11 +604,10 @@ function Planes.step(dt: number, time: number)
 			remember(p)
 			continue
 		end
-		local wind, kind = RoomRules.wind(s.position, clock)
 		if slotOf(p.n).player then
-			stepPerson(p, dt, wind)
+			stepPerson(p, dt)
 		else
-			local contact = Flight.step(s, ctx.Bots.input(p.n, dt), p.stats, dt, Collide.cast, wind)
+			local contact = Flight.step(s, ctx.Bots.input(p.n, dt), p.stats, dt, Collide.cast)
 			p.lean = Flight.lean(s)
 			if contact then
 				ctx.Bots.contact(p.n, contact)
@@ -617,9 +618,6 @@ function Planes.step(dt: number, time: number)
 				Planes.escaped += 1
 				Planes.spawn(p.n)
 			end
-		end
-		if p.alive then
-			hazards(p, dt, clock, kind)
 		end
 		if p.alive then
 			remember(p)
@@ -693,10 +691,6 @@ function Planes.init(context: { [string]: any })
 			lastBy = 0,
 			lastHit = 0,
 			ramAt = -10,
-			bladeAt = -10,
-			rideKind = nil,
-			rideTime = 0,
-			rideDone = false,
 			base = ZERO,
 			baseAt = 0,
 			heardAt = 0,

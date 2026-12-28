@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
+local Missions = require(Shared.Config.Missions)
 local MeshKit = require(Shared.MeshKit)
 local Net = require(Shared.Net)
 local PlaneModel = require(Shared.PlaneModel)
@@ -487,6 +488,9 @@ local function build()
 		end,
 		props = { Name = "Fly", Position = UDim2.fromOffset(0, 256), Size = UDim2.fromOffset(290, 108) },
 	}, side)
+	-- the whole game in three words, on the button that starts it
+	fly.label.Position = UDim2.fromOffset(0, -11)
+	UiKit.text(Missions.Goal, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -9), Size = UDim2.new(1, 0, 0, 24), ZIndex = 4 }, fly.face, "strong", 18, C.paperInk, "Center")
 	-- a gloss across the top of the switch
 	local gloss = UiKit.new("Frame", { Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 0.36, 0), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 2 }, fly.face)
 	UiKit.corner(gloss, 11)

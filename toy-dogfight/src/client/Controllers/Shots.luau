@@ -3,6 +3,9 @@
 -- everyone else's are flown from the event. Nothing here decides a hit: `ShotEnd` and `Hit` do.
 -- Your own hits are shown from here, when the tracer lands on your screen: Hud.hit(slot, damage, total, streak),
 -- Effects.hit(data), Audio.hit(streak), a light tap. The rest must not also react to a raw `Hit` with your own slot in `by`.
+-- Toys, bases and smashables (target numbers above 12, drawn by Things): a pellet that hits one gets no word from the server,
+-- every client ends it with TargetRules.sweep. Your hits on them come as `TargetHit` and are shown the same way:
+-- Hud.hit(n, damage, total, streak, pos), Effects.thingHit(n, pos, damage), Audio.hit(streak). Corks are `Shot` with slot 0.
 -- Projectiles are pooled by weapon and capped by quality. Pellets and bands that hit the house end here, by our own
 -- cast: the server sends nothing for those.
 --   Shots.stats(): counts, for tests.   Shots.clear(): new match
@@ -16,9 +19,11 @@ local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Flight)
 local HitMark = require(Shared.Config.Flight).HitMark
 local MatchConfig = require(Shared.Config.Match)
+local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local Paints = require(Shared.Paints)
 local PickupModel = require(Shared.PickupModel)
+local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
 local CAP: { [string]: number } = { Low = 60, Medium = 110, High = 170 } -- projectiles in the air at once
@@ -48,10 +53,11 @@ type Proj = {
 	offset: Vector3, -- from its true line to the gun it left
 	sim: Ballistics.Shot?,
 	target: number?,
+	things: { Types.Target }?, -- what a straight shot could meet that is not a plane
 	gone: boolean,
 	key: string, -- names its sound loop
 }
-type Held = { data: any, at: number } -- a `Hit` of yours whose tracer is still on its way
+type Held = { data: any, n: number, id: number, at: number } -- a hit of yours whose tracer is still on its way
 type Combo = { total: number, streak: number, at: number }
 type Press = { weapon: string, origin: Vector3, at: number, shots: { Proj }, serials: { number } }
 
@@ -63,13 +69,14 @@ local home: Folder
 local fireEvent: RemoteEvent
 local specialEvent: RemoteEvent
 local clock = 0
+local now = 0 -- server time, once a frame
 local live: { Proj } = {}
 local byId: { [number]: Proj } = {}
 local pools: { [string]: { Proj } } = {}
 local made = 0
 local pending: { Press } = {}
 local held: { Held } = {}
-local combos: { [number]: Combo } = {} -- by target slot
+local combos: { [number]: Combo } = {} -- by target number
 local side = 0
 local nextFire, lastFire, lastSpecial = 0, -10, -10
 local serial: { [Proj]: number } = {} -- goes up each time a pooled projectile is used again
@@ -116,6 +123,10 @@ local function buildRoot(weapon: Types.WeaponDef): BasePart
 		local band = plainPart(Vector3.new(0.3, 0.3, 3), Enum.Material.SmoothPlastic)
 		band.Color = Color3.fromRGB(255, 158, 74)
 		return band
+	elseif weapon.id == "cork" then
+		local cork = plainPart(Vector3.new(1.1, 1.1, 1.7), Enum.Material.SmoothPlastic)
+		cork.Color = Color3.fromRGB(206, 158, 104)
+		return cork
 	end
 	local model = PickupModel.build(weapon.id, { scale = SCALE[weapon.id] or 0.8, detail = level() ~= "Low" })
 	for _, d in model:GetDescendants() do
@@ -195,7 +206,7 @@ local function muzzle(slot: number, origin: Vector3): Vector3 -- offset from the
 	return if off.Magnitude < 30 then off else Vector3.zero
 end
 
-local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, dir: Vector3, own: boolean, offset: Vector3, velocity: Vector3?): Proj?
+local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, dir: Vector3, own: boolean, offset: Vector3, velocity: Vector3?, side_: number?): Proj?
 	if not room(weapon, own, origin) then
 		return nil
 	end
@@ -227,6 +238,7 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 			offset = offset,
 			sim = nil,
 			target = nil,
+			things = nil,
 			gone = false,
 			key = "shot" .. made,
 		}
@@ -236,7 +248,8 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 	local q = p :: Proj
 	serial[q] = (serial[q] or 0) + 1
 	q.slot, q.team, q.own, q.pos, q.age, q.hit, q.offset, q.gone, q.target = slot, teamOf(slot), own, origin, 0, false, offset, false, nil
-	q.normal = nil
+	q.team = side_ or q.team
+	q.normal, q.things = nil, nil
 	q.turn = facing(weapon, dir)
 	if q.straight then
 		q.vel = dir * weapon.speed
@@ -244,6 +257,9 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 		local at, normal = Collide.cast(origin, dir * (weapon.speed * weapon.life), 0)
 		if at then -- the house never moves: one ray settles where it stops
 			q.stop, q.normal = (at - origin).Magnitude / weapon.speed, normal
+		end
+		if weapon.id ~= "cork" then
+			q.things = ctx.Things.near(origin, dir, q.stop * weapon.speed, q.team)
 		end
 		if weapon.id == "pellet" then
 			q.root.Color = (Paints.Team[q.team] or Paints.Team[0]):Lerp(Color3.new(1, 1, 1), 0.35)
@@ -281,7 +297,7 @@ local function gatherTargets(): { Ballistics.Target }
 	return targets
 end
 
-Shots.targets = gatherTargets -- enemies that can be hit now; one shared table, do not keep it
+Shots.targets = gatherTargets -- enemy planes that can be hit now; one shared table, do not keep it. The rest: Things.targets()
 
 local function predict(weapon: Types.WeaponDef, slot: number, origin: Vector3, dir: Vector3, velocity: Vector3?, target: number?)
 	local press: Press = { weapon = weapon.id, origin = origin, at = clock, shots = {}, serials = {} }
@@ -322,6 +338,8 @@ end
 -- Where a shot goes: at the locked enemy if there is one and the nose is near enough, else with the usual help
 local LOCKED: Ballistics.Help = { degrees = Combat.LockOn.shotCone, strength = Combat.LockOn.strength }
 local only: { Ballistics.Target } = {}
+local ORDER = { "job", "toy", "base", "smash" } -- planes come before all of these
+local group: { Ballistics.Target } = {}
 local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): Vector3
 	local held = ctx.Lock.target()
 	if held then
@@ -331,14 +349,32 @@ local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): V
 			return dir
 		end
 	end
-	return (Ballistics.aim(origin, look, gatherTargets(), weapon, helps[ctx.Input.kind()]))
+	local help = helps[ctx.Input.kind()]
+	local dir, got = Ballistics.aim(origin, look, gatherTargets(), weapon, help)
+	if got then
+		return dir
+	end
+	local things = ctx.Things.targets()
+	for _, name in ORDER do
+		table.clear(group)
+		for _, t in things do
+			if t.group == name then
+				table.insert(group, t)
+			end
+		end
+		dir, got = Ballistics.aim(origin, look, group, weapon, help)
+		if got then
+			return dir
+		end
+	end
+	return look
 end
 
 local owedTo = 0
 local owedAt = -math.huge -- a missile asked for while the locked enemy was too far off the nose
 local function trigger()
 	local state: Flight.State?, slot: number? = ctx.Pilot.state, ctx.Pilot.slot
-	if not state or not slot or match:GetAttribute("Phase") == "Results" then
+	if not state or not slot or ctx.Pilot.over() then
 		return
 	end
 	local input = ctx.Input
@@ -392,7 +428,7 @@ local function trigger()
 		end
 	end
 
-	if input.firing() and not waiting and clock >= nextFire then
+	if (input.firing() or input.auto()) and not waiting and clock >= nextFire then
 		local weapon = Combat.Weapons[Combat.Primary]
 		nextFire = math.max(nextFire + 1 / weapon.rate, clock)
 		if nextFire - clock < 0.5 / weapon.rate then
@@ -426,7 +462,7 @@ local function confirm(weapon: string, origin: Vector3): Press?
 end
 
 local function shot(data: any)
-	local weapon = if type(data.weapon) == "string" then Combat.Weapons[data.weapon] else nil
+	local weapon = if data.weapon == "cork" then Missions.Cork elseif type(data.weapon) == "string" then Combat.Weapons[data.weapon] else nil
 	if not weapon or type(data.slot) ~= "number" or type(data.id) ~= "number" or not isVector(data.origin) or not isVector(data.dir) then
 		return
 	end
@@ -449,11 +485,12 @@ local function shot(data: any)
 			return
 		end
 	end
-	local offset = if late or weapon.kind == "mine" then Vector3.zero else muzzle(data.slot, data.origin)
+	local toy = weapon.id == "cork"
+	local offset = if late or toy or weapon.kind == "mine" then Vector3.zero else muzzle(data.slot, data.origin)
 	local velocity = data.dir * (if type(data.vel) == "number" then data.vel else 0)
 	local drew = false
 	for i, way in Ballistics.fan(weapon, data.dir) do
-		local p = launch(weapon, data.slot, data.origin, way, own, offset, velocity)
+		local p = launch(weapon, data.slot, data.origin, way, own, offset, velocity, if toy then ctx.Things.team(data.from) else nil)
 		if p then
 			drew = true
 			if late and p.sim and type(data.age) == "number" and data.age >= 0 then
@@ -464,7 +501,9 @@ local function shot(data: any)
 			byId[p.id] = p
 		end
 	end
-	if drew and not late then
+	if drew and toy then
+		ctx.Effects.emit("puff", data.origin, data.dir, Color3.fromRGB(255, 246, 226), 2)
+	elseif drew and not late then
 		ctx.Effects.muzzle(data.slot, weapon.id, data.origin + offset, data.dir)
 	end
 end
@@ -484,12 +523,23 @@ local function finish(i: number, pos: Vector3, normal: Vector3?, hit: boolean)
 	retire(i)
 end
 
+-- Something that is not a plane was hit: it shakes and sheds bits. Yours are counted by the server first (TargetHit)
+local function shaken(n: number, pos: Vector3, damage: number)
+	local react: ((number, Vector3, number) -> ())? = ctx.Effects.thingHit
+	if react then
+		react(n, pos, damage)
+	end
+end
+
 local function shotEnd(data: any)
 	local p = if type(data.id) == "number" then byId[data.id] else nil
 	if not p or not isVector(data.pos) then
 		return -- already ended here, or never drawn
 	end
 	local hit = type(data.hit) == "number"
+	if hit and not p.own and data.hit > MatchConfig.Seats then
+		shaken(data.hit, data.pos, p.weapon.damage)
+	end
 	if p.straight then
 		-- let the pellet get there: its end point is on its line, a moment ahead
 		local at = (data.pos - (p.pos - p.vel * p.age)).Magnitude / p.weapon.speed
@@ -506,8 +556,8 @@ end
 
 -- Your hits ----------------------------------------------------------------------------------------------------------------
 
-local function landed(data: any)
-	local slot, damage = data.slot, data.damage
+local function landed(h: Held)
+	local slot, damage = h.n, h.data.damage
 	local combo = combos[slot]
 	if not combo or clock - combo.at > HitMark.reset then
 		combo = { total = 0, streak = 0, at = 0 }
@@ -516,10 +566,28 @@ local function landed(data: any)
 	combo.total += damage
 	combo.streak += 1
 	combo.at = clock
-	ctx.Hud.hit(slot, damage, combo.total, combo.streak)
-	ctx.Effects.hit(data)
+	ctx.Hud.hit(slot, damage, combo.total, combo.streak, h.data.pos)
+	if slot > MatchConfig.Seats then
+		shaken(slot, h.data.pos, damage)
+	else
+		ctx.Effects.hit(h.data)
+	end
 	ctx.Audio.hit(combo.streak)
 	ctx.Haptics.pulse("light")
+end
+
+local function arrive(h: Held)
+	if byId[h.id] then
+		table.insert(held, h)
+	else
+		landed(h) -- its tracer has landed already, or it never had one
+	end
+end
+
+local function thingHit(data: any)
+	if type(data.n) == "number" and type(data.damage) == "number" and isVector(data.pos) then
+		arrive({ data = data, n = data.n, id = if type(data.shot) == "number" then data.shot else 0, at = clock })
+	end
 end
 
 local function hit(data: any)
@@ -527,32 +595,27 @@ local function hit(data: any)
 	if not me or data.by ~= me or data.slot == me or type(data.slot) ~= "number" or type(data.damage) ~= "number" then
 		return
 	end
-	if type(data.id) == "number" and byId[data.id] then
-		table.insert(held, { data = data, at = clock })
-	else
-		landed(data) -- its tracer has landed already, or it never had one
-	end
+	arrive({ data = data, n = data.slot, id = if type(data.id) == "number" then data.id else 0, at = clock })
 end
 
 local function release(dt: number) -- dt: until we look again
 	local i = 1
 	while i <= #held do
 		local h = held[i]
-		if not byId[h.data.id] or clock + dt - h.at > HitMark.hold then
+		if not byId[h.id] or clock + dt - h.at > HitMark.hold then
 			table.remove(held, i)
-			landed(h.data)
+			landed(h)
 		else
 			i += 1
 		end
 	end
 end
 
-local function down(slot: any) -- news of a plane falling never waits, so neither do the hits before it
+local function down(slot: any) -- news of something falling never waits, so neither do the hits before it
 	local i = 1
 	while i <= #held do
-		if held[i].data.slot == slot then
-			local h = table.remove(held, i) :: Held
-			landed(h.data)
+		if held[i].n == slot then
+			landed(table.remove(held, i) :: Held)
 		else
 			i += 1
 		end
@@ -591,13 +654,30 @@ local function flyStraight(i: number, p: Proj, dt: number): boolean -- true: sti
 	p.age += dt
 	local at = math.min(p.age, p.stop)
 	local to = p.pos + p.vel * (at - last)
+	local near, spot = math.huge, to
+	local struck = 0
 	if p.own then
 		local mid = touches(p, to)
 		if mid then
 			local dir = p.vel.Unit
-			finish(i, p.pos + dir * math.max(0, (mid - p.pos):Dot(dir) - 3), nil, true)
-			return false
+			near = math.max(0, (mid - p.pos):Dot(dir) - 3)
+			spot = p.pos + dir * near
 		end
+	end
+	for _, thing in p.things or {} do
+		local share = if ctx.Things.up(thing.n) then TargetRules.sweep(thing, p.pos, to, p.weapon.radius, now) else nil
+		if share and share * (to - p.pos).Magnitude < near then
+			near = share * (to - p.pos).Magnitude
+			spot = p.pos:Lerp(to, share)
+			struck = thing.n
+		end
+	end
+	if near < math.huge then
+		if struck ~= 0 and not p.own then
+			shaken(struck, spot, p.weapon.damage)
+		end
+		finish(i, spot, nil, true)
+		return false
 	end
 	p.pos = to
 	if p.age >= p.stop then
@@ -615,7 +695,7 @@ local function flyOther(i: number, p: Proj, sim: Ballistics.Shot, dt: number): b
 	local aim: Vector3? = nil
 	local n = p.target
 	if n then
-		local cf = ctx.RemotePlanes.pose(n)
+		local cf = if n > MatchConfig.Seats then ctx.Things.pose(n) else ctx.RemotePlanes.pose(n)
 		if not cf or (ctx.RemotePlanes.rolling(n) and sim.age > p.weapon.arm) then
 			p.target = nil -- shaken off for good
 		else
@@ -644,6 +724,7 @@ end
 local function step(dt: number)
 	dt = math.min(dt, 0.1)
 	clock += dt
+	now = workspace:GetServerTimeNow()
 	for i = #pending, 1, -1 do
 		if clock - pending[i].at > FORGET then
 			table.remove(pending, i)
@@ -720,6 +801,13 @@ function Shots.start(_: any)
 			hit(data)
 		elseif kind == "Down" then
 			down(data.slot)
+		elseif kind == "TargetHit" then
+			thingHit(data)
+		elseif kind == "TargetDown" then
+			down(data.n)
+			if data.by == ctx.Pilot.slot then
+				ctx.Haptics.pulse("medium")
+			end
 		elseif kind == "Phase" and data.phase == "Warmup" and not data.late then
 			Shots.clear()
 		end

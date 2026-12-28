@@ -55,7 +55,7 @@ Layout.Shelves = {
 	{ room = "Kitchen", cf = face(v3(-122, 106, -90), v3(-0.15, 0, 1)) },
 	{ room = "Kitchen", cf = face(v3(-122, 47, -82), v3(0, 0, 1)) }, -- the long counter
 	{ room = "Kitchen", cf = face(v3(-326, 48, -48), v3(1, 0.05, 0.1)) }, -- beside the range
-	{ room = "Kitchen", cf = face(v3(-326, 48, 58), v3(1, 0.05, -0.25)) },
+	{ room = "Kitchen", cf = face(v3(-326, 48, 36), v3(1, 0.05, 0.05)) },
 	{ room = "Kitchen", cf = face(v3(-76, 101, 77), v3(-1, 0, -0.15)) }, -- on the dresser
 	{ room = "Kitchen", cf = face(v3(-150, 50, 86), v3(0, 0.08, -1)) }, -- window sill
 	{ room = "Kitchen", cf = face(v3(-262, 50, 86), v3(0.3, 0.24, -1)) },
@@ -63,28 +63,128 @@ Layout.Shelves = {
 	{ room = "Hallway", cf = face(v3(48, 44, -93), v3(-0.1, 0, 1)) }, -- telephone table
 	{ room = "Hallway", cf = face(v3(47, 86, -133), v3(-0.2, 0, 1)) }, -- on the grandfather clock
 	{ room = "Hallway", cf = face(v3(-49, 86, -128), v3(0, 0, 1)) }, -- hat shelf
-	{ room = "Hallway", cf = face(v3(-49, 86, -104), v3(0.45, 0, 1)) }, -- the other end of it
+	{ room = "Hallway", cf = face(v3(0, 83, -138), v3(0, 0, 1)) }, -- over the front door
 	{ room = "Hallway", cf = face(v3(0, 82, 138), v3(0, 0, -1)) }, -- stair landing
 	{ room = "Hallway", cf = face(v3(-43, 72, 136), v3(0.1, 0.05, -1)) },
-	{ room = "Hallway", cf = face(v3(22, 94, 138), v3(-0.1, -0.05, -1)) },
+	{ room = "Hallway", cf = face(v3(22, 94, 138), v3(0, -0.05, -1)) },
 	{ room = "Hallway", cf = face(v3(-22, 94, 138), v3(0.1, -0.05, -1)) },
 
 	{ room = "Living", cf = face(v3(125, 112, -110), v3(0, -0.05, 1)) }, -- tall bookcases
 	{ room = "Living", cf = face(v3(312, 112, -110), v3(-0.05, -0.05, 1)) },
 	{ room = "Living", cf = face(v3(331, 58, -30), v3(-1, 0, -0.05)) }, -- mantelpiece
 	{ room = "Living", cf = face(v3(331, 58, 30), v3(-1, 0.12, 0.05)) },
-	{ room = "Living", cf = face(v3(78, 58, -58), v3(1, 0, 0)) }, -- piano
+	{ room = "Living", cf = face(v3(78, 58, -56), v3(1, 0, 0)) }, -- piano
 	{ room = "Living", cf = face(v3(224, 78, -91), v3(0, 0, 1)) }, -- on the television
 	{ room = "Living", cf = face(v3(74, 62, 92), v3(1, 0, -0.1)) }, -- gramophone sideboard
 } :: { Types.Shelf }
 
--- Light switches: a brass hoop hangs from each. Fly through from either side.
--- docs/DESIGN.md: radius 17, 22-26 studs from a wall, 60 clear studs both ways along the ring's axis. --------
-Layout.Switches = {
-	{ room = "Kitchen", cf = face(v3(-204, 58, 76), v3(1, 0, 0)), radius = 17 }, -- along the window wall
-	{ room = "Hallway", cf = face(v3(0, 60, 0), v3(0, 0, 1)), radius = 17 }, -- the hall has no free wall that long: dead centre
-	{ room = "Living", cf = face(v3(205, 60, 96), v3(1, 0, 0)), radius = 17 }, -- along the window wall
-} :: { Types.Switch }
+-- The light rings are gone (docs/MISSIONS.md 12). Kept empty until nothing reads it any more.
+Layout.Switches = {} :: { Types.Switch }
+
+-- Missions (docs/MISSIONS.md 8 and 11) ---------------------------------------------------------------------
+-- Each home's fort: `cf` is the middle of its box, `half` the box in cf's own axes, front = LookVector. The box
+-- stands in workspace.House as an invisible solid part named "Fort_<room>"; clients draw the ToyModel inside it.
+Layout.Bases = {
+	{
+		room = "Kitchen", -- on the table, inside the rails, facing the windows
+		cf = face(v3(-205, 43, 14), v3(0, 0, 1)),
+		half = v3(17, 13, 12),
+		plan = v3(-205, 72, 14),
+		toaster = v3(-106, 46, -87), -- on the counter by the hatch
+	},
+	{
+		room = "Living", -- on the sofa, facing the room
+		cf = face(v3(224, 44.4, 27), v3(0, 0, -1)),
+		half = v3(17, 13, 12),
+		plan = v3(224, 74, 27),
+		toaster = v3(73, 58, -85), -- on the piano by the gallery
+	},
+} :: { Types.BaseSpot }
+
+-- `n` is filled in by TargetRules. Ids are unique in the whole house and safe as attribute names.
+local function target(
+	group: "toy" | "smash",
+	room: string,
+	name: string,
+	kind: string,
+	radius: number,
+	at: Vector3,
+	to: Vector3?
+): Types.Target
+	return { n = 0, id = room .. "_" .. name, group = group, kind = kind, room = room, position = at, to = to, radius = radius }
+end
+local function toy(room: string, name: string, kind: string, radius: number, at: Vector3, to: Vector3?): Types.Target
+	return target("toy", room, name, kind, radius, at, to)
+end
+-- Radii as in Config.Missions.Toys
+Layout.Toys = {
+	toy("Kitchen", "gun1", "gun", 6, v3(-150, 37, 7)), -- on the table
+	toy("Kitchen", "gun2", "gun", 6, v3(-172, 46, -86)), -- on the counter
+	toy("Kitchen", "tank1", "tank", 7, v3(-285, 8, -47), v3(-110, 8, -47)),
+	toy("Kitchen", "tank2", "tank", 7, v3(-290, 8, 80), v3(-170, 8, 80)),
+	toy("Living", "gun1", "gun", 6, v3(242, 24, -22)), -- on the coffee table
+	toy("Living", "gun2", "gun", 6, v3(330, 54, 0)), -- on the mantel
+	toy("Living", "tank1", "tank", 7, v3(112, 8, -52), v3(225, 8, -52)),
+	toy("Living", "tank2", "tank", 7, v3(150, 8, 86), v3(280, 8, 86)),
+	toy("Hallway", "blimp", "blimp", 13, v3(0, 68, -80), v3(0, 68, 40)),
+} :: { Types.Target }
+
+-- Household things that break. `position` is the middle of the hit ball. House props with the attribute
+-- Smash = <id> are the thing itself: hide them while it is broken (their walls stay). The others are drawn
+-- by the client, standing on the solid below `position`.
+local function smash(room: string, kind: string, at: Vector3, radius: number?): Types.Target
+	return target("smash", room, kind, kind, radius or 7, at)
+end
+Layout.Smash = {
+	smash("Kitchen", "cereal", v3(-174, 37, 6)),
+	smash("Kitchen", "plates", v3(-222, 43, -88)),
+	smash("Kitchen", "teapot", v3(-291, 43, -87)),
+	smash("Kitchen", "duck", v3(-327, 43, 58)), -- in the sink
+	smash("Kitchen", "popcorn", v3(-318, 46, 0)), -- on the range
+	smash("Kitchen", "fruitbowl", v3(-216, 42, 94)),
+	smash("Kitchen", "cookies", v3(-331, 43, -66)),
+	smash("Kitchen", "can", v3(-146, 42, 94)),
+	smash("Kitchen", "vase", v3(-78, 42, 70)),
+	smash("Kitchen", "crate", v3(-74, 14, -14)),
+
+	smash("Hallway", "hats", v3(-53, 82, -103)),
+	smash("Hallway", "lamp", v3(51, 41, -105)),
+	smash("Hallway", "umbrella", v3(-49, 14, -142)),
+	smash("Hallway", "vase", v3(-54, 38, -60)),
+	smash("Hallway", "parcels", v3(0, 8, -136)),
+	smash("Hallway", "clock", v3(43, 66, -133)),
+	smash("Hallway", "ball", v3(50, 8, 140)),
+	smash("Hallway", "plant", v3(-48, 62, 142)),
+
+	smash("Living", "lamp", v3(334, 62, -90), 11),
+	smash("Living", "cushion", v3(262, 40, 28)),
+	smash("Living", "books", v3(207, 24, -24)),
+	smash("Living", "globe", v3(364, 40, 98), 13),
+	smash("Living", "blocks", v3(258, 8, -66)),
+	smash("Living", "teddy", v3(190, 40, 28)),
+	smash("Living", "gramophone", v3(75, 38, 65)),
+	smash("Living", "candles", v3(72, 57, -70)),
+	smash("Living", "chess", v3(312, 35, 84)),
+	smash("Living", "popcorn", v3(188, 27, -85)),
+} :: { Types.Target }
+
+Layout.Jobs = {
+	hook = v3(0, 60, 0), -- the jam jar and the pilot hang here
+	pool = v3(0, 0, -90), -- middle of the paddling pool, on the floor
+	-- The bomber's way between the homes, clear for a ball of 10. From the kitchen: points 2 to 9. From the
+	-- living room: points 8 down to 1. (Point 1 and 9 are the last stretch to the other base.)
+	route = {
+		v3(-160, 64, 20),
+		v3(-128, 66, 24),
+		v3(-62, 62, 34),
+		v3(-38, 62, 26),
+		v3(0, 62, 8),
+		v3(38, 62, 0),
+		v3(62, 62, 0),
+		v3(116, 64, 0),
+		v3(170, 66, 8),
+	},
+}
 
 -- Stunt lines ------------------------------------------------------------------------------------------
 -- Fly the gates in order, either way round. A gate faces the way the line runs; its disc never touches anything
@@ -149,28 +249,28 @@ Layout.Secrets = {
 
 -- Pickups float here. `bonus`: gold, double ammo, only on the shortcuts ---------------------------------------------------------------------------------
 Layout.Pickups = {
-	{ id = "K1", room = "Kitchen", position = v3(-190, 19, -85), kinds = { "rocket", "tack" }, bonus = true }, -- inside the cabinets
+	{ id = "K1", room = "Kitchen", position = v3(-190, 19, -85), kinds = { "rocket" }, bonus = true }, -- inside the cabinets
 	{ id = "K2", room = "Kitchen", position = v3(-296, 60, 0), kinds = { "glue" } }, -- in front of the hood
 	{ id = "K3", room = "Kitchen", position = v3(-204, 13, 14), kinds = { "band", "marble" } }, -- under the table
 	{ id = "K4", room = "Kitchen", position = v3(-132, 35.6, 67), kinds = { "band" } }, -- through the chair back
 	{ id = "K5", room = "Kitchen", position = v3(-262, 74, 60), kinds = { "rocket", "marble" } },
-	{ id = "K6", room = "Kitchen", position = v3(-130, 100, -36), kinds = { "glue", "tack" } },
+	{ id = "K6", room = "Kitchen", position = v3(-130, 100, -36), kinds = { "glue" } },
 	{ id = "K7", room = "Kitchen", position = v3(-108, 15, -44), kinds = { "marble", "band" } }, -- low, where the crumbs lead in
 
 	{ id = "H1", room = "Hallway", position = v3(-30, 106, -49), kinds = { "rocket" }, bonus = true }, -- in the duct
 	{ id = "H2", room = "Hallway", position = v3(0, 40, -122), kinds = { "glue" } },
-	{ id = "H3", room = "Hallway", position = v3(0, 20, 134), kinds = { "tack", "marble" } }, -- under the landing
+	{ id = "H3", room = "Hallway", position = v3(0, 20, 134), kinds = { "marble" } }, -- under the landing
 	{ id = "H4", room = "Hallway", position = v3(0, 88, 128), kinds = { "band", "rocket" } }, -- over the landing
 	{ id = "H5", room = "Hallway", position = v3(0, 13, -40), kinds = { "band" } },
-	{ id = "H6", room = "Hallway", position = v3(-28, 62, -90), kinds = { "tack", "marble" } },
+	{ id = "H6", room = "Hallway", position = v3(-28, 62, -90), kinds = { "marble" } },
 
 	{ id = "L1", room = "Living", position = v3(224, 40, -109), kinds = { "rocket" }, bonus = true }, -- behind the television
-	{ id = "L2", room = "Living", position = v3(224, 9.4, 32), kinds = { "marble", "tack" }, bonus = true }, -- under the sofa
+	{ id = "L2", room = "Living", position = v3(224, 9.4, 32), kinds = { "marble" }, bonus = true }, -- under the sofa
 	{ id = "L3", room = "Living", position = v3(361, 54, 0), kinds = { "rocket" }, bonus = true }, -- up the chimney
 	{ id = "L4", room = "Living", position = v3(120, 70, -70), kinds = { "band" } },
 	{ id = "L5", room = "Living", position = v3(312, 20, 4), kinds = { "glue" } }, -- low, between the hearth and the sofa
 	{ id = "L6", room = "Living", position = v3(306, 80, -60), kinds = { "band", "marble" } },
-	{ id = "L7", room = "Living", position = v3(130, 60, 60), kinds = { "tack", "band" } },
+	{ id = "L7", room = "Living", position = v3(130, 60, 60), kinds = { "band" } },
 	{ id = "L8", room = "Living", position = v3(224, 32, -56), kinds = { "marble", "rocket" } },
 } :: { Types.PickupSpot }
 
@@ -455,10 +555,10 @@ Layout.Events = {
 	{
 		room = "Kitchen",
 		kind = "steam",
-		position = v3(-220.7, 44.5, 14), -- tip of the kettle's spout
+		position = v3(-227.7, 44.5, 14), -- tip of the kettle's spout
 		radius = 24,
-		min = v3(-244.7, 44, -10),
-		max = v3(-196.7, 100, 38),
+		min = v3(-251.7, 44, -10),
+		max = v3(-203.7, 100, 38),
 		push = v3(0, 1, 0),
 	},
 	{

@@ -1,8 +1,8 @@
 --!strict
 -- Robot pilots. They fly the same planes with the same Flight code and pull the same triggers as people (Weapons.fire / special).
--- Skill is only Config.Match.BotTiers: aim wander, reaction, how hard they turn. Order of business: docs/DESIGN.md section 14.
+-- Skill is only Config.Match.BotTiers: aim wander, reaction, how hard they turn. Jobs and manners: docs/MISSIONS.md section 9.
 --   Bots.input(n, dt) each step -> FlightInput      Bots.contact(n, contact), Bots.hurt(n, by), Bots.threat(n, shot), Bots.launched(n), Bots.reset(n)
--- Calls out: Slots.mercy(n), Surprises.active(), Surprises.room, Weapons.fire/special/locked, Train.prize(), Train.coming, Rooms.owners/state, Pickups.list, Match.phase
+-- Calls out: Slots.mercy(n), Slots.newcomer(n), Weapons.fire/special/locked, Targets.list/up/team, Bases.underFire(team), Batteries.drops, Pickups.list, Match.clock/live/home
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -12,12 +12,16 @@ local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Match)
 local Flight = require(Shared.Flight)
 local Layout = require(Shared.Layout)
+local Missions = require(Shared.Config.Missions)
 local RoomRules = require(Shared.RoomRules)
-local TrainPath = require(Shared.TrainPath)
+local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
 local RULES = Config.BotRules
-local rad, abs, min, max, clamp = math.rad, math.abs, math.min, math.max, math.clamp
+local ROLES = Missions.Bots
+-- Attack runs on things that do not move: open fire inside `far`, break off at `near` (base: from its middle), fly out to `out`, turn round
+local RUN = { far = 170, base = 46, toy = 24, out = 95, time = 4.5 }
+local rad, min, max, clamp = math.rad, math.min, math.max, math.clamp
 local PI, TAU = math.pi, 2 * math.pi
 
 type Brain = {
@@ -25,9 +29,16 @@ type Brain = {
 	input: Types.FlightInput,
 	thinkAt: number,
 	-- what it wants
-	job: string, -- "fight" | "capture" | "defend" | "train" | "glue" | "pickup" | "blast" | "roam"
-	role: string, -- given by the team: "fight" | "capture" | "defend" | "train"
-	room: string,
+	job: string, -- "fight" | "attack" | "guard" | "glue" | "pickup" | "roam"
+	role: string, -- given by the team: "fight" | "base" | "toys" | "guard"
+	thing: number, -- target it is making runs at, 0 = none
+	thingAt: number, -- chosen
+	lined: boolean, -- flying straight at it: may shoot
+	outUntil: number, -- breaking away from it until then
+	out: Vector3,
+	ram: number, -- a smashable it is about to fly through
+	ramUntil: number,
+	ramSeen: number, -- the last one it thought about
 	goal: Vector3, -- where it is flying to
 	direct: boolean, -- the goal is in sight
 	fits: boolean, -- the plane could fly straight to its target
@@ -67,8 +78,6 @@ type Brain = {
 	wall: Vector3, -- normal of the last thing it bumped
 	extend: number, -- until this time fly straight on: the goal is inside the turning circle
 	boostEnd: number,
-	staged: boolean, -- lined up for the ring
-	waitedAt: number,
 	bold: boolean, -- takes shortcuts
 	-- stuck check
 	markAt: number,
@@ -160,7 +169,8 @@ local function nodeNear(p: Vector3, look: Vector3?, radius: number): number
 	return best[1] or 1
 end
 
-local ringNodes: { [string]: number } = {}
+local homeNodes: { [string]: number } = {} -- above each fort, and the middle of the Hallway
+local thingNodes: { [number]: number } = {}
 local spotNodes: { number } = {}
 
 -- Seeing ---------------------------------------------------------------------------------------------------------------------
@@ -202,94 +212,77 @@ end
 
 -- Orders for the whole team --------------------------------------------------------------------------------------------------------
 
+local rolesUntil = { 0, 0 }
+
+local function foeBase(team: number): number
+	return TargetRules.BASE + 3 - team
+end
+
+local function costTo(b: Brain, role: string, team: number): number
+	local from = nodeOf(b.n)
+	if role == "base" then
+		return CALM.cost[homeNodes[ctx.Match.home(3 - team)]][from]
+	elseif role == "toys" then
+		local best = math.huge
+		for _, e in ctx.Targets.list do
+			if e.alive and e.team ~= team and e.target.group == "toy" then
+				best = min(best, CALM.cost[thingNodes[e.target.n]][from])
+			end
+		end
+		return best
+	end
+	return 0
+end
+
 local function orders(team: number)
-	local free: { Brain } = {}
+	local crew: { Brain } = {}
 	for _, b in Bots.brains do
-		local p = ctx.Planes.list[b.n]
-		if p.team == team and p.alive and ctx.Slots.isBot(b.n) then
-			table.insert(free, b)
+		if ctx.Planes.list[b.n].team == team and ctx.Slots.isBot(b.n) then
+			table.insert(crew, b)
 		end
 	end
-	local function take(node: number, role: string, room: string, keep: boolean)
-		local best, bestCost = 0, math.huge
-		for i, b in free do
-			local cost = CALM.cost[node][nodeOf(b.n)]
-			if keep and b.role == role and b.room == room then
-				cost -= 120 -- no swapping jobs half way
-			end
-			if ctx.Slots.list[b.n].attrs.Special == "firework" then
-				cost += 1000
-			end
-			if cost < bestCost then
-				best, bestCost = i, cost
-			end
-		end
-		if best > 0 then
-			local b = table.remove(free, best) :: Brain
-			if b.room ~= room or b.role ~= role then
-				b.staged = false
-			end
-			b.role, b.room = role, room
-		end
-	end
-	local prize = ctx.Train.prize()
-	if prize or ctx.Train.coming then
-		local node = nodeNear(prize or TrainPath.prize(0), nil, 2)
-		for _ = 1, RULES.wantPrize do
-			take(node, "train", "", true)
-		end
-	end
-	local golden = ctx.Surprises.room
-	local wanted: { string }, held: { string } = {}, {}
-	for id, owner in ctx.Rooms.owners do
-		if owner == team then
-			table.insert(held, id)
-		elseif ctx.Rooms.state[id].lock < 5 then -- a locked room is worth flying to only just before it opens
-			table.insert(wanted, id)
-		end
-	end
-	table.sort(wanted) -- the same order every time, or jobs would flicker
-	table.sort(held)
-	if #wanted > 0 then
-		for _ = 1, RULES.capturers do
-			-- nearest pilot to any wanted room
-			local pick, pickCost = wanted[1], math.huge
-			for _, id in wanted do
-				for _, b in free do
-					local cost = CALM.cost[ringNodes[id]][nodeOf(b.n)]
-					if b.role == "capture" and b.room == id then
-						cost -= 120
-					end
-					if id == golden then
-						cost -= 250 -- worth three rooms: go there first
-					end
-					if cost < pickCost then
-						pick, pickCost = id, cost
-					end
+	if now >= rolesUntil[team] and ctx.Match.live() and ctx.Match.home(team) ~= "" then
+		rolesUntil[team] = now + ROLES.baseTime
+		local free = table.clone(crew)
+		for _, wanted in ROLES.roles do
+			local role = if wanted == "job" then "fight" else wanted -- no jobs yet
+			local best, bestCost = 0, math.huge
+			for i, b in free do
+				local cost = costTo(b, role, team)
+				if cost <= bestCost then
+					best, bestCost = i, cost
 				end
 			end
-			take(ringNodes[pick], "capture", pick, true)
+			local b = table.remove(free, best)
+			if b then
+				b.role = role
+			end
 		end
 	end
-	if #held > 0 then
-		local worst, worstScore = held[1], -math.huge
-		for _, id in held do
-			local score = (1 - abs(ctx.Rooms.state[id].progress)) * 200 + (if id == golden then 250 else 0)
-			for _, p in ctx.Planes.list do
-				if p.alive and p.team ~= team then
-					score += max(0, 150 - (p.state.position - ctx.Rooms.switch[id].cf.Position).Magnitude)
+	-- somebody goes home while the base is being shot at
+	local need = if ctx.Match.live() and ctx.Bases.underFire(team) then ROLES.guards else 0
+	for _, b in crew do
+		if b.role == "guard" then
+			if need > 0 then
+				need -= 1
+			else
+				b.role = "fight"
+			end
+		end
+	end
+	for _ = 1, need do
+		local best, bestCost = nil :: Brain?, math.huge
+		for _, b in crew do
+			if b.role == "fight" and ctx.Planes.list[b.n].alive then
+				local cost = CALM.cost[homeNodes[ctx.Match.home(team)]][nodeOf(b.n)]
+				if cost < bestCost then
+					best, bestCost = b, cost
 				end
 			end
-			if score > worstScore then
-				worst, worstScore = id, score
-			end
 		end
-		for _ = 1, RULES.defenders do
-			take(ringNodes[worst], "defend", worst, true)
+		if best then
+			best.role = "guard"
 		end
-	end
-	for _, b in free do
-		b.role, b.room = "fight", ""
 	end
 end
 
@@ -309,12 +302,23 @@ local function attackers(victim: number): number -- how many bots may go for the
 	if ctx.Slots.isBot(victim) then
 		return 3
 	end
-	return if ctx.Slots.mercy(victim) then Config.Mercy.chasers else RULES.attackersPerHuman
+	return if ctx.Slots.newcomer(victim) then Missions.Newcomer.chasers elseif ctx.Slots.mercy(victim) then Config.Mercy.chasers else RULES.attackersPerHuman
+end
+
+-- The first seconds are for toys and bases; newcomers are left alone for longer, unless they started it
+local function peace(b: Brain, victim: number): boolean
+	local clock = ctx.Match.clock()
+	if clock < 0 then
+		return false
+	elseif ctx.Slots.newcomer(victim) then
+		return clock < Missions.Newcomer.peace and not (b.hurtBy == victim and now - b.hurtAt < 6)
+	end
+	return clock < ROLES.peace
 end
 
 local function pickTarget(b: Brain, p: any, range: number)
 	local current = if b.target > 0 then target(b.target) else nil
-	if current and current.life ~= b.targetLife then
+	if current and (current.life ~= b.targetLife or peace(b, b.target)) then
 		current = nil
 	end
 	if current and sees(b.n, b.target) then
@@ -326,7 +330,7 @@ local function pickTarget(b: Brain, p: any, range: number)
 	local look = Flight.look(p.state)
 	local best, bestScore = 0, math.huge
 	for _, q in ctx.Planes.list do
-		if q.team ~= p.team and target(q.n) then
+		if q.team ~= p.team and target(q.n) and not peace(b, q.n) then
 			local d = q.state.position - p.state.position
 			local length = d.Magnitude
 			if length <= range and sees(b.n, q.n) then
@@ -339,9 +343,6 @@ local function pickTarget(b: Brain, p: any, range: number)
 				end
 				if chasers(q.n, b.n) >= attackers(q.n) then
 					score += 1e4
-				end
-				if ctx.Slots.list[q.n].attrs.Special == "firework" then
-					score *= 0.5
 				end
 				if score < bestScore then
 					best, bestScore = q.n, score
@@ -411,35 +412,101 @@ local function flyTo(b: Brain, p: any, to: Vector3, goalNode: number, tight: boo
 	b.tight = node.tight
 end
 
--- Lines up with a light switch, goes through, flies on, comes back
-local function flyRing(b: Brain, p: any, room: string)
-	local cf = ctx.Rooms.switch[room].cf
-	local at = p.state.position
-	local d = cf.Position - at
-	local axis = cf.LookVector
-	local depth = d:Dot(axis)
-	local side = if depth > 0 then 1 else -1 -- which way it will go through
-	local off = (d - axis * depth).Magnitude
-	local steep = off / max(abs(depth), 1)
-	local look = Flight.look(p.state)
-	if b.staged then
-		if abs(depth) < 6 or steep > 1.2 then
-			b.staged = false
+-- Attack runs: line up from a distance, shoot, break off before the wall, come back
+local function flyRun(b: Brain, p: any, n: number)
+	local target = TargetRules.byNumber[n]
+	local at, look = p.state.position, Flight.look(p.state)
+	local centre = TargetRules.aim(target, now)
+	b.job = "attack"
+	b.lined = false
+	if now < b.outUntil then
+		if (b.out - at).Magnitude > 24 then
+			flyTo(b, p, b.out, nodeNear(b.out, nil, 2), false)
+			return
 		end
-	elseif abs(depth) > 14 and steep < 0.55 and (look:Dot(axis * side) > 0.55 or abs(depth) > 60) then
-		b.staged = true
+		b.outUntil = 0
 	end
-	if b.staged and clear(at, cf.Position, 2) then
-		b.direct, b.goal, b.goalNode, b.tight = true, cf.Position, 0, true
+	local d = centre - at
+	local length = d.Magnitude
+	local near = if target.group == "base" then RUN.base else RUN.toy
+	local off = Ballistics.angle(look, d)
+	if length < near or (length < near * 2 and off > 60) then
+		-- out past it, to whichever side is open
+		local yaw = Flight.angles(look)
+		local best, bestSpace = at + look * 40, 0
+		for i = 0, 5 do
+			local side = (if (i + b.n) % 2 == 0 then 1 else -1) * (0.5 + 0.45 * (i // 2))
+			local dir = Flight.direction(yaw + side, 0.32)
+			local wall = Collide.cast(at, dir * RUN.out, p.stats.radius + 1)
+			local space = if wall then (wall - at).Magnitude - 12 else RUN.out
+			if space > bestSpace then
+				best, bestSpace = at + dir * space, space
+			end
+			if not wall then
+				break
+			end
+		end
+		b.out, b.outUntil = best, now + RUN.time
+		flyTo(b, p, b.out, nodeNear(b.out, nil, 2), false)
 		return
 	end
-	-- a point in front of the ring on this side, or straight on if it has just come through
-	local leaving = look:Dot(axis * side) < 0 and abs(depth) < 62
-	local stage = cf.Position - axis * side * (if leaving then 70 else 58)
-	if not leaving and (stage - at).Magnitude < 26 then
-		stage = cf.Position
+	if length < RUN.far and TargetRules.sees(target, at, now) then
+		b.direct, b.goal, b.goalNode, b.tight, b.lined = true, centre, 0, false, true
+		return
 	end
-	flyTo(b, p, stage, ringNodes[room], false)
+	local over = centre + Vector3.new(0, if target.group == "base" then 30 else 16, 0)
+	flyTo(b, p, over, if target.group == "base" then homeNodes[target.room] else thingNodes[n], false)
+end
+
+local function pickThing(b: Brain, p: any)
+	if b.thing > 0 and not ctx.Targets.up(b.thing) then
+		b.thing = 0
+	end
+	if b.role == "base" then
+		b.thing = foeBase(p.team)
+		return
+	end
+	if b.thing > 0 and now - b.thingAt < ROLES.baseTime then
+		return
+	end
+	local best, bestCost = 0, math.huge
+	for _, e in ctx.Targets.list do
+		if e.alive and e.team ~= p.team and e.target.group ~= "base" then
+			local cost = CALM.cost[thingNodes[e.target.n]][nodeOf(b.n)] + (if e.target.group == "smash" then 160 else 0) + (e.target.n * 17 + b.n * 31) % 60
+			if cost < bestCost then
+				best, bestCost = e.target.n, cost
+			end
+		end
+	end
+	b.thing, b.thingAt = best, now
+end
+
+-- One smashable in five on the way gets flown through
+local function flyThrough(b: Brain, p: any, look: Vector3): boolean
+	local at = p.state.position
+	if b.ram > 0 then
+		if now < b.ramUntil and ctx.Targets.up(b.ram) then
+			b.direct, b.goalNode, b.tight = true, 0, true
+			b.goal = TargetRules.byNumber[b.ram].position + Vector3.new(0, 4, 0)
+			return true
+		end
+		b.ram = 0
+	end
+	for _, e in ctx.Targets.list do
+		local target = e.target
+		if e.alive and target.group == "smash" and target.n ~= b.ramSeen then
+			local to = target.position + Vector3.new(0, 4, 0)
+			local d = to - at
+			if d.Magnitude < 75 and d.Magnitude > 20 and Ballistics.angle(look, d) < 22 and not Collide.blocked(at, to) then
+				b.ramSeen = target.n
+				if random:NextNumber() < ROLES.rammable then
+					b.ram, b.ramUntil = target.n, now + 2.5
+				end
+				return false
+			end
+		end
+	end
+	return false
 end
 
 -- Deciding, four times a second ----------------------------------------------------------------------------------------------------------------
@@ -466,19 +533,6 @@ local function nearestSpot(b: Brain, p: any, glue: boolean, range: number, ahead
 	return best
 end
 
-local function humanAtRing(p: any, room: string): boolean
-	local at = ctx.Rooms.switch[room].cf.Position
-	for _, q in ctx.Planes.list do
-		if q.alive and q.team == p.team and q.n ~= p.n and not ctx.Slots.isBot(q.n) then
-			local d = at - q.state.position
-			if d.Magnitude < 100 and d.Magnitude > 4 and Flight.look(q.state):Dot(d.Unit) > 0.8 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 local function useSpecial(b: Brain, p: any, tier: Config.BotTier, look: Vector3)
 	local attrs = ctx.Slots.list[b.n].attrs
 	local id = attrs.Special
@@ -498,8 +552,15 @@ local function useSpecial(b: Brain, p: any, tier: Config.BotTier, look: Vector3)
 		end
 		return
 	end
+	if b.lined and b.job == "attack" then
+		local d = b.goal - p.state.position
+		if (id == "rocket" or id == "marble") and Ballistics.angle(look, d) < 8 and d.Magnitude < (if id == "marble" then 80 else 150) then
+			ctx.Weapons.special(b.n, muzzle, look, nil, b.thing)
+		end
+		return
+	end
 	local q = if b.target > 0 then target(b.target) else nil
-	if not q or not sees(b.n, b.target) then
+	if not q or not sees(b.n, b.target) or (id == "rocket" and Missions.Newcomer.noMissiles and ctx.Slots.newcomer(b.target)) then
 		return
 	end
 	local to = q.state.position - p.state.position
@@ -532,7 +593,7 @@ local function think(b: Brain, p: any)
 		if (at - b.mark).Magnitude < 20 and (b.bumps >= 2 or (at - b.mark).Magnitude < 10) then
 			Bots.freed += 1
 			b.goalNode, b.path, b.step = -1, {}, 1
-			b.target, b.staged = 0, false
+			b.target, b.ram, b.outUntil = 0, 0, 0
 			-- towards the nearest open flight line, or the widest space there is
 			local node = NAV[nodeNear(at, nil, p.stats.radius * 0.9)]
 			local out = node.position - at
@@ -563,13 +624,12 @@ local function think(b: Brain, p: any)
 		b.markAt, b.mark, b.bumps = now, at, 0
 	end
 
-	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "defend" then 130 else 110
-	if ctx.Surprises.active() == "blackout" then
-		sight = min(sight, Config.Surprises.blackout.botSight)
-	end
+	-- on its way to a base it only minds whoever is close or has shot at it
+	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "guard" then 180 elseif now - b.hurtAt < 3 then 80 else 50
 	pickTarget(b, p, sight)
 	useSpecial(b, p, tier, look)
 	local enemy = if b.target > 0 then target(b.target) else nil
+	b.lined = false
 
 	-- 3 low health: glue
 	if p.health < p.stats.health * RULES.glueBelow and special ~= "firework" then
@@ -580,50 +640,18 @@ local function think(b: Brain, p: any)
 			return
 		end
 	end
-	-- 4 the big firework
-	if special == "firework" then
-		b.job = "blast"
-		local room, roomCost = nil :: string?, math.huge
-		for id, owner in ctx.Rooms.owners do
-			if owner ~= p.team then
-				local cost = CALM.cost[ringNodes[id]][nodeOf(b.n)]
-				if cost < roomCost then
-					room, roomCost = id, cost
-				end
+	-- 4 batteries hanging about
+	if now >= b.outUntil and not (enemy and (enemy.state.position - at).Magnitude < 60) then
+		for _, d in ctx.Batteries.drops do
+			local way = d.pos - at
+			if way.Magnitude < 90 and Ballistics.angle(look, way) < 50 and clear(at, d.pos, p.stats.radius * 0.9) then
+				b.job, b.direct, b.goalNode, b.tight, b.goal = "pickup", true, 0, false, d.pos
+				return
 			end
 		end
-		if room then
-			local ring = ctx.Rooms.switch[room].cf.Position
-			local d = ring - at
-			if RoomRules.roomAt(at) == room and d.Magnitude < 130 and Ballistics.angle(look, d) < 25 and not Collide.blocked(at, ring) then
-				ctx.Weapons.special(b.n, at + look * Combat.MuzzleGap, look, nil, nil)
-			end
-			flyTo(b, p, ring, ringNodes[room], false)
-			return
-		elseif enemy and sees(b.n, b.target) then
-			local d = enemy.state.position - at
-			if d.Magnitude < 130 and Ballistics.angle(look, d) < 10 then
-				ctx.Weapons.special(b.n, at + look * Combat.MuzzleGap, look, nil, nil)
-			end
-		end
-	end
-	-- 5 the train
-	if b.role == "train" then
-		local prize = ctx.Train.prize()
-		b.job = "train"
-		if prize then
-			local started = ctx.Train.startedAt
-			local lead = min(2.5, (prize - at).Magnitude / (p.state.speed + 10))
-			local meet = TrainPath.prize(now - started + lead)
-			flyTo(b, p, meet, nodeNear(meet, nil, 2), true)
-		else
-			local wait = TrainPath.prize(0) + Vector3.new(0, 14, 0)
-			flyTo(b, p, wait, nodeNear(wait, nil, 2), false)
-		end
-		return
 	end
 	-- something useful right in front
-	if special ~= "firework" then
+	if special ~= "firework" and now >= b.outUntil then
 		local i = 0
 		if special == "" then
 			i = nearestSpot(b, p, false, 85, true)
@@ -637,30 +665,24 @@ local function think(b: Brain, p: any)
 			return
 		end
 	end
-	-- 6 switches
-	if b.role == "capture" and ctx.Rooms.owners[b.room] ~= p.team then
-		b.job = "capture"
-		if humanAtRing(p, b.room) and now - b.waitedAt < RULES.leaveHumanCaptures then
-			b.staged = false
-			flyTo(b, p, ctx.Rooms.switch[b.room].cf.Position + Vector3.new(0, 34, 0), ringNodes[b.room], false)
-			return
-		elseif not humanAtRing(p, b.room) then
-			b.waitedAt = now
-		end
-		flyRing(b, p, b.room)
+	if not enemy and flyThrough(b, p, look) then
+		b.job = "pickup"
 		return
 	end
-	if b.role == "defend" and b.room ~= "" and not (enemy and (enemy.state.position - at).Magnitude < 110) then
-		b.job = "defend"
-		if abs(ctx.Rooms.state[b.room].progress) < 0.99 then
-			flyRing(b, p, b.room) -- puts the lost half back
+	-- 5 its base is under fire: go and see who does it
+	if b.role == "guard" and not enemy then
+		b.job = "guard"
+		local home = homeNodes[ctx.Match.home(p.team)]
+		flyTo(b, p, NAV[home].position, home, false)
+		return
+	end
+	-- 6 bases and toys. Nobody to fight in the first seconds: everybody does this
+	if not enemy and ctx.Match.live() and (b.role == "base" or b.role == "toys" or ctx.Match.clock() < ROLES.peace) then
+		pickThing(b, p)
+		if b.thing > 0 then
+			flyRun(b, p, b.thing)
 			return
 		end
-		local centre = ctx.Rooms.switch[b.room].cf.Position
-		local d = at - centre
-		local a = math.atan2(d.Z, d.X) + (if b.n % 4 < 2 then 0.9 else -0.9)
-		flyTo(b, p, centre + Vector3.new(math.cos(a) * 42, 4, math.sin(a) * 42), ringNodes[b.room], false)
-		return
 	end
 	-- 7 fight
 	if enemy then
@@ -691,7 +713,7 @@ local function think(b: Brain, p: any)
 	if best > 0 then
 		flyTo(b, p, ctx.Planes.list[best].state.position, nodeOf(best), false)
 	else
-		local i = ringNodes[RoomRules.roomAt(at) or "Hallway"]
+		local i = homeNodes[RoomRules.roomAt(at) or "Hallway"]
 		flyTo(b, p, NAV[i].position, i, false)
 	end
 end
@@ -712,17 +734,25 @@ local function shoot(b: Brain, p: any, tier: Config.BotTier, look: Vector3, dt: 
 	local ease = min(1, dt * 3)
 	b.aimX += (b.driftX - b.aimX) * ease
 	b.aimY += (b.driftY - b.aimY) * ease
-	local q = if b.target > 0 then target(b.target) else nil
-	if not q or q.life ~= b.targetLife or not sees(b.n, b.target) then
-		return nil
-	end
 	local w = Combat.Weapons[Combat.Primary]
 	local at = p.state.position
-	local lead = Ballistics.lead(at, q.state.position, Flight.look(q.state) * q.state.speed, w.speed)
+	local lead: Vector3, d: number
+	local wide = 0 -- degrees more it may be off: a fort fills the window
+	if b.lined then
+		lead = b.goal
+		d = (lead - at).Magnitude
+		wide = math.deg(math.atan(TargetRules.byNumber[b.thing].radius / max(d, 1))) * 0.7
+	else
+		local q = if b.target > 0 then target(b.target) else nil
+		if not q or q.life ~= b.targetLife or not sees(b.n, b.target) then
+			return nil
+		end
+		lead = Ballistics.lead(at, q.state.position, Flight.look(q.state) * q.state.speed, w.speed)
+		d = (q.state.position - at).Magnitude
+	end
 	local yaw, pitch = Flight.angles(lead - at)
 	local wish = Flight.direction(yaw + rad(b.aimX), pitch + rad(b.aimY))
-	local d = (q.state.position - at).Magnitude
-	local onTarget = now >= b.reactAt and d < tier.range and Ballistics.angle(look, wish) < tier.fireAngle
+	local onTarget = now >= b.reactAt and d < tier.range and Ballistics.angle(look, wish) < tier.fireAngle + wide
 	if now >= b.burstEnd and (b.firing or onTarget) then -- squeezes when lined up, then lets go for a moment
 		b.firing = not b.firing
 		b.burstEnd = now + (if b.firing then tier.burst else tier.pause) * (0.7 + random:NextNumber() * 0.6)
@@ -765,7 +795,7 @@ local function lookAhead(b: Brain, p: any, want: Vector3)
 	b.squeeze = (wall - s.position).Magnitude < reach * 0.55
 	local goal = (b.goal - s.position).Magnitude
 	if b.tight and Ballistics.angle(look, want) < 12 and goal < reach and not Collide.cast(s.position, want * goal, p.stats.radius * 0.8) then
-		return -- threading a ring or a tunnel on purpose
+		return -- threading a tunnel on purpose
 	end
 	local yaw, pitch = Flight.angles(want)
 	local best, bestScore = want, -math.huge
@@ -896,7 +926,7 @@ end
 function Bots.contact(n: number, contact: Types.Contact)
 	local b, s = Bots.brains[n], ctx.Planes.list[n].state
 	b.bumps += 1
-	b.staged = false
+	b.ram = 0
 	if not b.direct then
 		b.goalNode = -1 -- find the way again from here
 	end
@@ -942,11 +972,12 @@ end
 
 function Bots.reset(n: number)
 	local b = Bots.brains[n]
-	b.job, b.role, b.room = "roam", "fight", ""
+	b.job = "roam"
+	b.thing, b.thingAt, b.lined, b.outUntil, b.ram, b.ramSeen = 0, 0, false, 0, 0, 0
 	b.path, b.step, b.goalNode = {}, 1, -1
 	b.target, b.targetAt, b.shot, b.rollAt = 0, 0, nil, 0
 	b.hurtBy, b.hurtAt, b.avoid, b.extend, b.boostEnd = 0, -10, nil, 0, 0
-	b.staged, b.bumps, b.jams = false, 0, 0
+	b.bumps, b.jams = 0, 0
 	b.thinkAt = now + random:NextNumber() * RULES.think
 	b.bold = random:NextNumber() < ctx.Slots.list[n].tier.turn - 0.6
 end
@@ -969,7 +1000,14 @@ function Bots.init(context: { [string]: any })
 			thinkAt = 0,
 			job = "roam",
 			role = "fight",
-			room = "",
+			thing = 0,
+			thingAt = 0,
+			lined = false,
+			outUntil = 0,
+			out = Vector3.zero,
+			ram = 0,
+			ramUntil = 0,
+			ramSeen = 0,
 			goal = Vector3.zero,
 			direct = true,
 			fits = false,
@@ -1006,8 +1044,6 @@ function Bots.init(context: { [string]: any })
 			rateY = 0,
 			extend = 0,
 			boostEnd = 0,
-			staged = false,
-			waitedAt = 0,
 			bold = false,
 			markAt = 0,
 			mark = Vector3.zero,
@@ -1015,8 +1051,17 @@ function Bots.init(context: { [string]: any })
 			jams = 0,
 		}
 	end
-	for _, switch in Layout.Switches do
-		ringNodes[switch.room] = nodeNear(switch.cf.Position, nil, 0)
+	for _, room in Layout.Rooms do
+		homeNodes[room.id] = nodeNear((room.min + room.max) / 2, nil, 1.5)
+	end
+	for _, spot in Layout.Bases do
+		homeNodes[spot.room] = nodeNear(spot.plan, nil, 1.5)
+	end
+	for _, thing in TargetRules.list do
+		if thing.group ~= "base" then -- bases move house every match
+			local middle = if thing.to then (thing.position + thing.to) / 2 else thing.position
+			thingNodes[thing.n] = nodeNear(middle + Vector3.new(0, thing.radius + 5, 0), nil, 1.5)
+		end
 	end
 	for i, spot in Layout.Pickups do
 		spotNodes[i] = nodeNear(spot.position, nil, 1.5)

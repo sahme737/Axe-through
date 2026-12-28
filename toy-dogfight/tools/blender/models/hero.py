@@ -395,7 +395,7 @@ def main():
         for t in table: f.write(f'\t{t[0]} = "{ids.get(t[0], "")}",\n')
         f.write("}\n\nlocal Meshes: { [string]: MeshInfo } = {\n")
         for k, s, p, sl, size, c in table: f.write(f'\t{k} = {{ set = "{s}", piece = "{p}", slot = "{sl}", size = {v(size)}, center = {v(c)} }},\n')
-        f.write("}\n\nreturn { Ids = Ids, Meshes = Meshes }\n")
+        f.write("}\n\n" + old[old.index("-- Toys ---"):])  # the hand-written toy colours and the return
     if len(sys.argv) > 1: json.dump(render, open(sys.argv[1], "w"))
 
 if __name__ == "__main__":

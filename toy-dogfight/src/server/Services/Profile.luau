@@ -3,7 +3,7 @@
 --
 -- FOR GAMEPLAY CODE (all safe to call at any time, with any player, before the save has loaded or after they left):
 --   Profile.reward(player, reason, parts, xp): number
---       In-match earnings ("down", "assist", "pass", "capture", "prize", "drop", "streak", "streakEnd" ...).
+--       In-match earnings ("down", "assist", "toy", "basePercent", "jobWin", "ko", "streak", a moment ...).
 --       Applies the per-match cap (Config.Goals.Parts.actionCap), sends `Game` Reward {reason, amount, xp} and returns the
 --       parts really paid. Amounts come from Economy.action(name). "finish", "win" and "mvp" are ignored: use finishMatch.
 --   Profile.finishMatch(player, { eligible, won, mvp, score, planeId }): Summary
@@ -11,7 +11,7 @@
 --       seconds and still here. Pays finish, win, MVP, friends bonus, first win and mastery, and counts the goals
 --       "match", "win", "mvp" and "score" (do not count those four yourself). A second call for the same MatchId pays
 --       nothing and returns the first summary. The returned table goes straight into the `Results` rewards field.
---   Profile.records(player, { downs, captures, score, streak, damage }): { { key, value, old } }
+--   Profile.records(player, { score, downs, base, streak, damage }): { { key, value, old } }
 --       New personal bests. Call once at the end of the match, before finishMatch; sends `Game` Record itself.
 --   Profile.foundSecret(player, id): boolean   a stunt line flown. True (and `Game` Secret, and 20 parts) only the first time ever;
 --       ids come from Layout.Secrets. The last one also gives the Explorer look
@@ -54,7 +54,7 @@ local Shop = require(Shared.Config.Shop)
 local Net = require(Shared.Net)
 
 local SAVE = Shop.Save
-local VERSION = 2
+local VERSION = 3
 local MAX_PARTS = 1e9
 
 export type GoalState = { id: string, progress: number, claimed: boolean }
@@ -200,6 +200,31 @@ local function fresh(): Data
 	}
 end
 
+-- Version 2 goals: { target, reward, id now (if renamed), target now (if it lives on) }. Used by the migration only
+local OLD_GOALS: { [string]: { any } } = {
+	e_match = { 2, 40, false, 2 },
+	e_pickup = { 8, 40 },
+	e_pass = { 6, 40 },
+	e_drop = { 5, 40 },
+	m_down = { 10, 60, "m_shot", 25 },
+	m_capture = { 5, 60 },
+	m_assist = { 7, 60, "m_help", 12 },
+	m_special = { 8, 60, false, 12 },
+	m_event = { 6, 60 },
+	h_win = { 2, 90, false, 2 },
+	h_guard = { 5, 90, false, 8 },
+	h_prize = { 2, 90 },
+	h_streak = { 2, 90, false, 4 },
+	h_dodge = { 4, 90, false, 4 },
+	w_match = { 12, 200, false, 12 },
+	w_score = { 15000, 200, "w_points", 25000 },
+	w_capture = { 25, 250 },
+	w_win = { 8, 250, false, 8 },
+	w_down = { 50, 300, "w_shot", 150 },
+	w_special = { 35, 300 },
+	w_friends = { 5, 250, false, 5 },
+}
+
 -- MIGRATIONS[n] turns version n data into version n + 1. Never edit an old one.
 local MIGRATIONS: { [number]: (any) -> any } = {
 	-- 1 -> 2: Loop, Comet and Mallard got cheaper. Built pieces stay, and what they cost too much comes back.
@@ -211,6 +236,27 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 			local built = kits[id]
 			if finite(built) and finite(data.parts) then
 				data.parts += less * (spent[math.clamp(math.floor(built), 0, 8)] or 0)
+			end
+		end
+		return data
+	end,
+	-- 2 -> 3: "Smash their base!". Goals finished under the old targets are paid now, progress in the ones that live on is
+	-- scaled to the new target, and Goals swaps the rest for new ones. Medals, old records and counts stay as they are.
+	[2] = function(data)
+		for _, key in { "daily", "weekly" } do
+			for _, goal in if type(data[key]) == "table" then data[key] else {} do
+				local old = if type(goal) == "table" then OLD_GOALS[goal.id] else nil
+				if old and finite(goal.progress) and goal.claimed ~= true then
+					if goal.progress >= old[1] then
+						data.parts = (if finite(data.parts) then data.parts else 0) + old[2]
+						goal.claimed = true
+					elseif old[4] then
+						goal.progress = math.floor(goal.progress / old[1] * old[4])
+					end
+				end
+				if old and old[3] then
+					goal.id = old[3]
+				end
 			end
 		end
 		return data
@@ -630,6 +676,10 @@ function Profile.view(player: Player): any
 		points[id] = math.floor(data.stats["mastery_" .. id] or 0)
 		mastery[id] = Economy.masteryRank(points[id])
 	end
+	local records: { [string]: number } = {}
+	for _, key in Goals.Records do
+		records[key] = data.records[key]
+	end
 	local view: any = {
 		parts = data.parts,
 		xp = data.xp,
@@ -655,7 +705,7 @@ function Profile.view(player: Player): any
 		dailyParts = gift,
 		firstWinReady = data.firstWinDay < Economy.day(t),
 		medals = table.clone(data.medals),
-		records = table.clone(data.records),
+		records = records,
 		mastery = mastery,
 		masteryPoints = points,
 		secrets = table.clone(data.secrets),

@@ -1,15 +1,16 @@
 --!nocheck
--- The polish rules on the real server: moments, mercy, dealt, surprises, titles, FLY AGAIN, seats at the workbench, friends, secrets.
+-- The polish rules on the real server: moments, mercy, dealt, titles, FLY AGAIN, seats at the workbench, friends, secrets.
 local Game = require("./lib/game")
 local g = Game.new({ seed = 5 })
 local h, ctx = g.h, g.ctx
 local V, CF, V2 = h.env.Vector3, h.env.CFrame, h.env.Vector2
 local Config = h.require("Shared/Config/Match")
 local Combat = h.require("Shared/Config/Combat")
+local Missions = h.require("Shared/Config/Missions")
 local Flight = h.require("Shared/Flight")
 local Layout = h.require("Shared/Layout")
 local RoomRules = h.require("Shared/RoomRules")
-local Planes, Slots, Match, Moments, Surprises, Weapons = ctx.Planes, ctx.Slots, ctx.Match, ctx.Moments, ctx.Surprises, ctx.Weapons
+local Planes, Slots, Match, Moments, Weapons = ctx.Planes, ctx.Slots, ctx.Match, ctx.Moments, ctx.Weapons
 local none = { steer = V2.zero, boost = false, roll = 0, brake = false }
 
 local people, events = {}, {}
@@ -84,16 +85,9 @@ while Match.phase ~= "Playing" do
 end
 assert(g.state:GetAttribute("AgainNeed") == 0, "nobody is asked in flight")
 
--- what the match brings -----------------------------------------------------------------------------------------------------------------
-local start = Match.endsAt - Config.Phases.playing
-assert(table.find(Config.Surprises.order, g.state:GetAttribute("Surprise")), "a surprise is chosen")
-assert(math.abs(g.state:GetAttribute("SurpriseAt") - start - Config.Surprises.at) < 0.01, "at 2:00")
-assert(g.state:GetAttribute("SurpriseEnds") > g.state:GetAttribute("SurpriseAt") and g.state:GetAttribute("GoldenRoom") == "")
-local timetable = g.state:GetAttribute("Timetable")
-assert(timetable >= 1 and timetable <= 3 and RoomRules.events() == Config.RoomEvents[timetable], "everyone reads the same timetable")
-
 -- hold the match still and fly by hand ------------------------------------------------------------------------------------------------------
-Match.endsAt = h.epoch + h.now + 230
+Match.endsAt = h.epoch + h.now + 200
+ctx.Toys.step = function() end
 ctx.Bots.input = function()
 	return none
 end
@@ -158,7 +152,7 @@ assert(#moment("payback") == 0, "the wrong one")
 local score = Slots.list[a].attrs.Score
 kill(a, foes[1])
 assert(moment("payback")[1].other == foes[1], "payback")
-assert(Slots.list[a].attrs.Score >= score + Config.PlayerScore.down + 50)
+assert(Slots.list[a].attrs.Score >= score + Missions.Score.down + 50)
 events = {}
 kill(a, foes[1])
 assert(#moment("payback") == 0, "once")
@@ -188,12 +182,23 @@ do
 end
 
 calm()
-Moments.capture(a, "Hallway")
+Moments.finisher(a)
 assert(#moment("last") == 0, "not at half time")
+for i = 1, 5 do
+	run(if i == 1 then 0 else 2)
+	Moments.wrecker(a)
+end
+assert(#moment("wrecker") == 1, "five things in eight seconds")
+for _ = 1, 5 do
+	run(4)
+	Moments.wrecker(a)
+end
+assert(#moment("wrecker") == 1, "too slow")
+calm()
 local phase, ends = Match.phase, Match.endsAt
 Match.phase, Match.endsAt = "Finale", h.epoch + h.now + 8
-Moments.capture(a, "Hallway")
-assert(moment("last")[1].room == "Hallway", "last second")
+Moments.finisher(a)
+assert(#moment("last") == 1, "last second")
 Match.phase, Match.endsAt = phase, ends
 
 -- `Hit`.id is the id of the `Shot`; `Down`.dealt ------------------------------------------------------------------------------------------------
@@ -300,62 +305,6 @@ do
 	Slots.list[a].losses = 0
 end
 
--- surprises --------------------------------------------------------------------------------------------------------------------------------------------------
-local variety = RoomRules.variety
-local function surprise(kind)
-	RoomRules.variety = function()
-		return kind, 2
-	end
-	Surprises.reset()
-	Surprises.play(h.epoch + h.now - Config.Surprises.at + 1)
-	RoomRules.variety = variety
-	assert(Surprises.active() == "" and g.state:GetAttribute("Surprise") == kind, "announced first")
-	run(1.1)
-	assert(Surprises.active() == kind, kind .. " is on")
-end
-do
-	ctx.Rooms.reset("Kitchen", "Living")
-	surprise("golden")
-	local room = g.state:GetAttribute("GoldenRoom")
-	assert(ctx.Rooms.state[room] and Surprises.scale(room) == 3 and Surprises.scale("nowhere") == 1, "one golden room")
-	for id in ctx.Rooms.owners do
-		ctx.Rooms.state[id] = RoomRules.new(if id == room then 1 else 0)
-	end
-	run(1 / 30)
-	local rooms = ctx.Rooms.step
-	ctx.Rooms.step = function() end -- nobody drifts through a ring now
-	local before = Match.score(1)
-	run(4)
-	ctx.Rooms.step = rooms
-	assert(math.abs(Match.score(1) - before - 12) <= 3, "three points a second: " .. Match.score(1) - before)
-	run(26.5)
-	assert(Surprises.active() == "" and g.state:GetAttribute("GoldenRoom") == "", "over")
-	assert(g.state:GetAttribute("Surprise") == "golden" and g.state:GetAttribute("SurpriseEnds") > 0, "but still told, for the closing cue")
-
-	Match.endsAt = h.epoch + h.now + 200
-	ctx.Pickups.step = realPickups
-	for _, p in Planes.list do -- nobody eats them
-		if Slots.isBot(p.n) then
-			p.alive, p.respawnAt = false, math.huge
-		end
-	end
-	surprise("rockets")
-	for _, spot in ctx.Pickups.list do
-		assert(spot.ready and spot.kind == "rocket" and spot.folder:GetAttribute("Kind") == "rocket", "rockets everywhere")
-	end
-	Planes.spawn(foes[1])
-	assert(Slots.list[foes[1]].attrs.Special == "rocket", "and at launch")
-	run(20.5)
-	local other = 0
-	for _, spot in ctx.Pickups.list do
-		assert(spot.kind ~= "rocket" or not spot.ready or table.find(spot.info.kinds, "rocket"), "back to what the spot gives")
-		other += if spot.kind ~= "rocket" then 1 else 0
-	end
-	assert(other > 8)
-	Planes.spawn(foes[1])
-	assert(Slots.list[foes[1]].attrs.Special == "", "over")
-end
-
 -- friends take off side by side -------------------------------------------------------------------------------------------------------------------------------------
 do
 	local x, y = Slots.list[a], Slots.list[b]
@@ -434,15 +383,15 @@ end
 Planes.spawn(a)
 Planes.spawn(b)
 for _, s in Slots.list do
-	for _, key in { "Kills", "Captures", "Assists", "Deaths" } do
+	for _, key in { "Kills", "BaseDamage", "Smashed", "Assists", "Deaths" } do
 		Slots.set(s, key, if key == "Deaths" then 9 else 0)
 	end
-	s.tally.guards, s.tally.dodges, s.tally.drops = 0, 0, 0
+	s.tally.guards, s.tally.dodges = 0, 0
 end
 Slots.set(Slots.list[a], "Kills", 7)
 Slots.set(Slots.list[mates[1]], "Kills", 6)
-Slots.list[mates[1]].tally.drops = 5
-Slots.set(Slots.list[foes[1]], "Captures", 3)
+Slots.set(Slots.list[mates[1]], "Smashed", 15)
+Slots.set(Slots.list[foes[1]], "BaseDamage", 5.5)
 h.fire(ann.player, "Again")
 run(0.1)
 assert(g.state:GetAttribute("AgainCount") == 0, "not during the match")
@@ -452,7 +401,7 @@ events = {}
 run(0.2)
 assert(Match.phase == "Results")
 local r = of("Results")[1]
-assert(#r.titles == 12 and r.titles[a] == "Ace" and r.titles[mates[1]] == "Parts collector" and r.titles[foes[1]] == "Switch master", "titles are true")
+assert(#r.titles == 12 and r.titles[a] == "Ace" and r.titles[mates[1]] == "House wrecker" and r.titles[foes[1]] == "Base basher", "titles are true")
 assert(r.titles[foes[2]] == Config.TitleFallback and r.moment and r.moment.kind, "and everyone has one")
 for _, row in r.rows do
 	assert(type(row.parts) == "number" and type(row.damage) == "number" and type(row.streak) == "number", "parts, damage and streak in the rows")
@@ -480,7 +429,7 @@ assert(g.state:GetAttribute("EndsAt") == Match.endsAt)
 local id = Match.id
 h.fire(ann.player, "Busy", true)
 run(Config.Phases.again + 0.2)
-assert(Match.phase == "Warmup" and Match.id == id + 1 and g.state:GetAttribute("AgainNeed") == 0 and g.state:GetAttribute("Surprise") == "", "the next match")
+assert(Match.phase == "Warmup" and Match.id == id + 1 and g.state:GetAttribute("AgainNeed") == 0, "the next match")
 local P = Config.Phases
 local function left()
 	return Match.endsAt - (h.epoch + h.now)

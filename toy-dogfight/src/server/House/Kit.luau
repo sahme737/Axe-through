@@ -109,6 +109,12 @@ function Kit.group(self: Kit, name: string, at: (CFrame | Vector3)?): Kit
 	return setmetatable({ parent = model :: Instance, cf = cf, room = self.room, rng = self.rng }, Kit)
 end
 
+-- This model is the household thing `id` of Layout.Smash: clients hide it while it is broken.
+function Kit.smash(self: Kit, id: string): Kit
+	self.parent:SetAttribute("Smash", id)
+	return self
+end
+
 -- The same model, another local space.
 function Kit.at(self: Kit, at: CFrame | Vector3): Kit
 	local offset = if typeof(at) == "Vector3" then CFrame.new(at) else at :: CFrame

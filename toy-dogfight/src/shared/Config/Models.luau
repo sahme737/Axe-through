@@ -469,4 +469,58 @@ local Meshes: { [string]: MeshInfo } = {
 	coach_Window = { set = "coach", piece = "coach", slot = "Window", size = v3(4.42, 2.78, 12.68), center = v3(0, 5.89, 0) },
 }
 
-return { Ids = Ids, Meshes = Meshes }
+-- Toys -------------------------------------------------------------------------------------------------
+-- Colours of everything in ToyModel.luau, written by hand (hero.py copies this part unchanged). The team's own colours are in Paints.Team.
+export type Finish = { color: Color3, reflect: number?, clear: number?, material: Enum.Material? }
+local rgb = Color3.fromRGB
+
+local Toys: { [string]: Finish } = {
+	Cream = { color = rgb(255, 246, 222), reflect = 0.08 },
+	Ink = { color = rgb(42, 40, 54), reflect = 0.1 },
+	Yellow = { color = rgb(255, 204, 40), reflect = 0.12 },
+	Orange = { color = rgb(255, 128, 32), reflect = 0.12 },
+	Teal = { color = rgb(20, 180, 168), reflect = 0.12 },
+	Green = { color = rgb(96, 196, 72), reflect = 0.12 },
+	Purple = { color = rgb(146, 88, 220), reflect = 0.12 },
+	Pink = { color = rgb(255, 112, 164), reflect = 0.12 },
+	Sky = { color = rgb(120, 208, 248), reflect = 0.12 },
+	Cherry = { color = rgb(214, 36, 62), reflect = 0.16 },
+	Wood = { color = rgb(226, 168, 100), reflect = 0.05 },
+	WoodDark = { color = rgb(158, 98, 54), reflect = 0.05 },
+	Paper = { color = rgb(255, 250, 236), reflect = 0.02 },
+	News = { color = rgb(238, 236, 226), reflect = 0.02 },
+	NewsInk = { color = rgb(150, 152, 160), reflect = 0 },
+	Gold = { color = rgb(255, 190, 48), reflect = 0.24 },
+	Brass = { color = rgb(246, 180, 62), reflect = 0.22 },
+	BoltGold = { color = rgb(255, 208, 72), reflect = 0.19 },
+	Silver = { color = rgb(206, 214, 226), reflect = 0.22 },
+	Eraser = { color = rgb(255, 142, 158), reflect = 0.03 },
+	Rubber = { color = rgb(48, 48, 58), reflect = 0.04 },
+	Cork = { color = rgb(214, 160, 100), reflect = 0.02 },
+	String = { color = rgb(250, 240, 214), reflect = 0 },
+	Skin = { color = rgb(244, 190, 138), reflect = 0.04 },
+	Biscuit = { color = rgb(222, 156, 78), reflect = 0.02 },
+	Choc = { color = rgb(104, 60, 36), reflect = 0.06 },
+	Toast = { color = rgb(238, 184, 104), reflect = 0 },
+	Crust = { color = rgb(164, 96, 44), reflect = 0 },
+	Duck = { color = rgb(255, 214, 30), reflect = 0.16 },
+	Popcorn = { color = rgb(255, 238, 176), reflect = 0.02 },
+	Jam = { color = rgb(222, 34, 84), reflect = 0.16, clear = 0.12 },
+	Jar = { color = rgb(214, 244, 252), reflect = 0.14, clear = 0.78 },
+	Cloth = { color = rgb(116, 92, 214), reflect = 0, material = Enum.Material.Fabric },
+	ClothTrim = { color = rgb(255, 204, 64), reflect = 0, material = Enum.Material.Fabric },
+	Feather = { color = rgb(255, 255, 250), reflect = 0 },
+	Shade = { color = rgb(255, 226, 150), reflect = 0.03 },
+	Glow = { color = rgb(255, 236, 160), material = Enum.Material.Neon },
+	Fur = { color = rgb(206, 144, 84), reflect = 0, material = Enum.Material.Fabric },
+	FurPale = { color = rgb(244, 208, 154), reflect = 0, material = Enum.Material.Fabric },
+	Terracotta = { color = rgb(232, 116, 72), reflect = 0.04 },
+	Water = { color = rgb(84, 196, 250), reflect = 0.2, clear = 0.1 },
+	Foam = { color = rgb(214, 244, 255), reflect = 0.1 },
+	Flame = { color = rgb(255, 150, 40), material = Enum.Material.Neon },
+	Blueprint = { color = rgb(36, 92, 196), reflect = 0.06 },
+	Plaster = { color = rgb(246, 200, 160), reflect = 0 },
+	Soot = { color = rgb(58, 52, 56), reflect = 0 },
+}
+
+return { Ids = Ids, Meshes = Meshes, Toys = Toys }

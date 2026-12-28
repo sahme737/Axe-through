@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Layout = require(ReplicatedStorage.Shared.Layout)
+local Missions = require(ReplicatedStorage.Shared.Config.Missions)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 
@@ -301,8 +302,9 @@ local function oneShot(name: string, position: Vector3?, opts: Options?): boolea
 	pitch = math.clamp(pitch, 0.25, 3)
 	local length = def.length / pitch
 	voice.priority = priority
+	local crowd = (Sounds.Crowd[def.bus] or 1) ^ onBus
 	voice.endsAt = clock + length + 0.1
-	begin(voice, name, def, id, position, def.volume * ((opts and opts.volume) or 1), pitch, false)
+	begin(voice, name, def, id, position, def.volume * ((opts and opts.volume) or 1) * crowd, pitch, false)
 	lastPlayed[name] = clock
 	if def.duck then
 		duckEnds[def.duck] = math.max(duckEnds[def.duck] or 0, clock + (Sounds.DuckHold[def.duck] or length))
@@ -686,6 +688,23 @@ local function moment(name: string, rank: number, pitch: number)
 	end
 end
 
+-- Batteries: a bundle is a little run of notes, higher the fuller the bar.
+local notes, noteAt, notePitch, noteStep = 0, 0, 1, 0
+
+local function batteries(from: number, to: number)
+	local per = Missions.Batteries.perPower
+	local function pitch(into: number): number
+		return 1 + (Sounds.Battery.top - 1) * into / per
+	end
+	local last = (to - 1) % per + 1 -- where the bar ends up, 1 to 10
+	local count = math.clamp(to - from, 1, last) -- past a POWER step only the new bar's part: the sting says the rest
+	notes = math.min(count, Sounds.Battery.notes)
+	noteAt = clock
+	noteStep = if notes > 1 then (pitch(last) - pitch(last - count + 1)) / (notes - 1) else 0
+	notePitch = pitch(last) - noteStep * (notes - 1)
+end
+
+local fanfare, fanfareAt = "", math.huge
 local levelUpAt = math.huge
 local resultsAt = -math.huge
 
@@ -693,6 +712,16 @@ local function updateWaiting()
 	if bestMoment > 0 and clock >= momentAt and clock >= (lastPlayed.Takedown or -math.huge) + Sounds.MomentAfterKill then
 		bestMoment = 0
 		oneShot(momentName, nil, { pitch = momentPitch })
+	end
+	if notes > 0 and clock >= noteAt then
+		oneShot("Battery", nil, { pitch = notePitch })
+		notes -= 1
+		noteAt = clock + Sounds.Battery.gap
+		notePitch += noteStep
+	end
+	if clock >= fanfareAt then
+		fanfareAt = math.huge
+		oneShot(fanfare, nil, nil)
 	end
 	if clock >= levelUpAt then
 		levelUpAt = math.huge
@@ -726,6 +755,7 @@ function on.Shot(data)
 		and typeof(data.dir) == "Vector3"
 		and away < Sounds.Whiz.range
 		and type(data.slot) == "number"
+		and data.slot > 0 -- 0 is a toy's cork
 		and teamOf(data.slot) ~= teamOf(mySlot)
 	then
 		local along = (ear - data.origin):Dot(data.dir)
@@ -757,7 +787,7 @@ function on.Hit(data)
 		return
 	end
 	if data.slot == mySlot then
-		oneShot("HitTaken", nil, nil)
+		oneShot(if data.weapon == "cork" then "CorkHit" else "HitTaken", nil, nil)
 	end -- your own hits: Shots calls Audio.hit when the tracer lands
 end
 
@@ -783,16 +813,67 @@ function on.Spawn(data)
 	end
 end
 
-function on.Capture(data)
-	if mySlot and (data.team == 1 or data.team == 2) then
-		oneShot(if data.team == teamOf(mySlot) then "CaptureOurs" else "CaptureTheirs", nil, nil)
+-- What a target number is. TargetRules knows; without it the number's range still tells a base, a toy and a thing apart.
+local rules: any = nil
+local function kindOf(n: any): string
+	if type(n) ~= "number" then
+		return ""
+	end
+	local target = rules and rules.byNumber and rules.byNumber[n]
+	if target then
+		return tostring(target.kind)
+	end
+	return if n >= 211 then "boat" elseif n > 200 then "bomber" elseif n > 110 and n < 140 then "tank" else ""
+end
+
+-- Your shots landing on things. The hit tick itself comes from Audio.hit; this is what it is made of.
+function on.TargetHit(data)
+	if data.n == 101 or data.n == 102 then
+		local soft = state and state:GetAttribute("Pillows") == data.n - 100
+		near(if soft then "PillowHit" else "BaseHit", data.pos)
+	elseif type(data.n) == "number" and (data.n < 140 or data.n > 200) then -- smashables only have their crash
+		near("ToyHit", data.pos)
 	end
 end
 
--- You flew the ring of a room that is still locked.
-function on.Blocked(data)
-	if mySlot and data.slot == mySlot then
-		oneShot("RoomBlocked", nil, nil)
+function on.TargetDown(data)
+	if data.n == 101 or data.n == 102 or typeof(data.pos) ~= "Vector3" then
+		return -- BaseDown says it
+	end
+	local row = Sounds.Smash[kindOf(data.n)] or Sounds.SmashOther
+	local own = mySlot ~= nil and data.by == mySlot
+	local def = Sounds.List[row[1]]
+	oneShot(row[1], data.pos, {
+		pitch = row[2],
+		volume = if own then Sounds.OwnBreak.volume else 1,
+		priority = def.priority + (if own then Sounds.OwnBreak.priority else 0),
+	})
+end
+
+function on.BaseDown(_data)
+	oneShot("KnockOut", nil, nil) -- everybody hears it, wherever they are
+end
+
+function on.PowerUp(data)
+	if mySlot and data.slot == mySlot and finite(data.power) then
+		notes = 0
+		if data.power >= Missions.Batteries.maxPower then
+			oneShot("PowerMax", nil, nil)
+		else
+			oneShot("PowerUp", nil, { pitch = 1 + Sounds.PowerStep * math.max(0, data.power - 2) })
+		end
+	end
+end
+
+function on.Job(data)
+	if not mySlot then
+		return
+	end
+	if data.state == "coming" then
+		oneShot(if data.kind == "train" then "TrainWhistle" else "JobComing", nil, nil)
+	elseif data.state == "end" then
+		local winner = data.winner
+		oneShot(if winner == teamOf(mySlot) then "JobWon" elseif winner == 1 or winner == 2 then "JobLost" else "JobNobody", nil, nil)
 	end
 end
 
@@ -814,8 +895,11 @@ function on.Pickup(data)
 end
 
 function on.DropTaken(data)
-	if mySlot and data.slot == mySlot then
-		oneShot("PartsGrab", nil, nil)
+	if mine and mySlot and data.slot == mySlot then
+		local full = Missions.Batteries.perPower * (Missions.Batteries.maxPower - 1)
+		if (tonumber(mine:GetAttribute("Batteries")) or 0) >= full then -- nothing left to fill; poll() plays all the others
+			oneShot("Battery", nil, { pitch = Sounds.Battery.top })
+		end
 	end
 end
 
@@ -830,23 +914,13 @@ function on.Train(data)
 	end
 end
 
--- Heard from the middle of its room, so events two rooms away stay out of the way.
-function on.RoomEvent(data)
-	local centre: Vector3? = nil
-	for _, room in Layout.Rooms do
-		if room.id == data.room then
-			centre = (room.min + room.max) / 2
-		end
-	end
-	near(if not data.on then "RoomEventOff" else Sounds.RoomEvents[data.kind] or "Notice", centre)
-end
-
--- The end beat starts here, three seconds before the cards.
+-- The end beat starts here, before the cards. After a knock-out the crash goes first.
 function on.Results(data)
-	resultsAt = clock
+	resultsAt = clock + (if data.ko then Sounds.KoBeat - Sounds.EndBeat else 0)
 	if mySlot then
 		local won = data.winner == teamOf(mySlot)
-		oneShot(if won then "Win" elseif data.winner == 1 or data.winner == 2 then "Lose" else "Draw", nil, nil)
+		fanfare = if won then "Win" elseif data.winner == 1 or data.winner == 2 then "Lose" else "Draw"
+		fanfareAt = clock + (if data.ko then Sounds.KoFanfare else 0)
 	end
 end
 
@@ -856,7 +930,9 @@ function on.Moment(data)
 	end
 	for rank, m in Sounds.Moments do
 		if m.kind == data.kind then
-			moment(m.sound, rank, 1)
+			if m.sound ~= "" then
+				moment(m.sound, rank, 1)
+			end
 			return
 		end
 	end
@@ -866,7 +942,7 @@ end
 function on.Streak(data)
 	if mySlot and data.slot == mySlot then
 		local count = if finite(data.count) then data.count else 0
-		moment("Streak", #Sounds.Moments - 0.5, 1 + 0.05 * math.clamp(count - 2, 0, 6)) -- only a toy storm outranks it
+		moment("Streak", #Sounds.Moments - 1.5, 1 + 0.05 * math.clamp(count - 2, 0, 6)) -- only a house storm outranks it
 	end
 end
 
@@ -901,70 +977,77 @@ local lastSecond = 0
 local lowHealth = false
 local level: number? = nil
 
-local surpriseSeen: any = nil -- SurpriseAt of the one being followed
-local surpriseStep = 0 -- 0 nothing yet, 1 warned, 2 started, 3 over
+-- Bases, read from the bars. The first look at a match is silent, so late joiners hear only what is new.
+local bars: { number? } = {}
+local hitAt: { number? } = {}
+local pillows: number? = nil
 
-local function pollSurprise(match: Instance)
-	local name = Sounds.Surprises[tostring(match:GetAttribute("Surprise"))]
-	local at, ends = match:GetAttribute("SurpriseAt") :: any, match:GetAttribute("SurpriseEnds") :: any
-	if not name or not finite(at) or at <= 0 or (phase ~= "Playing" and phase ~= "Finale") then
-		surpriseSeen = nil
-		return
-	end
-	local now = workspace:GetServerTimeNow()
-	if surpriseSeen ~= at then
-		surpriseSeen = at
-		-- joining in the middle: stay quiet about what already happened
-		surpriseStep = if finite(ends) and now >= ends then 3 elseif now >= at + 0.5 then 2 elseif now >= at - 1 then 1 else 0
-	end
-	if surpriseStep == 0 and now >= at - Sounds.SurpriseWarning then
-		surpriseStep = 1
-		oneShot("SurpriseWarning", nil, nil)
-	elseif surpriseStep == 1 and now >= at then
-		surpriseStep = 2
-		oneShot(name, nil, nil)
-	elseif surpriseStep == 2 and finite(ends) and ends > at and now >= ends then
-		surpriseStep = 3
-		oneShot("SurpriseEnd", nil, nil)
-	end
-end
-
--- Room locks: a click as one closes, another as it opens, from the room's own switch.
-local rings: { [string]: Vector3 } = {}
-for _, switch in Layout.Switches do
-	rings[switch.room] = switch.cf.Position
-end
-local locks: { [string]: number } = {} -- the LockedUntil being followed, 0 = open
-
-local function pollLocks(match: Instance, live: boolean)
-	local rooms = match:FindFirstChild("Rooms")
-	if not rooms then
-		return
-	end
-	local now = workspace:GetServerTimeNow()
-	for id, ring in rings do
-		local folder = rooms:FindFirstChild(id)
-		local value = folder and folder:GetAttribute("LockedUntil")
-		local ends = if finite(value) then value :: number else 0
-		local known = locks[id]
-		if not live then
-			locks[id] = 0
-		elseif ends > now then
-			if known and ends > known + 0.01 then
-				oneShot("RoomLock", ring, nil)
-				if ends - now > Sounds.FireworkLock then
-					oneShot("FireworkRoom", nil, nil)
-				end
-			end
-			locks[id] = ends
-		else
-			-- ran out by itself; a lock that was cleared makes no sound
-			if known and known > 0 and now >= known then
-				oneShot("RoomUnlock", ring, nil)
-			end
-			locks[id] = 0
+local function baseSpot(team: number): Vector3?
+	local home = state and state:GetAttribute(if team == 1 then "RedHome" else "BlueHome")
+	for _, spot in (Layout :: any).Bases or {} do
+		if spot.room == home then
+			return spot.cf.Position
 		end
 	end
+	return nil
+end
+
+local function stageOf(share: number): number
+	local stage = 0
+	for i, limit in Missions.Base.stages do
+		if share <= limit then
+			stage = i
+		end
+	end
+	return stage
+end
+
+local function pollBases(match: Instance, live: boolean)
+	local slot = mySlot
+	if not live or not slot then
+		table.clear(bars)
+		table.clear(hitAt)
+		pillows = nil
+		return
+	end
+	local us = teamOf(slot)
+	for team, name in { "RedBase", "BlueBase" } do
+		local share: any = match:GetAttribute(name)
+		if finite(share) then
+			local before = bars[team]
+			bars[team] = share
+			local stage = stageOf(share)
+			if before and share > 0 and stage > stageOf(before) then
+				oneShot("BaseStage", baseSpot(team), { pitch = Sounds.StagePitch[stage] })
+				if stage == #Missions.Base.stages then
+					oneShot(if team == us then "BreakingOurs" else "BreakingTheirs", nil, nil)
+				end
+			end
+		end
+	end
+	local struck: any = match:GetAttribute("BaseHitAt" .. us)
+	if finite(struck) then
+		local before = hitAt[us]
+		if before and struck > before then
+			oneShot("BaseAlarm", nil, nil) -- its cooldown keeps it to one every so often
+		end
+		hitAt[us] = struck
+	end
+	local soft = tonumber(match:GetAttribute("Pillows")) or 0
+	if pillows ~= nil and soft ~= pillows and soft > 0 then
+		oneShot("PillowsUp", nil, nil)
+	end
+	pillows = soft
+end
+
+local held: number? = nil -- your batteries at the last look
+local quietUntil = 0
+local function pollBatteries(me: Instance, live: boolean)
+	local now = tonumber(me:GetAttribute("Batteries"))
+	if now and held and now > held and live and clock >= quietUntil then
+		batteries(held :: number, now :: number)
+	end
+	held = now
 end
 
 local domeAt = 0 -- the opening still to come
@@ -1028,6 +1111,7 @@ local function poll()
 			end
 		end
 		phase = now
+		quietUntil = clock + 1 -- the start of a match hands out batteries too
 		lastSecond = 0
 		if now == "Results" or now == "Warmup" then
 			table.clear(threats)
@@ -1035,12 +1119,15 @@ local function poll()
 	end
 
 	if mySlot then
-		pollSurprise(match)
-		pollLocks(match, now == "Playing" or now == "Finale")
 		pollDome(match)
 	else
-		table.clear(locks) -- so what is already locked when we come back is old news
+		held = nil
 		domeAt = 0
+	end
+	local live = now == "Playing" or now == "Finale"
+	pollBases(match, live)
+	if mine then
+		pollBatteries(mine, live)
 	end
 
 	local wanted = if mySlot then Sounds.PhaseMusic[now or ""] or "Match" else "Menu"
@@ -1126,6 +1213,8 @@ end
 
 function Audio.start(ctx: any)
 	pilot = ctx.Pilot
+	local module = ReplicatedStorage.Shared:FindFirstChild("TargetRules")
+	rules = module and (require :: any)(module)
 	clock = os.clock()
 	state = ReplicatedStorage:WaitForChild("MatchState")
 	SoundService.DopplerScale = 0 -- engine() does its own, gentler one

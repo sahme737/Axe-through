@@ -8,7 +8,7 @@
 --   Economy.pieceCost(planeId, built): number?           price of the next piece; nil = unknown plane or finished
 --   Economy.kitTotal(planeId): number
 --   Economy.cosmetic(id): Kits.Cosmetic?
---   Economy.action(name): (parts, xp)                    "down" | "assist" | "pass" | "capture" | "prize" | "finish" | "win" | "mvp"
+--   Economy.action(name): (parts, xp)                    "down" | "assist" | "toy" | "smash" | "basePercent" | "jobWin" | "ko" | "finish" | "win" | "mvp"
 --   Economy.bonus(amount): number                        the friends share, rounded
 --   Economy.daily(day, level) / weekly(week, level): { GoalDef }
 --   Economy.goal(id): GoalDef?

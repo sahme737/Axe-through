@@ -98,6 +98,10 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		Gold = { color = rgb(255, 190, 44), reflect = 0.26 },
 		Pearl = { color = rgb(255, 246, 222), reflect = 0.14 },
 		Plate = if rank >= 4 then { color = rgb(255, 190, 44), reflect = 0.26 } else { color = rgb(190, 112, 62), reflect = 0.2 },
+		ToyGold = { color = rgb(255, 190, 44), reflect = 0.24 }, -- the bolt-on upgrades
+		ToyBright = { color = if look.team == 1 then rgb(255, 214, 60) else rgb(255, 140, 40), reflect = 0.12 },
+		ToyWood = { color = rgb(226, 168, 100), reflect = 0.05 },
+		ToyCork = { color = rgb(214, 160, 100), reflect = 0.02 },
 		PlateInk = { color = rgb(84, 48, 30), reflect = 0.04 },
 		-- readable on any paint: a dark stripe on light paint, a cream one on dark paint
 		Mastery = if bright > 0.42 then { color = rgb(58, 62, 78), reflect = 0.1 } else cream,

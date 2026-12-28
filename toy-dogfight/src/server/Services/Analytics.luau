@@ -2,18 +2,22 @@
 -- Roblox Analytics: first-session funnel, parts in and out, match events. Never throws, never yields, stays under the rate limit.
 -- Events only arrive from published games, not from Studio. API checked against create.roblox.com on 2026-12-28.
 --
---   Analytics.step(player, step)     first-session steps, each sent once per player for ever. GAMEPLAY CODE CALLS ONLY "hit", when a
---                                    player damages an enemy (cheap enough to call on every hit); the data services send the rest.
+--   Analytics.step(player, step)     first-session steps, each sent once per player for ever. GAMEPLAY CODE CALLS ONLY "hit" when a
+--                                    player damages a plane and "baseHit" when they hit the base (cheap enough for every hit); the data services send the rest.
 --       Funnel, in order: "join" | "fly" | "match" | "match2". Everyone who gets further did these, so its drop-off is true
---       Custom event `First`: "hit" | "capture" | "piece". Not in the funnel: Roblox marks skipped steps as done, which would hide them
+--       Custom event `First`: "hit" | "smash" | "baseHit" | "battery" | "piece". Not in the funnel: Roblox marks skipped steps as done, which would hide them
 --   Analytics.crash(player)          their plane hit a wall hard enough to count. Sent as one `Crashes` per match; only play counts
+--   Analytics.matchEnd(ko, length, gap)   once, when Results begins: a base fell or time ran out, seconds of play, and the gap between
+--                                    the bars (0 to 1)
+--   Analytics.job(kind, winner)      once per job when it ends; winner = team, 0 nobody
 --   Analytics.moment(player, kind)   a skill moment (docs/POLISH.md B). Counted, and sent as one event at the end of the match
 --   Analytics.event(player, name, value?, field1?, field2?, field3?)    custom event; at most 100 names in the whole game
 --   Analytics.economy(player, isSource, kind, sku, parts, balance)      only Profile calls this
 --   Analytics.match(player, finished, won, score, planeId, level)       only Profile calls this
 --
--- Custom events: MatchResult (score), SessionMatch (nth match since joining), Moments (how many in the match, and the House Surprise),
+-- Custom events: MatchResult (score), SessionMatch (nth match since joining), Moments (how many in the match),
 -- Moment (by kind), FlyAgain (once a match, divide by MatchResult), ReturnDay (days since the first visit, once a day),
+-- MatchEnd (length; field 1 KO or time, field 2 the gap) and Job, both once per server and not per player, Power (highest in a match),
 -- First (see step), Crashes (0 counts too; field 1 first match yes/no, field 2 finished or left),
 -- SecretFound, LookPicked, FreeFlight, PlaneFinished, GoalClaimed, GiftClaimed, SquadJoined, LooksBought.
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -26,7 +30,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 -- Order is the funnel's step number on the dashboard: never reorder, only add at the end.
 local STEPS = { "join", "fly", "match", "match2" }
 local LABELS = { "Joined", "Pressed Fly", "Finished a match", "Played a second match" }
-local FIRSTS = { "hit", "capture", "piece" }
+local FIRSTS = { "hit", "smash", "baseHit", "battery", "piece" }
 
 local Analytics = {}
 local ctx: { [string]: any } = {}
@@ -143,9 +147,30 @@ function Analytics.match(player: Player, finished: boolean, won: boolean, score:
 		Analytics.event(player, "Moment", count, "Moment - " .. kind)
 	end
 	moments[player] = nil
-	local state = ReplicatedStorage:FindFirstChild("MatchState")
-	local surprise = if state then state:GetAttribute("Surprise") else nil
-	Analytics.event(player, "Moments", total, "Surprise - " .. (if type(surprise) == "string" and surprise ~= "" then surprise else "none"))
+	Analytics.event(player, "Moments", total)
+	local n = ctx.Slots and ctx.Slots.of(player)
+	local slot = if n then ctx.Slots.get(n) else nil
+	local power = if slot then slot.attrs.Power else nil
+	if type(power) == "number" then
+		Analytics.event(player, "Power", power, "Power - " .. power)
+	end
+end
+
+-- Roblox ties every event to a player; for what happened to the whole match, one of them stands for all
+local function once(name: string, value: number, field1: string, field2: string?)
+	local player = Players:GetPlayers()[1]
+	if player then
+		Analytics.event(player, name, value, field1, field2)
+	end
+end
+
+function Analytics.matchEnd(ko: boolean, length: number, gap: number)
+	local band = if gap < 0.1 then "under 10%" elseif gap < 0.2 then "10-20%" elseif gap < 0.4 then "20-40%" else "over 40%"
+	once("MatchEnd", math.floor(length + 0.5), if ko then "How - KO" else "How - Time", "Gap - " .. band)
+end
+
+function Analytics.job(kind: string, winner: number)
+	once("Job", 1, "Job - " .. kind, if winner == 0 then "Winner - Nobody" else "Winner - Team")
 end
 
 function Analytics.moment(player: Player, kind: string)

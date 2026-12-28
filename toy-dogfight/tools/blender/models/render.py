@@ -14,6 +14,9 @@ ap.add_argument("--samples", type=int, default=20)
 ap.add_argument("--fit", type=float, default=0)     # half width in studs, 0 = automatic
 ap.add_argument("--floor", default="wood")
 ap.add_argument("--cull", action="store_true")      # paint back faces magenta: Roblox would not draw them
+ap.add_argument("--cam", default="")            # "x,y,z,tx,ty,tz": stand here, look there (Roblox axes); needs --fit
+ap.add_argument("--lens", type=float, default=60)
+ap.add_argument("--threads", type=int, default=3)
 a = ap.parse_args()
 
 VIEWS = {  # camera direction in Roblox axes (x right, y up, z back)
@@ -52,7 +55,7 @@ def mat(p):
 def prim(shape):
     if shape == "Block": bpy.ops.mesh.primitive_cube_add(size=1)
     elif shape == "Ball": bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=0.5)
-    elif shape == "Cyl": bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=0.5, depth=1, rotation=(0, math.pi / 2, 0))
+    elif shape == "Cyl": bpy.ops.mesh.primitive_cylinder_add(vertices=128 if a.cam else 40, radius=0.5, depth=1, rotation=(0, math.pi / 2, 0))
     elif shape == "Wedge":
         me = bpy.data.meshes.new("w")
         h = 0.5  # full height at +Z, slope down to -Z
@@ -73,7 +76,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"; sc.cycles.samples = a.samples; sc.cycles.use_denoising = True
 sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 12
-sc.render.threads_mode = "FIXED"; sc.render.threads = 3
+sc.render.threads_mode = "FIXED"; sc.render.threads = a.threads
 sc.render.resolution_x, sc.render.resolution_y = a.w, a.h
 sc.view_settings.view_transform = "AgX" if False else "Standard"
 sc.view_settings.look = "None"
@@ -105,7 +108,7 @@ def floor_mat():
     return m
 FM = floor_mat()
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); bpy.context.collection.objects.link(cam); sc.camera = cam
-cam.data.lens = 60
+cam.data.lens = a.lens
 
 def render(job):
     obs = []; pts = []
@@ -135,9 +138,12 @@ def render(job):
     hw = max(abs((p - mid).dot(rx)) for p in pts); hh = max(abs((p - mid).dot(uy)) for p in pts)
     half = a.fit or max(hw, hh * a.w / a.h) * (1.25 if a.view == 'train' else 1.04)
     cam.location = mid + d * (half * 60 / 18 + 0.0)
-    cam.data.clip_end = 1000
+    cam.data.clip_end = 2000
+    if a.cam:
+        c = [float(x) for x in a.cam.split(",")]; here, there = R @ Vector(c[:3]), R @ Vector(c[3:])
+        cam.location = here; cam.rotation_euler = (here - there).to_track_quat("Z", "Y").to_euler(); mid = there
     if a.view != "sprue" and a.view != "low":
-        me = bpy.data.meshes.new("f"); z = lo.z - 0.02; k = 200
+        me = bpy.data.meshes.new("f"); z = lo.z - 0.02; k = 600 if a.cam else 200
         me.from_pydata([(-k, -k, z), (k, -k, z), (k, k, z), (-k, k, z)], [], [(0, 1, 2, 3)]); me.materials.append(FM)
         fl = bpy.data.objects.new("f", me); bpy.context.collection.objects.link(fl); obs.append(fl)
     k = half / 5

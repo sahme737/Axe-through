@@ -10,7 +10,7 @@ roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 	end
 end)
 
-local ORDER = { "Haptics", "Input", "CameraRig", "Lock", "Pilot", "RemotePlanes", "Shots" }
+local ORDER = { "Haptics", "Input", "CameraRig", "Lock", "Pilot", "RemotePlanes", "Things", "Shots" }
 
 local h = H.new({ side = "server", quiet = true })
 h.bootServer()
@@ -48,7 +48,7 @@ for _, step in { "init", "start" } do
 		ctx[name][step](ctx)
 	end
 end
-local done, launches, corrects, hits = #h.sent, 0, 0, 0
+local done, launches, corrects, hits, things = #h.sent, 0, 0, 0, 0
 h.onStep = function()
 	for i = done + 1, #h.sent do
 		local m = h.sent[i]
@@ -63,6 +63,8 @@ h.onStep = function()
 				launches += 1
 			elseif m.name == "Game" and kind == "Hit" and data.by == ctx.Pilot.slot then
 				hits += 1
+			elseif m.name == "Game" and kind == "TargetHit" then
+				things += 1
 			end
 			h.env.task.delay(0.07, function()
 				h.receive(m.name, table.unpack(m.args, 1, m.args.n))
@@ -83,6 +85,7 @@ local mine = function()
 	return h.require("Server/Services/Slots").list[P.slot].attrs
 end
 local had = false
+local planes = 0
 local homing, straight = 0, 0
 local real = h.onStep
 local seen = #h.sent
@@ -122,7 +125,14 @@ for frame = 1, 60 * 75 do
 	end
 	if Lock.slot ~= was then
 		locks += if Lock.slot ~= 0 then 1 else 0
-		assert(Lock.slot == 0 or Lock.slot % 2 ~= P.slot % 2, "locked a team mate")
+		planes += if Lock.slot > 0 and Lock.slot <= 12 then 1 else 0
+		if Lock.slot > 12 then
+			local group = h.require("Shared/TargetRules").byNumber[Lock.slot].group
+			assert(group == "toy" or group == "base" or group == "job", "locked furniture")
+			assert(ctx.Things.team(Lock.slot) ~= P.team(), "locked its own side's toy")
+		else
+			assert(Lock.slot == 0 or Lock.slot % 2 ~= P.slot % 2, "locked a team mate")
+		end
 		was = Lock.slot
 	end
 	lockedFor += if Lock.slot ~= 0 then 1 else 0
@@ -139,11 +149,12 @@ for frame = 1, 60 * 75 do
 end
 assert(#h.errors == 0, h.errors[1])
 local base = P.stats().speed
-print(`lock: {flown // 60} s flown, {lockedFor // 60} s locked in {locks} locks, {hits} hits, {missiles} missiles used, {refills} got; speed {slowest // 1}..{fastest // 1} of {base}; {homing} homed, {straight} straight; refused {Planes.rejected} moves, {Weapons.refused} shots`)
+print(`lock: {flown // 60} s flown, {lockedFor // 60} s locked in {locks} locks ({planes} on planes), {hits} hits on planes and {things} on things, {missiles} missiles used, {refills} got; speed {slowest // 1}..{fastest // 1} of {base}; {homing} homed, {straight} straight; refused {Planes.rejected} moves, {Weapons.refused} shots`)
 assert(locks > 3 and lockedFor > 60 * 8, "hardly ever locked")
-assert(hits >= 15, "locking is not enough to hit")
+assert(planes >= locks * 0.4, "planes are hard to pick")
+assert(hits + things >= 15, "locking is not enough to hit")
 assert(missiles >= 1 and refills >= 2, "missiles do not come back")
-assert(homing >= 5 and straight == 0, "a missile fired while LOCKED must home")
+assert(homing >= 3 and straight == 0, "a missile fired while LOCKED must home")
 assert(slowest < base * 0.75 and fastest > base * 1.15, "the lever does not change the speed")
 assert(Planes.rejected < 25 and Weapons.refused < 5, "the server refused an honest pilot")
 assert(corrects <= launches + 2, "the server corrected an honest pilot")

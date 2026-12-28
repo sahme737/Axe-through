@@ -36,9 +36,10 @@ local SPIN_SLOW, SPIN_FAST = 5, 40 -- radians/s of the propeller, from the slowe
 local BLUR_ON, BLUR_OFF = 0.4, 0.34 -- share of that range: above it a soft disc, below it you can count the blades
 local SPIN_RANGE: { [string]: number } = { Low = 70, Medium = 150, High = 260 }
 local PICKUP_RANGE: { [string]: number } = { Low = 110, Medium = 190, High = 320 } -- further away they hang still
+local KEY = 2.5 -- radians a second, the wind-up key of POWER 5
 local TELEPORT = 260 -- studs/s no plane can do: it was put there
 
-type Hub = { joint: Motor6D, at: CFrame, axis: Vector3 }
+type Hub = { joint: Motor6D, at: CFrame, axis: Vector3, key: boolean } -- key: the wind-up key of POWER 5, which turns lazily
 type Plane = {
 	n: number,
 	folder: Instance?,
@@ -191,8 +192,10 @@ local function readLook(p: Plane)
 	if f:GetAttribute("Explorer") == true then
 		look.decal = "explorer"
 	end
+	local power = f:GetAttribute("Power")
+	look.toys = if type(power) == "number" and power > 1 then math.min(power, 5) else 0 -- nothing at POWER 1
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{detail}|{p.wantRider or 0}`
+	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{detail}|{p.wantRider or 0}`
 end
 
 -- Who gets their avatar in the cockpit: you, then the lowest seats, as many as this device should draw
@@ -225,7 +228,7 @@ local function buildPlane(p: Plane)
 	for _, d in root:GetChildren() do
 		local axis = d:GetAttribute("Spin")
 		if d:IsA("Motor6D") and axis then
-			table.insert(p.hubs, { joint = d, at = CFrame.new(d.C0.Position), axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis })
+			table.insert(p.hubs, { joint = d, at = CFrame.new(d.C0.Position), axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis, key = d.Name == "ToyKey" })
 		end
 	end
 	PlaneModel.place(model, p.cf or parking(p.n))
@@ -483,7 +486,7 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 				PlaneModel.blur(model, blur)
 			end
 			for _, hub in p.hubs do
-				hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, p.angle)
+				hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, if hub.key then os.clock() * KEY % (2 * math.pi) else p.angle)
 			end
 		end
 	end

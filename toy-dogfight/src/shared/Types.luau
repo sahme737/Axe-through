@@ -78,6 +78,7 @@ export type Look = {
 	propeller: string,
 	team: number,
 	mastery: number?, -- 0-5: rank of the plane being flown
+	toys: number?, -- POWER 2-5 of this match: the add-ons it wears
 	rider: boolean?, -- a real player sits in it: open cockpit, no peg pilot (client/Avatars)
 }
 
@@ -113,7 +114,7 @@ export type ProfileView = {
 	squad: any?,
 	friends: { string }, -- names of friends in this server
 	-- Polish pass (docs/POLISH.md)
-	records: { [string]: number }, -- best in one match: downs, captures, score, streak, damage
+	records: { [string]: number }, -- best in one match: score, downs, base, streak, damage
 	mastery: { [string]: number }, -- mastery rank 0-5 per plane
 	masteryPoints: { [string]: number },
 	secrets: { [string]: boolean }, -- stunt lines found

@@ -252,7 +252,7 @@ local function draw()
 		tile.edge.Color = if item == chosen then C.brassUp else C.navyLine
 		tile.edge.Thickness = if item == chosen then 3 else 1.25
 		tile.price.Visible = not own and not item.earn and view.level >= item.level
-		tile.state.Text = if on then "ON" elseif own then "YOURS" elseif item.earn then "SECRETS" elseif view.level < item.level then `LEVEL {item.level}` else ""
+		tile.state.Text = if on then "ON" elseif own then "YOURS" elseif item.earn then (if view.level >= Ui.SecretsLevel then "SECRETS" else `LEVEL {Ui.SecretsLevel}`) elseif view.level < item.level then `LEVEL {item.level}` else ""
 		tile.state.TextColor3 = if on then C.brassUp elseif own then C.goodUp else C.mute
 	end
 	name.Text = chosen.name
@@ -264,7 +264,8 @@ local function draw()
 		button.set(if on then "WEARING IT" else "PUT IT ON", if on then "navy" else "brass", not on)
 	elseif chosen.earn then
 		note.Text = chosen.earn :: string -- never for sale
-		button.set("SEE THE HINTS", "navy", true)
+		local open = view.level >= Ui.SecretsLevel
+		button.set(if open then "SEE THE HINTS" else `LEVEL {Ui.SecretsLevel}`, "navy", open)
 	elseif view.level < chosen.level then
 		note.Text = `Reach pilot level {chosen.level}. You are level {view.level}`
 		setPrice(UiKit.comma(chosen.price), C.light)

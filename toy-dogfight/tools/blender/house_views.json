@@ -30,5 +30,12 @@
 	{"name": "secret_sofa_hint", "from": [128, 24, 14], "at": [178, 6, 36], "fov": 66},
 	{"name": "secret_tv", "from": [186, 45, -109], "at": [240, 43, -114], "fov": 78},
 	{"name": "secret_tv_hint", "from": [126, 56, -60], "at": [184, 42, -116], "fov": 66},
-	{"name": "secret_chair", "from": [-176, 40, 77], "at": [-112, 40, 58], "fov": 66}
+	{"name": "secret_chair", "from": [-176, 40, 77], "at": [-112, 40, 58], "fov": 66},
+	{"name": "base_kitchen", "from": [-72, 58, 40], "at": [-205, 42, 12], "fov": 62},
+	{"name": "base_kitchen_close", "from": [-190, 54, 58], "at": [-206, 42, 8], "fov": 62},
+	{"name": "base_living", "from": [72, 60, -14], "at": [226, 42, 26], "fov": 60},
+	{"name": "base_living_close", "from": [206, 58, -44], "at": [226, 42, 30], "fov": 66},
+	{"name": "base_hall", "from": [8, 58, 70], "at": [-2, 52, -130], "fov": 70},
+	{"name": "base_kitchen_wide", "from": [-314, 70, 56], "at": [-80, 56, -10], "fov": 72},
+	{"name": "mess_kitchen", "from": [-216, 70, 26], "at": [-78, 86, 18], "fov": 78}
 ]
