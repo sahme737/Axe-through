@@ -37,6 +37,7 @@ local ctx: { [string]: any } = {}
 local found = 0
 local sinceLook = 0
 local lostFor = 0
+local viewed, viewedAt, viewing = 0, 0, 0 -- seconds the locked plane has been in view the way the server counts it, last seen, which slot
 local flying: Types.FlightState? = nil
 local tried: { [number]: boolean } = {} -- held during this run of presses
 local pressedAt = 0
@@ -95,7 +96,7 @@ function Lock.clear(): boolean
 		return false
 	end
 	-- the server wants to have seen you on them for a moment, or the missile would fly straight
-	if Lock.slot <= MatchConfig.Seats and workspace:GetServerTimeNow() - Lock.since < Combat.Lock.time * 0.6 + 0.1 then
+	if Lock.slot <= MatchConfig.Seats and (viewing ~= Lock.slot or viewed < Combat.Lock.time * 0.6 + 0.2) then
 		return false
 	end
 	-- the server looks at the middle of a thing, not at its near side
@@ -169,6 +170,13 @@ function Lock.step(s: Types.FlightState?, dt: number)
 	if not t then -- down, or fresh off a shelf
 		Lock.release()
 		return
+	end
+	local now = workspace:GetServerTimeNow()
+	if viewing ~= Lock.slot or now - viewedAt > Combat.Lock.keep then
+		viewing, viewed, viewedAt = Lock.slot, 0, now
+	end
+	if Ballistics.lockable(s.position, Flight.look(s), t.position, L.serverWatch) then
+		viewed, viewedAt = viewed + gone, now
 	end
 	local d = t.position - s.position
 	if d.Magnitude > L.range * L.keepRange or Ballistics.angle(Flight.look(s), d) > L.keepCone or Collide.blocked(s.position, t.position) then

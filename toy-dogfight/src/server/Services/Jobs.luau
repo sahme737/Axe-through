@@ -150,14 +150,11 @@ function Jobs.call(kind: string?, owner: number?)
 	local now = workspace:GetServerTimeNow()
 	local team = owner
 	if not kind then
-		if nextCall == 1 and ctx.Slots.first() then
-			kind = R.first
-			local at = table.find(bag, R.first)
+		if ctx.Slots.first() then
+			kind = R.newcomer.kind
+			local at = table.find(bag, R.newcomer.kind)
 			if at then
 				table.remove(bag, at)
-			end
-			for _, slot in ctx.Slots.list do
-				team = if slot.player then slot.team else team
 			end
 		else
 			kind = draw()
@@ -508,7 +505,9 @@ function Jobs.step(_dt: number, now: number)
 	end
 	if Jobs.kind == "" then
 		local at = R.at[nextCall]
-		if at and ctx.Match.clock() >= at then
+		if at and at ~= R.newcomer.at and ctx.Match.clock() >= at and ctx.Slots.first() then
+			nextCall += 1
+		elseif at and ctx.Match.clock() >= at then
 			Jobs.call()
 		end
 		return

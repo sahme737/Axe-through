@@ -56,7 +56,19 @@ local function boot(fake, tweak)
 	end
 	state.Parent = h.game:GetService("ReplicatedStorage")
 	local Sounds = h.require("Shared/Config/Sounds")
-	if fake then
+	if not fake then
+		for _, def in Sounds.List do
+			assert(def.id == "" or string.match(def.id, "^rbxassetid://%d+$"), "a broken id")
+			def.id = ""
+		end
+		for name, def in Sounds.Music do
+			assert(string.match(def.id, "^rbxassetid://%d+$"), "a broken music id " .. name)
+			def.id = ""
+		end
+		for name, part in Sounds.LoopParts do
+			assert(part[1] < part[2] and part[2] <= Sounds.Picks[name][2], "loop " .. name)
+		end
+	else
 		for name, def in Sounds.List do
 			def.id = "rbxassetid://test-" .. name
 		end
@@ -184,14 +196,10 @@ end
 do
 	local h, Audio, Sounds, state, slots = boot(false)
 	for name, def in Sounds.List do
-		assert(def.id == "", name .. " has an id that Syed has not approved")
 		assert(Sounds.Buses[def.bus] and Sounds.Ranges[def.range], name .. " bus or range")
 		assert(def.duck == nil or Sounds.Ducks[def.duck], name .. " duck")
 		assert(def.like == nil or (Sounds.List[def.like] and not Sounds.List[def.like].like), name .. " like")
 		assert(def.pitchMin <= def.pitchMax and def.voices >= 1, name .. " numbers")
-	end
-	for name, def in Sounds.Music do
-		assert(def.id == "", name .. " music has an id that Syed has not approved")
 	end
 	for _, w in Sounds.Weapons do
 		assert(Sounds.List[w.fire] and Sounds.List[w.own] and (w.boom == "" or Sounds.List[w.boom]), "weapon " .. w.key)

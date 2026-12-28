@@ -284,12 +284,14 @@ local function orders(team: number)
 		rolesUntil[team] = now + ROLES.baseTime
 		local free = table.clone(crew)
 		local on = ctx.Jobs.on
+		local seats = if ctx.Jobs.owner ~= 0 and ctx.Jobs.owner ~= team then ROLES.hunters else 12 -- on their bomber or toaster
 		for _, first in if on then { "job", "" } else { "" } do -- a job comes before everything else
 			for _, wanted in ROLES.roles do
 				if (wanted == "job" and on) ~= (first == "job") then
 					continue
 				end
-				local role = if wanted == "job" and not on then "fight" else wanted
+				local role = if wanted == "job" and (not on or seats <= 0) then "fight" else wanted
+				seats -= if role == "job" then 1 else 0
 				local best, bestCost = 0, math.huge
 				for i, b in free do
 					local cost = costTo(b, role, team)

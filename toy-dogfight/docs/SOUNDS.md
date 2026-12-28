@@ -14,7 +14,7 @@ Choose these first: they are most of what "Smash their base!" sounds like, and f
 | 7 | `Takedown` (you shoot a plane down) | A bright "ta-DING!" you would chase again. Everything else drops for a blink | `success ding`, `bell win short`, `arcade bonus ding` |
 | 8 | `KnockOut` (a whole base falls) | The longest, silliest crash there is: tins, spoons, plates, and one last wobbling lid | `kitchen crash long`, `cartoon crash pots`, `pan lid wobble`, `everything falls comedy` |
 
-**Nothing is chosen yet. Every id is empty and the game is silent until Syed has listened to a sound and said yes.** No agent can hear, so everything here is a brief: what the sound is for and what to search. No candidate ids are listed because none have been looked up yet.
+**A first set is in the game (2026-12-28), chosen by name, length and tags. Nobody had listened to it when it went in.** Syed asked for that and swaps what he dislikes by ear. Ids and names: `Sounds.Picks` at the bottom of the config; all from ProSoundEffects, APMOfficial or Roblox. Weakest matches: `EngineOwn`, `TrainLoop`, `RocketBoom`, `BandTwang`, `FireworkBoom`, `KnockOut`, `PlaneBurst`, `Lose`, `UiClose`.
 
 Slots and numbers: `src/shared/Config/Sounds.luau`. Playback: `src/client/Controllers/Audio.luau`.
 
@@ -22,7 +22,7 @@ Slots and numbers: `src/shared/Config/Sounds.luau`. Playback: `src/client/Contro
 1. Studio > Toolbox > Creator Store > Audio (or create.roblox.com > Creator Store > Audio).
 2. Take sounds published by **Roblox** (its own library, ProSoundEffects, APM Music). Audio from other creators can be private and then fails silently.
 3. Search the words in the table and listen on **phone speakers** as well as headphones. Phones lose deep bass, so pick sounds that still read when thin.
-4. Send the slot name and id. It goes in as `id = "rbxassetid://<number>"`, with `length` set to the asset's real length (a sound longer than its `length` is cut off).
+4. Send the slot name and id. It goes into `Sounds.Picks` as `{ id, seconds, name }`; a recording longer than its slot is faded out. Loops also get their steady part in `Sounds.LoopParts`.
 5. Hear it again in a published test place, in a real fight, before calling it done.
 
 **Style:** toys in a house. Plastic, springs, corks, tin, marbles, wind-up motors, a toy brass band. Bright and funny, never real guns, real explosions, screams or sirens. Short and dry: the game adds distance itself.

@@ -1,13 +1,15 @@
 --!strict
 -- Every sound in the game. Briefs for each slot: docs/SOUNDS.md.
--- An id stays "" until Syed has listened to it and said yes. "" is silent and costs nothing.
--- An approved id is written as "rbxassetid://<number>".
+-- Ids are in Sounds.Picks at the bottom: a first set chosen by name and length, NOT yet heard (Syed's OK, 2026-12-28).
+-- He listens in the game and swaps what he dislikes. An empty id is silent and costs nothing.
 
 export type SoundDef = {
 	id: string,
 	volume: number, -- 0..1, before the bus
 	pitchMin: number, -- playback speed, picked at random between the two
 	pitchMax: number,
+	from: number?, -- seconds to skip at the start of the recording
+	loop: { number }?, -- loops: the steady part of the recording, from and to
 	length: number, -- seconds the voice is held at normal pitch: set it to the asset's real length. Loops ignore it
 	bus: string, -- a key of Buses
 	priority: number, -- 0..100, higher steals a voice from lower
@@ -340,11 +342,123 @@ Sounds.List = {
 
 -- Looping tracks. With no id, the fallback plays instead, so one approved track already covers a match.
 Sounds.Music = {
-	Menu = { id = "", volume = 0.5 },
-	Match = { id = "", volume = 0.4 },
-	Finale = { id = "", volume = 0.55, fallback = "Match" },
-	Results = { id = "", volume = 0.45, fallback = "Menu" },
+	Menu = { id = "rbxassetid://1841545466", volume = 0.5 }, -- Tinker Belles a
+	Match = { id = "rbxassetid://1844611874", volume = 0.4 }, -- Comedy Chase
+	Finale = { id = "rbxassetid://1838520230", volume = 0.55, fallback = "Match" }, -- Laughter Makers - Hurry 4
+	Results = { id = "rbxassetid://1839864887", volume = 0.45, fallback = "Menu" }, -- Without A Care
 } :: { [string]: MusicDef }
 Sounds.PhaseMusic = { Warmup = "Match", Playing = "Match", Finale = "Finale", Results = "Results" } :: { [string]: string }
+
+-- id, seconds the recording lasts, name. A recording longer than its slot is faded out.
+Sounds.Picks = {
+	EngineOwn = { 9114255754, 22.3, "Electric Shaver Cu On Run Constant Handle 1" },
+	EngineBoost = { 9114742802, 14.1, "Hair Dryer 3" },
+	EngineOther = { 9114657257, 14.3, "Grass Trimmer 2" },
+	RocketLoop = { 9119380593, 18.6, "Soldering From Sparklers 1" },
+	TrainLoop = { 9112760393, 27.0, "Comic Engine Constant 1" },
+	BoostStart = { 9126229267, 0.7, "Whoosh By Fast Airy Swooshing" },
+	BoostEmpty = { 9117018196, 1.0, "Mouth Poof Blowing A Burst Of Air 13" },
+	Roll = { 9120704709, 0.4, "Whooshes Fast Wipes Quick Airy Slices 2" },
+	BounceOwn = { 9117469154, 0.9, "Plastic Cup 8" },
+	Bounce = { 9117466962, 0.5, "Plastic Cup 3" },
+	CrashOwn = { 9117447963, 1.0, "Plastic Break Impact Plastic Window Thud 2" },
+	FlyBy = { 9126229255, 1.2, "Whoosh By Fast Airy Swooshing" },
+	Launch = { 12222124, 1, "Short spring sound" },
+	GunOwn = { 9119669618, 0.5, "Suction Pop 6 (toy pop gun)" },
+	Gun = { 9116312491, 0.6, "Lip Pops Dry Plosive Short Snaps 2" },
+	Whiz = { 9117159648, 0.3, "Oowhup Beeps Whirring Zip Bys 2" },
+	RocketLaunch = { 9114447104, 5.3, "Fireworks Fast 2 (whistler)" },
+	RocketBoom = { 9113263647, 0.9, "Balloon Pop 4" },
+	BandTwang = { 9126163554, 0.8, "Violin String Pluck Single Notes" },
+	BandSnap = { 9125885829, 1.6, "Rubber Glove Snaps" },
+	MarbleDrop = { 9114596112, 0.6, "Glass Clinks 11" },
+	MarbleBoom = { 9114185963, 2.2, "Dropping Beads 3 (marbles)" },
+	FireworkLaunch = { 9114447096, 5.9, "Fireworks Fast 1 (whistler)" },
+	FireworkBoom = { 9114466793, 1.7, "Flash Bulb 2 (pop and crackle)" },
+	PelletHit = { 9125759315, 0.6, "Plastic Switch Single Clicks" },
+	PlaneHit = { 9116201630, 0.7, "Knock Slap Plastic 6" },
+	SmashCardboard = { 9113562807, 0.9, "Box Grab Department Store Type 10" },
+	SmashCrockery = { 9117653229, 1.7, "Plate Break Concrete Floor 7" },
+	SmashGlass = { 9114592829, 1.9, "Glass Breaks 11" },
+	SmashPaper = { 9125903298, 1.3, "Scrapbook Large Ripped Apart" },
+	SmashSqueak = { 9125994785, 0.5, "Squeaky toy" },
+	SmashSpring = { 9113854411, 0.8, "Comic Boinks 2" },
+	ToyPop = { 9113816567, 3.1, "Clock Mechanism 5 (broken gears, springs)" },
+	BlimpPop = { 9125369608, 1.8, "Balloon Pops Snap Rubbery (deflate hiss)" },
+	Cork = { 9119669065, 0.5, "Suction Pop 4 (thumb out of bottle)" },
+	CorkHit = { 9113863766, 0.5, "Comic Tube Bounce 7" },
+	ToyHit = { 9113133466, 0.6, "Anvil Hits Ringing Metal Clinks 4" },
+	BaseHit = { 9113860767, 2.2, "Comic Metal Hits Tin Can Lid Drops 7" },
+	PillowHit = { 9113819357, 0.8, "Cloth Flap 5 (muffled whump)" },
+	BaseStage = { 9113715812, 1.8, "Cans Fall Off Shelf Onto Floor 1" },
+	KnockOut = { 9120257370, 3.9, "Trash Can Knock Over Metal Garbage Can 3" },
+	HitMark = { 9119717950, 0.4, "Switch Clicks Metallic 7" },
+	HitTaken = { 9117482548, 0.7, "Plastic Cup 28" },
+	LowHealth = { 9113399926, 1.0, "Beeps Simple 5" },
+	RocketWarning = { 9125462420, 0.6, "Cordless Phone Single Beeps" },
+	PlaneBurst = { 9117507083, 4.4, "Plastic Drop 4" },
+	DownOwn = { 9119198140, 1.4, "Slide Whistle 4" },
+	Takedown = { 9126074189, 0.9, "Bright ding" },
+	Assist = { 9126073064, 1.1, "Synth Sparkle Tone Ding, short" },
+	Streak = { 1841173511, 5, "Magical (g)" },
+	MomentMedal = { 9125446705, 0.7, "Melodic Blitz, short" },
+	MomentStorm = { 9125446885, 2.5, "Melodic Blitz, long melody" },
+	Battery = { 9119834248, 0.7, "Synth Sparkle Tone 4" },
+	PowerUp = { 9117886786, 2, "Power Up Sweeteners 17" },
+	PowerMax = { 9116426026, 5.1, "Magic Transformation 7" },
+	BaseAlarm = { 9125485591, 4.5, "Desk Bell Single Ringing Ding" },
+	BreakingTheirs = { 1840120155, 3, "Bugle Call (C)" },
+	BreakingOurs = { 1842248436, 4, "Linking Trombone (2)" },
+	PillowsUp = { 9125639438, 1.2, "Magic Poofs Short Breathy Bursts" },
+	JobComing = { 9120217120, 1.5, "Toy Phone Receiver Up And Down 15" },
+	JobWon = { 1840084163, 2, "Gameshow positive sting" },
+	JobLost = { 1841185162, 7, "Swanee Wobble Down" },
+	JobNobody = { 9120797840, 0.9, "Wood Beam Impact Resonant Clunks 11" },
+	DomePop = { 9113944476, 1.3, "Cork Pull 9" },
+	Countdown = { 9119981262, 0.7, "Temple Blocks Impact 16" },
+	SecretFound = { 9116421550, 1.5, "Magic Transformation 6" },
+	MatchStart = { 1842335206, 4, "Bugle Call (a)" },
+	FinaleStart = { 9113087812, 3.7, "Alarm Clock 4" },
+	Win = { 1848264262, 6, "Big Top Playtime - Tag2" },
+	Lose = { 9038903672, 7, "Trombone Sting 8" },
+	Draw = { 1841186421, 3, "Round One (a)" },
+	TrainWhistle = { 9120223374, 1.8, "Toy Train Whistle 14" },
+	TrainPrize = { 9116394545, 2.1, "Magic Glows Chiming Hits 1" },
+	Notice = { 9112752818, 0.7, "Bubble Wobble Comic Bloops 3" },
+	PickupWeapon = { 9116287198, 0.7, "Light Switch Wall Plastic Flip On Off 20" },
+	PickupGold = { 9125444738, 1.6, "Coins Drop 3 Inch Medallions" },
+	PickupRepair = { 9117048315, 1.1, "Mustard Squirt 5" },
+	UiTap = { 15675059323, 1, "Roblox Bright Click" },
+	UiHover = { 15675032796, 1, "Roblox_UI_Small_Click" },
+	UiOpen = { 9118103227, 1.0, "Record Sleeve Pulled Out Back In 9" },
+	UiClose = { 9118107443, 1.0, "Record Sleeve Pulled Out Back In 16" },
+	UiError = { 17208353912, 1, "Roblox GUI Negative" },
+	UiPlay = { 15674975792, 1, "Roblox Whoosh 03" },
+	UiEquip = { 9113957594, 0.5, "Crab Claw Smaller Snaps Plasticky 1" },
+	UiBuy = { 10066947742, 1, "Roblox UI Purchase" },
+	UiClaim = { 9126076118, 0.8, "Sparkle burst ding" },
+	UiCount = { 9114064658, 0.5, "Dial Switch Twisting Sharp Ticking 5" },
+	UiGoalDone = { 12222253, 1, "victory" },
+	PieceSnap = { 9119716158, 0.5, "Cassette Deck Button Clicks 12" },
+	KitDone = { 1845411858, 5, "Top Prize" },
+	NewBest = { 9114873538, 1.0, "Ink Stamp Action 14" },
+	LevelPick = { 9125724621, 1.1, "Paper Tear Fast Harsh Rip" },
+	LevelUp = { 1841173394, 6, "Magical (a)" },
+} :: { [string]: { any } }
+Sounds.LoopParts = { -- without the switching on and off
+	EngineOwn = { 4, 18 },
+	EngineOther = { 3, 11 },
+	EngineBoost = { 3, 11 },
+	RocketLoop = { 2, 16 },
+	TrainLoop = { 3, 24 },
+} :: { [string]: { number } }
+for name, pick in Sounds.Picks do
+	local def = Sounds.List[name]
+	def.id = "rbxassetid://" .. string.format("%d", pick[1])
+	if def.length > 0 then
+		def.length = math.min(pick[2], math.max(def.length * 1.5, def.length + 0.3))
+	end
+	def.loop = Sounds.LoopParts[name]
+end
 
 return Sounds

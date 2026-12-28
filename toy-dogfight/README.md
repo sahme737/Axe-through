@@ -7,7 +7,7 @@ A Roblox game: 6v6 toy plane dogfights inside a giant house. Each team has a sil
 In Studio without a published place, saving works in memory only.
 
 ## Before publishing
-Full list in `docs/STORE.md`. The essentials: Max Players **12** (not in the project file), Studio access to API services on, passes created and their ids pasted in `src/shared/Config/Shop.luau` (0 keeps them hidden), sounds in `src/shared/Config/Sounds.luau` (empty = silent).
+Full list in `docs/STORE.md`. The essentials: Max Players **12** (not in the project file), Studio access to API services on, passes created and their ids pasted in `src/shared/Config/Shop.luau` (0 keeps them hidden), sounds in `src/shared/Config/Sounds.luau` (a first set is in, Syed still has to approve it by ear).
 
 ## How it works
 - **`docs/MISSIONS.md` the game as it is now; it wins over the older documents.** Numbers: `src/shared/Config/Missions.luau`

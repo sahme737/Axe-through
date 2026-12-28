@@ -265,10 +265,12 @@ end
 local function updateBase(team: number, now: number)
 	local b = bases[team]
 	local share = UiKit.base(team)
-	local mine = UiKit.teamOf(UiKit.mySlot()) == team
-	if b.mine ~= mine then
-		b.mine = mine
-		b.name.Text = if UiKit.mySlot() == nil then "BASE" elseif mine then "OUR BASE" else "THEIR BASE"
+	local slot = UiKit.mySlot()
+	local mine = UiKit.teamOf(slot) == team
+	local name = if slot == nil then "BASE" elseif mine then "OUR BASE" else "THEIR BASE"
+	b.mine = mine
+	if b.name.Text ~= name then
+		b.name.Text = name
 	end
 	if share ~= b.share then
 		local first = b.share < 0

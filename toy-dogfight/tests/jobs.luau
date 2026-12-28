@@ -507,6 +507,22 @@ do -- whole bases: no pilot to mend them
 	end
 	assert(jars == 0, "the jar waits")
 end
+do -- a newcomer's first match: one job, late, and an easy one
+	local real = Slots.first
+	Slots.first = function()
+		return true
+	end
+	Jobs.reset()
+	for _, t in R.at do
+		clock = t + 0.01
+		run(0.1)
+		assert(Jobs.kind == (if t == R.newcomer.at then R.newcomer.kind else ""), "newcomer at " .. t)
+		run(R.warning + 0.1)
+		Jobs.endsAt = 0
+		run(0.1)
+	end
+	Slots.first = real
+end
 ctx.Bots.input = realInput
 g.healthy()
 print("jobs ok")

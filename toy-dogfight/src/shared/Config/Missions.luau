@@ -41,7 +41,7 @@ local Jobs: { [string]: JobDef } = {
 		shape = "attack",
 		length = 32, -- 2 s to wind up, 30 s of flight
 		share = 0.08,
-		health = 0.08,
+		health = 0.12, -- robots alone bring it through about half the time
 		ours = "Guard our bomber!",
 		theirs = "Pop their bomber!",
 		won = "BOMBER GOT THROUGH!",
@@ -196,7 +196,7 @@ return {
 		at = { 40, 95, 150, 205 }, -- seconds of play: one every 55 s, the last over by 255
 		warning = 3, -- the name and the marker come first
 		order = { "bomber", "plan", "jar", "boats", "toaster", "train" }, -- a shuffled bag: none twice until all have been
-		first = "bomber", -- the first job in a newcomer's first match, and it is theirs: follow the big slow friend
+		newcomer = { kind = "boats", at = 95 }, -- the only job in a newcomer's first match (alone with robots): the first minute is full enough
 		batteries = 4, -- to everybody on the winning team
 		repairBelow = 0.92, -- `jar` waits until both bases are below this
 		carryRadius = 12, -- plus the plane's radius, to take the plan or the pilot
@@ -232,6 +232,7 @@ return {
 	Bots = {
 		peace = 20, -- seconds of play in which robots only go for toys, bases and smashables
 		roles = { "base", "base", "toys", "job", "job", "fight" }, -- per team, nearest first; people fill none. No job on: "job" = "fight"
+		hunters = 1, -- of the "job" robots go for the other team's bomber or toaster; two popped it every time
 		guards = 1, -- of them turn back while their own base is under fire
 		baseTime = 20, -- seconds on one role before they may change
 		rammable = 0.2, -- chance to fly through a smashable on the way

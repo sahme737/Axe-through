@@ -8,7 +8,7 @@ Two teams of toy planes live in a house. Red's home is one room, Blue's another 
 | Time | What an average player feels |
 |---|---|
 | 0:00 | Off a shelf at home. Arrow to their base. A cereal box goes POP on the way |
-| 0:45 | First POWER UP: fat pop-guns. First job: "Guard our bomber!" |
+| 0:45 | First POWER UP: fat pop-guns. First job, at 0:40 (a newcomer alone with robots gets just one: the boats, at 1:35) |
 | 1:30 | POWER 3. First fight round a base; a fort starts to lean |
 | 2:35 | Third job. One bar is lower: its base grows pillows |
 | 3:30 | LAST MINUTE: hits on bases count double. Everyone turns up |
@@ -79,12 +79,12 @@ The look is `look.toys` = POWER (0 at POWER 1). Hits and seconds are for a perfe
 **Pace:** 4 smashables + 2 downs or bundles stolen at 3.5 + 1.5 toys at 3 + a job every other minute = 4 + 7 + 4.5 + 2 = 17 a minute, minus about 2 lost = 15. POWER 2 at 0:40, 3 at 1:20, 4 at 2:00, 5 at 2:40. A weak player at half that: POWER 2 at 1:20, 4 at 4:00. If playtests show 5 before 2:00, lower `wreck` first.
 
 ## 6. Jobs
-Called at `t` = 40, 95, 150, 205, each 3 s ahead ("coming"): one line, one marker, one at a time, all over by 258. Drawn from a shuffled bag of six; none twice until all have been. Winning moves **8% of a base** and gives everyone on the winning team 4 batteries.
+Called at `t` = 40, 95, 150, 205, each 3 s ahead ("coming"): one line, one marker, one at a time, all over by 258. A newcomer's first match has only the boats, at 95. Drawn from a shuffled bag of six; none twice until all have been. Winning moves **8% of a base** and gives everyone on the winning team 4 batteries.
 **Attack** jobs belong to the team whose base is lower (equal: random). That is the second way back.
 
 | Job | Kind | Text, own / other team | Rules |
 |---|---|---|---|
-| `bomber` | attack | Guard our bomber! / Pop their bomber! | A fat wind-up bomber flies from the owner's room to the other base in 30 s. Health 8% of a base (5% was stopped 39 times of 40). Arrives: drops one huge marble, 8% |
+| `bomber` | attack | Guard our bomber! / Pop their bomber! | A fat wind-up bomber flies from the owner's room to the other base in 30 s. Health 12% of a base; only one robot hunts it (with two it was popped every time). Arrives: drops one huge marble, 8% |
 | `plan` | carry | Steal their plan! Fly it home! | A blueprint hangs over EACH base. Touch the enemy's, fly within 30 studs of your base. First home wins and ends it: a loose brick is on the plan, 8% off theirs |
 | `jar` | carry | Smash the jar! Save the pilot! | A jam jar hangs mid-Hallway with a toy pilot waving in it. Health 3%, both may shoot. Broken, the pilot floats: first to touch takes him home and he **repairs 8% of your base**. Waits until both bases are below 92% |
 | `boats` | race | Pop the most boats! | A paddling pool in the Hallway: six boats circle a big duck, seven targets. First team to 4 (or most after 35 s). The pool tips over their base, 8% |

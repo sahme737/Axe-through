@@ -34,6 +34,7 @@ type Voice = {
 	priority: number,
 	startedAt: number,
 	endsAt: number,
+	volume: number,
 }
 type Loop = {
 	name: string,
@@ -50,6 +51,8 @@ type Loop = {
 	closing: number,
 }
 type Deck = { sound: Sound, level: number, goal: number, volume: number }
+
+local CUT = 0.18 -- seconds a sound takes to fade when its time is up
 
 local Audio = {}
 
@@ -192,7 +195,7 @@ local function freeVoice(id: string): Voice?
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.Parent = mount
 	local voice: Voice =
-		{ mount = mount, sound = sound, id = "", name = "", bus = "", loop = false, priority = 0, startedAt = 0, endsAt = 0 }
+		{ mount = mount, sound = sound, id = "", name = "", bus = "", loop = false, priority = 0, startedAt = 0, endsAt = 0, volume = 0 }
 	table.insert(voices, voice)
 	return voice
 end
@@ -229,7 +232,15 @@ local function begin(
 	sound.SoundGroup = group(def.bus)
 	sound.Looped = loop
 	sound.Volume = volume
+	voice.volume = volume
 	sound.PlaybackSpeed = pitch
+	local part = if loop then def.loop else nil
+	sound.PlaybackRegionsEnabled = part ~= nil
+	if part then
+		sound.PlaybackRegion = NumberRange.new(part[1], part[2])
+		sound.LoopRegion = NumberRange.new(part[1], part[2])
+	end
+	sound.TimePosition = if part then part[1] else def.from or 0
 	sound:Play()
 end
 
@@ -1172,8 +1183,13 @@ local function update(dt: number)
 		ear = camera.CFrame.Position
 	end
 	for _, voice in voices do
-		if voice.name ~= "" and not voice.loop and clock >= voice.endsAt then
-			release(voice)
+		if voice.name ~= "" and not voice.loop then
+			local left = voice.endsAt - clock
+			if left <= 0 then
+				release(voice)
+			elseif left < CUT then -- a recording that goes on is faded, not chopped
+				voice.sound.Volume = voice.volume * left / CUT
+			end
 		end
 	end
 	if clock >= nextPoll then
