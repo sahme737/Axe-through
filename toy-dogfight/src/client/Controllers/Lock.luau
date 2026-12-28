@@ -24,6 +24,7 @@ local LOOK = 0.1 -- seconds between looks for somebody to lock
 local Lock = {}
 Lock.slot = 0
 Lock.since = 0
+Lock.waiting = false -- a missile is held until the nose comes round (set by Shots)
 
 local ctx: { [string]: any } = {}
 local found = 0

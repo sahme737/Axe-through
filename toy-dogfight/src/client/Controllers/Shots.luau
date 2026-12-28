@@ -334,6 +334,7 @@ local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): V
 	return (Ballistics.aim(origin, look, gatherTargets(), weapon, helps[ctx.Input.kind()]))
 end
 
+local owedTo = 0
 local owedAt = -math.huge -- a missile asked for while the locked enemy was too far off the nose
 local function trigger()
 	local state: Flight.State?, slot: number? = ctx.Pilot.state, ctx.Pilot.slot
@@ -350,9 +351,13 @@ local function trigger()
 	local locked = ctx.Lock.slot ~= 0
 	if locked and input.specialWaiting() and slotAttribute(slot, "Special") == "rocket" and not ctx.Lock.clear() then
 		input.takeSpecial()
-		owedAt = clock
+		owedAt, owedTo = clock, ctx.Lock.slot
 	end
-	local owed = locked and clock - owedAt <= Combat.LockOn.missileWait and slotAttribute(slot, "Special") == "rocket" and ctx.Lock.clear()
+	if owedTo ~= ctx.Lock.slot or clock - owedAt > Combat.LockOn.missileWait or slotAttribute(slot, "Special") ~= "rocket" or input.away() then
+		owedTo = 0
+	end
+	local owed = owedTo ~= 0 and ctx.Lock.clear()
+	ctx.Lock.waiting = owedTo ~= 0 and not owed
 	local waiting = input.specialWaiting() or owed
 	if waiting then
 		if flyingFirework(slot) then
@@ -367,7 +372,7 @@ local function trigger()
 			elseif clock - lastFire >= Combat.SpecialCooldown and clock - lastSpecial >= 1 / weapon.rate then
 				input.takeSpecial()
 				lastSpecial = clock
-				owedAt = -math.huge
+				owedTo = 0
 				local dir, target = look, nil :: number?
 				if weapon.kind == "spread" then
 					dir = aimed(origin, look, weapon)

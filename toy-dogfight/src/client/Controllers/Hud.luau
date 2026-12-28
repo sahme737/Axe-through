@@ -566,7 +566,7 @@ local function buildMarks(root: any)
 		new("Frame", { Size = UDim2.fromOffset(4, 20), BackgroundColor3 = C.warn }, corner)
 	end
 
-	lockLabel = text("LOCKED", { Name = "LockLabel", AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(120, 22), Visible = false }, root, "display", 19, C.brassUp, "Center")
+	lockLabel = text("LOCKED", { Name = "LockLabel", AnchorPoint = V2(0.5, 0), Size = UDim2.fromOffset(150, 22), Visible = false }, root, "display", 19, C.brassUp, "Center")
 	UiKit.outline(lockLabel, 2)
 
 	local box = group({ Name = "Target", AnchorPoint = V2(0.5, 1), Size = UDim2.fromOffset(120, 30), Visible = false }, root)
@@ -884,6 +884,11 @@ local function updateMarks(now: number)
 			lockLabel.Text = if held ~= 0 then "LOCKED" elseif UiKit.device() == "touch" then "LOCK" else `[{(if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).lock}] LOCK`
 			lockLabel.TextColor3 = if held ~= 0 then C.brassUp else C.light
 		end
+	end
+	if held ~= 0 and ctx.Lock.waiting then -- the missile goes as soon as the nose is near them
+		lockLabel.Visible = true
+		lockLabel.Position = UDim2.new(0.5, 0, 0.5, 40)
+		lockLabel.Text = "TURN TO THEM"
 	end
 	for _, side in bracket:GetChildren() do
 		for _, bar in side:GetChildren() do
