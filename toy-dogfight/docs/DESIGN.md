@@ -1,5 +1,7 @@
 # Design: rules and numbers
 
+> **2026-12-28, after Syed played it: "so SO fast... I can't get the planes in line to shoot or go through the circles".** Planes are about 40% slower (Sprout 40 studs/s, boost 58, radius 29, kitchen in 7 s), turn 20% slower, and rockets, wind, train and crash speeds follow. Rings are 17 studs in radius and count 5 beyond the rim. Pellets are 2.2 thick. Aim help is about 12 degrees and 90% on every device. New: `LineUp`, a light pull towards the enemy or ring you are nearly pointing at, which also calms the stick close to it; steering the other way lets go, and a settings switch turns it off. Wall help now works with a mouse too. Robots are all Rookies up to level 3. `tests/average_pilot.luau` flies a clumsy pilot: rings at the first try went from 58% to 100%, shoot-downs in 25 s from 0 of 60 (mouse) and 3% (touch) to about 95%. Tables and simulations below that quote speeds, radii or times are from before this change.
+
 Numbers live in `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau`; this file says what they mean and why. If the two disagree, the config wins. Studs, seconds, degrees; 40 studs = 1 m.
 
 "Simulated" means: a throwaway headless program read the real config and flew simple pilots with real turn limits and travelling pellets. It had no furniture, pickups, rolls, room events or train. It checks proportions. It does not prove the game feels good; nobody has flown it yet.

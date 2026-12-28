@@ -1,77 +1,78 @@
 --!strict
--- How planes fly. Studs, seconds, degrees. 40 studs = 1 m. Maths and proof: docs/DESIGN.md sections 2 and 3.
+-- How planes fly. Studs, seconds, degrees. 40 studs = 1 m. 2026-12-28: everything 40% slower after Syed played it ("so SO fast").
+-- Maths and proof: docs/DESIGN.md sections 2 and 3.
 local Types = require(script.Parent.Parent.Types)
 
 -- Turn radius = speed / (turn in radians). Two circles of the widest turner fit side by side in the 200-wide kitchen.
 local Planes: { [string]: Types.PlaneStats } = {
-	-- Reference plane: turn radius 37, kitchen length in 4.4 s, 15 pellets to shoot down.
+	-- Reference plane: turn radius 29, kitchen length in 7 s, 15 pellets to shoot down.
 	sprout = {
-		speed = 64,
-		boostSpeed = 96, -- 1.5x cruise: a clear escape without outrunning the camera
-		boostTime = 2.5, -- 240 studs of boost: one room
-		boostRefill = 5, -- one boost per room crossed
-		turn = 100, -- full circle in 3.6 s
-		pitch = 85, -- a little slower than yaw, so floor and ceiling hits are rarer
+		speed = 40,
+		boostSpeed = 58,
+		boostTime = 3,
+		boostRefill = 5,
+		turn = 80,
+		pitch = 68,
 		health = 100,
 		damage = 1,
 		radius = 4, -- just inside the 9-stud wingspan: near misses miss
 	},
-	-- Quick and nimble, 11 pellets to shoot down. Radius 37.
+	-- Quick and nimble, 11 pellets to shoot down. Radius 29.
 	dart = {
-		speed = 70,
-		boostSpeed = 106,
-		boostTime = 2.2,
-		boostRefill = 4.5, -- short, frequent hops
-		turn = 108,
-		pitch = 92,
+		speed = 44,
+		boostSpeed = 65,
+		boostTime = 2.6,
+		boostRefill = 4.5,
+		turn = 86,
+		pitch = 73,
 		health = 76, -- 11 pellets, 4 fewer than Sprout
 		damage = 1,
 		radius = 3.6,
 	},
-	-- Slow and tough: 20 pellets. Hits a bit harder because it gets fewer chances. Radius 35.
+	-- Slow and tough: 20 pellets. Hits a bit harder because it gets fewer chances. Radius 27.
 	bumble = {
-		speed = 56,
-		boostSpeed = 84, -- slower than every other boost: cannot run away
-		boostTime = 2.5,
+		speed = 35,
+		boostSpeed = 50,
+		boostTime = 3,
 		boostRefill = 5.5,
-		turn = 92,
-		pitch = 76,
+		turn = 74,
+		pitch = 61,
 		health = 134, -- 20 pellets
 		damage = 1.1,
 		radius = 4.6, -- big target
 	},
-	-- Tightest circle in the house, radius 30. 18 pellets to down a Sprout instead of 15. Cannot chase or escape in a straight line.
+	-- Tightest circle in the house, radius 23. 18 pellets to down a Sprout instead of 15. Cannot chase or escape in a straight line.
 	loop = {
-		speed = 58,
-		boostSpeed = 86,
-		boostTime = 2,
+		speed = 36,
+		boostSpeed = 52,
+		boostTime = 2.4,
 		boostRefill = 5,
-		turn = 111,
-		pitch = 94,
+		turn = 90,
+		pitch = 76,
 		health = 77, -- 11 pellets
 		damage = 0.85,
 		radius = 4.2, -- two wings: taller target
 	},
-	-- Hit and run: 440 studs of boost, radius 43. Loses any turning fight.
+	-- Hit and run: 300 studs of boost, radius 33. Loses any turning fight.
 	comet = {
-		speed = 69,
-		boostSpeed = 110,
-		boostTime = 4,
+		speed = 43,
+		boostSpeed = 68,
+		boostTime = 4.4,
 		boostRefill = 6.5,
-		turn = 93,
-		pitch = 78,
+		turn = 74,
+		pitch = 62,
 		health = 104, -- 15 pellets
 		damage = 1.2, -- its passes are short, so they count
 		radius = 4,
 	},
-	-- Twin engines, 1.5x special ammo (Combat.AmmoScale). Slightly weak gun: lives off pickups. Radius 36.
+	-- Twin engines, 1.5x special ammo (Combat.AmmoScale). Slightly weak gun: lives off pickups. Radius 28.
 	mallard = {
-		speed = 61,
-		boostSpeed = 91,
-		boostTime = 2.5,
+		speed = 38,
+		boostSpeed = 55,
+		boostTime = 3,
 		boostRefill = 5.5,
-		turn = 96,
-		pitch = 80,
+		turn = 77,
+		pitch = 64,
 		health = 112, -- 16 pellets
 		damage = 0.95,
 		radius = 4.4,
@@ -94,7 +95,7 @@ return {
 		bankResponse = 6, -- 1/s ease of the lean
 		diveSpeed = 0.12, -- up to +12% speed nose fully down; x sin(pitch)
 		climbSpeed = 0.1, -- up to -10% nose fully up
-		minSpeed = 34, -- slowest a plane ever flies on its own; below this it looks parked
+		minSpeed = 22, -- slowest a plane ever flies on its own; below this it looks parked
 		brakeSpeed = 0.7, -- cruise multiplier while braking
 		brakeTurn = 1.12, -- turn multiplier while braking: radius shrinks to 62%, at the price of being slow
 		boostTurn = 0.85, -- turn multiplier while boosting: straight lines pay
@@ -115,9 +116,9 @@ return {
 	},
 
 	Bounce = {
-		hardSpeed = 48, -- studs/s INTO the surface; Sprout needs steeper than 49 degrees, so scrapes are free
+		hardSpeed = 34, -- studs/s INTO the surface; Sprout needs steeper than 58 degrees, so scrapes are free
 		keep = 0.55, -- of the into-surface speed handed back as knock
-		minKnock = 18, -- always pushed clear of the wall
+		minKnock = 14, -- always pushed clear of the wall
 		knockFade = 3.5, -- 1/s
 		hardStun = 0.45, -- seconds of 40% steering after a hard crash
 		stunSteer = 0.4,
@@ -125,18 +126,30 @@ return {
 		cooldown = 0.4, -- seconds between counted contacts
 	},
 
-	-- Automatic wall help. Touch and gamepad only; can be switched off in settings.
+	-- Automatic wall help. Can be switched off in settings.
 	WallHelp = {
-		lookAhead = 0.55, -- seconds of flight checked ahead
+		lookAhead = 0.9, -- seconds of flight checked ahead
 		steer = 0.45, -- share of full turn added away from the wall; less than a player's own full stick
+	},
+
+	-- Help lining up: the plane leans towards the enemy or ring you are nearly pointing at. Every device; a switch in settings.
+	LineUp = {
+		cone = 22, -- degrees from the nose where it starts
+		range = 150, -- studs, enemies
+		ringRange = 150,
+		steer = 0.45, -- most stick it adds: always less than your own
+		settle = 0.35, -- seconds it takes to close the gap
+		calmAngle = 9, -- degrees: closer than this your own stick is softened
+		calm = 0.5,
+		letGo = 0.55, -- steering this hard the other way: it lets go
 	},
 
 	Input = {
 		stickDeadzone = 0.1,
-		stickCurve = 1.5, -- exponent: fine near the centre
+		stickCurve = 1.7, -- exponent: fine near the centre
 		stickRadius = 60, -- px at 1x scale on a phone
 		mouseDeadzone = 0.04, -- share of screen height
-		mouseFull = 0.32, -- share of screen height from the centre that means full turn
+		mouseFull = 0.4, -- share of screen height from the centre that means full turn
 		rollSwipe = 90, -- px flick on the right side within rollSwipeTime = roll
 		rollSwipeTime = 0.22,
 		invertY = true, -- default setting: pull back to climb, like a real plane (Syed, 2026-12-28)

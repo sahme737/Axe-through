@@ -57,7 +57,7 @@ local function run(seconds, dt)
 				if p.alive then
 					assert(at.X > box.min.X and at.X < box.max.X and at.Y > 0 and at.Y < box.max.Y and at.Z > box.min.Z and at.Z < box.max.Z, `{p.n} left the house: {at}`)
 				end
-				-- stuck = a whole 5 seconds inside a 28-stud box
+				-- stuck = a whole 7 seconds inside a 28-stud box
 				local t = trail[p.n]
 				if not p.alive or not t or t.life ~= p.life then
 					trail[p.n] = { life = p.life, lo = at, hi = at, since = h.now }
@@ -68,7 +68,7 @@ local function run(seconds, dt)
 					else
 						t.lo, t.hi = lo, hi
 						longest = math.max(longest, h.now - t.since)
-						assert(h.now - t.since < 5, `{p.n} is stuck at {at}, job {ctx.Bots.brains[p.n].job}`)
+						assert(h.now - t.since < 7, `{p.n} is stuck at {at}, job {ctx.Bots.brains[p.n].job}`)
 					end
 				end
 			end

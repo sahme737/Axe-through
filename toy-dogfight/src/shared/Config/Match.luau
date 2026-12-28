@@ -27,7 +27,7 @@ local Bots: { [string]: BotTier } = {
 		pause = 1.4,
 		fireAngle = 7,
 		range = 110,
-		damageToPlayers = 0.5,
+		damageToPlayers = 0.4,
 		rollChance = 0.1,
 		useSpecial = 0.08,
 		boost = 0.15,
@@ -69,9 +69,9 @@ local Bots: { [string]: BotTier } = {
 type Times = { first: number, every: number, length: number }
 local function timetable(steam: Times, fan: Times, door: Times)
 	return {
-		steam = { room = "Kitchen", first = steam.first, every = steam.every, length = steam.length, warning = 3, radius = 24, height = 100, lift = 42 }, -- lift studs/s: floor to shelf height in 2 s
-		fan = { room = "Living", first = fan.first, every = fan.every, length = fan.length, warning = 3, radius = 75, height = 70, swirl = 26, down = 10, bladeRadius = 32, bladeHeight = 5, bladeDamage = 15 }, -- under 1/2 cruise: bends the path, never traps
-		door = { room = "Hallway", first = door.first, every = door.every, length = door.length, warning = 3, gust = 34 }, -- +/- half of cruise along the hall: ride it or fight it
+		steam = { room = "Kitchen", first = steam.first, every = steam.every, length = steam.length, warning = 3, radius = 24, height = 100, lift = 30 }, -- lift studs/s: floor to shelf height in 3 s
+		fan = { room = "Living", first = fan.first, every = fan.every, length = fan.length, warning = 3, radius = 75, height = 70, swirl = 16, down = 6, bladeRadius = 32, bladeHeight = 5, bladeDamage = 15 }, -- under 1/2 cruise: bends the path, never traps
+		door = { room = "Hallway", first = door.first, every = door.every, length = door.length, warning = 3, gust = 20 }, -- +/- half of cruise along the hall: ride it or fight it
 	}
 end
 
@@ -121,9 +121,9 @@ return {
 		fireworkLock = 20, -- the same after the big firework took it
 		guardRange = 45, -- studs from the ring centre: shoot-downs in here are guards, and both teams in here make it contested
 		passCooldown = 1.5, -- seconds per plane; flying back through takes 6 to 11 s anyway
-		ringForgive = 3, -- studs added to Layout switch radius, so a wingtip brush counts
-		ringRadius = 14, -- what Layout switches should use: three wingspans across
-		driftDelay = 10, -- seconds without a pass before half-done progress starts sliding back
+		ringForgive = 5, -- studs added to Layout switch radius, so a near miss counts
+		ringRadius = 17, -- what Layout switches should use: four wingspans across
+		driftDelay = 15, -- seconds without a pass before half-done progress starts sliding back
 		driftRate = 0.1, -- per second, towards the owner's full colour; a neutral room slides to 0
 		protectedCanCapture = false,
 	},
@@ -135,8 +135,8 @@ return {
 	Respawn = {
 		time = 3,
 		finaleTime = 3, -- same at the end: no surprise rule
-		protection = 2.5, -- seconds; ends early when you fire. 160 studs: clear of the shelf
-		protectionNoRooms = 3.5, -- when your team holds nothing you launch from home anyway
+		protection = 3.5, -- seconds; ends early when you fire. 140 studs: clear of the shelf
+		protectionNoRooms = 4.5, -- when your team holds nothing you launch from home anyway
 		wingTime = 3, -- a friend or squad mate who launched this recently: take the shelf next to theirs
 		launchSpeed = 1.2, -- x cruise, so nobody hangs off the shelf
 		enemyClear = 80, -- prefer a shelf with no enemy this close; else the shelf furthest from any enemy
@@ -155,9 +155,9 @@ return {
 
 	Train = {
 		runs = { 70, 236 }, -- seconds of play: the second opens in the last minute
-		openAfter = 9, -- the prize rides under a glass dome until then, so it is a race and not luck
+		openAfter = 13, -- the prize rides under a glass dome until then, so it is a race and not luck
 		warning = 8, -- "coming" call
-		speed = 46, -- slower than every plane
+		speed = 30, -- slower than every plane
 		prizeRadius = 11, -- from the prize on the last coach, plus the plane's radius
 		prizeHeight = 6, -- the box floats above the roof
 		lostOnDown = true, -- shot down with the firework: it is gone
@@ -195,7 +195,7 @@ return {
 		wingmates = { parts = 2, score = 0, rank = 3 }, -- each
 	} :: { [string]: { count: number?, parts: number, score: number, rank: number } },
 	MomentRules = {
-		chain = 6, -- seconds from one down to the next
+		chain = 9, -- seconds from one down to the next
 		payback = 60, -- seconds
 		thread = 0.2, -- share of health
 		last = 10, -- seconds before the end
@@ -224,7 +224,7 @@ return {
 
 	-- Stunt lines (Layout.Secrets)
 	Secrets = {
-		gateTime = 7, -- seconds from one gate to the next
+		gateTime = 11, -- seconds from one gate to the next
 	},
 
 	Streaks = {
@@ -245,7 +245,7 @@ return {
 	BotTiers = Bots,
 	BotTeams = {
 		-- By the mean level of humans in the match. Each entry fills bot seats in order, repeating.
-		{ maxLevel = 2, mix = { "rookie", "rookie", "regular" } },
+		{ maxLevel = 3, mix = { "rookie" } },
 		{ maxLevel = 8, mix = { "regular", "rookie", "regular" } },
 		{ maxLevel = 20, mix = { "regular", "sharp", "regular" } },
 		{ maxLevel = 999, mix = { "sharp", "regular", "sharp" } },

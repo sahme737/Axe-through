@@ -39,10 +39,10 @@ end
 
 local sprout = Config.Planes.sprout
 do -- the stick answers quickly but not at once; right is right; bank follows
-	local s = Flight.new(start, 64)
+	local s = Flight.new(start, sprout.speed)
 	Flight.step(s, input(1, 0), sprout, 1 / 60)
-	assert(s.yaw < 0 and s.yaw > -math.rad(100) / 60 * 0.5, "first frame is eased")
-	for _ = 1, 30 do
+	assert(s.yaw < 0 and s.yaw > -math.rad(sprout.turn) / 60 * 0.5, "first frame is eased")
+	for _ = 1, 36 do
 		Flight.step(s, input(1, 0), sprout, 1 / 60)
 	end
 	assert(Flight.look(s).X > 0.4 and s.bank > math.rad(40), "right turn banks right")
@@ -50,7 +50,7 @@ do -- the stick answers quickly but not at once; right is right; bank follows
 	assert((Flight.cframe(s).LookVector - Flight.look(s)).Magnitude < 1e-3, "drawn where it flies")
 end
 do -- levels itself, never loops over
-	local s = Flight.new(start, 64)
+	local s = Flight.new(start, sprout.speed)
 	for _ = 1, 120 do
 		Flight.step(s, input(0, 1), sprout, 1 / 60)
 	end
@@ -65,7 +65,7 @@ do -- levels itself, never loops over
 	near(s.pitch, 0, 0.01, "levels")
 end
 do -- the roll moves exactly its sidestep, once per cooldown, and looks like one full spin
-	local a, b = Flight.new(start, 64), Flight.new(start, 64)
+	local a, b = Flight.new(start, sprout.speed), Flight.new(start, sprout.speed)
 	local spin, last = 0, 0
 	for i = 1, 60 do
 		Flight.step(a, input(0, 0, { roll = 1 }), sprout, 1 / 60)
@@ -79,9 +79,9 @@ do -- the roll moves exactly its sidestep, once per cooldown, and looks like one
 	assert(last == 0 and a.rollCooldown > 1, "one roll per cooldown")
 end
 do -- boost: felt on the first frame, runs dry, comes back
-	local s = Flight.new(start, 64)
+	local s = Flight.new(start, sprout.speed)
 	Flight.step(s, input(0, 0, { boost = true }), sprout, 1 / 60)
-	assert(s.speed > 69, "surge: " .. s.speed)
+	assert(s.speed > sprout.speed + 5, "surge: " .. s.speed)
 	local t = 0
 	while s.boosting and t < 10 do
 		Flight.step(s, input(0, 0, { boost = true }), sprout, 1 / 60)
@@ -92,10 +92,10 @@ do -- boost: felt on the first frame, runs dry, comes back
 		Flight.step(s, input(0, 0), sprout, 1 / 60)
 	end
 	near(s.boost, 1, 1e-6, "refilled")
-	near(s.speed, 64, 0.5, "back to cruise")
+	near(s.speed, sprout.speed, 0.5, "back to cruise")
 end
 do -- rubbish input never breaks the plane
-	local s = Flight.new(start, 64)
+	local s = Flight.new(start, sprout.speed)
 	Flight.step(s, input(0 / 0, math.huge), sprout, 1 / 60)
 	assert(s.position == s.position and s.yaw == s.yaw and math.abs(s.pitch) < 2, "clean")
 end
@@ -138,12 +138,12 @@ for _, speed in { 34, 64, 110, 134 } do
 end
 assert(hits > 100 and hard > 20 and slow < 1.2, `slides off: touching for {slow} s`)
 do -- a graze costs almost nothing and is free
-	local s = Flight.new(CF.new(-50, 60, -92) * CF.Angles(0, math.rad(-70), 0), 64)
+	local s = Flight.new(CF.new(-50, 60, -92) * CF.Angles(0, math.rad(-70), 0), sprout.speed)
 	for _ = 1, 60 do
 		local c = Flight.step(s, input(0, 0), sprout, 1 / 60, Collide.cast)
 		assert(not (c and c.hard), "a graze is soft")
 	end
-	assert(s.position.X > 0 and s.speed > 50, "slid along")
+	assert(s.position.X > -20 and s.speed > sprout.speed * 0.78, "slid along")
 end
 -- a corner with the stick held into it: still gets out
 wall(V.new(1, 400, 400), CF.new(40, 60, 0))

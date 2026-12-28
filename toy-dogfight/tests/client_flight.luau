@@ -388,7 +388,7 @@ do
 	t.mouse.at = V2.new(645, 355)
 	h.step(1 / 60)
 	assert(In.read().steer.Magnitude == 0, "dead zone")
-	t.mouse.at = V2.new(640, 100)
+	t.mouse.at = V2.new(640, 40)
 	h.step(1 / 60)
 	assert(In.read().steer.Y > 0.9, "up is up")
 	t.settings.InvertY = true
@@ -396,13 +396,13 @@ do
 	assert(In.read().steer.Y < -0.9, "inverted")
 	-- Syed: pulling down climbs, unless you switch it off
 	t.settings.InvertY = nil
-	t.mouse.at = V2.new(640, 620)
+	t.mouse.at = V2.new(640, 680)
 	h.step(1 / 60, 5)
 	assert(In.read().steer.Y > 0.9, "pull back to climb is the default")
 	for _, entry in h.require("Shared/Config/Ui").Settings do
 		assert(entry.key ~= "InvertY" or entry.default == true, "the switch must show it")
 	end
-	t.mouse.at = V2.new(640, 100)
+	t.mouse.at = V2.new(640, 40)
 	h.step(1 / 60, 5)
 	t.settings.InvertY = false
 	-- keys win, and the cursor stays out of it afterwards
@@ -846,7 +846,7 @@ do
 	local at = engine.CFrame.Position
 	assert(at.Y > 28 and at.Y < 36, "on the rails")
 	h.step(1 / 60, 60)
-	assert(math.abs((engine.CFrame.Position - at).Magnitude - 46) < 6, "at train speed")
+	assert(math.abs((engine.CFrame.Position - at).Magnitude - 30) < 6, "at train speed")
 	t.train:SetAttribute("HasPrize", false)
 	h.step(1 / 60)
 	t.train:SetAttribute("Active", false)
@@ -939,7 +939,7 @@ do
 			return 1
 		end }),
 		Settings = stub({ get = function(k)
-			return ({ WallHelp = true, Sensitivity = 0.5 })[k]
+			return ({ WallHelp = true, InvertY = false, Sensitivity = 0.5 })[k]
 		end }),
 		Audio = stub(),
 		Ambience = stub(),
@@ -997,7 +997,7 @@ do
 			end
 			if best then
 				local level = h.env.CFrame.lookAt(cf.Position, cf.Position + cf.LookVector)
-				local rel = level:PointToObjectSpace(best.Position + best.LookVector * 64 * near / 320).Unit
+				local rel = level:PointToObjectSpace(best.Position + best.LookVector * 40 * near / 320).Unit
 				steer = V2.new(math.clamp(rel.X * 4, -1, 1), math.clamp(rel.Y * 4, -1, 1))
 				fire = rel.Z < -0.985 and near < 170
 			end

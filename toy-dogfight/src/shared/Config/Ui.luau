@@ -220,6 +220,7 @@ return {
 		-- key, label, kind, default. Keys are what ctx.Settings.get(key) takes.
 		{ key = "Sensitivity", label = "Steering speed", kind = "slider", default = 0.5, group = "Flying" },
 		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = true, group = "Flying" },
+		{ key = "LineUp", label = "Help me line up", kind = "switch", default = true, group = "Flying" },
 		{ key = "WallHelp", label = "Help me miss walls", kind = "switch", default = true, group = "Flying" },
 		{ key = "ReduceShake", label = "Less camera shake", kind = "switch", default = false, group = "Comfort" },
 		{ key = "vibration", label = "Vibration", kind = "switch", default = true, group = "Comfort" },
@@ -241,10 +242,10 @@ return {
 
 	-- Scales for the comparison bars on the workbench: 0 at `low`, full at `high`
 	Bars = {
-		{ label = "Speed", key = "speed", low = 48, high = 72 },
-		{ label = "Turning", key = "turn", low = 80, high = 113 },
+		{ label = "Speed", key = "speed", low = 30, high = 45 },
+		{ label = "Turning", key = "turn", low = 65, high = 91 },
 		{ label = "Strength", key = "health", low = 50, high = 138 },
-		{ label = "Boost", key = "boostRange", low = 90, high = 440 }, -- boostSpeed x boostTime
+		{ label = "Boost", key = "boostRange", low = 80, high = 300 }, -- boostSpeed x boostTime
 		{ label = "Pellet power", key = "damage", low = 0.6, high = 1.22 },
 	},
 }

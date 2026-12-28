@@ -156,7 +156,7 @@ local function boot(options)
 		},
 		RemotePlanes = {
 			pose = function(i)
-				return t.poses[i], t.speeds[i] or 64
+				return t.poses[i], t.speeds[i] or 40
 			end,
 			model = function(i)
 				return models[i]
@@ -210,7 +210,7 @@ local function chaos(t, seconds, check)
 			local a = now * 1.5 + i
 			t.poses[i] = CF.new(-180 + math.cos(a) * 70, 50, math.sin(a) * 60)
 				* CF.Angles(0, -a, if frame % 60 < 16 then frame * 0.4 else 0)
-			t.speeds[i] = if frame % 50 < 20 then 100 else 60
+			t.speeds[i] = if frame % 50 < 20 then 60 else 38
 			local weapon = WEAPONS[(frame + i) % 7 + 1]
 			local p = t.poses[i].Position
 			Effects.muzzle(i, weapon, p, t.poses[i].LookVector)
@@ -302,7 +302,7 @@ local function calm(t, seconds)
 		s:SetAttribute("Special", "")
 		t.dressSlot(i, 0)
 		t.build(i)
-		t.speeds[i] = 60
+		t.speeds[i] = 38
 	end
 	t.h.step(1 / 10, seconds * 10)
 end
@@ -506,7 +506,7 @@ do
 		end
 		return n
 	end
-	t.speeds[1] = 60
+	t.speeds[1] = 38
 	for _, c in Kits.Cosmetics do
 		if c.slot == "Trail" then
 			t.slots:FindFirstChild("1"):SetAttribute("Trail", c.id)
@@ -518,9 +518,9 @@ do
 			end
 			assert(most > 0, c.id .. " shows nothing")
 			local calmLit = most
-			t.speeds[1] = 100
-			t.h.step(1 / 30, 3)
 			t.speeds[1] = 60
+			t.h.step(1 / 30, 3)
+			t.speeds[1] = 38
 			assert(lit("ParticleEmitter") > 0 and lit("Trail") + lit("ParticleEmitter") > calmLit - 1, c.id .. " boost")
 			t.h.step(1 / 30, 15)
 		end
@@ -814,7 +814,7 @@ do
 	-- boost: lines once, one kick
 	t.h.step(1 / 30, 150)
 	t.kicks = 0
-	t.speeds[1] = 100
+	t.speeds[1] = 60
 	t.h.step(1 / 30, 4)
 	assert(E.stats().chips > 0 and t.kicks == 1, "boost start")
 	t.h.step(1 / 30, 30)

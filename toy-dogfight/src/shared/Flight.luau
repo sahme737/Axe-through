@@ -334,4 +334,26 @@ function Flight.assist(s: State, input: Types.FlightInput, stats: Types.PlaneSta
 	return { steer = Vector2.new(clamp(x, -1, 1), clamp(y, -1, 1)), boost = input.boost, roll = input.roll, brake = input.brake }
 end
 
+-- A light hand on the stick towards `goal`: an enemy's lead point or the middle of a ring. It also calms the stick close to
+-- the goal, where people swing past it. Steering clearly the other way switches it off at once. Returns a new input.
+function Flight.guide(s: State, input: Types.FlightInput, stats: Types.PlaneStats, goal: Vector3): Types.FlightInput
+	local G = Config.LineUp
+	local yaw, pitch = Flight.angles(goal - s.position)
+	local offX, offY = wrap(s.yaw - yaw), pitch - s.pitch -- + is right, + is up: the way the stick points
+	local close = 1 - clamp(math.sqrt(offX * offX + offY * offY) / rad(G.calmAngle), 0, 1)
+	local function one(stick: number, off: number, rate: number): number
+		if stick * off < 0 and abs(stick) > G.letGo then
+			return stick
+		end
+		local pull = clamp(off / rad(rate) / G.settle, -G.steer, G.steer)
+		return clamp(stick * (1 - G.calm * close) + pull * (1 - 0.5 * abs(stick)), -1, 1)
+	end
+	return {
+		steer = Vector2.new(one(input.steer.X, offX, stats.turn), one(input.steer.Y, offY, stats.pitch)),
+		boost = input.boost,
+		roll = input.roll,
+		brake = input.brake,
+	}
+end
+
 return Flight

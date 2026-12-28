@@ -11,14 +11,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Flight)
 local Flight = require(Shared.Flight)
+local Layout = require(Shared.Layout)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 local Snapshot = require(Shared.Snapshot)
 local Types = require(Shared.Types)
+local UiKit = require(script.Parent.Parent.UiKit)
+
+local PELLET = Combat.Weapons[Combat.Primary].speed
 
 local STEP = 1 / 120
 local MAX_LAG = 0.25 -- seconds caught up after a hitch; the rest is dropped
@@ -227,6 +232,59 @@ local function send(s: Flight.State, dt: number)
 	sendState:FireServer(Snapshot.packOwn(s, workspace:GetServerTimeNow(), info))
 end
 
+local function on(key: string): boolean
+	return not ctx.Settings or ctx.Settings.get(key) ~= false
+end
+
+-- What you are nearly pointing at: an enemy's lead point, or a ring worth flying through. Chosen a few times a second,
+-- followed every frame. With the trigger held, planes come first.
+local wanted: { slot: number, ring: Vector3? }? = nil
+local sinceChoice = 0
+local function lineUp(s: Flight.State, dt: number, firing: boolean): Vector3?
+	local L = Config.LineUp
+	local targets = ctx.Shots.targets()
+	sinceChoice += dt
+	if sinceChoice >= 0.12 then
+		sinceChoice = 0
+		wanted = nil
+		local look, best = Flight.look(s), L.cone
+		for _, t in targets do
+			local far = (t.position - s.position).Magnitude
+			if far <= L.range and far > 8 then
+				local angle = Ballistics.angle(look, Ballistics.lead(s.position, t.position, t.velocity, PELLET) - s.position)
+				if angle < best and not Collide.blocked(s.position, t.position) then
+					best, wanted = angle, { slot = t.slot }
+				end
+			end
+		end
+		if not (firing and wanted) then
+			for _, switch in Layout.Switches do
+				local to = switch.cf.Position - s.position
+				local owner, _, locked = UiKit.room(switch.room)
+				if to.Magnitude <= L.ringRange and to.Magnitude > switch.radius and owner ~= Pilot.team() and locked <= 0 then
+					local angle = Ballistics.angle(look, to)
+					local through = math.abs(to.Unit:Dot(switch.cf.LookVector)) -- edge on there is nothing to fly through
+					if angle < best and through > 0.45 and not Collide.blocked(s.position, switch.cf.Position) then
+						best, wanted = angle, { slot = 0, ring = switch.cf.Position }
+					end
+				end
+			end
+		end
+	end
+	local now = wanted
+	if not now then
+		return nil
+	elseif now.ring then
+		return if (now.ring - s.position):Dot(Flight.look(s)) > 6 then now.ring else nil
+	end
+	for _, t in targets do
+		if t.slot == now.slot then
+			return Ballistics.lead(s.position, t.position, t.velocity, PELLET)
+		end
+	end
+	return nil
+end
+
 local function step(dt: number)
 	clock += dt
 	look(dt)
@@ -248,7 +306,13 @@ local function step(dt: number)
 	end
 	local help = over
 		or input.away() -- flying on by itself behind a menu or a chat message
-		or (input.kind() ~= "mouse" and (not ctx.Settings or ctx.Settings.get("WallHelp") ~= false))
+		or on("WallHelp")
+	if not over and not input.away() and on("LineUp") then
+		local goal = lineUp(s, dt, input.firing())
+		if goal then
+			wish = Flight.guide(s, wish, stats, goal)
+		end
+	end
 	if help then
 		wish = Flight.assist(s, wish, stats, Collide.cast)
 	end

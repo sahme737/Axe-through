@@ -9,9 +9,9 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		name = "Pellet gun",
 		kind = "gun",
 		damage = 7,
-		speed = 320, -- 5x cruise: lead a crossing plane by about 1/5 of the distance
+		speed = 320, -- 8x cruise: lead a crossing plane by about 1/8 of the distance
 		life = 0.6, -- 192 studs: across a kitchen, not across the house
-		radius = 1.2,
+		radius = 2.2, -- fat pellets: close counts
 		rate = 8, -- one remote each: 8/s per player is cheap
 		ammo = 0,
 		count = 1,
@@ -27,8 +27,8 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		name = "Bottle rocket",
 		kind = "rocket",
 		damage = 45,
-		speed = 128, -- faster than the fastest boost (110), so running alone does not work
-		life = 3, -- 384 studs
+		speed = 84, -- faster than the fastest boost (68), so running alone does not work
+		life = 3.6, -- 302 studs
 		radius = 2,
 		rate = 0.8,
 		ammo = 2,
@@ -36,7 +36,7 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		spread = 0,
 		splash = 7, -- a close pass on a wall still stings
 		gravity = 0,
-		homing = 72, -- degrees/s: turn radius 102, so a hard turn at the right moment beats it
+		homing = 52, -- degrees/s: turn radius 93, so a hard turn at the right moment beats it
 		arm = 0.2,
 	},
 	-- 6 x 8 = 48 up close, one or two bands at the edge of range.
@@ -91,7 +91,7 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		splash = 0,
 		gravity = 0, -- hangs in the air, spinning
 		homing = 0,
-		arm = 0.8, -- the dropper is 51 studs away by then
+		arm = 0.8, -- the dropper is 32 studs away by then
 	},
 	-- The train prize. Also takes the room it bursts in.
 	firework = {
@@ -141,9 +141,9 @@ return {
 	-- The shot bends towards the lead point of the best target inside this cone. Never homes afterwards.
 	AimHelp = {
 		range = 170, -- studs; further shots are pure skill
-		degrees = { touch = 8, gamepad = 4, mouse = 2 } :: { [string]: number },
-		strength = { touch = 0.85, gamepad = 0.65, mouse = 0.4 } :: { [string]: number }, -- share of the gap closed
-		serverMax = 8, -- degrees between plane nose and shot the server accepts as help: the widest cone above
+		degrees = { touch = 12, gamepad = 12, mouse = 11 } :: { [string]: number },
+		strength = { touch = 0.92, gamepad = 0.92, mouse = 0.9 } :: { [string]: number }, -- share of the gap closed
+		serverMax = 12, -- degrees between plane nose and shot the server accepts as help: the widest cone above
 		needsSight = true,
 	},
 
@@ -162,7 +162,7 @@ return {
 	Rewind = {
 		max = 0.35, -- seconds: interpolation 0.12 + 230 ms round trip. Worse connections must lead their shots
 		originSlack = 14, -- studs between the claimed muzzle and where the server has you
-		directionSlack = 25, -- degrees between plane nose and claimed shot
+		directionSlack = 28, -- degrees between plane nose and claimed shot
 		rateSlack = 1.15, -- allowed over weapon rate, measured with a token bucket
 		rateBurst = 3,
 	},
@@ -173,11 +173,11 @@ return {
 		softDamage = 0, -- bumps are free
 		hardMin = 10, -- at Bounce.hardSpeed
 		hardMax = 35, -- at fullSpeed and above: three bad crashes, not one, end a Sprout
-		fullSpeed = 110,
+		fullSpeed = 72,
 		creditTime = 6, -- a crash this soon after a hit counts for the last attacker
 		ramDamage = 22, -- each, enemy planes only; teammates pass through each other
 		ramCooldown = 1,
-		ramKnock = 45,
+		ramKnock = 32,
 	},
 
 	Assist = {

@@ -44,7 +44,7 @@ end
 do -- drift: half a room, as a shot-off pass would leave it, goes back
 	local r = R.new(2)
 	r.progress = 0.5
-	R.drift(r, 9.9)
+	R.drift(r, 14.9)
 	same(r, 0.5, 2, "waits")
 	for _ = 1, 60 do
 		R.drift(r, 0.1)
@@ -104,12 +104,12 @@ do -- room events: signalled, on time, over again, and quiet outside a match; th
 	assert(R.events() == C.RoomEvents[3], "else this match's")
 	mark:SetAttribute("Timetable", 1)
 	local steam, fan = R.EventPlace.steam, R.EventPlace.fan
-	assert(R.wind(steam + V.new(0, 12, 0), 30).Y > 35, "steam lifts")
+	assert(R.wind(steam + V.new(0, 12, 0), 30).Y > 25, "steam lifts")
 	assert(R.wind(steam + V.new(0, 12, 0), 38).Magnitude == 0 and R.wind(steam + V.new(40, 12, 0), 30).Magnitude == 0, "only there and then")
-	assert(R.wind(steam + V.new(0, 12, 0), 30, 2).Magnitude == 0 and R.wind(steam + V.new(0, 12, 0), 55, 2).Y > 35, "another timetable, other times")
+	assert(R.wind(steam + V.new(0, 12, 0), 30, 2).Magnitude == 0 and R.wind(steam + V.new(0, 12, 0), 55, 2).Y > 25, "another timetable, other times")
 	local w = R.wind(fan + V.new(30, -20, 0), 48)
-	assert(math.abs(w.Z) > 20 and w.Y < -5, "fan swirls and pushes down")
-	assert(math.abs(R.wind(V.new(0, 40, -60), 60).Z) > 30, "the front door blows")
+	assert(math.abs(w.Z) > 12 and w.Y < -3, "fan swirls and pushes down")
+	assert(math.abs(R.wind(V.new(0, 40, -60), 60).Z) > 18, "the front door blows")
 	assert(R.blades(fan, 48, 4) and not R.blades(fan, 10, 4) and not R.blades(fan - V.new(0, 20, 0), 48, 4), "blades")
 end
 do -- no two matches the same

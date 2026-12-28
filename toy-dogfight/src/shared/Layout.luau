@@ -58,7 +58,7 @@ Layout.Shelves = {
 	{ room = "Kitchen", cf = face(v3(-326, 48, 58), v3(1, 0.05, -0.25)) },
 	{ room = "Kitchen", cf = face(v3(-76, 101, 77), v3(-1, 0, -0.15)) }, -- on the dresser
 	{ room = "Kitchen", cf = face(v3(-150, 50, 86), v3(0, 0.08, -1)) }, -- window sill
-	{ room = "Kitchen", cf = face(v3(-262, 50, 86), v3(0.3, 0.12, -1)) },
+	{ room = "Kitchen", cf = face(v3(-262, 50, 86), v3(0.3, 0.24, -1)) },
 
 	{ room = "Hallway", cf = face(v3(48, 44, -93), v3(-0.1, 0, 1)) }, -- telephone table
 	{ room = "Hallway", cf = face(v3(47, 86, -133), v3(-0.2, 0, 1)) }, -- on the grandfather clock
@@ -79,11 +79,11 @@ Layout.Shelves = {
 } :: { Types.Shelf }
 
 -- Light switches: a brass hoop hangs from each. Fly through from either side.
--- docs/DESIGN.md: radius 14, 22-26 studs from a wall, 60 clear studs both ways along the ring's axis. --------
+-- docs/DESIGN.md: radius 17, 22-26 studs from a wall, 60 clear studs both ways along the ring's axis. --------
 Layout.Switches = {
-	{ room = "Kitchen", cf = face(v3(-204, 58, 76), v3(1, 0, 0)), radius = 14 }, -- along the window wall
-	{ room = "Hallway", cf = face(v3(0, 60, 0), v3(0, 0, 1)), radius = 14 }, -- the hall has no free wall that long: dead centre
-	{ room = "Living", cf = face(v3(205, 60, 96), v3(1, 0, 0)), radius = 14 }, -- along the window wall
+	{ room = "Kitchen", cf = face(v3(-204, 58, 76), v3(1, 0, 0)), radius = 17 }, -- along the window wall
+	{ room = "Hallway", cf = face(v3(0, 60, 0), v3(0, 0, 1)), radius = 17 }, -- the hall has no free wall that long: dead centre
+	{ room = "Living", cf = face(v3(205, 60, 96), v3(1, 0, 0)), radius = 17 }, -- along the window wall
 } :: { Types.Switch }
 
 -- Stunt lines ------------------------------------------------------------------------------------------

@@ -281,6 +281,8 @@ local function gatherTargets(): { Ballistics.Target }
 	return targets
 end
 
+Shots.targets = gatherTargets -- enemies that can be hit now; one shared table, do not keep it
+
 local function predict(weapon: Types.WeaponDef, slot: number, origin: Vector3, dir: Vector3, velocity: Vector3?, target: number?)
 	local press: Press = { weapon = weapon.id, origin = origin, at = clock, shots = {}, serials = {} }
 	local offset = if weapon.kind == "mine" then Vector3.zero else muzzle(slot, origin)
