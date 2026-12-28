@@ -21,7 +21,7 @@ Every agent codes against this file. Change it only through the lead. Studs, sec
 | `src/client/Controllers/{Hud,TouchControls,Home,Workbench,Results,Goals,ShopUi,Settings,Tutorial,Feed}.luau`, `src/client/UiKit.luau`, `src/first/`, `Config/Ui.luau` | ui |
 | `src/client/Controllers/{Effects,Ambience,Quality}.luau`, `Config/Effects.luau` | vfx |
 | `src/shared/Layout.luau`, `src/server/Services/HouseBuilder.luau`, `src/server/House/*.luau`, Lighting in `default.project.json` | builder |
-| `src/shared/{PlaneModel,TrainModel,PickupModel,MeshKit}.luau`, `Config/Models.luau`, `tools/blender/` | graphics |
+| `src/shared/{PlaneModel,Paints,TrainModel,PickupModel,MeshKit}.luau`, `Config/Models.luau`, `tools/blender/` | graphics |
 | `src/client/Controllers/Audio.luau`, `Config/Sounds.luau`, `docs/SOUNDS.md` | audio |
 
 Never edit a file you don't own: report the change you need instead. Every file `--!strict`.

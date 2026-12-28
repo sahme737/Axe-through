@@ -107,7 +107,7 @@ export type ProfileView = {
 	firstWinReady: boolean,
 	medals: { [string]: number },
 	squad: any?,
-	friends: number,
+	friends: { string }, -- names of friends in this server
 }
 
 return nil

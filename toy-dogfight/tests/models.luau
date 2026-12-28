@@ -28,7 +28,10 @@ local function checkJoined(model, what)
 		if j:IsA("JointInstance") then
 			local want = j.Part0.CFrame * j.C0 * j.C1:Inverse()
 			local got = j.Part1.CFrame
-			assert(near(want.Position, got.Position) and near(want.XVector, got.XVector) and near(want.YVector, got.YVector), what .. ": " .. j.Name .. " would jump when moved")
+			assert(
+				near(want.Position, got.Position) and near(want.XVector, got.XVector) and near(want.YVector, got.YVector),
+				what .. ": " .. j.Name .. " would jump when moved"
+			)
 			joined[j.Part1:GetDebugId()] = true
 		end
 	end

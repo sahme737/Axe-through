@@ -132,7 +132,14 @@ end
 function BUILD.parts(l: List)
 	block(l, "Yellow", v3(1.7, 0.7, 1.0), at(-0.35, -0.55, 0.1) * CFrame.Angles(0.1, 0.5, 0.12))
 	for _, x in { -0.42, 0.42 } do
-		drum(l, "Yellow", (at(-0.35, -0.55, 0.1) * CFrame.Angles(0.1, 0.5, 0.12)) * v3(x, 0.42, 0), (CFrame.Angles(0.1, 0.5, 0.12)).YVector, 0.55, 0.3)
+		drum(
+			l,
+			"Yellow",
+			(at(-0.35, -0.55, 0.1) * CFrame.Angles(0.1, 0.5, 0.12)) * v3(x, 0.42, 0),
+			(CFrame.Angles(0.1, 0.5, 0.12)).YVector,
+			0.55,
+			0.3
+		)
 	end
 	local cog = at(0.65, 0.35, -0.35) * CFrame.Angles(0.5, 0.35, 0)
 	drum(l, "Teal", cog.Position, cog.ZVector, 1.25, 0.36)

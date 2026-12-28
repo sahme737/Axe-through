@@ -114,7 +114,8 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 	end
 	-- A slab is a wedge: full thickness at the front, thin at the back, so the chase camera sees a wing and not a plank.
 	local function slab(slot: string, u: number, width: number, front: number, back: number, raise: number)
-		local spec = block(list, slot, v3(width, w.thick, back - front), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2, raise))
+		local spec =
+			block(list, slot, v3(width, w.thick, back - front), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2, raise))
 		spec.shape = "Wedge"
 	end
 	-- one panel between two distances out: a slab, triangles for the taper, a round leading edge
@@ -152,7 +153,12 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 	local l1, t1 = edge(w.span)
 	local chord = t1 - l1 + w.thick * 0.5
 	local lean = CFrame.Angles(math.atan(w.thick / (t1 - l1)), 0, 0)
-	ball(list, "Team", v3(chord * 0.95, w.thick * 0.72, chord), rot * CFrame.Angles(math.atan(w.thick / (t1 - l1)) * 0.8, 0, 0) + pt(w.span, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.3))
+	ball(
+		list,
+		"Team",
+		v3(chord * 0.95, w.thick * 0.72, chord),
+		rot * CFrame.Angles(math.atan(w.thick / (t1 - l1)) * 0.8, 0, 0) + pt(w.span, (l1 + t1) / 2 - w.thick * 0.12, -w.thick * 0.3)
+	)
 	-- belly: a soft bulge along the sloping top
 	local bellyU, bellyR = cut * 0.42, cut * 0.525
 	if w.camber > 0 then
@@ -274,8 +280,17 @@ function BUILDERS.sprout(team: number): Plane
 		drum(f, "Brass", v3(0, 0, 2.2), Z, 1.8, 0.1)
 	end)
 	wings(p, {
-		root = v3(0.55, -0.42, 0), span = 3.25, rootZ = Vector2.new(-1.3, 0.75), tipZ = Vector2.new(-1.25, 0.65),
-		thick = 0.3, rise = 6, tipAt = 0.72, camber = 0.24, gun = 1.35, decal = 0.44, decalSize = 1.3,
+		root = v3(0.55, -0.42, 0),
+		span = 3.25,
+		rootZ = Vector2.new(-1.3, 0.75),
+		tipZ = Vector2.new(-1.25, 0.65),
+		thick = 0.3,
+		rise = 6,
+		tipAt = 0.72,
+		camber = 0.24,
+		gun = 1.35,
+		decal = 0.44,
+		decalSize = 1.3,
 	})
 	local t = p.lists.tail
 	ball(t, "Team", v3(3.5, 0.26, 1.3), at(0, 0.2, 3.35))
@@ -323,8 +338,17 @@ function BUILDERS.dart(team: number): Plane
 	band(p, "Team", 1.6, 0.34)
 	ball(f, "Paint", v3(0.62, 0.9, 3.4), at(0, 0.55, 1.35))
 	wings(p, {
-		root = v3(0.35, -0.12, 0), span = 3.25, rootZ = Vector2.new(-1.25, 0.75), tipZ = Vector2.new(0.05, 0.85),
-		thick = 0.22, rise = 3, tipAt = 0.68, camber = 0.16, gun = 0.95, decal = 0.36, decalSize = 1.0,
+		root = v3(0.35, -0.12, 0),
+		span = 3.25,
+		rootZ = Vector2.new(-1.25, 0.75),
+		tipZ = Vector2.new(0.05, 0.85),
+		thick = 0.22,
+		rise = 3,
+		tipAt = 0.68,
+		camber = 0.16,
+		gun = 0.95,
+		decal = 0.36,
+		decalSize = 1.0,
 	})
 	local t = p.lists.tail
 	for _, side in SIDES do -- V tail
@@ -381,8 +405,17 @@ function BUILDERS.bumble(team: number): Plane
 		end
 	end)
 	wings(p, {
-		root = v3(1.0, -0.1, 0), span = 2.7, rootZ = Vector2.new(-1.5, 1.1), tipZ = Vector2.new(-1.4, 1.0),
-		thick = 0.52, rise = 4, tipAt = 0.62, camber = 0.3, gun = 1.0, decal = 0.41, decalSize = 1.05,
+		root = v3(1.0, -0.1, 0),
+		span = 2.7,
+		rootZ = Vector2.new(-1.5, 1.1),
+		tipZ = Vector2.new(-1.4, 1.0),
+		thick = 0.52,
+		rise = 4,
+		tipAt = 0.62,
+		camber = 0.3,
+		gun = 1.0,
+		decal = 0.41,
+		decalSize = 1.05,
 	})
 	local t = p.lists.tail
 	ball(t, "Paint", v3(4.6, 0.36, 1.4), at(0, 0.5, 3.6))
@@ -436,12 +469,28 @@ function BUILDERS.loop(team: number): Plane
 		ball(f, "Trim", v3(1.1, 0.9, 2.6), at(0, 0.55, 1.9)) -- headrest fairing
 	end)
 	local low: Wing = {
-		root = v3(0.5, -0.5, 0), span = 3.0, rootZ = Vector2.new(-0.75, 0.85), tipZ = Vector2.new(-0.75, 0.85),
-		thick = 0.24, rise = 4, tipAt = 0.7, camber = 0, gun = nil,
+		root = v3(0.5, -0.5, 0),
+		span = 3.0,
+		rootZ = Vector2.new(-0.75, 0.85),
+		tipZ = Vector2.new(-0.75, 0.85),
+		thick = 0.24,
+		rise = 4,
+		tipAt = 0.7,
+		camber = 0,
+		gun = nil,
 	}
 	local top: Wing = {
-		root = v3(0.0, 1.75, 0), span = 3.75, rootZ = Vector2.new(-1.35, 0.35), tipZ = Vector2.new(-1.35, 0.35),
-		thick = 0.24, rise = 2, tipAt = 0.72, camber = 0, gun = 1.2, decal = 0.44, decalSize = 1.25,
+		root = v3(0.0, 1.75, 0),
+		span = 3.75,
+		rootZ = Vector2.new(-1.35, 0.35),
+		tipZ = Vector2.new(-1.35, 0.35),
+		thick = 0.24,
+		rise = 2,
+		tipAt = 0.72,
+		camber = 0,
+		gun = 1.2,
+		decal = 0.44,
+		decalSize = 1.25,
 	}
 	wings(p, low, "low")
 	wings(p, top)
@@ -512,8 +561,17 @@ function BUILDERS.comet(team: number): Plane
 	band(p, "Team", 3.1, 0.36)
 	ball(f, "Paint", v3(0.9, 1.3, 3.8), at(0, 0.62, 2.9)) -- razor back
 	wings(p, {
-		root = v3(0.55, -0.4, 0), span = 3.45, rootZ = Vector2.new(-1.1, 1.25), tipZ = Vector2.new(0.35, 1.55),
-		thick = 0.27, rise = 5, tipAt = 0.68, camber = 0.22, gun = 1.25, decal = 0.38, decalSize = 1.15,
+		root = v3(0.55, -0.4, 0),
+		span = 3.45,
+		rootZ = Vector2.new(-1.1, 1.25),
+		tipZ = Vector2.new(0.35, 1.55),
+		thick = 0.27,
+		rise = 5,
+		tipAt = 0.68,
+		camber = 0.22,
+		gun = 1.25,
+		decal = 0.38,
+		decalSize = 1.15,
 	})
 	local t = p.lists.tail
 	tri(t, "Team", v3(0, 0.5, 4.75), v3(0, 0.5, 2.7), v3(0, 2.6, 4.75), 0.26) -- swept fin
@@ -580,8 +638,17 @@ function BUILDERS.mallard(team: number): Plane
 		end
 	end)
 	wings(p, {
-		root = v3(0.0, 1.12, 0), span = 4.3, rootZ = Vector2.new(-1.05, 0.8), tipZ = Vector2.new(-0.95, 0.7),
-		thick = 0.32, rise = 3, tipAt = 0.81, camber = 0.2, gun = 0.9, decal = 0.71, decalSize = 0.86,
+		root = v3(0.0, 1.12, 0),
+		span = 4.3,
+		rootZ = Vector2.new(-1.05, 0.8),
+		tipZ = Vector2.new(-0.95, 0.7),
+		thick = 0.32,
+		rise = 3,
+		tipAt = 0.81,
+		camber = 0.2,
+		gun = 0.9,
+		decal = 0.71,
+		decalSize = 0.86,
 	})
 	local t = p.lists.tail
 	ball(t, "Paint", v3(0.5, 2.4, 1.6), at(0, 0.8, 4.0))
@@ -789,7 +856,11 @@ function PlaneModel.pieceSpecs(specs: { Spec }, piece: string): ({ Spec }, Vecto
 		if spec.piece == piece and spec.slot ~= "Blur" then
 			local h, cf = spec.size / 2, spec.cf
 			local r, u, b = cf.XVector * h.X, cf.YVector * h.Y, cf.ZVector * h.Z
-			local e = v3(math.abs(r.X) + math.abs(u.X) + math.abs(b.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(b.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(b.Z))
+			local e = v3(
+				math.abs(r.X) + math.abs(u.X) + math.abs(b.X),
+				math.abs(r.Y) + math.abs(u.Y) + math.abs(b.Y),
+				math.abs(r.Z) + math.abs(u.Z) + math.abs(b.Z)
+			)
 			lo = lo:Min(cf.Position - e)
 			hi = hi:Max(cf.Position + e)
 			table.insert(mine, spec)

@@ -346,7 +346,10 @@ function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 			local template = home:FindFirstChild(key)
 			if template and template:IsA("MeshPart") then
 				out[info.piece] = out[info.piece] or {}
-				table.insert(out[info.piece], { slot = info.slot, template = template, size = info.size, center = info.center, spin = info.spin, axis = info.axis })
+				table.insert(
+					out[info.piece],
+					{ slot = info.slot, template = template, size = info.size, center = info.center, spin = info.spin, axis = info.axis }
+				)
 			else
 				broken[info.piece] = true
 				waiting = waiting or (Data.Ids[key] or "") ~= ""

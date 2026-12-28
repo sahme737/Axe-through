@@ -20,6 +20,7 @@ local ORDER = {
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 require(ReplicatedStorage.Shared.Net)
+require(ReplicatedStorage.Shared.MeshKit).loadServer() -- uploaded meshes, once their ids exist
 
 local state = Instance.new("Folder")
 state.Name = "MatchState"

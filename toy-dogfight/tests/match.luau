@@ -152,6 +152,7 @@ for _ = 1, 40 do
 end
 print(`server step in the harness: {math.round(spent / steps * 1e5) / 100} ms average, {math.round(worst * 1e5) / 100} ms worst quarter second`)
 assert(spent / steps < 0.005, "over 5 ms a step")
+trail = {} -- nobody watched the clock run above
 
 -- people: join late, leave at every bad moment, play to the end -------------------------------------------------------------------
 local function fly(me)

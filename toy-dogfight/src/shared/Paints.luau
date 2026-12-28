@@ -59,7 +59,11 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local clear = if paint.material == Enum.Material.Glass then 0.3 else 0
 	return {
 		Paint = { color = main, reflect = gloss, clear = clear, material = paint.material },
-		Trim = { color = accent, reflect = gloss, material = if paint.material == Enum.Material.Metal then Enum.Material.Metal else Enum.Material.SmoothPlastic },
+		Trim = {
+			color = accent,
+			reflect = gloss,
+			material = if paint.material == Enum.Material.Metal then Enum.Material.Metal else Enum.Material.SmoothPlastic,
+		},
 		Team = { color = team, reflect = 0.1 },
 		Stripe = cream,
 		Hub = { color = team, reflect = 0.1 },
@@ -98,14 +102,24 @@ end
 
 local function bar(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
 	local h, t = put(c, layer, u, v)
-	MeshKit.block(c.list, slot, v3(w * c.size, t, l * c.size), c.cf * CFrame.new(u * c.size, h, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
+	MeshKit.block(
+		c.list,
+		slot,
+		v3(w * c.size, t, l * c.size),
+		c.cf * CFrame.new(u * c.size, h, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0)
+	)
 end
 
 -- soft oval, pillowy like a puffy sticker
 local function puff(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
 	local _, base = put(c, layer, u, v)
 	local top = base + 0.05
-	MeshKit.ball(c.list, slot, v3(w * c.size, top * 2, l * c.size), c.cf * CFrame.new(u * c.size, 0, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0))
+	MeshKit.ball(
+		c.list,
+		slot,
+		v3(w * c.size, top * 2, l * c.size),
+		c.cf * CFrame.new(u * c.size, 0, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0)
+	)
 end
 
 local function spike(c: Canvas, slot: string, corner: Vector2, a: Vector2, b: Vector2, layer: number)
@@ -196,9 +210,19 @@ function Paints.noseDecal(list: List, body: List, id: string, nose: Nose, hull: 
 		for _, side in { -1, 1 } do
 			-- a wide grin on the cheek, with three pointed teeth hanging from the top lip
 			local face = CFrame.new(n) * CFrame.Angles(0, 0, math.rad(side * -20))
-			MeshKit.ball(list, "DecalB", v3(r * 0.3, r * 0.72, r * 1.15), face * CFrame.new(side * r * 0.9, 0, 0) * CFrame.Angles(math.rad(-10), 0, 0))
+			MeshKit.ball(
+				list,
+				"DecalB",
+				v3(r * 0.3, r * 0.72, r * 1.15),
+				face * CFrame.new(side * r * 0.9, 0, 0) * CFrame.Angles(math.rad(-10), 0, 0)
+			)
 			for i = -1, 1 do
-				MeshKit.ball(list, "DecalA", v3(r * 0.22, r * (0.5 - math.abs(i) * 0.1), r * 0.28), face * CFrame.new(side * r * 0.98, r * 0.14, i * r * 0.31 + r * 0.02))
+				MeshKit.ball(
+					list,
+					"DecalA",
+					v3(r * 0.22, r * (0.5 - math.abs(i) * 0.1), r * 0.28),
+					face * CFrame.new(side * r * 0.98, r * 0.14, i * r * 0.31 + r * 0.02)
+				)
 			end
 			MeshKit.drum(list, "DecalA", n + v3(side * r * 0.84, r * 0.5, -r * 0.2), v3(side, 0.55, 0), r * 0.4, r * 0.14)
 			MeshKit.drum(list, "Dark", n + v3(side * r * 0.88, r * 0.52, -r * 0.24), v3(side, 0.55, 0), r * 0.2, r * 0.16)
@@ -324,8 +348,18 @@ function Paints.propeller(list: List, id: string, hub: string, at: Vector3, size
 		elseif style == "petal" then
 			MeshKit.ball(list, "PropA", v3(0.7, reach * 0.86, 0.16), base * CFrame.new(0, reach * 0.52, 0) * twist)
 		elseif style == "scythe" then
-			MeshKit.ball(list, "PropA", v3(0.4, reach * 0.7, 0.13), base * CFrame.new(0.06, reach * 0.4, 0) * CFrame.Angles(0, 0, math.rad(-14)) * twist)
-			MeshKit.ball(list, "PropB", v3(0.3, reach * 0.5, 0.12), base * CFrame.new(0.02, reach * 0.78, 0) * CFrame.Angles(0, 0, math.rad(32)) * twist)
+			MeshKit.ball(
+				list,
+				"PropA",
+				v3(0.4, reach * 0.7, 0.13),
+				base * CFrame.new(0.06, reach * 0.4, 0) * CFrame.Angles(0, 0, math.rad(-14)) * twist
+			)
+			MeshKit.ball(
+				list,
+				"PropB",
+				v3(0.3, reach * 0.5, 0.12),
+				base * CFrame.new(0.02, reach * 0.78, 0) * CFrame.Angles(0, 0, math.rad(32)) * twist
+			)
 		else
 			MeshKit.ball(list, "PropA", v3(0.46, reach * 1.0, 0.14), base * CFrame.new(0, reach * 0.5, 0) * twist)
 			list.detail = true

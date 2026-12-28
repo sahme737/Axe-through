@@ -456,8 +456,8 @@ local function stepPerson(p: Plane, dt: number, wind: Vector3)
 		p.lean = s.bank
 	else
 		local ahead = math.clamp(now - p.stamp - p.lag, 0, AHEAD)
-		local at = p.base + Flight.look(s) * (s.speed * ahead)
-		s.position = if ahead > 0 and Collide.blocked(p.base, at) then p.base else at -- they are turning away from that wall
+		local on = Flight.look(s) * (s.speed * ahead)
+		s.position = Collide.cast(p.base, on, p.stats.radius * 0.9) or p.base + on -- they are turning away from that wall
 	end
 	local player = slotOf(p.n).player
 	if silent > N.staleBot then
