@@ -8,6 +8,7 @@
 - [x] Arrow leads through doorways to the first base hit (`tests/arrow`); lock and auto-fire on forts and toys
 - [x] Joining late: fresh match for the first person, stronger bases for later ones
 - [x] Tester on the whole game with jobs; its two must-fixes are in (bomber gets through, "THEIR BASE" label), a newcomer gets one late job
+- [ ] Before publishing: replace the bump sound (named after Pizza Tower) and check that the 10 sounds uploaded by other players play in a published place
 - [~] First set of 93 sounds and 4 tracks; Syed swaps by ear (`docs/SOUNDS.md`)
 - [ ] Seen in Studio and on a phone. Never done since the pivot; about 15,000 instances, frame rate unknown
 - [ ] Tune with real people: knock-outs with one person or a full lobby are rarer than the half we want (simulated pilots: 1 in 4)

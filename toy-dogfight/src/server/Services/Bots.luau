@@ -11,6 +11,7 @@ local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Match)
 local Flight = require(Shared.Flight)
+local FlightConfig = require(Shared.Config.Flight)
 local Layout = require(Shared.Layout)
 local Missions = require(Shared.Config.Missions)
 local RoomRules = require(Shared.RoomRules)
@@ -19,6 +20,7 @@ local Types = require(Shared.Types)
 
 local RULES = Config.BotRules
 local ROLES = Missions.Bots
+local BAIT = ROLES.bait
 -- Attack runs on things that do not move: open fire inside `far`, break off at `near` (base: from its middle), fly out to `out`, turn round
 local RUN = { far = 170, base = 46, toy = 24, out = 95, time = 4.5 }
 local rad, min, max, clamp = math.rad, math.min, math.max, math.clamp
@@ -29,6 +31,8 @@ type Brain = {
 	input: Types.FlightInput,
 	thinkAt: number,
 	-- what it wants
+	bait: number, -- a person it flies in front of, 0 = none
+	baitEnd: number,
 	job: string, -- "fight" | "attack" | "guard" | "glue" | "pickup" | "roam"
 	role: string, -- given by the team: "fight" | "base" | "toys" | "guard" | "job"
 	thing: number, -- target it is making runs at, 0 = none
@@ -62,6 +66,8 @@ type Brain = {
 	-- dodging
 	shot: any,
 	rollAt: number, -- 0 = will not
+	brakeAt: number, -- next time it may think of the air brake
+	brakeEnd: number,
 	hurtBy: number,
 	hurtAt: number,
 	jinkAt: number,
@@ -88,6 +94,7 @@ type Brain = {
 
 local Bots = {}
 Bots.brains = {} :: { Brain }
+Bots.sent = 0 -- robots sent past somebody with nothing to chase
 Bots.freed = 0 -- times the stuck check had to act
 
 local ctx: { [string]: any } = {}
@@ -722,6 +729,63 @@ local function useSpecial(b: Brain, p: any, tier: Config.BotTier, look: Vector3)
 	end
 end
 
+-- Something to chase ------------------------------------------------------------------------------------------------------------------------
+
+-- Across their nose, to one side and then the other, always in front
+local function flyPast(b: Brain, p: any)
+	local q = ctx.Planes.list[b.bait]
+	local look, from = Flight.look(q.state), q.state.position
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.1 then flat.Unit else Vector3.zAxis
+	local side = if (now + b.n) % (2 * BAIT.swing) < BAIT.swing then 1 else -1
+	local way = flat * BAIT.ahead + Vector3.new(-flat.Z, 0, flat.X) * (BAIT.side * side)
+	local wall = Collide.cast(from, way, p.stats.radius + 2)
+	if wall then
+		way *= max(0.3, ((wall - from).Magnitude - 10) / way.Magnitude)
+	end
+	b.job, b.target, b.thing, b.ram, b.lined = "bait", 0, 0, 0, false
+	flyTo(b, p, from + way, nodeOf(q.n), false)
+end
+
+-- Twice a second: who has had nothing to shoot down for too long?
+local function baits()
+	for _, b in Bots.brains do
+		if b.bait > 0 then
+			local q = ctx.Planes.list[b.bait]
+			if now >= b.baitEnd or not q.alive or not ctx.Slots.list[b.bait].player or now - q.gotAt < BAIT.after then
+				b.bait = 0
+				b.goalNode = -1
+			end
+		end
+	end
+	if not ctx.Match.live() then
+		return
+	end
+	for _, q in ctx.Planes.list do
+		if not ctx.Slots.list[q.n].player or not q.alive or q.parked or q.tookOff == 0 or now - q.gotAt < BAIT.after or chasers(q.n, 0) > 0 then
+			continue
+		end
+		local best, bestCost, needed = nil :: Brain?, math.huge, true
+		for _, b in Bots.brains do
+			local p = ctx.Planes.list[b.n]
+			if p.team ~= q.team and p.alive and ctx.Slots.isBot(b.n) then
+				if b.bait == q.n or ((p.state.position - q.state.position).Magnitude < BAIT.near and sees(b.n, q.n)) then
+					needed = false
+					break
+				end
+				local cost = CALM.cost[nodeOf(q.n)][nodeOf(b.n)]
+				if b.bait == 0 and b.role ~= "job" and not ctx.Jobs.carries(b.n) and not (b.target > 0 and ctx.Slots.list[b.target].player) and cost < bestCost then
+					best, bestCost = b, cost
+				end
+			end
+		end
+		if needed and best then
+			best.bait, best.baitEnd, best.thinkAt, best.outUntil = q.n, now + BAIT.time, now, 0
+			Bots.sent += 1
+		end
+	end
+end
+
 local function think(b: Brain, p: any)
 	local slot = ctx.Slots.list[b.n]
 	local tier = slot.tier
@@ -765,6 +829,11 @@ local function think(b: Brain, p: any)
 		b.markAt, b.mark, b.bumps = now, at, 0
 	end
 
+	if b.bait > 0 then
+		flyPast(b, p)
+		return
+	end
+
 	-- on its way to a base it only minds whoever is close or has shot at it
 	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "guard" or (b.role == "job" and ctx.Jobs.owner == p.team) then 180 elseif now - b.hurtAt < 3 then 80 else 50
 	pickTarget(b, p, sight)
@@ -778,7 +847,7 @@ local function think(b: Brain, p: any)
 	end
 
 	-- 3 low health: glue
-	if p.health < p.stats.health * RULES.glueBelow and special ~= "firework" then
+	if p.health < p.stats.health * RULES.glueBelow and not p.marked and special ~= "firework" then
 		local i = nearestSpot(b, p, true, 260, false)
 		if i > 0 then
 			b.job = "glue"
@@ -802,7 +871,7 @@ local function think(b: Brain, p: any)
 		if special == "" then
 			i = nearestSpot(b, p, false, 85, true)
 		end
-		if i == 0 and p.health < p.stats.health * 0.6 then
+		if i == 0 and p.health < p.stats.health * 0.6 and not p.marked then
 			i = nearestSpot(b, p, true, 70, true)
 		end
 		if i > 0 and not (enemy and (enemy.state.position - at).Magnitude < 70) then
@@ -970,6 +1039,20 @@ local function lookAhead(b: Brain, p: any, want: Vector3)
 	end
 end
 
+-- Only new pilots in the match: robots never roll or air-brake, their first missiles must land
+local function beginners(): boolean
+	local some = false
+	for _, slot in ctx.Slots.list do
+		if slot.player then
+			if not slot.learning then
+				return false
+			end
+			some = true
+		end
+	end
+	return some
+end
+
 function Bots.input(n: number, dt: number): Types.FlightInput
 	local b, p = Bots.brains[n], ctx.Planes.list[n]
 	local tier = ctx.Slots.list[n].tier
@@ -995,7 +1078,7 @@ function Bots.input(n: number, dt: number): Types.FlightInput
 		end
 	end
 	-- somebody is shooting it from behind and it can not answer: jink
-	if now - b.hurtAt < 1.4 and not (fighting and look:Dot(want) > 0.8) then
+	if b.bait == 0 and now - b.hurtAt < 1.4 and not (fighting and look:Dot(want) > 0.8) then
 		if now > b.jinkAt then
 			b.jinkAt = now + 0.5 + random:NextNumber() * 0.5
 			b.jink = (random:NextNumber() - 0.5) * 1.5
@@ -1048,7 +1131,9 @@ function Bots.input(n: number, dt: number): Types.FlightInput
 	input.steer = Vector2.new(x, y)
 
 	-- boost: long clear ways, and getting out of trouble
-	if now > b.boostEnd and s.boost > 0.5 and angle < 18 and not avoiding then
+	if b.bait > 0 and b.direct and distance < 60 then
+		b.boostEnd = 0
+	elseif now > b.boostEnd and s.boost > 0.5 and angle < 18 and not avoiding then
 		local far = distance > (if fighting then 110 else 140)
 		local scared = now - b.hurtAt < 0.6
 		if (far or scared) and random:NextNumber() < tier.boost * dt * 1.6 then
@@ -1056,14 +1141,27 @@ function Bots.input(n: number, dt: number): Types.FlightInput
 		end
 	end
 	input.boost = now < b.boostEnd and not brake and angle < 50 and ctx.Jobs.boostAllowed(n)
-	input.brake = brake and not input.boost
+	input.throttle = if brake and not input.boost then -RULES.lever elseif b.bait > 0 and b.direct and distance < 60 then -BAIT.lever else 0
+	-- somebody has been on its tail and it can not answer: throw the brakes out and let them fly past
+	if b.bait == 0 and now - b.hurtAt < 0.4 and now >= b.brakeAt and not avoiding then
+		b.brakeAt = now + FlightConfig.AirBrake.cooldown
+		local q = ctx.Planes.list[b.hurtBy]
+		if q and look:Dot(q.state.position - s.position) < 0 and (q.state.position - s.position).Magnitude < Combat.Threat.closeRange * 1.5 and random:NextNumber() < tier.rollChance and not beginners() then
+			b.brakeEnd = now + FlightConfig.AirBrake.time
+			b.boostEnd = 0
+		end
+	end
+	input.brake = now < b.brakeEnd and not avoiding
+	if input.brake then
+		input.boost = false
+	end
 
 	-- a rocket on its tail
 	input.roll = 0
 	if b.shot then
 		if b.shot.age == math.huge or b.shot.target ~= n then
 			b.shot = nil
-		elseif b.rollAt > 0 and now >= b.rollAt and (b.shot.position - s.position).Magnitude < 62 then
+		elseif b.rollAt > 0 and now >= b.rollAt and (b.shot.position - s.position).Magnitude < FlightConfig.Roll.shake - 5 then
 			input.roll = if random:NextNumber() < 0.5 then -1 else 1
 			b.rollAt = 0
 		end
@@ -1108,7 +1206,7 @@ function Bots.threat(n: number, shot: any)
 	local b = Bots.brains[n]
 	local tier = ctx.Slots.list[n].tier
 	b.shot = shot
-	b.rollAt = if random:NextNumber() < tier.rollChance then now + tier.reaction else 0
+	b.rollAt = if random:NextNumber() < tier.rollChance and not beginners() then now + tier.reaction else 0
 end
 
 function Bots.launched(n: number)
@@ -1123,11 +1221,12 @@ end
 function Bots.reset(n: number)
 	local b = Bots.brains[n]
 	b.job = "roam"
+	b.bait = 0
 	b.thing, b.thingAt, b.lined, b.outUntil, b.ram, b.ramSeen = 0, 0, false, 0, 0, 0
 	b.path, b.step, b.goalNode = {}, 1, -1
 	b.target, b.targetAt, b.shot, b.rollAt = 0, 0, nil, 0
 	b.hurtBy, b.hurtAt, b.avoid, b.extend, b.boostEnd = 0, -10, nil, 0, 0
-	b.bumps, b.jams = 0, 0
+	b.bumps, b.jams, b.brakeEnd = 0, 0, 0
 	b.thinkAt = now + random:NextNumber() * RULES.think
 	b.bold = random:NextNumber() < ctx.Slots.list[n].tier.turn - 0.6
 end
@@ -1138,6 +1237,7 @@ function Bots.step(_dt: number, time: number)
 		teamAt = now + 0.5
 		orders(1)
 		orders(2)
+		baits()
 	end
 end
 
@@ -1148,6 +1248,8 @@ function Bots.init(context: { [string]: any })
 			n = n,
 			input = { steer = Vector2.zero, boost = false, roll = 0, brake = false },
 			thinkAt = 0,
+			bait = 0,
+			baitEnd = 0,
 			job = "roam",
 			role = "fight",
 			thing = 0,
@@ -1179,6 +1281,8 @@ function Bots.init(context: { [string]: any })
 			burstEnd = 0,
 			shot = nil,
 			rollAt = 0,
+			brakeAt = 0,
+			brakeEnd = 0,
 			hurtBy = 0,
 			hurtAt = -10,
 			jinkAt = 0,
@@ -1213,8 +1317,8 @@ function Bots.init(context: { [string]: any })
 			thingNodes[thing.n] = nodeNear(middle + Vector3.new(0, thing.radius + 5, 0), nil, 1.5)
 		end
 	end
-	for i, spot in Layout.Pickups do
-		spotNodes[i] = nodeNear(spot.position, nil, 1.5)
+	for i, spot in ctx.Pickups.list do
+		spotNodes[i] = nodeNear(spot.info.position, nil, 1.5)
 	end
 end
 

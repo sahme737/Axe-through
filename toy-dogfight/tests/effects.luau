@@ -136,7 +136,16 @@ local function boot(options)
 	local world = I.new("Folder")
 	world.Name = "Planes"
 	world.Parent = h.workspace
-	local t = { things = {}, poses = {}, speeds = {}, kicks = 0, settings = { Quality = "Auto", ReduceShake = false } }
+	local t = {
+		things = {},
+		brakes = {},
+		hidden = {},
+		threat = {},
+		poses = {},
+		speeds = {},
+		kicks = 0,
+		settings = { Quality = "Auto", ReduceShake = false },
+	}
 	local ctx = {
 		Settings = {
 			get = function(k)
@@ -154,6 +163,11 @@ local function boot(options)
 				t.punches = (t.punches or 0) + 1
 			end,
 		},
+		Threat = {
+			on = function(kind, fn)
+				t.threat[kind] = fn
+			end,
+		},
 		Things = {
 			model = function(n)
 				return t.things[n]
@@ -162,6 +176,12 @@ local function boot(options)
 		RemotePlanes = {
 			pose = function(i)
 				return t.poses[i], t.speeds[i] or 40
+			end,
+			sees = function(i)
+				return not t.hidden[i]
+			end,
+			braking = function(i)
+				return t.brakes[i] == true
 			end,
 			boosting = function(i)
 				return (t.speeds[i] or 40) > 55
@@ -222,6 +242,7 @@ local function chaos(t, seconds, check)
 			t.poses[i] = CF.new(-180 + math.cos(a) * 70, 50, math.sin(a) * 60)
 				* CF.Angles(0, -a, if frame % 60 < 16 then frame * 0.4 else 0)
 			t.speeds[i] = if frame % 50 < 20 then 64 else 38
+			t.brakes[i] = (frame + i * 7) % 70 < 25
 			local weapon = WEAPONS[(frame + i) % 7 + 1]
 			local p = t.poses[i].Position
 			Effects.muzzle(i, weapon, p, t.poses[i].LookVector)
@@ -231,7 +252,7 @@ local function chaos(t, seconds, check)
 			game(t, "Hit", { slot = i, by = frame % 12 + 1, damage = 30, pos = p, weapon = weapon })
 			game(t, "Bounce", { slot = i, pos = p })
 			local thing = t.list[(frame + i) % #t.list + 1]
-			Effects.thingHit(thing.n, thing.position, if frame % 9 == 0 then 45 else 7)
+			Effects.thingHit(thing.n, thing.position, if frame % 9 == 0 then 45 else 7, i % 2 == 0)
 			local s = t.slots:FindFirstChild(tostring(i))
 			s:SetAttribute("Health", if frame % 90 < 45 then 20 else 100)
 			s:SetAttribute("Protected", (frame + i * 5) % 80 < 30)
@@ -335,7 +356,7 @@ local function calm(t, seconds)
 		s:SetAttribute("Special", "")
 		t.dressSlot(i, 0)
 		t.build(i)
-		t.speeds[i] = 38
+		t.speeds[i], t.brakes[i] = 38, nil
 	end
 	t.h.step(1 / 10, seconds * 10)
 end
@@ -617,7 +638,8 @@ do
 	assert(E.stats().chips > 0 and E.stats().pops == 1, "own hit not drawn")
 	E.hit({ slot = 2, pos = spot, weapon = "pellet" })
 	assert(E.stats().pops == 2, "own hit as a table")
-	-- the white flash: 0.06 s, at most three a second, none with reduced shake
+	-- the white flash: 0.08 s, at most three a second when it is large on screen, none with reduced shake
+	t.h.camera.CFrame = t.CF.new(spot + V.new(0, 3, 15))
 	local flashes, was, longest, run = 0, false, 0, 0
 	for _ = 1, 180 do
 		E.hit(2, spot, "pellet")
@@ -628,7 +650,7 @@ do
 		longest = math.max(longest, run)
 		was = on
 	end
-	assert(flashes >= 8 and flashes <= 9 and longest <= 4, `white flashes in 3 s: {flashes}, frames {longest}`)
+	assert(flashes >= 8 and flashes <= 9 and longest <= 5, `white flashes in 3 s: {flashes}, frames {longest}`)
 	t.settings.ReduceShake = true
 	t.h.step(1 / 30, 30)
 	t.kicks = 0
@@ -639,6 +661,7 @@ do
 		assert(marks() == 0, "flashed with reduced shake")
 	end
 	assert(t.kicks == 0, "kicked with reduced shake")
+	t.h.camera.CFrame = t.CF.new(-150, 60, 40)
 	t.settings.ReduceShake = false
 	t.h.step(1 / 30, 60)
 
@@ -1115,6 +1138,398 @@ do
 			body:Destroy()
 			quiet(kind)
 		end
+	end
+end
+-- 11. FIGHT.md: a hit that counts is one flash and one chip on whatever it struck; being hit, smoke, the air brake, getting away
+do
+	for _, level in { "Low", "Medium", "High" } do
+		local t = boot({})
+		local h, E, V, CF = t.h, t.ctx.Effects, t.V, t.CF
+		t.settings.Quality = level
+		calm(t, 6)
+		t.state:SetAttribute("Phase", "Warmup")
+		for i = 1, 12 do
+			t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")
+		end
+		h.step(1 / 30, 150)
+		local ToyModel = h.require("Shared/ToyModel")
+		for _, n in { 102, 117 } do
+			local target = t.by[n]
+			t.things[n] = ToyModel.build(target.kind, { team = 2 })
+			t.things[n].Parent = t.world
+		end
+		local function marks()
+			local n, on = 0, nil
+			for _, d in t.effects:GetChildren() do
+				if d.Name == "Mark" and d.Enabled and d.FillTransparency < 0.5 then
+					n += 1
+					on = d.Adornee
+				end
+			end
+			return n, on
+		end
+		local function flashes(run)
+			h.step(1 / 60, 150)
+			local before = E.stats().flashes
+			assert(E.stats().chips == 0 and marks() == 0, "not quiet")
+			run()
+			return E.stats().flashes - before, E.stats().chips
+		end
+		local spot = t.poses[2].Position
+		h.camera.CFrame = CF.new(spot + V.new(0, 10, 45))
+		-- plane, toy, fort
+		local plane = function()
+			E.hit({ slot = 2, pos = spot, weapon = "pellet" })
+		end
+		local n, chips = flashes(plane)
+		assert(n == 1 and chips == 1, `{level}: a plane: {n} flashes, {chips} chips`)
+		h.step(1 / 60)
+		local on, who = marks()
+		assert(on == 1 and who == t.models[2], "the plane is not white")
+		h.step(1 / 60, 5)
+		assert(marks() == 0, "white for more than 0.08 s")
+		for _, k in { 117, 102 } do
+			local target = t.by[k]
+			h.camera.CFrame = CF.new(target.position + V.new(0, 10, 60))
+			n, chips = flashes(function()
+				E.thingHit(k, target.position, 10, true)
+			end)
+			on, who = marks()
+			assert(
+				n == 1 and chips == 1 and on == 1 and who == t.things[k],
+				`{level}: {target.kind}: {n} flashes, {chips} chips, {on} white`
+			)
+			h.step(1 / 60, 7)
+			assert(marks() == 0, "a thing stayed white")
+			-- somebody else's: no flash
+			n = flashes(function()
+				E.thingHit(k, target.position, 10)
+			end)
+			assert(n == 0 and marks() == 0, "another's hit flashed")
+		end
+		-- nothing flashes that the server has not counted
+		h.camera.CFrame = CF.new(spot + V.new(0, 10, 45))
+		n = flashes(function()
+			E.muzzle(1, "pellet", spot, V.zAxis)
+			E.impact("pellet", spot, nil, 1, 2)
+			game(t, "Hit", { slot = 2, by = 1, damage = 10, pos = spot, weapon = "pellet" })
+			game(t, "Hit", { slot = 2, by = 3, damage = 10, pos = spot, weapon = "pellet" })
+			h.step(1 / 60)
+			assert(marks() == 0, "flashed without a hit of yours")
+		end)
+		assert(n == 0)
+		-- eight pellets a second on a small target: each one shows
+		n = flashes(function()
+			for _ = 1, 8 do
+				plane()
+				h.step(1 / 60, 8)
+				assert(marks() == 0, "flashes run together")
+			end
+		end)
+		assert(n == 8, `{level}: {n} of 8`)
+		-- a fort is large: three a second
+		h.camera.CFrame = CF.new(t.by[102].position + V.new(0, 10, 60))
+		n = flashes(function()
+			for _ = 1, 60 do
+				E.thingHit(102, t.by[102].position, 10, true)
+				h.step(1 / 60)
+			end
+		end)
+		assert(n >= 3 and n <= 4, `{level}: a fort flashed {n} times in a second`)
+		-- less flashing: a pop and the chip, no white
+		t.settings.ReduceShake = true
+		h.step(1 / 60, 40)
+		h.camera.CFrame = CF.new(spot + V.new(0, 10, 45))
+		n, chips = flashes(plane)
+		assert(n == 0 and chips == 1 and E.stats().pops == 1, "less flashing")
+		n = flashes(function()
+			E.thingHit(117, t.by[117].position, 10, true)
+		end)
+		assert(n == 0 and marks() == 0, "a toy flashed")
+		t.settings.ReduceShake = false
+		h.step(1 / 60, 40)
+
+		-- you are hit: white, a kick, a puff and bits of your own plane; also by a cork
+		local at = t.poses[1].Position
+		h.camera.CFrame = CF.new(at + V.new(0, 5, 18))
+		for _, by in { 2, 0 } do
+			h.step(1 / 60, 150)
+			t.kicks = 0
+			game(t, "Hit", { slot = 1, by = by, damage = 10, pos = at, weapon = "pellet" })
+			local s = E.stats()
+			assert(s.chips >= 1 and s.pops == 1 and t.kicks == 1, "being hit is not obvious")
+			h.step(1 / 60)
+			on, who = marks()
+			assert(on == 1 and who == t.models[1], "you do not flash")
+		end
+
+		-- smoke from half, thicker near the end, gone when repaired
+		local slot = t.slots:FindFirstChild("1")
+		local function smoke(health)
+			slot:SetAttribute("Health", health)
+			h.step(1 / 30, 8)
+			local best = 0
+			for _, d in t.models[1]:GetDescendants() do
+				if d.ClassName == "ParticleEmitter" and d.Texture == t.Fx.Textures.puff and d.Enabled then
+					best = math.max(best, d.Rate)
+				end
+			end
+			return best
+		end
+		local none, half, bad = smoke(55), smoke(45), smoke(15)
+		assert(none == 0 and half > 0 and bad > half * 1.8 and smoke(100) == 0, `{level}: smoke {none} {half} {bad}`)
+
+		-- the air brake: flaps up, never more than the pool, and away again
+		local function flaps()
+			local count_ = 0
+			for _, d in t.effects:GetChildren() do
+				count_ += if d.Name == "Flap" and d.CFrame.Position.Y < 1000 then 1 else 0
+			end
+			return count_
+		end
+		local size = count(t.effects)
+		t.brakes[1] = true
+		h.step(1 / 60, 20)
+		assert(flaps() == 2, `{level}: {flaps()} flaps`)
+		for i = 1, 12 do
+			t.brakes[i] = true
+		end
+		h.step(1 / 60, 20)
+		assert(flaps() == 2 * t.Fx.Brake.pairs, "the pool of flaps")
+		t.brakes = {}
+		h.step(1 / 60, 30)
+		assert(flaps() == 0, "flaps stayed out")
+		t.brakes[1] = true
+		h.step(1 / 60, 5)
+		slot:SetAttribute("Alive", false)
+		h.step(1 / 30, 6)
+		assert(flaps() == 0, "flaps of a plane that is down")
+		slot:SetAttribute("Alive", true)
+		t.brakes = {}
+		h.step(1 / 60, 150)
+		assert(count(t.effects) == size, "the brake made something")
+
+		-- you got away: stars run into your own plane
+		for _, tell in
+			{
+				function()
+					game(t, "Moment", { slot = 1, kind = "slipped" })
+				end,
+				function()
+					t.threat.overshot(2)
+				end,
+			}
+		do
+			tell()
+			h.step(1 / 60, 15)
+			assert(E.stats().chips >= 6, "no stars")
+			h.step(1 / 60, 150)
+			assert(E.stats().chips == 0, "stars stayed")
+		end
+		noErrors(t, "fight")
+	end
+end
+
+-- 12. A plane going down (docs/LOOK.md 4): flash and light, a ring, cotton, pieces with a wake; pooled; less flash
+do
+	for _, level in { "Low", "Medium", "High" } do
+		local t = boot({})
+		local h, E, V, CF, B = t.h, t.ctx.Effects, t.V, t.CF, t.Fx.Burst
+		t.settings.Quality = level
+		calm(t, 6)
+		t.state:SetAttribute("Phase", "Warmup")
+		h.step(1 / 60, 240)
+		local size, at = count(t.effects), V.new(-150, 60, 0)
+		h.camera.CFrame = CF.new(at + V.new(0, 5, 40), at)
+		local function down(by)
+			t.slots:FindFirstChild("2"):SetAttribute("Alive", true)
+			h.step(1 / 60, 40)
+			t.poses[2] = CF.new(at)
+			game(t, "Down", { slot = 2, by = by, pos = at, vel = V.new(40, 0, 0) })
+			t.slots:FindFirstChild("2"):SetAttribute("Alive", false)
+			return E.stats()
+		end
+		local function ringNow()
+			local wide, n, color = 0, 0, nil
+			for _, d in t.effects:GetDescendants() do
+				if d.Name == "Ring" and d.Enabled then
+					n += 1
+					color = d.Color.Keypoints[1].Value
+					wide = math.max(wide, (d.Attachment0.CFrame.Position - d.Attachment1.CFrame.Position).Magnitude)
+				end
+			end
+			return n / 2, wide, color
+		end
+		local lamps = t.Fx.Caps.lights[level]
+		local s = down(4)
+		assert(
+			s.pops == 1 and s.rings == 1 and s.bursts == 1 and s.lights == math.min(1, lamps),
+			`{level}: {s.pops} pops {s.rings} rings {s.lights} lights`
+		)
+		assert(s.wakes == (if level == "Low" then 0 else 8), `{level}: {s.wakes} wakes`)
+		h.step(1 / 60, 1)
+		local n, first = ringNow()
+		assert(n == 1 and first >= 3.9 and first < 10, `ring starts {first} wide`)
+		-- the cotton comes 0.05 s later
+		local cloud, from = 0, emitted
+		h.step(1 / 60, 1)
+		local early = emitted - from
+		h.step(1 / 60, 4)
+		cloud = emitted - from
+		assert(early == 0 and cloud == (if level == "Low" then 6 else 14), `{level}: {early}, then {cloud} puffs`)
+		h.step(1 / 60, 12)
+		local _, last, color = ringNow()
+		assert(last > 22 and last <= 26 and math.abs(color.R - t.Fx.Colors.cream.R) < 0.01, `ring ends {last} wide`)
+		h.step(1 / 60, 8)
+		s = E.stats()
+		assert(ringNow() == 0 and s.rings == 0 and s.pops == 0, "the ring stayed")
+		h.step(1 / 60, 15)
+		assert(E.stats().wakes == 0, "wakes stayed")
+		h.step(1 / 60, 150)
+		assert(E.stats().bursts == 0, "pieces stayed")
+		-- yours: two rings, gold
+		s = down(1)
+		assert(s.rings == 2, "your own has a second ring")
+		h.step(1 / 60, 9)
+		n, _, color = ringNow()
+		assert(n == 2 and math.abs(color.B - t.Fx.Colors.gold.B) < 0.01, `{n} gold rings`)
+		h.step(1 / 60, 180)
+		-- a second time costs nothing, also many at once
+		for i = 3, 12 do
+			t.slots:FindFirstChild(tostring(i)):SetAttribute("Alive", true)
+			game(t, "Down", { slot = i, by = 1, pos = at + V.new(i, 0, 0), vel = V.zero })
+		end
+		assert(E.stats().rings <= B.ring.pool, "more rings than the pool")
+		h.step(1 / 60, 240)
+		assert(E.stats().wakes == 0 and E.stats().rings == 0)
+		assert(count(t.effects) <= size, `{level}: {count(t.effects) - size} instances more`)
+		-- less flash: ring and cotton, no ball, no light
+		t.settings.ReduceShake = true
+		h.step(1 / 60, 40)
+		s = down(1)
+		assert(s.pops == 0 and s.lights == 0 and s.rings == 2 and s.bursts == 1, "less flash")
+		from = emitted
+		h.step(1 / 60, 6)
+		assert(emitted > from, "no cotton with less flash")
+		noErrors(t, "down")
+	end
+end
+
+-- 13. LOOK.md 2 and 12: who wears a line, the lamp and lines on your own plane, dust off a table, cloth and flames as you pass
+do
+	for _, level in { "Low", "High" } do
+		local t = boot({})
+		local h, E, V, CF, I = t.h, t.ctx.Effects, t.V, t.CF, t.h.env.Instance
+		t.settings.Quality = level
+		calm(t, 6)
+		t.state:SetAttribute("Phase", "Warmup")
+		t.poses[1] = CF.new(0, 60, 0)
+		for i = 2, 12 do
+			t.poses[i] = CF.new(i * 20, 60, 0)
+		end
+		h.camera.CFrame = CF.new(0, 65, 24)
+		h.step(1 / 30, 60)
+		local function lines()
+			local list = {}
+			for _, d in t.effects:GetChildren() do
+				if d.Name == "Mark" and d.Enabled and d.OutlineTransparency < 0.9 then
+					assert(d.FillTransparency == 1, "a filled outline")
+					for n, m in t.models do
+						if d.Adornee == m then
+							table.insert(list, n)
+						end
+					end
+				end
+			end
+			table.sort(list)
+			return table.concat(list, " ")
+		end
+		assert(lines() == (if level == "Low" then "" else "2 4 6 8"), `{level}: lines round {lines()}`)
+		t.hidden[4] = true
+		h.step(1 / 30, 6)
+		assert(lines() == (if level == "Low" then "" else "2 6 8 10"), `{level}: behind a wall: {lines()}`)
+		t.slots:FindFirstChild("1"):SetAttribute("Alive", false)
+		h.step(1 / 30, 6)
+		assert(lines() == "", "lines while you are down")
+		t.slots:FindFirstChild("1"):SetAttribute("Alive", true)
+		h.step(1 / 30, 6)
+
+		local function own(name)
+			local lamp, tips = 0, 0
+			for _, d in t.models[name]:GetDescendants() do
+				lamp += if d.Name == "OwnLamp" and not d.Shadows then 1 else 0
+				tips += if d.Name == "Fxtips" and d.Enabled then 1 else 0
+			end
+			return lamp, tips
+		end
+		t.speeds[1] = 20
+		h.step(1 / 30, 3)
+		local lamp, tips = own(1)
+		assert(lamp == (if level == "Low" then 0 else 1) and tips == 0, `{level}: {lamp} lamps, {tips} tip lines`)
+		t.speeds[1] = 54
+		h.step(1 / 30, 3)
+		lamp, tips = own(1)
+		assert(tips == 2, "no lines off the tips")
+		assert(own(2) == 0, "a lamp on somebody else")
+
+		-- braking is felt once, not all the time
+		t.kicks = 0
+		t.brakes[1] = true
+		h.step(1 / 30, 20)
+		assert(t.kicks == 1, `{t.kicks} kicks for one brake`)
+		t.brakes[1] = nil
+
+		-- dust: only low over something
+		t.speeds[1] = 40
+		h.step(1 / 30, 60)
+		emitted = 0
+		h.step(1 / 30, 30)
+		assert(emitted == 0, "dust in the air")
+		t.poses[1] = CF.new(-150, 3.5, 0)
+		h.camera.CFrame = CF.new(-150, 10, 24)
+		h.step(1 / 30, 30)
+		assert(emitted > 5 and emitted < 60, `{emitted} dust`)
+
+		-- a curtain, a flame, a plant; and a solid thing that must not move
+		local house = h.workspace:FindFirstChild("House")
+		local function thing(parent, name, class, at, size)
+			local p = I.new("Part")
+			p.Name, p.Size, p.CFrame, p.CanQuery = name, size, CF.new(at), class == "solid"
+			p.Material = h.env.Enum.Material.Fabric
+			p.Parent = parent
+			return p
+		end
+		local ledge, plant = I.new("Model"), I.new("Model")
+		ledge.Name, plant.Name = "WindowLedge", "Plant"
+		local fold = thing(ledge, "Part", "", V.new(50, 60, 100), V.new(3, 60, 3))
+		local solid = thing(ledge, "Part", "solid", V.new(50, 20, 100), V.new(10, 10, 10))
+		local flame = thing(house, "Flame", "", V.new(60, 60, 100), V.new(2, 5, 2))
+		local leaf = thing(plant, "Part", "", V.new(45, 60, 104), V.new(4, 6, 4))
+		ledge.Parent, plant.Parent = house, house
+		local Shiver = h.require("Client/Shiver")
+		for _, d in { ledge, fold, solid, flame, plant, leaf } do
+			Shiver.add(d)
+		end
+		assert(Shiver.stats().items >= 3)
+		local rest = { [fold] = fold.CFrame, [flame] = flame.CFrame, [leaf] = leaf.CFrame, [solid] = solid.CFrame }
+		h.camera.CFrame = CF.new(50, 60, 60)
+		t.poses[1] = CF.new(200, 60, 100)
+		h.step(1 / 30, 10)
+		for p, cf in rest do
+			assert(p.CFrame == cf, "it trembles before you are there")
+		end
+		t.poses[1] = CF.new(52, 60, 95)
+		h.step(1 / 60, 9)
+		for p, cf in rest do
+			assert((p.CFrame ~= cf) == (level ~= "Low" and p ~= solid), `{level}: {p.Name}`)
+		end
+		t.poses[1] = CF.new(200, 60, 100)
+		h.step(1 / 60, 120)
+		for p, cf in rest do
+			assert(p.CFrame == cf, "it did not come back to its place")
+		end
+		assert(Shiver.stats().moving == 0)
+		noErrors(t, "speed")
 	end
 end
 print("effects ok")

@@ -3,12 +3,12 @@
 local Types = require(script.Parent.Parent.Types)
 
 local Weapons: { [string]: Types.WeaponDef } = {
-	-- 15 hits on a 100-health plane: 1.75 s if every pellet lands, about 4 to 5 s in a real chase.
+	-- 10 hits on a 100-health plane: 1.1 s if every pellet lands, about 3 to 4 s in a real chase. docs/FIGHT.md
 	pellet = {
 		id = "pellet",
 		name = "Pellet gun",
 		kind = "gun",
-		damage = 7,
+		damage = 10,
 		speed = 320, -- 8x cruise: lead a crossing plane by about 1/8 of the distance
 		life = 0.6, -- 192 studs: across a kitchen, not across the house
 		radius = 2.2, -- fat pellets: close counts
@@ -21,22 +21,22 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		homing = 0,
 		arm = 0,
 	},
-	-- 45: finishes a hurt plane, never a fresh one.
+	-- 70: two down anything, one finishes a hurt plane. A late roll (Flight.Roll.shake) or a wall beats it, weaving does not.
 	rocket = {
 		id = "rocket",
 		name = "Bottle rocket",
 		kind = "rocket",
-		damage = 45,
+		damage = 70,
 		speed = 84, -- faster than the fastest boost (68), so running alone does not work
 		life = 3.6, -- 302 studs
-		radius = 2,
+		radius = 5,
 		rate = 0.8,
 		ammo = 2,
 		count = 1,
 		spread = 0,
 		splash = 7, -- a close pass on a wall still stings
 		gravity = 0,
-		homing = 52, -- degrees/s: turn radius 93, so a hard turn at the right moment beats it
+		homing = 120, -- degrees/s: turn radius 40, about a hard turning plane's own
 		arm = 0.2,
 	},
 	-- 6 x 8 = 48 up close, one or two bands at the edge of range.
@@ -153,10 +153,18 @@ return {
 		cone = 60, -- degrees from the nose to take somebody
 		keepRange = 1.2, -- x range before it starts to slip
 		keepCone = 110,
-		keepTime = 1.5, -- seconds out of sight, range or view before it lets go
+		keepTime = 1.5, -- seconds out of range or view before it lets go
+		wallTime = 0.7, -- the same when only a wall is in the way
 		shotCone = 25, -- degrees a locked shot leaves the nose by
 		steer = 0.75, -- stick it adds; steering clearly the other way still wins
 		strength = 0.85, -- share of the way to the lead point a locked shot goes
+		-- Locked bullets swing across a plane instead of drilling it: 2.2 to 2.6 s from the first
+		-- shot to down at 60 to 80 studs, 1.5 s at 35, against somebody who weaves a little (tests/fight.luau)
+		sway = 14, -- degrees to either side, before the nose counts
+		swayRange = 55, -- studs: no wider than at this distance
+		swayTime = 0.9, -- seconds there and back
+		swayNose = 10, -- degrees: with the nose nearer than this it swings less, down to
+		swayLeast = 0.5, -- this share with the nose dead on
 		cycle = 4, -- seconds: presses closer together than this walk through everybody in range, then let go
 		missileSlack = 8, -- degrees past Lock.cone a missile may leave the rail; further off it waits for the nose
 		missileWait = 2.5, -- seconds it waits
@@ -179,12 +187,24 @@ return {
 		cone = 25, -- degrees half angle
 		time = 0.55, -- seconds to lock: long enough to see it coming
 		keep = 0.4, -- seconds a lock survives outside the cone
+		blind = 0.4, -- seconds without sight after which a flying missile loses its target for good
 		unlockedDamage = 1, -- it can be fired without a lock and just flies straight
 		warnTarget = true, -- the target sees and hears the lock: a roll should be a choice, not luck
 	},
 
+	-- An enemy on your tail (client, Controllers/Threat): the warning before the answer
+	Threat = {
+		range = 110, -- studs
+		cone = 20, -- degrees: how far off its nose you are
+		time = 0.5, -- seconds in there before it counts
+		quiet = 3, -- seconds after the last hit or lock that still count as fighting
+		closeRange = 35, -- your own locked target nearer than this and ahead of you, or
+		wideAngle = 60, -- further off your nose than this: "SLOW DOWN!"
+	},
+
 	-- Server fairness
 	Rewind = {
+		refusedInRow = 3, -- shots of one person refused in a row before the server log says so, once
 		max = 0.35, -- seconds: interpolation 0.12 + 230 ms round trip. Worse connections must lead their shots
 		originSlack = 14, -- studs between the claimed muzzle and where the server has you
 		directionSlack = 40, -- degrees between plane nose and claimed shot
@@ -213,7 +233,7 @@ return {
 	DealtWindow = 20, -- seconds: "You took 62 off them" on the down card
 
 	HitFeedback = {
-		lowHealth = 0.35, -- share of health where smoke and the glue hint start
+		lowHealth = 0.5, -- share of health where smoke and the glue hint start
 		markerTime = 0.18, -- seconds
 		numbers = true, -- small damage numbers for the shooter
 	},
@@ -221,6 +241,7 @@ return {
 	-- Respawn seconds are measured from the pickup being taken. rocket > the rest because it is easiest to use.
 	Pickups = {
 		radius = 9, -- plus the plane's radius
+		off = { "band", "marble", "tack" }, -- not on the map: too much to choose from in a fight (docs/FIGHT.md). The weapons still work
 		respawn = { rocket = 20, band = 15, marble = 15, tack = 15, glue = 18 } :: { [string]: number },
 		glueHeal = 50, -- half a Sprout
 		glueNeedsDamage = true, -- a full-health plane flies through and leaves it

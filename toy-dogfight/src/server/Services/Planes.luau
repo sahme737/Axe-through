@@ -1,6 +1,7 @@
 --!strict
 -- Every plane in the air: bot flight, checking what players say about theirs, history for fair hits, health, going down, coming back.
 --   Planes.list[n]: alive, state (Flight), prev, stats, health, life ...    Planes.at(n, time): where it was, nil if not flying then
+--   Planes.refuel(n): its client just filled the boost tank up
 --   Planes.hurt(n, by, damage, weapon, pos, shotId?), Planes.heal(n, amount), Planes.spawn(n), Planes.unprotect(n), Planes.occupantChanged(n)
 -- `Hit` with weapon "ram" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
 -- Calls out: Match.clock(), Match.phase, Match.downed(n, by, assists, pos), Match.home(team), Bases.underFire(team), Batteries.lost(n, pos),
@@ -66,6 +67,11 @@ export type Plane = {
 	activeAt: number,
 	crashAt: number,
 	rolledAt: number,
+	braking: boolean, -- its air brake is out, for the others to see
+	gotAt: number, -- people: last time they shot somebody down, or took off
+	marked: boolean, -- robots: a person shot it below BotRules.glueBelow, no more healing in this life
+	foughtAt: number, -- last damage dealt to or taken from another plane
+	behind: { [number]: number }, -- people only: enemy slot -> when it last sat behind this plane
 	-- ring of past positions
 	times: { number },
 	places: { Vector3 },
@@ -82,6 +88,7 @@ local ctx: { [string]: any } = {}
 local random = Random.new()
 local now = 0
 local sendAt = 0
+local checkAt = 0
 local shelfUsed: { [number]: number } = {}
 local correct: RemoteEvent
 
@@ -233,6 +240,8 @@ function Planes.spawn(n: number)
 	p.damage = {}
 	p.lastBy = 0
 	p.lean = 0
+	p.braking = false
+	p.marked = false
 	p.count, p.head = 0, 0
 	p.base, p.baseAt = cf.Position, now
 	p.heard, p.heardAt = false, now
@@ -300,7 +309,7 @@ end
 
 function Planes.heal(n: number, amount: number): boolean
 	local p = Planes.list[n]
-	if not p.alive or p.health >= p.stats.health then
+	if not p.alive or p.health >= p.stats.health or (p.marked and ctx.Slots.isBot(n)) then
 		return false
 	end
 	p.health = math.min(p.stats.health, p.health + amount)
@@ -328,6 +337,7 @@ local function down(p: Plane, by: number, weapon: string)
 	end)
 	local dealt: number? = nil -- what they took off the plane that got them
 	if killer ~= 0 then
+		Planes.list[killer].gotAt = now
 		local sum, d = 0, Planes.list[killer].damage[p.n]
 		for _, hit in if d then d.log else {} do
 			sum += if now - hit.at <= Combat.DealtWindow then hit.amount else 0
@@ -381,8 +391,11 @@ function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos:
 		end
 		p.lastBy = by
 		p.lastHit = now
+		p.foughtAt = now
+		Planes.list[by].foughtAt = now
 		local shooter = slotOf(by).player
 		if shooter then
+			p.marked = p.marked or p.health < p.stats.health * MatchConfig.BotRules.glueBelow
 			ctx.Analytics.step(shooter, "hit")
 		end
 	end
@@ -446,6 +459,36 @@ local function reachable(p: Plane, to: Vector3, yaw: number, pitch: number): boo
 	return false
 end
 
+-- The longest run of boost one tank allows, in studs over what the plane may always fly
+local function tank(p: Plane): number
+	return (p.stats.boostSpeed - p.stats.speed) * p.stats.boostTime * 1.4 + 80
+end
+
+-- Its client fills the tank up after an escape (docs/FIGHT.md): allow the boost that follows
+function Planes.refuel(n: number)
+	local p = Planes.list[n]
+	p.reserve = math.max(p.reserve, tank(p))
+end
+
+-- An enemy that was behind and is now in front has overshot. Wider than the client's own rule: it saw it a little earlier.
+local function overshots(p: Plane)
+	local look, at = Flight.look(p.state), p.state.position
+	for _, q in Planes.list do
+		if q.team ~= p.team then
+			local to = q.state.position - at
+			local near = q.alive and to.Magnitude <= Combat.Threat.range * 1.3
+			if near and look:Dot(to) < 0 then
+				p.behind[q.n] = now
+			elseif p.behind[q.n] then
+				if near and now - p.behind[q.n] <= Config.AirBrake.overshoot + 0.5 then
+					Planes.refuel(p.n)
+				end
+				p.behind[q.n] = nil
+			end
+		end
+	end
+end
+
 local function strike(p: Plane)
 	Planes.rejected += 1
 	if now < p.graceUntil then
@@ -489,10 +532,9 @@ local function hear(player: Player, data: any)
 	local tokens = math.min(p.tokens + top * gap, N.positionSlack + top * math.clamp(gap, 0.12, 1.5))
 	local moved = (own.position - p.base).Magnitude
 	-- boost can not last for ever: the long run allows cruise plus what one tank refills
-	local extra = stats.boostSpeed - stats.speed
 	local over = math.max(0, stats.boostSpeed - stats.speed * Config.Handling.fast) -- what boost adds to a full lever
 	local duty = stats.boostTime / (stats.boostTime + stats.boostRefill)
-	local reserve = math.min(p.reserve + (stats.speed * Config.Handling.fast * dive * 1.1 + over * duty * 1.2) * gap, extra * stats.boostTime * 1.4 + 80)
+	local reserve = math.min(p.reserve + (stats.speed * Config.Handling.fast * dive * 1.1 + over * duty * 1.2) * gap, tank(p))
 	local box = Layout.Bounds
 	local at = own.position
 	local inside = at.X > box.min.X and at.X < box.max.X and at.Y > box.min.Y and at.Y < box.max.Y and at.Z > box.min.Z and at.Z < box.max.Z
@@ -529,6 +571,7 @@ local function hear(player: Player, data: any)
 	s.yaw, s.pitch, p.lean = own.yaw, math.clamp(own.pitch, -1.2, 1.2), own.lean
 	s.speed = math.min(own.speed, fastest * dive * 1.1)
 	s.boosting = own.boosting and ctx.Jobs.boostAllowed(n)
+	p.braking = own.braking == true and not s.boosting
 	if own.rolling and now - p.rolledAt >= Config.Roll.cooldown * 0.9 then
 		p.rolledAt = now
 	end
@@ -546,6 +589,7 @@ local function stepPerson(p: Plane, dt: number)
 	s.rollTime = math.max(0, p.rolledAt + Config.Roll.time - now)
 	local silent = now - p.heardAt
 	if not p.heard or silent > N.staleAfter then
+		p.braking = false
 		Flight.step(s, NO_INPUT, p.stats, dt, Collide.cast) -- fly it on until we hear from them
 		p.lean = s.bank
 	else
@@ -592,6 +636,10 @@ end
 
 function Planes.step(dt: number, time: number)
 	now = time
+	local checking = now >= checkAt
+	if checking then
+		checkAt = now + 0.1
+	end
 	local box = Layout.Bounds
 	for _, p in Planes.list do
 		if not p.alive then
@@ -609,11 +657,21 @@ function Planes.step(dt: number, time: number)
 		end
 		if p.tookOff == 0 and ctx.Match.live() then
 			p.tookOff = now
+			p.gotAt = now
 		end
 		if slotOf(p.n).player then
 			stepPerson(p, dt)
+			if checking then
+				overshots(p)
+			end
 		else
-			local contact = Flight.step(s, ctx.Bots.input(p.n, dt), p.stats, dt, Collide.cast)
+			local rolling = s.rollTime > 0
+			local input: Types.FlightInput = ctx.Bots.input(p.n, dt)
+			p.braking = input.brake
+			local contact = Flight.step(s, input, p.stats, dt, Collide.cast)
+			if s.rollTime > 0 and not rolling then
+				p.rolledAt = now
+			end
 			p.lean = Flight.lean(s)
 			if contact then
 				ctx.Bots.contact(p.n, contact)
@@ -649,6 +707,7 @@ function Planes.step(dt: number, time: number)
 					boosting = s.boosting,
 					rolling = s.rollTime > 0,
 					firing = now - p.firedAt < 0.2,
+					braking = p.braking,
 				})
 			end
 		end
@@ -714,6 +773,11 @@ function Planes.init(context: { [string]: any })
 			activeAt = 0,
 			crashAt = -10,
 			rolledAt = -10,
+			braking = false,
+			gotAt = 0,
+			marked = false,
+			foughtAt = -10,
+			behind = {},
 			times = table.create(HISTORY, 0),
 			places = table.create(HISTORY, ZERO),
 			head = 0,

@@ -272,7 +272,7 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	local slope = sin(s.pitch)
 	target *= if slope < 0 then 1 - slope * H.diveSpeed else 1 - slope * H.climbSpeed
 	target = max(target, H.minSpeed)
-	s.speed += (target - s.speed) * (1 - exp(-H.speedResponse * dt))
+	s.speed += (target - s.speed) * (1 - exp(-(if input.brake and not boosting then H.brakeResponse else H.speedResponse) * dt))
 
 	-- motion
 	local velocity = lookOf(s.yaw, s.pitch) * s.speed + s.knock + wind

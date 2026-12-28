@@ -19,10 +19,10 @@ for n = 1, 12 do
 	end
 	s.boosting = n % 2 == 0
 	states[n] = s
-	poses[n] = { slot = n, position = s.position, yaw = s.yaw, pitch = s.pitch, lean = Flight.lean(s), speed = s.speed, boosting = s.boosting, rolling = s.rollTime > 0, firing = n % 4 == 0 }
+	poses[n] = { slot = n, position = s.position, yaw = s.yaw, pitch = s.pitch, lean = Flight.lean(s), speed = s.speed, boosting = s.boosting, rolling = s.rollTime > 0, firing = n % 4 == 0, braking = n % 3 == 0 }
 
-	local own = S.unpackOwn(S.packOwn(s, 1767000000.123, { crash = 61.2, active = false, firing = true }))
-	assert(own and own.time == 1767000000.123 and own.crash == 62 and own.active == false and own.firing, "own")
+	local own = S.unpackOwn(S.packOwn(s, 1767000000.123, { crash = 61.2, active = false, firing = true, braking = true }))
+	assert(own and own.time == 1767000000.123 and own.crash == 62 and own.active == false and own.firing and own.braking, "own")
 	assert((own.position - s.position).Magnitude < 0.02 and math.abs(own.speed - s.speed) <= 0.5, "own position")
 	assert(turned(S.cframe(own), Flight.cframe(s)) < 0.1, "own rotation")
 end
@@ -32,7 +32,7 @@ local time, list = S.unpackAll(b)
 assert(time == 1767000001.5 and #list == 12, "all")
 for i, p in list do
 	local q = poses[i]
-	assert(p.slot == q.slot and p.boosting == q.boosting and p.rolling == q.rolling and p.firing == q.firing, "flags")
+	assert(p.slot == q.slot and p.boosting == q.boosting and p.rolling == q.rolling and p.firing == q.firing and p.braking == q.braking, "flags")
 	assert((p.position - q.position).Magnitude < 0.02 and turned(S.cframe(p), S.cframe(q)) < 0.1, "pose")
 end
 -- the short way round between two headings either side of south

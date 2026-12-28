@@ -101,8 +101,9 @@ return {
 		fastTurn = 0.94,
 		minSpeed = 9, -- slowest a plane ever flies on its own
 		bounceSpeed = 18, -- a wall never slows you below this
-		brakeSpeed = 0.55, -- cruise multiplier while braking
-		brakeTurn = 1.12, -- turn multiplier while braking: radius shrinks to 62%, at the price of being slow
+		brakeSpeed = 0.3, -- cruise multiplier while braking; never under minSpeed
+		brakeTurn = 1.6, -- turn multiplier while braking: whoever is behind you flies past
+		brakeResponse = 6, -- 1/s: how fast the air brake bites (speedResponse for everything else)
 		boostTurn = 0.85, -- turn multiplier while boosting: straight lines pay
 		boostMinStart = 0.15, -- of the tank, so a drained boost does not stutter
 		boostRefillDelay = 0.6, -- seconds after letting go
@@ -117,7 +118,18 @@ return {
 		cooldown = 2.4, -- rockets come about every 6 s at most; you can always dodge one, not two
 		sidestep = 16, -- studs moved sideways over the roll: nearly two wingspans, so a tracked pellet stream misses
 		turnScale = 0.6, -- steering kept while rolling
-		breaksLock = true, -- a homing rocket loses this target for good
+		breaksLock = true, -- a homing rocket loses this target for good, if
+		shake = 60, -- it is inside this many studs when the roll STARTS (0.7 s of missile). Earlier does nothing
+	},
+
+	-- One press: throw the brakes out for a moment, let them overshoot
+	AirBrake = {
+		time = 1.2, -- seconds
+		cooldown = 3,
+		lockSteer = 0, -- LockOn.steer against a plane with its air brake out,
+		near = 80, -- studs: near enough for "BRAKE!". From further off they do not fly past in time
+		matched = 14, -- studs/s: unless you are at most this much faster than it. Slow down to stay on them
+		overshoot = 2.5, -- seconds from the press in which an enemy that was behind you and is now ahead counts as "overshot"
 	},
 
 	Bounce = {
@@ -159,17 +171,28 @@ return {
 		mouseFull = 0.4, -- share of screen height from the centre that means full turn
 		rollSwipe = 90, -- px flick on the right side within rollSwipeTime = roll
 		rollSwipeTime = 0.22,
+		brakeSwipe = 45, -- px flick down there = air brake. Shorter: FIRE sits 58 px above the edge of a small phone
+		tapHold = 0.08, -- seconds a still thumb rests on a button before it counts, so a flick that starts there presses nothing
+		tapStill = 10, -- px
+		brakeTap = 0.3, -- seconds between two taps on S = air brake
 		invertY = true, -- default setting: pull back to climb, like a real plane (Syed, 2026-12-28)
 	},
 
 	Camera = {
-		distance = 24, -- plane is about 1/4 of the phone screen's height
+		distance = 24,
+		phone = 21, -- on a phone: 14% bigger, the aim still well clear of the plane
 		height = 7,
 		lookAhead = 30, -- studs ahead of the nose
 		follow = 9, -- 1/s ease
 		roll = 0.25, -- share of bank the camera shares; more makes small screens sickening
 		fov = 72,
 		boostFov = 82,
+		-- What boosting and braking do to the view, on top of boostFov. All of these are off with "Less camera shake"
+		boostBack = 5, -- studs the plane runs away from you as it takes off
+		brakeIn = 6, -- studs you are thrown towards it
+		brakeFov = 62,
+		pull = 7, -- 1/s
+		diveFov = 4, -- degrees wider, straight down
 		fovResponse = 9, -- 1/s: the view opens with the boost, not after it
 		minDistance = 9, -- when squeezed by furniture
 		radius = 1.5, -- camera collision

@@ -19,6 +19,7 @@ local Broadcast = require(script.Parent.Parent.Broadcast)
 local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Config = require(Shared.Config.Combat)
+local Flying = require(Shared.Config.Flight)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
@@ -39,6 +40,8 @@ type Live = Ballistics.Shot & {
 	wallNormal: Vector3?,
 	target: number?,
 	targetLife: number,
+	rollSeen: number, -- its target's last roll that has been dealt with
+	blind: number, -- seconds without sight of its target
 	press: Press,
 }
 type Gun = { tokens: number, at: number, specialAt: number, holdUntil: number?, emptyAt: number?, cone: { number }, coneSeen: { number }, coneLife: { number } }
@@ -47,6 +50,7 @@ local Weapons = {}
 Weapons.live = {} :: { Live } -- pellets, bands, rockets, marbles, fireworks
 Weapons.mines = {} :: { Live }
 Weapons.refused = 0
+Weapons.warned = 0 -- people whose shots were refused again and again: one line each in the server log
 
 local MAX_LIVE = 220
 local CATCH_UP = 1 / 30
@@ -125,7 +129,7 @@ end
 
 -- Flying a shot from its time to `to` ------------------------------------------------------------------------------------------
 
-local function targetPosition(shot: Live, time: number): Vector3?
+local function targetPosition(shot: Live, time: number, dt: number): Vector3?
 	local n = shot.target
 	if not n then
 		return nil
@@ -135,23 +139,41 @@ local function targetPosition(shot: Live, time: number): Vector3?
 			shot.target = nil
 			return nil
 		end
-		return TargetRules.aim(ctx.Targets.byNumber[n].target, time)
+		local target = ctx.Targets.byNumber[n].target
+		shot.blind = if TargetRules.sees(target, shot.position, time) then 0 else shot.blind + dt
+		if shot.blind > Config.Lock.blind then
+			shot.target = nil
+			return nil
+		end
+		return TargetRules.aim(target, time)
 	end
 	local p = ctx.Planes.list[n]
 	if not p.alive or p.life ~= shot.targetLife then
 		shot.target = nil
 		return nil
 	end
-	if p.state.rollTime > 0 and shot.age > shot.weapon.arm then -- a roll shakes it off for good
-		shot.target = nil
-		if ctx.Match.live() then
-			ctx.Goals.count(n, "dodge")
-			ctx.Slots.list[n].tally.dodges += 1
-			ctx.Moments.slipped(n, shot.by)
+	local at = ctx.Planes.at(n, time)
+	if p.rolledAt ~= shot.rollSeen then -- a roll that starts with the missile close shakes it off for good; an earlier one does nothing
+		shot.rollSeen = p.rolledAt
+		if at and (at - shot.position).Magnitude <= Flying.Roll.shake then
+			shot.target = nil
+			if ctx.Match.live() then
+				ctx.Goals.count(n, "dodge")
+				ctx.Slots.list[n].tally.dodges += 1
+				ctx.Moments.slipped(n, shot.by)
+			end
+			ctx.Planes.refuel(n)
+			return nil
 		end
-		return nil
 	end
-	return ctx.Planes.at(n, time)
+	if at then
+		shot.blind = if Collide.blocked(shot.position, at) then shot.blind + dt else 0
+		if shot.blind > Config.Lock.blind then -- round a corner: it has lost you
+			shot.target = nil
+			return nil
+		end
+	end
+	return at
 end
 
 local function advance(shot: Live, to: number)
@@ -175,7 +197,7 @@ local function advance(shot: Live, to: number)
 		shot.age = age
 		shot.position = p0 + shot.velocity * (dt * reach)
 	else
-		ended, normal = Ballistics.move(shot, dt, Collide.cast, targetPosition(shot, to))
+		ended, normal = Ballistics.move(shot, dt, Collide.cast, targetPosition(shot, to, dt))
 	end
 	local p1 = shot.position
 	local armed = shot.age >= w.arm
@@ -269,6 +291,8 @@ local function make(n: number, w: Types.WeaponDef, origin: Vector3, dir: Vector3
 		shot.power = Missions.Power.plane[ctx.Batteries.power(n)]
 	end
 	shot.targetLife = 0
+	shot.rollSeen = 0
+	shot.blind = 0
 	shot.press = press
 	shot.wallAt = math.huge
 	if w.kind == "gun" or w.kind == "spread" then -- the house never moves: one ray settles where it stops
@@ -300,7 +324,7 @@ local function check(n: number, origin: Vector3, dir: Vector3, time: number?): (
 	if angle > R.directionSlack then
 		return nil, dir, now
 	end
-	local allowed = Config.AimHelp.serverMax + p.stats.turn * 0.17 -- help, plus one lost update of turning
+	local allowed = Config.AimHelp.serverMax + p.stats.turn * 0.17 * (if s.speed < p.stats.speed * 0.7 then Flying.Handling.brakeTurn else 1) -- help, plus one lost update of turning
 	if angle > allowed then
 		dir = Ballistics.turn(nose, dir, allowed)
 	end
@@ -325,6 +349,22 @@ local function spend(gun: Gun, rate: number): boolean
 	end
 	gun.tokens -= 1
 	return true
+end
+
+-- A person's trigger must never go dead in silence again (it did, for a day: the clock was "not a finite number")
+local rows: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any -- refused in a row; huge = already warned
+local function judged(player: Player, n: number, ok: boolean, why: string)
+	local row = rows[player] or 0
+	if row == math.huge then
+		return
+	end
+	row = if ok then 0 else row + 1
+	if row >= Config.Rewind.refusedInRow then
+		row = math.huge
+		Weapons.warned += 1
+		warn(`Weapons: {Config.Rewind.refusedInRow} shots in a row refused for slot {n} ({why})`)
+	end
+	rows[player] = row
 end
 
 function Weapons.fire(n: number, origin: Vector3, dir: Vector3, time: number?): boolean
@@ -457,6 +497,7 @@ function Weapons.special(n: number, origin: Vector3, dir: Vector3, time: number?
 			shot.target = lock
 			if lock <= MatchConfig.Seats then
 				shot.targetLife = ctx.Planes.list[lock].life
+				shot.rollSeen = ctx.Planes.list[lock].rolledAt
 				if ctx.Slots.isBot(lock) then
 					ctx.Bots.threat(lock, shot)
 				end
@@ -670,14 +711,26 @@ function Weapons.start(_: any)
 	local allowedSpecial = ctx.Slots.limiter(6, 6)
 	Net.event("Fire").OnServerEvent:Connect(function(player: Player, origin: any, dir: any, time: any)
 		local n = ctx.Slots.of(player)
-		if n and allowed(player) and finiteVector(origin) and finiteVector(dir) and finite(time) then
-			Weapons.fire(n, origin, dir, time)
+		if not n or not allowed(player) then
+			return
+		end
+		if not finiteVector(origin) or not finiteVector(dir) or not finite(time) then
+			Weapons.refused += 1
+			judged(player, n, false, "bad numbers")
+		elseif canShoot(n) then -- a trigger held while going down is nothing to report
+			judged(player, n, Weapons.fire(n, origin, dir, time), "too fast, or not from its own nose")
 		end
 	end)
 	Net.event("Special").OnServerEvent:Connect(function(player: Player, origin: any, dir: any, time: any, target: any)
 		local n = ctx.Slots.of(player)
-		if n and allowedSpecial(player) and finiteVector(origin) and finiteVector(dir) and finite(time) then
+		if not n or not allowedSpecial(player) then
+			return
+		end
+		if finiteVector(origin) and finiteVector(dir) and finite(time) then
 			Weapons.special(n, origin, dir, time, if finite(target) then target else nil)
+		else
+			Weapons.refused += 1
+			judged(player, n, false, "bad numbers")
 		end
 	end)
 end

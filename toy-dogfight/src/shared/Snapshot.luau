@@ -2,6 +2,7 @@
 -- Plane positions as small buffers. 14 bytes a plane: twelve planes are 177 bytes.
 --   packOwn(state, time, info?)  client -> server. time = workspace:GetServerTimeNow().
 --       info.crash = contact.speed of the hardest Flight contact since the last packet (0 or nil: none)
+--       info.braking = the air brake is out (Input.braking()); only for show
 --       info.active = the pilot gave any input since the last packet (nil counts as yes)
 --   unpackOwn(buffer) -> Own? (nil: malformed)
 --   packAll(time, poses) / unpackAll(buffer) -> time?, poses      server -> every client
@@ -19,9 +20,10 @@ export type Pose = {
 	boosting: boolean,
 	rolling: boolean,
 	firing: boolean,
+	braking: boolean?, -- the air brake is out (nil when packing: no)
 }
 export type Own = Pose & { time: number, crash: number, active: boolean }
-export type Info = { firing: boolean?, crash: number?, active: boolean? }
+export type Info = { firing: boolean?, braking: boolean?, crash: number?, active: boolean? }
 
 local Snapshot = {}
 
@@ -65,18 +67,19 @@ local function readPose(b: buffer, at: number): Pose
 		boosting = flags % 2 == 1,
 		rolling = flags // 2 % 2 == 1,
 		firing = flags // 4 % 2 == 1,
+		braking = flags // 8 % 2 == 1,
 	}
 end
 
-local function flagsOf(boosting: boolean, rolling: boolean, firing: boolean): number
-	return (if boosting then 1 else 0) + (if rolling then 2 else 0) + (if firing then 4 else 0)
+local function flagsOf(boosting: boolean, rolling: boolean, firing: boolean, braking: boolean): number
+	return (if boosting then 1 else 0) + (if rolling then 2 else 0) + (if firing then 4 else 0) + (if braking then 8 else 0)
 end
 
 function Snapshot.packOwn(state: Types.FlightState, time: number, info: Info?): buffer
 	local b = buffer.create(Snapshot.OWN_SIZE)
 	local i: Info = info or {}
 	buffer.writef64(b, 0, time)
-	writePose(b, 8, 0, state.position, state.yaw, state.pitch, Flight.lean(state), state.speed, flagsOf(state.boosting, state.rollTime > 0, i.firing == true))
+	writePose(b, 8, 0, state.position, state.yaw, state.pitch, Flight.lean(state), state.speed, flagsOf(state.boosting, state.rollTime > 0, i.firing == true, i.braking == true))
 	buffer.writeu8(b, 8 + STRIDE, math.clamp(math.ceil(i.crash or 0), 0, 255))
 	buffer.writeu8(b, 9 + STRIDE, if i.active == false then 0 else 1)
 	return b
@@ -102,7 +105,7 @@ function Snapshot.packAll(time: number, poses: { Pose }): buffer
 	buffer.writef64(b, 0, time)
 	buffer.writeu8(b, 8, #poses)
 	for i, p in poses do
-		writePose(b, Snapshot.HEAD + (i - 1) * STRIDE, p.slot, p.position, p.yaw, p.pitch, p.lean, p.speed, flagsOf(p.boosting, p.rolling, p.firing))
+		writePose(b, Snapshot.HEAD + (i - 1) * STRIDE, p.slot, p.position, p.yaw, p.pitch, p.lean, p.speed, flagsOf(p.boosting, p.rolling, p.firing, p.braking == true))
 	end
 	return b
 end

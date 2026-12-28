@@ -2,12 +2,16 @@
 -- The LOCK button. In range of an enemy in front of you it holds on to them (planes first, but also toys, their base and job
 -- things: Config.Missions.Controls): your shots and missiles go for them and the nose
 -- leans after them, until you press it again, lose sight of them, they barrel roll, or one of you goes down. You still fly and pull the trigger.
+-- MISSILE with nobody locked takes the best one in front first, so it flies as a locked missile.
 --   Lock.slot: number            who is locked, 0 = nobody. 1-12 a plane, above that a target number (TargetRules)
 --   Lock.since: number           server time it began
 --   Lock.ready(): number         who the button would lock now, 0 = nobody in range
 --   Lock.press()                 lock; again: the next enemy in front, or let go once you have been through them all
 --   Lock.target(): Target?       the locked enemy, as Shots.targets() has them
+--   Lock.sight(): Target?        the same for bullets: they swing across a plane, less the nearer the nose is (LockOn.sway)
 --   Lock.near(): boolean         in range, in sight and close to the nose: the AutoFire setting may shoot
+--   Lock.steer(): number         how hard the nose leans after them. Not at all while they have the air brake out and you
+--                                come in fast: slow down with them, or you fly past
 --   Lock.clear(): boolean        near enough to the nose for a missile to home
 -- Pilot calls Lock.step(state, dt) once a frame, before it steers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +28,7 @@ local Types = require(Shared.Types)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local L = Combat.LockOn
+local Brake = require(Shared.Config.Flight).AirBrake
 local C = Missions.Controls
 local PELLET = Combat.Weapons[Combat.Primary].speed
 local LOOK = 0.1 -- seconds between looks for somebody to lock
@@ -36,9 +41,11 @@ Lock.waiting = false -- a missile is held until the nose comes round (set by Sho
 local ctx: { [string]: any } = {}
 local found = 0
 local sinceLook = 0
-local lostFor = 0
+local lost = 0 -- 0 to 1: how far it has slipped. A wall in the way is quicker (wallTime) than range or angle (keepTime)
 local viewed, viewedAt, viewing = 0, 0, 0 -- seconds the locked plane has been in view the way the server counts it, last seen, which slot
 local flying: Types.FlightState? = nil
+local clock = 0
+local sight: Ballistics.Target = { position = Vector3.zero, velocity = Vector3.zero }
 local tried: { [number]: boolean } = {} -- held during this run of presses
 local pressedAt = 0
 
@@ -69,8 +76,19 @@ local function choose(s: Types.FlightState, except: { [number]: boolean }?): num
 	return best
 end
 
+-- How far a LOCK has slipped after `dt` more seconds like this: 0 = holds, 1 = lets go. Threat asks the same for the enemy's
+function Lock.slip(from: number, dt: number, position: Vector3, look: Vector3, target: Vector3): number
+	local d = target - position
+	if d.Magnitude > L.range * L.keepRange or Ballistics.angle(look, d) > L.keepCone then
+		return math.min(1, from + dt / L.keepTime)
+	elseif Collide.blocked(position, target) then
+		return math.min(1, from + dt / L.wallTime)
+	end
+	return 0
+end
+
 function Lock.release()
-	Lock.slot, lostFor = 0, 0
+	Lock.slot, lost = 0, 0
 end
 
 function Lock.ready(): number
@@ -90,6 +108,32 @@ function Lock.target(): Ballistics.Target?
 	return nil
 end
 
+local function shaken(): boolean -- they have the air brake out and you come in too fast
+	local s = flying
+	if s and Lock.slot <= MatchConfig.Seats and ctx.RemotePlanes.braking(Lock.slot) then
+		local cf: CFrame?, speed: number = ctx.RemotePlanes.pose(Lock.slot)
+		return cf ~= nil and s.speed > speed + Brake.matched
+	end
+	return false
+end
+
+function Lock.sight(): Ballistics.Target?
+	local s, t = flying, Lock.target()
+	if not s or not t or Lock.slot > MatchConfig.Seats then
+		return t
+	end
+	local look, d = Flight.look(s), t.position - s.position
+	local lead = Ballistics.lead(s.position, t.position, t.velocity, PELLET) - s.position
+	local near = if shaken() then 1 else math.clamp(Ballistics.angle(look, lead) / L.swayNose, L.swayLeast, 1)
+	local reach = math.tan(math.rad(L.sway * near)) * math.min(d.Magnitude, L.swayRange)
+	local phase = clock * 2 * math.pi / L.swayTime
+	local side = look:Cross(Vector3.yAxis)
+	side = if side.Magnitude < 0.01 then Vector3.xAxis else side.Unit
+	sight.position = t.position + side * (reach * math.sin(phase)) + Vector3.yAxis * (reach * 0.3 * math.sin(phase * 1.7))
+	sight.velocity, sight.radius, sight.slot = t.velocity, t.radius, t.slot
+	return sight
+end
+
 function Lock.clear(): boolean
 	local s, t = flying, Lock.target()
 	if not s or not t or not Ballistics.lockable(s.position, Flight.look(s), t.position, L.missileSlack) then
@@ -104,13 +148,23 @@ function Lock.clear(): boolean
 	return thing == nil or TargetRules.sees(thing, s.position, workspace:GetServerTimeNow())
 end
 
+function Lock.steer(): number
+	return if shaken() then Brake.lockSteer else L.steer
+end
+
 function Lock.near(): boolean
 	local s, t = flying, Lock.target()
-	if not s or not t or lostFor > 0 or (t.position - s.position).Magnitude > C.autoFireRange then
+	if not s or not t or lost > 0 or (t.position - s.position).Magnitude > C.autoFireRange then
 		return false
 	end
 	local lead = Ballistics.lead(s.position, t.position, t.velocity, PELLET) - s.position
 	return Ballistics.angle(Flight.look(s), lead) <= C.autoFireCone
+end
+
+local function take(n: number)
+	Lock.slot, Lock.since, lost = n, UiKit.now(), 0
+	UiKit.sound("Notice")
+	ctx.Haptics.pulse("light")
 end
 
 function Lock.press()
@@ -132,9 +186,12 @@ function Lock.press()
 		Lock.release()
 		return
 	end
-	Lock.slot, Lock.since, lostFor = next, now, 0
-	UiKit.sound("Notice")
-	ctx.Haptics.pulse("light")
+	take(next)
+end
+
+local function holding(): boolean -- a missile to send
+	local slot = UiKit.slot(ctx.Pilot.slot)
+	return slot ~= nil and slot:GetAttribute("Special") == "rocket" and (tonumber(slot:GetAttribute("SpecialAmmo")) or 0) > 0
 end
 
 function Lock.step(s: Types.FlightState?, dt: number)
@@ -147,6 +204,12 @@ function Lock.step(s: Types.FlightState?, dt: number)
 	if ctx.Input.takeLock() then
 		Lock.press()
 	end
+	if Lock.slot == 0 and ctx.Input.specialWaiting() and holding() then
+		local best = choose(s)
+		if best ~= 0 then
+			take(best) -- Shots keeps the missile until the nose is round (LockOn.missileWait)
+		end
+	end
 	if Lock.slot ~= 0 and ctx.RemotePlanes.rolling(Lock.slot) then
 		Lock.release() -- a barrel roll shakes it off
 	end
@@ -156,6 +219,7 @@ function Lock.step(s: Types.FlightState?, dt: number)
 			Lock.release()
 		end
 	end
+	clock += dt
 	sinceLook += dt
 	if sinceLook < LOOK then
 		return
@@ -178,14 +242,9 @@ function Lock.step(s: Types.FlightState?, dt: number)
 	if Ballistics.lockable(s.position, Flight.look(s), t.position, L.serverWatch) then
 		viewed, viewedAt = viewed + gone, now
 	end
-	local d = t.position - s.position
-	if d.Magnitude > L.range * L.keepRange or Ballistics.angle(Flight.look(s), d) > L.keepCone or Collide.blocked(s.position, t.position) then
-		lostFor += gone
-		if lostFor > L.keepTime then
-			Lock.release()
-		end
-	else
-		lostFor = 0
+	lost = Lock.slip(lost, gone, s.position, Flight.look(s), t.position)
+	if lost >= 1 then
+		Lock.release()
 	end
 end
 

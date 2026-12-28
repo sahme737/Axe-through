@@ -383,6 +383,44 @@ local Emitters: { [string]: Emitter } = {
 		glow = 0.15,
 		pool = { Low = 6, Medium = 10, High = 14 },
 	},
+	-- fat cotton of a plane coming apart; `core` is its middle, in the team's colour
+	cotton = {
+		texture = "puff",
+		size = { 3, 9 },
+		clear = { 0.15, 1 },
+		life = { 0.6, 0.9 },
+		speed = { 14, 30 },
+		spread = 180,
+		drag = 5,
+		gravity = -3,
+		glow = 0.1,
+		pool = { Low = 3, Medium = 5, High = 8 },
+	},
+	core = {
+		texture = "puff",
+		size = { 2.4, 6 },
+		clear = { 0.05, 1 },
+		life = { 0.45, 0.7 },
+		speed = { 4, 12 },
+		spread = 180,
+		drag = 5,
+		gravity = -3,
+		glow = 0.2,
+		pool = { Low = 3, Medium = 5, High = 8 },
+	},
+	-- one of these rides on each piece for a moment and leaves a thin line of puffs
+	wake = {
+		texture = "puff",
+		size = { 0.7, 1.7 },
+		clear = { 0.25, 1 },
+		life = { 0.4, 0.6 },
+		speed = { 0, 1 },
+		spread = 180,
+		drag = 1,
+		gravity = 0,
+		glow = 0.1,
+		pool = { Low = 0, Medium = 8, High = 24 },
+	},
 	glitter = {
 		texture = "spark",
 		size = { 0.8, 0 },
@@ -470,10 +508,60 @@ return {
 	Muzzle = { sparks = 2, puffs = 1 },
 	Impact = { spray = 7, sparks = 2 },
 	-- A confirmed hit: white pop plus paint flying back at the shooter. Misses only leave a splat.
-	Hit = { flash = 3.4, flashTime = 0.1, spray = 14, sparks = 7, chips = 4 },
-	White = { time = 0.06, gap = 1 / 3, clear = 0.15 }, -- a plane that is hit turns white; `gap` keeps it to 3 a second
+	Hit = { flash = 3.4, flashTime = 0.08, spray = 14, sparks = 7, streak = 1.2 }, -- streak: seconds without a hit before the tick starts low again
+	-- What is hit turns white. Every hit of yours shows, while the target is small on screen; anything that fills a good part of it (your own
+	-- plane, a fort, somebody nearer than `near`) keeps to one flash per `gap`: three a second is the safe limit
+	White = { time = 0.08, gap = 1 / 3, clear = 0.15, near = 20 },
+	Hurt = { chips = 3, puffs = 4 }, -- off your own plane
+	-- The air brake: two flaps snap up behind the wings and the air spills over them
+	Brake = {
+		pairs = 4, -- planes that can show them at once
+		open = 68, -- degrees
+		snap = 14, -- 1/s
+		start = 7, -- puffs as they open, then
+		gap = 0.09, -- seconds between two more
+		size = v3(0.42, 0.22, 1.7), -- X is a share of the half span
+		out = 0.55, -- of the half span
+	},
+	-- They flew past, or you shook the missile: a happy whoosh, and the boost tank fills with sparks
+	Reward = { stars = 5, rings = 3, gap = 0.09, out = 7, sparks = 12, streaks = 0.7 },
 	-- 0..1, sent to CameraRig.kick
+	-- So that you find them: a thin line in their colour round the nearest enemies in sight. High and Medium
+	Outline = { count = 4, range = 260, clear = 0.2, pale = 0.12, keep = 0.8 }, -- keep: one already marked counts as this much nearer
+	-- and a soft lamp over your own plane, so that it never sinks into a dark room
+	Lamp = { range = 12, brightness = 0.6, up = 5, color = rgb(255, 240, 214) },
+	-- Speed you can feel: lines off the wing tips from this share of full boost, dust off a table you skim
+	Tips = { from = 0.72, width = 0.16, life = 0.32, clear = 0.45 },
+	Skid = { height = 4.5, speed = 24, gap = 0.07, level = 0.35, count = 2 },
+	-- client/Shiver. angle in degrees; hang = held at the top, else at the foot
+	Shiver = {
+		within = 10, -- studs from its edge
+		large = 14, -- half of a long thing that counts, at the most
+		gap = 0.08,
+		atOnce = 14,
+		most = 60, -- parts; bigger models stay out
+		speed = 50, -- studs/s that shake it fully
+		seconds = 0.9, -- to come to rest
+		rate = 5.5, -- shakes a second
+		names = {
+			Flame = { hang = false, angle = 24 },
+			Plant = { hang = false, angle = 3.5 },
+			LandingPlant = { hang = false, angle = 3.5 },
+			Raincoat = { hang = true, angle = 5 },
+			Duffel = { hang = true, angle = 5 },
+			ChildCoat = { hang = true, angle = 7 },
+			Scarf = { hang = true, angle = 9 },
+			Blanket = { hang = true, angle = 2.5 },
+			Pants = { hang = true, angle = 9 },
+			Sock = { hang = true, angle = 10 },
+			Doodle = { hang = true, angle = 9 },
+			CrayonPlane = { hang = true, angle = 6 },
+		} :: { [string]: { hang: boolean, angle: number } },
+		drapes = { WindowLedge = true } :: { [string]: boolean }, -- models whose loose Fabric parts are curtains
+		drape = { hang = true, angle = 3 },
+	},
 	Kick = {
+		brake = 0.3,
 		hitTaken = 0.5,
 		bigHitTaken = 0.8,
 		bigHit = 20,
@@ -494,6 +582,12 @@ return {
 	BlastColors = { rgb(255, 214, 92), rgb(255, 118, 146), rgb(116, 214, 255), rgb(150, 236, 150) },
 
 	Burst = {
+		flash = { radius = 9, time = 0.12, light = 40, color = rgb(255, 214, 150) },
+		-- a ring that opens towards you: widths across in studs; yours is gold and has a second one behind it
+		ring = { pool = 6, from = 4, to = 26, thick = 1.2, time = 0.35, second = 0.1, clear = 0.1 },
+		puffs = { after = 0.05, cotton = 9, core = 5, low = { cotton = 4, core = 2 } },
+		wake = { time = 0.6, rate = 26 },
+		seed = { gravity = 18, spin = 17, lean = 0.45, drag = 1.6 }, -- one wing comes down like a sycamore seed
 		life = 2.7, -- under the 3 s respawn
 		poofGap = 0.07, -- pieces vanish one by one
 		out = 22, -- studs/s apart
@@ -505,7 +599,7 @@ return {
 		spin = 9,
 		radius = 0.8, -- half thickness used against walls
 		chips = 16, -- victim's own burst look; the shooter's look adds the same again
-		own = { chips = 1.7, pop = 11, popTime = 0.24, sparks = 22, glitter = 14 }, -- the one you shot down yourself
+		own = { chips = 1.7, sparks = 22, glitter = 14 }, -- the one you shot down yourself
 		prebuild = 0.35, -- seconds between building the pieces of one plane and the next, ahead of need
 	},
 
@@ -514,7 +608,7 @@ return {
 	SpeedLines = { seconds = 0.25, count = 22, near = 9, far = 20, ahead = 60, speed = 70 },
 	Roll = { rate = 6.5, hold = 0.3, sparks = 5 }, -- radians/s of lean that reads as a barrel roll
 	TrailTint = 0.45, -- how far a trail leans to the colour of its pilot's mastery rank
-	Sputter = { rate = 7, boltGap = 1.1 },
+	Sputter = { rate = 6, worst = 15, bad = 0.25, boltGap = 1.1, dark = rgb(150, 142, 138) }, -- under `bad` of its health: thicker and grey
 	Protect = { size = 12, clear = 0.72 },
 	Spawn = { glitter = 16, puffs = 4 },
 	Prize = { rate = 14 },
@@ -530,8 +624,12 @@ return {
 	Collect = { chips = 7, sparks = 6, pull = 260 }, -- pull: how hard bits chase the plane
 
 	-- Lamps burn in the colour of the team that lives there; so does the air, a little
-	Home = { glass = 0.35, -- how much of the team colour a glowing shade or bulb takes: all of it is a flat red blob
-		pale = 0.25, ambientMix = 0.3, ambientSpeed = 2.4 },
+	Home = {
+		glass = 0.35, -- how much of the team colour a glowing shade or bulb takes: all of it is a flat red blob
+		pale = 0.25,
+		ambientMix = 0.3,
+		ambientSpeed = 2.4,
+	},
 	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
 	Bonus = { gap = 0.4, reach = 200, glitter = 3, taken = 14 },
 
@@ -787,6 +885,7 @@ return {
 	Ambience = {
 		range = { Low = 190, Medium = 300, High = 600 }, -- a room further away than this stands still
 		scale = { Low = 0.35, Medium = 0.65, High = 1 }, -- of every rate below
+		shiver = { Low = false, Medium = true, High = true },
 		-- the kettle and the fan are only furniture now: no push, no blades, no warnings
 		steam = { idle = 3, boil = 22, every = 24, lasts = 3.6, lid = 14 }, -- seconds between two boils
 		fan = { speed = 1.5 }, -- radians/s

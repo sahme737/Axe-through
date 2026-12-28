@@ -10,12 +10,14 @@
 --   Input.setThrottle(-1..1), Input.throttle()        the speed lever, which stays where it is left
 --   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
 --   Input.roll(half)                                  the ROLL button: towards the stick, else by which half was pressed, -1 or 1
+--   Input.airBrake(): boolean                       throw the brakes out for a moment (Flight.AirBrake); false = still cooling down
+--   Input.braking(), Input.brakeCooldown()            out now; seconds until the next one
 --   Input.stick(): Vector2                            the shaped stick, for a cursor line on screen
 --   Input.park()                                      ignore where the cursor rests until it moves (launch, menu closed)
 --   Input.away(): boolean                             hands are elsewhere: our menu, Roblox's menu, chat, another window
 --   Input.takeActive(): boolean                       did a hand do anything since the last call
 -- Mouse and keys: left button or Space fires, Shift boosts, F special, Q/E roll, right button or R locks on, W/S or the
--- wheel set the speed, C brakes, A/D and the arrows steer, M menu. Gamepad: left stick, RT fire, LT lock, A boost, B brake,
+-- wheel set the speed, S twice or C is the air brake, A/D and the arrows steer, M menu. Gamepad: left stick, RT fire, LT lock, A boost, B air brake,
 -- X special, bumpers roll, right stick or d-pad up and down for speed, Back menu.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -23,10 +25,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
-local Config = require(ReplicatedStorage.Shared.Config.Flight).Input
+local FlightConfig = require(ReplicatedStorage.Shared.Config.Flight)
 local Controls = require(ReplicatedStorage.Shared.Config.Missions).Controls
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiKit = require(script.Parent.Parent.UiKit)
+
+local Config = FlightConfig.Input
+local Brake = FlightConfig.AirBrake
 
 local Input = {}
 
@@ -49,7 +54,7 @@ local ACTIONS: { [string]: string } = { -- by KeyCode name
 	Space = "fire",
 	LeftShift = "boost",
 	RightShift = "boost",
-	C = "brake",
+	C = "airBrake",
 	R = "lock",
 	F = "special",
 	Q = "rollLeft",
@@ -58,7 +63,7 @@ local ACTIONS: { [string]: string } = { -- by KeyCode name
 	ButtonR2 = "fire",
 	ButtonA = "boost",
 	ButtonL2 = "lock",
-	ButtonB = "brake",
+	ButtonB = "airBrake",
 	DPadUp = "faster",
 	DPadDown = "slower",
 	ButtonX = "special",
@@ -82,6 +87,8 @@ local parkedAt: Vector2? = nil
 local lastMouse = Vector2.zero
 local rollWish, rollAge = 0, 0
 local specialAge = math.huge
+local brakeAge = math.huge -- seconds since the air brake
+local slowAt, slowFrom = -math.huge, 0 -- the last tap on S, and the lever before it
 local active = false
 local stopped = false -- Input.away(), last time we looked
 local focused = true
@@ -113,6 +120,7 @@ local function letGo()
 	mouseFire, padThrottle, lockAge = false, 0, math.huge
 	pad, keys = Vector2.zero, Vector2.zero
 	rollWish, specialAge = 0, math.huge
+	slowAt = -math.huge
 	Input.park()
 end
 
@@ -139,6 +147,23 @@ function Input.roll(half: number)
 	local x = out.steer.X
 	active = true
 	roll(if math.abs(x) >= LEAN then math.sign(x) elseif half < 0 then -1 else 1)
+end
+
+function Input.airBrake(): boolean
+	active = true
+	if brakeAge < Brake.cooldown or stopped or not ctx.Pilot.alive() then
+		return false
+	end
+	brakeAge = 0
+	return true
+end
+
+function Input.braking(): boolean
+	return brakeAge < Brake.time and not stopped
+end
+
+function Input.brakeCooldown(): number
+	return math.max(0, Brake.cooldown - brakeAge)
 end
 
 local function menuOpen(): boolean
@@ -207,6 +232,18 @@ local function began(input: InputObject, used: boolean)
 		roll(-1)
 	elseif action == "rollRight" then
 		roll(1)
+	elseif action == "airBrake" then
+		Input.airBrake()
+	elseif action == "slower" then
+		local now = os.clock()
+		if now - slowAt <= Config.brakeTap then
+			held[input.KeyCode.Name] = nil -- the second tap is the brake, not the lever, and takes back what the first one did
+			slowAt = -math.huge
+			Input.setThrottle(slowFrom)
+			Input.airBrake()
+		else
+			slowAt, slowFrom = now, throttle
+		end
 	end
 end
 
@@ -309,6 +346,7 @@ function Input.poll(dt: number)
 	rollAge += dt
 	specialAge += dt
 	lockAge += dt
+	brakeAge += dt
 	if rollAge > KEEP then
 		rollWish = 0
 	end
@@ -341,13 +379,13 @@ function Input.poll(dt: number)
 		steer = Vector2.new(steer.X, -steer.Y)
 	end
 	out.steer = steer
-	out.boost = touch.boost or is("boost")
+	out.brake = Input.braking()
+	out.boost = (touch.boost or is("boost")) and not out.brake
 	local push = (if is("faster") then 1 else 0) - (if is("slower") then 1 else 0) + padThrottle
 	if push ~= 0 then
 		Input.setThrottle(throttle + math.clamp(push, -1, 1) * Config.throttleRate * 2 * dt)
 	end
 	out.throttle = throttle
-	out.brake = is("brake")
 	out.roll = rollWish
 	fire = touch.fire or mouseFire or is("fire")
 end

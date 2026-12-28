@@ -113,7 +113,7 @@ return {
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
 	-- The speed lever: middle of its foot, from the bottom left, clear of the stick at rest
 	Lever = { x = 284, y = 40, w = 62, h = 196, handle = 40 },
-	RollButton = { x = 116, y = 262, w = 150, h = 62 }, -- from pilot level Missions.Controls.rollLevel; its place stays empty until then
+	RollButton = { x = 116, y = 262, w = 150, h = 62, matches = 1 }, -- after this many finished matches; its place stays empty until then
 
 	-- Skill callouts (docs/POLISH.md, B). `size` 1-3 is how loud, `rank` decides which one is the headline when several land
 	Moments = {
@@ -128,12 +128,35 @@ return {
 		ender = { text = "STREAK ENDED", size = 1, rank = 60 },
 		thread = { text = "BY A THREAD", size = 1, rank = 55 },
 		wingmates = { text = "WINGMATES", size = 1, rank = 50 },
-		slipped = { text = "SLIPPED IT!", size = 1, rank = 30 },
+		slipped = { text = "SLIPPED IT!", size = 2, rank = 62 },
+		-- these two come from Threat on this screen, not from the server
+		overshot = { text = "OVERSHOT!", size = 2, rank = 63 },
+		lost = { text = "LOST THEM!", size = 1, rank = 40 },
 	} :: { [string]: { text: string, size: number, rank: number } },
 	Callout = { desk = { 44, 52, 62 }, phone = { 36, 42, 48 } }, -- letter height by size
 
 	-- What each mastery rank adds to the plane
 	Mastery = { "Stripe", "Bronze plate", "Trail tint", "Gold plate", "Gold wing tips" },
+
+	-- A fight (client/Warnings): one warning at a time
+	Fight = {
+		missile = "MISSILE!",
+		roll = "ROLL!", -- it is near enough to be shaken off
+		turn = "TURN HARD!", -- no roll to use
+		behind = "BEHIND YOU!",
+		slow = "SLOW DOWN!",
+		pop = "POP!",
+		full = "Boost full!", -- under OVERSHOT! and SLIPPED IT!
+		hot = { rgb(255, 150, 70), rgb(216, 66, 40), rgb(255, 224, 186) },
+		grey = { rgb(150, 160, 178), rgb(92, 102, 122) }, -- their lock lets go
+		under = 0.715, -- share of the screen height where the warning begins: below your plane
+		ringNear = 120, -- units: the thin ring, a missile at Roll.shake
+		ringFar = 330, -- three times as far away and more
+		popTime = 0.9,
+		hits = 1.5, -- seconds their health bar stays after your last hit
+		hide = 0.18, -- seconds in which job line, base marker and other names leave when a fight starts
+		back = 0.9, -- and in which they come back
+	},
 
 	Through = "THIS WAY", -- the marker stands in a doorway on the way to its goal
 	-- Team jobs while they run; what each is called and how it ends is in Missions.Jobs
@@ -180,8 +203,8 @@ return {
 	Chat = { desk = Vector2.new(0.75, 0.55), touch = Vector2.new(0.65, 0.5) },
 
 	Keys = {
-		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", lock = "R", roll = "Q  E", speed = "W  S", menu = "M" },
-		gamepad = { fire = "RT", boost = "A", special = "X", lock = "LT", roll = "LB  RB", speed = "R STICK", menu = "BACK" },
+		mouse = { fire = "CLICK", boost = "SHIFT", brake = "S S", special = "F", lock = "R", roll = "Q  E", speed = "W  S", menu = "M" },
+		gamepad = { fire = "RT", boost = "A", brake = "B", special = "X", lock = "LT", roll = "LB  RB", speed = "R STICK", menu = "BACK" },
 	},
 
 	-- The first flight: three lines, words from Missions.Tutorial on touch
@@ -200,6 +223,7 @@ return {
 		boost = { touch = "Hold BOOST!", mouse = "Hold SHIFT to boost!", gamepad = "Hold A to boost!" },
 		battery = { touch = "Grab batteries!", mouse = "Grab batteries!", gamepad = "Grab batteries!" },
 		roll = { touch = "Tap ROLL to dodge!", mouse = "Press Q or E to dodge!", gamepad = "Bumpers to dodge!" },
+		brake = { touch = "Flick down to brake!", mouse = "Tap S twice to brake!", gamepad = "Press B to brake!" }, -- somebody sits behind you
 		job = { touch = "Follow the marker!", mouse = "Follow the marker!", gamepad = "Follow the marker!" }, -- the first team job is on
 	} :: { [string]: { touch: string, mouse: string, gamepad: string } },
 	HintTime = 4,

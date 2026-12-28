@@ -1,7 +1,7 @@
 --!nocheck
--- Time to kill on the real server when every pellet hits, against the table in docs/DESIGN.md section 4 (within 10%).
+-- Time to kill on the real server when every pellet hits, against docs/FIGHT.md: a pellet takes 10 (within 10%).
 local Game = require("./lib/game")
-local WANT = { dart = { 11, 1.25 }, loop = { 11, 1.25 }, sprout = { 15, 1.75 }, comet = { 15, 1.75 }, mallard = { 16, 1.9 }, bumble = { 20, 2.4 } }
+local WANT = { dart = { 8, 0.87 }, loop = { 8, 0.87 }, sprout = { 10, 1.12 }, comet = { 11, 1.25 }, mallard = { 12, 1.37 }, bumble = { 14, 1.62 } }
 local g = Game.new({ seed = 1 })
 local h, ctx = g.h, g.ctx
 local V3 = h.env.Vector3

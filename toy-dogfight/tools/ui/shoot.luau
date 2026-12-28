@@ -484,6 +484,69 @@ scene("hud-hurt", "fly", function(h)
 	h.receive("Game", "Hit", { slot = 1, by = 6, damage = 7, pos = h.env.Vector3.new(0, 50, 0) })
 	go(h, 8)
 end)
+-- Fights (docs/FIGHT.md). The fields of Threat are set again before every frame, whatever the module works out
+local function fighting(id, threat, fn, frames, profile)
+	scene("fight-" .. id, "fly", function(h)
+		play(h)
+		power(h, 14)
+		job(h, { Kind = "bomber", State = "on", Owner = 1, StartsAt = h.epoch + h.now - 14, EndsAt = h.epoch + h.now + 24, Share = 0.72 })
+		local extra = fn and fn(h) or {}
+		local freeze = h.freeze
+		h.freeze = function()
+			freeze()
+			local T = h.C("Threat")
+			T.behind, T.missile, T.rollNow, T.fighting, T.losing, T.slowDown = nil, nil, false, true, 0, false
+			for key, value in threat do
+				T[key] = value
+			end
+			for key, value in extra do
+				h.C("Pilot").state[key] = value
+			end
+			if h.locked then
+				h.C("Lock").slot = h.locked
+			end
+		end
+		go(h, frames or 20)
+	end, profile)
+end
+fighting("behind", { behind = 6 })
+fighting("behind-left", { behind = 3, losing = 0.75 }, function(h)
+	h.C("Input").brakeCooldown = function()
+		return 1.8
+	end
+end)
+fighting("missile", { missile = 130, behind = 6 })
+fighting("roll", { missile = 38, rollNow = true })
+fighting("roll-cooling", { missile = 38, rollNow = true }, function()
+	return { rollCooldown = 1.4 }
+end)
+fighting("brake-cooling", {}, function(h)
+	h.C("Input").brakeCooldown = function()
+		return 1.2
+	end
+end)
+fighting("slow", { slowDown = true }, function(h)
+	h.locked = 2
+	h.slot(2):SetAttribute("Health", 40)
+	h.C("Hud").hit(2, 10, 60, 6)
+end)
+fighting("pop", {}, function(h)
+	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = h.env.Vector3.new(38, 62, -100) })
+	h.slot(2):SetAttribute("Alive", false)
+end, 12)
+fighting("overshot", {}, function(h)
+	h.receive("Game", "Moment", { kind = "overshot", slot = 1, parts = 0 })
+end, 12)
+fighting("lost", {}, function(h)
+	h.receive("Game", "Moment", { kind = "lost", slot = 1, parts = 0 })
+end, 12)
+fighting("slipped", {}, function(h)
+	h.receive("Game", "Moment", { kind = "slipped", slot = 1, parts = 0 })
+end, 12)
+local NEW = { settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintJob = true } }
+fighting("hint-roll", { missile = 90 }, nil, 20, NEW)
+fighting("hint-brake", { behind = 6 }, nil, 20, NEW)
+fighting("over", { fighting = false }, nil, 90)
 scene("finale", "fly", function(h)
 	play(h)
 	h.state:SetAttribute("Phase", "Finale")

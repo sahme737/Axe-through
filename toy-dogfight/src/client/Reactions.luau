@@ -1494,7 +1494,7 @@ end
 local pillows = 0
 local lastHit: { [number]: number } = {}
 
-function Reactions.hit(n: number, position: Vector3, damage: number)
+function Reactions.hit(n: number, position: Vector3, damage: number, own: boolean?)
 	local target = TargetRules.byNumber[n]
 	if not ready or not target then
 		return
@@ -1521,7 +1521,9 @@ function Reactions.hit(n: number, position: Vector3, damage: number)
 		)
 	else
 		fx.emit("spark", position, back, Fx.Colors.cream, 3)
-		bits(target.kind, position, back, team, if big then 0.8 else 0.08, false)
+		if big or not own then -- yours has thrown its chip already
+			bits(target.kind, position, back, team, if big then 0.8 else 0.08, false)
+		end
 	end
 	if big then
 		-- a missile: a ring of stars, as in a comic

@@ -5,9 +5,11 @@
 -- Effects.hit(data), Audio.hit(streak), a light tap. The rest must not also react to a raw `Hit` with your own slot in `by`.
 -- Toys, bases and smashables (target numbers above 12, drawn by Things): a pellet that hits one gets no word from the server,
 -- every client ends it with TargetRules.sweep. Your hits on them come as `TargetHit` and are shown the same way:
--- Hud.hit(n, damage, total, streak, pos), Effects.thingHit(n, pos, damage), Audio.hit(streak). Corks are `Shot` with slot 0.
+-- Hud.hit(n, damage, total, streak, pos), Effects.thingHit(n, pos, damage, true), Audio.hit(streak). Corks are `Shot` with slot 0.
 -- Projectiles are pooled by weapon and capped by quality. Pellets and bands that hit the house end here, by our own
 -- cast: the server sends nothing for those.
+--   Shots.homing(slot): studs from that plane to the nearest enemy missile still following it, else nil. A missile loses its target as on
+--     the server: a roll that STARTS near enough (Flight.Roll.shake), or too long without sight (Combat.Lock.blind).
 --   Shots.stats(): counts, for tests.   Shots.clear(): new match
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,7 +19,8 @@ local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Flight)
-local HitMark = require(Shared.Config.Flight).HitMark
+local Flying = require(Shared.Config.Flight)
+local Fx = require(Shared.Config.Effects)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
@@ -53,6 +56,9 @@ type Proj = {
 	offset: Vector3, -- from its true line to the gun it left
 	sim: Ballistics.Shot?,
 	target: number?,
+	rolled: boolean?, -- was its target rolling a frame ago; nil = not looked yet
+	blind: number, -- seconds since it last saw its target
+	look: number, -- until it looks again
 	things: { Types.Target }?, -- what a straight shot could meet that is not a plane
 	gone: boolean,
 	key: string, -- names its sound loop
@@ -238,6 +244,9 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 			offset = offset,
 			sim = nil,
 			target = nil,
+			rolled = nil,
+			blind = 0,
+			look = 0,
 			things = nil,
 			gone = false,
 			key = "shot" .. made,
@@ -250,6 +259,7 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 	q.slot, q.team, q.own, q.pos, q.age, q.hit, q.offset, q.gone, q.target = slot, teamOf(slot), own, origin, 0, false, offset, false, nil
 	q.team = side_ or q.team
 	q.normal, q.things = nil, nil
+	q.rolled, q.blind, q.look = nil, 0, 0
 	q.turn = facing(weapon, dir)
 	if q.straight then
 		q.vel = dir * weapon.speed
@@ -341,7 +351,7 @@ local only: { Ballistics.Target } = {}
 local ORDER = { "job", "toy", "base", "smash" } -- planes come before all of these
 local group: { Ballistics.Target } = {}
 local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): Vector3
-	local held = ctx.Lock.target()
+	local held = if weapon.kind == "rocket" then ctx.Lock.target() else ctx.Lock.sight()
 	if held then
 		only[1] = held
 		local dir, got = Ballistics.aim(origin, look, only, weapon, LOCKED)
@@ -524,10 +534,10 @@ local function finish(i: number, pos: Vector3, normal: Vector3?, hit: boolean)
 end
 
 -- Something that is not a plane was hit: it shakes and sheds bits. Yours are counted by the server first (TargetHit)
-local function shaken(n: number, pos: Vector3, damage: number)
-	local react: ((number, Vector3, number) -> ())? = ctx.Effects.thingHit
+local function shaken(n: number, pos: Vector3, damage: number, own: boolean?)
+	local react: ((number, Vector3, number, boolean?) -> ())? = ctx.Effects.thingHit
 	if react then
-		react(n, pos, damage)
+		react(n, pos, damage, own)
 	end
 end
 
@@ -559,7 +569,7 @@ end
 local function landed(h: Held)
 	local slot, damage = h.n, h.data.damage
 	local combo = combos[slot]
-	if not combo or clock - combo.at > HitMark.reset then
+	if not combo or clock - combo.at > math.max(Flying.HitMark.reset, Fx.Hit.streak) then
 		combo = { total = 0, streak = 0, at = 0 }
 		combos[slot] = combo
 	end
@@ -568,7 +578,7 @@ local function landed(h: Held)
 	combo.at = clock
 	ctx.Hud.hit(slot, damage, combo.total, combo.streak, h.data.pos)
 	if slot > MatchConfig.Seats then
-		shaken(slot, h.data.pos, damage)
+		shaken(slot, h.data.pos, damage, true)
 	else
 		ctx.Effects.hit(h.data)
 	end
@@ -602,7 +612,7 @@ local function release(dt: number) -- dt: until we look again
 	local i = 1
 	while i <= #held do
 		local h = held[i]
-		if not byId[h.id] or clock + dt - h.at > HitMark.hold then
+		if not byId[h.id] or clock + dt - h.at > Flying.HitMark.hold then
 			table.remove(held, i)
 			landed(h)
 		else
@@ -691,13 +701,29 @@ local function flyStraight(i: number, p: Proj, dt: number): boolean -- true: sti
 	return true
 end
 
+-- Every client decides this for what it draws, by the server's rules; ShotEnd still has the last word
+local LOOK = 0.1 -- seconds between two looks
+local function lost(p: Proj, n: number, at: Vector3, dt: number): boolean
+	local rolling, was = ctx.RemotePlanes.rolling(n), p.rolled
+	p.rolled = rolling
+	if rolling and was == false and (at - p.pos).Magnitude <= Flying.Roll.shake then
+		return true
+	end
+	p.look -= dt
+	if p.look <= 0 then
+		p.look = LOOK
+		p.blind = if Collide.blocked(p.pos, at) then p.blind + LOOK else 0
+	end
+	return p.blind > Combat.Lock.blind
+end
+
 local function flyOther(i: number, p: Proj, sim: Ballistics.Shot, dt: number): boolean
 	local aim: Vector3? = nil
 	local n = p.target
 	if n then
 		local cf = if n > MatchConfig.Seats then ctx.Things.pose(n) else ctx.RemotePlanes.pose(n)
-		if not cf or (ctx.RemotePlanes.rolling(n) and sim.age > p.weapon.arm) then
-			p.target = nil -- shaken off for good
+		if not cf or (n <= MatchConfig.Seats and lost(p, n, cf.Position, dt)) then
+			p.target = nil -- for good
 		else
 			aim = cf.Position
 		end
@@ -766,6 +792,20 @@ local function step(dt: number)
 	if #parts > 0 then
 		workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 	end
+end
+
+function Shots.homing(slot: number): number?
+	local cf: CFrame? = ctx.RemotePlanes.pose(slot)
+	local near: number? = nil
+	if cf then
+		for _, p in live do
+			if p.sim and p.target == slot and p.team ~= teamOf(slot) then
+				local d = (p.pos - cf.Position).Magnitude
+				near = if near then math.min(near, d) else d
+			end
+		end
+	end
+	return near
 end
 
 function Shots.stats(): { [string]: number }

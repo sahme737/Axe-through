@@ -60,21 +60,22 @@ At cruise a plane moves 7 of its own lengths a second and crosses a room in 4 to
 
 ## 4. Shooting
 
-Pellet gun: 7 damage, 8 shots a second, 320 studs/s, 192 studs of range, no ammo or heat.
+Pellet gun: 10 damage, 8 shots a second, 320 studs/s, 192 studs of range, no ammo or heat.
 Time to kill if every pellet hits = (shots - 1) / 8.
 
 | Target | Pellets from Sprout | Perfect | At 40% hits |
 |---|---|---|---|
-| Dart, Loop | 11 | 1.25 s | 3.3 s |
-| Sprout, Comet | 15 | 1.75 s | 4.6 s |
-| Puddle | 16 | 1.9 s | 4.9 s |
-| Bumble | 20 | 2.4 s | 6.1 s |
+| Dart, Loop | 8 | 0.9 s | 2.4 s |
+| Sprout | 10 | 1.1 s | 3 s |
+| Comet | 11 | 1.25 s | 3.3 s |
+| Puddle | 12 | 1.4 s | 3.6 s |
+| Bumble | 14 | 1.6 s | 4.2 s |
 
 **Lead:** against a plane crossing at 64 studs/s, aim ahead by 64/320 = one fifth of the distance.
 **Aim help:** when an enemy's lead point is within 12 degrees (11 with a mouse) and 170 studs, the shot closes about 90% of the gap when fired. It never curves later. The server accepts at most 12 degrees of help from robots and 25 from people (LOCK).
 **Fairness:** a shot is tested against where you saw the target, up to 0.35 s ago. Beyond that you must lead.
 
-Simulated lone duels, Sprout against Sprout with no roll, specials or teammates: middle result 18 s for good pilots, 46 s for ordinary ones; most beginner duels had no winner in 90 s. That is why the game leans on specials, teammates and rooms: in simulated 6 v 6 a life lasts 38 s.
+Simulated lone duels (before docs/FIGHT.md, when a Sprout took 15 hits), Sprout against Sprout with no roll, specials or teammates: middle result 18 s for good pilots, 46 s for ordinary ones; most beginner duels had no winner in 90 s. That is why the game leans on specials, teammates and rooms: in simulated 6 v 6 a life lasts 38 s.
 
 ## 5. Specials, pickups, wrecks
 

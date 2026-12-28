@@ -18,6 +18,7 @@ local TargetRules = require(Shared.TargetRules)
 local TrainPath = require(Shared.TrainPath)
 local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
+local Warnings = require(script.Parent.Parent.Warnings)
 
 local C, H = Ui.Color, Ui.Hud
 local V2 = Vector2.new
@@ -29,6 +30,21 @@ local ctx: any
 local hud: UiKit.Screen
 local marks: UiKit.Screen
 local shown = false
+
+-- In a fight only the fight is on screen: job line, base marker and other names leave, and come back softly after it
+local calm = 1 -- 0 = fighting
+local calmAt = 0
+local function updateCalm(now: number)
+	local dt = math.clamp(now - calmAt, 0, 0.1)
+	calmAt = now
+	local fighting = ctx.Threat.fighting == true and ctx.Pilot.alive()
+	calm = math.clamp(calm + (if fighting then -dt / Ui.Fight.hide else dt / Ui.Fight.back), 0, 1)
+end
+-- Shrinks something by `share`, without the bounce of UiKit.pop
+local function shrink(gui: any, share: number)
+	local s = gui:FindFirstChild("Calm") or new("UIScale", { Name = "Calm" }, gui)
+	s.Scale = share
+end
 
 -- The two bases -------------------------------------------------------------------------------------------
 
@@ -129,7 +145,7 @@ local function buildScore(root: any)
 	text("HITS x2", { Size = UDim2.new(1, 0, 1, -1) }, double, "head", 16, C.brassUp, "Center")
 
 	-- one line under the bars: the team job, or how long until the start
-	local tag = UiKit.plate({ Name = "JobLine", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 80), Size = UDim2.fromOffset(330, 36), Visible = false }, top, 9, 0.06, 0.5)
+	local tag = UiKit.plate({ Name = "JobLine", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 80), Size = UDim2.fromOffset(330, 36), Visible = false, ZIndex = -3 }, top, 9, 0.06, 0.5)
 	local bar = UiKit.bar({ AnchorPoint = V2(0, 1), Position = UDim2.new(0, 14, 1, -4), Size = UDim2.new(1, -28, 0, 4) }, tag.body, C.brassUp, C.brass)
 	task_ = {
 		holder = tag.holder,
@@ -338,7 +354,8 @@ local function updateScore(now: number)
 
 	local line, number, share, color = taskText(now)
 	-- one thing at a time under the bars
-	task_.holder.Visible = line ~= nil and not count.box.Visible and not ctx.Feed.busy()
+	task_.holder.Visible = line ~= nil and calm > 0.02 and not count.box.Visible and not ctx.Feed.busy()
+	task_.holder.Position = UDim2.new(0.5, 0, 0, 40 + 40 * calm) -- slides away behind the bars
 	if line then
 		if task_.label.Text ~= line then
 			task_.label.Text = line
@@ -579,6 +596,7 @@ local reticle: any
 local reticleRing: any
 local hitMark: any
 local hitUntil, downUntil = 0, 0
+local hitSlot, hitAt = 0, -9 -- who you are hitting, and since when not any more
 local lead: any
 local bracket: any
 local lockLabel: any
@@ -635,7 +653,7 @@ local function buildMarks(root: any)
 	target = {
 		box = box,
 		name = text("", { Size = UDim2.new(1, 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, box, "body", 15, C.light, "Center"),
-		bar = UiKit.bar({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), Size = UDim2.fromOffset(74, 7) }, box, C.goodUp, C.good),
+		bar = UiKit.bar({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Size = UDim2.fromOffset(92, 11) }, box, C.goodUp, C.good),
 	}
 	UiKit.outline(target.name)
 
@@ -940,6 +958,7 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 	-- one marker: the first thing to shoot in your first flight, else the job, else their base
 	local guided = Hud.guide and UiKit.pose(Hud.guide)
 	local job, def = UiKit.job()
+	local stays = guided ~= nil -- in a fight the marker leaves, unless you carry something home or it is your first target
 	if alive and myTeam ~= 0 and UiKit.get("Phase") ~= "Results" then
 		local at: Vector3?, word = nil, ""
 		if guided then
@@ -948,6 +967,7 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 		elseif job then
 			local held, throw = carrying()
 			if held then
+				stays = true
 				local to = if throw then 3 - myTeam else myTeam
 				bigPoint("base" .. to, UiKit.baseTop(to), me, if throw then "FIRE" else "HOME", C.brassUp, 100 + to)
 			else
@@ -970,6 +990,16 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 		end
 	end
 
+	if used[BIG] then
+		local share = if stays then 1 else calm
+		if share <= 0.02 then
+			used[BIG] = nil
+			gate.box.Visible = false
+		else
+			shrink(pointers[BIG].box, share)
+		end
+	end
+
 	local foe: number?, foeAt, foeNear = nil, Vector3.zero, 160
 	for n = 1, 12 do
 		local slot = UiKit.slot(n)
@@ -978,7 +1008,7 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 			if cf then
 				local team = slot:GetAttribute("Team") or 0
 				local d = (cf.Position - me).Magnitude
-				if UiKit.isMate(n) then
+				if UiKit.isMate(n) and calm > 0.5 then
 					point("mate" .. n, cf.Position, team, tostring(slot:GetAttribute("Name")), C.brassUp, true)
 				elseif team ~= myTeam and d < foeNear and not slot:GetAttribute("Protected") then
 					foe, foeAt, foeNear = n, cf.Position, d
@@ -986,7 +1016,7 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 			end
 		end
 	end
-	if foe and alive then
+	if foe and alive and foe ~= ctx.Threat.behind then -- BEHIND YOU! has its own arrow
 		point("foe", foeAt, 3 - myTeam, "", UiKit.teamColors(3 - myTeam).up, true)
 	end
 	for key, p in pointers do
@@ -1086,7 +1116,13 @@ local function updateMarks(now: number)
 					end
 				end
 				local t = names[tag]
+				-- in a fight: whoever is in it with you
+				local part = i == framed or i == ctx.Threat.behind or (i == hitSlot and now - hitAt < Ui.Fight.hits)
+				if not part and calm <= 0.02 then
+					seen = false
+				end
 				if seen and t then
+					shrink(t.box, if part then 1 else calm)
 					tag += 1
 					t.box.Visible = true
 					local high = y / scale
@@ -1117,21 +1153,25 @@ local function updateMarks(now: number)
 	end
 
 	lead.Visible = best ~= nil
-	target.box.Visible = best ~= nil
 	local onTarget = false
 	if best and mine then
 		local x, y = UiKit.project(cam, fov, size, bestLead)
 		lead.Position = UDim2.fromOffset(x / scale, y / scale)
 		onTarget = bestDot > math.cos(math.rad(3))
-		local other = UiKit.slot(best)
-		local cf = ctx.RemotePlanes.pose(best)
-		local px, py = UiKit.project(cam, fov, size, cf.Position)
-		-- the name is already over the plane: only the health goes under it
-		target.box.Position = UDim2.fromOffset(px / scale, py / scale + 62)
+	end
+	-- their health, under the plane you are hitting, else under the one you hold
+	local foe = if now - hitAt < Ui.Fight.hits then hitSlot elseif ctx.Lock.slot <= 12 then ctx.Lock.slot else 0
+	local other = if foe ~= 0 then UiKit.slot(foe) else nil
+	local body = if other and mine and other:GetAttribute("Alive") then ctx.RemotePlanes.pose(foe) else nil
+	target.box.Visible = false
+	if other and body then
+		local x, y, front = UiKit.project(cam, fov, size, body.Position)
+		target.box.Visible = front
+		target.box.Position = UDim2.fromOffset(x / scale, y / scale + 62)
 		target.name.Text = ""
-		if other then
-			target.bar.set((other:GetAttribute("Health") or 0) / math.max(other:GetAttribute("MaxHealth") or 100, 1), true)
-		end
+		local share = (other:GetAttribute("Health") or 0) / math.max(other:GetAttribute("MaxHealth") or 100, 1)
+		target.bar.set(share, true)
+		target.bar.color(if share < 0.3 then C.warn elseif share < 0.6 then C.brassUp else C.goodUp, if share < 0.3 then Ui.Team[1].main elseif share < 0.6 then C.brass else C.good)
 	end
 	reticleRing.Color = if onTarget then C.brassUp else C.light
 	reticleRing.Thickness = if onTarget or contrast then 3.5 else 2
@@ -1229,11 +1269,13 @@ local function updateMarks(now: number)
 	end
 
 	pointAll(if mine then mine.Position else eye, myTeam, now)
+	Warnings.update({ cam = cam, fov = fov, size = size, scale = scale, mine = mine, now = now })
 end
 
 -- Your shot has landed: a white cross on the aim, and one number per plane that grows while you stay on it
 function Hud.hit(slot: number, _damage: number, total: number, streak: number)
 	local now = UiKit.now()
+	hitSlot, hitAt = slot, now
 	hitUntil = now + Combat.HitFeedback.markerTime
 	if now >= downUntil then
 		UiKit.pop(hitMark, 1.35)
@@ -1262,55 +1304,9 @@ function Hud.lockTarget(): number?
 	return if lockSlot ~= 0 and UiKit.now() - lockSince >= Combat.Lock.time then lockSlot else nil
 end
 
--- Rocket on your tail --------------------------------------------------------------------------------------------
-
-local warning: { box: any, arrow: any, key: any, words: any }
-local rockets: { [any]: { by: number, born: number } } = {}
-
-local function buildWarning(root: any)
-	-- under the aim, where nothing else ever sits: the lines above it can wait, this cannot
-	local box = group({ Name = "Rocket", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 58), Size = UDim2.fromOffset(250, 50), Visible = false }, root)
-	UiKit.shadow(box, 10, 0.7)
-	local body = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, box)
-	UiKit.corner(body, 10)
-	UiKit.gradient(body, Color3.fromRGB(255, 150, 70), Color3.fromRGB(216, 66, 40))
-	UiKit.stroke(body, Color3.fromRGB(255, 220, 180), 1.5, 0.2)
-	local arrow = group({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0, 28, 0.5, 0), Size = UDim2.fromOffset(30, 30) }, body)
-	UiKit.chevron(30, C.light, {}, arrow)
-	local words = text("ROCKET! ROLL", { Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -120, 1, -2) }, body, "display", 25, C.light)
-	local key = UiKit.key("Q  E", { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(54, 28) }, body)
-	warning = { box = box, arrow = arrow, key = key, words = words }
-end
-
+-- A missile is after you: TouchControls lights ROLL
 function Hud.rocketComing(): boolean
-	return next(rockets) ~= nil
-end
-
-local function updateWarning(now: number)
-	local side = 0
-	for id, rocket in rockets do
-		if now - rocket.born > 3.3 then
-			rockets[id] = nil
-		else
-			local cf = ctx.RemotePlanes.pose(rocket.by)
-			if cf then
-				side = cam:PointToObjectSpace(cf.Position).X
-			end
-		end
-	end
-	local on = next(rockets) ~= nil and ctx.Pilot.alive()
-	warning.box.Visible = on
-	if on then
-		warning.arrow.Rotation = if side < 0 then 180 else 0
-		local touch = UiKit.device() == "touch"
-		warning.key.Visible = not touch
-		-- no key to show on touch, and LOCK is close on a small phone
-		warning.box.Size = UDim2.fromOffset(if touch then 200 else 250, 50)
-		warning.box.Position = UDim2.new(0.5, if touch then -16 else 0, 0.5, if touch then 42 else 58)
-		warning.words.Size = UDim2.new(1, if touch then -60 else -120, 1, -2)
-		warning.words.Text = if touch and not UiKit.canRoll() then "ROCKET! TURN" else "ROCKET! ROLL"
-		warning.key.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).roll
-	end
+	return ctx.Threat.missile ~= nil
 end
 
 -- Parts earned: "+4", small, beside the gauges -----------------------------------------------------------------------
@@ -1352,7 +1348,6 @@ local function onGame(kind: string, data: any)
 			oldest.born = now
 		end
 	elseif kind == "Down" and data.slot == me and me then
-		table.clear(rockets)
 		local name = UiKit.nameOf(data.by)
 		down.by.Text = if name ~= "" and data.by ~= me then name else "The furniture"
 		UiKit.setMark(down.mark, UiKit.teamOf(data.by))
@@ -1367,13 +1362,12 @@ local function onGame(kind: string, data: any)
 			end
 		end
 	elseif kind == "Down" and data.by == me and me then
+		if typeof(data.pos) == "Vector3" then
+			Warnings.pop(data.pos)
+		end
 		downUntil = now + 0.45
 		hitMark.Visible = true
 		UiKit.pop(hitMark, 1.6)
-	elseif kind == "Shot" and data.weapon == "rocket" and data.target == me and me and data.id ~= nil then
-		rockets[data.id] = { by = data.slot, born = now }
-	elseif kind == "ShotEnd" and data.id ~= nil then
-		rockets[data.id] = nil
 	elseif kind == "Reward" and type(data.amount) == "number" and data.amount > 0 and shown then
 		gain(data.amount)
 	end
@@ -1407,7 +1401,7 @@ function Hud.init(context: any)
 	bigPointer()
 	buildScore(hud.root)
 	buildOwn(hud.root)
-	buildWarning(hud.root)
+	Warnings.build(ctx, marks.root, hud.root)
 	gains = group({ Name = "Gains", AnchorPoint = V2(1, 1), Position = UDim2.new(0.5, 0, 1, -78), Size = UDim2.fromOffset(100, 60) }, hud.root)
 	UiKit.list(gains, false, 2, "End", "Center")
 	-- pause, top right: out of the way of both thumbs
@@ -1433,10 +1427,10 @@ function Hud.start(_context: any)
 			return
 		end
 		local now = UiKit.now()
+		updateCalm(now)
 		updateScore(now)
 		updateOwn(now)
 		updateMarks(now)
-		updateWarning(now)
 	end)
 	ctx.Settings.onChange("HighContrast", function()
 		for _, p in pointers do

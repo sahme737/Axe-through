@@ -16,6 +16,8 @@ Choose these first: they are most of what "Smash their base!" sounds like, and f
 
 **A first set is in the game (2026-12-28), chosen by name, length and tags. Nobody had listened to it when it went in.** Syed asked for that and swaps what he dislikes by ear. Ids and names: `Sounds.Picks` at the bottom of the config; all from ProSoundEffects, APMOfficial or Roblox. Weakest matches: `EngineOwn`, `TrainLoop`, `RocketBoom`, `BandTwang`, `FireworkBoom`, `KnockOut`, `PlaneBurst`, `Lose`, `UiClose`.
 
+**Syed's own picks (2026-12-28, 5:31 PM):** EngineOwn, EngineOther, TrainLoop, Roll, BounceOwn, Bounce, Launch, GunOwn, Gun, Whiz, RocketLaunch, RocketBoom, PlaneHit, PlaneBurst, DownOwn, marked in the config. Everything else stays as it was until he says so. Ten come from other players' uploads, so check that each one plays in a published place, and swap the bump sound (its name says it comes from another game, Pizza Tower) before publishing.
+
 Slots and numbers: `src/shared/Config/Sounds.luau`. Playback: `src/client/Controllers/Audio.luau`.
 
 ## How to choose

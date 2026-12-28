@@ -285,6 +285,90 @@ do
 end
 print("ui: team jobs read right for both sides")
 
+-- A fight: one warning at a time, the rest of the screen steps aside, and one lesson each
+do
+	local h = boot({ touch = true, size = { 667, 375 }, profile = Env.profile({ settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintJob = true } }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	local V, CF = h.env.Vector3.new, h.env.CFrame
+	h.C("Pilot").alive = function()
+		return true
+	end
+	local at = { [1] = CF.new(0, 50, 0), [2] = CF.new(20, 55, -90), [6] = CF.new(30, 50, 60), [7] = CF.new(-20, 55, -90) }
+	h.C("RemotePlanes").pose = function(n)
+		return at[n], 40
+	end
+	h.C("RemotePlanes").sees = function()
+		return true
+	end
+	h.C("CameraRig").mode = function() end
+	local Ui, T = h.require("Shared/Config/Ui"), h.C("Threat")
+	local Flight = h.require("Shared/Config/Flight")
+	local fields = {}
+	h.renderSteps.Pilot, h.renderSteps.Threat = nil, nil
+	h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
+		h.camera.CFrame = CF.new(0, 57, 24)
+		h.C("Pilot").state = { boost = 1, boosting = false, position = V(0, 50, 0), rollTime = 0, rollCooldown = fields.cooling or 0, speed = 64, bank = 0, stun = 0 }
+		T.behind, T.missile, T.rollNow, T.fighting, T.losing, T.slowDown = fields.behind, fields.missile, fields.rollNow or false, fields.fighting or false, 0, fields.slowDown or false
+	end)
+	local function now(values, frames)
+		fields = values
+		h.step(1 / 60, frames or 2)
+	end
+	local function up(name)
+		local gui = h.gui:FindFirstChild(name, true)
+		return gui ~= nil and gui.Visible
+	end
+	local function words()
+		return h.gui:FindFirstChild("Alert", true):FindFirstChild("Words", true).Text
+	end
+	h.state.Job:SetAttribute("Kind", "bomber")
+	h.state.Job:SetAttribute("State", "on")
+	h.state.Job:SetAttribute("Owner", 1)
+	h.state.Job:SetAttribute("EndsAt", h.epoch + h.now + 60)
+	now({}, 500)
+	assert(up("JobLine") and not up("Alert"), "quiet")
+	now({ behind = 6, fighting = true, slowDown = true })
+	assert(up("Alert") and words() == Ui.Fight.behind and not up("SlowDown"), "behind you")
+	local _, hint = asked(h, "SetSetting")
+	assert(hint.key == "HintBrake", "the brake, the first time it helps")
+	now({ behind = 6, missile = 120, fighting = true })
+	assert(words() == Ui.Fight.missile and up("MissileRing") and not up("RollNow"), "a missile first")
+	h.measure()
+	local far = h.gui:FindFirstChild("MissileRing", true).Size.X.Offset
+	now({ missile = 30, rollNow = true, fighting = true })
+	assert(words() == Ui.Fight.roll and up("RollNow") and h.gui:FindFirstChild("MissileRing", true).Size.X.Offset < far, "now")
+	now({ missile = 30, rollNow = true, cooling = Flight.Roll.cooldown, fighting = true })
+	assert(words() == Ui.Fight.turn and not up("RollNow"), "no roll left")
+	-- under the plane, clear of every control
+	h.measure()
+	local p, s = Env.rect(h.gui:FindFirstChild("Alert", true))
+	for _, name in { "Stick", "Lever", "Roll", "fire", "boost", "special", "lock" } do
+		local q, r = Env.rect(h.find("Touch", name))
+		assert(p.X >= q.X + r.X or q.X >= p.X + s.X or p.Y >= q.Y + r.Y or q.Y >= p.Y + s.Y, "the warning is on " .. name)
+	end
+	now({ fighting = true }, 20)
+	assert(not up("JobLine") and not up("Alert") and not up("MissileRing"), "only the fight")
+	local tags = 0
+	for _, gui in h.gui.Marks.Root:GetChildren() do
+		tags += gui.Name == "Name" and gui.Visible and 1 or 0
+	end
+	assert(tags == 0, "nobody else's name")
+	h.C("Hud").hit(2, 10, 30, 3)
+	now({ fighting = true })
+	assert(up("Target"), "their health while you hit them")
+	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = V(20, 55, -90) })
+	now({ fighting = true }, 6)
+	assert(h.gui.Marks.Root:FindFirstChild("Pop").Visible, "POP!")
+	now({}, 400)
+	assert(up("JobLine") and not h.gui.Marks.Root:FindFirstChild("Pop").Visible, "and everything is back")
+	now({ missile = 100, fighting = true }, 3)
+	_, hint = asked(h, "SetSetting")
+	assert(hint.key == "HintRoll", "ROLL, the first time it helps")
+	clean(h, "fight")
+end
+print("ui: a fight, one warning at a time")
+
 -- Play, fight, results, next match
 local function results(h)
 	h.state:SetAttribute("Phase", "Results")
@@ -931,12 +1015,12 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 		assert(s.x + s.r <= gx0 or s.x - s.r >= gx1 or s.y + s.r <= gy0, `{at} {name} covers the health`)
 	end
 
-	-- ROLL comes at pilot level 3: big enough, and clear of every other button
+	-- ROLL comes after the first finished match: big enough, and clear of every other button
 	local rx0, ry0, rx1, ry1 = box("Touch", "Roll")
-	h.push({ level = 2 })
+	h.push({ level = 1, stats = {} })
 	h.step(1 / 60, 2)
 	assert(not h.find("Touch", "Roll").Visible, "one button less for a beginner")
-	h.push({ level = 3 })
+	h.push({ level = 1, stats = { match = 1 } })
 	h.step(1 / 60, 2)
 	assert(h.find("Touch", "Roll").Visible and rx1 - rx0 >= 44 and ry1 - ry0 >= 44 and rx1 <= size[1], at .. " roll button")
 	for name, s in spots do
@@ -973,7 +1057,7 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	h.step(1 / 60, 2)
 	assert(last[1].Magnitude == 0 and not last[2] and not last[3], at .. " let go")
 	h.touch(3, "Begin", spots.special.x, spots.special.y)
-	h.step(1 / 60, 2)
+	h.step(1 / 60, 8)
 	assert(last[4], at .. " special")
 	h.touch(3, "End", spots.special.x, spots.special.y)
 	-- a flick on the right rolls once, a slow drag does not
@@ -982,9 +1066,75 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	h.touch(4, "End", size[1] * 0.7 - 110, size[2] * 0.4)
 	h.step(1 / 60, 5)
 	assert(rolls == -1, `{at} one flick, one roll: {rolls}`)
+	-- a flick down is the air brake wherever it starts, and nothing else happens; a flick sideways never brakes
+	local braked, touched = 0, nil
+	local realBrake, realLock = Input.airBrake, Input.lock
+	Input.airBrake = function()
+		braked += 1
+		return true
+	end
+	Input.lock = function()
+		touched = "lock"
+	end
+	Input.roll = function()
+		touched = "roll button"
+	end
+	do
+		local p, s = Env.rect(h.find("Touch", "lock"))
+		spots.lock = { x = p.X + s.X / 2, y = p.Y + s.Y / 2, r = s.X / 2 }
+		spots.roll = { x = (rx0 + rx1) / 2, y = (ry0 + ry1) / 2 }
+		spots.empty = { x = size[1] * 0.75, y = size[2] * 0.3 }
+		spots.low = { x = spots.fire.x, y = spots.fire.y + spots.fire.r * 0.6 } -- nearly no room left below
+	end
+	Input.setThrottle(0.4)
+	local long = if size[1] > 1000 then 130 else 80 -- px, a flick
+	for name, s in spots do
+		if name ~= "Stick" then
+			for _, way in { "down", "side" } do
+				braked, touched, rolls = 0, nil, 0
+				h.touch(6, "Begin", s.x, s.y)
+				for i = 1, 6 do
+					h.step(1 / 60)
+					local far = i * i / 36 * long -- starts slowly, as thumbs do
+					local x, y = s.x - far * (if way == "down" then 0.3 else 1), s.y + far * (if way == "down" then 1 else 0.5)
+					h.touch(6, "Change", x, math.min(y, size[2] - 1))
+					assert(way == "side" or not (last[2] or last[3] or last[4]), `{at} {name}: a flick down pressed something`)
+				end
+				h.touch(6, "End", s.x - long * (if way == "down" then 0.3 else 1), math.min(s.y + long * (if way == "down" then 1 else 0.5), size[2] - 1))
+				h.step(1 / 60, 20)
+				if way == "down" then
+					assert(braked == 1 and rolls == 0 and not touched, `{at} {name} down: brakes {braked} rolls {rolls} {touched}`)
+				else
+					assert(braked == 0, `{at} {name} side: brakes {braked}`)
+					assert(name == "lock" or rolls == -1 or touched == "roll button", `{at} {name} side: no roll`)
+				end
+				assert(math.abs(Input.throttle() - 0.4) < 1e-6, "the lever stays")
+			end
+		end
+	end
+	Input.setThrottle(0)
+	-- a thumb already holding FIRE may flick down too; a resting one never does; a tap still fires
+	h.touch(6, "Begin", spots.fire.x, spots.fire.y - 8)
+	h.step(1 / 60, 40)
+	assert(last[2])
+	braked = 0
+	h.touch(6, "Change", spots.fire.x + 3, spots.fire.y)
+	h.step(1 / 60, 20)
+	assert(last[2] and braked == 0)
+	h.touch(6, "Change", spots.fire.x, math.min(spots.fire.y + 60, size[2] - 1))
+	h.step(1 / 60, 3)
+	assert(braked == 1 and not last[2], at .. " brake from a held FIRE")
+	h.touch(6, "End", spots.fire.x, spots.fire.y + 48)
+	h.touch(6, "Begin", spots.fire.x, spots.fire.y)
+	h.touch(6, "End", spots.fire.x + 2, spots.fire.y + 3)
+	h.step(1 / 60)
+	assert(last[2], at .. " a tap fires")
+	h.step(1 / 60)
+	assert(not last[2])
+	Input.airBrake, Input.lock, Input.roll = realBrake, realLock, realRoll
 	-- a menu takes the thumbs off
 	h.touch(5, "Begin", spots.fire.x, spots.fire.y)
-	h.step(1 / 60, 2)
+	h.step(1 / 60, 8)
 	h.C("Settings").open()
 	h.step(1 / 60, 2)
 	assert(not last[2] and not shown(h, "Touch"), at .. " menu lets go of everything")

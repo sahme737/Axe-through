@@ -69,11 +69,11 @@ The match collectible is **batteries**. Not "bolts": that sounds like Parts, the
 
 | POWER | Gun against planes | All damage to things | Missiles per refill | You see |
 |---|---|---|---|---|
-| 1 | x1 (15 hits, 1.75 s) | x1 | 1 | Plain plane |
-| 2 | x1.1 (13, 1.5 s) | x1.25 | 1 | Fat pop-guns, cotton-reel pods, fat tracers |
-| 3 | x1.2 (12, 1.4 s) | x1.5 | 2 | Brass nose ring |
-| 4 | x1.3 (11, 1.25 s) | x1.75 | 2 | Twin kazoo boosters |
-| 5 | x1.4 (11, 1.25 s) | x2 | 3 | Big gold wind-up key turning on its back |
+| 1 | x1 (10 hits, 1.1 s) | x1 | 1 | Plain plane |
+| 2 | x1.05 (10, 1.1 s) | x1.25 | 1 | Fat pop-guns, cotton-reel pods, fat tracers |
+| 3 | x1.1 (10, 1.1 s) | x1.5 | 2 | Brass nose ring |
+| 4 | x1.15 (9, 1 s) | x1.75 | 2 | Twin kazoo boosters |
+| 5 | x1.2 (9, 1 s) | x2 | 3 | Big gold wind-up key turning on its back |
 
 The look is `look.toys` = POWER (0 at POWER 1). Hits and seconds are for a perfect stream on a Sprout (100 health). Speed, turning and health never change.
 **Pace:** 4 smashables + 2 downs or bundles stolen at 3.5 + 1.5 toys at 3 + a job every other minute = 4 + 7 + 4.5 + 2 = 17 a minute, minus about 2 lost = 15. POWER 2 at 0:40, 3 at 1:20, 4 at 2:00, 5 at 2:40. A weak player at half that: POWER 2 at 1:20, 4 at 4:00. If playtests show 5 before 2:00, lower `wreck` first.

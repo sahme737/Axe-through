@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Fx = require(Shared.Config.Effects)
 
+local Shiver = require(script.Parent.Parent.Shiver)
+
 local A = Fx.Ambience
 local v3 = Vector3.new
 local TAU = math.pi * 2
@@ -215,6 +217,7 @@ local TEA: Look = {
 local cupsNamed = false
 
 local function addHouse(d: Instance)
+	Shiver.add(d)
 	local name = d.Name
 	if name == "KettleSpout" and d:IsA("BasePart") then
 		wisp = source(d, d.CFrame.Position, 1, {
@@ -305,6 +308,13 @@ local function step(dt: number)
 	end
 	stepSteam()
 	stepFan(dt)
+	local planes = ctx.RemotePlanes
+	local slot = ctx.Pilot and ctx.Pilot.slot
+	local mine: CFrame?, speed = nil :: CFrame?, 0
+	if planes and slot and pick(A.shiver) then
+		mine, speed = planes.pose(slot)
+	end
+	Shiver.step(dt, if mine then mine.Position else nil, speed)
 	for _, s in sources do
 		run(s, true, 1)
 	end

@@ -1,6 +1,7 @@
 --!strict
 -- Thumbs. Left: a stick that appears where the thumb lands. Right: fire, boost, special, nothing else.
--- ROLL is always there: towards the stick, or towards the half you press. A flick anywhere on the right rolls too.
+-- ROLL is always there: towards the stick, or towards the half you press. A flick anywhere on the right rolls too,
+-- a flick DOWN there is the air brake. A flick may start on a button: that button then does nothing.
 -- LOCK holds on to an enemy in range. The lever beside the stick is the speed: it stays where the thumb leaves it.
 -- Sliding from FIRE onto BOOST (or back) holds both with one thumb.
 -- Every frame: ctx.Input.setTouch(steer, fire, boost, special, roll). `special` is true while held; `roll` is -1 or 1
@@ -19,7 +20,7 @@ local C = Ui.Color
 local V2 = Vector2.new
 local TouchControls = {}
 
-type Touch = { from: Vector2, at: number, stick: boolean, held: { [string]: boolean }, flicked: boolean, roll: number, lever: boolean }
+type Touch = { from: Vector2, at: number, stick: boolean, held: { [string]: boolean }, flicked: boolean, wait: string?, path: { { p: Vector2, at: number } }, lever: boolean }
 
 local ctx: any
 local screen: UiKit.Screen
@@ -38,6 +39,7 @@ local litUntil = 0 -- someone is shooting at you
 local steer = Vector2.zero
 local roll = 0
 local lastSpecial = "none"
+local tapped: { [string]: boolean } = {} -- pressed and let go between two frames
 
 local function disc(name: string, spec: any, up: Color3, low: Color3): any
 	local gui = UiKit.group({
@@ -218,17 +220,66 @@ local function press(name: string, on: boolean)
 	UiKit.tween(b.scale, 0.08, { Scale = if on then 0.93 else 1 }, "Quad")
 end
 
+-- The button under a new touch counts once the thumb rests on it or lets go: until then it may be the start of a flick
+local function commit(touch: Touch)
+	local name = touch.wait
+	touch.wait = nil
+	if name == "roll" then
+		local rolls = rollButton.box
+		ctx.Input.roll(if touch.from.X < rolls.AbsolutePosition.X + rolls.AbsoluteSize.X / 2 then -1 else 1) -- it prefers the stick's side
+	elseif name then
+		touch.held[name] = true
+		if name == "lock" then
+			ctx.Input.lock()
+		end
+	end
+end
+
+local function settle() -- once a frame
+	local I = Flight.Input
+	for _, touch in touches do
+		if touch.wait then
+			local age = os.clock() - touch.at
+			local far = (touch.path[#touch.path].p - touch.from).Magnitude
+			if age >= I.rollSwipeTime or age >= I.tapHold and far < I.tapStill * math.max(screen.scale, 0.7) then
+				commit(touch)
+			end
+		end
+	end
+end
+
+local function brake(touch: Touch)
+	if touch.wait and buttons[touch.wait] then
+		press(touch.wait, false)
+	end
+	for name in touch.held do
+		press(name, false)
+	end
+	table.clear(touch.held)
+	touch.wait, touch.flicked = nil, true
+	ctx.Input.airBrake()
+end
+
+local function downwards(from: Vector2, to: Vector2, share: number): boolean
+	local dx, dy = math.abs(to.X - from.X), to.Y - from.Y
+	local need = Flight.Input.brakeSwipe * math.max(screen.scale, 0.7)
+	local floor = screen.root.AbsolutePosition.Y + screen.root.AbsoluteSize.Y
+	if to.Y >= floor - 3 then -- out of glass
+		return dy >= need / 2 and dy > dx * 0.8
+	end
+	return dy >= need * share and dy > dx * 1.5 -- a thumb's roll flick dips a little too
+end
+
 local function began(input: InputObject, used: boolean)
 	if not enabled or used or input.UserInputType ~= Enum.UserInputType.Touch or UiKit.top() then
 		return
 	end
 	local p = V2(input.Position.X, input.Position.Y)
-	local touch: Touch = { from = p, at = os.clock(), stick = false, held = {}, flicked = false, roll = 0, lever = false }
+	local touch: Touch = { from = p, at = os.clock(), stick = false, held = {}, flicked = false, wait = nil, path = { { p = p, at = os.clock() } }, lever = false }
 	local rolls = rollButton.box
 	if rolls.Visible and within(rolls, p) then
-		ctx.Input.roll(if p.X < rolls.AbsolutePosition.X + rolls.AbsoluteSize.X / 2 then -1 else 1) -- it prefers the stick's side
 		UiKit.pop(rolls, 0.9)
-		touch.flicked = true
+		touch.wait = "roll"
 	elseif lever.box.Visible and within(lever.box, p) then
 		touch.lever = true
 		pull(p)
@@ -243,11 +294,8 @@ local function began(input: InputObject, used: boolean)
 	else
 		local name = buttonAt(p)
 		if name then
-			touch.held[name] = true
+			touch.wait = name
 			press(name, true)
-			if name == "lock" then
-				ctx.Input.lock()
-			end
 		end
 	end
 	touches[input] = touch
@@ -275,10 +323,24 @@ local function moved(input: InputObject)
 		return
 	end
 	local I = Flight.Input
-	local dx = p.X - touch.from.X
-	if not touch.flicked and not touch.held.lock and os.clock() - touch.at <= I.rollSwipeTime and math.abs(dx) >= I.rollSwipe * math.max(screen.scale, 0.7) and math.abs(dx) > math.abs(p.Y - touch.from.Y) then
+	local dx, now = p.X - touch.from.X, os.clock()
+	local path = touch.path
+	table.insert(path, { p = p, at = now })
+	while path[2] and now - path[2].at >= I.rollSwipeTime do -- the first stays: where the thumb was when the window began
+		table.remove(path, 1)
+	end
+	if not touch.flicked and downwards(path[1].p, p, 1) then -- also from a thumb that was holding FIRE
+		brake(touch)
+		return
+	end
+	if not touch.flicked and touch.wait ~= "lock" and not touch.held.lock and now - touch.at <= I.rollSwipeTime and math.abs(dx) >= I.rollSwipe * math.max(screen.scale, 0.7) and math.abs(dx) > math.abs(p.Y - touch.from.Y) then
 		touch.flicked = true
 		roll = if dx < 0 then -1 else 1
+		if touch.wait == "roll" then
+			touch.wait = nil -- once is enough
+		else
+			commit(touch) -- a thumb that rolled off FIRE goes on firing
+		end
 		return
 	end
 	-- fire and boost can share one thumb, and a thumb may slide from LOCK to FIRE
@@ -297,6 +359,16 @@ local function ended(input: InputObject)
 		return
 	end
 	touches[input] = nil
+	local waiting = touch.wait
+	if waiting and enabled then
+		-- a short flick off the bottom edge still brakes; anything else was a tap
+		if downwards(touch.from, V2(input.Position.X, input.Position.Y), 0.5) then
+			brake(touch)
+		else
+			commit(touch)
+			tapped[waiting] = true
+		end
+	end
 	if touch.stick then
 		steer = Vector2.zero
 		placeStick(nil, steer)
@@ -312,13 +384,17 @@ local function held(name: string): boolean
 			return true
 		end
 	end
-	return false
+	return tapped[name] == true
 end
 
 local function letGo()
+	for _, touch in touches do
+		touch.wait = nil
+	end
 	for input in table.clone(touches) do
 		ended(input)
 	end
+	table.clear(tapped)
 	roll = 0
 end
 
@@ -453,10 +529,12 @@ function TouchControls.start(_context: any)
 			local grow = 18 + 8 * math.sin(os.clock() * 5)
 			ring.Size = UDim2.new(1, grow, 1, grow)
 		end
+		settle()
 		draw()
 		local r = roll
 		roll = 0
 		ctx.Input.setTouch(steer, held("fire"), held("boost"), held("special"), r)
+		table.clear(tapped)
 	end)
 end
 

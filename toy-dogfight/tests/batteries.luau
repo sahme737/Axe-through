@@ -129,13 +129,13 @@ do
 	local Rules = h.require("Shared/TargetRules")
 	local thing = Rules.byNumber[141]
 	local sprout = h.require("Shared/Config/Flight").Planes.sprout
-	local hits = { 15, 13, 12, 11, 11 }
+	local hits = { 10, 10, 10, 9, 9 }
 	for power = 1, 5 do
 		Slots.set(Slots.list[me], "Power", power)
 		assert(math.ceil(sprout.health / (Combat.Weapons.pellet.damage * M.Power.plane[power]) - 1e-9) == hits[power], "hits for a Sprout at " .. power)
 		ctx.Targets.reset()
-		ctx.Targets.hurt(thing.n, me, 7, "pellet", V.zero)
-		assert(math.abs(ctx.Targets.health(thing.n) - (1 - math.min(1, 7 * M.Power.things[power] / M.Smash.health))) < 1e-6, "things at " .. power)
+		ctx.Targets.hurt(thing.n, me, 10, "pellet", V.zero)
+		assert(math.abs(ctx.Targets.health(thing.n) - (1 - math.min(1, 10 * M.Power.things[power] / M.Smash.health))) < 1e-6, "things at " .. power)
 		-- a real pellet at a real plane
 		local p, q = Planes.list[me], Planes.list[bot]
 		for n, x in { [p] = V.new(180, 80, 20), [q] = V.new(200, 80, 20) } do
@@ -147,7 +147,7 @@ do
 		for i = 1, 6 do
 			ctx.Weapons.step(1 / 60, h.epoch + h.now + i / 60)
 		end
-		assert(math.abs(sprout.health - q.health - 7 * M.Power.plane[power]) < 1e-6, `POWER {power}: {sprout.health - q.health}`)
+		assert(math.abs(sprout.health - q.health - 10 * M.Power.plane[power]) < 1e-6, `POWER {power}: {sprout.health - q.health}`)
 		ctx.Weapons.clear()
 		h.now += 0.5
 		-- missiles come back in numbers

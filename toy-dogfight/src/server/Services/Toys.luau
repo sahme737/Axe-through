@@ -29,7 +29,7 @@ local function choose(g: Guard, muzzle: Vector3, now: number): any
 	local team = ctx.Targets.team(g.target.n)
 	local best, bestD = nil :: any, math.huge
 	for _, p in ctx.Planes.list do
-		if p.alive and p.team ~= team and not p.parked and p.protectedUntil <= now and (onIt[p.n] or 0) < G.atOnce then
+		if p.alive and p.team ~= team and not p.parked and p.protectedUntil <= now and now - p.foughtAt >= G.fighting and (onIt[p.n] or 0) < G.atOnce then
 			local d = (p.state.position - muzzle).Magnitude
 			if d <= g.rule.range then
 				d *= if p.n == g.slot then 0.7 else 1 -- stays with the one it follows

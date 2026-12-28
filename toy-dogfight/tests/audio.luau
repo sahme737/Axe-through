@@ -31,7 +31,7 @@ local function count(root, class)
 	return n
 end
 
-local function boot(fake, tweak)
+local function boot(fake, tweak, more)
 	-- the client waits for remotes the server makes
 	local h = H.new({ side = "server", quiet = true, studio = true })
 	h.require("Shared/Net")
@@ -82,7 +82,11 @@ local function boot(fake, tweak)
 	end
 	local Audio = h.require("Client/Controllers/Audio")
 	local pilot = { state = nil }
-	Audio.start({ Pilot = pilot })
+	local ctx = { Pilot = pilot }
+	for k, v in more or {} do
+		ctx[k] = v
+	end
+	Audio.start(ctx)
 	return h, Audio, Sounds, state, slots, pilot
 end
 
@@ -603,5 +607,78 @@ do
 		assert(n == 1 and pitch > last, "moment family " .. m.kind)
 		last = pitch
 	end
+end
+
+-- 6. FIGHT.md: a tick for every hit, a missile that beeps faster as it comes, the brake, and a whoosh for getting away
+do
+	local said, braking = {}, false
+	local Threat = { missile = nil, rollNow = false, on = function(kind, fn)
+		said[kind] = fn
+	end }
+	local h, Audio, Sounds, _, _, pilot = boot(true, nil, {
+		Threat = Threat,
+		RemotePlanes = { braking = function()
+			return braking
+		end },
+	})
+	local function heard(name)
+		local n, pitches = 0, {}
+		for _, e in log do
+			if e.name == name then
+				n += 1
+				table.insert(pitches, e.pitch)
+			end
+		end
+		return n, pitches
+	end
+	h.step(1 / 60, 30)
+	log = {}
+	-- three in one frame are three ticks, each higher, within a sixth of a second
+	for i = 1, 3 do
+		Audio.hit(i)
+	end
+	h.step(1 / 60, 10)
+	local n, up = heard("HitMark")
+	assert(n == 3 and up[1] < up[2] and up[2] < up[3], `ticks: {n}`)
+	log = {}
+	for i = 1, 20 do
+		Audio.hit(i)
+		h.step(1 / 60, 7)
+	end
+	assert(heard("HitMark") == 20, "a tick was lost in a steady stream")
+
+	-- the beeps are Threat's to give
+	local function beeps(studs, now)
+		h.step(1 / 60, 60)
+		Threat.missile, Threat.rollNow = studs, now == true
+		log = {}
+		h.step(1 / 60, 120)
+		return (heard("RocketWarning"))
+	end
+	h.receive("Game", "Shot", { slot = 2, weapon = "rocket", origin = h.env.Vector3.zero, dir = h.env.Vector3.xAxis, id = "r", target = 1 })
+	assert(beeps(nil) == 0, "beeps without a missile")
+	local far, mid, near, roll = beeps(200), beeps(110), beeps(20), beeps(55, true)
+	assert(far >= 3 and mid > far and near > mid and roll >= near, `beeps in 2 s: {far} {mid} {near} {roll}`)
+	assert(beeps(nil) == 0, "still beeping after it was shaken")
+
+	log = {}
+	h.receive("Game", "Moment", { kind = "slipped", slot = 1 })
+	h.step(1 / 60, 60)
+	assert(heard("BoostStart") == 1 and heard("MomentSlipped") == 1, "slipped")
+	log = {}
+	said.overshot(2)
+	h.step(1 / 60, 60)
+	assert(heard("BoostStart") == 1 and heard("MomentSlipped") == 1, "overshot")
+	log = {}
+	h.receive("Game", "Moment", { kind = "slipped", slot = 3 })
+	h.step(1 / 60, 60)
+	assert(#log == 0, "somebody else got away")
+
+	pilot.state = { rollTime = 0, boost = 0.5, stun = 0 }
+	h.step(1 / 60)
+	braking = true
+	h.step(1 / 60, 40)
+	assert(heard("BoostEmpty") == 1, "one puff for the brake")
+	assert(#h.errors == 0, h.errors[1])
 end
 print("audio ok")

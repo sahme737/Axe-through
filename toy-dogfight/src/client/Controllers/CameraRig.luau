@@ -45,6 +45,7 @@ local yaw, pitch = 0, 0
 local bank = 0
 local distance: number = Config.distance
 local kick = 0
+local pull = 0 -- studs further back (boost) or nearer (air brake)
 local punch = { degrees = 0, seconds = 0.25, age = math.huge }
 local chased: number? = nil
 local aimDistance: number = Aim.far
@@ -118,7 +119,7 @@ function CameraRig.snap()
 	local cf: CFrame? = ctx.Pilot and ctx.Pilot.cframe()
 	if cf then
 		yaw, pitch = Flight.angles(cf.LookVector)
-		bank = 0
+		bank, pull = 0, 0
 		distance = LAUNCH
 	end
 end
@@ -139,21 +140,36 @@ local function reach(from: Vector3, offset: Vector3, dt: number): number
 	return distance
 end
 
+local function standard(): number
+	local device: (() -> string)? = ctx.Quality.device
+	return if device and device() == "phone" then Config.phone else Config.distance
+end
+
 local function fly(dt: number, cf: CFrame, state: Flight.State)
+	local lively: number = ctx.Quality.shake()
+	local slot: number? = ctx.Pilot.slot
+	local braking = slot ~= nil and ctx.RemotePlanes.braking(slot)
+	local want = if state.boosting then Config.boostBack elseif braking then -Config.brakeIn else 0
+	pull += (want * lively - pull) * ease(Config.pull, dt)
 	local look = cf.LookVector
 	local wantYaw, wantPitch = Flight.angles(look)
 	local k = ease(Config.follow, dt)
 	yaw, pitch = turn(yaw, wantYaw, k), pitch + (wantPitch - pitch) * k
 	bank += (state.bank * Config.roll - bank) * k
 	local at = cf.Position
-	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, Config.distance))
+	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, standard() + pull))
 	local spot = at + offset.Unit * reach(at, offset, dt)
 	-- looks at a point ahead of the nose, so a turn opens the view into the turn
 	eye = CFrame.lookAt(spot, at + look * Config.lookAhead + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, -bank)
 	local stats = ctx.Pilot.stats()
 	local rush = math.clamp((state.speed - stats.speed) / math.max(1, stats.boostSpeed - stats.speed), 0, 1)
-	local want = Config.fov + (Config.boostFov - Config.fov) * (if state.boosting then math.max(rush, 0.5) else rush * 0.6)
-	fov += (want - fov) * ease(Config.fovResponse, dt)
+	local wide = Config.fov + (Config.boostFov - Config.fov) * (if state.boosting then math.max(rush, 0.5) else rush * 0.6)
+	if braking and lively > 0 then
+		wide = Config.brakeFov
+	else
+		wide += Config.diveFov * math.clamp(-look.Y / 0.8, 0, 1) * lively
+	end
+	fov += (wide - fov) * ease(Config.fovResponse, dt)
 end
 
 -- Down: your pieces first, then the one who got you ------------------------------------------------------------

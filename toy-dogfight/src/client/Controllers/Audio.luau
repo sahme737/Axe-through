@@ -10,6 +10,7 @@
 -- Audio.shot(weapon)                         your own trigger pull, at once; the server's echo is then ignored
 -- Audio.hit(streak)                          your shot landed, as its tracer arrives; streak 1, 2, 3... climbs in pitch
 -- Audio.threat(id, distance)                 optional: real distance of a rocket chasing you, for the warning beeps
+-- The beeps follow Controllers/Threat (.missile, .rollNow) when it is there; without it the rockets seen here are guessed at
 -- Audio.music(name?)                         nil = silence. Follows the match by itself; a call holds until the next change
 -- Audio.setVolume(bus, 0..1)                 "Master", "Music", "Sfx" (all but music), or one bus from Config
 local ContentProvider = game:GetService("ContentProvider")
@@ -618,6 +619,7 @@ local weaponCache: { [string]: Weapon } = {}
 local shots: { [any]: { weapon: Weapon, at: number } } = {} -- live shots that end with a bang
 local threats: { [any]: Threat } = {}
 local lastBeep = 0
+local threat: any = nil -- Controllers/Threat
 local predicts = false -- the trigger code calls Audio.shot itself
 
 local function weaponOf(id: any): Weapon
@@ -641,33 +643,52 @@ function Audio.shot(weapon: string)
 	oneShot(weaponOf(weapon).own, nil, nil)
 end
 
+-- One tick for every hit, also when several land in one frame
+local ticks: { number } = {} -- pitches still to be heard
+local tickAt = -math.huge
+local function updateTicks()
+	if #ticks > 0 and clock >= tickAt then
+		tickAt = clock + Sounds.Hit.gap
+		oneShot("HitMark", nil, { pitch = table.remove(ticks, 1) })
+	end
+end
+
 function Audio.hit(streak: number?)
 	local steps = if finite(streak) then math.clamp((streak :: number) - 1, 0, Sounds.Hit.steps) else 0
-	oneShot("HitMark", nil, { pitch = 1 + Sounds.Hit.step * steps })
+	table.insert(ticks, 1 + Sounds.Hit.step * steps)
+	if #ticks > Sounds.Hit.wait then
+		table.remove(ticks, 1) -- never late: the oldest is given up
+	end
+	updateTicks()
 end
 
 function Audio.threat(id: any, distance: number)
-	local threat = threats[id]
-	if threat and finite(distance) then
-		threat.distance = distance
-		threat.reportedAt = clock
+	local rocket = threats[id]
+	if rocket and finite(distance) then
+		rocket.distance = distance
+		rocket.reportedAt = clock
 	end
 end
 
 local function updateWarning()
 	local tune = Sounds.Warning
 	local nearest = math.huge
-	for id, threat in threats do
-		if clock - threat.since > tune.timeout then
+	for id, rocket in threats do
+		if clock - rocket.since > tune.timeout then
 			threats[id] = nil
 		else
-			nearest = math.min(nearest, math.max(0, threat.distance - (clock - threat.reportedAt) * tune.speed))
+			nearest = math.min(nearest, math.max(0, rocket.distance - (clock - rocket.reportedAt) * tune.speed))
 		end
 	end
-	if nearest == math.huge then
+	local rollNow = false
+	if threat then -- what follows you, by its own account: also silent the moment you have shaken it
+		nearest = if finite(threat.missile) then threat.missile else math.huge
+		rollNow = threat.rollNow == true
+	end
+	if nearest == math.huge or not mySlot then
 		return
 	end
-	local close = 1 - math.clamp(nearest / tune.far, 0, 1)
+	local close = if rollNow then 1 else 1 - math.clamp(nearest / tune.far, 0, 1)
 	if clock - lastBeep >= tune.slow + (tune.fast - tune.slow) * close then
 		lastBeep = clock
 		oneShot("RocketWarning", nil, { pitch = 1 + (tune.pitch - 1) * close })
@@ -720,6 +741,7 @@ local levelUpAt = math.huge
 local resultsAt = -math.huge
 
 local function updateWaiting()
+	updateTicks()
 	if bestMoment > 0 and clock >= momentAt and clock >= (lastPlayed.Takedown or -math.huge) + Sounds.MomentAfterKill then
 		bestMoment = 0
 		oneShot(momentName, nil, { pitch = momentPitch })
@@ -935,9 +957,17 @@ function on.Results(data)
 	end
 end
 
+local function reward()
+	local R = Sounds.Reward
+	oneShot(R.sound, nil, { pitch = R.pitch, volume = R.volume })
+end
+
 function on.Moment(data)
 	if not mySlot or (data.slot ~= mySlot and not (data.kind == "wingmates" and data.other == mySlot)) then
 		return
+	end
+	if data.kind == "slipped" then
+		reward()
 	end
 	for rank, m in Sounds.Moments do
 		if m.kind == data.kind then
@@ -1080,6 +1110,8 @@ end
 -- Your own plane's roll, empty tank and hard crash, read from the pilot's flight state each frame.
 local pilot: any = nil
 local rollBefore, boostBefore, stunBefore = 0, 1, 0
+local planes: any = nil
+local brakeBefore = false
 local function watchPilot()
 	local flight = pilot and pilot.state
 	if not flight or not mySlot then
@@ -1095,7 +1127,12 @@ local function watchPilot()
 	if flight.boost <= 0.01 and boostBefore > 0.01 then
 		oneShot("BoostEmpty", nil, nil)
 	end
-	rollBefore, boostBefore, stunBefore = flight.rollTime, flight.boost, flight.stun
+	local asks: ((number) -> boolean)? = planes and planes.braking
+	local braking = if asks then asks(mySlot :: number) else false
+	if braking and not brakeBefore then
+		oneShot(Sounds.Brake.sound, nil, { pitch = Sounds.Brake.pitch })
+	end
+	rollBefore, boostBefore, stunBefore, brakeBefore = flight.rollTime, flight.boost, flight.stun, braking
 end
 
 local function poll()
@@ -1229,6 +1266,20 @@ end
 
 function Audio.start(ctx: any)
 	pilot = ctx.Pilot
+	threat = ctx.Threat
+	if threat then
+		threat.on("overshot", function() -- "slipped" comes as a Moment
+			if mySlot then
+				reward()
+				for rank, m in Sounds.Moments do
+					if m.kind == "slipped" then
+						moment(m.sound, rank, 1.08)
+					end
+				end
+			end
+		end)
+	end
+	planes = ctx.RemotePlanes
 	local module = ReplicatedStorage.Shared:FindFirstChild("TargetRules")
 	rules = module and (require :: any)(module)
 	clock = os.clock()

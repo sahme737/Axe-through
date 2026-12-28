@@ -98,6 +98,13 @@ More: `Busy` event (C->S, boolean: at the workbench); `Slots/<n>.Parked` (the se
 
 **Speed lever and LOCK (2026-12-28):** `FlightInput.throttle` (-1..1, nil = cruise) is read by `Flight.step`. `Input.setThrottle/throttle`, `Input.lock/takeLock`. Controller `Lock` (after CameraRig, before Pilot): `Lock.slot`, `.since`, `.ready()`, `.press()`, `.target()`, `.step(state, dt)`. It only changes where the client aims and steers; `Weapons` checks shots as before, within `AimHelp.serverMax` (`AimHelp.robots` for robots). `Weapons` refills missiles. `RemotePlanes` turns propellers by drawn speed and calls `PlaneModel.blur`.
 
+**Fighting back (docs/FIGHT.md, tests/fight.luau):**
+- `Threat` (after Shots; read only): `behind`, `missile`, `rollNow`, `brakeNow`, `fighting`, `losing`, `slowDown`, `on("overshot" | "lost", fn(slot))`. Nobody is told about an enemy's LOCK, so `losing` and "lost" treat whoever was `behind` as holding one. "overshot" and the server's `Moment` "slipped" fill the boost tank; the server allows the extra distance (`Planes.refuel`).
+- `Input.airBrake()` starts the air brake (false while it cools down), `Input.braking()`, `Input.brakeCooldown()` seconds left. Flick down on the right side, S twice, C, or gamepad B. `Flight.AirBrake` has its times, `Flight.Handling.brake*` how it flies. The snapshot carries it: `RemotePlanes.braking(slot)`.
+- Touch buttons count after `Flight.Input.tapHold` of a still thumb, or when it lets go, so a flick that starts on one presses nothing.
+- `Lock.slip(from, dt, position, look, target)`: how far a LOCK has slipped, 0 to 1 (`LockOn.keepTime`, `wallTime`). `Lock.steer()`: how hard the nose leans; nothing against an air brake unless you slow down too (`AirBrake.lockSteer`, `matched`).
+- `Lock.sight()`: where locked bullets go. They swing across a plane (`LockOn.sway*`), less with the nose on it, fully against an air brake. Missiles use `Lock.target()`, unlocked shots `AimHelp`: neither swings.
+
 ## The missions pivot (2026-12-28)
 `docs/MISSIONS.md` section 11 is the contract for bases, targets, batteries, POWER and jobs, and wins over everything above where they differ. New files: `Shared/TargetRules`, services `Targets`, `Bases`, `Toys`, `Batteries`, `Jobs` (gameplay), controller `Things` (client flying, after `RemotePlanes`), `Shared/ToyModel` (graphics), `Config/Missions` (designer). Stage 1 first: everything except jobs.
 Client additions: `Things` (targets as drawn: `targets()`, `pose(n)`, `model(n)`), `Input.auto` (AutoFire), `Lock.near`, `Pilot.over` (after a knock-out). `Lock.slot` may hold a target number.

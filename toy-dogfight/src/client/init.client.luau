@@ -13,6 +13,7 @@ local ORDER = {
 	"RemotePlanes",
 	"Things",
 	"Shots",
+	"Threat",
 	"Effects",
 	"Parachutes",
 	"Ambience",

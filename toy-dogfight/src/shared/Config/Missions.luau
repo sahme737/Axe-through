@@ -127,7 +127,7 @@ return {
 	Base = {
 		-- Robots measured in tools/matches.luau (2026-12-28): how much a seat of each kind really does to a base in a match; people with the clumsy pilots of tools/people.luau.
 		-- Full health = the sum over all 12 seats when play starts, the same for both bases. Never changes during a match.
-		seat = { person = 1250, rookie = 95, regular = 166, sharp = 245 } :: { [string]: number },
+		seat = { person = 1350, rookie = 138, regular = 252, sharp = 370 } :: { [string]: number },
 		crowd = 0.93, -- n people count as n ^ this many: in a full house they shoot at each other more and at the bases less
 		-- This server's next match uses health x tune. After each match: down to `min`, up to `max`.
 		tune = { earlyKo = 195, up = 1.2, leftOver = 0.35, down = 0.85, min = 0.5, max = 2 }, -- KO before earlyKo seconds: x up. Weakest base still above leftOver at time up: x down
@@ -153,6 +153,7 @@ return {
 		newcomer = 0.5, -- x cork damage for people below Newcomer.level
 		atOnce = 2, -- toys shooting at one plane
 		quiet = 12, -- seconds of play before any toy fires
+		fighting = 4, -- seconds after a plane dealt or took damage from another plane in which no toy shoots at it
 		turn = 60, -- degrees a second a gun follows: you see it coming
 	},
 	Cork = Cork,
@@ -185,7 +186,7 @@ return {
 	},
 	-- Index = POWER. Speed, turning and health never change: the plane you learned stays the plane you fly
 	Power = {
-		plane = { 1, 1.1, 1.2, 1.3, 1.4 }, -- x gun damage to planes: a Sprout takes 15, 13, 12, 11, 11 hits
+		plane = { 1, 1.05, 1.1, 1.15, 1.2 }, -- x gun damage to planes: a Sprout takes 10, 10, 10, 9, 9 hits
 		things = { 1, 1.25, 1.5, 1.75, 2 }, -- x all damage to bases, toys, job things and smashables
 		missiles = { 1, 1, 2, 2, 3 }, -- Combat.Missiles.ammo
 		look = { "plain", "fat pop-guns, cotton-reel pods", "brass nose ring", "twin kazoo boosters", "big wind-up key, turning" },
@@ -193,7 +194,7 @@ return {
 
 	Jobs = Jobs,
 	JobRules = {
-		at = { 40, 95, 150, 205 }, -- seconds of play: one every 55 s, the last over by 255
+		at = { 80, 170 }, -- seconds of play: two a match, the rest is fighting. The last is over by 223
 		warning = 3, -- the name and the marker come first
 		order = { "bomber", "plan", "jar", "boats", "toaster", "train" }, -- a shuffled bag: none twice until all have been
 		newcomer = { kind = "boats", at = 95 }, -- the only job in a newcomer's first match (alone with robots): the first minute is full enough
@@ -236,6 +237,16 @@ return {
 		guards = 1, -- of them turn back while their own base is under fire
 		baseTime = 20, -- seconds on one role before they may change
 		rammable = 0.2, -- chance to fly through a smashable on the way
+		-- Something to chase: one robot flies across the nose of a person who has shot nobody down for a while. It does not shoot
+		bait = {
+			after = 20, -- seconds without a shoot-down (or since take-off)
+			near = 140, -- studs: with an enemy robot in sight and this close there is no need
+			ahead = 70, -- studs in front of them, and
+			side = 30, -- to the left and right of their nose, in turns of
+			swing = 3, -- seconds
+			time = 30, -- seconds before it gives up
+			lever = 0.3, -- throttle pulled back this far once it is in front
+		},
 	},
 
 	Controls = {

@@ -513,7 +513,7 @@ do -- a newcomer's first match: one job, late, and an easy one
 		return true
 	end
 	Jobs.reset()
-	for _, t in R.at do
+	for _, t in { R.at[1], R.newcomer.at, R.at[2] } do
 		clock = t + 0.01
 		run(0.1)
 		assert(Jobs.kind == (if t == R.newcomer.at then R.newcomer.kind else ""), "newcomer at " .. t)

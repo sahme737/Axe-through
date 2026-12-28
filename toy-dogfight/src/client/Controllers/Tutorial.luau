@@ -1,6 +1,6 @@
 --!strict
 -- The first flight: three lines of three words, twenty seconds. Then one hint each, the first time a team job, LOCK, MISSILE, BOOST,
--- batteries and ROLL are any use. It never pauses or blocks the game. Done or skipped, both send TutorialDone, once.
+-- batteries, ROLL (a missile comes) and the air brake (somebody behind you) are any use. It never pauses or blocks the game. Done or skipped, both send TutorialDone, once.
 --   Tutorial.cover(on)     the line steps aside while something you did is on screen (Feed)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -182,7 +182,22 @@ local function hints(slot: any)
 	end
 	local held, ready = ctx.Lock.slot, ctx.Lock.ready()
 	local job = UiKit.job()
-	if job and job:GetAttribute("State") == "on" and not hinted.job then
+	local threat = ctx.Threat
+	if threat.missile then
+		-- the answer to what is on screen comes before everything else
+		if UiKit.device() ~= "touch" or UiKit.canRoll() then
+			Tutorial.hint("roll")
+		end
+	elseif threat.behind then
+		Tutorial.hint("brake")
+	elseif threat.fighting then
+		-- no lesson about something else in a fight, but how to win it
+		if held ~= 0 and (slot:GetAttribute("SpecialAmmo") or 0) > 0 then
+			Tutorial.hint("missile")
+		elseif ready ~= 0 and ready <= MatchConfig.Seats then
+			Tutorial.hint("lock")
+		end
+	elseif job and job:GetAttribute("State") == "on" and not hinted.job then
 		if not ctx.Feed.busy() then -- after the news that names it
 			Tutorial.hint("job")
 		end
@@ -198,9 +213,6 @@ local function hints(slot: any)
 				Tutorial.hint("battery")
 				return
 			end
-		end
-		if UiKit.canRoll() then
-			Tutorial.hint("roll")
 		end
 	end
 end

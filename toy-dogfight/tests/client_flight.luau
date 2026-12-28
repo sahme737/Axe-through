@@ -672,9 +672,9 @@ do
 	hit({ id = 9999 })
 	hit({ weapon = "ram", damage = 20 })
 	assert(#t.hits == 6 and t.hits[6].total == 55, "at once")
-	h.step(1 / 60, 70)
+	h.step(1 / 60, 76)
 	hit({})
-	assert(t.hits[7].total == 7 and t.hits[7].streak == 1, "a second of quiet starts a new count")
+	assert(t.hits[7].total == 7 and t.hits[7].streak == 1, "1.2 s of quiet starts a new count")
 	hit({ slot = 4 })
 	assert(t.hits[8].total == 7, "each target has its own")
 	-- down: the last hit first, in the same breath, and the view tightens for a quarter of a second
@@ -737,6 +737,144 @@ do
 	h.step(1 / 60, 60 * 3)
 	assert(S.stats().live == 0, "gone when its time is up")
 	t.ok()
+end
+
+-- 4b2. A missile homing on you: how far, and what shakes it. The air brake stops the propeller
+do
+	local t = pilot(60)
+	local h, ctx, V = t.h, t.ctx, t.V
+	local S, R = ctx.Shots, ctx.RemotePlanes
+	local id = 7000
+	local real = R.rolling
+	local roll = false
+	R.rolling = function(n)
+		return n == 1 and roll
+	end
+	-- `after` frames from its launch a roll starts and goes on; is it still following `wait` frames later?
+	local function try(behind, after, wait)
+		id += 1
+		roll = after == 0
+		local me = ctx.Pilot.cframe()
+		h.receive("Game", "Shot", { slot = 2, weapon = "rocket", origin = me.Position - me.LookVector * behind, dir = me.LookVector, id = id, target = 1 })
+		h.step(1 / 60, math.max(after, 1))
+		local far = S.homing(1)
+		roll = true
+		h.step(1 / 60, wait)
+		local now = S.homing(1)
+		h.receive("Game", "ShotEnd", { id = id, pos = me.Position })
+		h.step(1 / 60, 30)
+		return far, now
+	end
+	local function home()
+		h.receive("Correct", t.CF.lookAt(V.new(-200, 60, 0), V.new(0, 60, 0)), 64)
+		h.step(1 / 60, 5)
+	end
+	home()
+	assert(S.homing(1) == nil and S.homing(2) == nil, "nothing flies")
+	local far, now = try(100, 3, 3)
+	assert(far and far > 70 and far < 110, `homing at {far}`)
+	assert(now, "a roll 100 studs away shakes nothing")
+	home()
+	far, now = try(45, 3, 3)
+	assert(far and far < 60 and not now, "a roll that starts near shakes it")
+	home()
+	far, now = try(45, 0, 3)
+	assert(far and now, "a roll that was going already does not")
+	-- out of sight: 0.3 s is forgiven, more is not
+	home()
+	roll = false
+	local Collide = h.require("Shared/Collide")
+	local blocked = Collide.blocked
+	Collide.blocked = function()
+		return true
+	end
+	id += 1
+	local me = ctx.Pilot.cframe()
+	h.receive("Game", "Shot", { slot = 2, weapon = "rocket", origin = me.Position - me.LookVector * 110, dir = me.LookVector, id = id, target = 1 })
+	h.step(1 / 60, 15)
+	assert(S.homing(1), "forgiven")
+	h.step(1 / 60, 25)
+	assert(S.homing(1) == nil, "out of sight for too long")
+	Collide.blocked, R.rolling = blocked, real
+	h.receive("Game", "ShotEnd", { id = id, pos = me.Position })
+
+	local read, out = ctx.Input.read, { steer = h.env.Vector2.zero, boost = false, roll = 0, brake = true }
+	assert(not R.braking(1) and not R.braking(2))
+	ctx.Input.read = function()
+		return out
+	end
+	h.step(1 / 60, 10)
+	assert(R.braking(1) and not R.braking(2), "your own brake")
+	ctx.Input.read = read
+	h.step(1 / 60, 3)
+	assert(not R.braking(1), "let go")
+	t.ok()
+end
+
+-- 4b3. The view: 21 on a phone and 24 elsewhere; what you aim at never hides behind your own plane; boost and brake are felt
+do
+	for _, device in { "computer", "phone" } do
+		local t = pilot(60)
+		local h, ctx, V, CF = t.h, t.ctx, t.V, t.CF
+		local Cam = h.require("Shared/Config/Flight").Camera
+		ctx.Quality.device = function()
+			return device
+		end
+		local out = if device == "phone" then Cam.phone else Cam.distance
+		local real, input = ctx.Input.read, { steer = h.env.Vector2.zero, boost = false, roll = 0, brake = false }
+		ctx.Input.read = function()
+			return input
+		end
+		h.receive("Correct", CF.lookAt(V.new(-250, 60, 0), V.new(0, 60, 0)), 40)
+		h.step(1 / 60, 90)
+		-- in degrees above the middle of the screen
+		local function up(p)
+			local v = h.camera.CFrame:PointToObjectSpace(p)
+			return math.deg(math.atan2(v.Y, -v.Z))
+		end
+		local function framed(what)
+			local cf = ctx.Pilot.cframe()
+			local top = -90
+			-- the tail fin is the highest thing: nearest to you and in the middle
+			for _, d in ctx.RemotePlanes.model(1):GetDescendants() do
+				if d:IsA("BasePart") and d.Transparency < 0.9 then
+					local at = if d.Anchored then d.CFrame else nil
+					if at then
+						top = math.max(top, up(at.Position))
+					end
+				end
+			end
+			top = math.max(top, up((cf * CF.new(0, 3, 4)).Position))
+			local near, far = up((cf * CF.new(0, 0, -30)).Position), up((cf * CF.new(0, 0, -120)).Position)
+			assert(near - top > 0.8 and far - top > 3, `{device}, {what}: aim {near} and {far}, plane up to {top}`)
+			return top, near, far
+		end
+		local function back()
+			return ctx.Pilot.cframe():PointToObjectSpace(h.camera.CFrame.Position)
+		end
+		local top, near, far = framed("cruise")
+		assert(math.abs(back().Magnitude - math.sqrt(out * out + 49)) < 0.8, `{device}: {back().Magnitude} studs back`)
+		print(`{device}: fin at {math.round(top * 10) / 10}, aim circle at {math.round(near * 10) / 10} (30 studs) to {math.round(far * 10) / 10} (120), degrees from the middle`)
+		local calm, still = h.camera.FieldOfView, back().Z
+		input.boost = true
+		h.step(1 / 60, 45)
+		framed("boost")
+		assert(h.camera.FieldOfView > calm + 6 and back().Z > still + 1, `boost: view {h.camera.FieldOfView}, {back().Z} back`)
+		input.boost = false
+		h.receive("Correct", CF.lookAt(V.new(-250, 60, 0), V.new(0, 60, 0)), 40)
+		h.step(1 / 60, 90)
+		input.brake = true
+		h.step(1 / 60, 40)
+		framed("brake")
+		assert(h.camera.FieldOfView < calm - 6 and back().Z < still - 4, `brake: view {h.camera.FieldOfView}, {back().Z} back`)
+		-- less camera shake: neither throws the view about
+		t.shake = 0
+		h.step(1 / 60, 90)
+		assert(math.abs(back().Z - still) < 1.2 and h.camera.FieldOfView > calm - 2, "the view was thrown with less shake")
+		t.shake = 1
+		ctx.Input.read = real
+		t.ok()
+	end
 end
 
 -- 4c. Crisp: the stick at every plane and frame rate, the ROLL button, the aim circle, the end of a match

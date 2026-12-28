@@ -4,7 +4,8 @@
 --   RemotePlanes.pose(slot): (CFrame?, speed)     as drawn, your own included; nil while down
 --   RemotePlanes.model(slot): Model?
 --   RemotePlanes.rider(slot): number?     whose mini avatar sits in it (a UserId); nil = the peg pilot
---   RemotePlanes.velocity(slot): Vector3, .boosting(slot), .rolling(slot): boolean
+--   RemotePlanes.velocity(slot): Vector3, .boosting(slot), .rolling(slot), .braking(slot): boolean
+--     braking: your own air brake; others only if their snapshot pose says `braking`
 --   RemotePlanes.sees(slot): boolean              no wall between the camera and that plane (a few checks a second)
 --   RemotePlanes.time(): number                   server time of the picture on screen: what a shot is aimed at
 --   RemotePlanes.stats(): counts, for tests
@@ -32,6 +33,7 @@ local Avatars = require(script.Parent.Parent.Avatars)
 local N = Config.Net
 local KEPT = 8 -- snapshots per plane
 local TRUST = 0.5 -- seconds an event beats the slot's `Alive`
+local SPIN_BRAKE = 0.8 -- radians/s with the air brake out: nearly stopped
 local SPIN_SLOW, SPIN_FAST = 5, 40 -- radians/s of the propeller, from the slowest a plane flies to full boost
 local BLUR_ON, BLUR_OFF = 0.4, 0.34 -- share of that range: above it a soft disc, below it you can count the blades
 local SPIN_RANGE: { [string]: number } = { Low = 70, Medium = 150, High = 260 }
@@ -59,9 +61,11 @@ type Plane = {
 	velocity: Vector3,
 	boosting: boolean,
 	rolling: boolean,
+	braking: boolean,
 	guessed: boolean, -- drawn past the newest snapshot
 	ease: Vector3, -- what is left of the jump back from a guess
 	angle: number,
+	spin: number, -- of the propeller now, radians/s
 	blur: boolean, -- propeller drawn as a disc
 	parked: boolean,
 	seen: boolean,
@@ -108,9 +112,11 @@ for n = 1, MatchConfig.Seats do
 		velocity = Vector3.zero,
 		boosting = false,
 		rolling = false,
+		braking = false,
 		guessed = false,
 		ease = Vector3.zero,
 		angle = n,
+		spin = SPIN_SLOW,
 		blur = true,
 		parked = true,
 		seen = true,
@@ -159,6 +165,10 @@ end
 
 function RemotePlanes.rolling(slot: number): boolean
 	return planes[slot] ~= nil and planes[slot].rolling
+end
+
+function RemotePlanes.braking(slot: number): boolean
+	return planes[slot] ~= nil and planes[slot].braking
 end
 
 function RemotePlanes.sees(slot: number): boolean
@@ -404,7 +414,7 @@ end
 
 local function hide(p: Plane)
 	p.cf, p.speed, p.velocity = nil, 0, Vector3.zero
-	p.boosting, p.rolling = false, false
+	p.boosting, p.rolling, p.braking = false, false, false
 	if not p.parked then
 		p.parked = true
 		if p.model then
@@ -440,6 +450,7 @@ local function sample(p: Plane, time: number, dt: number): CFrame?
 	p.velocity = (b.position - a.position) / gap
 	local near = if share > 0.5 then b else a
 	p.boosting, p.rolling = near.boosting, near.rolling
+	p.braking = (near :: any).braking == true
 
 	-- back from a guess: slide over instead of jumping
 	local before = p.cf
@@ -462,6 +473,8 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 			p.speed = s.speed
 			p.velocity = cf.LookVector * s.speed
 			p.boosting, p.rolling = s.boosting, s.rollTime > 0
+			local input: any = ctx.Input
+			p.braking = input ~= nil and input.read().brake == true and not s.boosting
 		end
 	elseif not p.down then
 		cf = sample(p, shownTime, dt)
@@ -479,8 +492,9 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 			local stats = Config.Planes[p.planeId] or Config.Planes[Config.DefaultPlane]
 			local slow = stats.speed * Config.Handling.slow
 			local share = math.clamp((p.speed - slow) / (stats.boostSpeed - slow), 0, 1)
-			p.angle = (p.angle + (SPIN_SLOW + (SPIN_FAST - SPIN_SLOW) * share) * dt) % (2 * math.pi)
-			local blur = share > (if p.blur then BLUR_OFF else BLUR_ON)
+			p.spin += ((if p.braking then SPIN_BRAKE else SPIN_SLOW + (SPIN_FAST - SPIN_SLOW) * share) - p.spin) * (1 - math.exp(-12 * dt))
+			p.angle = (p.angle + p.spin * dt) % (2 * math.pi)
+			local blur = not p.braking and share > (if p.blur then BLUR_OFF else BLUR_ON)
 			if blur ~= p.blur then
 				p.blur = blur
 				PlaneModel.blur(model, blur)

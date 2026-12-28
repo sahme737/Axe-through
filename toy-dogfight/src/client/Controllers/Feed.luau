@@ -350,7 +350,7 @@ function WAITS.Moment(data, me)
 		end
 		Feed.mine({
 			title = def.text,
-			sub = with,
+			sub = with or (if data.kind == "slipped" or data.kind == "overshot" then Ui.Fight.full else nil),
 			short = short,
 			rank = def.rank,
 			size = def.size,
@@ -625,6 +625,14 @@ function Feed.start(_context: any)
 			handler(data, UiKit.mySlot())
 		end
 	end)
+	for _, kind in { "overshot", "lost" } do
+		ctx.Threat.on(kind, function()
+			local me = UiKit.mySlot()
+			if me and screen.gui.Enabled then
+				WAITS.Moment({ kind = kind, slot = me, parts = 0 }, me)
+			end
+		end)
+	end
 	RunService.Heartbeat:Connect(function()
 		if screen.gui.Enabled then
 			watchBases()

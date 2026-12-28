@@ -92,10 +92,10 @@ local Medals: { MedalDef } = {
 }
 
 if JOBS then
-	table.insert(Daily.medium, { id = "m_job", text = "Win %d team jobs", event = "jobWin", target = 5, reward = 60, level = 1 } :: GoalDef)
+	table.insert(Daily.medium, { id = "m_job", text = "Win %d team jobs", event = "jobWin", target = 3, reward = 60, level = 1 } :: GoalDef)
 	table.insert(
 		Weekly.team,
-		{ id = "w_job", text = "Win %d team jobs this week", event = "jobWin", target = 22, reward = 250, level = 1 } :: GoalDef
+		{ id = "w_job", text = "Win %d team jobs this week", event = "jobWin", target = 11, reward = 250, level = 1 } :: GoalDef
 	)
 	table.insert(Medals, { id = "firstJob", text = "Win your first team job", event = "jobWin", target = 1, reward = 10 } :: MedalDef)
 	table.insert(Medals, { id = "job50", text = "Win 50 team jobs", event = "jobWin", target = 50, reward = 150 } :: MedalDef)

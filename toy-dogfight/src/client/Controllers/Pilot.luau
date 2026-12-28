@@ -258,6 +258,7 @@ local function send(s: Flight.State, dt: number)
 	info.firing = ctx.Input.firing() or ctx.Input.auto()
 	info.crash = crash
 	info.active = ctx.Input.takeActive()
+	info.braking = ctx.Input.braking()
 	crash = 0
 	sendState:FireServer(Snapshot.packOwn(s, workspace:GetServerTimeNow(), info))
 end
@@ -446,7 +447,7 @@ local function step(dt: number)
 	ctx.Lock.step(if over then nil else s, dt)
 	local held = ctx.Lock.target()
 	if held and not input.away() then
-		wish = Flight.guide(s, wish, stats, Ballistics.lead(s.position, held.position, held.velocity, PELLET), Combat.LockOn.steer)
+		wish = Flight.guide(s, wish, stats, Ballistics.lead(s.position, held.position, held.velocity, PELLET), ctx.Lock.steer())
 	elseif not over and not input.away() and on("LineUp") then
 		local at = lineUp(s, dt, input.firing())
 		if at then

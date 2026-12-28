@@ -1122,10 +1122,10 @@ function UiKit.job(): (any, any)
 	return if def then folder else nil, def
 end
 
--- The ROLL button and its hint come at this pilot level; keys, bumpers and the flick always work
+-- The ROLL button and its hint come after the first finished match; keys, bumpers and the flick always work
 function UiKit.canRoll(): boolean
 	local view = UiKit.profile
-	return view ~= nil and view.level >= Missions.Controls.rollLevel
+	return view ~= nil and (((view.stats and view.stats.match) or 0) >= 1 or ((view.stats and view.stats.match) or 0) >= Ui.RollButton.matches)
 end
 
 local seat: number? = nil

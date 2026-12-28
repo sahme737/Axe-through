@@ -151,12 +151,15 @@ Sounds.SmashOther = { "SmashCardboard", 1 } :: { any } -- a kind not listed
 Sounds.StagePitch = { 1, 0.93, 0.86 } -- a base topples lower and heavier each time
 Sounds.Battery = { top = 1.6, notes = 4, gap = 0.07 } -- pitch at a full bar (1 at an empty one), notes per bundle, seconds between them
 Sounds.PowerStep = 0.06 -- each POWER is this much higher
-Sounds.LowHealth = 0.35 -- same share as the smoke in Config.Combat
+Sounds.LowHealth = 0.35 -- share of health; the smoke starts earlier (Combat.HitFeedback.lowHealth)
 Sounds.CountdownWarmup = 3
 Sounds.CountdownFinale = 10
 Sounds.CountdownHot = 3 -- the last ones use CountdownLast
 
-Sounds.Hit = { step = 0.03, steps = 8 } -- each hit in a row is this much higher, up to so many steps
+Sounds.Hit = { step = 0.03, steps = 8, gap = 0.045, wait = 6 } -- each hit in a row is this much higher, up to so many steps; hits that land
+-- together tick one after the other, `gap` seconds apart, at most `wait` of them
+Sounds.Reward = { sound = "BoostStart", pitch = 1.3, volume = 1.3 } -- the happy whoosh of "overshot" and "slipped"
+Sounds.Brake = { sound = "BoostEmpty", pitch = 0.8 } -- the air brake: a puff
 
 -- `kind` of the Moment event, plainest first. When several land together only the highest plays.
 Sounds.Moments = {
@@ -351,24 +354,24 @@ Sounds.PhaseMusic = { Warmup = "Match", Playing = "Match", Finale = "Finale", Re
 
 -- id, seconds the recording lasts, name. A recording longer than its slot is faded out.
 Sounds.Picks = {
-	EngineOwn = { 9114255754, 22.3, "Electric Shaver Cu On Run Constant Handle 1" },
+	EngineOwn = { 105643892285314, 9, "Custom V6 engine sound rev (version 2)" }, -- Syed picked
 	EngineBoost = { 9114742802, 14.1, "Hair Dryer 3" },
-	EngineOther = { 9114657257, 14.3, "Grass Trimmer 2" },
+	EngineOther = { 9114657257, 14.3, "Grass Trimmer 2" }, -- Syed picked
 	RocketLoop = { 9119380593, 18.6, "Soldering From Sparklers 1" },
-	TrainLoop = { 9112760393, 27.0, "Comic Engine Constant 1" },
+	TrainLoop = { 2367520566, 8, "Train Move Sound" }, -- Syed picked
 	BoostStart = { 9126229267, 0.7, "Whoosh By Fast Airy Swooshing" },
 	BoostEmpty = { 9117018196, 1.0, "Mouth Poof Blowing A Burst Of Air 13" },
-	Roll = { 9120704709, 0.4, "Whooshes Fast Wipes Quick Airy Slices 2" },
-	BounceOwn = { 9117469154, 0.9, "Plastic Cup 8" },
-	Bounce = { 9117466962, 0.5, "Plastic Cup 3" },
+	Roll = { 99015845106904, 1, "barrel roll" }, -- Syed picked
+	BounceOwn = { 115866657746044, 1, "Pizza Tower Bump Mach 3+: named after another game, replace before publishing" }, -- Syed picked
+	Bounce = { 115866657746044, 1, "Pizza Tower Bump Mach 3+: replace before publishing" }, -- Syed picked
 	CrashOwn = { 9117447963, 1.0, "Plastic Break Impact Plastic Window Thud 2" },
 	FlyBy = { 9126229255, 1.2, "Whoosh By Fast Airy Swooshing" },
-	Launch = { 12222124, 1, "Short spring sound" },
-	GunOwn = { 9119669618, 0.5, "Suction Pop 6 (toy pop gun)" },
-	Gun = { 9116312491, 0.6, "Lip Pops Dry Plosive Short Snaps 2" },
-	Whiz = { 9117159648, 0.3, "Oowhup Beeps Whirring Zip Bys 2" },
-	RocketLaunch = { 9114447104, 5.3, "Fireworks Fast 2 (whistler)" },
-	RocketBoom = { 9113263647, 0.9, "Balloon Pop 4" },
+	Launch = { 90856500472439, 2, "a train take off" }, -- Syed picked
+	GunOwn = { 116776351426986, 0.5, "PelletGunHit" }, -- Syed picked
+	Gun = { 9116312491, 0.6, "Lip Pops Dry Plosive Short Snaps 2" }, -- Syed picked
+	Whiz = { 9119137862, 1.1, "Silencer Dry 3" }, -- Syed picked
+	RocketLaunch = { 105480408742150, 2, "Fire Rocket1" }, -- Syed picked
+	RocketBoom = { 126799724964079, 4, "Crack1" }, -- Syed picked
 	BandTwang = { 9126163554, 0.8, "Violin String Pluck Single Notes" },
 	BandSnap = { 9125885829, 1.6, "Rubber Glove Snaps" },
 	MarbleDrop = { 9114596112, 0.6, "Glass Clinks 11" },
@@ -376,7 +379,7 @@ Sounds.Picks = {
 	FireworkLaunch = { 9114447096, 5.9, "Fireworks Fast 1 (whistler)" },
 	FireworkBoom = { 9114466793, 0.91, "Flash Bulb 2 (pop and crackle)" },
 	PelletHit = { 9125759315, 0.6, "Plastic Switch Single Clicks" },
-	PlaneHit = { 9116201630, 0.7, "Knock Slap Plastic 6" },
+	PlaneHit = { 9125672726, 1.5, "Metal Impact Sledge Hammer Hits" }, -- Syed picked
 	SmashCardboard = { 9113562807, 0.9, "Box Grab Department Store Type 10" },
 	SmashCrockery = { 9117653229, 1.7, "Plate Break Concrete Floor 7" },
 	SmashGlass = { 9114592829, 1.4, "Glass Breaks 11" },
@@ -396,8 +399,8 @@ Sounds.Picks = {
 	HitTaken = { 9117482548, 0.7, "Plastic Cup 28" },
 	LowHealth = { 9113399926, 1.0, "Beeps Simple 5" },
 	RocketWarning = { 9125462420, 0.6, "Cordless Phone Single Beeps" },
-	PlaneBurst = { 9117507083, 4.4, "Plastic Drop 4" },
-	DownOwn = { 9119198140, 1.4, "Slide Whistle 4" },
+	PlaneBurst = { 96536111445036, 4, "Firework sound explode" }, -- Syed picked
+	DownOwn = { 116513155442230, 1, "Jetpack crashing down" }, -- Syed picked
 	Takedown = { 9126074189, 0.9, "Bright ding" },
 	Assist = { 9126073064, 1.1, "Synth Sparkle Tone Ding, short" },
 	Streak = { 1841173511, 5, "Magical (g)" },
@@ -446,11 +449,11 @@ Sounds.Picks = {
 	LevelUp = { 1841173394, 6, "Magical (a)" },
 } :: { [string]: { any } }
 Sounds.LoopParts = { -- without the switching on and off
-	EngineOwn = { 4, 18 },
+	EngineOwn = { 1.5, 7.5 },
 	EngineOther = { 3, 11 },
 	EngineBoost = { 3, 11 },
 	RocketLoop = { 2, 16 },
-	TrainLoop = { 3, 24 },
+	TrainLoop = { 1, 7 },
 } :: { [string]: { number } }
 for name, pick in Sounds.Picks do
 	local def = Sounds.List[name]

@@ -504,10 +504,11 @@ function Jobs.step(_dt: number, now: number)
 		return
 	end
 	if Jobs.kind == "" then
-		local at = R.at[nextCall]
-		if at and at ~= R.newcomer.at and ctx.Match.clock() >= at and ctx.Slots.first() then
-			nextCall += 1
-		elseif at and ctx.Match.clock() >= at then
+		local at: number? = R.at[nextCall]
+		if ctx.Slots.first() then
+			at = if nextCall == 1 then R.newcomer.at else nil
+		end
+		if at and ctx.Match.clock() >= at then
 			Jobs.call()
 		end
 		return

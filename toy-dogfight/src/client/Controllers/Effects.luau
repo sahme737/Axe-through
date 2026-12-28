@@ -20,7 +20,7 @@
 --   Effects.kick(amount)                                                  0..1 camera kick with reduced shake already applied: calls CameraRig.kick
 -- THINGS CALLS (docs/MISSIONS.md 4). `n` and `target` as in TargetRules. `cf` = its middle, turned as it stood (Things.pose).
 --   Effects.thingDown(n, target, cf, by?, how?)           hide the model in the same frame: its pieces play the joke from here on
---   Effects.thingHit(n, position, damage)                     any hit on a thing, yours or not; missiles too
+--   Effects.thingHit(n, position, damage, own?)               any hit on a thing; missiles too. own = yours, counted by the server: it flashes
 --   Effects.baseStage(team, stage)                       1, 2, 3: call it as ToyModel.stage changes. The model stays yours
 -- BY THEMSELVES, from events and MatchState: the glow round battery bundles and their bits (Things draws the batteries), POWER UP, pillows
 -- puffing up, and the knock-out on `BaseDown` (five seconds, from the fort's own pieces).
@@ -30,6 +30,8 @@
 --   Effects.jobEnd(kind, winner, from?, to?) may be called too, in the frame of the event: it then knows the places best. Counted once.
 -- A fort that takes a blow is Things' own model: its welds move for up to two seconds and are put back. Do not `place` it meanwhile.
 -- Camera kicks for being hit, your own shoot-down, a boost start, bumps and blasts are all sent from here: do not kick again.
+-- Every hit of yours that the server counts gives one white flash and one plastic chip (Effects.hit, or thingHit with own): nothing else does.
+-- The air brake (RemotePlanes.braking), a shaken missile and "overshot" (Threat) are drawn from here by themselves.
 -- Events that carry `late = true` (told to someone who has just joined) leave no burst.
 -- NOT HERE: drawing planes, projectiles, pickups and the train. Hiding a plane on `Down` is RemotePlanes' job.
 local Lighting = game:GetService("Lighting")
@@ -40,6 +42,7 @@ local Shared = ReplicatedStorage.Shared
 local Combat = require(Shared.Config.Combat)
 local Batteries = require(Shared.Config.Missions).Batteries
 local Fx = require(Shared.Config.Effects)
+local Flying = require(Shared.Config.Flight)
 local Kits = require(Shared.Config.Kits)
 local Layout = require(Shared.Layout)
 local MeshKit = require(Shared.MeshKit)
@@ -96,6 +99,9 @@ type Piece = {
 	rest: boolean,
 	ends: number,
 	live: boolean,
+	wing: boolean, -- the one that twirls down
+	seed: boolean, -- and is still doing it
+	wake: Rig?, -- rides along for the first moment
 }
 type PieceSet = { key: string, pieces: { Piece }, live: boolean, age: number, color: Color3 }
 type SlotInfo = {
@@ -123,6 +129,8 @@ type PlaneRig = {
 	lean: number?,
 	rollUntil: number,
 	boosting: boolean,
+	bad: boolean, -- thick grey smoke
+	braking: boolean,
 }
 type RoomItem = { inst: any, light: boolean, color: Color3 }
 type RoomState = { id: string, min: Vector3, max: Vector3, team: number, items: { RoomItem } }
@@ -691,6 +699,10 @@ local function sequence(colors: Colors): ColorSequence
 	return ColorSequence.new(keys)
 end
 
+local function rigKey(slot: number): string
+	return slots[slot].key .. slots[slot].look.trail .. (if slot == me() then "*" else "")
+end
+
 local function buildRig(slot: number, model: Model): PlaneRig?
 	local body = model.PrimaryPart
 	if not body then
@@ -699,7 +711,7 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 	local info = slots[slot]
 	local rig: PlaneRig = {
 		model = model,
-		key = info.key .. info.look.trail,
+		key = rigKey(slot),
 		made = {},
 		switch = {},
 		muzzles = {},
@@ -711,6 +723,8 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 		lean = nil,
 		rollUntil = 0,
 		boosting = false,
+		bad = false,
+		braking = false,
 	}
 	local function at(name: string, offset: Vector3?): Attachment
 		local mark = body:FindFirstChild(name)
@@ -785,6 +799,18 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 	local streak = teamColor(info.team):Lerp(WHITE, 0.55)
 	ribbon("streak", "WingL", { WHITE, streak }, Fx.Boost.streakWidth, Fx.Boost.streakLife, 0.5, 0.2)
 	ribbon("streak", "WingR", { WHITE, streak }, Fx.Boost.streakWidth, Fx.Boost.streakLife, 0.5, 0.2)
+	if slot == me() then
+		for _, tip in { "WingL", "WingR" } do
+			ribbon("tips", tip, { WHITE }, Fx.Tips.width, Fx.Tips.life, 0.4, Fx.Tips.clear)
+		end
+		if level() ~= "Low" then
+			local lamp = Instance.new("PointLight")
+			lamp.Name = "OwnLamp"
+			lamp.Range, lamp.Brightness, lamp.Color, lamp.Shadows = Fx.Lamp.range, Fx.Lamp.brightness, Fx.Lamp.color, false
+			lamp.Parent = at("Seat", v3(0, Fx.Lamp.up, 0))
+			table.insert(rig.made, lamp)
+		end
+	end
 	local jet = stream("jet", "Tail", Fx.Emitters.spray, ColorSequence.new(Fx.Colors.air, streak), Fx.Boost.jet)
 	jet.Size = NumberSequence.new(0.9, 0)
 	jet.Speed = NumberRange.new(1, 5)
@@ -850,23 +876,189 @@ local function makeMarks()
 	end
 end
 
-local function flashWhite(slot: number)
-	if clock >= whiteAgain[slot] and mayFlash() then
-		whiteUntil[slot] = clock + Fx.White.time
-		whiteAgain[slot] = clock + Fx.White.gap
+local flashes = 0 -- of your own hits, for tests
+local function flashWhite(slot: number, mine: boolean?)
+	if not mayFlash() then
+		return
+	end
+	if clock < whiteAgain[slot] then
+		local cf = if mine then pose(slot) else nil
+		if not cf or (cf.Position - eye).Magnitude < Fx.White.near then
+			return
+		end
+	end
+	flashes += if mine then 1 else 0
+	whiteUntil[slot] = clock + Fx.White.time
+	whiteAgain[slot] = clock + Fx.White.gap
+end
+
+-- The same for toys, forts and what a job brings: two highlights are enough for one pair of guns
+type ThingMark = { mark: Highlight, n: number, till: number }
+local thingMarks: { ThingMark } = {}
+local thingAgain: { [number]: number } = {}
+local function makeThingMarks()
+	for _ = 1, 2 do
+		local h = Instance.new("Highlight")
+		h.Name = "Mark"
+		h.Enabled = false
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.FillColor = WHITE
+		h.FillTransparency = Fx.White.clear
+		h.OutlineTransparency = 1
+		h.Parent = folder
+		table.insert(thingMarks, { mark = h, n = 0, till = 0 })
+	end
+end
+local function flashThing(n: number, position: Vector3)
+	local things = ctx and ctx.Things
+	local model: Model? = things and things.model and things.model(n)
+	if not model or not mayFlash() then
+		return
+	end
+	local target = TargetRules.byNumber[n]
+	local large = (target and target.group == "base") or (position - eye).Magnitude < Fx.White.near
+	if large and clock < (thingAgain[n] or 0) then
+		return
+	end
+	thingAgain[n] = clock + Fx.White.gap
+	local use = thingMarks[1]
+	for _, m in thingMarks do
+		if m.n == n then
+			use = m
+			break
+		elseif m.till < use.till then
+			use = m
+		end
+	end
+	flashes += 1
+	use.n, use.till = n, clock + Fx.White.time
+	use.mark.Adornee = model
+	use.mark.Enabled = true
+end
+local function stepThingMarks()
+	for _, m in thingMarks do
+		if m.n ~= 0 and clock >= m.till then
+			m.n = 0
+			m.mark.Enabled = false
+		end
+	end
+end
+
+-- The air brake ------------------------------------------------------------------------------------------------------------------
+
+type Flaps = { left: Part, right: Part, slot: number, open: number, puff: number }
+local flaps: { Flaps } = {}
+local proudUntil: { [number]: number } = {} -- air streaks after a trick that worked
+
+local function makeFlaps()
+	for i = 1, Fx.Brake.pairs do
+		flaps[i] = { left = newPart("Flap"), right = newPart("Flap"), slot = 0, open = 0, puff = 0 }
+	end
+end
+
+local function putAway(f: Flaps)
+	f.slot, f.open = 0, 0
+	f.left.CFrame, f.right.CFrame = PARK, PARK
+end
+
+local function stepFlaps(dt: number)
+	local B = Fx.Brake
+	local asks: ((number) -> boolean)? = ctx.RemotePlanes.braking
+	if not asks then
+		return
+	end
+	for slot, info in slots do
+		if info.alive and asks(slot) then
+			local free: Flaps?, has = nil, false
+			for _, f in flaps do
+				has = has or f.slot == slot
+				free = free or (if f.slot == 0 then f else nil)
+			end
+			local cf = pose(slot)
+			if not has and free and cf and (slot == me() or (cf.Position - eye).Magnitude < pick(Fx.Caps.slotRange)) then
+				free.slot, free.open, free.puff = slot, 0, B.gap
+				local color = teamColor(info.team)
+				free.left.Color, free.right.Color = color, color
+				Effects.emit("puff", cf.Position, cf.LookVector, Fx.Colors.air, B.start, slot == me())
+			end
+		end
+	end
+	for _, f in flaps do
+		if f.slot ~= 0 then
+			local model = planeModel(f.slot)
+			local body = model and model.PrimaryPart
+			local on = asks(f.slot)
+			f.open += ((if on then 1 else 0) - f.open) * (1 - math.exp(-B.snap * dt))
+			if not body or not slots[f.slot].alive or (not on and f.open < 0.05) then
+				putAway(f)
+				continue
+			end
+			f.puff -= dt
+			local puff = on and f.puff <= 0
+			if puff then
+				f.puff = B.gap / pick(Fx.Caps.amount)
+			end
+			for _, name in { "WingL", "WingR" } do
+				local mark = body:FindFirstChild(name)
+				if mark and mark:IsA("Attachment") then
+					local tip = mark.CFrame.Position
+					local part = if name == "WingL" then f.left else f.right
+					part.Size = v3(math.abs(tip.X) * B.size.X, B.size.Y, B.size.Z)
+					local hinge = body.CFrame * CFrame.new(tip.X * B.out, tip.Y + B.size.Y, tip.Z)
+					part.CFrame = hinge * CFrame.Angles(-math.rad(B.open) * f.open, 0, 0) * CFrame.new(0, 0, B.size.Z / 2)
+					if puff then
+						Effects.emit("puff", part.CFrame.Position, UP, WHITE, 1, f.slot == me())
+					end
+				end
+			end
+		end
+	end
+end
+
+-- The nearest enemies in sight wear a line in their colour; the same Highlight turns white when they are hit
+local outlined: { [number]: boolean } = {}
+local function readOutlines()
+	local O = Fx.Outline
+	local own = me()
+	local cf = own and pose(own)
+	local sees: ((number) -> boolean)? = ctx.RemotePlanes.sees
+	type Found = { slot: number, far: number }
+	local found: { Found } = {}
+	if own and slots[own] and slots[own].alive and cf and sees and level() ~= "Low" then
+		for slot, info in slots do
+			local at = if info.alive and info.team ~= slots[own].team then pose(slot) else nil
+			if at and sees(slot) then
+				local far = (at.Position - cf.Position).Magnitude
+				if far < O.range then
+					table.insert(found, { slot = slot, far = if outlined[slot] then far * O.keep else far })
+				end
+			end
+		end
+		table.sort(found, function(a: Found, b: Found): boolean
+			return a.far < b.far
+		end)
+	end
+	table.clear(outlined)
+	for i = 1, math.min(O.count, #found) do
+		outlined[found[i].slot] = true
 	end
 end
 
 local markOn: { [number]: Model? } = {}
+local markLook: { [number]: number } = {} -- 0 nothing, 1 the line, 2 white, 3 both
 local function stepMark(slot: number, model: Model?)
-	local white = model ~= nil and slots[slot].alive and clock < whiteUntil[slot]
+	local up = model ~= nil and slots[slot].alive
+	local white = up and clock < whiteUntil[slot]
 	local h = highlights[slot]
-	if h.Enabled ~= white then
-		h.FillTransparency = Fx.White.clear
-		h.OutlineTransparency = 1
-		h.Enabled = white
+	local want = (if white then 2 else 0) + (if up and outlined[slot] then 1 else 0)
+	if markLook[slot] ~= want then
+		markLook[slot] = want
+		h.FillTransparency = if white then Fx.White.clear else 1
+		h.OutlineTransparency = if want % 2 == 1 then Fx.Outline.clear else 1
+		h.OutlineColor = teamColor(slots[slot].team):Lerp(WHITE, Fx.Outline.pale)
+		h.Enabled = want > 0
 	end
-	if white and markOn[slot] ~= model then
+	if want > 0 and markOn[slot] ~= model then
 		markOn[slot] = model
 		h.Adornee = model
 	end
@@ -891,11 +1083,12 @@ local function speedLines(cf: CFrame)
 	end
 end
 
+local skidTimer = 0
 local function stepPlane(slot: number, dt: number)
 	local info = slots[slot]
 	local model = planeModel(slot)
 	local rig = planeRigs[slot]
-	if rig and (rig.model ~= model or rig.key ~= info.key .. info.look.trail) then
+	if rig and (rig.model ~= model or rig.key ~= rigKey(slot)) then
 		dropRig(slot)
 		rig = nil :: any
 	end
@@ -961,10 +1154,38 @@ local function stepPlane(slot: number, dt: number)
 		turnOn(rig, "dashA", seen and beat == 0)
 		turnOn(rig, "dashB", seen and beat == 2)
 	end
-	turnOn(rig, "streak", seen and (boosting or rolling))
+	turnOn(rig, "streak", seen and (boosting or rolling or clock < (proudUntil[slot] or 0)))
 	turnOn(rig, "jet", seen and boosting)
+	if mine then
+		local _, speed = poseSpeed(slot)
+		local stats = Flying.Planes[info.planeId]
+		turnOn(rig, "tips", stats ~= nil and not boosting and speed > stats.boostSpeed * Fx.Tips.from)
+		local asks: ((number) -> boolean)? = ctx.RemotePlanes.braking
+		local braking = if asks then asks(slot) else false
+		if braking and not rig.braking then
+			Effects.kick(Fx.Kick.brake)
+		end
+		rig.braking = braking
+		-- close over a table: the air you push down blows the dust up
+		skidTimer -= dt
+		if skidTimer <= 0 and house and speed > Fx.Skid.speed and math.abs(cf.LookVector.Y) < Fx.Skid.level then
+			skidTimer = Fx.Skid.gap
+			local hit = workspace:Raycast(cf.Position, UP * -Fx.Skid.height, params)
+			if hit and hit.Normal.Y > 0.8 then
+				Effects.emit("puff", hit.Position - cf.LookVector * 3, UP, Fx.Colors.cream, Fx.Skid.count)
+			end
+		end
+	end
 	local hurt = info.health > 0 and info.health < Combat.HitFeedback.lowHealth
 	turnOn(rig, "sputter", seen and hurt)
+	local bad = hurt and info.health < Fx.Sputter.bad
+	if rig.bad ~= bad then
+		rig.bad = bad
+		for _, cough in rig.switch.sputter.items do
+			cough.Rate = (if bad then Fx.Sputter.worst else Fx.Sputter.rate) * pick(Fx.Caps.amount)
+			cough.Color = ColorSequence.new(if bad then Fx.Sputter.dark else Fx.Colors.cream)
+		end
+	end
 	turnOn(rig, "prize", info.prize)
 	if seen and hurt then
 		rig.boltTimer -= dt
@@ -1013,11 +1234,21 @@ end
 local sets: { [number]: PieceSet } = {}
 local prebuildTimer = 0
 
+local function dropWake(p: Piece)
+	local w = p.wake
+	if w then
+		p.wake = nil
+		w.emitter.Enabled = false
+		w.free = clock + Fx.Emitters.wake.life[2]
+	end
+end
+
 local function dropSet(slot: number)
 	local set = sets[slot]
 	if set then
 		sets[slot] = nil
 		for _, p in set.pieces do
+			dropWake(p)
 			p.model:Destroy()
 		end
 	end
@@ -1027,7 +1258,7 @@ local function buildSet(slot: number): PieceSet
 	dropSet(slot)
 	local info = slots[slot]
 	local pieces: { Piece } = {}
-	for _, model in PlaneModel.split(info.planeId, info.look, { detail = level() ~= "Low" }) do
+	for name, model in PlaneModel.split(info.planeId, info.look, { detail = level() ~= "Low" }) do
 		local root = model.PrimaryPart :: BasePart
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") then
@@ -1046,6 +1277,9 @@ local function buildSet(slot: number): PieceSet
 			rest = false,
 			ends = 0,
 			live = false,
+			seed = false,
+			wing = name == (if slot % 2 == 0 then "wingL" else "wingR"),
+			wake = nil,
 		})
 	end
 	local set: PieceSet = { key = info.key, pieces = pieces, live = false, age = 0, color = teamColor(info.team) }
@@ -1054,8 +1288,93 @@ local function buildSet(slot: number): PieceSet
 end
 
 local function endPiece(p: Piece)
+	dropWake(p)
 	p.live = false
 	p.model.Parent = nil
+end
+
+-- Rings: two curved beams make a circle that opens towards the camera
+type Ring = { a: Attachment, b: Attachment, beams: { Beam }, at: Vector3, wait: number, age: number }
+local rings: { Ring } = {}
+
+local function makeRings()
+	for i = 1, Fx.Burst.ring.pool do
+		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+		a.Name, b.Name = "RingA", "RingB"
+		a.Parent, b.Parent = holder, holder
+		local ring: Ring = { a = a, b = b, beams = {}, at = Vector3.zero, wait = 0, age = math.huge }
+		for k = 1, 2 do
+			local beam = Instance.new("Beam")
+			beam.Name = "Ring"
+			beam.Enabled = false
+			beam.Attachment0, beam.Attachment1 = a, b
+			beam.FaceCamera = true
+			beam.Segments = 20
+			beam.LightEmission = 0.35
+			beam.LightInfluence = 0
+			beam.Parent = holder
+			ring.beams[k] = beam
+		end
+		rings[i] = ring
+	end
+end
+
+local function openRing(at: Vector3, color: Color3, wait: number)
+	local use = rings[1]
+	for _, r in rings do
+		if r.age > use.age then
+			use = r
+		end
+	end
+	use.at, use.wait, use.age = at, wait, 0
+	for _, beam in use.beams do
+		beam.Color = ColorSequence.new(color)
+		beam.Enabled = false
+	end
+end
+
+local function stepRings(dt: number)
+	local R = Fx.Burst.ring
+	for _, r in rings do
+		if r.age == math.huge then
+			continue
+		end
+		if r.wait > 0 then
+			r.wait -= dt
+			continue
+		end
+		local k = r.age / R.time
+		r.age += dt
+		if k >= 1 then
+			r.age = math.huge
+			for _, beam in r.beams do
+				beam.Enabled = false
+			end
+			continue
+		end
+		local half = (R.from + (R.to - R.from) * (1 - (1 - k) * (1 - k))) / 2
+		local back = eye - r.at
+		-- X of the attachments is how a beam leaves them: straight up the screen, so that each beam is half a circle
+		local face = if back.Magnitude > 1 and math.abs(back.Unit.Y) < 0.98 then CFrame.lookAt(r.at, eye) else CFrame.new(r.at)
+		local stand = CFrame.Angles(0, 0, math.pi / 2)
+		r.a.CFrame = face * CFrame.new(-half, 0, 0) * stand
+		r.b.CFrame = face * CFrame.new(half, 0, 0) * stand
+		for i, beam in r.beams do
+			local bend = half * 4 / 3 * (if i == 1 then 1 else -1)
+			beam.CurveSize0, beam.CurveSize1 = bend, -bend
+			beam.Width0, beam.Width1 = R.thick, R.thick
+			beam.Transparency = NumberSequence.new(R.clear + (1 - R.clear) * k * k)
+			beam.Enabled = true
+		end
+	end
+end
+
+local function cotton(at: Vector3, color: Color3)
+	local P = Fx.Burst.puffs
+	local n = if level() == "Low" then P.low else P
+	local whole = pick(Fx.Caps.amount) -- emit scales; these numbers are already per level
+	Effects.emit("cotton", at, nil, Fx.Colors.cream, n.cotton / whole, true)
+	Effects.emit("core", at, nil, color, n.core / whole, true)
 end
 
 function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: number?)
@@ -1070,15 +1389,25 @@ function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: n
 	if ctx.Parachutes then
 		ctx.Parachutes.drop(slot, position, vel)
 	end
-	Effects.pop(position, 6, if mayFlash() then WHITE else color, 0.14, true)
+	if near(position, true) then
+		if mayFlash() then
+			Effects.pop(position, B.flash.radius, WHITE, B.flash.time, true)
+			glow(position, B.flash.light, B.flash.color)
+		end
+		openRing(position, if myKill then Fx.Colors.gold else Fx.Colors.cream, 0)
+		if myKill then
+			openRing(position, Fx.Colors.gold, B.ring.second)
+		end
+		after(B.puffs.after, function()
+			cotton(position + vel * B.puffs.after * 0.5, color)
+		end)
+	end
 	if myKill then
-		-- your own: bigger, golden, and it keeps falling for a moment
-		Effects.pop(position, B.own.pop, Fx.Colors.gold, B.own.popTime, true)
+		-- your own: golden, and it keeps falling for a moment
 		Effects.emit("spark", position, nil, Fx.Colors.gold, B.own.sparks, true)
 		Effects.emit("glitter", position, nil, Fx.Colors.gold, B.own.glitter, true)
 	end
 	local many = B.chips * (if myKill then B.own.chips else 1)
-	Effects.emit("puff", position, nil, Fx.Colors.cream, 9, true)
 	Effects.emit("spark", position, nil, color:Lerp(WHITE, 0.3), 14, true)
 
 	-- the owner's look, and the shooter's flourish on top
@@ -1125,6 +1454,23 @@ function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: n
 		p.rest = false
 		p.ends = B.life - B.poofGap * (#set.pieces - i)
 		p.live = true
+		p.seed = p.wing
+		if p.seed then
+			p.axis, p.spin = UP, B.seed.spin
+			p.turn = CFrame.Angles(0, 0, B.seed.lean)
+		end
+		dropWake(p)
+		for _, w in rigs.wake.list do
+			if w.free <= clock and near(position) then
+				w.free = math.huge
+				w.mount.CFrame = CFrame.new(p.pos)
+				w.emitter.Rate = B.wake.rate * pick(Fx.Caps.amount)
+				w.emitter.Color = ColorSequence.new(Fx.Colors.cream)
+				w.emitter.Enabled = true
+				p.wake = w
+				break
+			end
+		end
 		p.root.CFrame = at
 		p.model.Parent = folder
 	end
@@ -1149,10 +1495,17 @@ local function stepBursts(dt: number)
 				continue
 			end
 			any = true
+			if p.wake and (p.rest or set.age >= B.wake.time) then
+				dropWake(p)
+			end
 			if p.rest then
 				continue
 			end
-			p.vel -= UP * B.gravity * dt
+			if p.seed then
+				p.vel = p.vel * math.exp(-B.seed.drag * dt) - UP * B.seed.gravity * dt
+			else
+				p.vel -= UP * B.gravity * dt
+			end
 			local step = p.vel * dt
 			local normal: Vector3? = nil
 			if walls and step.Magnitude > 0.001 then
@@ -1174,14 +1527,18 @@ local function stepBursts(dt: number)
 				if into < 0 then
 					p.vel = (p.vel - normal * into) * B.slide - normal * into * B.bounce
 				end
+				p.seed = p.seed and normal.Y < 0.6
 				p.spin *= 0.7
-				p.axis = randomUnit()
+				p.axis = if p.seed then UP else randomUnit()
 				if normal.Y > 0.6 and p.vel.Magnitude < 7 then
 					p.rest = true
 				end
 			end
 			p.turn = CFrame.fromAxisAngle(p.axis, p.spin * dt) * p.turn
 			p.root.CFrame = p.turn + p.pos
+			if p.wake then
+				p.wake.mount.CFrame = CFrame.new(p.pos)
+			end
 		end
 		set.live = any
 	end
@@ -1720,6 +2077,22 @@ end
 
 local ON: { [string]: (any) -> () } = {}
 
+local function paintOf(slot: number): Color3
+	local paint = cosmetics[slots[slot].look.paint] or cosmetics[Kits.Defaults.Paint]
+	return paint.main or teamColor(slots[slot].team)
+end
+
+-- The pop and the one plastic chip of a hit that counted
+local function struck(at: Vector3, tint: Color3, chip: Color3, push: Vector3?)
+	local H = Fx.Hit
+	local back = eye - at
+	back = if back.Magnitude > 1 then back.Unit else UP
+	Effects.pop(at, H.flash, if mayFlash() then WHITE else tint:Lerp(WHITE, 0.3), H.flashTime, true)
+	Effects.emit("spray", at, back, tint, H.spray, true)
+	Effects.emit("spark", at, back, WHITE, H.sparks, true)
+	Effects.chips("bricks", at, { chip }, 1, { dir = (back + UP).Unit, spread = 0.4, velocity = push, important = true })
+end
+
 -- Your own hit, landing
 function Effects.hit(what: any, position: Vector3?)
 	local slot = what
@@ -1736,14 +2109,8 @@ function Effects.hit(what: any, position: Vector3?)
 	end
 	local own = me()
 	local color = teamColor(if own and slots[own] then slots[own].team else 3 - slots[slot].team)
-	local H = Fx.Hit
-	local back = eye - at
-	back = if back.Magnitude > 1 then back.Unit else UP
-	flashWhite(slot)
-	Effects.pop(at, H.flash, if mayFlash() then WHITE else color:Lerp(WHITE, 0.3), H.flashTime, true)
-	Effects.emit("spray", at, back, color, H.spray, true)
-	Effects.emit("spark", at, back, WHITE, H.sparks, true)
-	Effects.chips("paint", at, { color }, H.chips, { velocity = if cf then cf.LookVector * 30 else nil, speed = 0.7, important = true })
+	flashWhite(slot, true)
+	struck(at, color, paintOf(slot), if cf then cf.LookVector * 30 else nil)
 end
 
 function ON.Hit(data)
@@ -1763,6 +2130,16 @@ function ON.Hit(data)
 	end
 	if slot == own then
 		flashWhite(slot)
+		-- bits of your own plane fly off, and a puff in the colour of who did it
+		local tint = if isSlot(by) and by ~= slot then teamColor(slots[by].team) else Fx.Colors.cream
+		Effects.pop(at, Fx.Hit.flash * 0.7, tint, 0.14, true)
+		Effects.emit("puff", at, UP, tint:Lerp(WHITE, 0.5), Fx.Hurt.puffs, true)
+		Effects.chips("bricks", at, { paintOf(slot), WHITE }, Fx.Hurt.chips, {
+			dir = UP,
+			spread = 0.6,
+			velocity = if cf then cf.LookVector * 30 else nil,
+			important = true,
+		})
 		Effects.kick(if (tonumber(data.damage) or 0) >= Fx.Kick.bigHit then Fx.Kick.bigHitTaken else Fx.Kick.hitTaken)
 	end
 end
@@ -1967,6 +2344,28 @@ function MOMENT.payback(slot, cf, other)
 	Effects.emit("spark", cf.Position, nil, color:Lerp(WHITE, 0.3), M.sparks, slot == me())
 end
 
+function MOMENT.slipped(slot, cf)
+	-- the air you saved goes into the tank: rings of stars run into the tail, and the wings draw streaks
+	local R = Fx.Reward
+	local mine = slot == me()
+	proudUntil[slot] = clock + R.streaks
+	Effects.emit("glitter", cf.Position - cf.LookVector * 4, -cf.LookVector, Fx.Colors.gold, R.sparks, mine)
+	for i = 0, R.rings - 1 do
+		after(i * R.gap, function()
+			local now = pose(slot) or cf
+			for k = 1, scaled(R.stars) do
+				local a = k / scaled(R.stars) * TAU + i
+				local out = now.RightVector * math.cos(a) + now.UpVector * math.sin(a)
+				Effects.chips("stars", now.Position - now.LookVector * 5 + out * R.out, { Fx.Colors.gold, Fx.Colors.air }, 1, {
+					home = slot,
+					velocity = now.LookVector * 40,
+					important = mine,
+				})
+			end
+		end)
+	end
+end
+
 function ON.Moment(data)
 	if not isSlot(data.slot) or data.late then
 		return
@@ -2084,9 +2483,17 @@ function Effects.thingDown(n: number, target: Types.Target?, cf: CFrame, by: num
 	end
 end
 
-function Effects.thingHit(n: number, position: Vector3, damage: number)
+function Effects.thingHit(n: number, position: Vector3, damage: number, own: boolean?)
 	if isVector(position) then
-		Reactions.hit(n, position, tonumber(damage) or 0)
+		local target = TargetRules.byNumber[n]
+		if own and target then
+			local slot = me()
+			flashThing(n, position)
+			local home = state and state:GetAttribute("RedHome")
+			local theirs = teamColor(TargetRules.team(target, if type(home) == "string" then home else ""))
+			struck(position, teamColor(if slot and slots[slot] then slots[slot].team else 0), theirs, nil)
+		end
+		Reactions.hit(n, position, tonumber(damage) or 0, own)
 	end
 end
 
@@ -2378,6 +2785,11 @@ end
 local tick = 0
 
 local function resize()
+	for _, set in sets do
+		for _, p in set.pieces do
+			dropWake(p) -- its emitter may be about to go
+		end
+	end
 	sizeChips()
 	sizeRigs()
 	sizePops()
@@ -2405,6 +2817,7 @@ local function step(dt: number)
 		if type(now) == "string" then
 			setPhase(now)
 		end
+		readOutlines()
 		readHomes()
 		Reactions.read(state)
 		readJob()
@@ -2415,7 +2828,10 @@ local function step(dt: number)
 	for i in slots do
 		stepPlane(i, dt)
 	end
+	stepThingMarks()
+	stepFlaps(dt)
 	stepBursts(dt)
+	stepRings(dt)
 	stepRibbons(dt)
 	prebuild(dt)
 	stepDrops(dt)
@@ -2444,10 +2860,24 @@ function Effects.stats(): { [string]: number }
 	for _, s in splats do
 		splat += if s.faded then 0 else 1
 	end
+	local open, wakes, lit = 0, 0, 0
+	for _, r in rings do
+		open += if r.age < math.huge then 1 else 0
+	end
+	for _, w in rigs.wake.list do
+		wakes += if w.emitter.Enabled then 1 else 0
+	end
+	for _, g in glows do
+		lit += if g.age < g.life then 1 else 0
+	end
 	return {
+		flashes = flashes,
 		chips = #chips,
 		chipParts = #chips + #idleChips,
 		pops = #pops,
+		rings = open,
+		wakes = wakes,
+		lights = lit,
 		splats = splat,
 		bursts = live,
 		drops = drop,
@@ -2485,7 +2915,19 @@ function Effects.start(c: any)
 	grade = g
 
 	makeMarks()
+	makeThingMarks()
+	makeFlaps()
+	makeRings()
 	makeRibbons()
+	if c.Threat then
+		c.Threat.on("overshot", function()
+			local slot = me()
+			local cf = slot and pose(slot)
+			if slot and cf then
+				MOMENT.slipped(slot, cf)
+			end
+		end)
+	end
 	for i = 1, 4 do
 		local p = newPart("JobGlow")
 		p.Shape = Enum.PartType.Ball
