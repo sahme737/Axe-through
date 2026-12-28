@@ -197,6 +197,7 @@ return {
 
 	Crash = {
 		softDamage = 0, -- bumps are free
+		freeLevel = 4, -- people below this pilot level only bounce: walls never hurt somebody still learning
 		hardMin = 10, -- at Bounce.hardSpeed
 		hardMax = 35, -- at fullSpeed and above: three bad crashes, not one, end a Sprout
 		fullSpeed = 72,

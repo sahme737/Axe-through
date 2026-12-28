@@ -453,5 +453,36 @@ do
 	assert(snaps > 0, "and the planes from now on")
 	h.removePlayer(cat)
 end
+-- walls: somebody still learning only bounces, later they hurt
+do
+	local me = bob.slot()
+	local level = ctx.Profile.level
+	local function ram(lv)
+		ctx.Profile.level = function()
+			return lv
+		end
+		away()
+		Planes.list[me].respawnAt = 0
+		run(0.5)
+		assert(Planes.list[me].alive, "Bob flies")
+		bob.steer = function()
+			return { steer = V2.zero, boost = true, roll = 0, brake = false }
+		end
+		bob.state = Flight.new(CF.lookAt(V.new(150, 80, 60), V.new(150, 80, 1000)), 58)
+		put(me, bob.state.position, V.new(150, 80, 1000))
+		events = {}
+		run(4)
+		return count("Bounce", function(d)
+			return d.slot == me
+		end), count("Hit", function(d)
+			return d.weapon == "crash" and (d.slot == me or d.target == me)
+		end)
+	end
+	local bounced, hurt = ram(1)
+	assert(bounced > 0 and hurt == 0, "a new pilot only bounces off walls")
+	bounced, hurt = ram(Combat.Crash.freeLevel)
+	assert(bounced > 0 and hurt > 0, "walls hurt from level " .. Combat.Crash.freeLevel)
+	ctx.Profile.level = level
+end
 g.healthy()
 print("combat ok")

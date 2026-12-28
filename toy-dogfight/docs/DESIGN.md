@@ -29,6 +29,8 @@ Numbers live in `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau`; this 
 - Idle 40 s in play: back to the home screen, a bot takes over. During results and warmup nobody loses a seat: they may be at the workbench.
 - Teams change only at results. Friends stay together; otherwise human counts differ by at most 1.
 
+> **Walls (2026-12-28, game review):** people below pilot level 4 bounce off walls without losing health (`Crash.freeLevel`).
+
 ## 2. Flying
 
 The plane always flies forward. The stick turns and pitches it, and it levels itself 0.25 s after the stick is centred. Pitch is limited to 65 degrees, so nobody ends upside down. Boost, brake, roll.

@@ -384,6 +384,9 @@ local function crash(p: Plane, speed: number, pos: Vector3)
 		local player = slotOf(p.n).player
 		if player then
 			ctx.Analytics.crash(player)
+			if ctx.Profile.level(player) < C.freeLevel then
+				return
+			end
 		end
 		local share = math.clamp((speed - hard) / (C.fullSpeed - hard), 0, 1)
 		Planes.hurt(p.n, 0, C.hardMin + (C.hardMax - C.hardMin) * share, "crash", pos)
