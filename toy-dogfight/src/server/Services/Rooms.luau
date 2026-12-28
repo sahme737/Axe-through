@@ -6,10 +6,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
 local Layout = require(Shared.Layout)
-local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 local Types = require(Shared.Types)
 
@@ -25,7 +25,6 @@ local passedAt: { number } = {} -- slot -> time of its last pass
 local passers: { [string]: { [number]: number } } = {} -- room -> slot -> time of a pass that moved it
 local checkAt = 0
 local events: { [string]: boolean } = {}
-local game_: RemoteEvent
 
 local function publish(id: string)
 	local r, folder = Rooms.state[id], folders[id]
@@ -73,7 +72,7 @@ local function captured(id: string, team: number, n: number, now: number)
 	local parts, xp = Economy.action("capture")
 	ctx.Match.award(n, "capture", parts, xp, Config.PlayerScore.capture)
 	ctx.Goals.count(n, "capture")
-	game_:FireAllClients("Capture", { room = id, team = team, slots = slots })
+	Broadcast.all("Capture", { room = id, team = team, slots = slots })
 end
 
 local function pass(id: string, n: number, team: number, now: number)
@@ -90,7 +89,7 @@ local function pass(id: string, n: number, team: number, now: number)
 	if result.captured then
 		captured(id, team, n, now)
 	elseif result.darkened then
-		game_:FireAllClients("Capture", { room = id, team = 0, slots = { n } })
+		Broadcast.all("Capture", { room = id, team = 0, slots = { n } })
 	end
 end
 
@@ -101,7 +100,7 @@ function Rooms.darken(id: string, n: number, team: number) -- the big firework p
 	Rooms.state[id] = RoomRules.new(0)
 	passers[id] = {}
 	publish(id)
-	game_:FireAllClients("Capture", { room = id, team = 0, slots = if n > 0 then { n } else {} })
+	Broadcast.all("Capture", { room = id, team = 0, slots = if n > 0 then { n } else {} })
 end
 
 local function contests()
@@ -131,7 +130,7 @@ local function cues(clock: number)
 		local on = RoomRules.event(e.kind, clock)
 		if on ~= (events[e.kind] or false) then
 			events[e.kind] = on
-			game_:FireAllClients("RoomEvent", { room = e.room, kind = e.kind, on = on })
+			Broadcast.all("RoomEvent", { room = e.room, kind = e.kind, on = on })
 		end
 	end
 end
@@ -162,9 +161,18 @@ function Rooms.step(dt: number, now: number)
 	end
 end
 
+function Rooms.start(_: any)
+	Broadcast.onReady(function(player: Player)
+		for _, e in Layout.Events do
+			if events[e.kind] then
+				Broadcast.to(player, "RoomEvent", { room = e.room, kind = e.kind, on = true, late = true })
+			end
+		end
+	end)
+end
+
 function Rooms.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
 	local root = Instance.new("Folder")
 	root.Name = "Rooms"
 	for _, switch in Layout.Switches do

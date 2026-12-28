@@ -47,6 +47,7 @@ end
 
 local PAGES = { { "WORKBENCH", "Workbench", "Workbench" }, { "PAINT SHOP", "ShopUi", "Looks" }, { "GOALS", "Goals", "Goals" }, { "Settings", "Settings", "Settings" } }
 
+local lastGui
 for _, set in { { 1280, 720, false }, { 844, 390, true }, { 667, 375, true }, { 1180, 820, true } } do
 	local at = `{set[1]}x{set[2]}`
 	local h = boot({ size = { set[1], set[2] }, touch = set[3] })
@@ -82,6 +83,11 @@ for _, set in { { 1280, 720, false }, { 844, 390, true }, { 667, 375, true }, { 
 		assert(not h.C(page[2]).isOpen(), at .. " back out of " .. page[2])
 	end
 	clean(h, at .. " pages")
+	lastGui = h.gui
+end
+-- A UIGradient on a CanvasGroup tints everything inside it
+for _, g in lastGui:GetDescendants() do
+	assert(g.ClassName ~= "CanvasGroup" or not g:FindFirstChildOfClass("UIGradient"), "gradient on a CanvasGroup: " .. g:GetFullName())
 end
 print("ui: pages open and close, nothing left behind")
 
@@ -334,6 +340,56 @@ do
 	clean(h, "skip")
 end
 print("ui: first match and flight school")
+
+-- Roblox's own screens: score list and health never, chat only in flight and out of the way
+for _, touch in { false, true } do
+	local h = boot({ touch = touch, size = touch and { 844, 390 } or nil, coreFails = 7 })
+	h.step(1 / 60, 90)
+	for _, kind in { "PlayerList", "Backpack", "Health", "EmotesMenu", "Chat" } do
+		assert(h.core[kind] == false, kind .. " is off, however late Roblox is ready")
+	end
+	local gs = h.services.GuiService
+	assert(h.chatWindow.Enabled == false and gs.AutoSelectGuiEnabled == true)
+	gs.SelectedObject = h.find("Home", "Fly")
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.step(1 / 60, 5)
+	assert(h.core.Chat == true and h.chatWindow.Enabled and h.chatWindow.WidthScale < 0.8, "chat in flight, small")
+	assert((h.coreSet.ChatActive == false) == touch, "folded away on phones only")
+	assert(gs.AutoSelectGuiEnabled == false and rawget(gs, "SelectedObject") == nil, "no button steals the gamepad in flight")
+	h.C("Settings").open()
+	h.step(1 / 60, 5)
+	assert(h.core.Chat == false and gs.AutoSelectGuiEnabled == true, "not over the menu")
+	-- typing: Backspace deletes a letter and nothing else
+	h.chatBar.IsFocused = true
+	key(h, "Backspace")
+	assert(h.C("Settings").isOpen(), "Backspace belongs to the chat")
+	h.chatBar.IsFocused = false
+	key(h, "Backspace")
+	assert(not h.C("Settings").isOpen())
+	clean(h, "core gui")
+end
+
+-- The loading screen: up until the client is ready, then gone
+do
+	local h = Env.new({})
+	h.loading()
+	h.step(1 / 60, 120)
+	local gui = h.gui:FindFirstChild("Loading")
+	assert(gui and gui.ZIndexBehavior.Name == "Sibling")
+	for _, g in gui:GetDescendants() do
+		assert(g.ClassName ~= "CanvasGroup" or not g:FindFirstChildOfClass("UIGradient"), "loading tint")
+	end
+	h.gui:SetAttribute("UiReady", true)
+	h.step(1 / 60, 90)
+	assert(h.gui:FindFirstChild("Loading") == nil, "loading goes away")
+	h.gui:SetAttribute("UiReady", nil)
+	h.loading()
+	h.step(1 / 10, 270)
+	assert(h.gui:FindFirstChild("Loading") == nil, "and never stays for ever")
+	clean(h, "loading")
+end
+print("ui: chat, core screens, loading")
 
 -- Thumbs
 for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do

@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local FlightConfig = require(Shared.Config.Flight)
 local Kits = require(Shared.Config.Kits)
@@ -277,7 +278,7 @@ function Slots.join(player: Player)
 	if not s then
 		if not table.find(waiting, player) then
 			table.insert(waiting, player)
-			Net.event("Game"):FireClient(player, "Notice", { text = "All seats are taken. You are next!" })
+			Broadcast.to(player, "Notice", { text = "All seats are taken. You are next!" })
 		end
 		return
 	end
@@ -306,7 +307,7 @@ function Slots.leave(player: Player, notice: string?)
 	ctx.Bots.reset(s.n)
 	Slots.retier()
 	if notice and player.Parent then
-		Net.event("Game"):FireClient(player, "Notice", { text = notice })
+		Broadcast.to(player, "Notice", { text = notice })
 	end
 	local nextUp = table.remove(waiting, 1)
 	if nextUp then
@@ -433,6 +434,7 @@ function Slots.start(_: any)
 	local allowed = Slots.limiter(1, 3)
 	Net.event("Play").OnServerEvent:Connect(function(player: Player)
 		if allowed(player) then
+			Broadcast.ready(player) -- nobody presses Play before their screen works
 			Slots.join(player)
 		end
 	end)

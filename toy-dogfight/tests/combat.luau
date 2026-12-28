@@ -399,5 +399,59 @@ bob.state = nil
 bob.send("Play")
 run(1)
 assert(bob.slot() and bob.state, "and he can come back")
+-- somebody still loading gets nothing; the moment they are ready, everything that already lies about -------------------------------
+people = { bob }
+do
+	local target = Planes.list[bob.slot()]
+	ctx.Weapons.give(target.n, "tack")
+	ctx.Weapons.special(target.n, target.state.position, Flight.look(target.state))
+	ctx.Pickups.drop(target.n, target.state.position)
+	assert(#Weapons.mines >= 1 and #ctx.Pickups.drops >= 1, "something lies about")
+	g.drain()
+	local cat = h.addPlayer("Cat", 103)
+	local got = {}
+	local function listen(seconds)
+		for _ = 1, seconds * 30 do
+			h.step(1 / 30)
+			g.drain(function(kind, data, m)
+				if m.to == cat then
+					table.insert(got, { kind = kind, data = data })
+				end
+				assert(m.to ~= "all" or kind == "Profile", kind .. " was sent to a client that is loading")
+			end)
+		end
+	end
+	listen(2)
+	for _, e in got do
+		assert(e.kind == "Profile", e.kind .. " while loading")
+	end
+	h.fire(cat, "Ready", "junk", {})
+	local mines, drops = #Weapons.mines, #ctx.Pickups.drops
+	got = {}
+	g.drain(function(kind, data, m)
+		if m.to == cat then
+			table.insert(got, { kind = kind, data = data })
+		end
+	end)
+	local tally = {}
+	for _, e in got do
+		assert(e.data.late, e.kind .. " says it is old news")
+		tally[e.kind] = (tally[e.kind] or 0) + 1
+	end
+	assert(got[1].kind == "Phase" and tally.Shot == mines and tally.Drop == drops, "the world so far, the phase first")
+	h.fire(cat, "Ready")
+	local again = 0
+	g.drain(function(_, _, m)
+		again += if m.to == cat then 1 else 0
+	end)
+	assert(again == 0, "only once")
+	h.step(0.1, 3)
+	local snaps = 0
+	g.drain(function(kind)
+		snaps += if kind == "Snapshot" then 1 else 0
+	end)
+	assert(snaps > 0, "and the planes from now on")
+	h.removePlayer(cat)
+end
 g.healthy()
 print("combat ok")

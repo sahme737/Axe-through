@@ -31,12 +31,15 @@
 -- Saving: one UpdateAsync key per player with a session lock inside the record. If a load fails or another server still holds
 -- the lock, the player flies on a temporary profile that is NEVER written; loading goes on in the background and match
 -- earnings made meanwhile are added to the real save when it arrives. A save whose lock was taken is never written either.
+-- Studio without DataStore access: an in-memory store for the session, see useMemory.
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
@@ -203,14 +206,48 @@ end
 -- Store --------------------------------------------------------------------------------------------------------------
 
 local storeCache: any = nil
-local function store(): any -- throws in an unpublished place, so only call it inside pcall
-	if not storeCache then
+local proven = false -- the real store has answered: never swap it after that
+
+-- STUDIO ONLY. A place that is not published, or has "Studio access to API services" off, has no DataStores. Then this session
+-- keeps profiles in memory, so everything can be built and claimed while playtesting. RunService:IsStudio() is false on every
+-- live server, so a real player can never get this store.
+local function useMemory(why: string): boolean
+	if proven or not RunService:IsStudio() then
+		return false
+	end
+	local records: { [string]: any } = {}
+	storeCache = {
+		UpdateAsync = function(_: any, key: string, fn: (any) -> any): any
+			local new = fn(copy(records[key]))
+			if new ~= nil then
+				records[key] = copy(new)
+			end
+			return new
+		end,
+	}
+	print(`[Studio] No DataStore access ({why}). Profiles are kept in memory and are lost when you press Stop.`)
+	return true
+end
+
+local function denied(err: any): boolean -- not allowed, as opposed to a store that is slow today
+	local text = string.lower(tostring(err))
+	for _, mark in { "403", "502", "not allowed", "not enabled", "must publish", "rejected request" } do
+		if string.find(text, mark, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function store(): any -- throws without DataStore access, so only call it inside pcall
+	if not storeCache and not (game.GameId == 0 and useMemory("the place is not published")) then
 		storeCache = DataStoreService:GetDataStore(SAVE.store)
 	end
 	return storeCache
 end
 
-local function claim(s: Session): (string, Data?) -- "ok" | "locked" | "bad" | "error"
+local claim: (s: Session) -> (string, Data?)
+claim = function(s: Session): (string, Data?) -- "ok" | "locked" | "bad" | "error"
 	local result, data = "error", nil :: any
 	local ok, err = pcall(function()
 		store():UpdateAsync(s.key, function(old: any): (any, any)
@@ -245,9 +282,13 @@ local function claim(s: Session): (string, Data?) -- "ok" | "locked" | "bad" | "
 		end)
 	end)
 	if not ok then
+		if denied(err) and useMemory(tostring(err)) then
+			return claim(s)
+		end
 		warn("Profile: load failed: " .. tostring(err))
 		return "error", nil
 	end
+	proven = true
 	return result, data
 end
 
@@ -566,7 +607,7 @@ end
 -- Earning and spending -----------------------------------------------------------------------------------------------
 
 local function tell(player: Player, reason: string, parts: number, xp: number)
-	Net.event("Game"):FireClient(player, "Reward", { reason = reason, amount = parts, xp = xp })
+	Broadcast.to(player, "Reward", { reason = reason, amount = parts, xp = xp })
 end
 
 local function pay(s: Session, reason: string, parts: number, xp: number)

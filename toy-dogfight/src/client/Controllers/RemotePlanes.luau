@@ -38,7 +38,6 @@ type Plane = {
 	n: number,
 	folder: Instance?,
 	model: Model?,
-	root: BasePart?,
 	hubs: { Hub },
 	key: string, -- what the model shows
 	want: string, -- what it should show
@@ -85,7 +84,6 @@ for n = 1, MatchConfig.Seats do
 		n = n,
 		folder = nil,
 		model = nil,
-		root = nil,
 		hubs = {},
 		key = "",
 		want = "",
@@ -189,8 +187,8 @@ local function buildPlane(p: Plane)
 			table.insert(p.hubs, { joint = d, at = CFrame.new(d.C0.Position), axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis })
 		end
 	end
-	root.CFrame = p.cf or parking(p.n)
-	p.model, p.root, p.key, p.parked = model, root, p.want, p.cf == nil
+	PlaneModel.place(model, p.cf or parking(p.n))
+	p.model, p.key, p.parked = model, p.want, p.cf == nil
 	model.Parent = home
 	if old then
 		old:Destroy()
@@ -359,8 +357,8 @@ local function hide(p: Plane)
 	p.boosting, p.rolling = false, false
 	if not p.parked then
 		p.parked = true
-		if p.root then
-			p.root.CFrame = parking(p.n)
+		if p.model then
+			PlaneModel.place(p.model, parking(p.n))
 		end
 		if ctx.Audio then
 			ctx.Audio.stopEngine(p.n)
@@ -424,9 +422,9 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 	end
 	p.cf = cf
 	p.parked = false
-	local root = p.root
-	if root then
-		root.CFrame = cf
+	local model = p.model
+	if model then
+		PlaneModel.place(model, cf)
 		if (cf.Position - eye).Magnitude < spinRange then
 			p.angle = (p.angle + (if p.boosting then SPIN_BOOST else SPIN) * dt) % (2 * math.pi)
 			for _, hub in p.hubs do

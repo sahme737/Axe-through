@@ -30,6 +30,7 @@ type Brain = {
 	room: string,
 	goal: Vector3, -- where it is flying to
 	direct: boolean, -- the goal is in sight
+	fits: boolean, -- the plane could fly straight to its target
 	tight: boolean, -- must be hit exactly (a ring, a pickup)
 	path: { number },
 	step: number,
@@ -513,7 +514,7 @@ local function think(b: Brain, p: any)
 
 	-- stuck?
 	if now - b.markAt > 1.8 then
-		if (at - b.mark).Magnitude < 20 and b.bumps >= 1 then
+		if (at - b.mark).Magnitude < 20 and (b.bumps >= 2 or (at - b.mark).Magnitude < 10) then
 			Bots.freed += 1
 			b.goalNode, b.path, b.step = -1, {}, 1
 			b.target, b.staged = 0, false
@@ -645,7 +646,8 @@ local function think(b: Brain, p: any)
 	-- 7 fight
 	if enemy then
 		b.job = "fight"
-		if sees(b.n, b.target) then
+		b.fits = sees(b.n, b.target) and clear(at, enemy.state.position, p.stats.radius * 0.9)
+		if b.fits then
 			b.direct, b.goalNode = true, 0
 			b.goal = enemy.state.position -- the aim point is worked out every step
 		else
@@ -781,7 +783,7 @@ function Bots.input(n: number, dt: number): Types.FlightInput
 	local look = Flight.look(s)
 	local wish = shoot(b, p, tier, look, dt)
 	local to = b.goal - s.position
-	local fighting = b.job == "fight" and wish ~= nil
+	local fighting = b.job == "fight" and wish ~= nil and b.fits -- it can be seen through gaps no plane fits through: fly round
 	local distance = to.Magnitude
 	local want = if distance > 1 then to / distance else look
 	if fighting then
@@ -951,6 +953,7 @@ function Bots.init(context: { [string]: any })
 			room = "",
 			goal = Vector3.zero,
 			direct = true,
+			fits = false,
 			tight = false,
 			path = {},
 			step = 1,

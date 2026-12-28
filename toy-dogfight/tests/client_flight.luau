@@ -6,6 +6,7 @@ local roblox = require("@lune/roblox")
 roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
 	assert(#parts == #cfs, "bulk move sizes")
 	for i, p in parts do
+		assert(p.Anchored and not p.Parent:IsA("Model"), "only lone parts are moved in bulk")
 		p.CFrame = cfs[i]
 	end
 end)
@@ -27,6 +28,9 @@ local function boot(options)
 	end
 	h.camera.ViewportSize = h.env.Vector2.new(1280, 720)
 	h.services.GuiService.SelectedObject = false -- the stub would answer with a function
+	h.services.TextChatService = h.services.TextChatService or {
+		FindFirstChildOfClass = function() end,
+	}
 
 	local house = I.new("Folder")
 	house.Name = "House"
@@ -207,6 +211,11 @@ do
 				seen[n] = cf.Position
 				local truth = circle(t, n, R.time() - h.epoch, 45, 64).position
 				worst = math.max(worst, (truth - cf.Position).Magnitude)
+				if frame == 91 then
+					for _, d in R.model(n):GetDescendants() do
+						assert(not d:IsA("BasePart") or d.Anchored == (d == R.model(n).PrimaryPart), "one anchored root, the rest welded")
+					end
+				end
 				assert((R.model(n).PrimaryPart.CFrame.Position - cf.Position).Magnitude < 1e-3, "model is where pose says")
 			end
 		end
@@ -411,6 +420,41 @@ do
 	t.uis.InputChanged:Fire({ KeyCode = E.KeyCode.Thumbstick1, Position = t.V.new(0, 1, 0), UserInputType = E.UserInputType.Gamepad1 })
 	h.step(1 / 60)
 	assert(In.kind() == "gamepad" and In.read().steer.Y == 1, "pad climbs")
+	-- typing in Roblox's chat, or its own menu: nothing flies, nothing fires, nothing is held afterwards
+	local chat = { IsFocused = false }
+	h.services.TextChatService.FindFirstChildOfClass = function()
+		return chat
+	end
+	local gui = h.services.GuiService
+	gui.SelectedObject = false -- the kit cleared it to nil, which the stub answers with a function
+	for name, set in { chat = function(on)
+		chat.IsFocused = on
+	end, menu = function(on)
+		gui.MenuIsOpen = on
+	end } do
+		key(E.KeyCode.W, true)
+		key(E.KeyCode.Space, true)
+		h.step(1 / 60, 15)
+		assert(In.firing() and In.read().steer.Y == 1, name .. ": flies before")
+		set(true)
+		h.step(1 / 60)
+		assert(not In.firing() and In.read().steer.Magnitude == 0, name .. " lets go")
+		for _, code in { "W", "A", "Space", "F", "Q", "M", "LeftShift" } do
+			key(E.KeyCode[code], true)
+		end
+		h.step(1 / 60, 10)
+		assert(not In.firing() and In.read().steer.Magnitude == 0 and In.read().roll == 0 and not In.read().boost, name .. ": letters fly the plane")
+		assert(not In.specialWaiting() and not t.settingsOpen, name .. ": letters press buttons")
+		set(false)
+		h.step(1 / 60, 10)
+		assert(not In.firing() and In.read().steer.Magnitude == 0, name .. ": something stuck")
+	end
+	t.uis.InputBegan:Fire({ UserInputType = E.UserInputType.Touch, KeyCode = E.KeyCode.Unknown }, false)
+	chat.IsFocused = true
+	key(E.KeyCode.W, true)
+	assert(In.kind() == "touch", "a phone's keyboard does not make it a computer")
+	chat.IsFocused = false
+	h.step(1 / 60)
 	key(E.KeyCode.ButtonSelect, true)
 	assert(t.settingsOpen, "pad reaches the menu")
 	t.ok()
@@ -673,6 +717,7 @@ do
 		end
 		done = #h.sent
 	end
+	h.require("Shared/Net").event("Ready"):FireServer()
 	h.step(1 / 60, 60)
 	h.require("Shared/Net").event("Play"):FireServer()
 	uis.InputBegan:Fire({ UserInputType = h.env.Enum.UserInputType.Touch, KeyCode = h.env.Enum.KeyCode.Unknown }, false)

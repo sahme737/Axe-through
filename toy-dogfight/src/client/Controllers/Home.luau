@@ -521,6 +521,7 @@ function Home.start(_context: any)
 	Players.LocalPlayer:WaitForChild("PlayerGui"):SetAttribute("UiReady", true)
 	RunService.RenderStepped:Connect(function(dt)
 		clock += dt
+		UiKit.flight(ctx.Hud.isVisible() and UiKit.top() == nil)
 		-- a full page covers it: no need to draw the plane behind
 		local top = UiKit.top()
 		local seen = open and (top == "Home" or top == "Squad")

@@ -3,7 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local EVENTS = { "Fire", "Special", "Play", "Leave", "Correct", "Game", "Profile" }
+local EVENTS = { "Fire", "Special", "Ready", "Play", "Leave", "Correct", "Game", "Profile", "Again" }
 local UNRELIABLE = { "State", "Snapshot" }
 local FUNCS = { "Action" }
 

@@ -163,7 +163,15 @@ function draw(doc) {
 				});
 			}
 		}
+		if (grad && n.class === "CanvasGroup") issues.push(`UIGradient on a CanvasGroup tints everything in it (${trail}/${n.name})`);
 		for (const { k } of guis.sort((a, b) => a.k.z - b.k.z || a.i - b.i)) place(k, el, placed.get(k) || rect(k, ox, oy, iw, ih, S), `${trail}/${n.name}`);
+		if (grad && n.class === "CanvasGroup") {
+			// Roblox multiplies the finished group by the gradient
+			const tint = document.createElement("div");
+			tint.style.cssText = `position:absolute;inset:0;z-index:9;mix-blend-mode:multiply;background:${gradientCss(grad, [255, 255, 255], 1)}`;
+			el.style.isolation = "isolate";
+			el.appendChild(tint);
+		}
 	}
 	root.innerHTML = "";
 	for (const g of doc.guis) for (const k of g.kids.filter(isGui)) place(k, root, rect(k, 0, 0, doc.w, doc.h, 1), g.name);

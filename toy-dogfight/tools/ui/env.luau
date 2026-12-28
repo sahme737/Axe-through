@@ -2,6 +2,8 @@
 -- A client on the harness, complete enough to run every screen: gui signals, sizes, a match, a profile and a server that
 -- answers Action. Used by tests/ui.luau and tools/ui/shoot.luau.
 local H = require("../harness")
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 local Vector2, UDim2 = roblox.Vector2, roblox.UDim2
 
@@ -21,6 +23,15 @@ for _, name in { "MouseEnter", "MouseLeave", "InputBegan", "InputEnded", "InputC
 end
 sig("GuiButton", "Activated")
 sig("TextBox", "FocusLost")
+
+pcall(roblox.implementMethod, "Model", "PivotTo", function(self, cf)
+	local by = cf * self.PrimaryPart.CFrame:Inverse()
+	for _, part in self:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CFrame = by * part.CFrame
+		end
+	end
+end)
 
 for class, names in { WorldRoot = { "BulkMoveTo" }, ParticleEmitter = { "Emit", "Clear" }, Trail = { "Clear" }, Sound = { "Play", "Stop" } } do
 	for _, name in names do
@@ -147,6 +158,31 @@ function Env.new(opts)
 		uis.MouseEnabled, uis.KeyboardEnabled = false, false
 	end
 
+	-- Roblox's own screens. `coreFails` calls fail first, as they do while the client is still starting.
+	h.core, h.coreSet, h.coreFails = {}, {}, opts.coreFails or 0
+	local function try(list, key, value)
+		if h.coreFails > 0 then
+			h.coreFails -= 1
+			error(tostring(key) .. " has not been registered by the CoreScripts")
+		end
+		list[key] = value
+	end
+	h.services.StarterGui = {
+		SetCoreGuiEnabled = function(_, kind, on)
+			try(h.core, kind.Name, on)
+		end,
+		SetCore = function(_, key, value)
+			try(h.coreSet, key, value)
+		end,
+	}
+	h.chatWindow, h.chatBar = { Enabled = true }, { IsFocused = false }
+	h.services.TextChatService = {
+		FindFirstChildOfClass = function(_, class)
+			return class == "ChatWindowConfiguration" and h.chatWindow or class == "ChatInputBarConfiguration" and h.chatBar or nil
+		end,
+		FindFirstChild = function() end,
+	}
+
 	local state = I.new("Folder")
 	state.Name = "MatchState"
 	h.state = state
@@ -222,6 +258,13 @@ function Env.new(opts)
 			return { ok = true, profile = h.view }
 		end
 		return { ok = true }
+	end
+	-- src/first is not mounted by the harness
+	function h.loading()
+		local text = fs.readFile("src/first/Loading.client.luau")
+		h.services.ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end }
+		local fn = luau.load(luau.compile(text), { debugName = "Loading", environment = h.env, injectGlobals = false })
+		h.spawn(fn)
 	end
 	function h.slot(n)
 		return slots:FindFirstChild(tostring(n))

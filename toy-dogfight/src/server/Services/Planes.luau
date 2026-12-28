@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Collide = require(Shared.Collide)
 local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Flight)
@@ -82,8 +83,6 @@ local random = Random.new()
 local now = 0
 local sendAt = 0
 local shelfUsed: { [number]: number } = {}
-local game_: RemoteEvent
-local snapshots: UnreliableRemoteEvent
 local correct: RemoteEvent
 
 local function slotOf(n: number): any
@@ -202,7 +201,7 @@ function Planes.spawn(n: number)
 	set(slot, "RespawnAt", 0)
 	set(slot, "Alive", true)
 	sendCorrect(p)
-	game_:FireAllClients("Spawn", { slot = n, cf = cf })
+	Broadcast.all("Spawn", { slot = n, cf = cf })
 	if not slot.player then
 		ctx.Bots.launched(n)
 	end
@@ -268,7 +267,7 @@ local function down(p: Plane, by: number, weapon: string)
 	set(slot, "Alive", false)
 	set(slot, "Protected", false)
 	set(slot, "RespawnAt", p.respawnAt)
-	game_:FireAllClients("Down", {
+	Broadcast.all("Down", {
 		slot = p.n,
 		by = killer,
 		weapon = weapon,
@@ -304,7 +303,7 @@ function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos:
 		end
 	end
 	ctx.Slots.set(slotOf(n), "Health", math.round(p.health * 10) / 10)
-	game_:FireAllClients("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon })
+	Broadcast.all("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon })
 	if p.health <= 0.01 then
 		down(p, by, weapon)
 	elseif not slotOf(n).player then
@@ -318,7 +317,7 @@ local function crash(p: Plane, speed: number, pos: Vector3)
 		return
 	end
 	p.crashAt = now
-	game_:FireAllClients("Bounce", { slot = p.n, pos = pos })
+	Broadcast.all("Bounce", { slot = p.n, pos = pos })
 	local C, hard = Combat.Crash, Config.Bounce.hardSpeed
 	if speed >= hard then
 		local share = math.clamp((speed - hard) / (C.fullSpeed - hard), 0, 1)
@@ -572,7 +571,7 @@ function Planes.step(dt: number, time: number)
 				})
 			end
 		end
-		snapshots:FireAllClients(Snapshot.packAll(now, poses))
+		Broadcast.snapshot(Snapshot.packAll(now, poses))
 	end
 end
 
@@ -591,8 +590,6 @@ end
 
 function Planes.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
-	snapshots = Net.unreliable("Snapshot")
 	correct = Net.event("Correct")
 	for n = 1, MatchConfig.Seats do
 		Planes.list[n] = {

@@ -144,7 +144,7 @@ local function slider(row: any, key: string)
 end
 
 local function choice(row: any, key: string, options: { string })
-	local box = UiKit.group({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 61) }, row)
+	local box = UiKit.group({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, -9, 1, 0), Size = UDim2.new(1, 18, 0, 61) }, row)
 	local buttons: { [string]: UiKit.Button } = {}
 	for i, option in options do
 		buttons[option] = UiKit.button({
@@ -154,7 +154,7 @@ local function choice(row: any, key: string, options: { string })
 			onClick = function()
 				Settings.set(key, option)
 			end,
-			props = { Position = UDim2.new((i - 1) / #options, if i == 1 then 0 else 3, 0, 0), Size = UDim2.new(1 / #options, -5, 1, 0) },
+			props = { Position = UDim2.new((i - 1) / #options, 2, 0, 0), Size = UDim2.new(1 / #options, -4, 1, 0) },
 		}, box)
 	end
 	refresh[key] = function(value)

@@ -9,12 +9,14 @@
 --   Input.setTouch(steer, fire, boost, special, roll) steer -1..1, up is +1; `special` held, `roll` for one call
 --   Input.stick(): Vector2                            the shaped stick, for a cursor line on screen
 --   Input.park()                                      ignore where the cursor rests until it moves (launch, menu closed)
+--   Input.away(): boolean                             hands are elsewhere: our menu, Roblox's menu, chat, another window
 --   Input.takeActive(): boolean                       did a hand do anything since the last call
 -- Mouse and keys: left button or Space fires, Shift boosts, F special, Q/E roll, right button or C brakes, WASD or arrows
 -- steer, M menu. Gamepad: left stick, RT fire, A boost, X special, bumpers roll, LT brake, Back menu.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Flight).Input
@@ -68,7 +70,7 @@ local lastMouse = Vector2.zero
 local rollWish, rollAge = 0, 0
 local specialAge = math.huge
 local active = false
-local stopped = false -- a menu is open or the window lost focus
+local stopped = false -- Input.away(), last time we looked
 local focused = true
 local out: Types.FlightInput = { steer = Vector2.zero, boost = false, roll = 0, brake = false }
 local fire = false
@@ -125,16 +127,33 @@ local function menuOpen(): boolean
 end
 Input.menuOpen = menuOpen
 
+-- Typing in one of our boxes, or in Roblox's chat, which GetFocusedTextBox() does not report
+local chatBar: any = nil
+local function typing(): boolean
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
+	chatBar = chatBar or TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	return chatBar ~= nil and chatBar.IsFocused == true
+end
+
+function Input.away(): boolean
+	return menuOpen() or not focused or GuiService.MenuIsOpen == true or typing()
+end
+
 -- Buttons ------------------------------------------------------------------------------------------------
 
 local function began(input: InputObject, used: boolean)
+	active = true
+	if typing() then
+		return -- letters for a message; a phone's keyboard must not turn it into a computer either
+	end
 	local from = kindOf(input.UserInputType)
 	if from then
 		kind = from
-		active = true
 	end
 	if input.UserInputType == T.MouseButton1 or input.UserInputType == T.MouseButton2 then
-		if used or menuOpen() then
+		if used or Input.away() then
 			return -- the click was for a button on screen
 		end
 		if input.UserInputType == T.MouseButton1 then
@@ -146,7 +165,7 @@ local function began(input: InputObject, used: boolean)
 	end
 	-- `used` is not trusted for keys: Roblox's own walking and camera scripts claim arrows, A and sticks
 	local action = ACTIONS[input.KeyCode.Name]
-	if not action or UserInputService:GetFocusedTextBox() then
+	if not action or GuiService.MenuIsOpen == true then
 		return
 	end
 	if action == "menu" then
@@ -157,7 +176,7 @@ local function began(input: InputObject, used: boolean)
 		end
 		return
 	end
-	if menuOpen() or GuiService.SelectedObject then
+	if Input.away() or GuiService.SelectedObject then
 		return
 	end
 	held[input.KeyCode.Name] = action
@@ -247,7 +266,7 @@ local function readMouse(dt: number, gain: number): Vector2
 end
 
 function Input.poll(dt: number)
-	local stop = menuOpen() or not focused
+	local stop = Input.away()
 	if stop ~= stopped then
 		stopped = stop
 		letGo()

@@ -67,6 +67,7 @@ return {
 		normal = 0.22,
 		slow = 0.45,
 		banner = 1.5, -- seconds each
+		bannerPhone = 1, -- a kill or an assist on a phone
 		feed = 5,
 		results = { 7, 5 }, -- seconds on "your haul", then on "everyone"
 		count = 1.1, -- one number counting up
@@ -106,6 +107,9 @@ return {
 		glue = { name = "Glue", short = "GLUE" },
 		pellet = { name = "Pellets", short = "PELLETS" },
 	} :: { [string]: { name: string, short: string } },
+
+	-- share of the standard Roblox chat window, top left in flight
+	Chat = { desk = Vector2.new(0.75, 0.55), touch = Vector2.new(0.65, 0.5) },
 
 	Keys = {
 		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", roll = "Q  E", brake = "C", menu = "M" },

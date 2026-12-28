@@ -66,6 +66,7 @@ export type Room = {
 export type Shelf = { room: string, cf: CFrame } -- launch points, several per room
 export type Switch = { room: string, cf: CFrame, radius: number } -- ring centre, ring faces LookVector
 export type PickupSpot = { id: string, room: string, position: Vector3, kinds: { string } }
+export type SecretLine = { id: string, name: string, hint: string, gates: { { cf: CFrame, radius: number } } } -- fly the gates in order, either way round; gate faces LookVector
 export type NavPoint = { id: number, position: Vector3, room: string, links: { number }, tight: boolean }
 
 export type Look = {
@@ -108,6 +109,16 @@ export type ProfileView = {
 	medals: { [string]: number },
 	squad: any?,
 	friends: { string }, -- names of friends in this server
+	-- Polish pass (docs/POLISH.md)
+	records: { [string]: number }, -- best in one match: downs, captures, score, streak, damage
+	mastery: { [string]: number }, -- mastery rank 0-5 per plane
+	masteryPoints: { [string]: number },
+	secrets: { [string]: boolean }, -- stunt lines found
+	loaner: string?, -- today's free plane
+	loanerLeft: number, -- matches left in it today
+	tomorrow: string?,
+	picks: number, -- unspent level choices
+	pickOffer: { string }?, -- two cosmetic ids to choose from
 }
 
 return nil

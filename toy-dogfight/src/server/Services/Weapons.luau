@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Config = require(Shared.Config.Combat)
@@ -48,7 +49,6 @@ local guns: { Gun } = {}
 local nextId = 0
 local now = 0
 local lockAt = 0
-local game_: RemoteEvent
 local random = Random.new()
 
 local function finite(n: any): boolean
@@ -69,7 +69,7 @@ end
 
 local function finish(shot: Live, pos: Vector3, normal: Vector3?, hit: number?)
 	shot.age = math.huge -- swept up at the end of the step
-	game_:FireAllClients("ShotEnd", { id = shot.id, pos = pos, normal = normal, hit = hit or false })
+	Broadcast.all("ShotEnd", { id = shot.id, pos = pos, normal = normal, hit = hit or false })
 end
 
 local function damage(shot: Live, n: number, amount: number, pos: Vector3)
@@ -290,7 +290,7 @@ function Weapons.fire(n: number, origin: Vector3, dir: Vector3, time: number?): 
 	ctx.Planes.list[n].firedAt = now
 	ctx.Planes.list[n].activeAt = now
 	local id = takeId(1)
-	game_:FireAllClients("Shot", { slot = n, weapon = w.id, origin = from, dir = way, id = id })
+	Broadcast.all("Shot", { slot = n, weapon = w.id, origin = from, dir = way, id = id })
 	launch(make(n, w, from, way, at, id, { counted = false }))
 	return true
 end
@@ -380,11 +380,11 @@ function Weapons.special(n: number, origin: Vector3, dir: Vector3, time: number?
 			finish(oldest, oldest.position, nil, nil)
 		end
 		table.insert(Weapons.mines, mine)
-		game_:FireAllClients("Shot", { slot = n, weapon = w.id, origin = back, dir = way, id = id })
+		Broadcast.all("Shot", { slot = n, weapon = w.id, origin = back, dir = way, id = id })
 		return true
 	end
 	local lock = if w.kind == "rocket" then lockOf(n, target) else nil
-	game_:FireAllClients("Shot", { slot = n, weapon = w.id, origin = from, dir = way, id = id, target = lock, vel = p.state.speed })
+	Broadcast.all("Shot", { slot = n, weapon = w.id, origin = from, dir = way, id = id, target = lock, vel = p.state.speed })
 	for i, pellet in ways do
 		local shot = make(n, w, from, pellet, at, id + i - 1, press)
 		if lock then
@@ -533,7 +533,6 @@ end
 
 function Weapons.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
 	for n = 1, MatchConfig.Seats do
 		guns[n] = {
 			tokens = 0,
@@ -548,6 +547,22 @@ function Weapons.init(context: { [string]: any })
 end
 
 function Weapons.start(_: any)
+	Broadcast.onReady(function(player: Player)
+		for _, m in Weapons.mines do
+			if m.age < math.huge then
+				Broadcast.to(player, "Shot", {
+					slot = m.by,
+					team = m.team,
+					weapon = m.weapon.id,
+					origin = m.position,
+					dir = Vector3.zAxis,
+					id = m.id,
+					age = m.age,
+					late = true,
+				})
+			end
+		end
+	end)
 	local allowed = ctx.Slots.limiter(Config.Weapons[Config.Primary].rate * 2, 12)
 	local allowedSpecial = ctx.Slots.limiter(6, 6)
 	Net.event("Fire").OnServerEvent:Connect(function(player: Player, origin: any, dir: any, time: any)

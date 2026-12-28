@@ -45,15 +45,12 @@ local function disc(name: string, spec: any, up: Color3, low: Color3): any
 	local rim = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45 }, gui)
 	UiKit.corner(rim)
 	UiKit.stroke(rim, C.cream, 2, 0.45)
-	local face = UiKit.new("CanvasGroup", {
+	local face = UiKit.canvas({
 		AnchorPoint = V2(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(1, -14, 1, -14),
-		BackgroundColor3 = Color3.new(1, 1, 1),
 		GroupTransparency = 0.12,
-	}, gui)
-	UiKit.corner(face)
-	UiKit.gradient(face, up, low)
+	}, gui, up, low)
 	-- a moulded button: a shine on the upper half and a thin inner lip
 	local shine = UiKit.new("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 4 }, face)
 	UiKit.fade(shine, 0.66, 0.96, 90)

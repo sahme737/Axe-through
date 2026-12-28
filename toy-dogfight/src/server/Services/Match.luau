@@ -13,9 +13,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
-local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 
 local STEPS = { "Bots", "Planes", "Rooms", "Train", "Pickups", "Weapons" }
@@ -29,7 +29,6 @@ Match.faults = 0
 
 local ctx: { [string]: any } = {}
 local state: Instance
-local game_: RemoteEvent
 local score = { 0, 0 }
 local homes = { "", "" }
 local fraction = { 0, 0 }
@@ -117,7 +116,7 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 			killer.streak += 1
 			for _, s in Config.Streaks do
 				if killer.streak == s.count then
-					game_:FireAllClients("Streak", { slot = by, count = s.count })
+					Broadcast.all("Streak", { slot = by, count = s.count })
 					Match.award(by, "streak", s.parts, 0, 0)
 				end
 			end
@@ -151,7 +150,7 @@ local function setPhase(phase: string, length: number)
 	Match.endsAt = now() + length
 	state:SetAttribute("EndsAt", Match.endsAt)
 	state:SetAttribute("Phase", phase)
-	game_:FireAllClients("Phase", { phase = phase, endsAt = Match.endsAt })
+	Broadcast.all("Phase", { phase = phase, endsAt = Match.endsAt })
 end
 
 local function setUnderdog(team: number)
@@ -302,7 +301,7 @@ local function results()
 				warn("finishMatch: " .. tostring(summary))
 			end
 		end
-		game_:FireClient(player, "Results", { winner = won, red = score[1], blue = score[2], rows = rows, rewards = rewards, mvp = star })
+		Broadcast.to(player, "Results", { winner = won, red = score[1], blue = score[2], rows = rows, rewards = rewards, mvp = star })
 	end
 end
 
@@ -358,9 +357,12 @@ end
 
 function Match.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
 	state = ReplicatedStorage:WaitForChild("MatchState")
 	state:SetAttribute("Underdog", 0)
+	-- hooked up here, before any other service: clients clear the field on `Phase`, so it must come first
+	Broadcast.onReady(function(player: Player)
+		Broadcast.to(player, "Phase", { phase = Match.phase, endsAt = Match.endsAt, late = true })
+	end)
 end
 
 function Match.start(_: any)

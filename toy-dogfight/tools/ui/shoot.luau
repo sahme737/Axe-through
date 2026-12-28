@@ -215,6 +215,11 @@ local function scene(id, bg, fn, profile)
 	table.insert(SCENES, { id = id, bg = bg, fn = fn, profile = profile })
 end
 
+scene("loading", "house", function(h)
+	h.gui:SetAttribute("UiReady", nil)
+	h.loading()
+	h.step(1 / 60, 100)
+end)
 scene("home", "house", function() end)
 scene("home-new", "house", function() end, { parts = 0, level = 1, xp = 0, levelInto = 0, levelNeed = 180, kits = {}, owned = { sprout = true }, stats = {}, goals = {}, dailyReady = false, tutorialDone = false, equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard" } })
 scene("squad", "house", function(h)

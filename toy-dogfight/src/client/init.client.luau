@@ -42,3 +42,5 @@ for _, name in ORDER do
 		ctx[name].start(ctx)
 	end
 end
+-- every listener is connected: the server may start sending us the match
+require(ReplicatedStorage.Shared.Net).event("Ready"):FireServer()

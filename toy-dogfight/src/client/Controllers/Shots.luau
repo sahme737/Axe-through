@@ -27,7 +27,8 @@ local SCALE: { [string]: number } = { rocket = 0.6, marble = 0.85, firework = 0.
 local PARK = CFrame.new(0, 4200, 0)
 
 type Proj = {
-	root: BasePart,
+	root: BasePart, -- a lone part, or the anchored PrimaryPart of `model` with the rest welded to it
+	model: Model?,
 	id: number, -- server id, 0 = not told yet or none
 	slot: number,
 	team: number,
@@ -118,11 +119,6 @@ local function buildRoot(weapon: Types.WeaponDef): BasePart
 	return model.PrimaryPart :: BasePart
 end
 
-local function container(root: BasePart): Instance
-	local model = root.Parent
-	return if model and model:IsA("Model") then model else root
-end
-
 -- Models stand nose up; in the air the nose goes first
 local LIE = CFrame.Angles(math.rad(-90), 0, 0)
 local function facing(weapon: Types.WeaponDef, dir: Vector3): CFrame
@@ -205,9 +201,9 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 	if not p then
 		local root = buildRoot(weapon)
 		made += 1
-		container(root).Parent = home
 		p = {
 			root = root,
+			model = if root.Parent and root.Parent:IsA("Model") then root.Parent else nil,
 			id = 0,
 			slot = slot,
 			team = 0,
@@ -227,6 +223,8 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 			gone = false,
 			key = "shot" .. made,
 		}
+		local whole: Instance = root.Parent or root
+		whole.Parent = home
 	end
 	local q = p :: Proj
 	serial[q] = (serial[q] or 0) + 1
@@ -563,10 +561,15 @@ local function step(dt: number)
 	table.clear(places)
 	local audio, me = ctx.Audio, ctx.Pilot.slot
 	local ownAt: CFrame? = ctx.Pilot.cframe()
-	for i, p in live do
+	for _, p in live do
 		local join = 1 - p.age / JOIN
-		parts[i] = p.root
-		places[i] = p.turn + (if join > 0 then p.pos + p.offset * join else p.pos)
+		local cf = p.turn + (if join > 0 then p.pos + p.offset * join else p.pos)
+		if p.model then
+			PickupModel.place(p.model, cf)
+		else -- pellets and bands: single parts, many at once
+			table.insert(parts, p.root)
+			table.insert(places, cf)
+		end
 		if audio and p.weapon.kind == "rocket" then
 			audio.loop(p.key, "RocketLoop", p.pos)
 			if p.target == me and ownAt and p.id ~= 0 then

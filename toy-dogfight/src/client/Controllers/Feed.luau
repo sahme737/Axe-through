@@ -112,16 +112,21 @@ local function nextBanner()
 	banner.sub.Text, banner.sub.TextColor3 = pick.sub, ink
 	-- everyday news stays small; only the big moments take the big plate
 	local small = pick.sub == ""
-	local tall = if small then 42 else 62
-	banner.title.Size = UDim2.new(1, -40, 0, if small then 36 else 40)
-	banner.title.TextSize = if small then 23 else 32
-	local width = math.clamp(math.max(#pick.title * (if small then 13 else 17), #pick.sub * 9.5) + 76, 170, 560)
+	-- on a phone the aim is close: thinner plates, gone sooner
+	local phone = screen.height < 600
+	local tall = if small then (if phone then 32 else 42) else (if phone then 54 else 62)
+	local letter = if small then (if phone then 19 else 23) else (if phone then 27 else 32)
+	banner.title.Position = UDim2.fromOffset(20, if phone then 0 else 3)
+	banner.title.Size = UDim2.new(1, -40, 0, if small then tall - 2 else (if phone then 34 else 40))
+	banner.title.TextSize = letter
+	banner.sub.Position = UDim2.fromOffset(20, if phone then 31 else 38)
+	local width = math.clamp(math.max(#pick.title * letter * 0.55, #pick.sub * 9.5) + 64, 140, 560)
 	banner.box.Visible = true
 	banner.box.Size = UDim2.fromOffset(width * 0.7, tall)
 	banner.body.GroupTransparency = 0.4
 	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, tall) }, "Back")
 	UiKit.tween(banner.body, 0.15, { GroupTransparency = 0 })
-	task.delay(Ui.Time.banner, function()
+	task.delay(if phone and small then Ui.Time.bannerPhone else Ui.Time.banner, function()
 		UiKit.tween(banner.body, 0.18, { GroupTransparency = 1 })
 		task.wait(0.2)
 		nextBanner()
@@ -226,9 +231,7 @@ function Feed.init(context: any)
 	lines = UiKit.group({ Name = "Lines", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 82), Size = UDim2.fromOffset(330, 90) }, screen.root)
 	UiKit.list(lines, false, 4, "Start", "End")
 	local box = UiKit.group({ Name = "Banner", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 108), Size = UDim2.fromOffset(420, 62), Visible = false }, screen.root)
-	local body = UiKit.new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, box)
-	UiKit.corner(body, 10)
-	local paint = UiKit.gradient(body, C.brassUp, C.brass)
+	local body, paint = UiKit.canvas({ Size = UDim2.fromScale(1, 1) }, box, C.brassUp, C.brass, 10)
 	local edge = UiKit.stroke(body, C.light, 1.5, 0.2)
 	-- a printed band at each end, like the side of the box
 	for i = 0, 1 do

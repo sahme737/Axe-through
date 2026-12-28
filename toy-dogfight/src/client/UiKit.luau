@@ -14,6 +14,8 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -389,6 +391,17 @@ function UiKit.card(props: { [string]: any }, parent: Instance?, radius: number?
 	return surface(props, parent, C.cream, C.creamDown, Color3.new(1, 1, 1), 0.25, radius, shade, 0)
 end
 
+-- A CanvasGroup painted with a gradient, for things that fade or clip as one. The paint is a frame behind the content: a
+-- UIGradient on the CanvasGroup itself tints everything inside it. Returns the group and the gradient.
+function UiKit.canvas(props: { [string]: any }, parent: Instance?, a: Color3, b: Color3, radius: number?): (any, any)
+	props.BackgroundTransparency = 1
+	local box = new("CanvasGroup", props, parent)
+	UiKit.corner(box, radius)
+	local paint = new("Frame", { Name = "Paint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = -5 }, box)
+	UiKit.corner(paint, radius)
+	return box, UiKit.gradient(paint, a, b)
+end
+
 -- The three-band stripe printed on every box: red, cream, blue
 function UiKit.stripes(props: { [string]: any }, parent: Instance?, vertical: boolean?): any
 	local box = UiKit.group(props, parent)
@@ -655,15 +668,9 @@ export type View = {
 	aim: (number, number?) -> (), -- turn and tilt in degrees around the model
 }
 
--- Moves a model and everything welded to it by hand. Nothing else moves welded parts before a WorldModel is drawn, and the
--- camera has to be framed on where they really are.
+-- Moves a whole model. Never write CFrames part by part here: the parts are welded and would drag each other along.
 function UiKit.place(model: Model, cf: CFrame)
-	local by = cf * (model.PrimaryPart :: BasePart).CFrame:Inverse()
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then
-			part.CFrame = by * part.CFrame
-		end
-	end
+	model:PivotTo(cf)
 end
 
 local function corners(root: Instance, fn: (Vector3) -> ())
@@ -1043,6 +1050,59 @@ function UiKit.project(cam: CFrame, fov: number, size: Vector2, point: Vector3):
 	return size.X / 2 + p.X * k, size.Y / 2 - p.Y * k, p.Z < 0
 end
 
+local function typing(): boolean
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
+	local bar: any = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+	return bar ~= nil and bar.IsFocused == true
+end
+
+-- Roblox's own screens ------------------------------------------------------------------------------------
+
+-- They are not always there yet when we start, so keep asking for a while. `still` says whether it still matters.
+local function core(fn: () -> (), still: () -> boolean)
+	task.spawn(function()
+		for _ = 1, 20 do
+			if not still() or pcall(fn) then
+				return
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
+local free: boolean? = nil -- flying with nothing open on top
+-- Chat only shows in flight: small, top left, clear of the score. Phones start with it folded into its button.
+-- In flight Roblox must not pick a button for a gamepad either, or the flight buttons stop working.
+function UiKit.flight(on: boolean)
+	if free == on then
+		return
+	end
+	free = on
+	GuiService.AutoSelectGuiEnabled = not on
+	if on then
+		GuiService.SelectedObject = nil
+	end
+	local touch = UiKit.device() == "touch"
+	local window: any = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+	if window then
+		local size = if touch then Ui.Chat.touch else Ui.Chat.desk
+		window.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		window.VerticalAlignment = Enum.VerticalAlignment.Top
+		window.WidthScale, window.HeightScale = size.X, size.Y
+		window.Enabled = on
+	end
+	core(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, on)
+		if on and touch then
+			StarterGui:SetCore("ChatActive", false)
+		end
+	end, function()
+		return free == on
+	end)
+end
+
 -- Called by every controller's init; only the first call does anything
 local ready = false
 function UiKit.start(ctx: any)
@@ -1052,9 +1112,18 @@ function UiKit.start(ctx: any)
 	end
 	ready = true
 	UiKit.state = ReplicatedStorage:WaitForChild("MatchState")
+	-- the score, the results and the health bar are ours; there is nothing in the backpack
+	for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
+		core(function()
+			StarterGui:SetCoreGuiEnabled(kind, false)
+		end, function()
+			return true
+		end)
+	end
+	UiKit.flight(false)
 	Net.event("Profile").OnClientEvent:Connect(setProfile)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.ButtonB or (input.KeyCode == Enum.KeyCode.Backspace and not UserInputService:GetFocusedTextBox()) then
+		if input.KeyCode == Enum.KeyCode.ButtonB or (input.KeyCode == Enum.KeyCode.Backspace and not typing()) then
 			UiKit.back()
 		end
 	end)

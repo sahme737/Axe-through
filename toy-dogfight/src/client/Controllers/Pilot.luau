@@ -154,7 +154,7 @@ function ON.Spawn(data)
 	if s and data.slot == Pilot.slot then
 		s.boost, s.rollCooldown = 1, 0
 		changedAt = clock
-		if not ctx.Input.menuOpen() then
+		if not ctx.Input.away() then
 			ctx.Input.park()
 		end
 	end
@@ -219,7 +219,7 @@ local function step(dt: number)
 	end
 	local stats = Pilot.stats()
 	local wish: Types.FlightInput = input.read()
-	local help = input.menuOpen() -- flying on by itself behind a menu
+	local help = input.away() -- flying on by itself behind a menu or a chat message
 		or (input.kind() ~= "mouse" and (not ctx.Settings or ctx.Settings.get("WallHelp") ~= false))
 	if help then
 		wish = Flight.assist(s, wish, stats, Collide.cast)

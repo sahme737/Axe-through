@@ -5,10 +5,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Ballistics = require(Shared.Ballistics)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
-local Net = require(Shared.Net)
 local TrainPath = require(Shared.TrainPath)
 
 local Train = {}
@@ -18,7 +18,6 @@ Train.hasPrize = false
 
 local ctx: { [string]: any } = {}
 local folder: Folder
-local game_: RemoteEvent
 local run = 0 -- runs started this match
 local before: Vector3? = nil
 
@@ -44,7 +43,7 @@ local function stop(tell: boolean)
 	before = nil
 	publish()
 	if was and tell then
-		game_:FireAllClients("Train", { state = "gone" })
+		Broadcast.all("Train", { state = "gone" })
 	end
 end
 
@@ -69,10 +68,10 @@ function Train.step(_dt: number, now: number)
 			Train.startedAt = now
 			Train.hasPrize = true
 			publish()
-			game_:FireAllClients("Train", { state = "start" })
+			Broadcast.all("Train", { state = "start" })
 		elseif clock >= due - Config.Train.warning and not Train.coming then
 			Train.coming = true
-			game_:FireAllClients("Train", { state = "coming" })
+			Broadcast.all("Train", { state = "coming" })
 		end
 	end
 	local started = Train.startedAt
@@ -93,7 +92,7 @@ function Train.step(_dt: number, now: number)
 		if p.alive and Ballistics.sweep(from, at, p.prev, p.state.position, Config.Train.prizeRadius + p.stats.radius) and ctx.Weapons.give(p.n, "firework") then
 			Train.hasPrize = false
 			publish()
-			game_:FireAllClients("Train", { state = "taken", slot = p.n })
+			Broadcast.all("Train", { state = "taken", slot = p.n })
 			local parts, xp = Economy.action("prize")
 			ctx.Match.award(p.n, "prize", parts, xp, Config.PlayerScore.prize)
 			ctx.Goals.count(p.n, "prize")
@@ -102,9 +101,16 @@ function Train.step(_dt: number, now: number)
 	end
 end
 
+function Train.start(_: any)
+	Broadcast.onReady(function(player: Player)
+		if Train.startedAt or Train.coming then -- where it is and whether the prize is on it are attributes
+			Broadcast.to(player, "Train", { state = if Train.startedAt then "start" else "coming", late = true })
+		end
+	end)
+end
+
 function Train.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
 	folder = Instance.new("Folder")
 	folder.Name = "Train"
 	publish()

@@ -525,6 +525,7 @@ function H.new(options)
 		Loaded = signal(),
 		JobId = "test-job",
 		PlaceId = 0,
+		GameId = options.gameId or 1, -- 0 = a place that was never published
 		PrivateServerId = "",
 		PrivateServerOwnerId = 0,
 	}, {

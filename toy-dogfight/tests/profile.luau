@@ -294,4 +294,42 @@ do
 	s.quietCheck()
 	assert(not s.h.warnings, s.h.warnings and s.h.warnings[1])
 end
+-- 13. Studio without DataStore access: everything works in memory. Never on a live server, never over a store that answers
+do
+	for _, why in { "unpublished", "id0", "denied" } do
+		local cloud = D.cloud()
+		cloud.unpublished = why ~= "denied"
+		cloud.fail = why == "denied" and "denied" or nil
+		local s = D.server({ studio = true, cloud = cloud, gameId = why == "id0" and 0 or 5 })
+		local ann = s.join("Ann", 1)
+		assert(s.Profile.status(ann) == "ready", why .. ": " .. s.Profile.status(ann))
+		s.Profile.reward(ann, "down", 100, 0)
+		assert(s.act(ann, "BuildPiece", { planeId = "dart" }).ok, why .. ": can build")
+		assert(s.Profile.save(ann), why .. ": saves in memory")
+		s.quietCheck()
+		s.h.removePlayer(ann)
+		s.wait(3)
+		local back = s.join("Ann", 1)
+		assert(s.Profile.get(back).kits.dart == 1, why .. ": still there after rejoining the session")
+		assert(cloud.writes == 0, "nothing reached a real store")
+
+		local live = D.server({ studio = false, cloud = cloud, gameId = why == "id0" and 0 or 5 })
+		local bob = live.join("Bob", 2)
+		live.wait(30)
+		assert(live.Profile.status(bob) == "temporary", why .. ": a live server never uses memory")
+		assert(not live.act(bob, "BuildPiece", { planeId = "dart" }).ok)
+	end
+	-- a store that is only slow today, or that already answered, is kept
+	local cloud = D.cloud()
+	cloud.fail = "before"
+	local s = D.server({ studio = true, cloud = cloud })
+	local ann = s.join("Ann", 1)
+	assert(s.Profile.status(ann) ~= "ready", "an ordinary failure is not a missing permission")
+	cloud.fail = nil
+	s.wait(60)
+	assert(s.Profile.status(ann) == "ready")
+	cloud.fail = "denied"
+	local bob = s.join("Bob", 2)
+	assert(s.Profile.status(bob) ~= "ready", "no switching after the real store has answered")
+end
 print("profile ok")

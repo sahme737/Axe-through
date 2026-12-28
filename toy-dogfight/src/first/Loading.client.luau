@@ -4,6 +4,7 @@
 -- Goes away when the client says it is ready (PlayerGui attribute "UiReady"), or after 25 seconds whatever happens.
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local INK, NAVY = Color3.fromRGB(9, 15, 28), Color3.fromRGB(26, 42, 74)
@@ -27,6 +28,10 @@ local CELLS = {
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 ReplicatedFirst:RemoveDefaultLoadingScreen()
+-- the kit switches chat back on in flight; here it only must not flash over the box
+for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do
+	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, kind, false)
+end
 
 local function new(class: string, props: { [string]: any }, parent: Instance?): any
 	local inst = (Instance :: any).new(class)
@@ -37,10 +42,12 @@ local function new(class: string, props: { [string]: any }, parent: Instance?): 
 	return inst
 end
 
-local gui = new("ScreenGui", { Name = "Loading", DisplayOrder = 100, IgnoreGuiInset = true, ResetOnSpawn = false })
+local gui = new("ScreenGui", { Name = "Loading", DisplayOrder = 100, IgnoreGuiInset = true, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 gui.ScreenInsets = Enum.ScreenInsets.None
-local page = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, gui)
-new("UIGradient", { Color = ColorSequence.new(NAVY, INK), Rotation = 75 }, page)
+local page = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, gui)
+-- a gradient on the CanvasGroup itself would tint everything in it
+local wash = new("Frame", { Name = "Paint", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 0 }, page)
+new("UIGradient", { Color = ColorSequence.new(NAVY, INK), Rotation = 75 }, wash)
 local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(420, 330), BackgroundTransparency = 1 }, page)
 local camera = workspace.CurrentCamera
 local height = if camera then camera.ViewportSize.Y else 720
@@ -113,5 +120,5 @@ status.Text = "Ready"
 task.wait(0.35)
 local fade = TweenService:Create(page, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { GroupTransparency = 1 })
 fade:Play()
-fade.Completed:Wait()
+task.wait(0.5) -- not Completed: if the tween were ever cut short this page would stay for good
 gui:Destroy()

@@ -6,12 +6,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Broadcast = require(script.Parent.Parent.Broadcast)
 local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
 local Config = require(Shared.Config.Combat)
 local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
-local Net = require(Shared.Net)
 local Types = require(Shared.Types)
 
 export type Spot = { info: Types.PickupSpot, folder: Folder, kind: string, ready: boolean, at: number }
@@ -23,7 +23,6 @@ Pickups.drops = {} :: { Bundle }
 
 local ctx: { [string]: any } = {}
 local random = Random.new()
-local game_: RemoteEvent
 local last: { Vector3 } = {}
 local lives: { number } = {}
 local turn = 0
@@ -52,7 +51,7 @@ function Pickups.reset()
 		setReady(spot, Config.Pickups.readyAtStart, 0)
 	end
 	for _, d in Pickups.drops do
-		game_:FireAllClients("DropTaken", { id = d.id, slot = 0 })
+		Broadcast.all("DropTaken", { id = d.id, slot = 0 })
 	end
 	table.clear(Pickups.drops)
 end
@@ -64,13 +63,13 @@ function Pickups.drop(n: number, pos: Vector3)
 	local D = Config.Drop
 	if #Pickups.drops >= D.maxInWorld then
 		local old = table.remove(Pickups.drops, 1) :: Bundle
-		game_:FireAllClients("DropTaken", { id = old.id, slot = 0 })
+		Broadcast.all("DropTaken", { id = old.id, slot = 0 })
 	end
 	nextDrop += 1
 	local below = Collide.cast(pos, Vector3.new(0, -pos.Y, 0), 0)
 	local floor = math.min(pos.Y, math.max(D.floor, if below then below.Y + 5 else 0)) -- rests on the table, not in it
 	table.insert(Pickups.drops, { id = nextDrop, pos = pos, from = pos, floor = floor, born = workspace:GetServerTimeNow(), team = ctx.Planes.list[n].team })
-	game_:FireAllClients("Drop", { id = nextDrop, pos = pos, parts = D.parts, floor = floor, team = ctx.Planes.list[n].team })
+	Broadcast.all("Drop", { id = nextDrop, pos = pos, parts = D.parts, floor = floor, team = ctx.Planes.list[n].team })
 end
 
 local function take(n: number, spot: Spot, now: number)
@@ -86,7 +85,7 @@ local function take(n: number, spot: Spot, now: number)
 		return
 	end
 	setReady(spot, false, now + Config.Pickups.respawn[kind])
-	game_:FireAllClients("Pickup", { slot = n, id = spot.info.id, kind = kind })
+	Broadcast.all("Pickup", { slot = n, id = spot.info.id, kind = kind })
 	if ctx.Match.live() then
 		ctx.Goals.count(n, "pickup")
 		if kind == "glue" then
@@ -108,7 +107,7 @@ function Pickups.step(_dt: number, now: number)
 		local age = now - d.born
 		if age >= D.life then
 			table.remove(Pickups.drops, i)
-			game_:FireAllClients("DropTaken", { id = d.id, slot = 0 })
+			Broadcast.all("DropTaken", { id = d.id, slot = 0 })
 		else
 			d.pos = Vector3.new(d.from.X, math.max(d.floor, d.from.Y - D.sink * age), d.from.Z)
 		end
@@ -136,7 +135,7 @@ function Pickups.step(_dt: number, now: number)
 			local d = Pickups.drops[i]
 			if (d.team ~= p.team or now - d.born >= D.ownerDelay) and Ballistics.sweep(d.pos, d.pos, from, to, D.radius + p.stats.radius) then
 				table.remove(Pickups.drops, i)
-				game_:FireAllClients("DropTaken", { id = d.id, slot = n })
+				Broadcast.all("DropTaken", { id = d.id, slot = n })
 				ctx.Planes.heal(n, D.heal)
 				ctx.Match.award(n, "drop", D.parts, 0, MatchConfig.PlayerScore.drop)
 				ctx.Goals.count(n, "drop")
@@ -145,9 +144,17 @@ function Pickups.step(_dt: number, now: number)
 	end
 end
 
+function Pickups.start(_: any)
+	Broadcast.onReady(function(player: Player)
+		for _, d in Pickups.drops do
+			local age = workspace:GetServerTimeNow() - d.born
+			Broadcast.to(player, "Drop", { id = d.id, pos = d.pos, parts = Config.Drop.parts, floor = d.floor, team = d.team, age = age, late = true })
+		end
+	end)
+end
+
 function Pickups.init(context: { [string]: any })
 	ctx = context
-	game_ = Net.event("Game")
 	local root = Instance.new("Folder")
 	root.Name = "Pickups"
 	for i, info in Layout.Pickups do

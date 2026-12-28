@@ -23,13 +23,16 @@ end
 -- options: cloud, epoch, products = { key = id }, passes = { key = id }, ownsPass
 function D.server(options)
 	options = options or {}
-	local h = H.new({ side = "server", quiet = true })
+	local h = H.new({ side = "server", quiet = true, studio = options.studio, gameId = options.gameId })
 	h.epoch = options.epoch or 1766880000 + 3600 * 10 -- 28 December 2025, 10:00 UTC, a Sunday
 	local cloud = options.cloud or D.cloud()
 	local S = { h = h, cloud = cloud, log = {}, prompts = {}, ownsPass = options.ownsPass, friends = {}, badges = {} }
 	h.services.DataStoreService = {
 		GetDataStore = function(_, name)
 			assert(name == "Profiles")
+			if cloud.unpublished then
+				error("You must publish this place to the web to access DataStore.")
+			end
 			return {
 				UpdateAsync = function(_, key, fn)
 					cloud.calls += 1
@@ -40,6 +43,9 @@ function D.server(options)
 					if cloud.failNext > 0 then
 						cloud.failNext -= 1
 						fail = "before"
+					end
+					if fail == "denied" then
+						error("403: Forbidden, Studio access to APIs is not allowed.")
 					end
 					if fail == "before" then
 						error("DataStore down (test)")
