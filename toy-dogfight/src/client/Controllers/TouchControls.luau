@@ -54,6 +54,12 @@ local function disc(name: string, spec: any, up: Color3, low: Color3): any
 	}, gui)
 	UiKit.corner(face)
 	UiKit.gradient(face, up, low)
+	-- a moulded button: a shine on the upper half and a thin inner lip
+	local shine = UiKit.new("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 4 }, face)
+	UiKit.fade(shine, 0.66, 0.96, 90)
+	local lip = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -12, 1, -12), BackgroundTransparency = 1, ZIndex = 4 }, face)
+	UiKit.corner(lip)
+	UiKit.stroke(lip, C.cream, 1.5, 0.65)
 	buttons[name] = { gui = gui, scale = scale, disc = face }
 	return face
 end
@@ -87,12 +93,12 @@ local function build()
 	UiKit.stroke(knob, C.brass, 3, 0.1)
 	stick = { base = base, knob = knob, zone = zone }
 
-	local fire = disc("fire", Ui.TouchButtons.fire, Ui.Team[1].up, Ui.Team[1].main)
-	UiKit.text("FIRE", { Size = UDim2.fromScale(1, 0.98) }, fire, "display", 36, C.light, "Center")
+	local fire = disc("fire", Ui.TouchButtons.fire, Ui.Team[1].main, Ui.Team[1].down)
+	UiKit.text("FIRE", { Size = UDim2.fromScale(1, 0.98) }, fire, "display", 36, C.light, "Center").ZIndex = 5
 	local boost = disc("boost", Ui.TouchButtons.boost, C.navyUp, C.navy)
 	boostFill = UiKit.new("Frame", { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, boost)
 	UiKit.gradient(boostFill, C.brassUp, C.brass)
-	UiKit.outline(UiKit.text("BOOST", { Size = UDim2.fromScale(1, 0.98), ZIndex = 3 }, boost, "display", 23, C.light, "Center"), 2, C.ink, 0.25)
+	UiKit.outline(UiKit.text("BOOST", { Size = UDim2.fromScale(1, 0.98), ZIndex = 5 }, boost, "display", 23, C.light, "Center"), 2, C.ink, 0.25)
 	local special = disc("special", Ui.TouchButtons.special, C.navyUp, C.navy)
 	specialView = UiKit.view({ Name = "Model", Position = UDim2.fromOffset(9, 4), Size = UDim2.fromOffset(64, 60) }, nil, { yaw = 215, tilt = 16 }, special)
 	specialEmpty = UiKit.text("EMPTY", { Size = UDim2.fromScale(1, 0.98) }, special, "head", 17, C.mute, "Center")
@@ -260,7 +266,13 @@ local function draw()
 	if state then
 		boostFill.Size = UDim2.fromScale(1, math.clamp(state.boost, 0, 1))
 	end
-	rollHint.Visible = ctx.Hud.rocketComing() and ctx.Pilot.alive()
+	-- nothing to press while you wait for the next launch
+	local up = ctx.Pilot.alive()
+	stick.base.Visible = up
+	for _, b in buttons do
+		b.gui.Visible = up
+	end
+	rollHint.Visible = ctx.Hud.rocketComing() and up
 	if slot then
 		local special = slot:GetAttribute("Special") or ""
 		local ammo = slot:GetAttribute("SpecialAmmo") or 0

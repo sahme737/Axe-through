@@ -179,7 +179,8 @@ local function updateScore(now: number)
 	end
 
 	local line, color = statusText()
-	status.holder.Visible = line ~= nil
+	-- one thing at a time under the score
+	status.holder.Visible = line ~= nil and not ctx.Feed.busy()
 	if line and status.label.Text ~= line then
 		status.label.Text = line
 		status.stripe.BackgroundColor3 = color
@@ -395,9 +396,9 @@ local function buildMarks(root: any)
 		local label = text("", { LayoutOrder = 2, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X }, tag, "body", 14)
 		UiKit.outline(label)
 		-- bots are always labelled: we never pretend one is a person
-		local bot = new("Frame", { LayoutOrder = 3, Size = UDim2.fromOffset(30, 15), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25 }, tag)
+		local bot = new("Frame", { LayoutOrder = 3, Size = UDim2.fromOffset(32, 18), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25 }, tag)
 		UiKit.corner(bot, 4)
-		text("BOT", { Size = UDim2.fromScale(1, 1) }, bot, "head", 11, C.mute, "Center")
+		text("BOT", { Size = UDim2.fromScale(1, 1) }, bot, "head", 14, C.mute, "Center")
 		names[i] = { box = tag, mark = mark, label = label, bot = bot, slot = 0 }
 	end
 
@@ -468,9 +469,9 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 		-- keep out of the score at the top and off the thumbs at the bottom
 		local touch = UiKit.device() == "touch"
 		local hx, hTop = w / 2 - inset, h / 2 - math.max(inset, 150 * scale)
-		local hBottom = h / 2 - (if touch then 250 * scale else inset * 1.6)
+		local hBottom = math.max(h / 2 - (if touch then 250 * scale else inset * 1.6), 8)
 		local k = math.min(hx / math.max(math.abs(dx), 0.01), (if dy < 0 then hTop else hBottom) / math.max(math.abs(dy), 0.01))
-		x, y = w / 2 + dx * k, h / 2 + dy * k
+		x, y = w / 2 + dx * k, h / 2 + dy * k - (if touch then 24 * scale else 0)
 		p.arrow.Rotation = math.deg(math.atan2(dy, dx))
 	end
 	p.arrow.Visible = not on
@@ -505,7 +506,7 @@ local function pointAll(me: Vector3, myTeam: number, now: number)
 	end)
 	for i = 1, math.min(2, #found) do
 		local f = found[i]
-		point("switch" .. i, f.at, f.owner, `{Ui.RoomNames[f.id]} {meters(f.d)}`, UiKit.teamColors(f.owner).up)
+		point("switch" .. i, f.at, f.owner, `{Ui.RoomNames[f.id]} {meters(f.d)}`, UiKit.teamColors(f.owner).up, f.d < 90)
 	end
 
 	local mySquad = 0
@@ -703,7 +704,8 @@ local warning: { box: any, arrow: any, key: any }
 local rockets: { [any]: { by: number, born: number } } = {}
 
 local function buildWarning(root: any)
-	local box = group({ Name = "Rocket", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.27, 0), Size = UDim2.fromOffset(250, 50), Visible = false }, root)
+	-- under the aim, where nothing else ever sits: the lines above it can wait, this cannot
+	local box = group({ Name = "Rocket", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 58), Size = UDim2.fromOffset(250, 50), Visible = false }, root)
 	UiKit.shadow(box, 10, 0.7)
 	local body = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, box)
 	UiKit.corner(body, 10)
@@ -749,7 +751,8 @@ local gainOrder = 0
 local function gain(amount: number)
 	gainOrder += 1
 	local box = group({ LayoutOrder = -gainOrder, Size = UDim2.fromOffset(90, 26) }, gains)
-	local _, _ = UiKit.price("+" .. math.floor(amount), 20, C.brassUp, { Size = UDim2.fromScale(1, 1) }, box, "End")
+	local price = UiKit.price("+" .. math.floor(amount), 22, C.brassUp, { Size = UDim2.fromScale(1, 1) }, box, "End")
+	UiKit.outline(price.Label, 2, C.ink, 0.1)
 	UiKit.pop(box, 1.3)
 	task.delay(1.8, function()
 		box:Destroy()
@@ -844,7 +847,7 @@ function Hud.init(context: any)
 		onClick = function()
 			ctx.Settings.open()
 		end,
-		props = { Name = "Menu", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(82, Ui.Touch), Selectable = false },
+		props = { Name = "Menu", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(82, Ui.Touch) },
 	}, hud.root)
 	hud.show(false)
 	marks.show(false)

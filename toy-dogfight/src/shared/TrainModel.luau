@@ -52,6 +52,8 @@ end
 
 -- One axle with two wheels, spinning together. Named Axle<n>; attribute-free, found by MeshKit.spin.
 local function axle(list: List, n: number, z: number, size: number, spokes: boolean)
+	local body = list.piece
+	list.piece = "wheels" -- stays made of parts when the body becomes a mesh, so it can turn
 	list.spin, list.axis = "Axle" .. n, X
 	-- the axle is one brass drum right through both wheels, so it is also both hubs
 	local out = HALF + (if spokes then 0.3 else 0.22)
@@ -69,6 +71,7 @@ local function axle(list: List, n: number, z: number, size: number, spokes: bool
 		end
 	end
 	list.spin, list.axis = nil, nil
+	list.piece = body
 end
 
 local function buffers(list: List, z: number, dir: number, y: number)
@@ -89,8 +92,10 @@ local function engineSpecs(): List
 	axle(e, 4, 3.8, 1.7, false)
 	for _, side in SIDES do
 		local x = side * (HALF + 0.36)
+		e.piece = "wheels"
 		rod(e, "Steel", v3(x, 1.25 + CRANK, -2.3), v3(x, 1.25 + CRANK, 1.35), 0.26, "Rod")
 		rod(e, "Steel", v3(x + side * 0.12, 1.25 + CRANK, -1.9), v3(x + side * 0.12, 1.55, -4.0), 0.2, "Piston")
+		e.piece = "engine"
 		drum(e, "Green", v3(side * 1.95, 1.75, -4.5), Z, 1.15, 1.7) -- cylinder
 		drum(e, "Brass", v3(side * 1.95, 1.75, -5.36), Z, 1.24, 0.16)
 		drum(e, "Brass", v3(side * 1.95, 1.75, -3.64), Z, 1.24, 0.16)
@@ -230,7 +235,7 @@ local function wagonSpecs(): List
 	for _, z in { -2.4, 2.4 } do
 		block(w, "Plum", v3(2.8, 0.9, 0.6), at(0, 2.5, z))
 		for _, side in SIDES do
-			block(w, "Plum", v3(0.5, 1.3, 0.6), at(side * 1.2, 3.1, z) * CFrame.Angles(0, 0, math.rad(side * -24)))
+			block(w, "Plum", v3(0.5, 1.3, 0.72), at(side * 1.2, 3.1, z) * CFrame.Angles(0, 0, math.rad(side * -24)))
 		end
 	end
 	buffers(w, 5.0, 1, 1.5)

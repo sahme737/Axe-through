@@ -86,7 +86,7 @@ function Props.bookStack(k: Kit, at: Vector3, count: number, w: number, d: numbe
 		local h = rng:NextNumber(1.8, 3.2)
 		local cf = CFrame.new(at + v3(0, y + h / 2, 0)) * CFrame.Angles(0, rng:NextNumber(-0.18, 0.18), 0)
 		local ww, dd = w * rng:NextNumber(0.86, 1), d * rng:NextNumber(0.86, 1)
-		local cover: Look = { c = SPINES[(i * 5 + math.floor(at.X)) % #SPINES + 1], m = Enum.Material.Leather }
+		local cover: Look = { c = SPINES[(i * 5 + rng:NextInteger(0, 3)) % #SPINES + 1], m = Enum.Material.Leather }
 		k:box(v3(ww, 0.45, dd), cf * CFrame.new(0, h / 2 - 0.22, 0), cover, { q = q, shadow = false })
 		k:box(v3(ww, 0.45, dd), cf * CFrame.new(0, -h / 2 + 0.22, 0), cover, { shadow = false })
 		k:box(v3(0.5, h, dd), cf * CFrame.new(-ww / 2 + 0.25, 0, 0), cover, { shadow = false })

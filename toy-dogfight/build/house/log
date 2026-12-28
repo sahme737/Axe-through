@@ -5,3 +5,11 @@
 00:01.661  cycles           | WARNING CUEW initialization failed: Error opening the library
 01:24.959  render           | Saved: '/home/user/Axe-through/toy-dogfight/build/house/r3/kitchen_table.png'
 rendered kitchen_table
+02:34.452  render           | Saved: '/home/user/Axe-through/toy-dogfight/build/house/r3/hall_door.png'
+rendered hall_door
+03:33.024  render           | Saved: '/home/user/Axe-through/toy-dogfight/build/house/r3/living_window.png'
+rendered living_window
+04:49.093  render           | Saved: '/home/user/Axe-through/toy-dogfight/build/house/r3/hall_landing.png'
+rendered hall_landing
+07:06.235  render           | Saved: '/home/user/Axe-through/toy-dogfight/build/house/r3/living_behind_tv.png'
+rendered living_behind_tv

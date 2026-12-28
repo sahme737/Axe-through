@@ -108,8 +108,8 @@ return {
 	} :: { [string]: { name: string, short: string } },
 
 	Keys = {
-		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", roll = "Q  E" },
-		gamepad = { fire = "RT", boost = "A", special = "X", roll = "LB  RB" },
+		mouse = { fire = "CLICK", boost = "SHIFT", special = "F", roll = "Q  E", brake = "C", menu = "M" },
+		gamepad = { fire = "RT", boost = "A", special = "X", roll = "LB  RB", brake = "LT", menu = "BACK" },
 	},
 
 	-- Tutorial: one line at a time, at most eight words

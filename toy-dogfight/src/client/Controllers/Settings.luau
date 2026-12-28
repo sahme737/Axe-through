@@ -20,6 +20,8 @@ local touched: { [string]: boolean } = {} -- changed here since the last save: t
 local refresh: { [string]: (any) -> () } = {}
 local screen: UiKit.Screen
 local firstControl: any
+local keysBox: any
+local keyCaps: { [string]: any } = {}
 local leaveButton: UiKit.Button
 local codeResult: any
 local opened = false
@@ -99,12 +101,12 @@ local function slider(row: any, key: string)
 			onClick = function()
 				Settings.set(key, math.clamp(math.floor((values[key] + delta) * 10 + 0.5) / 10, 0, 1))
 			end,
-			props = { AnchorPoint = Vector2.new(x, 1), Position = UDim2.fromScale(x, 1), Size = UDim2.fromOffset(48, 44) },
+			props = { AnchorPoint = Vector2.new(x, 1), Position = UDim2.fromScale(x, 1), Size = UDim2.fromOffset(61, 61) },
 		}, row)
 	end
 	local less = step("-", -0.1, 0)
 	step("+", 0.1, 1)
-	local hit = UiKit.new("TextButton", { Name = key, Text = "", Selectable = false, AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.new(1, -124, 0, 44) }, row)
+	local hit = UiKit.new("TextButton", { Name = key, Text = "", Selectable = false, AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.new(1, -148, 0, 61) }, row)
 	local bar = UiKit.bar({ AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 14) }, hit, C.brassUp, C.brass, true)
 	local knob = UiKit.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Color3.new(1, 1, 1) }, hit)
 	UiKit.corner(knob)
@@ -142,7 +144,7 @@ local function slider(row: any, key: string)
 end
 
 local function choice(row: any, key: string, options: { string })
-	local box = UiKit.group({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 46) }, row)
+	local box = UiKit.group({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 61) }, row)
 	local buttons: { [string]: UiKit.Button } = {}
 	for i, option in options do
 		buttons[option] = UiKit.button({
@@ -165,7 +167,7 @@ end
 
 -- Page -----------------------------------------------------------------------------------------------------
 
-local ROW = { switch = 62, slider = 84, choice = 84 }
+local ROW = { switch = 62, slider = 96, choice = 96 }
 
 local function build()
 	screen = UiKit.screen("Settings", 60)
@@ -196,7 +198,7 @@ local function build()
 			if def.group == name then
 				local tall = (ROW :: any)[def.kind]
 				local row = UiKit.group({ Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, tall) }, card.body)
-				UiKit.text(def.label, { Size = if def.kind == "switch" then UDim2.new(1, -84, 1, 0) else UDim2.new(1, 0, 0, 34), TextWrapped = true }, row, "body", Ui.Text.body - 1, C.paperInk)
+				UiKit.text(def.label, { Size = if def.kind == "switch" then UDim2.new(1, -84, 1, 0) else UDim2.new(1, 0, 0, 32), TextWrapped = true }, row, "body", Ui.Text.body - 1, C.paperInk)
 				local control = if def.kind == "switch" then switch(row, def.key) elseif def.kind == "slider" then slider(row, def.key) else choice(row, def.key, def.options or {})
 				firstControl = firstControl or control
 				refresh[def.key](values[def.key])
@@ -205,9 +207,17 @@ local function build()
 				y += 4
 			end
 		end
+		if name == "Flying" then
+			keysBox = UiKit.group({ Position = UDim2.fromOffset(18, y + 4), Size = UDim2.new(1, -36, 0, 140) }, card.body)
+			for n, what in { "fire", "boost", "special", "roll", "brake", "menu" } do
+				local cell = UiKit.group({ Position = UDim2.new(((n - 1) % 2) / 2, 0, 0, math.floor((n - 1) / 2) * 42), Size = UDim2.new(0.5, -8, 0, 36) }, keysBox)
+				UiKit.text(string.upper(string.sub(what, 1, 1)) .. string.sub(what, 2), { Size = UDim2.new(1, -62, 1, 0) }, cell, "body", 16, C.paperMute)
+				keyCaps[what] = UiKit.key("", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(62, 28) }, cell)
+			end
+		end
 		if name == "Sound" then
 			UiKit.text("Got a code?", { Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 34) }, card.body, "body", Ui.Text.body - 1, C.paperInk)
-			local field = UiKit.new("Frame", { Position = UDim2.fromOffset(18, y + 38), Size = UDim2.new(1, -124, 0, 50), BackgroundColor3 = Color3.fromRGB(255, 253, 246) }, card.body)
+			local field = UiKit.new("Frame", { Position = UDim2.fromOffset(18, y + 35), Size = UDim2.new(1, -124, 0, 58), BackgroundColor3 = Color3.fromRGB(255, 253, 246) }, card.body)
 			UiKit.corner(field, 8)
 			UiKit.stroke(field, C.paperMute, 1.5, 0.4)
 			local typed = UiKit.new("TextBox", {
@@ -242,9 +252,9 @@ local function build()
 						typed.Text = ""
 					end
 				end,
-				props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, y + 36), Size = UDim2.fromOffset(80, 54) },
+				props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, y + 34), Size = UDim2.fromOffset(80, 62) },
 			}, card.body)
-			codeResult = UiKit.text("", { Position = UDim2.fromOffset(18, y + 92), Size = UDim2.new(1, -36, 0, 24) }, card.body, "body", Ui.Text.tiny, C.paperMute)
+			codeResult = UiKit.text("", { Position = UDim2.fromOffset(18, y + 97), Size = UDim2.new(1, -36, 0, 24) }, card.body, "body", Ui.Text.tiny, C.paperMute)
 		end
 	end
 	screen.show(false)
@@ -260,6 +270,12 @@ function Settings.open()
 	end
 	opened = true
 	leaveButton.gui.Visible = ctx.Home.flying()
+	-- what the buttons do, for whatever is in your hands
+	local keys: any = (Ui.Keys :: any)[UiKit.device()]
+	keysBox.Visible = keys ~= nil
+	for what, cap in keyCaps do
+		cap.Label.Text = if keys then keys[what] else ""
+	end
 	codeResult.Text = ""
 	screen.show(true)
 	UiKit.sound("UiOpen")

@@ -137,7 +137,12 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 			tri(list, slot, pt(u1, t0), pt(u0, t0), pt(u1, t1), thick)
 		end
 		list.detail, list.group = true, "edge"
-		rod(list, slot, pt(u0, l0), pt(u1, l1), thick)
+		if u0 == 0 then
+			rod(list, slot, pt(u0, l0), pt(u1, l1), thick)
+		else -- the last stretch thins out into the round tip
+			local a, d = pt(u0, l0), pt(u1, l1) - pt(u0, l0)
+			ball(list, slot, v3(d.Magnitude * 2.3, thick, thick), MeshKit.frame(a, d))
+		end
 		list.detail, list.group = false, nil
 	end
 	local cut = w.span * w.tipAt
@@ -443,13 +448,13 @@ function BUILDERS.loop(team: number): Plane
 	for _, side in SIDES do
 		local list = p.lists[if side < 0 then "wingL" else "wingR"]
 		for _, z in { -0.5, 0.2 } do
-			rod(list, "Wood", v3(side * 2.75, -0.35, z + 0.3), v3(side * 2.75, 1.8, z - 0.25), 0.17)
+			rod(list, "Wood", v3(side * 2.75, -0.35, z + 0.3), v3(side * 2.75, 1.72, z - 0.25), 0.17)
 		end
 		detail(list, function()
-			rod(list, "Wood", v3(side * 0.55, 0.5, -0.75), v3(side * 0.75, 1.75, -0.85), 0.15)
+			rod(list, "Wood", v3(side * 0.55, 0.5, -0.75), v3(side * 0.75, 1.68, -0.85), 0.15)
 		end)
 		detail(list, function()
-			rod(list, "Steel", v3(side * 0.7, -0.35, 0), v3(side * 2.7, 1.75, -0.4), 0.06)
+			rod(list, "Steel", v3(side * 0.7, -0.35, 0), v3(side * 2.7, 1.7, -0.4), 0.06)
 			rod(list, "Steel", v3(side * 2.7, -0.3, 0), v3(side * 0.8, 1.7, -0.4), 0.06)
 		end)
 	end

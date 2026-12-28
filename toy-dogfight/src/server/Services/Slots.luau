@@ -34,7 +34,7 @@ local bySeat: { [Player]: Slot } = {}
 local waiting: { Player } = {}
 local random = Random.new()
 local botNames: { string } = {}
-local botPlane = 0
+local botPlane = { 0, 3 } -- per team, so each side flies every kind
 
 local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
 local STATS = { "Kills", "Deaths", "Assists", "Captures", "Score" }
@@ -149,8 +149,8 @@ local function makeBot(s: Slot)
 end
 
 local function botPlaneFor(s: Slot)
-	botPlane = botPlane % #Config.BotPlanes + 1
-	Slots.set(s, "PlaneId", Config.BotPlanes[botPlane])
+	botPlane[s.team] = botPlane[s.team] % #Config.BotPlanes + 1
+	Slots.set(s, "PlaneId", Config.BotPlanes[botPlane[s.team]])
 	botLook(s)
 end
 

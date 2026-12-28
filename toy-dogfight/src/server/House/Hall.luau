@@ -29,7 +29,7 @@ local function frontDoor(root: Kit)
 		k:bar(v3(0, 91, -151.8), v3(0, 91, -151.8) + dir * 16.6, 0.8, 0.7, L.black, { shadow = false })
 	end
 	k:hoop(v3(0, 91, -151.8), 7, 0.8, 10, L.black, { shadow = false }, -90, 90)
-	-- nothing leaves the house, even with the door open
+	-- solid stop just behind the door, open or shut; the door itself never blocks, so animating it changes nothing
 	k:span(
 		-23,
 		0,
@@ -45,7 +45,7 @@ local function frontDoor(root: Kit)
 	-- the door itself: a model with its pivot on the hinge
 	local d = root:group("FrontDoor", v3(-21.6, 0, -150))
 	local red: Look = { c = rgb(158, 44, 40), m = M.Wood, r = 0.06 }
-	d:span(0, 0.8, -1.4, 43.2, 88, 1.4, Kit.shade(red, 0.86), { q = true, name = "Slab" })
+	d:span(0, 0.8, -1.4, 43.2, 88, 1.4, Kit.shade(red, 0.86), { name = "Slab" })
 	local function panel(x0: number, x1: number, y0: number, y1: number)
 		for _, z in { 1.4, -1.4 } do
 			local s = math.sign(z)

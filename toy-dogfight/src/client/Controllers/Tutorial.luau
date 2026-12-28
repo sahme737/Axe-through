@@ -188,7 +188,7 @@ function Tutorial.init(context: any)
 	ctx = context
 	UiKit.start(context)
 	screen = UiKit.screen("Tutorial", 8)
-	local sheet = UiKit.card({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 142), Size = UDim2.fromOffset(500, 66), Visible = false }, screen.root, 12, 1)
+	local sheet = UiKit.card({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 108), Size = UDim2.fromOffset(500, 68), Visible = false }, screen.root, 12, 1)
 	local disc = UiKit.new("Frame", { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Size = UDim2.fromOffset(42, 42), BackgroundColor3 = Color3.new(1, 1, 1) }, sheet.body)
 	UiKit.corner(disc)
 	UiKit.gradient(disc, C.brassUp, C.brass)
@@ -205,7 +205,7 @@ function Tutorial.init(context: any)
 			onClick = function()
 				finish(true)
 			end,
-			props = { Name = "Skip", AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(78, 58), Selectable = false },
+			props = { Name = "Skip", AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(78, 62) },
 		}, sheet.body),
 		bar = UiKit.bar({ AnchorPoint = V2(0, 1), Position = UDim2.new(0, 66, 1, -7), Size = UDim2.new(1, -160, 0, 5) }, sheet.body, C.brassUp, C.brass, true),
 	}

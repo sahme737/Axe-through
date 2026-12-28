@@ -435,6 +435,11 @@ local function television(root: Kit)
 		k:bar(v3(s * 24, 20, -98), v3(s * 24, 23.6, -92), 2, 1, L.steel)
 	end
 	k:span(-22, 20, -83, 22, 22.6, -79.6, L.black)
+	k:span(8, 46, -96.5, 26, 56, -96, L.steel, { shadow = false })
+	k:span(9, 47, -96.6, 25, 51, -96.5, L.cream, { shadow = false })
+	for i, look in { L.ember, L.warm, Kit.paint(L.warm, rgb(120, 230, 150)) } do
+		k:rod(v3(-30 + i * 4, 52, -96), v3(-30 + i * 4, 52, -96.6), 0.8, look)
+	end
 	for i = 0, 3 do -- cables behind, tidy enough
 		k:rod(v3(-12 + i * 5, 34, -96.4), v3(-16 + i * 9, 3, -118), 0.4, ({ L.black, L.red, L.black, L.blue })[i + 1])
 	end

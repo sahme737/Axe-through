@@ -17,7 +17,8 @@ local TOTAL = #Kits.PieceOrder
 local Workbench = {}
 
 -- where things stand on the bench
-local ABOVE = CFrame.new(0, 7.4, 0) * CFrame.Angles(math.rad(-14), math.rad(32), 0)
+local ABOVE = CFrame.new(0, 6.6, -4) * CFrame.Angles(math.rad(-14), math.rad(32), 0)
+local SCALE = 1.5 -- the plane is bigger than the plastic it comes from, so it reads on a phone
 local BELOW = CFrame.new(0, -4.8, 0)
 
 local ctx: any
@@ -34,10 +35,11 @@ local stageScale: any
 local pieceDots: { { box: any, number: any } } = {}
 local dotRow: any
 local caption: any
-local info: { name: any, role: any, good: any, weak: any, bars: { { bar: UiKit.Bar, tick: any } }, note: any, button: UiKit.Button, price: any, setPrice: (string, Color3?) -> (), next: any }
+local info: { name: any, role: any, good: any, weak: any, bars: { { bar: UiKit.Bar, tick: any } }, note: any, piece: any, pieceView: UiKit.View, button: UiKit.Button, price: any, setPrice: (string, Color3?) -> (), next: any }
 local turning: Model? = nil -- a finished plane on its stand
 local clock = 0
-local drawn = ""
+local roomy = false -- tall enough for a close-up of the next piece
+local drawn, closeUp = "", ""
 
 for id in Kits.Planes do
 	table.insert(ids, id)
@@ -59,16 +61,17 @@ end
 -- The kit as it stands: solid pieces, a pale plan of the missing ones, and what is left on the frame
 local function kitModels(id: string, built: number): { Instance }
 	local models: { Instance } = {}
-	local split = PlaneModel.split(id, lookFor())
+	local split = PlaneModel.split(id, lookFor(), { scale = SCALE })
 	for i, piece in Kits.PieceOrder do
 		local model = split[piece]
 		local root = model.PrimaryPart :: BasePart
 		if i > built then
 			for _, part in model:GetDescendants() do
 				if part:IsA("BasePart") and part.Transparency < 0.98 then
-					part.Color = C.navyLine
+					-- the piece you are about to add glows brass
+					part.Color = if i == built + 1 then C.brassUp else C.navyLine
 					part.Reflectance = 0
-					part.Transparency = 0.84
+					part.Transparency = if i == built + 1 then 0.55 else 0.84
 					part.Material = Enum.Material.SmoothPlastic
 				end
 			end
@@ -142,6 +145,7 @@ local function draw()
 	end
 	info.price.Visible = not owned
 	info.note.Visible = chosen ~= wearing
+	info.piece.Visible = not owned and roomy
 	if owned then
 		caption.Text = if chosen == wearing then "Your plane" else "Ready to fly"
 		info.next.Text = ""
@@ -152,6 +156,11 @@ local function draw()
 		local short = price - view.parts
 		caption.Text = `Piece {built + 1} of {TOTAL}: {label}`
 		info.next.Text = "Next: " .. label
+		local key = chosen .. built
+		if roomy and closeUp ~= key then
+			closeUp = key
+			info.pieceView.set(PlaneModel.split(chosen, lookFor())[Kits.PieceOrder[built + 1]])
+		end
 		info.setPrice(UiKit.comma(price), if short > 0 then Ui.Team[1].main else C.paperInk)
 		info.button.set(if short > 0 then `{UiKit.comma(short)} MORE PARTS` else "SNAP IT ON", "brass", short <= 0)
 	end
@@ -246,15 +255,22 @@ local function snap(id: string, n: number)
 	local rest = PlaneModel.sprue(id, n, lookFor())
 	UiKit.place(rest, BELOW)
 	rest.Parent = stage.world
-	local model = PlaneModel.split(id, lookFor())[piece]
+	local model = PlaneModel.split(id, lookFor(), { scale = SCALE })[piece]
 	local home: CFrame = ABOVE * (model.PrimaryPart :: BasePart).CFrame
 	UiKit.place(model, from)
 	model.Parent = stage.world
 	UiKit.count(0, 1, Ui.Time.snap, function(k)
 		-- off the frame, towards you, and home
+		if model.Parent == nil then
+			return -- they closed the page half way
+		end
 		local at = (from :: any):Lerp(home, k)
 		UiKit.place(model, at + Vector3.new(0, 0, math.sin(k * math.pi) * -3))
 	end, function()
+		if not opened then
+			busy = false
+			return
+		end
 		UiKit.sound("PieceSnap")
 		stageScale.Scale = 1.05
 		UiKit.tween(stageScale, 0.3, { Scale = 1 }, "Back")
@@ -361,7 +377,7 @@ end
 
 local function buildInfo(page: any)
 	local card = UiKit.card({ AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 306, 1, 0) }, page, 12)
-	UiKit.new("UISizeConstraint", { MaxSize = V2(306, 520) }, card.holder)
+	local limit = UiKit.new("UISizeConstraint", { MaxSize = V2(306, 420) }, card.holder)
 	local body = card.body
 	info = {
 		name = UiKit.text("", { Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(180, 44) }, body, "display", 36, C.paperInk),
@@ -384,6 +400,15 @@ local function buildInfo(page: any)
 	local tick = UiKit.new("Frame", { Position = UDim2.fromOffset(110, 2), Size = UDim2.fromOffset(4, 16), BackgroundColor3 = Ui.Team[1].main }, info.note)
 	UiKit.corner(tick, 2)
 	UiKit.text("the plane you fly now", { Position = UDim2.fromOffset(120, 0), Size = UDim2.new(1, -120, 1, 0) }, info.note, "body", 14, C.paperMute)
+	info.piece = UiKit.group({ Position = UDim2.fromOffset(18, 290), Size = UDim2.new(1, -36, 1, -424) }, body)
+	UiKit.mat(info.piece)
+	info.pieceView = UiKit.view({ Size = UDim2.fromScale(1, 1), ZIndex = 2 }, nil, { yaw = 215, tilt = 18, margin = 1.15, aspect = 1.5 }, info.piece)
+	screen.onLayout(function(s)
+		local tall = math.min(s.height - 104, 760)
+		roomy = tall > 540
+		limit.MaxSize = V2(306, if roomy then 640 else 420)
+		info.pieceView.shape(270 / math.max(math.min(tall, 640) - 424, 60))
+	end)
 	local foot = UiKit.group({ AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 122) }, body)
 	UiKit.rule({ Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -36, 0, 1) }, foot)
 	info.next = UiKit.text("", { Position = UDim2.fromOffset(18, 6), Size = UDim2.new(1, -140, 0, 34) }, foot, "body", 16, C.paperInk)
@@ -443,7 +468,7 @@ function Workbench.open(planeId: string?, afterMatch: boolean?)
 	after = afterMatch == true
 	header.close.set(if after then "FLY AGAIN" else "BACK", if after then "brass" else "navy")
 	chosen = planeId or (UiKit.nextKit()) or (UiKit.myLook())
-	drawn = ""
+	drawn, closeUp = "", ""
 	screen.show(true)
 	draw()
 	UiKit.sound("UiOpen")
@@ -456,6 +481,7 @@ function Workbench.close()
 	end
 	opened = false
 	screen.show(false)
+	info.pieceView.set(nil)
 	stage.set(nil) -- hundreds of parts nobody is looking at
 	turning = nil
 	UiKit.closed("Workbench")

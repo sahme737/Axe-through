@@ -3,7 +3,7 @@
 --   Planes.list[n]: alive, state (Flight), prev, stats, health, life ...    Planes.at(n, time): where it was, nil if not flying then
 --   Planes.hurt(n, by, damage, weapon, pos), Planes.heal(n, amount), Planes.spawn(n), Planes.unprotect(n), Planes.occupantChanged(n)
 -- `Hit` with weapon "ram" or "fan" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
--- Calls out: Match.clock(), Match.live(), Match.downed(n, by, assists, pos, room), Match.respawnTime(team), Match.home(team), Rooms.owners,
+-- Calls out: Match.clock(), Match.phase, Match.downed(n, by, assists, pos), Match.respawnTime(team), Match.home(team), Rooms.owners,
 --   Bots.input(n, dt), Bots.contact(n, contact), Bots.hurt(n, by), Pickups.drop(n, pos), Weapons.lost(n), Slots.leave(player, text),
 --   Goals.count(n, "eventRide"), Analytics.step(player, "hit")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -284,7 +284,7 @@ end
 -- by 0 = the house did it. Returns true when the hit counted.
 function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos: Vector3): boolean
 	local p = Planes.list[n]
-	if not p.alive or p.protectedUntil > now or amount <= 0 or not ctx.Match.live() then
+	if not p.alive or p.protectedUntil > now or amount <= 0 or ctx.Match.phase == "Results" then
 		return false
 	end
 	p.health = math.max(0, p.health - amount)
@@ -456,7 +456,8 @@ local function stepPerson(p: Plane, dt: number, wind: Vector3)
 		p.lean = s.bank
 	else
 		local ahead = math.clamp(now - p.stamp - p.lag, 0, AHEAD)
-		s.position = p.base + Flight.look(s) * (s.speed * ahead)
+		local at = p.base + Flight.look(s) * (s.speed * ahead)
+		s.position = if ahead > 0 and Collide.blocked(p.base, at) then p.base else at -- they are turning away from that wall
 	end
 	local player = slotOf(p.n).player
 	if silent > N.staleBot then

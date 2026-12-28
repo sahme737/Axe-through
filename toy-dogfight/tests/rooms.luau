@@ -120,7 +120,6 @@ do -- launching
 	end
 end
 do -- teams: squads whole, people even
-	h.stubModule("Server/Services/none", {})
 	local Slots = h.require("Server/Services/Slots")
 	local random = h.env.Random.new(3)
 	for _ = 1, 300 do

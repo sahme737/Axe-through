@@ -19,7 +19,7 @@ local lines: any
 local banner: { box: any, body: any, paint: any, edge: any, title: any, sub: any }
 type Moment = { title: string, sub: string, team: number, priority: number, born: number }
 local queue: { Moment } = {}
-local showing = false
+local showing, lowered = false, false
 local order = 0
 local live: { any } = {}
 
@@ -78,6 +78,11 @@ end
 
 -- Banners -------------------------------------------------------------------------------------------------------
 
+-- On a phone there is no room for a tutorial line and a banner above the aim: news waits for the line to go
+local function held(): boolean
+	return lowered and screen.height < 600
+end
+
 local function nextBanner()
 	local now = UiKit.now()
 	local pick: Moment? = nil
@@ -91,7 +96,7 @@ local function nextBanner()
 			pick = moment
 		end
 	end
-	if not pick then
+	if not pick or held() then
 		showing = false
 		banner.box.Visible = false
 		return
@@ -105,12 +110,16 @@ local function nextBanner()
 	local ink = if team == 0 then Color3.fromRGB(52, 30, 6) else C.light
 	banner.title.Text, banner.title.TextColor3 = pick.title, ink
 	banner.sub.Text, banner.sub.TextColor3 = pick.sub, ink
-	banner.title.Size = UDim2.new(1, -40, 0, if pick.sub == "" then 56 else 40)
-	local width = math.clamp(math.max(#pick.title * 17, #pick.sub * 9.5) + 76, 230, 560)
+	-- everyday news stays small; only the big moments take the big plate
+	local small = pick.sub == ""
+	local tall = if small then 42 else 62
+	banner.title.Size = UDim2.new(1, -40, 0, if small then 36 else 40)
+	banner.title.TextSize = if small then 23 else 32
+	local width = math.clamp(math.max(#pick.title * (if small then 13 else 17), #pick.sub * 9.5) + 76, 170, 560)
 	banner.box.Visible = true
-	banner.box.Size = UDim2.fromOffset(width * 0.7, 62)
+	banner.box.Size = UDim2.fromOffset(width * 0.7, tall)
 	banner.body.GroupTransparency = 0.4
-	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, 62) }, "Back")
+	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, tall) }, "Back")
 	UiKit.tween(banner.body, 0.15, { GroupTransparency = 0 })
 	task.delay(Ui.Time.banner, function()
 		UiKit.tween(banner.body, 0.18, { GroupTransparency = 1 })
@@ -124,7 +133,7 @@ function Feed.banner(title: string, sub: string?, team: number?, priority: numbe
 	if #queue > 4 then
 		table.remove(queue, 1)
 	end
-	if not showing then
+	if not showing and not held() then
 		nextBanner()
 	end
 end
@@ -192,7 +201,16 @@ end
 
 -- Moves banners down while the tutorial uses their place
 function Feed.lower(on: boolean)
-	banner.box.Position = UDim2.new(0.5, 0, 0, if on then 214 else 142)
+	lowered = on
+	banner.box.Position = UDim2.new(0.5, 0, 0, if on then 182 else 108)
+	if not on and not showing then
+		nextBanner()
+	end
+end
+
+-- Something is using the place under the score
+function Feed.busy(): boolean
+	return showing or lowered
 end
 
 function Feed.visible(on: boolean)
@@ -207,7 +225,7 @@ function Feed.init(context: any)
 	screen = UiKit.screen("Feed", 7)
 	lines = UiKit.group({ Name = "Lines", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 82), Size = UDim2.fromOffset(330, 90) }, screen.root)
 	UiKit.list(lines, false, 4, "Start", "End")
-	local box = UiKit.group({ Name = "Banner", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 142), Size = UDim2.fromOffset(420, 62), Visible = false }, screen.root)
+	local box = UiKit.group({ Name = "Banner", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 108), Size = UDim2.fromOffset(420, 62), Visible = false }, screen.root)
 	local body = UiKit.new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, box)
 	UiKit.corner(body, 10)
 	local paint = UiKit.gradient(body, C.brassUp, C.brass)

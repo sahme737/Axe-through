@@ -1,5 +1,6 @@
 --!strict
 -- The endless match: Warmup, Playing, Finale, Results, again. Owns the one server loop, both scores and every reward's reason.
+--   A warmup hit hurts but counts for nothing; during Results nobody can be hurt.
 --   Match.phase, Match.clock() (seconds of play, -1 = not playing), Match.live() (counts now), Match.score(team), Match.underdog
 --   Match.award(n, reason, parts, xp, score): player score for anyone, parts and XP for people. Match.teamScore(team, points)
 --   `ctx.<Service>.step(dt, now)` of the services in STEPS run in that order, each guarded, so one fault never stops the match.
@@ -139,9 +140,6 @@ end
 
 function Match.seated(n: number)
 	joined[n] = math.max(0, Match.clock())
-	if Match.phase == "Results" then
-		return -- the next match is seconds away and launches everyone
-	end
 	ctx.Weapons.lost(n)
 	ctx.Planes.spawn(n)
 end

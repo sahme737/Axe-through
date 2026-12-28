@@ -188,7 +188,7 @@ local function drawTable(rows: { any }, me: number?)
 				UiKit.corner(box, 6)
 				UiKit.text(tostring(row.name), { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -(x + (if row.bot then 36 else 4)), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd }, box, if mine then "strong" else "body", 15, C.paperInk)
 				if row.bot then
-					UiKit.text("BOT", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -x + 2, 0, 0), Size = UDim2.new(0, 30, 1, 0) }, box, "head", 12, C.paperMute)
+					UiKit.text("BOT", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -x + 2, 0, 0), Size = UDim2.new(0, 30, 1, 0) }, box, "head", 14, C.paperMute)
 				end
 				local at = 5
 				for _, column in COLUMNS do
@@ -289,11 +289,11 @@ local function build()
 				serial += 1 -- they chose: stop turning pages
 				show(spec[1])
 			end,
-			props = { Position = UDim2.fromOffset((i - 1) * 146, 0), Size = UDim2.fromOffset(138, 42) },
+			props = { Position = UDim2.fromOffset((i - 1) * 146, 0), Size = UDim2.fromOffset(138, 61) },
 		}, right)
 	end
-	haul = UiKit.group({ Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 8, 1, -50) }, right)
-	table_ = UiKit.group({ Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 8, 1, -50), Visible = false }, right)
+	haul = UiKit.group({ Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 8, 1, -68) }, right)
+	table_ = UiKit.group({ Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 8, 1, -68), Visible = false }, right)
 
 	-- foot: the kit, home, and the next match
 	local foot = UiKit.group({ AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 74) }, page)

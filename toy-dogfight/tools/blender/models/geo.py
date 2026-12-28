@@ -133,11 +133,11 @@ class Bag:
         self.free = 1; self.grid(rings, slot, caps=(True, True)); self.free = 0
 
     def box(self, slot, at, size, bevel=0.05, rot=None):
-        hx, hy, hz = [s / 2 for s in size]; b = min(bevel, hx * 0.8, hy * 0.8, hz * 0.8)
+        hx, hy, hz = [s / 2 for s in size]; b = min(bevel, hx * 0.6, hy * 0.6, hz * 0.6)
         def rect(x, y): # rounded rectangle, 8 points
             c = b
             return [(x - c, -y), (x, -y + c), (x, y - c), (x - c, y), (-x + c, y), (-x, y - c), (-x, -y + c), (-x + c, -y)]
         rings = []
-        for z, k in ((-hz, b * 0.8), (-hz + b * 0.8, 0), (hz - b * 0.8, 0), (hz, b * 0.8)):
+        for z, k in ((-hz, b * 0.45), (-hz + b * 0.8, 0), (hz - b * 0.8, 0), (hz, b * 0.45)):
             rings.append([add(at, rot((x, y, z)) if rot else (x, y, z)) for x, y in rect(hx - k, hy - k)])
         self.grid(rings, slot, caps=(True, True))

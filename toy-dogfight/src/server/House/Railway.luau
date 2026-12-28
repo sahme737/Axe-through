@@ -100,8 +100,8 @@ function Railway.build(root: Kit)
 	local function books(x: number, z: number)
 		local g = k:group("BookTower", v3(x, 0, z))
 		local y = 0
-		while y < 26 do
-			y += Props.bookStack(g, v3(0, y, 0), 1, 13, 9, true)
+		while y < 20 do
+			y += Props.bookStack(g, v3(0, y, 0), 3, 13, 10, true)
 		end
 	end
 	blocks(-122, 4, 0)

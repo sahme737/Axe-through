@@ -6,7 +6,8 @@
 --   Weapons.give(n, id) -> boolean: false = already full. Weapons.locked(n) -> slot a rocket could lock now
 -- Events: `Shot` for every trigger pull. `ShotEnd` {id, pos, normal?, hit = slot or false} for everything that hits a plane, and for
 --   rockets, marbles, tacks and fireworks however they end. Pellets and bands that hit walls or run out send nothing: clients see the same wall.
--- Calls out: Match.phase, Match.live(), Match.award(...), Rooms.darken(room, n), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
+-- `Shot` {slot, weapon, origin, dir, id, target?, vel?}: vel = the plane's speed (marbles add dir * vel). `Hit` may also say "crash", "ram", "fan".
+-- Calls out: Match.phase, Match.live(), Rooms.darken(room, n), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared

@@ -241,7 +241,8 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 	local count: { [string]: number } = {}
 	local hubs: { [string]: { part: BasePart, cf: CFrame } } = {}
 	for _, spec in specs do
-		if (spec.detail and opt.detail == false) or (meshed[spec.piece] and not spec.keep) then
+		-- grouped details (paint patterns, round wing edges) carry the look, so they stay on low quality
+		if (spec.detail and not spec.group and opt.detail == false) or (meshed[spec.piece] and not spec.keep) then
 			continue
 		end
 		local part = makePart(spec, finishOf(spec.slot), scale)

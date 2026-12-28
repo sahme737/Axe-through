@@ -203,13 +203,13 @@ local function build()
 				tab = spec[1]
 				draw()
 			end,
-			props = { Position = UDim2.fromOffset((i - 1) * 126, 0), Size = UDim2.fromOffset(118, 50) },
+			props = { Position = UDim2.fromOffset((i - 1) * 126, 0), Size = UDim2.fromOffset(118, 61) },
 		}, side)
 	end
 	resetLabel = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(1, -392, 0, 48), TextWrapped = true }, side, "body", 15, C.mute, "Right")
 	list = UiKit.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 60),
-		Size = UDim2.new(1, 0, 1, -60),
+		Position = UDim2.fromOffset(0, 70),
+		Size = UDim2.new(1, 0, 1, -70),
 		BackgroundTransparency = 1,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
