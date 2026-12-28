@@ -20,7 +20,7 @@ rojo build default.project.json -o build/ToyDogfight.rbxl
 if command -v luau-lsp > /dev/null; then
   rojo sourcemap default.project.json -o build/sourcemap.json
   types="${ROBLOX_TYPES:-build/globalTypes.d.luau}"
-  [ -f "$types" ] || curl -sSfL -o "$types" https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
+  [ -f "$types" ] || curl -sSfL --retry 5 --retry-delay 3 --retry-all-errors -o "$types" https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
   luau-lsp analyze --definitions="$types" --sourcemap=build/sourcemap.json --no-strict-dm-types src
   echo "Types OK"
 fi
