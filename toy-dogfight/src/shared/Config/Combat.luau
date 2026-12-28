@@ -157,6 +157,12 @@ return {
 		keepTime = 1.5, -- seconds out of sight, range or view before it lets go
 		shotCone = 25, -- degrees a locked shot leaves the nose by
 		steer = 0.75, -- stick it adds; steering clearly the other way still wins
+		strength = 0.85, -- share of the way to the lead point a locked shot goes
+		cycle = 4, -- seconds: presses closer together than this walk through everybody in range, then let go
+		missileSlack = 8, -- degrees past Lock.cone a missile may leave the rail; further off it waits for the nose
+		missileWait = 2.5, -- seconds it waits
+		serverSlack = 20, -- what the server allows at that moment
+		serverWatch = 45, -- and while it counts how long you have had them in view
 	},
 
 	-- Every person's plane grows a missile back when it carries nothing. Robots do not.

@@ -310,7 +310,7 @@ local function lockOf(n: number, wanted: any): number?
 	if guns[n].cone[wanted] < Config.Lock.time * 0.6 then -- the player watched the lock fill; we saw it a little later
 		return nil
 	end
-	return if Ballistics.lockable(me.state.position, ctx.Planes.look(n), it.state.position, 10) then wanted else nil
+	return if Ballistics.lockable(me.state.position, ctx.Planes.look(n), it.state.position, if ctx.Slots.isBot(n) then 10 else Config.LockOn.serverSlack) then wanted else nil
 end
 
 function Weapons.locked(n: number): number?
@@ -479,11 +479,14 @@ local function locks(dt: number)
 	local L = Config.Lock
 	for _, me in ctx.Planes.list do
 		local gun = guns[me.n]
-		local armed = me.alive and ctx.Slots.list[me.n].attrs.Special == "rocket"
+		-- people may lock before they carry a missile, and with the nose further off: LOCK holds on while they turn
+		local bot = ctx.Slots.isBot(me.n)
+		local armed = me.alive and (not bot or ctx.Slots.list[me.n].attrs.Special == "rocket")
+		local slack = if bot then 2 else Config.LockOn.serverWatch
 		for _, it in ctx.Planes.list do
 			if it.team ~= me.team then
 				local i = it.n
-				if armed and it.alive and gun.coneLife[i] == it.life and Ballistics.lockable(me.state.position, ctx.Planes.look(me.n), it.state.position, 2) then
+				if armed and it.alive and gun.coneLife[i] == it.life and Ballistics.lockable(me.state.position, ctx.Planes.look(me.n), it.state.position, slack) then
 					gun.cone[i] = math.min(gun.cone[i] + dt, 5)
 					gun.coneSeen[i] = now
 				elseif gun.cone[i] > 0 and (not armed or not it.alive or now - gun.coneSeen[i] > L.keep) then
@@ -507,7 +510,7 @@ local function refill()
 		elseif now - gun.emptyAt >= (if gun.emptyAt - p.spawnedAt < 1 then M.first else M.refill) then
 			gun.emptyAt = nil
 			ctx.Slots.set(slot, "Special", M.id)
-			ctx.Slots.set(slot, "SpecialAmmo", M.ammo)
+			ctx.Slots.set(slot, "SpecialAmmo", math.ceil(M.ammo * (Config.AmmoScale[slot.attrs.PlaneId] or 1)))
 		end
 	end
 end

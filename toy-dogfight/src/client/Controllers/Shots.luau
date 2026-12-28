@@ -320,7 +320,7 @@ local function unconfirmed(weapon: string): number
 end
 
 -- Where a shot goes: at the locked enemy if there is one and the nose is near enough, else with the usual help
-local LOCKED: Ballistics.Help = { degrees = Combat.LockOn.shotCone, strength = 1 }
+local LOCKED: Ballistics.Help = { degrees = Combat.LockOn.shotCone, strength = Combat.LockOn.strength }
 local only: { Ballistics.Target } = {}
 local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): Vector3
 	local held = ctx.Lock.target()
@@ -334,6 +334,7 @@ local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): V
 	return (Ballistics.aim(origin, look, gatherTargets(), weapon, helps[ctx.Input.kind()]))
 end
 
+local owedAt = -math.huge -- a missile asked for while the locked enemy was too far off the nose
 local function trigger()
 	local state: Flight.State?, slot: number? = ctx.Pilot.state, ctx.Pilot.slot
 	if not state or not slot or match:GetAttribute("Phase") == "Results" then
@@ -346,7 +347,13 @@ local function trigger()
 		origin = state.position -- nose in the wallpaper: shoot from inside, as the server does
 	end
 
-	local waiting = input.specialWaiting()
+	local locked = ctx.Lock.slot ~= 0
+	if locked and input.specialWaiting() and slotAttribute(slot, "Special") == "rocket" and not ctx.Lock.clear() then
+		input.takeSpecial()
+		owedAt = clock
+	end
+	local owed = locked and clock - owedAt <= Combat.LockOn.missileWait and slotAttribute(slot, "Special") == "rocket" and ctx.Lock.clear()
+	local waiting = input.specialWaiting() or owed
 	if waiting then
 		if flyingFirework(slot) then
 			input.takeSpecial()
@@ -360,12 +367,13 @@ local function trigger()
 			elseif clock - lastFire >= Combat.SpecialCooldown and clock - lastSpecial >= 1 / weapon.rate then
 				input.takeSpecial()
 				lastSpecial = clock
+				owedAt = -math.huge
 				local dir, target = look, nil :: number?
 				if weapon.kind == "spread" then
 					dir = aimed(origin, look, weapon)
 				elseif weapon.kind == "rocket" then
-					target = ctx.Hud.lockTarget()
-					if target and target == ctx.Lock.slot then
+					target = if locked then ctx.Lock.slot else ctx.Hud.lockTarget()
+					if locked then
 						dir = aimed(origin, look, weapon)
 					end
 				end

@@ -348,7 +348,7 @@ return {
 		prebuild = 0.35, -- seconds between building the pieces of one plane and the next, ahead of need
 	},
 
-	Boost = { streakLife = 0.22, streakWidth = 0.55, jet = 16, startPuff = 6, slack = 1.38 }, -- slack: over cruise counts as boosting for other planes
+	Boost = { streakLife = 0.22, streakWidth = 0.55, jet = 16, startPuff = 6 },
 	-- White streaks rushing past the camera as your boost bites
 	SpeedLines = { seconds = 0.25, count = 22, near = 9, far = 20, ahead = 60, speed = 70 },
 	Roll = { rate = 6.5, hold = 0.3, sparks = 5 }, -- radians/s of lean that reads as a barrel roll

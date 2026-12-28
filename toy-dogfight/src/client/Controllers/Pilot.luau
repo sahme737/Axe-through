@@ -297,6 +297,7 @@ local function step(dt: number)
 	end
 	if folder and folder:GetAttribute("Parked") == true then
 		left = 0 -- at the workbench in warmup: it waits on its shelf until the server launches it
+		ctx.Lock.step(nil, dt)
 		return
 	end
 	local stats = Pilot.stats()

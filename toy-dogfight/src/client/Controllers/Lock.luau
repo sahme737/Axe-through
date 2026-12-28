@@ -1,11 +1,12 @@
 --!strict
 -- The LOCK button. In range of an enemy in front of you it holds on to them: your shots and missiles go for them and the nose
--- leans after them, until you press it again, lose sight of them, or one of you goes down. You still fly and pull the trigger.
+-- leans after them, until you press it again, lose sight of them, they barrel roll, or one of you goes down. You still fly and pull the trigger.
 --   Lock.slot: number            who is locked, 0 = nobody
 --   Lock.since: number           server time it began
 --   Lock.ready(): number         who the button would lock now, 0 = nobody in range
---   Lock.press()                 lock; again: the next enemy in front, or let go if there is none
+--   Lock.press()                 lock; again: the next enemy in front, or let go once you have been through them all
 --   Lock.target(): Target?       the locked enemy, as Shots.targets() has them
+--   Lock.clear(): boolean        near enough to the nose for a missile to home
 -- Pilot calls Lock.step(state, dt) once a frame, before it steers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,14 +30,16 @@ local found = 0
 local sinceLook = 0
 local lostFor = 0
 local flying: Types.FlightState? = nil
+local tried: { [number]: boolean } = {} -- held during this run of presses
+local pressedAt = 0
 
-local function choose(s: Types.FlightState, except: number): number
+local function choose(s: Types.FlightState, except: { [number]: boolean }?): number
 	local look = Flight.look(s)
 	local best, score = 0, math.huge
 	for _, t in ctx.Shots.targets() do
 		local d = t.position - s.position
 		local far = d.Magnitude
-		if t.slot ~= except and far <= L.range and far > 1 then
+		if not (except and except[t.slot]) and not ctx.RemotePlanes.rolling(t.slot) and far <= L.range and far > 1 then
 			local angle = Ballistics.angle(look, d)
 			local points = far + angle * 2.5 -- near beats dead ahead, but not by much
 			if angle <= L.cone and points < score and not Collide.blocked(s.position, t.position) then
@@ -66,18 +69,31 @@ function Lock.target(): Ballistics.Target?
 	return nil
 end
 
+function Lock.clear(): boolean
+	local s, t = flying, Lock.target()
+	return s ~= nil and t ~= nil and Ballistics.lockable(s.position, Flight.look(s), t.position, L.missileSlack)
+end
+
 function Lock.press()
 	local s = flying
 	if not s then
 		return
 	end
-	local next = choose(s, Lock.slot)
+	local now = UiKit.now()
+	if Lock.slot == 0 or now - pressedAt > L.cycle then
+		table.clear(tried)
+	end
+	pressedAt = now
+	if Lock.slot ~= 0 then
+		tried[Lock.slot] = true
+	end
+	local next = choose(s, tried)
 	if next == 0 then
 		UiKit.sound("UiClose")
 		Lock.release()
 		return
 	end
-	Lock.slot, Lock.since, lostFor = next, UiKit.now(), 0
+	Lock.slot, Lock.since, lostFor = next, now, 0
 	UiKit.sound("Notice")
 	ctx.Haptics.pulse("light")
 end
@@ -92,13 +108,16 @@ function Lock.step(s: Types.FlightState?, dt: number)
 	if ctx.Input.takeLock() then
 		Lock.press()
 	end
+	if Lock.slot ~= 0 and ctx.RemotePlanes.rolling(Lock.slot) then
+		Lock.release() -- a barrel roll shakes it off
+	end
 	sinceLook += dt
 	if sinceLook < LOOK then
 		return
 	end
 	local gone = sinceLook
 	sinceLook = 0
-	found = if Lock.slot == 0 then choose(s, 0) else 0
+	found = if Lock.slot == 0 then choose(s) else 0
 	if Lock.slot == 0 then
 		return
 	end

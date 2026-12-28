@@ -158,6 +158,9 @@ local function boot(options)
 			pose = function(i)
 				return t.poses[i], t.speeds[i] or 40
 			end,
+			boosting = function(i)
+				return (t.speeds[i] or 40) > 55
+			end,
 			model = function(i)
 				return models[i]
 			end,

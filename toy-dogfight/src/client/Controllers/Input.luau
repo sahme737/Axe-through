@@ -219,7 +219,7 @@ end
 local function changed(input: InputObject, used: boolean)
 	if input.UserInputType == T.MouseWheel then
 		if not used and not Input.away() then
-			Input.setThrottle(throttle + math.sign(input.Position.Z) * Config.throttleWheel * 2)
+			Input.setThrottle(throttle + math.clamp(input.Position.Z, -1, 1) * Config.throttleWheel * 2)
 			active = true
 		end
 		return

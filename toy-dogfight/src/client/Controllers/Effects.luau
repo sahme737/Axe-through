@@ -28,7 +28,6 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Combat = require(Shared.Config.Combat)
-local Flight = require(Shared.Config.Flight)
 local Fx = require(Shared.Config.Effects)
 local Kits = require(Shared.Config.Kits)
 local Layout = require(Shared.Layout)
@@ -967,7 +966,7 @@ local function stepPlane(slot: number, dt: number)
 		dropRig(slot)
 		rig = nil :: any
 	end
-	local cf, speed = poseSpeed(slot)
+	local cf = poseSpeed(slot)
 	stepMark(slot, model, cf)
 	local shell = shells[slot]
 	if not model or not cf or not info.alive then
@@ -1012,7 +1011,7 @@ local function stepPlane(slot: number, dt: number)
 	if mine and pilot.state then
 		boosting = pilot.state.boosting == true
 	else
-		boosting = speed > Flight.Planes[info.planeId].speed * Fx.Boost.slack
+		boosting = ctx.RemotePlanes.boosting(slot)
 	end
 	if boosting and not rig.boosting and seen then
 		Effects.emit("puff", cf.Position - cf.LookVector * 5, -cf.LookVector, Fx.Colors.air, Fx.Boost.startPuff)

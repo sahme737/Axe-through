@@ -280,8 +280,8 @@ local function moved(input: InputObject)
 		roll = if dx < 0 then -1 else 1
 		return
 	end
-	-- fire and boost can share one thumb
-	if touch.held.fire or touch.held.boost then
+	-- fire and boost can share one thumb, and a thumb may slide from LOCK to FIRE
+	if touch.held.fire or touch.held.boost or touch.held.lock then
 		local on = buttonAt(p)
 		if (on == "fire" or on == "boost") and not touch.held[on] and over(buttons[on].gui, p, 1) then
 			touch.held[on] = true

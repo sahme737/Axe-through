@@ -83,6 +83,20 @@ local mine = function()
 	return h.require("Server/Services/Slots").list[P.slot].attrs
 end
 local had = false
+local homing, straight = 0, 0
+local real = h.onStep
+local seen = #h.sent
+h.onStep = function()
+	for i = seen + 1, #h.sent do
+		local m = h.sent[i]
+		if m.name == "Game" and m.args[1] == "Shot" and (m.to == me or m.to == "all") and m.args[2].slot == P.slot and m.args[2].weapon == "rocket" then
+			homing += if m.args[2].target then 1 else 0
+			straight += if m.args[2].target then 0 else 1
+		end
+	end
+	seen = #h.sent
+	real()
+end
 for frame = 1, 60 * 75 do
 	local cf = P.cframe()
 	local steer = V2.zero
@@ -113,7 +127,7 @@ for frame = 1, 60 * 75 do
 	end
 	lockedFor += if Lock.slot ~= 0 then 1 else 0
 	Input.setThrottle(math.sin(frame / 240)) -- all the way up and down, over and over
-	Input.setTouch(steer, Lock.slot ~= 0, false, Lock.slot ~= 0 and frame % 60 == 0, 0)
+	Input.setTouch(steer, Lock.slot ~= 0, false, Lock.slot ~= 0 and frame % 20 == 0, 0)
 	h.step(1 / 60)
 	if P.slot and P.state then
 		local now = mine().Special == "rocket"
@@ -125,10 +139,11 @@ for frame = 1, 60 * 75 do
 end
 assert(#h.errors == 0, h.errors[1])
 local base = P.stats().speed
-print(`lock: {flown // 60} s flown, {lockedFor // 60} s locked in {locks} locks, {hits} hits, {missiles} missiles used, {refills} got; speed {slowest // 1}..{fastest // 1} of {base}; refused {Planes.rejected} moves, {Weapons.refused} shots`)
+print(`lock: {flown // 60} s flown, {lockedFor // 60} s locked in {locks} locks, {hits} hits, {missiles} missiles used, {refills} got; speed {slowest // 1}..{fastest // 1} of {base}; {homing} homed, {straight} straight; refused {Planes.rejected} moves, {Weapons.refused} shots`)
 assert(locks > 3 and lockedFor > 60 * 8, "hardly ever locked")
 assert(hits >= 15, "locking is not enough to hit")
 assert(missiles >= 1 and refills >= 2, "missiles do not come back")
+assert(homing >= 5 and straight == 0, "a missile fired while LOCKED must home")
 assert(slowest < base * 0.75 and fastest > base * 1.15, "the lever does not change the speed")
 assert(Planes.rejected < 25 and Weapons.refused < 5, "the server refused an honest pilot")
 assert(corrects <= launches + 2, "the server corrected an honest pilot")
