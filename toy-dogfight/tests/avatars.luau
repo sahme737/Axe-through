@@ -66,17 +66,35 @@ do
 	assert(h.avatarCalls == 1, "asked again")
 end
 
--- 2. things that would hide the plane are left off
+-- 2. things that would hide the plane shrink, nothing paid for is taken off
 do
 	local h, A = boot(true)
 	h.worn = { { AccessoryType = { Name = "Hat" }, size = h.env.Vector3.new(30, 30, 2) }, { AccessoryType = { Name = "Hat" } } }
 	A.ready(101)
 	h.step(1 / 30, 5)
-	local hats = 0
-	for _, d in A.build("dart", LOOK, 101):GetDescendants() do
-		hats += if d.Name == "Handle" then 1 else 0
+	local hats, C = 0, h.require("Shared/Config/Effects").Avatar
+	local plane = A.build("dart", LOOK, 101)
+	local head = plane:FindFirstChild("Rider"):FindFirstChild("Head")
+	for _, d in plane:GetDescendants() do
+		if d.Name == "Handle" then
+			hats += 1
+			assert(d.Size.Y <= C.tallest * plane:GetAttribute("SeatSize") + 0.01, "hat over the aim: " .. d.Size.Y)
+			assert((d.CFrame.Position - head.CFrame.Position).Magnitude < head.Size.Y, "hat came off the head")
+		end
 	end
-	assert(hats == 1, "giant hat: " .. hats)
+	assert(hats == 2, "hats: " .. hats)
+end
+
+-- 2a. a 3D jacket: arms down, where its sleeves are
+do
+	local h, A = boot(true)
+	h.worn = { { AccessoryType = { Name = "Jacket" }, at = "NeckRig", layered = true } }
+	A.ready(101)
+	h.step(1 / 30, 5)
+	local rider = A.build("sprout", LOOK, 101):FindFirstChild("Rider")
+	assert(rider:FindFirstChild("Jacket"), "lost the jacket")
+	local arm, hand = rider:FindFirstChild("LeftUpperArm").CFrame, rider:FindFirstChild("LeftHand").CFrame
+	assert(math.abs(arm.Position.Z - hand.Position.Z) < 0.01 and hand.Position.Y < arm.Position.Y, "hands out of the sleeves")
 end
 
 -- 2b. no head to speak of: the hat keeps a sane size

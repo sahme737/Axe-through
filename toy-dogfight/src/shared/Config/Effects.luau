@@ -289,8 +289,9 @@ return {
 		lift = 0.36, -- how far above the peg pilot's neck
 		shoulder = 48, -- degrees the arms reach forward, then the bend
 		elbow = 50,
-		largest = 4.2, -- anything they wear that is longer than this would hide the plane: left off
-		reach = 3.4, -- so is anything floating further than this from the neck
+		largest = 4, -- anything longer that they wear shrinks to this, so it cannot hide the plane
+		tallest = 2.3, -- and hats to this height: they stay under the aim
+		reach = 3.4, -- what floats further than this from the neck is left off
 		leaveOff = { "Waist", "Pants", "Shorts", "LeftShoe", "RightShoe", "DressSkirt" }, -- hidden in the hull, or through it
 		planes = { Low = 5, Medium = 8, High = 12 }, -- how many planes show one; you come first
 		remember = 24,
@@ -386,7 +387,7 @@ return {
 
 	-- A captured room is shut for a while: solid ring, a padlock in the top of it, one pulse when it opens
 	Lock = {
-		bright = 0.12, -- towards white. At 0.3 a locked red ring looked cream
+		bright = 0, -- towards white. Even 0.12 turned a glowing blue ring cyan; the padlock tells it is locked
 		height = 12.4, -- above the ring's middle: planes go under it
 		body = v3(5, 4, 1.8),
 		plate = v3(1, 1.7, 2),

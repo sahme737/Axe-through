@@ -28,7 +28,8 @@ local uses = 0
 
 -- Making one -------------------------------------------------------------------------------------------------
 
--- The joints we use, parent first. Turn: degrees about the joint's X axis, + swings an arm forward.
+-- The joints we use, parent first. Turn: degrees about the joint's X axis, + swings an arm forward. 3D (layered)
+-- jackets stay in their rest shape once the joints are gone, so their wearers keep their arms down in the cockpit.
 local JOINTS = {
 	{ "UpperTorso", "Head", "Neck", 0 },
 	{ "UpperTorso", "LowerTorso", "Waist", 0 }, -- inside the hull; some jackets hang on it
@@ -62,14 +63,14 @@ local function scaleParts(parts: { BasePart }, k: number)
 	end
 end
 
--- Which body part an accessory hangs on, and where on it
-local function hangsOn(model: Model, handle: BasePart): (BasePart?, CFrame?)
+-- Which body part an accessory hangs on, the point there, and the same point on the accessory
+local function hangsOn(model: Model, handle: BasePart): (BasePart?, CFrame?, CFrame?)
 	for _, d in handle:GetChildren() do
 		if d:IsA("Attachment") then
 			for _, body in model:GetChildren() do
 				local mark = if body:IsA("BasePart") then body:FindFirstChild(d.Name) else nil
 				if mark and mark:IsA("Attachment") then
-					return body :: BasePart, mark.CFrame * d.CFrame:Inverse()
+					return body :: BasePart, mark.CFrame, d.CFrame
 				end
 			end
 		end
@@ -78,11 +79,17 @@ local function hangsOn(model: Model, handle: BasePart): (BasePart?, CFrame?)
 	if weld and weld:IsA("JointInstance") then
 		local other = if weld.Part0 == handle then weld.Part1 else weld.Part0
 		if other then
-			local at = if weld.Part0 == handle then weld.C1 * weld.C0:Inverse() else weld.C0 * weld.C1:Inverse()
-			return other, at
+			if weld.Part0 == handle then
+				return other, weld.C1, weld.C0
+			end
+			return other, weld.C0, weld.C1
 		end
 	end
-	return nil, nil
+	return nil, nil, nil
+end
+
+local function scaled(cf: CFrame, k: number): CFrame
+	return CFrame.new(cf.Position * k) * cf.Rotation
 end
 
 -- Turns a fresh Roblox character into a figure of size 1 whose neck is at the origin. Every part ends up with the
@@ -99,16 +106,18 @@ local function shape(model: Model): Model?
 			table.insert(arms, part)
 		end
 	end
-	local handles: { { part: BasePart, on: BasePart, offset: CFrame } } = {}
+	local handles: { { part: BasePart, on: BasePart, mark: CFrame, own: CFrame, offset: CFrame } } = {}
+	local sleeves = false
 	for _, d in model:GetDescendants() do
 		if d:IsA("Accessory") then
 			local handle = partOf(d, "Handle")
-			local on, offset = nil :: BasePart?, nil :: CFrame?
+			local on, mark, own = nil :: BasePart?, nil :: CFrame?, nil :: CFrame?
 			if handle then
-				on, offset = hangsOn(model, handle)
+				on, mark, own = hangsOn(model, handle)
 			end
-			if handle and on and offset and (on == head or on == torso or table.find(arms, on)) then
-				table.insert(handles, { part = handle, on = on, offset = offset })
+			if handle and on and mark and own and (on == head or on == torso or table.find(arms, on)) then
+				table.insert(handles, { part = handle, on = on, mark = mark, own = own, offset = CFrame.identity })
+				sleeves = sleeves or (on ~= head and handle:FindFirstChildWhichIsA("WrapLayer") ~= nil)
 			else
 				d:Destroy()
 			end
@@ -127,8 +136,14 @@ local function shape(model: Model): Model?
 	end
 	for _, h in handles do
 		local k = if h.on == head then headScale else bodyScale
-		table.insert(if h.on == head then big else small, h.part)
-		h.offset = CFrame.new(h.offset.Position * k) * h.offset.Rotation
+		local own = k
+		if not h.part:FindFirstChildWhichIsA("WrapLayer") then
+			-- a towering hat or huge wings shrink until they no longer hide the plane or the aim: never taken off
+			local size = h.part.Size * k
+			own *= math.min(1, A.largest / math.max(size.X, size.Y, size.Z), if h.on == head then A.tallest / math.max(size.Y, 0.01) else 1)
+		end
+		scaleParts({ h.part }, own)
+		h.offset = scaled(h.mark, k) * scaled(h.own, own):Inverse()
 	end
 	scaleParts(big, headScale)
 	scaleParts(small, bodyScale)
@@ -141,7 +156,7 @@ local function shape(model: Model): Model?
 		if from and to and base then
 			local a, b = rig(from, joint[3] :: string), rig(to, joint[3] :: string)
 			if a and b then
-				place[to.Name] = base * a * CFrame.Angles(math.rad(joint[4] :: number), 0, 0) * b:Inverse()
+				place[to.Name] = base * a * CFrame.Angles(math.rad(if sleeves then 0 else joint[4] :: number), 0, 0) * b:Inverse()
 			elseif to == head then
 				place[to.Name] = CFrame.new(0, head.Size.Y / 2, 0)
 			end
@@ -156,7 +171,7 @@ local function shape(model: Model): Model?
 	for _, h in handles do
 		local base = place[h.on.Name]
 		local at = if base then base * h.offset else nil
-		if at and math.max(h.part.Size.X, h.part.Size.Y, h.part.Size.Z) <= A.largest and at.Position.Magnitude <= A.reach then
+		if at and at.Position.Magnitude <= A.reach then
 			h.part:SetAttribute("At", at)
 		end
 	end

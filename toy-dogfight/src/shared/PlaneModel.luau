@@ -63,6 +63,7 @@ type Plane = {
 	dial: Vector3, -- where the explorer's compass stands
 	seat: Vector3, -- the pilot's neck
 	seatSize: number, -- 1 = Sprout's pilot
+	seatBack: number, -- how much further back a real player sits
 	peg: number, -- first of the cockpit parts that make room for a real player
 }
 
@@ -88,6 +89,7 @@ local function new(team: number): Plane
 		dial = Vector3.zero,
 		seat = Vector3.zero,
 		seatSize = 1,
+		seatBack = 0,
 		peg = math.huge,
 	}
 end
@@ -290,7 +292,7 @@ end
 local function openCockpit(p: Plane)
 	local list = p.lists.cockpit
 	local s = p.seatSize
-	p.seat += v3(0, Avatar.lift * s, 0)
+	p.seat += v3(0, Avatar.lift * s, p.seatBack)
 	local rest: { Spec } = {}
 	for i, spec in list.specs do
 		if i < p.peg then
@@ -622,6 +624,7 @@ function BUILDERS.loop(team: number): Plane
 	drum(c, "Leather", v3(0, 0.72, 0.55), Y, 1.15, 0.42)
 	drum(c, "Dark", v3(0, 0.76, 0.55), Y, 0.9, 0.42)
 	pilot(p, 0, 1.22, 0.6, 1.0)
+	p.seatBack = 0.22 -- big hair clears the top wing
 	c.keep = true
 	block(c, "Glass", v3(0.95, 0.6, 0.08), at(0, 1.1, -0.1) * CFrame.Angles(math.rad(25), 0, 0))
 	c.keep = false

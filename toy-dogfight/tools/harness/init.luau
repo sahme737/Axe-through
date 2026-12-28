@@ -196,6 +196,9 @@ local function hook()
 			accessory.Name, accessory.Parent = item.AccessoryType.Name, model
 			local handle = roblox.Instance.new("Part")
 			handle.Name, handle.Size, handle.Parent = "Handle", item.size or V3(1.4, 0.8, 1.4), accessory
+			if item.layered then
+				roblox.Instance.new("WrapLayer").Parent = handle
+			end
 			local a = roblox.Instance.new("Attachment")
 			a.Name, a.CFrame, a.Parent = (item.at or "Hair") .. "Attachment", CF(0, 0.1, 0), handle
 		end
