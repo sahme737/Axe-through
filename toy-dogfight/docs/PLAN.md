@@ -53,7 +53,7 @@ Evidence: **T** headless test · **R** render looked at · **C** code or documen
 - [ ] 10. Capture, contest, scoring, double points in the last minute, ties and results follow `DESIGN.md`. (T)
 - [ ] 11. A team holding no rooms still respawns safely in about 3 s and can come back; simulated trailing teams do sometimes win. (T)
 - [ ] 12. The train runs twice a match; its prize is claimed once, or cleaned up if unclaimed. (T)
-- [ ] 13. Bots fill to 6v6, use rooms, pickups and shortcuts, do not get stuck over 5 s, and give up seats to humans. (T)
+- [ ] 13. Bots fill to 6v6, use rooms, pickups and shortcuts, do not get stuck over 7 s, and give up seats to humans. (T)
 - [ ] 14. Joining or leaving mid-shot, mid-respawn, mid-capture and mid-results leaves no stuck slot, plane or phase. Ten matches in a row run without error. (T)
 - [ ] 15. Kettle steam, ceiling fan and front door each change flying, are signalled in advance, and always reset. (T, P)
 

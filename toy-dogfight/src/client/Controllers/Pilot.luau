@@ -257,7 +257,7 @@ local function lineUp(s: Flight.State, dt: number, firing: boolean): Vector3?
 				end
 			end
 		end
-		if not (firing and wanted) then
+		if not (firing and wanted) and Pilot.clock() >= 0 then -- before the start rings count for nothing
 			for _, switch in Layout.Switches do
 				local to = switch.cf.Position - s.position
 				local owner, _, locked = UiKit.room(switch.room)

@@ -102,6 +102,7 @@ local function pass(id: string, n: number, team: number, now: number)
 	if not result.moved then
 		return
 	end
+	ctx.Planes.unprotect(n) -- fresh off the shelf: it counts, and it ends the safe start
 	publish(id)
 	passers[id][n] = now
 	local parts, xp = Economy.action("pass")

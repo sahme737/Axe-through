@@ -60,7 +60,7 @@ Time to kill if every pellet hits = (shots - 1) / 8.
 | Bumble | 20 | 2.4 s | 6.1 s |
 
 **Lead:** against a plane crossing at 64 studs/s, aim ahead by 64/320 = one fifth of the distance.
-**Aim help:** when an enemy's lead point is within 8 degrees (touch), 4 (gamepad) or 2 (mouse) and 170 studs, the shot closes 85%, 65% or 40% of the gap when fired. It never curves later. The server accepts at most 8 degrees of help.
+**Aim help:** when an enemy's lead point is within 12 degrees (11 with a mouse) and 170 studs, the shot closes about 90% of the gap when fired. It never curves later. The server accepts at most 12 degrees of help.
 **Fairness:** a shot is tested against where you saw the target, up to 0.35 s ago. Beyond that you must lead.
 
 Simulated lone duels, Sprout against Sprout with no roll, specials or teammates: middle result 18 s for good pilots, 46 s for ordinary ones; most beginner duels had no winner in 90 s. That is why the game leans on specials, teammates and rooms: in simulated 6 v 6 a life lasts 38 s.
@@ -95,12 +95,12 @@ Each room has one ring around a light switch. A **pass** is your plane's path cr
 - **Contested** (both teams within 45 studs of the ring) only shows; it no longer halves a pass. Every pass changes something you can see.
 - `Owner` becomes a team when progress reaches that team's end. It becomes 0 when an enemy pass brings it to 0 or past. 
 - After 10 s without a pass, progress slides 0.1/s back to the owner's end, or to 0 in a dark room.
-- Protected planes cannot pass. A pass on a room that is fully yours does nothing.
+- A pass by a freshly launched plane counts and ends its protection. A pass on a room that is fully yours does nothing.
 - A captured room changes light colour at once, everywhere. That is the clearest signal in the game.
 
 **Capture time:** simulated alone and undefended, the second pass comes 6 to 12 s after the first, so a flip takes one pilot about 10 s, two teammates about 1 s. That is worth a call to a friend.
 
-**For the builder:** ring radius 14; its face looks along a wall, centre 22 to 26 studs from that wall and 35 to 60 high, with 60 clear studs on both sides. Never right beside a doorway.
+**For the builder:** ring radius 17; its face looks along a wall, centre 22 to 26 studs from that wall and 35 to 60 high, with 60 clear studs on both sides. Never right beside a doorway.
 
 ## 7. Score
 

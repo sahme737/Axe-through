@@ -90,7 +90,7 @@ function Game.pilot(g, name, id, latency)
 			elseif m.kind == "Down" and m.data.slot == me.slot() then
 				me.state = nil
 			elseif m.kind == "Hit" and me.state and m.data.slot == me.slot() and (m.data.weapon == "ram" or m.data.weapon == "fan") then
-				Flight.push(me.state, (me.state.position - m.data.pos).Unit * 45)
+				Flight.push(me.state, (me.state.position - m.data.pos).Unit * 32)
 			end
 			if me.onMessage then
 				me.onMessage(m)

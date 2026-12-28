@@ -125,7 +125,7 @@ return {
 		ringRadius = 17, -- what Layout switches should use: four wingspans across
 		driftDelay = 15, -- seconds without a pass before half-done progress starts sliding back
 		driftRate = 0.1, -- per second, towards the owner's full colour; a neutral room slides to 0
-		protectedCanCapture = false,
+		protectedCanCapture = true, -- a pass that did nothing felt like a bug; it ends the protection instead
 	},
 
 	-- Home rooms, Red's and Blue's. These three take turns, then again with the sides swapped. The Hallway joins the other two, and
