@@ -120,8 +120,9 @@ Evidence: **T** headless test · **R** render looked at · **C** code or documen
 Setup: Studio with the built place. Start with Output open and copy any red text.
 1. **Boot:** press Play. Does the house appear and are you flying within 5 s?
 2. **Feel, 5 min:** loops, tight gaps, boost, rolls, hitting walls. Too fast, slow, twitchy or floaty? Does the camera make you queasy?
-3. **Fight, two full matches with bots:** is hitting satisfying and fair? Do you understand how rooms are won, without help?
-4. **Rooms:** best and worst looking spot in each. Try the cabinet tunnel, vent, chimney, steam, fan, front door and train.
+3. **Fight, two full matches with bots:** is hitting satisfying and fair? Do you know what to do without help? Did you hit their base in the first half minute? Which job was the funniest, which was confusing?
+4. **Wrecking:** pop a tank, fly through the cereal, smash plates, power up. Is it funny? Does the auto-aim feel helpful or bossy?
+   **Rooms:** best and worst looking spot in each. Try the cabinet tunnel, vent, chimney, steam, fan, front door and train.
 5. **Phone, real device, two matches:** thumbs, text, notch, smoothness, heat.
 6. **Gamepad, if you have one:** fly and use every menu.
 7. **Progress:** build a kit piece, equip a look, claim a goal, leave, rejoin. Is it all still there?

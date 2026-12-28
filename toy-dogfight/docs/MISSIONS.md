@@ -20,7 +20,7 @@ Two teams of toy planes live in a house. Red's home is one room, Blue's another 
 - **Launch** at home at the start, and whenever your base was hit in the last 5 s. Otherwise from a Hallway shelf on your own half (sign of the shelf's x = side of your home; x = 0 serves both). A defender is home at once, an attacker is back in the fight 5 to 6 s after launching instead of 11. Respawn 3 s, always. Existing protection and `enemyClear` rules stay.
 
 ## 3. Bases
-- Health is one number, equal for both, set when play starts: the sum over the 12 seats of person 2400, Rookie 130, Regular 750, Sharp 1700. Example, 4 people + 8 Regular robots: 9,600 + 6,000 = 15,600. Players see a bar, never the number. This is what makes a match last the same with 1 person or 12.
+- Health is one number, equal for both, set when play starts: the sum over the 12 seats of person 1250, Rookie 95, Regular 166, Sharp 245 (people count as n^0.93). Somebody joining later raises it; the bars keep their share. Players see a bar, never the number. This is what makes a match last the same with 1 person or 12.
 - The server then tunes itself between matches (`Base.tune`): fallen before 3:15, x1.2 next time; weakest base above 35% at the end, x0.85; within 0.5 to 2.
 
 | What costs a base health | How much |

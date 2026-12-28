@@ -1,6 +1,6 @@
 # Toy dogfight (working title)
 
-A Roblox game: 6v6 toy plane dogfights inside a giant house. Fly through a room's light ring to turn its light your colour; lit rooms score. Earn parts, build new planes from kits. Bots fill empty seats.
+A Roblox game: 6v6 toy plane dogfights inside a giant house. Each team has a silly toy fort in its own room: **smash theirs before they smash yours**. On the way you pop wind-up tanks and cork guns, wreck the breakfast and collect batteries that make your plane stronger for that match. Every minute there is a team job (guard the bomber, steal the plan, save the pilot from the jam jar, pop the boats, stop the toaster, catch the train). Earn parts, build new planes from kits. Bots fill empty seats.
 
 ## Open it
 `rojo build default.project.json -o build/ToyDogfight.rbxl`, open the file in Roblox Studio, press Play. CI also attaches the built place to every run.
@@ -10,7 +10,8 @@ In Studio without a published place, saving works in memory only.
 Full list in `docs/STORE.md`. The essentials: Max Players **12** (not in the project file), Studio access to API services on, passes created and their ids pasted in `src/shared/Config/Shop.luau` (0 keeps them hidden), sounds in `src/shared/Config/Sounds.luau` (empty = silent).
 
 ## How it works
-- `docs/CONCEPT.md` what and why · `docs/DESIGN.md` rules and numbers · `docs/POLISH.md` the polish pass, which wins where they differ
+- **`docs/MISSIONS.md` the game as it is now; it wins over the older documents.** Numbers: `src/shared/Config/Missions.luau`
+- `docs/CONCEPT.md` what and why · `docs/DESIGN.md` rules and numbers · `docs/POLISH.md` the polish pass, which wins over DESIGN
 - `docs/TECH.md` modules, remotes, attributes · `docs/SOUNDS.md` every sound slot · `docs/PLAN.md` acceptance and Syed's playtest list
 - Every number to tune is in `src/shared/Config/`.
 

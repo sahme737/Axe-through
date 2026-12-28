@@ -2,7 +2,16 @@
 
 `[ ]` to do · `[~]` in progress · `[x]` done with evidence. Acceptance criteria are in `docs/PLAN.md`.
 
-## First version (built 2026-12-27/28)
+## "Smash their base!" (Syed's pivot, 2026-12-28; `docs/MISSIONS.md`)
+- [x] Bases, guard toys, smashables, batteries and POWER replace rings and lit rooms (`tests/bases`, `toys`, `targets`, `batteries`)
+- [x] Six team jobs (`tests/jobs`)
+- [x] Arrow leads through doorways to the first base hit (`tests/arrow`); lock and auto-fire on forts and toys
+- [x] Joining late: fresh match for the first person, stronger bases for later ones
+- [~] Tester on the whole game with jobs
+- [ ] Seen in Studio and on a phone. Never done since the pivot; about 15,000 instances, frame rate unknown
+- [ ] Tune with real people: knock-outs with one person or a full lobby are rarer than the half we want (simulated pilots: 1 in 4)
+
+## First version (built 2026-12-27/28; its rings and room scoring are gone)
 - [x] Concept, contract, design numbers
 - [x] House with three rooms, garden, railway, six secret stunt lines (`tests/house`, `secrets`, `launch`)
 - [x] Six planes with kits, mastery looks, train, pickups (`tests/models`)
@@ -15,7 +24,7 @@
 - [x] First full match in Studio (2026-12-28): no script errors; lighting, splats, switch rings and best pilot fixed
 - [x] Speed lever, propellers that show the speed, LOCK with auto-aim, refilling missiles (Syed, 2026-12-28; `tests/lock`). Not yet flown in Studio
 - [~] Real players fly as their own mini avatar, with a parachute when shot down (`tests/avatars`). Seen in Studio with a real avatar on all six planes and under the parachute. Still to see there: the later fixes (3D jacket sleeves, tall hats, long hair, Loop seat, locked blue ring) and phone frame rate
-- [ ] Syed's playtest in Studio (`docs/PLAN.md`, playtest list). Watch: steering 12/18, 12 s room lock, blackout on a phone, frame rate
+- [ ] Syed's playtest of the new game (`docs/PLAN.md`, playtest list)
 
 ## Before launch (each needs Syed's yes)
 - [ ] Fix everything from Syed's playtest; retune flight first
@@ -36,7 +45,7 @@ In suggested order; real player data can reorder it.
 6. **Ranked:** skill-based teams and seasonal ranks. Only when enough players are online for fair, quick matches.
 
 ## Ideas, not promised
-- More modes (steal the marble, last plane flying, boss toy)
+- More modes (last plane flying, boss toy)
 - Two-seater planes with a friend as gunner
 - Replays and photo mode
 - Player-made paint jobs (needs moderation review)
