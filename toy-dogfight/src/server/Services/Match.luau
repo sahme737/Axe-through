@@ -28,8 +28,8 @@ local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 
-local STEPS = { "Bots", "Planes", "Targets", "Toys", "Train", "Pickups", "Batteries", "Weapons", "Bases", "Secrets" }
-local EXTRA = { "Targets", "Bases", "Toys", "Batteries", "Moments", "Secrets" }
+local STEPS = { "Bots", "Planes", "Targets", "Toys", "Jobs", "Train", "Pickups", "Batteries", "Weapons", "Bases", "Secrets" }
+local EXTRA = { "Targets", "Bases", "Toys", "Batteries", "Jobs", "Moments", "Secrets" }
 
 local Match = {}
 Match.phase = "Warmup"
@@ -43,6 +43,7 @@ local homes = { "", "" }
 local fallen: { winner: number, by: number, how: string }? = nil -- this match's knock-out
 local partying = 0 -- the team that may still shoot during Results
 local joined: { [number]: number } = {} -- slot -> play second its pilot joined
+local known: { [number]: boolean } = {} -- UserIds that have flown in this match
 local faultAt: { [string]: number } = {}
 local again: { [Player]: boolean } = {} -- pressed FLY AGAIN
 local beatEnds = 0
@@ -106,6 +107,7 @@ function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 	victim.streak = 0
 	victim.losses += 1
 	ctx.Bases.plane(victim.team, by)
+	ctx.Jobs.down(n, by, pos)
 	if by ~= 0 then
 		local killer = ctx.Slots.list[by]
 		killer.losses = 0
@@ -144,7 +146,25 @@ end
 
 -- People coming and going -----------------------------------------------------------------------------------------------------
 
+local warmup: (boolean?) -> ()
+
+local function crew(): { string } -- who sits where, for the strength of the bases
+	local seats: { string } = {}
+	for n, slot in ctx.Slots.list do
+		seats[n] = if slot.player then "person" else slot.tier.id
+	end
+	return seats
+end
+
 function Match.seated(n: number)
+	local player = ctx.Slots.player(n) :: Player
+	local back = known[player.UserId] ~= nil -- lost the seat for a moment: on with it
+	known[player.UserId] = true
+	if Match.phase ~= "Warmup" and ctx.Slots.humans() == 1 and not back then -- the robots were playing among themselves: a new match, for them
+		warmup(true)
+		return
+	end
+	ctx.Bases.grow(crew())
 	joined[n] = math.max(0, Match.clock())
 	ctx.Weapons.lost(n)
 	ctx.Batteries.seated(n)
@@ -211,6 +231,7 @@ end
 
 local function clearField()
 	fallen, partying = nil, 0
+	ctx.Jobs.reset()
 	ctx.Moments.reset()
 	ctx.Weapons.clear()
 	ctx.Train.reset()
@@ -225,7 +246,7 @@ local function clearField()
 	ctx.Batteries.reset()
 end
 
-local function warmup()
+warmup = function(short: boolean?)
 	Match.id += 1
 	homes[1], homes[2] = RoomRules.homes(Match.id)
 	state:SetAttribute("MatchId", Match.id)
@@ -234,7 +255,7 @@ local function warmup()
 	ctx.Slots.rebalance()
 	clearField()
 	local P = Config.Phases
-	local length = if ctx.Slots.first() then P.firstMatchWarmup else P.warmup
+	local length = if short or ctx.Slots.first() then P.firstMatchWarmup else P.warmup
 	warmupAt = now()
 	warmupEnds = warmupAt + length
 	setPhase("Warmup", length)
@@ -246,13 +267,15 @@ end
 
 local function play()
 	clearField()
-	local seats: { string } = {}
+	table.clear(known)
 	for n, slot in ctx.Slots.list do
 		joined[n] = 0
-		seats[n] = if slot.player then "person" else slot.tier.id
+		if slot.player then
+			known[slot.player.UserId] = true
+		end
 	end
 	setPhase("Playing", Config.Phases.playing)
-	ctx.Bases.start(seats)
+	ctx.Bases.start(crew())
 	ctx.Planes.reset()
 end
 
@@ -363,6 +386,7 @@ local function results()
 	table.clear(again)
 	setPhase("Results", Config.Phases.results + beat - Config.Phases.endBeat)
 	Match.recount()
+	ctx.Jobs.reset()
 	ctx.Weapons.clear()
 	ctx.Train.reset()
 	local rows: { any } = {}

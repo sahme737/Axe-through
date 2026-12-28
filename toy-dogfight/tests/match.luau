@@ -28,6 +28,7 @@ local function held() -- everything that could pile up
 end
 
 local tick = 0
+local lastJob, won = { kind = "" }, 0
 local function run(seconds, dt)
 	for _ = 1, math.ceil(seconds / dt) do
 		h.step(dt)
@@ -37,6 +38,9 @@ local function run(seconds, dt)
 				table.insert(results, { data = data, to = m.to })
 			elseif kind == "BaseDown" then
 				ends.team = data.team
+			elseif kind == "Job" and data.state == "end" then
+				lastJob = data
+				won += if data.winner ~= 0 then 1 else 0
 			elseif kind == "Down" then
 				bump("down by " .. data.weapon)
 			elseif kind == "Shot" then
@@ -89,12 +93,13 @@ local function oneMatch(dt)
 	ends = {}
 	local id, clock = Match.id, 0
 	local shared = { 1, 1 }
+	won = 0
 	while Match.phase ~= "Results" do
 		clock = Match.clock()
 		run(dt, dt)
 		for team = 1, 2 do
 			local now = ctx.Bases.share(team)
-			assert(now <= shared[team], "a base never mends itself")
+			assert(now <= shared[team] or (now <= shared[team] + 0.08 + 1e-6 and lastJob.kind == "jar" and lastJob.winner == team), "only the pilot from the jar mends a base")
 			shared[team] = now
 		end
 	end
@@ -114,7 +119,8 @@ local function oneMatch(dt)
 	assert(red < 0.95 and blue < 0.95 and base > 20, `both bases are fought over {red}:{blue}`)
 	assert(toys >= 2 and smashed >= 10, `{toys} toys, {smashed} smashed`)
 	assert(kills >= 25 and deaths >= kills, `{kills} downs, {deaths} deaths`)
-	assert((tally.Pickup or 0) > 20 and (tally.DropTaken or 0) > 30 and not tally.Train, "pickups and batteries are used, no train yet")
+	assert((tally.Pickup or 0) > 20 and (tally.DropTaken or 0) > 30 , "pickups and batteries are used")
+	assert((tally.Job or 0) >= 6 and won >= 1, `jobs: {tally.Job} messages, {won} won`)
 	assert(held() < 25, "field cleared")
 	print(`  match {id}: {math.round(red * 100)}:{math.round(blue * 100)} after {math.round(clock)} s, {toys} toys, {smashed} smashed, {kills} shot down of {deaths}, {tally.Shot} shots, {tally.Pickup} pickups, {tally.Bounce or 0} bumps`)
 	local waited = 0

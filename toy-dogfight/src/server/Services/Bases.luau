@@ -1,6 +1,6 @@
 --!strict
 -- The two forts: one bar each, pillows for the side that is behind, and the knock-out. Rules: docs/MISSIONS.md section 3.
---   Bases.start(seats): twelve "person" | "rookie" | "regular" | "sharp"       Bases.reset()       Bases.share(team) 1..0
+--   Bases.start(seats): twelve "person" | "rookie" | "regular" | "sharp"       Bases.grow(seats): a person joined       Bases.reset()       Bases.share(team) 1..0
 --   Bases.hit(team, by, amount, weapon) -> health it really cost (direct hits; POWER is already in `amount`)
 --   Bases.chip(team, share, by, why): a toy, a job       Bases.plane(team, by): one of its planes went down       Bases.mend(team, share)
 --   Bases.underFire(team)       Bases.guarded(team, pos): near its own base       Bases.forget(n): somebody else sits there now
@@ -164,8 +164,15 @@ end
 
 function Bases.start(seats: { string })
 	Bases.reset()
-	Bases.full = TargetRules.baseHealth(seats) * Bases.scale * (if ctx.Jobs then 1 else B.withoutJobs)
+	Bases.full = TargetRules.baseHealth(seats) * Bases.scale
 	over = false
+end
+
+-- Somebody took a robot's seat: both bases get as strong as this crew needs, the bars stay where they are. Never weaker again.
+function Bases.grow(seats: { string })
+	if not over then
+		Bases.full = math.max(Bases.full, TargetRules.baseHealth(seats) * Bases.scale)
+	end
 end
 
 function Bases.step(_dt: number, now: number)

@@ -388,7 +388,9 @@ people = { bob }
 bob.send("Play")
 run(1)
 local his = bob.slot()
-assert(his, "Bob sits")
+assert(his and Match.phase == "Warmup", "Bob sits, and as he is the only person a new match begins")
+run(MatchConfig.Phases.firstMatchWarmup)
+assert(Match.phase == "Playing" and bob.slot() == his)
 bob.silent = true
 run(FlightConfig.Net.staleBot + 1)
 assert(not bob.slot() and Slots.isBot(his), "a lost connection hands the plane to a bot")

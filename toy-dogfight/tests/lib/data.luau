@@ -163,6 +163,13 @@ function D.server(options)
 				end
 				return nil
 			end,
+			humans = function()
+				local count = 0
+				for _ in S.slots do
+					count += 1
+				end
+				return count
+			end,
 			get = function(n)
 				return S.slots[n] and { n = n, attrs = { PlaneId = S.plane[n], Power = S.power } }
 			end,

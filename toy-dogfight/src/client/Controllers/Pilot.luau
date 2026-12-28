@@ -268,9 +268,13 @@ end
 
 -- What you are nearly pointing at: an enemy's lead point, a job thing, a toy, something to smash or their base. Chosen a few
 -- times a second, followed every frame. With the trigger held, planes come first. It stops leaning before you are on top of it.
-local EXTRA: { [string]: number } = { plane = 0, job = 0, toy = 3, smash = 5, base = 8 } -- degrees it counts as further off the nose
-local STOP: { [string]: number } = { plane = 8, job = 8, toy = 22, smash = 2, base = 40 } -- studs
-local wanted = 0 -- target number, 0 = nothing
+local EXTRA: { [string]: number } = { carrier = -6, plane = 0, job = 0, goal = 0, toy = 3, smash = 5, base = 8 } -- degrees it counts as further off the nose
+local STOP: { [string]: number } = { carrier = 8, plane = 8, job = 8, goal = 3, toy = 22, smash = 2, base = 40 } -- studs
+local GOAL = 320 -- studs
+local GOING = -1
+local WAY_CONE = 40 -- degrees
+local wanted = 0 -- target number, 0 = nothing, GOING = to `goal`
+local goal = Vector3.zero
 local sinceChoice = 0
 local function lineUp(s: Flight.State, dt: number, firing: boolean): Vector3?
 	local L = Config.LineUp
@@ -291,16 +295,31 @@ local function lineUp(s: Flight.State, dt: number, firing: boolean): Vector3?
 			end
 		end
 		for _, t in planes do
-			consider(t, "plane")
+			consider(t, if ctx.Things.carrying(t.slot) then "carrier" else "plane")
 		end
 		if not (firing and wanted ~= 0) then
 			for _, t in ctx.Things.targets() do
 				consider(t, t.group)
 			end
+			local bringing = if Pilot.slot and ctx.Things.carrying(Pilot.slot) then 6 else 0
+			for _, at in ctx.Things.goals() do -- the plan, the pilot, or the way home with them
+				local to = at - s.position
+				local angle = Ballistics.angle(look, to)
+				if to.Magnitude > STOP.goal and to.Magnitude < GOAL and angle < L.cone and angle - bringing < best and not Collide.blocked(s.position, at) then
+					best, wanted, goal = angle - bringing, GOING, at
+				end
+			end
 		end
 	end
 	if wanted == 0 then
+		-- nothing near: the way to their base, through the doorway instead of into its frame
+		local on = if Pilot.team() ~= 0 then ctx.Things.way(TargetRules.BASE + 3 - Pilot.team()) else nil
+		if on and Ballistics.angle(Flight.look(s), on - s.position) < WAY_CONE and (on - s.position).Magnitude > STOP.base + 15 then
+			return on
+		end
 		return nil
+	elseif wanted == GOING then
+		return if (goal - s.position).Magnitude > STOP.goal then goal else nil
 	end
 	local now: any = if wanted > MatchConfig.Seats then ctx.Things.aim(wanted) else nil
 	for _, t in planes do
@@ -319,6 +338,7 @@ end
 local HANDS_OFF = 0.3 -- stick below this
 local way: Vector2? = nil -- which way it is dodging
 local wayFor = 0
+local SOON = 1 -- seconds
 local sinceWay = 0
 local PATH = 1.6 -- seconds looked ahead along a turn
 local function heading(yaw: number, pitch: number): Vector3
@@ -360,15 +380,19 @@ end
 
 local function dodge(s: Flight.State, wish: Types.FlightInput, stats: Types.PlaneStats, stick: Vector2, dt: number): Types.FlightInput
 	wayFor -= dt
-	if stick.Magnitude > HANDS_OFF then
-		way, wayFor = nil, 0
-		return wish
-	end
+	local hands = stick.Magnitude > HANDS_OFF
 	sinceWay += dt
 	if sinceWay >= (if way then RETHINK else LOOK) then
 		sinceWay = 0
 		-- only when something is ahead: could it still turn away a moment later? If not, now
-		if Collide.cast(s.position, Flight.look(s) * s.speed * PATH, stats.radius + 1) then
+		if hands then
+			-- they are turning: does that turn end in a wall within a second? Then lend a hand, more the softer they steer
+			local where = wish.steer
+			if room(s, stats, where, 0) < SOON then
+				way = choose(s, stats, 0)
+				wayFor = DODGE
+			end
+		elseif Collide.cast(s.position, Flight.look(s) * s.speed * PATH, stats.radius + 1) then
 			local _, later = choose(s, stats, 0.3)
 			if later < PATH then
 				way = choose(s, stats, 0.1)
@@ -384,6 +408,12 @@ local function dodge(s: Flight.State, wish: Types.FlightInput, stats: Types.Plan
 		return wish
 	end
 	local out = table.clone(wish)
+	if hands then
+		local mine = math.clamp(stick.Magnitude, 0, 1)
+		local mix = wish.steer * (0.4 + 0.4 * mine) + go * (1 - 0.45 * mine)
+		out.steer = Vector2.new(math.clamp(mix.X, -1, 1), math.clamp(mix.Y, -1, 1))
+		return out
+	end
 	out.steer = go
 	out.boost = false
 	return out
@@ -418,9 +448,9 @@ local function step(dt: number)
 	if held and not input.away() then
 		wish = Flight.guide(s, wish, stats, Ballistics.lead(s.position, held.position, held.velocity, PELLET), Combat.LockOn.steer)
 	elseif not over and not input.away() and on("LineUp") then
-		local goal = lineUp(s, dt, input.firing())
-		if goal then
-			wish = Flight.guide(s, wish, stats, goal)
+		local at = lineUp(s, dt, input.firing())
+		if at then
+			wish = Flight.guide(s, wish, stats, at)
 		end
 	end
 	if help then

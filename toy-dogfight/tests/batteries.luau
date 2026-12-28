@@ -75,7 +75,8 @@ Batteries.give(me, 100)
 assert(a.Batteries == 40 and a.Power == 5)
 kill(me, bot)
 assert(a.Batteries == 40 and a.Power == 5, "a full pilot stays full")
--- robots: half, and never past 3
+-- robots: their share, with the rounding owed to them, and never past 3
+B.botShare = 0.5
 for _ = 1, 4 do
 	Batteries.give(bot, 1)
 end

@@ -22,7 +22,7 @@ local C = Ui.Color
 local V2 = Vector2.new
 local Feed = {}
 
-type Moment = { title: string, sub: string, team: number, priority: number, born: number, up: Color3?, down: Color3? }
+type Moment = { title: string, sub: string, team: number, priority: number, born: number, up: Color3?, down: Color3?, size: number? }
 -- size 0: a slim plate; 1-3: big letters. `short` is how it reads when something better is the headline.
 export type Mine = { title: string, sub: string?, short: string, rank: number, size: number, parts: number, up: Color3?, down: Color3? }
 
@@ -299,14 +299,14 @@ nextUp = function()
 	table.remove(queue, table.find(queue, pick) :: number)
 	showing = true
 	if pick.up and pick.down then
-		callout({ title = pick.title, sub = pick.sub, reward = "", coin = false, size = 2, up = pick.up, down = pick.down, joined = false })
+		callout({ title = pick.title, sub = pick.sub, reward = "", coin = false, size = pick.size or 2, up = pick.up, down = pick.down, joined = false })
 	else
 		plate(pick.title, pick.sub, pick.team, Ui.Time.banner)
 	end
 end
 
-function Feed.banner(title: string, sub: string?, team: number?, priority: number?, up: Color3?, down: Color3?)
-	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now(), up = up, down = down })
+function Feed.banner(title: string, sub: string?, team: number?, priority: number?, up: Color3?, down: Color3?, size: number?)
+	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now(), up = up, down = down, size = size })
 	if #queue > 4 then
 		table.remove(queue, 1)
 	end
@@ -442,7 +442,23 @@ function WAITS.BaseDown(data)
 	Feed.banner("BASE SMASHED!", if by ~= "" then `Last hit: {by}` else "", 3 - team, 20, colors.up:Lerp(Color3.new(1, 1, 1), 0.35), colors.main)
 end
 
--- Team jobs (Missions.Jobs): the name when it is called, and how it ended
+-- The name of the job that is coming, with the seconds until it starts
+local calling = ""
+local function called(): string
+	local job = UiKit.job()
+	local left = if job and job:GetAttribute("State") == "coming" then math.ceil((job:GetAttribute("StartsAt") or 0) - UiKit.now()) else 0
+	return if left > 0 then `{calling}  {left}` else calling
+end
+local function countIn()
+	if calling ~= "" and banner.box.Visible and string.sub(banner.title.Text, 1, #calling) == calling then
+		local title = called()
+		if banner.title.Text ~= title then
+			banner.title.Text = title
+		end
+	end
+end
+
+-- Team jobs (Missions.Jobs): the name when it is called, who has it, and how it ended. Slices land without a word: their base flashes
 function WAITS.Job(data, me)
 	local def = (Missions.Jobs :: any)[data.kind]
 	if not def then
@@ -451,19 +467,33 @@ function WAITS.Job(data, me)
 	local team = UiKit.teamOf(me)
 	if data.state == "coming" then
 		local owner = data.owner or 0
-		Feed.banner(string.upper(if owner == 0 or owner == team or not def.theirs then def.ours else def.theirs), "", 0, 5)
+		calling = string.upper(if owner == 0 or owner == team or not def.theirs then def.ours else def.theirs)
+		Feed.banner(called(), "", 0, 8)
 	elseif data.state == "taken" and data.slot then
 		if data.slot == me then
-			Feed.mine({ title = "YOU HAVE IT!", sub = "Fly it home!", short = "You have it", rank = 66, size = 1, parts = 0 })
+			Feed.mine({ title = "YOU HAVE IT!", sub = if data.kind == "train" then Ui.Job.throw else Ui.Job.home, short = "You have it", rank = 66, size = 1, parts = 0 })
 		else
-			praise(data.slot, "has it")
+			praise(data.slot, if data.kind == "plan" then "has the plan" elseif data.kind == "jar" then "has the pilot" else "has the firework")
 		end
+	elseif data.state == "dropped" and data.slot then
+		praise(data.slot, "dropped it")
+	elseif data.state == "back" and data.slot and data.slot ~= 0 then
+		praise(data.slot, "saved the plan")
 	elseif data.state == "end" then
 		local winner = data.winner or 0
 		if winner == 0 then
 			Feed.banner("TIME'S UP!", "", 0, 5)
+			return
+		end
+		-- an attack has two ends that both teams read; in the others each team has its own words
+		local good = if def.shape == "attack" then winner == (data.owner or 0) else winner == team or team == 0
+		local words = if good then def.won else def.lost
+		if winner == team then
+			local helped = me ~= nil and type(data.helpers) == "table" and table.find(data.helpers, me) ~= nil
+			local gift = `+{Missions.JobRules.batteries} batteries`
+			Feed.banner(words, if helped then "You helped!  " .. gift else gift, winner, 8, C.brassUp, C.brass, if #words > 18 then 1 else 2)
 		else
-			Feed.banner(if winner == team then def.won else def.lost, "", winner, 6)
+			Feed.banner(words, "", winner, 6)
 		end
 	end
 end
@@ -598,6 +628,7 @@ function Feed.start(_context: any)
 	RunService.Heartbeat:Connect(function()
 		if screen.gui.Enabled then
 			watchBases()
+			countIn()
 		end
 	end)
 	-- friends arriving is worth knowing: they fly on your side and both of you earn more

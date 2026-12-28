@@ -41,7 +41,7 @@ local Jobs: { [string]: JobDef } = {
 		shape = "attack",
 		length = 32, -- 2 s to wind up, 30 s of flight
 		share = 0.08,
-		health = 0.05,
+		health = 0.08,
 		ours = "Guard our bomber!",
 		theirs = "Pop their bomber!",
 		won = "BOMBER GOT THROUGH!",
@@ -125,12 +125,12 @@ return {
 	},
 
 	Base = {
-		-- Robots measured in tools/matches.luau (2026-12-28): how much a seat of each kind really does to a base in a match, people still a guess.
+		-- Robots measured in tools/matches.luau (2026-12-28): how much a seat of each kind really does to a base in a match; people with the clumsy pilots of tools/people.luau.
 		-- Full health = the sum over all 12 seats when play starts, the same for both bases. Never changes during a match.
-		seat = { person = 2400, rookie = 105, regular = 140, sharp = 170 } :: { [string]: number },
+		seat = { person = 1250, rookie = 95, regular = 166, sharp = 245 } :: { [string]: number },
+		crowd = 0.93, -- n people count as n ^ this many: in a full house they shoot at each other more and at the bases less
 		-- This server's next match uses health x tune. After each match: down to `min`, up to `max`.
 		tune = { earlyKo = 195, up = 1.2, leftOver = 0.35, down = 0.85, min = 0.5, max = 2 }, -- KO before earlyKo seconds: x up. Weakest base still above leftOver at time up: x down
-		withoutJobs = 0.85, -- x health while Jobs is not built yet (docs/MISSIONS.md, stage 1)
 		gun = 1, -- pellets, bands: x their damage
 		special = 2, -- rockets, marbles: a missile must feel like the big one
 		downShare = 0.0055, -- every plane of theirs that goes down costs their base this ("a new plane")...
@@ -173,7 +173,7 @@ return {
 		maxPower = 5, -- so 40 fill it
 		wreck = 2, -- + the victim's POWER: a strong pilot is worth hunting
 		lose = 5, -- when shot down: at most this many, only from the bar you are filling. A POWER step is never lost
-		botShare = 0.5, -- of every bundle, rounded up by turns
+		botShare = 1, -- of every bundle, rounded up by turns. 1 = the average robot is at POWER 2 by 2:30; never felt by newcomers
 		botMax = 3, -- highest POWER of a robot
 		firstMatch = 5, -- a person's very first match starts with a half-full bar
 		radius = 16, -- plus the plane's radius: the line you shot along goes through it

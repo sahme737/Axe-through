@@ -72,8 +72,8 @@ for level = 1, 6 do
 	end
 end
 assert(E.goal("w_shot").target == 150 and E.goal("zzz") == nil)
--- stage 1 has no jobs and no train: nothing may ask for them, or for anything of the old game
-local GONE = { jobWin = true, prize = true, pass = true, capture = true, eventRide = true }
+-- nothing may ask for things of the old game
+local GONE = { pass = true, capture = true, eventRide = true }
 for _, lists in { G.Daily, G.Weekly, { G.Medals } } do
 	for _, list in lists do
 		for _, def in list do

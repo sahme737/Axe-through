@@ -89,7 +89,7 @@ function Env.profile(change)
 			{ id = "w_friends", text = "Finish 5 matches with a friend", progress = 2, target = 5, reward = 250, claimed = false },
 		},
 		goalsResetAt = 1000000 + 18600, weekResetAt = 1000000 + 300000, streak = 3, dailyReady = true, dailyDay = 4, dailyParts = 60,
-		settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true }, stats = { match = 11, down = 64, smash = 210, toy = 22, win = 6, mvp = 2, dodge = 4 },
+		settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true, HintJob = true }, stats = { match = 11, down = 64, smash = 210, toy = 22, win = 6, mvp = 2, dodge = 4 },
 		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0, firstWinReady = true,
 		medals = { firstDown = true }, friends = { "Mia_Flies" },
 		records = { downs = 9, base = 12, score = 1310, streak = 4, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },

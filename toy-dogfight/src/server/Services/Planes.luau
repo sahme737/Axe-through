@@ -32,6 +32,7 @@ export type Plane = {
 	n: number,
 	team: number,
 	alive: boolean,
+	tookOff: number, -- when this pilot's first flight of the match began, 0 = not yet
 	health: number,
 	stats: Types.PlaneStats,
 	state: Flight.State,
@@ -288,6 +289,7 @@ function Planes.occupantChanged(n: number)
 		end
 	end
 	p.heard = false
+	p.tookOff = 0
 	p.heardAt = now
 	p.activeAt = now
 	p.stamp = -math.huge
@@ -388,7 +390,7 @@ function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos:
 	Broadcast.all("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon, id = id })
 	if p.health <= 0.01 then
 		down(p, by, weapon)
-	elseif not slotOf(n).player then
+	elseif not slotOf(n).player and weapon ~= "ram" then -- bumping into somebody starts no fight
 		ctx.Bots.hurt(n, by)
 	end
 	return true
@@ -482,7 +484,8 @@ local function hear(player: Player, data: any)
 	local gap = math.max(0, now - p.baseAt)
 	local stats = p.stats
 	local dive = 1 + Config.Handling.diveSpeed
-	local top = (stats.boostSpeed * dive) * N.speedSlack
+	local fastest = if ctx.Jobs.boostAllowed(n, 2) then stats.boostSpeed else stats.speed * Config.Handling.fast -- a carrier's arms are full
+	local top = fastest * dive * N.speedSlack
 	local tokens = math.min(p.tokens + top * gap, N.positionSlack + top * math.clamp(gap, 0.12, 1.5))
 	local moved = (own.position - p.base).Magnitude
 	-- boost can not last for ever: the long run allows cruise plus what one tank refills
@@ -524,8 +527,8 @@ local function hear(player: Player, data: any)
 	local lag = now - own.time
 	p.lag = if first or math.abs(lag - p.lag) > 0.5 then lag elseif lag < p.lag then lag else p.lag + (lag - p.lag) * 0.02
 	s.yaw, s.pitch, p.lean = own.yaw, math.clamp(own.pitch, -1.2, 1.2), own.lean
-	s.speed = math.min(own.speed, stats.boostSpeed * dive * 1.1)
-	s.boosting = own.boosting
+	s.speed = math.min(own.speed, fastest * dive * 1.1)
+	s.boosting = own.boosting and ctx.Jobs.boostAllowed(n)
 	if own.rolling and now - p.rolledAt >= Config.Roll.cooldown * 0.9 then
 		p.rolledAt = now
 	end
@@ -604,6 +607,9 @@ function Planes.step(dt: number, time: number)
 			remember(p)
 			continue
 		end
+		if p.tookOff == 0 and ctx.Match.live() then
+			p.tookOff = now
+		end
 		if slotOf(p.n).player then
 			stepPerson(p, dt)
 		else
@@ -657,6 +663,7 @@ function Planes.reset()
 	for _, p in Planes.list do
 		p.alive = false
 		p.fell = nil
+		p.tookOff = 0
 	end
 	for _, bots in { false, true } do -- people first, so friends find shelves side by side
 		for _, p in Planes.list do
@@ -675,6 +682,7 @@ function Planes.init(context: { [string]: any })
 			n = n,
 			team = (n + 1) % 2 + 1,
 			alive = false,
+			tookOff = 0,
 			health = 0,
 			stats = Config.Planes[Config.DefaultPlane],
 			state = Flight.new(CFrame.new(), 0),

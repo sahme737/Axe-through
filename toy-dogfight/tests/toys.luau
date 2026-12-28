@@ -144,6 +144,10 @@ for _, kind in { "tank", "gun" } do
 	assert(tip().Y > flat.Y + 0.5, kind .. ": the barrel lifts the wrong way")
 end
 
+-- team faces stay white (docs: a yellow round smiley is a trademark)
+local white = Data.Toys.Badge.color
+assert(white.R > 0.98 and white.G > 0.98 and white.B > 0.98, "team marks must be white")
+
 -- a base gets worse every stage, and can be mended
 local base = ToyModel.build("base", { team = 1 })
 local home = {}

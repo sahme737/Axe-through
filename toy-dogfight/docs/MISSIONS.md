@@ -84,7 +84,7 @@ Called at `t` = 40, 95, 150, 205, each 3 s ahead ("coming"): one line, one marke
 
 | Job | Kind | Text, own / other team | Rules |
 |---|---|---|---|
-| `bomber` | attack | Guard our bomber! / Pop their bomber! | A fat wind-up bomber flies from the owner's room to the other base in 30 s. Health 5% of a base. Arrives: drops one huge marble, 8% |
+| `bomber` | attack | Guard our bomber! / Pop their bomber! | A fat wind-up bomber flies from the owner's room to the other base in 30 s. Health 8% of a base (5% was stopped 39 times of 40). Arrives: drops one huge marble, 8% |
 | `plan` | carry | Steal their plan! Fly it home! | A blueprint hangs over EACH base. Touch the enemy's, fly within 30 studs of your base. First home wins and ends it: a loose brick is on the plan, 8% off theirs |
 | `jar` | carry | Smash the jar! Save the pilot! | A jam jar hangs mid-Hallway with a toy pilot waving in it. Health 3%, both may shoot. Broken, the pilot floats: first to touch takes him home and he **repairs 8% of your base**. Waits until both bases are below 92% |
 | `boats` | race | Pop the most boats! | A paddling pool in the Hallway: six boats circle a big duck, seven targets. First team to 4 (or most after 35 s). The pool tips over their base, 8% |

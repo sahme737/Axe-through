@@ -1,5 +1,6 @@
 --!nocheck
--- lune run tools/blender/models/show.luau <out.json> <kind|ko:1|ko:2> <t,t,t...> [level]
+-- lune run tools/blender/models/show.luau <out.json> <kind|ko:1|ko:2|job:bomber:1> <t,t,t...> [level]
+-- job:<kind>:<winner> plays the end of a team job; slice:<owner> a slice of toast.
 -- Plays a joke from client/Reactions in the real house, headless, and writes the parts at those moments for render.py.
 -- Only what is near the thing is written. Prints the camera for render.py --cam.
 local H = require("../../harness")
@@ -32,7 +33,9 @@ state:SetAttribute("RedHome", "Kitchen")
 state.Parent = h.game:GetService("ReplicatedStorage")
 h.track(state)
 local pose = nil
+local forts = {}
 local ctx = {
+	Things = { model = function(n) return forts[n] end },
 	Settings = { get = function(k) return if k == "Quality" then level else nil end },
 	Pilot = { slot = 1 },
 	CameraRig = {},
@@ -52,6 +55,20 @@ end
 local Rules = h.require("Shared/TargetRules")
 local target, eye, focus
 local ko = string.match(what, "^ko:(%d)")
+local job, winner = string.match(what, "^job:(%a+):(%d)")
+local toast = string.match(what, "^slice:(%d)")
+if job or toast then
+	-- the fort it happens to is Things' own model, so one has to stand there
+	local side = if toast then 3 - tonumber(toast) elseif job == "jar" then tonumber(winner) else 3 - tonumber(winner)
+	ko = tostring(side)
+	local ToyModel = h.require("Shared/ToyModel")
+	local spot = Rules.spot(side)
+	local fort = ToyModel.build("base", { team = side, scale = h.require("Shared/Config/Missions").Base.scale })
+	ToyModel.stage(fort, 1)
+	fort.Parent = h.workspace:FindFirstChild("Effects")
+	ToyModel.place(fort, spot.cf * CF.new(0, -spot.half.Y, 0))
+	forts[100 + side] = fort
+end
 if ko then
 	target = Rules.byNumber[100 + tonumber(ko)]
 	local spot = Rules.spot(tonumber(ko))
@@ -64,13 +81,31 @@ else
 			break
 		end
 	end
+	if not target then -- a job's thing: not on the map, so put one there
+		local Layout = h.require("Shared/Layout")
+		local at = if what == "toaster" then Layout.Bases[1].toaster elseif what == "boat" then Layout.Jobs.pool + V.new(0, 5, 14) else Layout.Jobs.hook
+		target = { n = 201, id = what, group = "job", kind = what, room = "Hallway", position = at, radius = 8 }
+		local ToyModel = h.require("Shared/ToyModel")
+		forts[201] = ToyModel.build(what, { team = 1 })
+		ToyModel.place(forts[201], CF.new(at) * CF.Angles(0, if what == "bomber" then 1.2 else math.pi, 0))
+		forts[201].Parent = h.workspace
+	end
 	focus = Rules.at(target, h.workspace:GetServerTimeNow()) -- toys drive about
 	eye = focus + V.new(if target.room == "Kitchen" then 14 else -14, 14, if target.position.Z > 20 then -52 else 52)
 end
 h.camera.CFrame = CF.new(eye, focus)
 pose = h.camera.CFrame
 h.step(1 / 30, 60)
-if ko then
+if toast then
+	local j = I.new("Folder")
+	j.Name = "Job"
+	for k, v in { Kind = "toaster", State = "on", Owner = tonumber(toast), StartsAt = h.workspace:GetServerTimeNow() - 7, EndsAt = h.workspace:GetServerTimeNow() + 35 } do
+		j:SetAttribute(k, v)
+	end
+	j.Parent = state
+elseif job then
+	h.receive("Game", "Job", { kind = job, state = "end", winner = tonumber(winner), owner = tonumber(winner), pos = if job == "bomber" then focus + V.new(0, 48, 0) else nil })
+elseif ko then
 	h.receive("Game", "BaseDown", { team = tonumber(ko), by = 1, how = "shot" })
 	h.receive("Game", "Results", { winner = 3 - tonumber(ko), ko = true })
 else
@@ -117,6 +152,9 @@ for _, at in times do
 	while now < tonumber(at) - 1e-3 do
 		h.step(1 / 60)
 		now += 1 / 60
+		if toast and now >= 3 and now < 3 + 1 / 60 then
+			h.receive("Game", "Job", { kind = "toaster", state = "slice", owner = tonumber(toast) })
+		end
 	end
 	-- the harness does not move welded parts by itself
 	for _, m in h.workspace:FindFirstChild("Effects"):GetChildren() do

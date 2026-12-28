@@ -10,6 +10,8 @@
 --   Things.up(n): boolean             Things.team(n): 0 nobody's, 1, 2
 --   Things.near(from, dir, length, team): { Target }?    what a shot of that team could meet on its way
 --   Things.carrying(slot): boolean    flying the plan, the pilot or the firework home
+--   Things.goals(): { Vector3 }       where you could fly for the team job: to fetch it, or with it to where it belongs
+--   Things.way(n): Vector3?           where to fly now to get to it: the next doorway, or the thing itself once it is in sight or in your room
 --   Things.stats(): counts, for tests
 -- Tells Effects (each only if it is there): thingDown(n, target, cf, by, how), baseStage(team, stage), powerUp(slot, power).
 -- Effects draws the pieces and the reactions; what is broken just disappears here and hops back in later.
@@ -22,9 +24,11 @@ local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
+local RoomRules = require(Shared.RoomRules)
 local TargetRules = require(Shared.TargetRules)
 local ToyModel = require(Shared.ToyModel)
 local Types = require(Shared.Types)
+local JobProps = require(script.Parent.Parent.JobProps)
 
 export type Aim = {
 	position: Vector3,
@@ -70,6 +74,9 @@ local UNITS: { [string]: number } = { Low = 1, Medium = 2, High = 4 } -- batteri
 local UNIT_CAP = 70
 local BATTERY_SCALE = 1.5
 local POLL = 0.2
+local STILL = 2.8 -- seconds
+local EDGE = 15 -- studs to keep from the frame of a doorway
+local BEHIND = 30
 local TRUST = 1 -- seconds `TargetDown` beats the attribute, which may arrive later
 local REACH = 260 -- studs: nothing further is a target
 local HOP = 0.45 -- seconds to land when it comes back
@@ -93,6 +100,7 @@ local polled = math.huge
 local turn = 0
 local eye = Vector3.zero
 local detail = true
+local stillUntil = 0
 local redHome = ""
 local built = 0
 
@@ -124,6 +132,8 @@ end
 
 -- The side of it that faces `from`, a little out: the middle of a fort or a globe is inside something solid
 local function nearSide(target: Types.Target, middle: Vector3, from: Vector3): Vector3
+	local lift = if target.half then target.half.Y * 0.6 else 0 -- the towers of a fort: as TargetRules.aim
+	middle += Vector3.new(0, lift, 0)
 	local d = from - middle
 	local far = d.Magnitude
 	if far < 1 then
@@ -133,7 +143,7 @@ local function nearSide(target: Types.Target, middle: Vector3, from: Vector3): V
 	local half = target.half
 	local out = target.radius
 	if half then
-		out = math.min(half.X / math.max(math.abs(way.X), 1e-3), half.Y / math.max(math.abs(way.Y), 1e-3), half.Z / math.max(math.abs(way.Z), 1e-3))
+		out = math.min(half.X / math.max(math.abs(way.X), 1e-3), (if way.Y > 0 then half.Y - lift else half.Y + lift) / math.max(math.abs(way.Y), 1e-3), half.Z / math.max(math.abs(way.Z), 1e-3))
 	end
 	return middle + way * math.min(out + 0.5, far)
 end
@@ -142,6 +152,10 @@ local function read(t: Thing, from: Vector3): Aim
 	local a, now = t.aim, workspace:GetServerTimeNow()
 	a.middle = TargetRules.at(t.target, now)
 	a.position = nearSide(t.target, a.middle, from)
+	if t.target.group == "job" then
+		a.velocity = JobProps.velocity(t.n)
+		return a
+	end
 	local way = TargetRules.heading(t.target, now)
 	a.velocity = if way then way * Missions.Toys[t.target.kind].speed else Vector3.zero
 	return a
@@ -160,7 +174,7 @@ function Things.targets(): { Aim }
 	table.clear(aims)
 	local from = viewpoint()
 	for _, t in things do
-		if open(t) and (t.target.position - from).Magnitude < REACH + (if t.target.to then 180 else 0) then
+		if open(t) and ((if t.target.group == "job" then middleOf(t) else t.target.position) - from).Magnitude < REACH + (if t.target.to then 180 else 0) then
 			table.insert(aims, read(t, from))
 		end
 	end
@@ -174,12 +188,15 @@ end
 
 function Things.pose(n: number): CFrame?
 	local t = byNumber[n]
+	if t and t.target.group == "job" then
+		return if t.up then JobProps.pose(n) else nil
+	end
 	return if t and t.up then CFrame.Angles(0, t.yaw, 0) + middleOf(t) else nil
 end
 
 function Things.model(n: number): Model?
 	local t = byNumber[n]
-	return if t then t.model else nil
+	return if t and t.target.group == "job" then JobProps.model(n) elseif t then t.model else nil
 end
 
 function Things.up(n: number): boolean
@@ -211,8 +228,81 @@ function Things.near(from: Vector3, dir: Vector3, length: number, team: number):
 end
 
 function Things.carrying(slot: number): boolean
-	local job = match:FindFirstChild("Job")
-	return job ~= nil and job:GetAttribute("State") == "on" and (job:GetAttribute("Carrier1") == slot or job:GetAttribute("Carrier2") == slot)
+	return JobProps.carrying(slot)
+end
+
+function Things.goals(): { Vector3 }
+	return JobProps.goals(ctx.Pilot.team(), ctx.Pilot.slot or 0)
+end
+
+-- The way there --------------------------------------------------------------------------------------------------
+
+-- The three rooms stand in a row; the big openings lead from one to the next. The ducts are for people who look for them.
+local ROW: { [string]: number } = {}
+for i, room in Layout.Rooms do
+	ROW[room.id] = i
+end
+type Gate = { position: Vector3, slack: Vector3 }
+local gates: { { Gate } } = { {}, {} } -- between room i and i + 1
+for _, o in Layout.Openings do
+	if o.size.Z >= 30 then
+		local i = math.min(ROW[o.rooms[1]], ROW[o.rooms[2]])
+		table.insert(gates[i], { position = o.position, slack = Vector3.new(0, math.max(o.size.Y / 2 - EDGE, 0), math.max(o.size.Z / 2 - EDGE, 0)) })
+	end
+end
+type Way = { room: number, gate: Gate?, seen: boolean, at: number }
+local ways: { [number]: Way } = {}
+
+-- The spot in the opening nearest to your line: no detour to its middle. Close to it, a spot behind it
+local function through(gate: Gate, from: Vector3, side: number): Vector3
+	local d = from - gate.position
+	local spot = gate.position + Vector3.new(0, math.clamp(d.Y, -gate.slack.Y, gate.slack.Y), math.clamp(d.Z, -gate.slack.Z, gate.slack.Z))
+	return spot + Vector3.new(side * math.clamp(BEHIND - math.abs(d.X), 0, BEHIND), 0, 0)
+end
+
+function Things.way(n: number): Vector3?
+	local t = byNumber[n]
+	local s = ctx.Pilot.state
+	if not t or not t.up or not s then
+		return nil
+	end
+	local from: Vector3 = s.position
+	local middle = middleOf(t)
+	local w: Way = ways[n] or { room = 0, gate = nil, seen = false, at = -math.huge }
+	ways[n] = w
+	if clock - w.at >= 0.2 then
+		w.at = clock
+		local here, there = RoomRules.roomAt(from), RoomRules.roomAt(middle)
+		-- in a doorway it still belongs to the room it came from
+		local room = if here then ROW[here] else w.room
+		local goal = if there then ROW[there] else room
+		local straight = nearSide(t.target, middle, from) - from
+		local far = straight.Magnitude
+		-- a glimpse from two rooms away does not count: you must be able to fly there
+		w.seen = goal == room or (far < 260 and (far < 12 or Collide.cast(from, straight * (1 - 8 / far), 4) == nil))
+		if room ~= w.room then
+			w.room, w.gate = room, nil
+		end
+		if goal ~= room and room > 0 then
+			local list = gates[math.min(room, if goal > room then room else room - 1)]
+			local best: Gate? = nil
+			local score = math.huge
+			for _, gate in list do
+				local points = (gate.position - from).Magnitude + (middle - gate.position).Magnitude
+				points += if Collide.blocked(from, through(gate, from, 0)) then 60 else 0
+				points -= if gate == w.gate then 50 else 0 -- stays with the one it named
+				if points < score then
+					best, score = gate, points
+				end
+			end
+			w.gate = best
+		end
+	end
+	local gate = w.gate
+	if w.seen or not gate then
+		return middle
+	end
+	return through(gate, from, math.sign(middle.X - gate.position.X))
 end
 
 -- Models, one built per frame at most ----------------------------------------------------------------------------
@@ -248,7 +338,7 @@ local function findStand(t: Thing)
 	local half = t.target.half
 	if half then
 		t.stand = at - Vector3.new(0, half.Y, 0)
-	elseif t.target.kind ~= "blimp" and t.target.group ~= "job" then
+	elseif t.target.kind ~= "blimp" then
 		t.stand = Collide.cast(at, Vector3.new(0, -26, 0), 0)
 	end
 end
@@ -382,9 +472,12 @@ local function poll()
 			t.looked, t.placed = false, false
 		end
 	end
-	local job = match:FindFirstChild("Job")
 	for _, t in things do
 		local target = t.target
+		if target.group == "job" then
+			t.up, t.team = JobProps.live(t.n), JobProps.side(t.n)
+			continue
+		end
 		t.team = if target.group == "base" then target.n - TargetRules.BASE else TargetRules.team(target, redHome)
 		local up, quarter = true, 4
 		if target.group == "base" then
@@ -392,7 +485,7 @@ local function poll()
 			share = if type(share) == "number" then share else 1
 			up = share > 0
 			local stage = stageOf(share)
-			if stage ~= t.stage then
+			if stage ~= t.stage and clock >= stillUntil then
 				local worse = stage > t.stage
 				t.stage = stage
 				if t.model then
@@ -406,10 +499,6 @@ local function poll()
 			local value = state and state:GetAttribute(target.id)
 			if type(value) == "number" then
 				up, quarter = value > 0, value
-			end
-			if target.group == "job" then
-				local kind = job and job:GetAttribute("Kind")
-				up = up and job ~= nil and job:GetAttribute("State") == "on" and (kind == target.kind or (kind == "boats" and target.kind == "boat"))
 			end
 		end
 		t.quarter = quarter
@@ -433,7 +522,12 @@ local ON: { [string]: (any) -> () } = {}
 
 function ON.TargetDown(data)
 	local t = byNumber[data.n]
-	if t then
+	if t and t.target.group == "job" and t.up then
+		local cf = Things.pose(t.n)
+		t.up = false
+		JobProps.gone(t.n)
+		tell("thingDown", t.n, t.target, cf, data.by, data.how)
+	elseif t then
 		t.downAt = clock
 		breaks(t, if type(data.by) == "number" then data.by else 0, if type(data.how) == "string" then data.how else "shot", true)
 		t.downAt = clock
@@ -445,6 +539,14 @@ function ON.BaseDown(data)
 	if t then
 		breaks(t, if type(data.by) == "number" then data.by else 0, if type(data.how) == "string" then data.how else "shot", true)
 	end
+end
+
+-- Effects shakes and mends the forts for a moment when a job ends: their models stay as they are meanwhile
+function ON.Job(data)
+	if data.state == "end" then
+		stillUntil = clock + STILL
+	end
+	JobProps.news(data)
 end
 
 function ON.PowerUp(data)
@@ -678,9 +780,10 @@ local function step(dt: number)
 		polled = 0
 		poll()
 	end
+	JobProps.step(dt)
 	local next: Thing?, near = nil, math.huge -- the nearest one that needs a model
 	for _, t in things do
-		if not t.house and t.key ~= want(t) then
+		if not t.house and t.target.group ~= "job" and t.key ~= want(t) and not (t.target.group == "base" and t.model and clock < stillUntil) then
 			local far = (t.target.position - eye).Magnitude
 			if far < near then
 				next, near = t, far
@@ -713,7 +816,7 @@ function Things.stats(): { [string]: number }
 	for _ in bundles do
 		live += 1
 	end
-	return { things = #things, up = up, shown = inside, built = built, bundles = live, units = unitsMade, idle = #idle }
+	return { things = #things, up = up, shown = inside, built = built, bundles = live, units = unitsMade, idle = #idle, jobs = JobProps.stats() }
 end
 
 function Things.init(context: { [string]: any })
@@ -723,7 +826,17 @@ function Things.init(context: { [string]: any })
 	home = Instance.new("Folder")
 	home.Name = "Things"
 	home.Parent = workspace
+	JobProps.init(ctx, match, home)
+	local all: { Types.Target } = {}
 	for _, target in TargetRules.list do
+		if target.group ~= "job" then
+			table.insert(all, target)
+		end
+	end
+	for _, target in JobProps.targets do
+		table.insert(all, target)
+	end
+	for _, target in all do
 		local toy = Missions.Toys[target.kind]
 		local t: Thing = {
 			n = target.n,
@@ -731,7 +844,7 @@ function Things.init(context: { [string]: any })
 			kind = target.kind,
 			scale = if target.group == "base" then Missions.Base.scale elseif toy then toy.scale else 1,
 			team = 0,
-			up = true,
+			up = target.group ~= "job",
 			quarter = 4,
 			downAt = -math.huge,
 			zeroFor = 0,
@@ -786,8 +899,10 @@ end
 
 function Things.start(_: any)
 	detail = level() ~= "Low"
+	JobProps.quality(detail)
 	ctx.Quality.onChange(function(now: string)
 		detail = now ~= "Low"
+		JobProps.quality(detail)
 	end)
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
 		local fn = ON[kind]

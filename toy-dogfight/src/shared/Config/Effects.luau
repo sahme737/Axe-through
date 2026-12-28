@@ -211,6 +211,20 @@ local Chips: { [string]: Chip } = {
 		flutter = 1,
 		speed = 40,
 	},
+	-- the dots of a word in the air: they stay where they are put
+	dots = {
+		shape = "Ball",
+		size = v3(3, 3, 3),
+		vary = 0.12,
+		material = M.Neon,
+		clear = 0,
+		life = 1.6,
+		gravity = 0,
+		drag = 0,
+		spin = 0,
+		flutter = 0,
+		speed = 0,
+	},
 	feathers = {
 		shape = "Block",
 		size = v3(1.2, 0.14, 3.5),
@@ -249,6 +263,20 @@ local Chips: { [string]: Chip } = {
 		spin = 0,
 		flutter = 0,
 		speed = 38,
+	},
+	-- a whole paddling pool of it
+	splash = {
+		shape = "Ball",
+		size = v3(2.4, 2.4, 2.4),
+		vary = 0.5,
+		material = M.Glass,
+		clear = 0.25,
+		life = 1.1,
+		gravity = 80,
+		drag = 0.2,
+		spin = 0,
+		flutter = 0,
+		speed = 42,
 	},
 	pages = {
 		shape = "Block",
@@ -547,6 +575,10 @@ return {
 		tank = { go = 0.42, key = 62, spring = 4.5, off = 0.95 },
 		gun = { recoil = 2.6, cork = 78, droop = 0.5, fall = 1.25 },
 		blimp = { go = 0.4, flop = 2.9, speed = 74, margin = 14 },
+		bomber = { go = 0.3, high = 34, balloon = 1.7, look = 0.75, drop = 1.4 },
+		toaster = { go = 0.5, toast = 74, peep = 0.7, duck = 1.35, bang = 1.45, faint = 2.05 },
+		boat = { stand = 0.4, under = 1, deep = 15, oh = 1.75 },
+		jar = { go = 0.16, plop = 0.6 },
 
 		-- `play`: the borrowed joke, for kinds without their own. `at`: when its bits come out. The rest: what comes out of it
 		gags = {
@@ -581,6 +613,11 @@ return {
 			gun = { play = "burst", at = 0.1, style = "bricks", colors = "team", count = 18 },
 			blimp = { play = "float", at = 0.1, style = "confetti", colors = "gifts", count = 30 },
 			base = { play = "burst", at = 0.1, style = "bricks", colors = "team", count = 14 },
+			bomber = { play = "float", at = 0.1, style = "confetti", colors = "gifts", count = 30 },
+			toaster = { play = "burst", at = 0.1, style = "biscuits", colors = "crumbs", count = 20 },
+			boat = { play = "flip", at = 0.1, style = "drops", colors = "water", count = 16 },
+			boats = { play = "flip", at = 0.1, style = "drops", colors = "water", count = 16 },
+			jar = { play = "burst", at = 0.1, style = "drops", colors = "jam", count = 20 },
 			other = { play = "burst", at = 0.1, style = "bricks", colors = "gifts", count = 18 },
 		} :: { [string]: { play: string, at: number, style: string, colors: string, count: number } },
 		colors = {
@@ -598,6 +635,9 @@ return {
 			flowers = { rgb(255, 120, 164), rgb(255, 206, 70), rgb(255, 255, 255), rgb(110, 186, 88) },
 			leaves = { rgb(98, 176, 84), rgb(130, 204, 100), rgb(78, 150, 76) },
 			gifts = { rgb(255, 104, 120), rgb(84, 186, 246), rgb(255, 206, 70), rgb(150, 224, 140) },
+			jam = { rgb(236, 76, 132), rgb(255, 128, 164) }, -- strawberry pink: plain red on a small person is no joke
+			crumbs = { rgb(222, 160, 86), rgb(246, 206, 130), rgb(120, 74, 44) },
+			butter = { rgb(255, 226, 88), rgb(255, 240, 150) },
 			chess = { rgb(255, 242, 214), rgb(72, 58, 56) },
 			brass = { rgb(238, 184, 72), rgb(214, 222, 230) },
 			spoons = { rgb(222, 230, 238) },
@@ -609,6 +649,59 @@ return {
 			{ crash = { v3(-17, 16, -9), v3(9, 21, 4) }, pop = 8, bricks = 16, biscuits = 12, kick = 0.45 },
 			{ crash = { v3(-10, 10, -14), v3(14, 14, 6), v3(0, 6, -13) }, pop = 10, bricks = 18, biscuits = 20, kick = 0.65 },
 		},
+	},
+
+	-- HOW A TEAM JOB ENDS (client/Payoffs; docs/MISSIONS.md 6). Seconds; studs
+	Jobs = {
+		again = 6, -- the event and the caller may both tell us
+		fps = { Low = 15, Medium = 30, High = 60 }, -- how often the welds of a squashed fort move
+		-- how a fort gives: down to 1 - `down` of its height, `lean` to one side, `hold`, then springs back in `back`
+		give = {
+			splat = { down = 0.55, lean = 0, quick = 0.07, hold = 0.42, back = 1.1, rate = 17 },
+			sag = { down = 0.36, lean = 0.3, quick = 0.45, hold = 1.1, back = 1, rate = 9 },
+			nod = { down = 0.14, lean = 0.08, quick = 0.05, hold = 0, back = 0.5, rate = 24 },
+			soak = { down = 0.28, lean = 0, quick = 0.12, hold = 0.75, back = 0.9, rate = 13 },
+			tug = { down = -0.07, lean = 0, quick = 0.06, hold = 0, back = 0.3, rate = 24 },
+			proud = { down = -0.3, lean = 0, quick = 0.1, hold = 0.12, back = 1.1, rate = 13 },
+		} :: { [string]: { down: number, lean: number, quick: number, hold: number, back: number, rate: number } },
+		kick = 0.55,
+		bomber = { oh = 0.35, fall = 0.8, radius = 8, bricks = 22, up = 44, rise = 24, ends = 4.4 },
+		plan = { tugs = { 0.15, 0.42, 0.68 }, out = 8, scale = 1.7, look = 0.85, drop = 1.3, sag = 1.8, bricks = 14, ends = 3.6 },
+		jar = { scale = 1.5, land = 0.55, run = 1.9, laps = 2.5, bow = 0.75, beats = 5, ends = 4 },
+		boats = {
+			spin = 0.55,
+			arrive = 1,
+			tip = 1.35,
+			over = 1.65,
+			splash = 0.32,
+			pour = 0.75,
+			hat = 2,
+			slide = 3.3,
+			high = 30,
+			drops = 7,
+			ends = 4.3,
+		},
+		slice = { scale = 2, stick = 0.7, crumbs = 9, butter = 3 },
+		toaster = { fall = 0.8, high = 52, sit = 1, slide = 1.3, ends = 3.6 },
+		-- "BANG!" in stars, three by five. Written stroke by stroke, held, dropped
+		train = {
+			word = { "110101110101110", "010101111101101", "110101101101101", "011100101101011", "010010010000010" },
+			dot = 3.4,
+			up = 30,
+			write = 0.5,
+			hold = 1.3,
+		},
+		late = { stars = 8 }, -- a stopped attack: a small cheer
+	},
+	-- Whoever carries the plan, the pilot or the firework glows for everyone; so does what hangs in the air
+	Carrier = {
+		size = 15,
+		clear = { own = 0.93, others = 0.78 },
+		pulse = 7, -- radians/s: faster than a battery, this one is urgent
+		gap = 0.13, -- seconds between two stars left behind
+		stars = 14,
+		hang = 17,
+		hangClear = 0.84,
 	},
 
 	-- KNOCK-OUT: five seconds. Chips stay inside Caps.chips like everything else

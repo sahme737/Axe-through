@@ -136,7 +136,7 @@ local function boot(options)
 	local world = I.new("Folder")
 	world.Name = "Planes"
 	world.Parent = h.workspace
-	local t = { poses = {}, speeds = {}, kicks = 0, settings = { Quality = "Auto", ReduceShake = false } }
+	local t = { things = {}, poses = {}, speeds = {}, kicks = 0, settings = { Quality = "Auto", ReduceShake = false } }
 	local ctx = {
 		Settings = {
 			get = function(k)
@@ -152,6 +152,11 @@ local function boot(options)
 			punch = function(degrees, seconds)
 				assert(degrees > 0 and degrees < 15 and seconds < 1, "punch")
 				t.punches = (t.punches or 0) + 1
+			end,
+		},
+		Things = {
+			model = function(n)
+				return t.things[n]
 			end,
 		},
 		RemotePlanes = {
@@ -254,6 +259,16 @@ local function chaos(t, seconds, check)
 			game(t, "Streak", { slot = i, count = 3 })
 			game(t, "Results", { winner = i % 3, late = i % 5 == 0 })
 			local moment = ({ "double", "triple", "storm", "payback", "ender", "slipped", "thread", "last", "wingmates", "junk" })[i % 10 + 1]
+			local jobs = { "bomber", "plan", "jar", "boats", "toaster", "train", "junk" }
+			local states = { "coming", "start", "taken", "dropped", "back", "slice", "end", "end", "junk" }
+			game(t, "Job", {
+				kind = jobs[(frame // 7) % 7 + 1],
+				state = states[frame % 9 + 1],
+				owner = frame % 3,
+				winner = i % 3,
+				slot = i,
+				pos = p,
+			})
 			game(t, "Moment", { slot = i, kind = moment, other = i % 12 + 1, count = 3 })
 			game(t, "Secret", { slot = i, id = "x", count = i % 7, total = 6 })
 			t.state:SetAttribute("Phase", ({ "Warmup", "Playing", "Finale", "Results" })[i % 4 + 1])
@@ -267,6 +282,7 @@ local function chaos(t, seconds, check)
 					"Spawn",
 					"PowerUp",
 					"BaseDown",
+					"Job",
 					"Pickup",
 					"Drop",
 					"DropTaken",
@@ -295,6 +311,8 @@ local function chaos(t, seconds, check)
 			Effects.thingHit(141, V.new(0 / 0, 0, 0), 5)
 			Effects.baseStage(7, 1)
 			Effects.powerUp(99, 3)
+			Effects.jobEnd("junk", 9, V.new(0 / 0, 0, 0), nil)
+			Effects.jobEnd(nil, nil)
 			Effects.powerUp(1, 0 / 0)
 		end
 		t.h.step(1 / 30)
@@ -926,5 +944,177 @@ do
 	E.impact("cork", V.new(-150, 40, 0), V.yAxis, 1)
 	assert(E.stats().splats == 0, "a cork leaves no paint")
 	noErrors(t, "power")
+end
+
+-- 10. Team jobs: every ending on a real fort, which is put back exactly; toast by the clock; the glow; a knock-out in the middle of it
+do
+	for _, level in { "Low", "Medium", "High" } do
+		local t = boot({})
+		local h, E, V, CF = t.h, t.ctx.Effects, t.V, t.CF
+		t.settings.Quality = level
+		for i = 1, 12 do
+			t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")
+			t.poses[i] = CF.new(20 + i * 3, 60, 20)
+		end
+		t.state:SetAttribute("RedHome", "Kitchen")
+		local Rules, ToyModel = h.require("Shared/TargetRules"), h.require("Shared/ToyModel")
+		local scale = h.require("Shared/Config/Missions").Base.scale
+		local job = h.env.Instance.new("Folder")
+		job.Name = "Job"
+		job.Parent = t.state
+		local function set(values)
+			for k, v in values do
+				job:SetAttribute(k, v)
+			end
+		end
+		set({ Kind = "", State = "", Owner = 0, StartsAt = 0, EndsAt = 0, Carrier1 = 0, Carrier2 = 0 })
+		h.step(1 / 30, 60)
+		local rest = {}
+		local function snapshot(team)
+			local list, root = {}, t.things[100 + team].PrimaryPart
+			for _, j in root:GetChildren() do
+				if j:IsA("JointInstance") then
+					table.insert(list, { j, j.C0 })
+				end
+			end
+			return { root = root, cf = root.CFrame, list = list }
+		end
+		local function moved(team)
+			local n = 0
+			for _, x in rest[team].list do
+				n += if (x[1].C0.Position - x[2].Position).Magnitude > 1e-3 then 1 else 0
+			end
+			return n + if (rest[team].root.CFrame.Position - rest[team].cf.Position).Magnitude > 1e-3 then 1 else 0
+		end
+		for team = 1, 2 do
+			local spot = Rules.spot(team)
+			local fort = ToyModel.build("base", { team = team, scale = scale, detail = level ~= "Low" })
+			fort.Parent = t.world
+			ToyModel.stage(fort, team)
+			ToyModel.place(fort, spot.cf * CF.new(0, -spot.half.Y, 0))
+			t.things[100 + team] = fort
+			rest[team] = snapshot(team)
+		end
+		local function quiet(where)
+			h.step(1 / 30, 200)
+			local s = E.stats()
+			assert(s.shows == 0 and s.chips == 0 and s.later == 0 and s.glows == 0 and s.gives == 0, `{level} {where}: something stays`)
+			assert(moved(1) == 0 and moved(2) == 0, `{level} {where}: the fort is not put back`)
+			noErrors(t, where)
+		end
+		for i, kind in { "bomber", "plan", "jar", "boats", "toaster", "train" } do
+			for winner = 1, 2 do
+				local hurt = if kind == "jar" then winner else 3 - winner
+				local base = Rules.spot(hurt).cf.Position
+				h.camera.CFrame = CF.new(base + V.new(20, 40, if base.Z > 20 then -70 else 80), base)
+				h.step(1 / 30, 3)
+				t.kicks = 0
+				game(t, "Job", { kind = kind, state = "end", owner = winner, winner = winner })
+				if winner == 2 then
+					E.jobEnd(kind, winner, V.new(0, 60, 0), base) -- somebody else says so too
+				end
+				local most, gave, wrong, last = 0, 0, 0, 0
+				for frame = 1, 200 do
+					h.step(1 / 30)
+					local s = E.stats()
+					assert(s.chips <= t.Fx.Caps.chips[level], "caps")
+					most, gave, wrong = math.max(most, s.chips), math.max(gave, moved(hurt)), math.max(wrong, moved(3 - hurt))
+					if s.shows > 0 or s.gives > 0 then
+						last = frame / 30
+					end
+				end
+				assert(gave > (if level == "Low" then 0 else 20) and wrong == 0, `{level} {kind}: fort moves {gave}, the other {wrong}`)
+				assert(most > (if level == "Low" then 6 else 12) and last > 1 and last < 5.5, `{level} {kind}: {most} chips, {last} s`)
+				assert(t.kicks <= 1, kind .. " shakes too much")
+				quiet(kind .. i)
+			end
+		end
+		-- stopped, or nobody: no blow for any fort
+		for _, winner in { 0, 1 } do
+			game(t, "Job", { kind = "bomber", state = "end", owner = 2, winner = winner, pos = V.new(0, 60, 0) })
+			for _ = 1, 60 do
+				h.step(1 / 30)
+				assert(moved(1) == 0 and moved(2) == 0, "nothing hit this fort")
+			end
+			quiet("no blow")
+		end
+
+		h.camera.CFrame = CF.new(V.new(200, 70, -50), Rules.spot(2).cf.Position)
+		-- toast: one in the air every five seconds, seen by late joiners, none that never jumped out; gone with the job
+		local now = h.workspace:GetServerTimeNow()
+		set({ Kind = "toaster", State = "on", Owner = 1, StartsAt = now - 8, EndsAt = now + 34 })
+		h.step(1 / 30, 6)
+		assert(E.stats().shows == 1, "late to the first slice")
+		h.step(1 / 30, 75)
+		assert(E.stats().shows == 0, "a slice past its landing")
+		game(t, "Job", { kind = "toaster", state = "slice", owner = 1, pos = Rules.spot(2).cf.Position })
+		h.step(1 / 30, 2)
+		assert(moved(2) > 0 and moved(1) == 0 and E.stats().chips > 0, "splat")
+		h.step(1 / 30, 55) -- 12.6 s: the second one has just left
+		assert(E.stats().shows >= 1, "second slice")
+		set({ Kind = "", State = "" }) -- knocked out: no "end"
+		h.step(1 / 30, 20)
+		assert(E.stats().shows == 0, "toast from no toaster")
+		now = h.workspace:GetServerTimeNow()
+		set({ Kind = "toaster", State = "on", StartsAt = now - 10.5, EndsAt = now + 0.5 }) -- stopped: only the first will land
+		h.step(1 / 30, 75)
+		assert(E.stats().shows == 0, "a stopped toaster throws")
+		set({ Kind = "", State = "" })
+		quiet("toast")
+
+		-- the glow: from state alone, on the carrier, on what hangs there, and off without a word
+		h.camera.CFrame = CF.new(V.new(20, 60, 90), V.new(20, 60, 20))
+		local function glowAt(p)
+			for _, d in t.effects:GetChildren() do
+				if d.Name == "JobGlow" and (d.CFrame.Position - p).Magnitude < 0.5 then
+					return d
+				end
+			end
+			return nil
+		end
+		set({ Kind = "plan", State = "on", Owner = 0, Carrier1 = 1, Carrier2 = 4 })
+		h.step(1 / 30, 15)
+		local own, other = glowAt(t.poses[1].Position), glowAt(t.poses[4].Position)
+		assert(own and other and own.Transparency > other.Transparency, "both carriers glow, your own softly")
+		assert(E.stats().chips > 0, "a carrier leaves stars")
+		game(t, "Job", { kind = "plan", state = "dropped", slot = 1, pos = V.new(10, 50, 10) })
+		set({ Carrier1 = 0, At1 = V.new(10, 50, 10) })
+		h.step(1 / 30, 6)
+		assert(glowAt(V.new(10, 50, 10)) and not glowAt(t.poses[1].Position), "it hangs there")
+		set({ Kind = "", State = "" })
+		h.step(1 / 30, 6)
+		assert(E.stats().glows == 0, "glows for nothing")
+		quiet("glow")
+
+		-- the fort falls while the marble is on it
+		game(t, "Job", { kind = "bomber", state = "end", owner = 2, winner = 2, pos = V.new(-205, 90, 14) })
+		h.step(1 / 30, 38)
+		assert(moved(1) > 0, "squashed")
+		game(t, "BaseDown", { team = 1, by = 2 })
+		assert(moved(1) == 0, "a fallen fort is handed back at once")
+		h.step(1 / 30, 200)
+		quiet("knock-out")
+
+		-- the server's own things: they know their colour, and the seventh boat is a duck
+		for _, n in { 201, 202, 203, 211, 217 } do
+			local kind = if n == 217 then "duck" else t.by[n].kind
+			local body = ToyModel.build(kind, { team = 2 })
+			ToyModel.place(body, CF.new(0, 30, 0))
+			body.Parent = t.world
+			t.things[n] = body
+			E.thingDown(n, t.by[n], CF.new(0, 30, 0), 1, "shot")
+			assert(E.stats().shows == 1, kind)
+			local found = false
+			for _, m in t.effects:GetChildren() do
+				if m.ClassName == "Model" and m:GetAttribute("Kind") == (if kind == "jar" then "jamjar" else kind) then
+					found = true
+				end
+			end
+			assert(found, kind .. ": wrong pieces")
+			t.things[n] = nil
+			body:Destroy()
+			quiet(kind)
+		end
+	end
 end
 print("effects ok")

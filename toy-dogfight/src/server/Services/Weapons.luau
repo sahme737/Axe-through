@@ -11,7 +11,7 @@
 --   A pellet that ends on a thing sends no `ShotEnd`: every client finds the same end with TargetRules.sweep. `target` and `hit` may be things.
 --   Weapons.cork(n, origin, dir): toy n shoots. `Shot` {slot = 0, weapon = "cork", from = n}
 -- `Hit`.id = the id of the shot; bands and pellets of one press have their own each.
--- Calls out: Slots.mercy(n), Moments.slipped(n, by), Match.phase, Match.live(), Match.celebrating(team), Targets.near/first/behind/hurt, Batteries.power(n), Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
+-- Calls out: Slots.mercy(n), Moments.slipped(n, by), Match.phase, Match.live(), Match.celebrating(team), Targets.near/first/behind/hurt, Batteries.power(n), Jobs.burst(pos, by, team), Jobs.endsAt, Bots.threat(n, position, id), Goals.count(n, "special"|"dodge")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -86,6 +86,9 @@ local function damage(shot: Live, n: number, amount: number, pos: Vector3)
 		amount = math.min(amount * (if ctx.Slots.newcomer(n) then Missions.Guards.newcomer else 1), p.health - p.stats.health * Missions.Guards.least)
 	end
 	if shot.by ~= 0 and ctx.Slots.isBot(shot.by) and not ctx.Slots.isBot(n) then
+		if ctx.Slots.newcomer(n) then
+			scale = shot.scale -- a robot's POWER is not for beginners
+		end
 		scale *= ctx.Slots.list[shot.by].tier.damageToPlayers * (if ctx.Slots.mercy(n) then MatchConfig.Mercy.damage else 1)
 	end
 	if ctx.Planes.hurt(n, shot.by, amount * scale, shot.weapon.id, pos, shot.id) and shot.by ~= 0 and shot.weapon.id ~= Config.Primary and not shot.press.counted then
@@ -109,8 +112,9 @@ local function burst(shot: Live, pos: Vector3, normal: Vector3?, direct: number?
 			end
 		end
 	end
+	local job = w.kind == "blast" and ctx.Jobs.burst(pos, shot.by, shot.team) -- the job moves the base, not the bang
 	for _, e in ctx.Targets.list do
-		if e.alive and e.team ~= shot.team and e.target.n ~= direct then
+		if e.alive and e.team ~= shot.team and e.target.n ~= direct and not (job and e.target.group == "base") then
 			local amount = Ballistics.splash(w, TargetRules.distance(e.target, pos, now))
 			if amount > 0 and not (Config.Splash.needsSight and not TargetRules.sees(e.target, eye, now)) then
 				ctx.Targets.hurt(e.target.n, shot.by, amount * shot.scale, w.id, pos, shot.id, "splash")
@@ -497,7 +501,8 @@ function Weapons.give(n: number, id: string, double: boolean?): boolean
 	end
 	ctx.Slots.set(slot, "Special", id)
 	ctx.Slots.set(slot, "SpecialAmmo", ammo)
-	guns[n].holdUntil = if id == "firework" then workspace:GetServerTimeNow() + MatchConfig.Train.fireworkHold else nil
+	-- goes off by itself in time to count
+	guns[n].holdUntil = if id == "firework" then math.min(workspace:GetServerTimeNow() + MatchConfig.Train.fireworkHold, ctx.Jobs.endsAt - w.life - 0.3) else nil
 	return true
 end
 

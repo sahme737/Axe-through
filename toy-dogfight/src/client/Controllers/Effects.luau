@@ -25,6 +25,10 @@
 -- BY THEMSELVES, from events and MatchState: the glow round battery bundles and their bits (Things draws the batteries), POWER UP, pillows
 -- puffing up, and the knock-out on `BaseDown` (five seconds, from the fort's own pieces).
 --   Effects.powerUp(slot, power) may be called too; the event and the call count once.
+-- TEAM JOBS, also by themselves from `Job` events and MatchState.Job: the glow round a carrier and round what hangs in the air, every state,
+-- toast in flight and landing and how each job ends (client/Payoffs).
+--   Effects.jobEnd(kind, winner, from?, to?) may be called too, in the frame of the event: it then knows the places best. Counted once.
+-- A fort that takes a blow is Things' own model: its welds move for up to two seconds and are put back. Do not `place` it meanwhile.
 -- Camera kicks for being hit, your own shoot-down, a boost start, bumps and blasts are all sent from here: do not kick again.
 -- Events that carry `late = true` (told to someone who has just joined) leave no burst.
 -- NOT HERE: drawing planes, projectiles, pickups and the train. Hiding a plane on `Down` is RemotePlanes' job.
@@ -47,6 +51,7 @@ local TrainPath = require(Shared.TrainPath)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
+local Payoffs = require(script.Parent.Parent.Payoffs)
 local Reactions = require(script.Parent.Parent.Reactions)
 
 type Colors = { Color3 }
@@ -2089,10 +2094,216 @@ function Effects.baseStage(team: number, stage: number)
 	Reactions.stage(team, stage)
 end
 
+-- Team jobs (docs/MISSIONS.md 6) ----------------------------------------------------------------------------------------------------------------
+-- State comes from MatchState.Job, so late joiners see who glows; the event only adds the moment. Payoffs has the endings.
+
+local JOB = TargetRules.JOB -- 201 bomber, 202 toaster, 203 jar
+type JobGlow = { part: Part, slot: number, at: Vector3?, gap: number }
+local jobGlows: { JobGlow } = {} -- 1, 2: who carries Red's and Blue's grab; 3, 4: what hangs in the air for them
+local glowing = 0
+local jobOwner = 0
+local jobKind: any = nil
+local jobAt: Vector3? = nil -- where the job's thing was last seen
+local jobEnded = { kind = "", at = -100 }
+local ending: { kind: string, winner: number, from: Vector3? }? = nil
+
+local function jobFolder(): Instance?
+	return state and state:FindFirstChild("Job")
+end
+
+local function spotOf(kind: any): Vector3? -- where a job's thing is now
+	local home = if jobOwner == 1 or jobOwner == 2 then TargetRules.spot(jobOwner) else nil
+	local n = if kind == "bomber" then JOB + 1 elseif kind == "toaster" then JOB + 2 elseif kind == "jar" then JOB + 3 else 0
+	local find: ((number) -> Model?)? = ctx.Things and ctx.Things.model
+	local model = if n > 0 and find then find(n) else nil
+	if model and model.Parent and model.PrimaryPart then
+		return model.PrimaryPart.CFrame.Position
+	end
+	if kind == "bomber" and home then
+		local job = jobFolder()
+		local began = job and job:GetAttribute("StartsAt")
+		local cf = if type(began) == "number" then TargetRules.bomber(home.room, workspace:GetServerTimeNow() - began) else nil
+		return if cf then cf.Position else nil
+	elseif kind == "toaster" and home then
+		return home.toaster
+	elseif kind == "jar" then
+		return Layout.Jobs.hook
+	elseif kind == "boats" then
+		return Layout.Jobs.pool
+	end
+	return nil
+end
+
+local function readJob()
+	local job = jobFolder()
+	local kind = job and job:GetAttribute("Kind")
+	local on = job ~= nil and job:GetAttribute("State") == "on" and kind ~= ""
+	if kind ~= jobKind then
+		-- also when a knock-out ends a job without a word
+		jobKind = kind
+		Payoffs.clear()
+	end
+	if job and on then
+		local owner = job:GetAttribute("Owner")
+		jobOwner = if type(owner) == "number" then owner else 0
+		jobAt = spotOf(kind) or jobAt -- remembered for the end, when it is already gone
+		local began, ends = job:GetAttribute("StartsAt"), job:GetAttribute("EndsAt")
+		if kind == "toaster" and type(began) == "number" and type(ends) == "number" then
+			Payoffs.toast(jobOwner, workspace:GetServerTimeNow() - began, ends - began)
+		end
+	end
+	for i, g in jobGlows do
+		local side = (i - 1) % 2 + 1
+		g.slot, g.at = 0, nil
+		if job and on then
+			if i <= 2 then
+				local by = job:GetAttribute("Carrier" .. side)
+				g.slot = if type(by) == "number" and isSlot(by) and slots[by].alive then by else 0
+			else
+				local at = job:GetAttribute("At" .. side)
+				g.at = if typeof(at) == "Vector3" and isVector(at) then at else nil
+			end
+		end
+	end
+end
+
+local function stepJob(dt: number)
+	local C = Fx.Carrier
+	glowing = 0
+	for _, g in jobGlows do
+		local cf = if g.slot > 0 then pose(g.slot) else nil
+		local at = if cf then cf.Position else g.at
+		if not at or not near(at, true) then
+			g.part.CFrame = PARK
+			continue
+		end
+		glowing += 1
+		jobAt = at
+		local mine = g.slot > 0 and g.slot == me()
+		local beat = 1 + 0.12 * math.sin(clock * C.pulse)
+		g.part.CFrame = CFrame.new(at)
+		g.part.Size = Vector3.one * (if cf then C.size else C.hang) * beat
+		g.part.Color = if cf then teamColor(slots[g.slot].team):Lerp(Fx.Colors.gold, 0.45) else Fx.Colors.gold
+		g.part.Transparency = if not cf then C.hangClear elseif mine then C.clear.own else C.clear.others
+		g.gap -= dt
+		if g.gap <= 0 then
+			g.gap = (if cf then C.gap else C.gap * 4) / pick(Fx.Caps.amount)
+			if cf then
+				-- a trail of stars: the way to find a carrier is to follow it
+				Effects.chips(
+					"stars",
+					at - cf.LookVector * 6,
+					{ Fx.Colors.gold, g.part.Color },
+					1,
+					{ speed = 0.12, life = 1.1, important = true }
+				)
+			else
+				Effects.emit("spark", at, nil, Fx.Colors.gold, 3)
+			end
+		end
+	end
+	local e = ending
+	if e then
+		ending = nil
+		Effects.jobEnd(e.kind, e.winner, e.from, nil)
+	end
+end
+
+-- `from`: where the job's thing was; `to`: the fort it happens to. Both can be left out. Told twice, shown once
+function Effects.jobEnd(kind: string, winner: number, from: Vector3?, to: Vector3?)
+	if type(kind) ~= "string" or (jobEnded.kind == kind and clock - jobEnded.at < Fx.Jobs.again) then
+		return
+	end
+	jobEnded = { kind = kind, at = clock }
+	ending = nil
+	local start = if isVector(from) then from else spotOf(kind) or jobAt
+	Payoffs.finish(kind, tonumber(winner) or 0, jobOwner, start, if isVector(to) then to else nil)
+	jobAt = nil
+end
+
+local JOBS: { [string]: (data: any, kind: string, at: Vector3?) -> () } = {}
+
+function JOBS.coming(_, _, at)
+	jobAt = nil
+	if at then
+		Effects.emit("glitter", at, UP, Fx.Colors.gold, 20, true)
+	end
+end
+
+function JOBS.start(_, _, at)
+	if at then
+		Effects.pop(at, 9, Fx.Colors.cream, 0.2, true)
+		Effects.emit("puff", at, nil, Fx.Colors.cream, 12, true)
+		Effects.chips("confetti", at, Fx.BlastColors, 16, { dir = UP, spread = 0.6, important = true })
+	end
+end
+
+function JOBS.taken(data, _, at)
+	local cf = if isSlot(data.slot) then pose(data.slot) else nil
+	local where = if cf then cf.Position else at
+	if where then
+		local mine = data.slot == me()
+		Effects.pop(where, Fx.Carrier.size / 2, Fx.Colors.gold, 0.2, true)
+		Effects.chips(
+			"stars",
+			where,
+			{ Fx.Colors.gold, WHITE },
+			Fx.Carrier.stars,
+			{ velocity = if cf then cf.LookVector * 40 else nil, important = true }
+		)
+		if mine then
+			Effects.kick(Fx.PowerUp.kick)
+		end
+	end
+end
+
+function JOBS.dropped(_, _, at)
+	if at then
+		Effects.emit("puff", at, nil, Fx.Colors.cream, 10, true)
+		Effects.chips("stars", at, { Fx.Colors.gold }, 6, { dir = UP, spread = 0.4, important = true })
+	end
+end
+
+function JOBS.back(_, _, at) -- gone from where it hung; At1 and At2 already say where it is now
+	local was = jobAt
+	if was then
+		Effects.pop(was, 5, WHITE, 0.16, true)
+		Effects.emit("puff", was, UP, Fx.Colors.cream, 10, true)
+	end
+	if at then
+		Effects.emit("glitter", at, nil, Fx.Colors.gold, 16, true)
+	end
+end
+
+function JOBS.slice(data) -- one has landed
+	Payoffs.splat(if data.owner == 1 or data.owner == 2 then 3 - data.owner else 3 - jobOwner)
+end
+
+JOBS["end"] = function(data, kind, at)
+	-- one frame later: whoever calls jobEnd now, with better places, comes first
+	ending = { kind = kind, winner = tonumber(data.winner) or 0, from = at }
+end
+
+function ON.Job(data)
+	local run = JOBS[data.state]
+	if not run or type(data.kind) ~= "string" or data.late then
+		return
+	end
+	if data.owner == 1 or data.owner == 2 or data.owner == 0 then
+		jobOwner = data.owner
+	end
+	run(
+		data,
+		data.kind,
+		if isVector(data.pos) then data.pos else if data.state == "start" or data.state == "coming" then spotOf(data.kind) else nil
+	)
+end
+
 local reach: Reactions.Reach = {
 	chips = Effects.chips,
 	emit = Effects.emit,
 	pop = Effects.pop,
+	splat = Effects.splat,
 	kick = Effects.kick,
 	punch = function(degrees: number, seconds: number)
 		local punch: ((number, number) -> ())? = ctx.CameraRig and ctx.CameraRig.punch
@@ -2196,6 +2407,7 @@ local function step(dt: number)
 		end
 		readHomes()
 		Reactions.read(state)
+		readJob()
 		readDome()
 		tickSplats()
 	end
@@ -2210,6 +2422,8 @@ local function step(dt: number)
 	stepConfetti(dt)
 	stepChips(dt)
 	stepPops(dt)
+	stepJob(dt)
+	Payoffs.step(dt)
 	Reactions.step(dt)
 	stepBonus(dt)
 	stepMood(dt)
@@ -2239,8 +2453,10 @@ function Effects.stats(): { [string]: number }
 		drops = drop,
 		halos = #halos,
 		ribbons = tied,
-		later = #later,
+		later = #later + Payoffs.stats().later,
 		shows = Reactions.count(),
+		glows = glowing,
+		gives = Payoffs.stats().gives,
 	}
 end
 
@@ -2270,8 +2486,16 @@ function Effects.start(c: any)
 
 	makeMarks()
 	makeRibbons()
+	for i = 1, 4 do
+		local p = newPart("JobGlow")
+		p.Shape = Enum.PartType.Ball
+		p.Material = Enum.Material.Neon
+		p.CFrame = PARK
+		jobGlows[i] = { part = p, slot = 0, at = nil, gap = 0 }
+	end
 	TargetRules.follow(state :: Instance)
 	Reactions.start(reach)
+	Payoffs.start(reach)
 	resize()
 	local quality: any = c.Quality
 	if quality then

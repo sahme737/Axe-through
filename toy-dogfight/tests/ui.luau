@@ -184,6 +184,107 @@ do
 end
 print("ui: workbench, shop, settings follow the server")
 
+local function sent(h, name)
+	local n = 0
+	for _, s in h.sent do
+		n += s.name == name and 1 or 0
+	end
+	return n
+end
+
+-- Team jobs: what each side reads, who has it, pips, both ends, one hint
+do
+	local h = boot({ profile = Env.profile({ settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true } }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.step(1 / 60, 400)
+	local Missions, Ui = h.require("Shared/Config/Missions"), h.require("Shared/Config/Ui")
+	local job = h.state.Job
+	local function set(values)
+		for key, value in { Kind = "", State = "on", Owner = 0, Share = 1, Carrier1 = 0, Carrier2 = 0, Red = 0, Blue = 0, EndsAt = h.epoch + h.now + 40 } do
+			job:SetAttribute(key, values[key] == nil and value or values[key])
+		end
+		h.step(1 / 60, 3)
+	end
+	local function says(text)
+		for _, item in h.find("Hud", "JobLine"):GetDescendants() do
+			if item:IsA("TextLabel") and item.Text == text then
+				return true
+			end
+		end
+		return false
+	end
+	local function lit()
+		local n = 0
+		for _, pip in h.find("Hud", "Pips"):GetChildren() do
+			n += pip:IsA("Frame") and pip.BackgroundColor3 ~= Ui.Color.ink and 1 or 0
+		end
+		return n
+	end
+	set({ Kind = "bomber", Owner = 1 })
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.C("Pilot").state = { boost = 1, boosting = false, position = h.env.Vector3.new(0, 50, 0), rollTime = 0, rollCooldown = 0, speed = 64, bank = 0, stun = 0 }
+	h.renderSteps.Pilot = nil
+	h.step(1 / 60, 500)
+	local _, hint = asked(h, "SetSetting")
+	assert(hint and hint.key == "HintJob", "the first job has its hint")
+	assert(says(Missions.Jobs.bomber.ours) and h.find("Hud", "JobLine").Visible, "ours")
+	set({ Kind = "bomber", Owner = 2 })
+	assert(says(Missions.Jobs.bomber.theirs), "theirs")
+	set({ Kind = "toaster", Owner = 2, Blue = 3 })
+	assert(h.find("Hud", "Pips").Visible and lit() == 3, "three slices")
+	set({ Kind = "boats", Red = 2, Blue = 1 })
+	assert(lit() == 3, "two boats and one")
+	set({ Kind = "plan", Carrier1 = 1 })
+	assert(says(Ui.Job.home) and not h.find("Hud", "Pips").Visible, "home with the plan")
+	set({ Kind = "train", Carrier1 = 1 })
+	assert(says(Ui.Job.throw), "the firework goes to them")
+	set({ Kind = "plan", Carrier2 = 2 })
+	assert(says(Ui.Job.thief), "a thief")
+	set({ Kind = "jar", Carrier1 = 7 })
+	assert(says(Ui.Job.guard), "a friend has it")
+	-- the marker stands in the doorway on the way there, and on the goal itself once that is in sight
+	local cf = h.env.CFrame.new(150, 60, 34) * h.env.CFrame.Angles(0, math.rad(90), 0)
+	h.C("RemotePlanes").pose = function(n)
+		return n == 1 and cf or nil, 60
+	end
+	h.C("CameraRig").mode = function() end
+	h.renderSteps.CameraRig, h.renderSteps.Camera = nil, nil
+	local door = h.require("Shared/Layout").Openings[1].position
+	h.C("Things").way = function()
+		return door
+	end
+	local function gate()
+		h.camera.CFrame = cf
+		h.step(1 / 60, 1)
+		return h.find("Hud", "Gate") or h.gui:FindFirstChild("Gate", true)
+	end
+	set({ Kind = "plan", Carrier1 = 1 })
+	assert(gate().Visible, "through this door")
+	h.C("Things").way = nil
+	assert(not gate().Visible, "straight there")
+	set({}) -- a knock-out ends it without a word
+	assert(not h.find("Hud", "JobLine").Visible, "gone without news")
+	local function reads(event, text)
+		h.step(1 / 60, 600)
+		h.receive("Game", "Job", event)
+		h.step(1 / 60, 3)
+		for _, item in h.gui:GetDescendants() do
+			if item:IsA("TextLabel") and item.Text == text then
+				return true
+			end
+		end
+		return false
+	end
+	assert(reads({ kind = "plan", state = "end", owner = 0, winner = 1, helpers = { 1 } }, Missions.Jobs.plan.won), "won")
+	assert(reads({ kind = "plan", state = "end", owner = 0, winner = 2 }, Missions.Jobs.plan.lost), "lost")
+	assert(reads({ kind = "bomber", state = "end", owner = 2, winner = 1 }, Missions.Jobs.bomber.lost), "we popped their bomber")
+	assert(reads({ kind = "bomber", state = "end", owner = 2, winner = 2 }, Missions.Jobs.bomber.won), "their bomber got through")
+end
+print("ui: team jobs read right for both sides")
+
 -- Play, fight, results, next match
 local function results(h)
 	h.state:SetAttribute("Phase", "Results")
@@ -196,13 +297,6 @@ local function results(h)
 		rows = { { reason = "actions", parts = 58, xp = 120 }, { reason = "level", parts = 25, xp = 0 } },
 		parts = 83, xp = 120, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
 	} })
-end
-local function sent(h, name)
-	local n = 0
-	for _, s in h.sent do
-		n += s.name == name and 1 or 0
-	end
-	return n
 end
 
 do
@@ -748,6 +842,11 @@ do
 	end
 	for _, moment in Ui.Moments do
 		table.insert(lines, moment.text)
+	end
+	for _, text in Ui.Job do
+		if type(text) == "string" then
+			table.insert(lines, text)
+		end
 	end
 	for _, text in lines do
 		short(text)

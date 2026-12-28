@@ -476,6 +476,7 @@ local rgb = Color3.fromRGB
 
 local Toys: { [string]: Finish } = {
 	Cream = { color = rgb(255, 246, 222), reflect = 0.08 },
+	Badge = { color = rgb(255, 255, 255), reflect = 0.04 }, -- team marks: keep it white
 	Ink = { color = rgb(42, 40, 54), reflect = 0.1 },
 	Yellow = { color = rgb(255, 204, 40), reflect = 0.12 },
 	Orange = { color = rgb(255, 128, 32), reflect = 0.12 },

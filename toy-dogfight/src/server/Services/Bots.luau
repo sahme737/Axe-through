@@ -30,7 +30,7 @@ type Brain = {
 	thinkAt: number,
 	-- what it wants
 	job: string, -- "fight" | "attack" | "guard" | "glue" | "pickup" | "roam"
-	role: string, -- given by the team: "fight" | "base" | "toys" | "guard"
+	role: string, -- given by the team: "fight" | "base" | "toys" | "guard" | "job"
 	thing: number, -- target it is making runs at, 0 = none
 	thingAt: number, -- chosen
 	lined: boolean, -- flying straight at it: may shoot
@@ -214,6 +214,39 @@ end
 
 local rolesUntil = { 0, 0 }
 
+function Bots.jobChanged() -- a team job began or ended: everybody gets new orders
+	rolesUntil[1], rolesUntil[2] = 0, 0
+	teamAt = 0
+end
+
+-- Where the job wants this team: a thing to shoot, or a place to fly to
+local jobNode = { { at = -1, node = 1 }, { at = -1, node = 1 } }
+local function jobPlace(team: number): Vector3?
+	local Jobs = ctx.Jobs
+	local kind = Jobs.kind
+	if not Jobs.on then
+		return nil
+	elseif kind == "bomber" or kind == "toaster" then
+		return TargetRules.at(TargetRules.byNumber[if kind == "bomber" then TargetRules.BOMBER else TargetRules.TOASTER], now)
+	elseif kind == "boats" then
+		return Layout.Jobs.pool + Vector3.new(0, 24, 0)
+	end
+	local g = if kind == "plan" then Jobs.grabs[team] else Jobs.grabs[1]
+	if g.carrier ~= 0 then
+		return ctx.Planes.list[g.carrier].state.position
+	end
+	local prize = if kind == "train" then ctx.Train.prize() else nil
+	return g.at or prize or Layout.Jobs.hook
+end
+
+local function nodeOfJob(team: number, place: Vector3): number
+	local c = jobNode[team]
+	if now - c.at > 0.7 then
+		c.at, c.node = now, nodeNear(place, nil, 1)
+	end
+	return c.node
+end
+
 local function foeBase(team: number): number
 	return TargetRules.BASE + 3 - team
 end
@@ -230,6 +263,12 @@ local function costTo(b: Brain, role: string, team: number): number
 			end
 		end
 		return best
+	elseif role == "job" then
+		if ctx.Jobs.carries(b.n) then
+			return -1
+		end
+		local place = jobPlace(team)
+		return if place then CALM.cost[nodeOfJob(team, place)][from] else 0
 	end
 	return 0
 end
@@ -244,18 +283,24 @@ local function orders(team: number)
 	if now >= rolesUntil[team] and ctx.Match.live() and ctx.Match.home(team) ~= "" then
 		rolesUntil[team] = now + ROLES.baseTime
 		local free = table.clone(crew)
-		for _, wanted in ROLES.roles do
-			local role = if wanted == "job" then "fight" else wanted -- no jobs yet
-			local best, bestCost = 0, math.huge
-			for i, b in free do
-				local cost = costTo(b, role, team)
-				if cost <= bestCost then
-					best, bestCost = i, cost
+		local on = ctx.Jobs.on
+		for _, first in if on then { "job", "" } else { "" } do -- a job comes before everything else
+			for _, wanted in ROLES.roles do
+				if (wanted == "job" and on) ~= (first == "job") then
+					continue
 				end
-			end
-			local b = table.remove(free, best)
-			if b then
-				b.role = role
+				local role = if wanted == "job" and not on then "fight" else wanted
+				local best, bestCost = 0, math.huge
+				for i, b in free do
+					local cost = costTo(b, role, team)
+					if cost <= bestCost then
+						best, bestCost = i, cost
+					end
+				end
+				local b = if best > 0 then table.remove(free, best) else nil
+				if b then
+					b.role = role
+				end
 			end
 		end
 	end
@@ -311,7 +356,8 @@ local function peace(b: Brain, victim: number): boolean
 	if clock < 0 then
 		return false
 	elseif ctx.Slots.newcomer(victim) then
-		return clock < Missions.Newcomer.peace and not (b.hurtBy == victim and now - b.hurtAt < 6)
+		local since = ctx.Planes.list[victim].tookOff -- their own first flight, whenever they joined
+		return (since == 0 or now - since < Missions.Newcomer.peace) and not (b.hurtBy == victim and now - b.hurtAt < 6)
 	end
 	return clock < ROLES.peace
 end
@@ -340,6 +386,9 @@ local function pickTarget(b: Brain, p: any, range: number)
 				end
 				if q.health < q.stats.health * 0.4 then
 					score *= 0.75
+				end
+				if ctx.Jobs.carries(q.n) then
+					score *= 0.5 -- it has the plan, or the pilot
 				end
 				if chasers(q.n, b.n) >= attackers(q.n) then
 					score += 1e4
@@ -415,6 +464,7 @@ end
 -- Attack runs: line up from a distance, shoot, break off before the wall, come back
 local function flyRun(b: Brain, p: any, n: number)
 	local target = TargetRules.byNumber[n]
+	b.thing = n
 	local at, look = p.state.position, Flight.look(p.state)
 	local centre = TargetRules.aim(target, now)
 	b.job = "attack"
@@ -455,7 +505,7 @@ local function flyRun(b: Brain, p: any, n: number)
 		return
 	end
 	local over = centre + Vector3.new(0, if target.group == "base" then 30 else 16, 0)
-	flyTo(b, p, over, if target.group == "base" then homeNodes[target.room] else thingNodes[n], false)
+	flyTo(b, p, over, if target.group == "base" then homeNodes[target.room] elseif target.group == "job" then nodeOfJob(p.team, centre) else thingNodes[n], false)
 end
 
 local function pickThing(b: Brain, p: any)
@@ -471,7 +521,7 @@ local function pickThing(b: Brain, p: any)
 	end
 	local best, bestCost = 0, math.huge
 	for _, e in ctx.Targets.list do
-		if e.alive and e.team ~= p.team and e.target.group ~= "base" then
+		if e.alive and e.team ~= p.team and (e.target.group == "toy" or e.target.group == "smash") then
 			local cost = CALM.cost[thingNodes[e.target.n]][nodeOf(b.n)] + (if e.target.group == "smash" then 160 else 0) + (e.target.n * 17 + b.n * 31) % 60
 			if cost < bestCost then
 				best, bestCost = e.target.n, cost
@@ -509,6 +559,88 @@ local function flyThrough(b: Brain, p: any, look: Vector3): boolean
 	return false
 end
 
+-- The team job. False: nothing for it to do there now, or the enemy in front of it matters more
+local function doJob(b: Brain, p: any, enemy: any): boolean
+	local Jobs = ctx.Jobs
+	local kind = Jobs.kind
+	if not Jobs.on then
+		return false
+	end
+	local home = homeNodes[ctx.Match.home(p.team)]
+	if kind == "bomber" or kind == "toaster" then
+		local n = if kind == "bomber" then TargetRules.BOMBER else TargetRules.TOASTER
+		if not ctx.Targets.up(n) then
+			return false
+		elseif Jobs.owner ~= p.team then
+			flyRun(b, p, n)
+			return true
+		elseif enemy then
+			return false
+		end
+		b.job = "escort"
+		local at = TargetRules.at(TargetRules.byNumber[n], now)
+		flyTo(b, p, at + Vector3.new(0, 18, 0), nodeOfJob(p.team, at), false)
+		return true
+	elseif kind == "boats" then
+		local best, bestD = 0, math.huge
+		for i = 1, Missions.JobRules.boats do
+			local n = TargetRules.BOAT + i
+			if ctx.Targets.up(n) then
+				local d = (TargetRules.at(TargetRules.byNumber[n], now) - p.state.position).Magnitude + (if n == b.thing then -30 else (n + b.n) % 4 * 6)
+				if d < bestD then
+					best, bestD = n, d
+				end
+			end
+		end
+		if best == 0 then
+			return false
+		end
+		flyRun(b, p, best)
+		return true
+	elseif kind == "jar" and ctx.Targets.up(TargetRules.JAR) then
+		flyRun(b, p, TargetRules.JAR)
+		return true
+	end
+	-- something to carry
+	local mine = if kind == "plan" then Jobs.grabs[p.team] else Jobs.grabs[1]
+	local theirs = if kind == "plan" then Jobs.grabs[3 - p.team] else mine
+	if mine.carrier == b.n then
+		b.job = "carry"
+		if kind == "train" then
+			flyRun(b, p, foeBase(p.team))
+		else
+			local spot = TargetRules.spot(p.team)
+			flyTo(b, p, spot.plan, home, false)
+		end
+		return true
+	end
+	-- whoever has ours goes first, if nobody is left to fetch theirs, or it is close
+	local thief = if theirs.carrier ~= 0 then ctx.Planes.list[theirs.carrier] else nil
+	if thief and thief.alive and thief.team ~= p.team and not peace(b, thief.n) and (not mine.at or (thief.state.position - p.state.position).Magnitude < 150) then
+		if b.target ~= thief.n then
+			b.target, b.targetLife, b.targetAt, b.seenAt = thief.n, thief.life, now, now
+			b.reactAt = now + ctx.Slots.list[b.n].tier.reaction
+		end
+		return false -- the usual way to fight somebody
+	end
+	local goal: Vector3? = mine.at
+	if not goal and kind == "train" and mine.carrier == 0 then
+		goal = ctx.Train.prize()
+	end
+	if goal then
+		b.job = "fetch"
+		flyTo(b, p, goal, nodeOfJob(p.team, goal), true)
+		return true
+	end
+	if mine.carrier ~= 0 and not enemy then -- one of ours has it: stay with them
+		b.job = "escort"
+		local friend = ctx.Planes.list[mine.carrier].state
+		flyTo(b, p, friend.position - Flight.look(friend) * 25 + Vector3.new(0, 12, 0), nodeOf(mine.carrier), false)
+		return true
+	end
+	return false
+end
+
 -- Deciding, four times a second ----------------------------------------------------------------------------------------------------------------
 
 local function nearestSpot(b: Brain, p: any, glue: boolean, range: number, ahead: boolean): number
@@ -536,7 +668,14 @@ end
 local function useSpecial(b: Brain, p: any, tier: Config.BotTier, look: Vector3)
 	local attrs = ctx.Slots.list[b.n].attrs
 	local id = attrs.Special
-	if id == "" or id == "firework" or now < b.reactAt or random:NextNumber() > tier.useSpecial * RULES.think * 3 then
+	if id == "firework" then -- close to their base, or a second time to set it off
+		local fort = TargetRules.byNumber[foeBase(p.team)]
+		local d = TargetRules.aim(fort, now) - p.state.position
+		if d.Magnitude < 125 and Ballistics.angle(look, d) < 9 and TargetRules.sees(fort, p.state.position, now) then
+			ctx.Weapons.special(b.n, p.state.position + look * Combat.MuzzleGap, look, nil, nil)
+		end
+		return
+	elseif id == "" or now < b.reactAt or random:NextNumber() > tier.useSpecial * RULES.think * 3 then
 		return
 	end
 	local muzzle = p.state.position + look * Combat.MuzzleGap
@@ -625,11 +764,16 @@ local function think(b: Brain, p: any)
 	end
 
 	-- on its way to a base it only minds whoever is close or has shot at it
-	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "guard" then 180 elseif now - b.hurtAt < 3 then 80 else 50
+	local sight = if b.role == "fight" then RULES.sightRange elseif b.role == "guard" or (b.role == "job" and ctx.Jobs.owner == p.team) then 180 elseif now - b.hurtAt < 3 then 80 else 50
 	pickTarget(b, p, sight)
 	useSpecial(b, p, tier, look)
 	local enemy = if b.target > 0 then target(b.target) else nil
 	b.lined = false
+
+	-- its hands are full: nothing else counts
+	if ctx.Jobs.carries(b.n) and doJob(b, p, enemy) then
+		return
+	end
 
 	-- 3 low health: glue
 	if p.health < p.stats.health * RULES.glueBelow and special ~= "firework" then
@@ -665,6 +809,10 @@ local function think(b: Brain, p: any)
 			return
 		end
 	end
+	if b.role == "job" and doJob(b, p, enemy) then
+		return
+	end
+	enemy = if b.target > 0 then target(b.target) else nil
 	if not enemy and flyThrough(b, p, look) then
 		b.job = "pickup"
 		return
@@ -905,7 +1053,7 @@ function Bots.input(n: number, dt: number): Types.FlightInput
 			b.boostEnd = now + 0.5 + random:NextNumber() * 1.2
 		end
 	end
-	input.boost = now < b.boostEnd and not brake and angle < 50
+	input.boost = now < b.boostEnd and not brake and angle < 50 and ctx.Jobs.boostAllowed(n)
 	input.brake = brake and not input.boost
 
 	-- a rocket on its tail
@@ -1058,7 +1206,7 @@ function Bots.init(context: { [string]: any })
 		homeNodes[spot.room] = nodeNear(spot.plan, nil, 1.5)
 	end
 	for _, thing in TargetRules.list do
-		if thing.group ~= "base" then -- bases move house every match
+		if thing.group == "toy" or thing.group == "smash" then -- bases move house every match
 			local middle = if thing.to then (thing.position + thing.to) / 2 else thing.position
 			thingNodes[thing.n] = nodeNear(middle + Vector3.new(0, thing.radius + 5, 0), nil, 1.5)
 		end

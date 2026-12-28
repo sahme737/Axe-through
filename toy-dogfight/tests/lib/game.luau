@@ -7,7 +7,7 @@ function Game.new(options)
 	local h = H.new({ side = "server", quiet = options and options.quiet, seed = options and options.seed })
 	local g = { h = h, ctx = {}, count = {}, games = {} }
 	h.bootServer()
-	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Secrets", "Targets", "Bases", "Toys", "Batteries" } do
+	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Secrets", "Targets", "Bases", "Toys", "Batteries", "Jobs" } do
 		g.ctx[name] = h.require("Server/Services/" .. name)
 	end
 	g.state = h.game:GetService("ReplicatedStorage").MatchState

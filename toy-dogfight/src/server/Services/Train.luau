@@ -2,7 +2,7 @@
 -- The toy train: one firework for whoever gets there first once its glass dome has popped. Runs only when Train.begin() is called (a job).
 --   Train.prize(): Vector3? while it is on the wagon. Train.isOpen(now): it can be taken.
 --   Attribute OpensAt: server time the dome pops; stays until the train leaves, then 0. Train.reset() between matches.
--- Calls out: Match.live(), Match.award(...), Weapons.give(n, "firework"), Goals.count(n, "prize")
+-- Calls out: Match.live(), Match.award(...), Weapons.give(n, "firework"), Jobs.took(n)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -90,6 +90,7 @@ function Train.step(_dt: number, now: number)
 			Train.hasPrize = false
 			publish()
 			Broadcast.all("Train", { state = "taken", slot = p.n })
+			ctx.Jobs.took(p.n)
 			break
 		end
 	end

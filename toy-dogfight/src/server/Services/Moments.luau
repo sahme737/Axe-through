@@ -2,6 +2,7 @@
 -- Skill callouts: `Moment` {slot, kind, other?, count?, parts?, room?} to everyone. What they need and pay: Config.Match.Moments and Config.Missions.Moments.
 --   Moments.down(by, n, ended): `by` shot down `n`, who was on a streak of `ended`
 --   Moments.wrecker(n): one more thing smashed    Moments.ko(by), Moments.finisher(n): finished a base; a job at the very end
+--   Moments.saved(n, other): shot a job's carrier down close to where they were taking it
 --   Moments.slipped(n, by): a roll shook off a rocket    Moments.reset()    Moments.forget(n): somebody else sits there now
 --   Moments.best -> {slot, kind, other?, count?}: the moment of the match    Moments.count[n] -> how many this match
 -- Calls out: Match.award(n, "moment", parts, 0, score), Match.clock(), Match.live(), Slots.mates(a, b), Planes.list[n].damage,
@@ -116,6 +117,11 @@ end
 function Moments.ko(by: number)
 	Moments.finisher(by)
 	tell(by, "ko")
+end
+
+-- Stopped somebody who was nearly home with it
+function Moments.saved(n: number, other: number)
+	tell(n, "saved", other)
 end
 
 function Moments.slipped(n: number, by: number)

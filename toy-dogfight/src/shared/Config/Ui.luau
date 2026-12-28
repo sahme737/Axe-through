@@ -93,6 +93,9 @@ return {
 		arrowInset = 74, -- units from the edge
 		thumbs = Vector2.new(240, 300), -- on touch an edge marker stays this far from the right and from the bottom
 		pinTop = 290, -- a marker's pin stands above its thing only below this line: over it are the bars and the news
+		gate = Vector2.new(26, 36), -- studs of a doorway the "through here" frame covers
+		gateSmall = 46, -- units it is wide at least, and at most
+		gateLarge = 150,
 		goalHide = 75, -- studs: this near their base you do not need the arrow to it
 		flash = 0.35, -- seconds a base bar flashes when it is hit
 		breaking = 0.25, -- share of a base: its bar glows and pulses
@@ -104,7 +107,7 @@ return {
 		fire = { x = 104, y = 116, size = 136 },
 		boost = { x = 232, y = 70, size = 96 },
 		special = { x = 232, y = 186, size = 96 },
-		lock = { x = 340, y = 122, size = 96 },
+		lock = { x = 340, y = 128, size = 96 },
 	},
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
 	-- The speed lever: middle of its foot, from the bottom left, clear of the stick at rest
@@ -130,6 +133,19 @@ return {
 
 	-- What each mastery rank adds to the plane
 	Mastery = { "Stripe", "Bronze plate", "Trail tint", "Gold plate", "Gold wing tips" },
+
+	Through = "THIS WAY", -- the marker stands in a doorway on the way to its goal
+	-- Team jobs while they run; what each is called and how it ends is in Missions.Jobs
+	Job = {
+		home = "Fly it home!", -- you carry it
+		throw = "Fire it at their base!", -- the train's firework: it goes to them
+		guard = "Guard your friend!", -- a friend carries it
+		thief = "Stop the thief!", -- they have the plan
+		stop = "Stop them! Get it back!",
+		pilot = "Save the pilot!", -- the jar is broken
+		pips = 8, -- toaster: slices landed. Boats: the half on the left is yours
+		slice = Color3.fromRGB(255, 206, 128),
+	},
 
 	-- Results tiles: which number, what to call it, how much one of it is worth when choosing your best
 	Stats = {
@@ -183,6 +199,7 @@ return {
 		boost = { touch = "Hold BOOST!", mouse = "Hold SHIFT to boost!", gamepad = "Hold A to boost!" },
 		battery = { touch = "Grab batteries!", mouse = "Grab batteries!", gamepad = "Grab batteries!" },
 		roll = { touch = "Tap ROLL to dodge!", mouse = "Press Q or E to dodge!", gamepad = "Bumpers to dodge!" },
+		job = { touch = "Follow the marker!", mouse = "Follow the marker!", gamepad = "Follow the marker!" }, -- the first team job is on
 	} :: { [string]: { touch: string, mouse: string, gamepad: string } },
 	HintTime = 4,
 	BatteryNear = 130, -- studs: the first bundle this near gets its hint

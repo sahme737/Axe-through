@@ -50,13 +50,16 @@ do
 	end
 	local ids = {}
 	for _, t in Rules.list do
-		assert(not ids[t.id] and folder:GetAttribute(t.id) == 4, t.id .. " is whole and unique")
+		assert(not ids[t.id] and folder:GetAttribute(t.id) == (if t.group == "job" then nil else 4), t.id .. " is whole and unique")
 		ids[t.id] = true
 	end
 	for _, home in { "Living", "Kitchen" } do
 		Rules.homes(home)
 		assert(Rules.byNumber[101].room == home and Rules.spot(1).room == home and Rules.spot(2).room ~= home, "bases move house")
 		for _, t in Rules.list do
+			if t.group == "job" then
+				continue -- tests/jobs
+			end
 			local team = Rules.team(t, home)
 			local want = if t.group == "smash" or t.kind == "blimp" then 0 elseif t.room == home then 1 else 2
 			assert(team == want, t.id)
@@ -92,6 +95,7 @@ ctx.Bots.input = function()
 end
 local toys = ctx.Toys.step
 ctx.Toys.step, ctx.Pickups.step, ctx.Batteries.step = function() end, function() end, function() end
+ctx.Jobs.step = function() end -- tests/jobs
 local me = Slots.of(ann)
 local foeBase, myBase = 103 - Slots.list[me].team, 100 + Slots.list[me].team
 local function away()
@@ -391,6 +395,55 @@ do -- and twelve planes shooting at things are no more to send than the same twe
 	-- robots are not told what they hit: count it as if all twelve were people
 	assert((toThings - hitThings + shots) / shots <= toPlanes / shots2, "things cost more than planes")
 	assert(hitThings >= 18, "her shots at the base land")
+end
+do -- furniture of the house is not in the way while it is in pieces
+	h.dirtyWorld()
+	local Collide = h.require("Shared/Collide")
+	local count = 0
+	away()
+	for _, model in h.workspace.House:GetDescendants() do
+		local id = model:GetAttribute("Smash")
+		if id then
+			local n = 0
+			for _, t in Rules.list do
+				n = if t.id == id then t.n else n
+			end
+			local solid = {}
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") and part.CanQuery then
+					table.insert(solid, part)
+				end
+			end
+			assert(n > 0, id)
+			if not Targets.up(n) or #solid == 0 then
+				continue
+			end
+			count += 1
+			local part = solid[1]
+			local at = part.CFrame.Position
+			Targets.hurt(n, me, 1e4, "pellet", at)
+			for _, p in solid do
+				assert(not p.CanQuery, id .. " is out of the way")
+			end
+			run(1)
+			for _, p in Planes.list do
+				p.alive, p.respawnAt = false, math.huge
+			end
+			Targets.byNumber[n].backAt = 0
+			stand(me, at + V.new(0, 5, 0), at + V.new(0, 5, 50))
+			Targets.step(0, now())
+			assert(not Targets.up(n) and not part.CanQuery, "not with a plane in it")
+			away()
+			Targets.step(0, now())
+			assert(Targets.up(n) and part.CanQuery, id .. " stands there again")
+		end
+	end
+	h.dirtyWorld()
+	print("  " .. count .. " pieces of furniture step aside")
+	assert(count >= 6)
+	Targets.hurt(Rules.byNumber[141].n, me, 1e4, "pellet", V.zero)
+	Targets.reset()
+	assert(Targets.up(141))
 end
 g.healthy()
 print("targets ok")

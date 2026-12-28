@@ -69,7 +69,7 @@ do -- as strong as the people in it
 	for _, s in Slots.list do
 		seats += M.Base.seat[if s.player then "person" else s.tier.id]
 	end
-	near(Bases.full, seats * M.Base.withoutJobs, "health of the seats")
+	near(Bases.full, seats, "health of the seats")
 	assert(g.state:GetAttribute("RedBase") == 1 and g.state:GetAttribute("BlueBase") == 1 and g.state:GetAttribute("RedScore") == 100, "both whole")
 end
 local function cost(fn)
@@ -266,7 +266,7 @@ do -- robots: toys and bases first; a newcomer is left alone for 45 s, then has 
 	bea.steer = function(s)
 		return { steer = h.env.Vector2.new(0.5, math.clamp((70 - s.position.Y) / 30, -0.5, 0.5)), boost = false, roll = 0, brake = false }
 	end
-	local shots, hurt, most, clock = 0, 0, 0, 0
+	local shots, aimed, hurt, most, clock = 0, 0, 0, 0, 0
 	while clock < 100 do
 		h.step(1 / 30)
 		g.drain(function(kind, data, m)
@@ -275,6 +275,7 @@ do -- robots: toys and bases first; a newcomer is left alone for 45 s, then has 
 				hurt += 1
 			elseif kind == "Hit" and data.by ~= 0 and clock > 1 and clock < M.Bots.peace and data.weapon == "pellet" then
 				shots += 1
+				aimed += if Bots.brains[data.by].target == data.slot then 1 else 0
 			elseif kind == "Shot" and data.target == bea.slot() then
 				error("a missile after a newcomer")
 			end
@@ -291,8 +292,86 @@ do -- robots: toys and bases first; a newcomer is left alone for 45 s, then has 
 		end
 	end
 	assert(hurt <= 3, "stray shots at most: " .. hurt)
-	assert(shots <= 3, "the first twenty seconds are for toys: " .. shots)
+	assert(aimed == 0 and shots <= 8, `the first twenty seconds are for toys: {aimed} aimed, {shots} flew into a shot at something else`)
 	assert(most <= M.Newcomer.chasers, "one at a time: " .. most)
+end
+-- joining in the middle ----------------------------------------------------------------------------------------------------------
+for i, late in { 20, 60 } do -- into a match only robots are in: a new one, for them; the next ones only make the bases stronger
+	local g2 = Game.new({ seed = 40 + i })
+	local h2, x = g2.h, g2.ctx
+	local function on(seconds)
+		for _ = 1, math.ceil(seconds * 30 - 1e-6) do
+			h2.step(1 / 30)
+			g2.drain()
+		end
+	end
+	local function fly(k)
+		local p = h2.addPlayer("P" .. k, 950 + k)
+		h2.fire(p, "Play")
+		on(0.2)
+		return x.Slots.of(p), p
+	end
+	local step = x.Planes.step
+	x.Planes.step = function(dt, t) -- they say nothing here, and keep their seats all the same
+		for _, p in x.Planes.list do
+			p.heardAt, p.activeAt = t, t
+		end
+		step(dt, t)
+	end
+	while x.Match.phase ~= "Playing" do
+		on(1 / 30)
+	end
+	on(late)
+	x.Bases.chip(1, 0.3, 0, "test")
+	local id, robots = x.Match.id, x.Bases.full
+	local n, first = fly(1)
+	assert(n and x.Match.phase == "Warmup" and x.Match.id == id + 1 and x.Bases.share(1) == 1, "a fresh match")
+	assert(x.Match.endsAt - h2.epoch - h2.now <= C.Phases.firstMatchWarmup, "soon")
+	on(C.Phases.firstMatchWarmup + 0.1)
+	assert(x.Match.phase == "Playing" and x.Match.clock() < 1)
+	local alone = x.Bases.full
+	assert(alone > robots, "as strong as the crew")
+	on(late)
+	x.Bases.chip(2, 0.25, 0, "test")
+	local shares, clock = { x.Bases.share(1), x.Bases.share(2) }, x.Match.clock()
+	local _, second = fly(2)
+	assert(x.Match.phase == "Playing" and x.Match.clock() > clock, "nobody else starts it again")
+	assert(x.Bases.full > alone and math.abs(x.Bases.share(1) - shares[1]) < 0.03 and math.abs(x.Bases.share(2) - shares[2]) < 0.03, "stronger, the bars stay")
+	local two = x.Bases.full
+	local late2 = x.Planes.list[x.Slots.of(second)]
+	assert(math.abs(late2.tookOff - h2.epoch - h2.now) < 0.4, "their quiet time begins with their own first flight")
+	for _ = 1, 20 do -- so nobody aims at them for a while, however late it is
+		on(1)
+		local seat = x.Slots.of(second)
+		if seat then
+			for _, b in x.Bots.brains do
+				assert(not (b.target == seat and b.job == "fight" and x.Slots.isBot(b.n) and x.Planes.list[b.n].alive), "left alone")
+			end
+		end
+	end
+	h2.removePlayer(second)
+	on(0.2)
+	assert(x.Bases.full == two, "never weaker")
+	h2.removePlayer(first)
+	on(0.2)
+	assert(x.Match.phase == "Playing", "the robots play on")
+	first.Parent = h2.game:GetService("Players")
+	h2.fire(first, "Play")
+	on(0.2)
+	assert(x.Slots.of(first) and x.Match.phase == "Playing", "back after losing the line: their match goes on")
+	g2.healthy()
+end
+do -- in numbers: more people, less each
+	local before = math.huge
+	for people = 1, 12 do
+		local seats = table.create(12, "rookie")
+		for i = 1, people do
+			seats[i] = "person"
+		end
+		local each = (Rules.baseHealth(seats) - (12 - people) * M.Base.seat.rookie) / people
+		assert(each < before, "each person counts a little less")
+		before = each
+	end
 end
 g.healthy()
 print("bases ok")

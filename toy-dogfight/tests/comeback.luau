@@ -405,6 +405,14 @@ do
 	s.Analytics.job("bomber", 0)
 	local len, how = event("MatchEnd")
 	assert(len == 181 and how == "How - KO" and s.count("custom", "name", "MatchEnd") == 1 and select(2, event("Job")) == "Job - bomber")
+	s.slots[1], s.slots[5] = ann, ann
+	s.Analytics.matchEnd(false, 270, 0.05)
+	s.slots[1], s.slots[5] = nil, nil
+	assert(s.log[#s.log].fields.CustomField03 == "People - 2")
+	for _, case in { { 0, 1, "Nobody" }, { 1, 1, "Owner" }, { 2, 1, "Other team" }, { 2, 0, "Team" }, { 2, nil, "Team" } } do
+		s.Analytics.job("toaster", case[1], case[2])
+		assert(s.log[#s.log].fields.CustomField02 == "Winner - " .. case[3], case[3])
+	end
 	local total = event("Moments")
 	assert(total == 3 and s.count("custom", "name", "Moment") == 2)
 	local n, first = event("SessionMatch")
@@ -446,6 +454,41 @@ do
 	local sent = #s.log - before
 	assert(sent <= 120 + 20 * 12, "limit")
 	assert(s.count("custom", "name", "Moments") >= 12, "nobody's summary was dropped: " .. s.count("custom", "name", "Moments"))
+	s.quietCheck()
+end
+
+-- 10b. `First` counts seconds from the first FLY of the visit, also for what happened before the save had loaded
+do
+	local cloud = D.cloud()
+	cloud.latency = 6
+	local s = D.server({ cloud = cloud, epoch = monday })
+	local ann = s.join("Ann", 1, 1)
+	local function value(step)
+		for _, e in s.log do
+			if e.name == "First" and e.fields.CustomField01 == "Step - " .. step then
+				return e.value
+			end
+		end
+		return nil
+	end
+	s.Analytics.step(ann, "piece")
+	s.h.fire(ann, "Play")
+	s.wait(2)
+	s.Analytics.step(ann, "hit")
+	s.wait(1)
+	s.Analytics.step(ann, "hit")
+	assert(value("hit") == nil, "the save is still loading")
+	local waited = 3
+	while s.Profile.status(ann) ~= "ready" and waited < 60 do
+		s.wait(1)
+		waited += 1
+	end
+	s.wait(1)
+	assert(value("hit") == 2 and value("piece") == 0, `{s.Profile.status(ann)} hit {value("hit")} piece {value("piece")}`)
+	s.h.fire(ann, "Play")
+	s.wait(5)
+	s.Analytics.step(ann, "smash")
+	assert(value("smash") == waited + 6, `smash {value("smash")}, {waited + 6}`)
 	s.quietCheck()
 end
 

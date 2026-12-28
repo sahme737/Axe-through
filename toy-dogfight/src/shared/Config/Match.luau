@@ -113,7 +113,6 @@ return {
 		speed = 30, -- slower than every plane
 		prizeRadius = 11, -- from the prize on the last coach, plus the plane's radius
 		prizeHeight = 6, -- the box floats above the roof
-		lostOnDown = true, -- shot down with the firework: it is gone
 		fireworkHold = 40, -- seconds before it fires itself; no hoarding for the last second
 	},
 
@@ -138,6 +137,7 @@ return {
 		wingmates = { parts = 2, score = 0, rank = 3 }, -- each
 	} :: { [string]: { count: number?, parts: number, score: number, rank: number } },
 	MomentRules = {
+		saved = 60, -- studs from the base the carrier was heading for
 		chain = 9, -- seconds from one down to the next
 		payback = 60, -- seconds
 		thread = 0.2, -- share of health

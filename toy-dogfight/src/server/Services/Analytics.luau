@@ -5,11 +5,14 @@
 --   Analytics.step(player, step)     first-session steps, each sent once per player for ever. GAMEPLAY CODE CALLS ONLY "hit" when a
 --                                    player damages a plane and "baseHit" when they hit the base (cheap enough for every hit); the data services send the rest.
 --       Funnel, in order: "join" | "fly" | "match" | "match2". Everyone who gets further did these, so its drop-off is true
---       Custom event `First`: "hit" | "smash" | "baseHit" | "battery" | "piece". Not in the funnel: Roblox marks skipped steps as done, which would hide them
+--       Custom event `First`: "hit" | "smash" | "baseHit" | "battery" | "piece"; value = seconds since they first pressed FLY this visit
+--       (0 = not flown yet, only possible for "piece"). Not in the funnel: Roblox marks skipped steps as done, which would hide them
 --   Analytics.crash(player)          their plane hit a wall hard enough to count. Sent as one `Crashes` per match; only play counts
 --   Analytics.matchEnd(ko, length, gap)   once, when Results begins: a base fell or time ran out, seconds of play, and the gap between
 --                                    the bars (0 to 1)
---   Analytics.job(kind, winner)      once per job when it ends; winner = team, 0 nobody
+--                                    the people flying are counted here
+--   Analytics.job(kind, winner, owner?)   once per job when it ends; winner = team, 0 nobody; owner = the team whose job it was, 0 or
+--                                    nil when both teams wanted the same thing
 --   Analytics.moment(player, kind)   a skill moment (docs/POLISH.md B). Counted, and sent as one event at the end of the match
 --   Analytics.event(player, name, value?, field1?, field2?, field3?)    custom event; at most 100 names in the whole game
 --   Analytics.economy(player, isSource, kind, sku, parts, balance)      only Profile calls this
@@ -17,7 +20,7 @@
 --
 -- Custom events: MatchResult (score), SessionMatch (nth match since joining), Moments (how many in the match),
 -- Moment (by kind), FlyAgain (once a match, divide by MatchResult), ReturnDay (days since the first visit, once a day),
--- MatchEnd (length; field 1 KO or time, field 2 the gap) and Job, both once per server and not per player, Power (highest in a match),
+-- MatchEnd (length; field 1 KO or time, field 2 the gap, field 3 people flying) and Job, both once per server and not per player, Power (highest in a match),
 -- First (see step), Crashes (0 counts too; field 1 first match yes/no, field 2 finished or left),
 -- SecretFound, LookPicked, FreeFlight, PlaneFinished, GoalClaimed, GiftClaimed, SquadJoined, LooksBought.
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -34,7 +37,8 @@ local FIRSTS = { "hit", "smash", "baseHit", "battery", "piece" }
 
 local Analytics = {}
 local ctx: { [string]: any } = {}
-local early: { [Player]: { [string]: boolean } } = {} -- steps reached before the save had loaded
+local early: { [Player]: { [string]: number } } = {} -- steps reached before the save had loaded, and when
+local flew: { [Player]: number } = {} -- when they first pressed FLY this visit
 local moments: { [Player]: { [string]: number } } = {}
 local session: { [Player]: { first: boolean, matches: number } } = {}
 local crashes: { [Player]: number } = {} -- this match; nil = not flying
@@ -60,7 +64,8 @@ local function try(fn: () -> ())
 	end
 end
 
-function Analytics.step(player: Player, step: string)
+function Analytics.step(player: Player, step: string, at: number?) -- `at`: only for the replay below
+	local when = at or os.clock()
 	local number = table.find(STEPS, step)
 	local data = ctx.Profile and ctx.Profile.get(player)
 	if (not number and not table.find(FIRSTS, step)) or not data then
@@ -68,7 +73,7 @@ function Analytics.step(player: Player, step: string)
 	end
 	if ctx.Profile.status(player) ~= "ready" then
 		early[player] = early[player] or {}
-		early[player][step] = true
+		early[player][step] = early[player][step] or when
 		return
 	end
 	if data.steps[step] or not room(1) then
@@ -78,9 +83,10 @@ function Analytics.step(player: Player, step: string)
 	try(function()
 		if number then
 			AnalyticsService:LogOnboardingFunnelStepEvent(player, number, LABELS[number])
-		else -- value: matches finished before it happened
+		else
+			local seconds = if flew[player] then math.max(0, math.floor(when - flew[player] + 0.5)) else 0
 			local field = { [Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = "Step - " .. step }
-			AnalyticsService:LogCustomEvent(player, "First", data.stats.match or 0, field)
+			AnalyticsService:LogCustomEvent(player, "First", seconds, field)
 		end
 	end)
 end
@@ -157,20 +163,21 @@ function Analytics.match(player: Player, finished: boolean, won: boolean, score:
 end
 
 -- Roblox ties every event to a player; for what happened to the whole match, one of them stands for all
-local function once(name: string, value: number, field1: string, field2: string?)
+local function once(name: string, value: number, field1: string, field2: string?, field3: string?)
 	local player = Players:GetPlayers()[1]
 	if player then
-		Analytics.event(player, name, value, field1, field2)
+		Analytics.event(player, name, value, field1, field2, field3)
 	end
 end
 
 function Analytics.matchEnd(ko: boolean, length: number, gap: number)
 	local band = if gap < 0.1 then "under 10%" elseif gap < 0.2 then "10-20%" elseif gap < 0.4 then "20-40%" else "over 40%"
-	once("MatchEnd", math.floor(length + 0.5), if ko then "How - KO" else "How - Time", "Gap - " .. band)
+	once("MatchEnd", math.floor(length + 0.5), if ko then "How - KO" else "How - Time", "Gap - " .. band, "People - " .. ctx.Slots.humans())
 end
 
-function Analytics.job(kind: string, winner: number)
-	once("Job", 1, "Job - " .. kind, if winner == 0 then "Winner - Nobody" else "Winner - Team")
+function Analytics.job(kind: string, winner: number, owner: number?)
+	local who = if winner == 0 then "Nobody" elseif not owner or owner == 0 then "Team" elseif winner == owner then "Owner" else "Other team"
+	once("Job", 1, "Job - " .. kind, "Winner - " .. who)
 end
 
 function Analytics.moment(player: Player, kind: string)
@@ -217,7 +224,7 @@ function Analytics.init(context: { [string]: any })
 			for _, list in { STEPS, FIRSTS } do
 				for _, step in list do
 					if waiting[step] then
-						Analytics.step(player, step)
+						Analytics.step(player, step, waiting[step])
 					end
 				end
 			end
@@ -227,6 +234,7 @@ end
 
 function Analytics.start(_: any)
 	Net.event("Play").OnServerEvent:Connect(function(player: Player)
+		flew[player] = flew[player] or os.clock()
 		Analytics.step(player, "fly")
 		crashes[player] = crashes[player] or 0
 	end)
@@ -240,6 +248,7 @@ function Analytics.start(_: any)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		quit(player)
 		early[player] = nil
+		flew[player] = nil
 		moments[player] = nil
 		session[player] = nil
 	end)

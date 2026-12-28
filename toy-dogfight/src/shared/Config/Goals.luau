@@ -38,7 +38,7 @@ export type GoalDef = {
 export type MedalDef = { id: string, text: string, event: Event, target: number, reward: number }
 
 -- Team jobs (docs/MISSIONS.md section 6) come in stage 2. Until this is true nothing asks for one.
-local JOBS = false
+local JOBS = true
 
 local Daily: { [string]: { GoalDef } } = {
 	easy = { -- one or two matches

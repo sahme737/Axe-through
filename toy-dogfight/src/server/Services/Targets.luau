@@ -189,6 +189,49 @@ local function feel(by: number, n: number, amount: number, pos: Vector3, shot: n
 	end
 end
 
+-- Furniture that is the thing itself (a model of the house with the attribute Smash): nothing to bounce off while it is broken.
+-- CanQuery replicates, so clients, lines of sight and shots agree.
+type Solid = { parts: { BasePart }, reach: number }
+local solids: { [string]: Solid }? = nil
+
+local function solidOf(id: string): Solid?
+	local all = solids
+	if not all then
+		local house = workspace:FindFirstChild("House")
+		if not house then
+			return nil
+		end
+		all = {} :: { [string]: Solid }
+		for _, model in house:GetDescendants() do
+			local name = model:GetAttribute("Smash")
+			if type(name) == "string" then
+				local middle: Vector3? = nil
+				for _, target in TargetRules.list do
+					middle = if target.id == name then target.position else middle
+				end
+				local s: Solid = { parts = {}, reach = 0 }
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") and part.CanQuery then
+						table.insert(s.parts, part)
+						s.reach = math.max(s.reach, (part.CFrame.Position - (middle or part.CFrame.Position)).Magnitude + part.Size.Magnitude / 2 + 8)
+					end
+				end
+				(all :: any)[name] = s
+			end
+		end
+		solids = all
+	end
+	return (all :: any)[id]
+end
+
+local function stand(s: Solid?, on: boolean)
+	if s then
+		for _, part in s.parts do
+			part.CanQuery = on
+		end
+	end
+end
+
 -- Breaking ------------------------------------------------------------------------------------------------------------------
 
 local function broken(e: Entry, by: number, how: string, pos: Vector3)
@@ -196,10 +239,11 @@ local function broken(e: Entry, by: number, how: string, pos: Vector3)
 	e.alive, e.health = false, 0
 	publish(e)
 	Broadcast.all("TargetDown", { n = target.n, by = by, how = how, pos = pos })
-	if e.onDown then
+	if e.onDown then -- must not add or remove things: a blast may be going through the list
 		e.onDown(by)
 		return
 	end
+	stand(solidOf(target.id), false)
 	local at = TargetRules.at(target, now)
 	local toy = target.group == "toy"
 	local rule = if toy then Missions.Toys[target.kind] else nil
@@ -250,6 +294,9 @@ function Targets.hurt(n: number, by: number, amount: number, weapon: string, pos
 	end
 	amount = math.min(amount, e.health)
 	e.health -= amount
+	if e.target.group == "job" and by ~= 0 then
+		ctx.Jobs.help(by)
+	end
 	feel(by, n, amount, pos, shot)
 	if e.health <= 0.01 then
 		broken(e, by, how or "shot", pos)
@@ -285,9 +332,9 @@ end
 
 -- Every step ---------------------------------------------------------------------------------------------------------------------
 
-local function clearOfPlanes(at: Vector3): boolean
+local function clearOfPlanes(at: Vector3, near: number): boolean
 	for _, p in ctx.Planes.list do
-		if p.alive and (p.state.position - at).Magnitude < Missions.Smash.clear then
+		if p.alive and (p.state.position - at).Magnitude < near then
 			return false
 		end
 	end
@@ -295,9 +342,11 @@ local function clearOfPlanes(at: Vector3): boolean
 end
 
 local function returns(e: Entry)
-	if e.target.group == "smash" and not clearOfPlanes(e.target.position) then
+	local solid = solidOf(e.target.id)
+	if e.target.group == "smash" and not clearOfPlanes(e.target.position, math.max(Missions.Smash.clear, if solid then solid.reach else 0)) then
 		return
 	end
+	stand(solid, true)
 	e.alive, e.health = true, e.full
 	publish(e)
 end
@@ -361,6 +410,9 @@ function Targets.reset()
 		if e.target.group == "job" then
 			Targets.remove(e.target.n)
 		else
+			if not e.alive then
+				stand(solidOf(e.target.id), true)
+			end
 			e.alive, e.health, e.backAt = true, e.full, 0
 			e.team = TargetRules.team(e.target, home)
 			publish(e)
@@ -375,6 +427,9 @@ function Targets.init(context: { [string]: any })
 	folder = Instance.new("Folder")
 	folder.Name = "Targets"
 	for _, target in TargetRules.list do
+		if target.group == "job" then
+			continue -- Jobs brings those when they are due
+		end
 		local health = if target.group == "base" then 1 elseif target.group == "toy" then Missions.Toys[target.kind].health else Missions.Smash.health
 		add(target, health, 0)
 	end

@@ -101,3 +101,4 @@ More: `Busy` event (C->S, boolean: at the workbench); `Slots/<n>.Parked` (the se
 ## The missions pivot (2026-12-28)
 `docs/MISSIONS.md` section 11 is the contract for bases, targets, batteries, POWER and jobs, and wins over everything above where they differ. New files: `Shared/TargetRules`, services `Targets`, `Bases`, `Toys`, `Batteries`, `Jobs` (gameplay), controller `Things` (client flying, after `RemotePlanes`), `Shared/ToyModel` (graphics), `Config/Missions` (designer). Stage 1 first: everything except jobs.
 Client additions: `Things` (targets as drawn: `targets()`, `pose(n)`, `model(n)`), `Input.auto` (AutoFire), `Lock.near`, `Pilot.over` (after a knock-out). `Lock.slot` may hold a target number.
+Stage 2: `client/JobProps` (drawn job things, owned by `Things`), `Things.goals`, service `Jobs` (contract notes in its header).

@@ -180,7 +180,7 @@ do
 		end
 	end
 	assert(
-		table.concat(firsts, ",") == "Step - hit/0,Step - smash/0,Step - battery/0,Step - baseHit/0,Step - piece/1",
+		table.concat(firsts, ",") == "Step - hit/4,Step - smash/4,Step - battery/4,Step - baseHit/4,Step - piece/4",
 		table.concat(firsts, ",")
 	)
 	assert(s.count("economy", "sku", "down") == 1 and s.count("economy", "sku", "kit_dart") == 1)

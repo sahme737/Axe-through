@@ -80,15 +80,15 @@ local function eye(l: List, f: CFrame, s: number, dx: number?, dy: number?)
 	ball(l, "Ink", v3(s * 0.52, s * 0.52, s * 0.36), f * at((dx or 0) * s, (dy or 0) * s, s * 0.2))
 end
 
--- The team's mark: Red a square, Blue a circle, and it smiles.
+-- The team's mark: Red a square, Blue a circle, and it smiles. Always white: a yellow round smiley is somebody's trademark.
 -- With `sadAt` the smile turns upside down from that damage stage.
 local function badge(l: List, team: number, f: CFrame, s: number, thick: number?, sadAt: number?)
 	local t = thick or 0.3
 	local last: number? = if sadAt then sadAt - 1 else nil -- the last stage it still smiles in
 	if team == 2 then
-		drum(l, "Cream", f.Position, f.ZVector, s * 1.1, t)
+		drum(l, "Badge", f.Position, f.ZVector, s * 1.1, t)
 	else
-		block(l, "Cream", v3(s, s, t), f)
+		block(l, "Badge", v3(s, s, t), f)
 	end
 	detail(l, function()
 		for _, side in SIDES do
@@ -660,10 +660,14 @@ function BUILD.bomber(t: Toy)
 	l.piece = "crew"
 	peg(l, at(0, -4.6, -1.9), 1.5, "Sky", "Cream")
 	peg(l, at(0.3, -4.6, 1.1), 1.4, "Orange", "Teal")
-	l.piece = "load" -- three jam jars, ready to drop
-	for i = -1, 1 do
-		drum(l, "Jam", v3(0, -7.1, -0.4 + i * 1.9), Y, 1.4, 1.5)
-		drum(l, "Yellow", v3(0, -6.35, -0.4 + i * 1.9), Y, 1.5, 0.4)
+	l.piece = "load" -- one enormous marble in a string bag
+	local m = v3(0, -8.5, -0.4)
+	ball(l, "Sky", v3(4.6, 4.6, 4.6), CFrame.new(m))
+	for i, slot in { "Cream", "Pink", "Cream" } do -- swirls
+		ball(l, slot, v3(2.6, 4.76, 4.76), CFrame.new(m) * CFrame.Angles(0.5, i * math.pi / 3, 0.35))
+	end
+	for _, side in SIDES do
+		rod(l, "String", v3(side * 1.9, -5.6, -0.4), m + v3(side * 2.2, 0.8, 0), 0.24)
 	end
 	l.piece = "propeller"
 	rod(l, "Silver", v3(0, -5, -3.4), v3(0, -5, -4.7), 0.7)
@@ -1935,7 +1939,7 @@ ToyModel.Kinds = {
 	gun = { size = v3(8, 9.3, 10), center = v3(0, 4.7, -1), radius = 5, pieces = 4 },
 	blimp = { size = v3(17.9, 18.9, 23), center = v3(0, 0.5, 1.8), radius = 9, pieces = 7 },
 	battery = { size = v3(4.2, 5.6, 3.4), center = v3(-0, 0.1, 0), radius = 2.4, pieces = 2 },
-	bomber = { size = v3(10.2, 14.9, 26), center = v3(0, -0.4, 1.3), radius = 8.9, pieces = 7 },
+	bomber = { size = v3(10.2, 17.8, 26), center = v3(0, -1.9, 1.3), radius = 9.4, pieces = 7 },
 	plan = { size = v3(15.4, 11.4, 1.6), center = v3(0, 0, 0), radius = 3.7, pieces = 4 },
 	jamjar = { size = v3(5, 6.5, 5), center = v3(0, 3.3, 0), radius = 3.1, pieces = 5 },
 	pilot = { size = v3(9, 12.3, 9), center = v3(0, 0.7, 0), radius = 5.6, pieces = 2 },

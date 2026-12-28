@@ -19,6 +19,7 @@ local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Flight)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
+local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -56,7 +57,7 @@ local function choose(s: Types.FlightState, except: { [number]: boolean }?): num
 	end
 	for _, t in ctx.Shots.targets() do
 		if not ctx.RemotePlanes.rolling(t.slot) then
-			consider(t, "plane")
+			consider(t, if ctx.Things.carrying(t.slot) then "job" else "plane")
 		end
 	end
 	for _, t in ctx.Things.targets() do
@@ -90,7 +91,16 @@ end
 
 function Lock.clear(): boolean
 	local s, t = flying, Lock.target()
-	return s ~= nil and t ~= nil and Ballistics.lockable(s.position, Flight.look(s), t.position, L.missileSlack)
+	if not s or not t or not Ballistics.lockable(s.position, Flight.look(s), t.position, L.missileSlack) then
+		return false
+	end
+	-- the server wants to have seen you on them for a moment, or the missile would fly straight
+	if Lock.slot <= MatchConfig.Seats and workspace:GetServerTimeNow() - Lock.since < Combat.Lock.time * 0.6 + 0.1 then
+		return false
+	end
+	-- the server looks at the middle of a thing, not at its near side
+	local thing = if Lock.slot > MatchConfig.Seats then TargetRules.byNumber[Lock.slot] else nil
+	return thing == nil or TargetRules.sees(thing, s.position, workspace:GetServerTimeNow())
 end
 
 function Lock.near(): boolean

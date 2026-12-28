@@ -1,6 +1,7 @@
 --!strict
 -- The jokes: what every toy and household thing does when it breaks, and how a whole fort comes apart.
 -- Effects owns this and hands over its tools (`Reach`); nobody else calls it. Numbers: Config/Effects.Things and .Ko.
+-- client/Payoffs (how the team jobs end) plays on the same stage: see `Reactions.Stage` at the bottom.
 --
 -- A SHOW is one breaking thing. Its real pieces (ToyModel.split) are ACTORS. An actor is
 --   "with"  it moves as part of the whole: show.frame * actor.at        "fly"   it has been let go: gravity, bounces, floor
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Fx = require(Shared.Config.Effects)
 local Layout = require(Shared.Layout)
+local MeshKit = require(Shared.MeshKit)
 local Missions = require(Shared.Config.Missions)
 local TargetRules = require(Shared.TargetRules)
 local ToyModel = require(Shared.ToyModel)
@@ -29,6 +31,7 @@ type Colors = { Color3 }
 export type Reach = {
 	chips: (style: string, position: Vector3, colors: Colors, count: number, options: any?) -> (),
 	emit: (kind: string, position: Vector3, dir: Vector3?, color: Color3, count: number, important: boolean?) -> (),
+	splat: (position: Vector3, normal: Vector3, color: Color3, size: number?) -> (),
 	pop: (position: Vector3, radius: number, color: Color3, seconds: number, important: boolean?) -> (),
 	kick: (amount: number) -> (),
 	punch: (degrees: number, seconds: number) -> (),
@@ -44,7 +47,7 @@ export type Reach = {
 	folder: () -> Instance,
 	house: () -> Instance?,
 }
-type Actor = {
+export type Actor = {
 	model: Model,
 	root: BasePart,
 	name: string,
@@ -69,7 +72,7 @@ type Actor = {
 	shown: boolean,
 }
 type Set = { key: string, detail: boolean, actors: { Actor }, busy: boolean }
-type Show = {
+export type Show = {
 	kind: string,
 	set: Set,
 	cf: CFrame,
@@ -98,8 +101,28 @@ local waiting = 0
 
 -- Pieces -------------------------------------------------------------------------------------------------------------------------
 
+-- Props: things no toy box has, made here of MeshKit shapes. One piece each, middle at the origin
+type Prop = { center: Vector3, radius: number, finishes: MeshKit.Finishes, build: (l: MeshKit.List) -> () }
+local props: { [string]: Prop } = {}
+
+local function infoOf(kind: string): { center: Vector3, radius: number }
+	return props[kind] or ToyModel.Kinds[kind]
+end
+
 local function modelOf(kind: string): string?
-	return if ToyModel.Kinds[kind] then kind else nil
+	return if props[kind] or ToyModel.Kinds[kind] then kind else nil
+end
+
+local function piecesOf(kind: string, team: number, scale: number, detail: boolean): { Model }
+	local prop = props[kind]
+	if not prop then
+		return ToyModel.split(kind, { team = team, scale = scale, detail = detail })
+	end
+	local list = MeshKit.list(kind)
+	prop.build(list)
+	local model = MeshKit.build(kind, list.specs, prop.finishes, { detail = detail, scale = scale, root = "Root" })
+	model:SetAttribute("Piece", kind)
+	return { model }
 end
 
 local function scaleOf(kind: string): number
@@ -115,7 +138,10 @@ local function place(a: Actor, cf: CFrame)
 	end
 end
 
-local function hide(a: Actor)
+local function hide(a: Actor?)
+	if not a then
+		return
+	end
 	a.mode = "gone"
 	if a.shown then
 		a.shown = false
@@ -130,7 +156,7 @@ end
 local function buildSet(kind: string, team: number, scale: number): Set
 	local detail = fx.level() ~= "Low"
 	local actors: { Actor } = {}
-	for _, model in ToyModel.split(kind, { team = team, scale = scale, detail = detail }) do
+	for _, model in piecesOf(kind, team, scale, detail) do
 		local root = model.PrimaryPart :: BasePart
 		local low, wide = math.huge, 0
 		for _, d in model:GetDescendants() do
@@ -251,7 +277,7 @@ local function begin(
 		push = options.push or Vector3.zero,
 		mine = options.mine == true,
 		team = team,
-		size = ToyModel.Kinds[model].radius * scale,
+		size = infoOf(model).radius * scale,
 		drive = nil,
 		cues = {},
 		timers = {},
@@ -306,7 +332,7 @@ end
 
 -- Whatever still holds together flies apart from its middle
 local function apart(s: Show, out: number, up: number)
-	local middle = (s.frame * CFrame.new(ToyModel.Kinds[s.kind].center * 0.8)).Position
+	local middle = (s.frame * CFrame.new(infoOf(s.kind).center * 0.8)).Position
 	for _, a in s.set.actors do
 		if a.mode == "with" then
 			local dir = spot(a).Position - middle
@@ -328,7 +354,7 @@ local function crumbs(s: Show, style: string, position: Vector3, colors: Colors,
 end
 
 local function middle(s: Show): Vector3
-	return (s.frame * CFrame.new(ToyModel.Kinds[s.kind].center)).Position
+	return (s.frame * CFrame.new(infoOf(s.kind).center)).Position
 end
 
 local function out(t: number): number -- quick, then slower
@@ -997,6 +1023,207 @@ function PLAY.blimp(s)
 	s.ends = J.flop + 2.6
 end
 
+-- Job things (docs/MISSIONS.md 6). How a job ends for a fort is in client/Payoffs ---------------------------------------------------------
+
+-- The patch goes and the balloon leaves without them. The basket hangs there. The crew look down, look at you ... and drop.
+function PLAY.bomber(s)
+	local J = T.bomber
+	local rise, wind = 0, 0
+	s.drive = function(t: number, dt: number)
+		if t < J.go then
+			local k = between(t, 0, J.go)
+			s.frame = s.cf * CFrame.Angles(math.sin(t * 40) * 0.06 * k, 0, math.sin(t * 33) * 0.12 * k)
+			return
+		end
+		-- up and round, rudely, shrinking into the distance
+		local since = t - J.go
+		rise = J.high * out(since / 0.9)
+		wind += dt * 9
+		for _, name in { "balloon", "tail", "key" } do
+			local a = find(s, name)
+			if a and a.mode == "with" then
+				a.at = CFrame.new(math.cos(wind) * 5 * between(since, 0, 0.4), rise, math.sin(wind) * 5 * between(since, 0, 0.4))
+					* CFrame.Angles(0.9 * math.sin(since * 6), wind, 0)
+					* a.home
+			end
+		end
+		if t < J.balloon and every(s, "raspberry", 0.06, dt) then
+			fx.emit("puff", (s.cf * CFrame.new(math.cos(wind) * 5, rise - 4, math.sin(wind) * 5)).Position, -UP, Fx.Colors.cream, 2, true)
+		end
+		-- the ones who stay: still, then a look down, then a look at you
+		local look = if t < J.look then 0 elseif t < J.look + 0.3 then 0.55 else -0.15
+		local crew = find(s, "crew")
+		if crew and crew.mode == "with" then
+			crew.at = CFrame.new(0, 0.5 * math.abs(math.sin(math.clamp((t - J.look) * 10, 0, math.pi))), 0)
+				* CFrame.new(crew.home.Position)
+				* CFrame.Angles(look, 0, 0)
+				* CFrame.new(-crew.home.Position)
+				* crew.home
+		end
+	end
+	cue(s, J.go, function()
+		s.frame = s.cf
+		fx.pop((s.cf * CFrame.new(0, 3, 6)).Position, 6, Fx.Colors.cream, 0.15, true)
+		crumbs(s, "confetti", (s.cf * CFrame.new(0, 3, 6)).Position, T.colors.gifts, 14, { dir = UP, spread = 0.5 })
+	end)
+	cue(s, J.balloon, function()
+		for _, name in { "balloon", "tail", "key" } do
+			local a = find(s, name)
+			throw(a, rng:NextUnitVector() * 12, 4)
+			if a then
+				a.gravity, a.drag, a.flutter = 20, 1.6, 8
+			end
+		end
+	end)
+	cue(s, J.drop, function()
+		for _, name in { "basket", "crew", "propeller" } do
+			throw(find(s, name), UP * 2 + rng:NextUnitVector() * 3, 2.5)
+		end
+	end)
+	-- the jam is the last to understand
+	cue(s, J.drop + 0.28, function()
+		local load = find(s, "load")
+		throw(load, Vector3.zero, 1)
+		if load then
+			load.bounce = 0.1
+		end
+	end)
+	s.ends = J.drop + 2.1
+end
+
+-- It strains, the lever goes mad. One toast leaves for the ceiling; the other peeps out, ducks, and is found standing there without a toaster.
+function PLAY.toaster(s)
+	local J = T.toaster
+	local first, second, lever = find(s, "toast1"), find(s, "toast2"), find(s, "lever")
+	s.drive = function(t: number, dt: number)
+		local k = between(t, 0, J.go)
+		if t < J.go then
+			s.frame = s.cf * CFrame.new(0, math.abs(math.sin(t * 34)) * 0.6 * k, 0) * CFrame.Angles(0, 0, math.sin(t * 46) * 0.12 * k)
+			if every(s, "smoke", 0.08, dt) then
+				fx.emit("puff", (s.frame * CFrame.new(0, 8, 0)).Position, UP, Fx.Colors.cream, 2, true)
+			end
+		elseif t < J.bang then
+			s.frame = s.cf
+		end
+		if lever and lever.mode == "with" then
+			lever.at = CFrame.new(0, -math.abs(math.sin(t * 22)) * 2 * k, 0) * lever.home
+		end
+		if second and second.mode == "with" then
+			-- in, up, left, right, in again
+			local up = if t < J.go then -2.5 * k else -2.5 + 5 * math.sin(between(t, J.peep, J.duck) * math.pi)
+			local turn = if t > J.peep then math.sin(between(t, J.peep + 0.1, J.duck - 0.05) * TAU) * 0.7 else 0
+			if t >= J.bang then
+				up, turn = 0, 0
+			end
+			local h = second.home.Position
+			second.at = CFrame.new(h + UP * up) * CFrame.Angles(0, turn, 0) * CFrame.new(-h) * second.home
+		end
+	end
+	cue(s, J.go, function()
+		throw(first, UP * J.toast, 9, Vector3.xAxis)
+		if first then
+			first.settle = true
+		end
+		crumbs(s, "biscuits", (s.cf * CFrame.new(0, 8, 0)).Position, T.colors.crumbs, 10, { dir = UP, spread = 0.3 })
+	end)
+	cue(s, J.bang, function()
+		local at = middle(s)
+		fx.pop(at, 6, Fx.Colors.cream, 0.16, true)
+		crumbs(s, "gears", at, T.colors.brass, 9, { dir = UP, spread = 0.6, speed = 1.5, life = 1.2 })
+		for _, name in { "shellL", "shellR" } do
+			local a = find(s, name)
+			if a then
+				throw(a, s.cf.RightVector * (if name == "shellL" then -22 else 22) + UP * 14, 5, s.cf.LookVector)
+			end
+		end
+		throw(lever, UP * 38 + s.cf.RightVector * 16, 14)
+		throw(find(s, "works"), UP * 24, 7)
+	end)
+	cue(s, J.faint, function()
+		-- stiff as a board, flat on its face
+		throw(second, s.cf.LookVector * 5, 2.6, s.cf.RightVector)
+	end)
+	s.ends = J.faint + 1.5
+end
+
+-- Up goes the bow, down goes the ship. The captain goes on standing on the water, saluting, until somebody tells him.
+function PLAY.boat(s)
+	local J = T.boat
+	local last: Actor? = find(s, "captain") or find(s, "flag")
+	s.drive = function(t: number, dt: number)
+		local k = out(between(t, 0.05, J.stand))
+		local sink = into(between(t, J.stand, J.under))
+		s.frame = s.cf * CFrame.new(0, k * 3 - sink * J.deep, 0) * CFrame.Angles(k * 1.25, 0, 0) * CFrame.Angles(0, sink * 5, 0)
+		if last and last.mode == "with" then
+			-- not one bit of it: straight up, bobbing
+			local h = last.home.Position
+			local spot = s.cf * CFrame.new(h.X, 0.2 + math.sin(t * 7) * 0.4 + (h.Y - 3) * (1 - between(t, 0, 0.3)), h.Z)
+			local down = into(between(t, J.oh, J.oh + 0.3)) * 9
+			last.at = s.frame:Inverse() * (spot * CFrame.new(0, 2 - down, 0) * CFrame.Angles(0, if t > J.oh - 0.35 then 0.6 else 0, 0))
+		end
+		if t > J.stand and t < J.under + 0.3 and every(s, "blub", 0.09, dt) then
+			crumbs(s, "bubbles", s.cf.Position + UP, T.colors.water, 1, { dir = UP, spread = 0.4, speed = 0.4 })
+		end
+	end
+	cue(s, 0.05, function()
+		crumbs(s, "drops", s.cf.Position, T.colors.water, 8, { dir = UP, spread = 0.5 })
+	end)
+	cue(s, J.under, function()
+		for _, a in s.set.actors do
+			if a ~= last then
+				hide(a)
+			end
+		end
+	end)
+	cue(s, J.oh + 0.3, function()
+		if last then
+			hide(last)
+		end
+		crumbs(s, "drops", s.cf.Position, T.colors.water, 6, { dir = UP, spread = 0.15 })
+	end)
+	s.ends = J.oh + 0.5
+end
+PLAY.boats = PLAY.boat
+PLAY.paperboat = PLAY.boat
+
+-- Knock, knock. The lid goes for a spin, the glass goes, and the jam keeps the shape of the jar for a moment longer.
+function PLAY.jamjar(s)
+	local J = T.jar
+	local jam, lid = find(s, "jam"), find(s, "lid")
+	local pilot = find(s, "pilot")
+	if pilot then
+		hide(pilot) -- he is free: Things draws him from now on
+	end
+	s.drive = function(t: number)
+		if t < J.go then
+			s.frame = s.cf * CFrame.Angles(0, 0, math.sin(t * 60) * 0.12)
+		elseif jam and jam.mode == "with" then
+			local wobble = math.sin(t * 24) * 0.14
+			jam.at = CFrame.Angles(wobble, 0, wobble) * jam.home
+		end
+	end
+	cue(s, J.go, function()
+		local at = middle(s)
+		fx.pop(at, 6, WHITE, 0.16, true)
+		crumbs(s, "glass", at, { T.colors.water[2], WHITE }, 14, { spread = 1 })
+		crumbs(s, "drops", at, T.colors.jam, 14, { dir = UP, spread = 0.7 })
+		throw(lid, UP * 46, 15, Vector3.xAxis)
+		if lid then
+			lid.settle = true
+		end
+		throw(find(s, "glassA"), rng:NextUnitVector() * 20 + UP * 10, 8)
+		throw(find(s, "glassB"), rng:NextUnitVector() * 20 + UP * 10, 8)
+	end)
+	cue(s, J.plop, function()
+		throw(jam, Vector3.zero, 0)
+		if jam then
+			jam.bounce = 0
+		end
+	end)
+	s.ends = J.plop + 2.2
+end
+PLAY.jar = PLAY.jamjar
+
 -- Everything without a joke of its own yet borrows one of these. Which one, and what falls out: Config Things.gags -------------------------
 
 local GAG: { [string]: (s: Show) -> () } = {}
@@ -1202,14 +1429,24 @@ function Reactions.down(n: number, target: Types.Target?, cf: CFrame, by: number
 	end
 	local home = state and state:GetAttribute("RedHome")
 	local team = if known.group == "smash" then 0 else TargetRules.team(known, if type(home) == "string" then home else "")
+	local size = scaleOf(kind)
+	local job = known.group == "job"
+	local body = fx.model(n)
+	if job and body then
+		-- the server gives it to a side; the model that stands there knows which
+		local side, big, what = body:GetAttribute("Team"), body:GetAttribute("Scale"), body:GetAttribute("Kind")
+		team = if type(side) == "number" then side else team
+		size = if type(big) == "number" then big else size
+		kind = if type(what) == "string" and modelOf(what) then what else kind -- one of the boats is a duck
+	elseif n == TargetRules.BOAT + Missions.JobRules.boats then
+		kind = "duck"
+	end
 	local own = by ~= nil and by == fx.me()
 	local push = blow(cf, by, how)
 	local model = modelOf(kind)
-	local size = scaleOf(kind)
 	local at, stands = cf.Position, cf
 	if model then
 		local info = ToyModel.Kinds[model]
-		local body = fx.model(n)
 		local root = body and body.PrimaryPart
 		if body and root and body.Parent then
 			stands = root.CFrame -- exactly where it stood
@@ -1229,7 +1466,7 @@ function Reactions.down(n: number, target: Types.Target?, cf: CFrame, by: number
 	-- the answer to your shot comes in this frame; the joke may take its time
 	fx.pop(at, math.clamp(known.radius * 0.7, 3, 9), if own then WHITE else Fx.Colors.cream, 0.13, own)
 	fx.emit("spark", at, nil, Fx.Colors.cream, 7, own)
-	local show = begin(kind, stands, team, size, { mine = own, push = push })
+	local show = begin(kind, stands, team, size, { mine = own, push = push, always = job and kind ~= "boat" and kind ~= "duck" })
 	if not show then
 		bits(kind, at, push, team, 1, own)
 		return
@@ -1294,6 +1531,9 @@ function Reactions.hit(n: number, position: Vector3, damage: number)
 		end
 	end
 end
+
+-- How a fort gives under a blow comes from Payoffs; a knock-out puts an end to it
+local letGo: (() -> ())? = nil
 
 local function fort(team: number): CFrame
 	local at = TargetRules.spot(team)
@@ -1390,6 +1630,9 @@ function Reactions.knockOut(team: number)
 		return
 	end
 	koAgain = clock + 8 -- the event and Things may both tell us
+	if letGo then
+		letGo()
+	end
 	local K = Fx.Ko
 	local base = fort(team)
 	local room = TargetRules.spot(team).room
@@ -1663,6 +1906,35 @@ function Reactions.read(match: Instance?)
 	end
 	known = true
 end
+
+-- For Payoffs: the same stage, pieces and tricks. `fallen`: a fort is going to pieces, everything else waits
+Reactions.Stage = {
+	begin = begin,
+	cue = cue,
+	every = every,
+	find = find,
+	spot = spot,
+	throw = throw,
+	hide = hide,
+	apart = apart,
+	crumbs = crumbs,
+	fort = fort,
+	facing = facing,
+	flat = flat,
+	near = near,
+	out = out,
+	into = into,
+	between = between,
+	prop = function(kind: string, prop: Prop)
+		props[kind] = prop
+	end,
+	fallen = function(): boolean
+		return clock < koAgain
+	end,
+	onKnockOut = function(run: () -> ())
+		letGo = run
+	end,
+}
 
 function Reactions.count(): number
 	return #shows

@@ -11,9 +11,11 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Combat = require(Shared.Config.Combat)
 local Flight = require(Shared.Config.Flight)
+local Layout = require(Shared.Layout)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local TargetRules = require(Shared.TargetRules)
+local TrainPath = require(Shared.TrainPath)
 local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -50,7 +52,7 @@ local clockLabel: any
 local clockPlate: any
 local clockPaint: any
 local double: any -- "HITS x2" in the last minute
-local task_: { holder: any, label: any, stripe: any, bar: UiKit.Bar, number: any }
+local task_: { holder: any, label: any, stripe: any, bar: UiKit.Bar, number: any, row: any, pips: { any }, key: string }
 local count: { box: any, letters: UiKit.Prize, last: number }
 
 local GOLD_INK = Color3.fromRGB(52, 30, 6)
@@ -135,7 +137,16 @@ local function buildScore(root: any)
 		label = text("", { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -68, 1, -3) }, tag.body, "head", 19, C.light, "Center"),
 		number = text("", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.new(0, 44, 1, -3) }, tag.body, "number", 21, C.brassUp, "Right"),
 		bar = bar,
+		row = group({ Name = "Pips", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -58, 0, 0), Size = UDim2.new(0, 122, 1, -3), Visible = false }, tag.body),
+		pips = {},
+		key = "",
 	}
+	for i = 1, Ui.Job.pips do
+		local pip = new("Frame", { AnchorPoint = V2(0, 0.5), Size = UDim2.fromOffset(11, 13), BackgroundColor3 = C.ink }, task_.row)
+		UiKit.corner(pip, 3)
+		UiKit.stroke(pip, C.light, 1, 0.7)
+		task_.pips[i] = pip
+	end
 
 	-- the last ten seconds
 	local ten = group({ Name = "Count", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 88), Size = UDim2.fromOffset(300, 80), Visible = false }, root)
@@ -148,10 +159,23 @@ local function carrier(job: any, team: number): number
 	return job:GetAttribute("Carrier" .. team) or 0
 end
 
-local function carrying(): boolean
+-- Something you hold, and whether it goes to them instead of home
+local function carrying(): (boolean, boolean)
 	local job, def = UiKit.job()
 	local me = UiKit.mySlot()
-	return job ~= nil and def.shape == "carry" and me ~= nil and (carrier(job, 1) == me or carrier(job, 2) == me)
+	local held = job ~= nil and def.shape == "carry" and me ~= nil and (carrier(job, 1) == me or carrier(job, 2) == me)
+	return held, held and job:GetAttribute("Kind") == "train"
+end
+
+-- Who has it: a friend first, then one of them; 0 when nobody does
+local function holder(job: any, team: number): number
+	local one, two = carrier(job, 1), carrier(job, 2)
+	if one ~= 0 and UiKit.teamOf(one) == team then
+		return one
+	elseif two ~= 0 and UiKit.teamOf(two) == team then
+		return two
+	end
+	return if one ~= 0 then one else two
 end
 
 -- The line under the bars, its number and how full its bar is
@@ -166,15 +190,59 @@ local function taskText(now: number): (string?, string, number?, Color3)
 	local team = UiKit.teamOf(UiKit.mySlot())
 	local owner = job:GetAttribute("Owner") or 0
 	local ours = owner == 0 or owner == team or not def.theirs
-	local line = if carrying() then "Fly it home!" elseif ours then def.ours else def.theirs
+	local line = if ours then def.ours else def.theirs
 	local color = if owner == 0 then C.brass else UiKit.teamColors(owner).main
+	if def.shape == "carry" then
+		local kind, by = job:GetAttribute("Kind"), holder(job, team)
+		local mine, throw = carrying()
+		if mine then
+			line = if throw then Ui.Job.throw else Ui.Job.home
+		elseif by ~= 0 then
+			local friend = UiKit.teamOf(by) == team
+			line = if friend then Ui.Job.guard elseif kind == "plan" then Ui.Job.thief else Ui.Job.stop
+			color = UiKit.teamColors(UiKit.teamOf(by)).main
+		elseif kind == "jar" and job:GetAttribute("At1") then
+			line = Ui.Job.pilot
+		end
+	end
 	if job:GetAttribute("State") == "coming" then
 		return line, tostring(math.max(1, math.ceil((job:GetAttribute("StartsAt") or now) - now))), nil, color
-	elseif def.shape == "race" then
-		local red, blue = job:GetAttribute("Red") or 0, job:GetAttribute("Blue") or 0
-		return line, if team == 2 then `{blue}:{red}` else `{red}:{blue}`, nil, color
 	end
 	return line, tostring(math.max(0, math.ceil((job:GetAttribute("EndsAt") or now) - now))), if def.health then job:GetAttribute("Share") else nil, color
+end
+
+-- Boats: four each, yours on the left. Toaster: the slices that have landed. Nothing for the other jobs
+local function updatePips()
+	local job = UiKit.job()
+	local kind = job and job:GetAttribute("Kind")
+	local on = job ~= nil and job:GetAttribute("State") == "on" and (kind == "boats" or kind == "toaster")
+	task_.row.Visible = on
+	-- the words sit left of the pips, else in the middle
+	task_.label.Size = UDim2.new(1, if on then -200 else -68, 1, -3)
+	if not on then
+		task_.key = ""
+		return
+	end
+	local team = UiKit.teamOf(UiKit.mySlot())
+	local left = if kind == "toaster" then job:GetAttribute("Owner") elseif team == 2 then 2 else 1
+	local score = { job:GetAttribute("Red") or 0, job:GetAttribute("Blue") or 0 }
+	local key = `{kind}{left}{score[1]}:{score[2]}`
+	if key == task_.key then
+		return
+	end
+	local fresh = task_.key == ""
+	task_.key = key
+	local half = Ui.Job.pips // 2
+	for i, pip in task_.pips do
+		local side = if kind == "boats" and i > half then 3 - left else left
+		local lit = (if kind == "boats" then (i - 1) % half + 1 else i) <= (score[side] or 0)
+		local color = if not lit then C.ink elseif kind == "toaster" then Ui.Job.slice else UiKit.teamColors(side).up
+		if lit and not fresh and pip.BackgroundColor3 ~= color then
+			UiKit.pop(pip, 1.9)
+		end
+		pip.BackgroundColor3 = color
+		pip.Position = UDim2.new(0, (i - 1) * 14 + (if kind == "boats" and i > half then 10 else 0), 0.5, 0)
+	end
 end
 
 -- The last ten seconds, big and in the middle
@@ -278,6 +346,7 @@ local function updateScore(now: number)
 		task_.stripe.BackgroundColor3 = color
 		task_.bar.gui.Visible = share ~= nil
 		task_.bar.set(share or 0, true)
+		updatePips()
 	end
 end
 
@@ -291,7 +360,7 @@ local shownShare = 1
 local gauge: any
 local power: { tile: any, number: any, cells: { { gui: any, paint: any } }, level: number, into: number }
 local specialBox: any
-local speedBox: { box: any, bar: any, notch: any, number: any, key: any }
+local speedBox: { box: any, bar: any, notch: any, key: any }
 local specialView: UiKit.View?
 local specialName: any
 local specialKey: any
@@ -362,7 +431,6 @@ local function buildOwn(root: any)
 		box = left,
 		bar = track,
 		notch = notch,
-		number = text("", { Position = UDim2.fromOffset(70, 7), Size = UDim2.fromOffset(34, 26) }, plate2.body, "number", 20, C.brassUp, "Center"),
 		key = UiKit.key("W  S", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -8, 0, 9), Size = UDim2.fromOffset(62, 24) }, plate2.body),
 	}
 
@@ -428,6 +496,7 @@ local function updateOwn(now: number)
 	local alive = slot ~= nil and slot:GetAttribute("Alive") == true
 	gauge.Visible = alive
 	local touch = UiKit.device() == "touch"
+	gauge.Position = UDim2.new(0.5, 0, 1, if touch then -3 else -8) -- LOCK hangs just over its corner on a small phone
 	specialBox.Visible = alive and not touch
 	speedBox.box.Visible = alive and not touch
 	local hurt = false
@@ -462,7 +531,6 @@ local function updateOwn(now: number)
 				local want = stats.speed * (if lever < 0 then 1 + lever * (1 - H.slow) else 1 + lever * (H.fast - 1))
 				speedBox.bar.set(math.clamp((pilot.state.speed - slow * 0.75) / (fast - slow * 0.75), 0, 1), true)
 				speedBox.notch.Position = UDim2.fromScale(math.clamp((want - slow * 0.75) / (fast - slow * 0.75), 0, 1), 0.5)
-				speedBox.number.Text = tostring(math.floor(pilot.state.speed + 0.5))
 				speedBox.key.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).speed
 			end
 		end
@@ -632,6 +700,9 @@ end
 -- The one marker: a brass-rimmed disc with the real thing in it, twice the size of any other
 local BIG = "goal"
 local big: { icon: string, view: UiKit.View, edge: any }
+-- In a doorway the disc stands on top of a brass frame, and frames run into the opening: fly through here
+local gate: { box: any, rings: { { gui: any, line: any } }, color: Color3? }
+local through = 0 -- half the frame's height in units while the marker stands in a doorway
 local function bigPointer()
 	local p = pointer(BIG)
 	p.box.ZIndex = 3
@@ -645,6 +716,13 @@ local function bigPointer()
 	p.label.Size = UDim2.fromOffset(142, 22)
 	p.label.TextSize = 19
 	p.label.FontFace = UiKit.font("head")
+	local frame = group({ Name = "Gate", AnchorPoint = V2(0.5, 0.5), Size = UDim2.fromOffset(60, 80), Visible = false, ZIndex = 2 }, marks.root)
+	gate = { box = frame, rings = {}, color = nil }
+	for i = 1, 3 do
+		local ring = new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, frame)
+		UiKit.corner(ring, 10)
+		gate.rings[i] = { gui = ring, line = UiKit.stroke(ring, C.brassUp, if i == 1 then 5 else 3, 0) }
+	end
 	big = { icon = "", edge = edge, view = UiKit.view({ Name = "Icon", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(52, 48) }, nil, { yaw = 205, tilt = 14, margin = 1, fov = 20, ambient = Color3.fromRGB(186, 188, 200) }, p.plate) }
 end
 
@@ -685,10 +763,13 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 		end
 		-- keep out of the bars at the top and off the thumbs at the bottom
 		local touch = UiKit.device() == "touch"
-		local hx, hTop = w / 2 - inset, h / 2 - math.max(inset, 150 * scale)
+		local hx, hTop = w / 2 - inset, h / 2 - math.max(inset, (if key == BIG then 200 else 150) * scale)
 		local hBottom = math.max(h / 2 - (if touch then 250 * scale else inset * 1.9), 8)
 		local k = math.min(hx / math.max(math.abs(dx), 0.01), (if dy < 0 then hTop else hBottom) / math.max(math.abs(dy), 0.01))
 		x, y = w / 2 + dx * k, h / 2 + dy * k - (if touch then 24 * scale else 0)
+		if math.abs(dx) > math.abs(dy) * 0.5 then -- off to a side: at that side, not in front of the aim
+			x = if dx < 0 then inset else w - inset
+		end
 		if touch then -- beside ROLL and above the thumbs, never under them
 			x, y = math.min(x, w - H.thumbs.X * scale), math.min(y, h - H.thumbs.Y * scale)
 		end
@@ -697,13 +778,15 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 	local left: number, top: number = x :: number, y :: number
 	local above = false
 	if on and key == BIG then -- a pin that stands above the thing, so the aim stays free
-		if top < H.pinTop * scale then -- no room under the news: beside it, on the side away from the thumbs
+		if through > 0 and top - (58 + through) * scale < 190 * scale then -- a doorway high up: beside its frame
+			left += (gate.box.Size.X.Offset / 2 + 48) * scale * (if left > w * 0.6 then -1 else 1)
+		elseif through == 0 and top < H.pinTop * scale then -- no room under the news: beside it, on the side away from the thumbs
 			local side = if left > w * 0.6 then -1 else 1
 			left += 96 * scale * side
 			top = math.max(top, 190 * scale)
 			p.arrow.Rotation = if side > 0 then 180 else 0
 		else
-			top -= 58 * scale
+			top -= (58 + through) * scale
 			p.arrow.Rotation = 90
 			above = true
 		end
@@ -714,7 +797,7 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 	if key == BIG then
 		p.label.Position = UDim2.new(0.5, 0, 0.5, if above then -56 else 32)
 	end
-	p.arrow.Visible = not on or key == BIG
+	p.arrow.Visible = not on or (key == BIG and through == 0) -- the frame says it better
 	p.box.Position = UDim2.fromOffset(left / scale, top / scale)
 	p.label.Text = label
 	if p.color ~= color then
@@ -731,52 +814,118 @@ local function meters(studs: number): string
 	return `{math.max(1, math.floor(studs / 40 + 0.5))} m`
 end
 
-local function bigPoint(icon: string, at: Vector3, me: Vector3, word: string, color: Color3)
+-- Where to go first, and whether that is an opening ahead (when you are in it: a spot behind it). nil when the goal is in
+-- sight. `n`: the goal's target number
+local function doorway(n: number?, at: Vector3): (Vector3?, boolean)
+	local ask = ctx.Things and ctx.Things.way
+	local way: any = if ask and n then ask(n) else nil
+	if typeof(way) == "CFrame" then
+		way = way.Position
+	end
+	if typeof(way) ~= "Vector3" or (way - at).Magnitude < 40 then
+		return nil, false
+	end
+	for _, door in Layout.Openings do
+		local off = way - door.position
+		if math.abs(off.X) <= door.size.X / 2 + 12 and math.abs(off.Y) <= door.size.Y / 2 + 12 and math.abs(off.Z) <= door.size.Z / 2 + 12 then
+			return way, true
+		end
+	end
+	return way, false
+end
+
+local function drawGate(at: Vector3, color: Color3)
+	local x, y, front = UiKit.project(cam, fov, size, at)
+	local inset = H.arrowInset * scale
+	if not front or x < inset or x > size.X - inset or y < inset or y > size.Y - inset then
+		return -- the arrow at the edge says it
+	end
+	local depth = math.max((at - cam.Position):Dot(cam.LookVector), 1)
+	local unit = size.Y / (2 * depth * math.tan(math.rad(fov / 2))) / scale -- units on screen per stud there
+	local wide = math.clamp(H.gate.X * unit, H.gateSmall, H.gateLarge)
+	local tall = wide * H.gate.Y / H.gate.X
+	through = tall / 2 - 18
+	gate.box.Visible = true
+	gate.box.Position = UDim2.fromOffset(x / scale, y / scale)
+	gate.box.Size = UDim2.fromOffset(wide, tall)
+	local calm = ctx.Settings.get("ReduceShake")
+	for i, ring in gate.rings do
+		-- the outer frame stands still; the others shrink into the doorway one after the other
+		local k = if i == 1 then 0 elseif calm then (i - 1) / 3 else (UiKit.now() * 0.9 + i / 2) % 1
+		ring.gui.Size = UDim2.fromScale(1 - k * 0.75, 1 - k * 0.75)
+		ring.line.Transparency = if i == 1 then 0.05 else 0.15 + k * 0.7
+		if gate.color ~= color then
+			ring.line.Color = color
+		end
+	end
+	gate.color = color
+end
+
+local function bigPoint(icon: string, at: Vector3, me: Vector3, word: string, color: Color3, n: number?)
 	setIcon(icon)
 	big.edge.Color = color
+	local door, open = doorway(n, at)
+	if door then
+		if open then
+			drawGate(door, color)
+		end
+		point(BIG, door, 0, Ui.Through, color)
+		return
+	end
 	local far = meters((at - me).Magnitude)
 	point(BIG, at, 0, if word == "" then far else `{word}  {far}`, color)
 end
 
 -- Where the job wants you, and what to do there. nil: nowhere yet
-local function jobPlace(job: any, def: any, me: Vector3, team: number): (Vector3?, string)
+local function jobPlace(job: any, def: any, me: Vector3, team: number): (Vector3?, string, number?)
 	local kind, owner = job:GetAttribute("Kind"), job:GetAttribute("Owner") or 0
+	local on = job:GetAttribute("State") == "on"
 	if def.shape == "attack" then
+		if on and job:GetAttribute("Share") == 0 then
+			return nil, "", nil -- it is gone; only the last slices are still in the air
+		end
 		local at = UiKit.pose(if kind == "bomber" then 201 else 202)
-		return at or (if kind == "toaster" then TargetRules.spot(owner).toaster else UiKit.baseTop(owner)), if owner == team then "GUARD" else "POP"
+		return at or (if kind == "toaster" then TargetRules.spot(owner).toaster else UiKit.baseTop(owner)), if owner == team then "GUARD" elseif kind == "toaster" then "STOP" else "POP", if kind == "bomber" then 201 else 202
 	elseif def.shape == "race" then
-		local best: Vector3?, near = nil, math.huge
+		local best: Vector3?, near, which = nil, math.huge, nil
 		for n = 211, 217 do
-			local at = UiKit.pose(n)
+			local up = not on or not ctx.Things or ctx.Things.up(n)
+			local at = if up then UiKit.pose(n) else nil
 			if at and (at - me).Magnitude < near then
-				best, near = at, (at - me).Magnitude
+				best, near, which = at, (at - me).Magnitude, n
 			end
 		end
-		return best, "POP"
+		return best, "POP", which
 	end
-	local enemy: Vector3? = nil
-	for grab = 1, 2 do
-		local by = carrier(job, grab)
-		local at = if by ~= 0 then UiKit.pose(by) else nil
-		if at and UiKit.teamOf(by) == team then
-			return at, "GUARD"
-		end
-		enemy = enemy or at
-	end
-	if enemy then
-		return enemy, "STOP"
+	local by = holder(job, team)
+	local held = if by ~= 0 then UiKit.pose(by) else nil
+	if held then
+		return held, if UiKit.teamOf(by) == team then "GUARD" else "STOP", by
 	end
 	local hangs = job:GetAttribute("At" .. team) or job:GetAttribute("At1") or job:GetAttribute("At2")
+	local home = TargetRules.spot(3 - team).plan
 	if hangs then
-		return hangs, "GRAB"
+		-- where it hangs from the start there is a target to find the way to; where it was dropped there is none
+		local goal = if kind == "plan" and (hangs - home).Magnitude < 5 then 103 - team elseif kind == "jar" and (hangs - Layout.Jobs.hook).Magnitude < 5 then 203 else nil
+		return hangs, "GRAB", goal
 	elseif kind == "plan" then
-		return TargetRules.spot(3 - team).plan, "GRAB"
+		return home, "GRAB", 103 - team
+	elseif kind == "train" then
+		local train = UiKit.state:FindFirstChild("Train")
+		if not on then
+			return TrainPath.prize(0), "GRAB", nil -- where it comes out of the wall
+		elseif not train or not train:GetAttribute("Active") or not train:GetAttribute("HasPrize") then
+			return nil, "", nil -- somebody has fired it
+		end
+		return TrainPath.prize(math.max(0, UiKit.now() - (train:GetAttribute("StartedAt") or 0))), "GRAB", nil
 	end
-	return UiKit.pose(203), if kind == "jar" then "SMASH" else "GRAB"
+	return UiKit.pose(203), "SMASH", 203
 end
 
 local function pointAll(me: Vector3, myTeam: number, _now: number)
 	table.clear(used)
+	through = 0
+	gate.box.Visible = false
 	local mySlot = UiKit.mySlot()
 	local mine = UiKit.slot(mySlot)
 	local alive = mine ~= nil and mine:GetAttribute("Alive") == true
@@ -788,21 +937,28 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 		local at: Vector3?, word = nil, ""
 		if guided then
 			local target = TargetRules.byNumber[Hud.guide :: number]
-			bigPoint((if target then target.kind else "duck") .. "0", guided + Vector3.new(0, 9, 0), me, "SHOOT", C.brassUp)
+			bigPoint((if target then target.kind else "duck") .. "0", guided + Vector3.new(0, 9, 0), me, "SHOOT", C.brassUp, Hud.guide)
 		elseif job then
-			if carrying() then
-				bigPoint("base" .. myTeam, UiKit.baseTop(myTeam), me, "HOME", C.brassUp)
+			local held, throw = carrying()
+			if held then
+				local to = if throw then 3 - myTeam else myTeam
+				bigPoint("base" .. to, UiKit.baseTop(to), me, if throw then "FIRE" else "HOME", C.brassUp, 100 + to)
 			else
-				at, word = jobPlace(job, def, me, myTeam)
+				local goal
+				at, word, goal = jobPlace(job, def, me, myTeam)
 				if at then
-					bigPoint(job:GetAttribute("Kind") .. (job:GetAttribute("Owner") or 0), at, me, word, C.brassUp)
+					local kind = job:GetAttribute("Kind")
+					if kind == "jar" and word ~= "SMASH" then
+						kind = "pilot"
+					end
+					bigPoint(kind .. (job:GetAttribute("Owner") or 0), at, me, word, C.brassUp, goal)
 				end
 			end
 		end
 		if not used[BIG] then
 			local top = UiKit.baseTop(3 - myTeam)
 			if (top - me).Magnitude > H.goalHide and ctx.Lock.slot ~= 103 - myTeam then
-				bigPoint("base" .. (3 - myTeam), top, me, "", UiKit.teamColors(3 - myTeam).up)
+				bigPoint("base" .. (3 - myTeam), top, me, "", UiKit.teamColors(3 - myTeam).up, 103 - myTeam)
 			end
 		end
 	end
@@ -891,6 +1047,14 @@ local function updateMarks(now: number)
 
 	local tag = 1
 	local eye = cam.Position
+	-- the lock bracket closes round one plane: its name stands on top of the bracket, not in it
+	local framed = if ctx.Lock.slot ~= 0 then ctx.Lock.slot else lockSlot
+	local reach = 0
+	if framed ~= 0 then
+		local k = math.clamp((now - lockSince) / Combat.Lock.time, 0, 1)
+		local turn = math.rad(45 * (1 - k))
+		reach = (60 - 25 * k) * (math.cos(turn) + math.sin(turn)) + 5
+	end
 	for i = 1, 12 do
 		local other = UiKit.slot(i)
 		if i ~= n and other and other:GetAttribute("Alive") then
@@ -918,7 +1082,12 @@ local function updateMarks(now: number)
 				if seen and t then
 					tag += 1
 					t.box.Visible = true
-					t.box.Position = UDim2.fromOffset(x / scale, y / scale)
+					local high = y / scale
+					if i == framed then
+						local _, middle = UiKit.project(cam, fov, size, cf.Position)
+						high = math.min(high, middle / scale - reach)
+					end
+					t.box.Position = UDim2.fromOffset(x / scale, high)
 					if t.slot ~= i or t.box:GetAttribute("Team") ~= team or t.box:GetAttribute("Contrast") ~= contrast then
 						t.slot = i
 						t.box:SetAttribute("Team", team)
@@ -1128,6 +1297,10 @@ local function updateWarning(now: number)
 		warning.arrow.Rotation = if side < 0 then 180 else 0
 		local touch = UiKit.device() == "touch"
 		warning.key.Visible = not touch
+		-- no key to show on touch, and LOCK is close on a small phone
+		warning.box.Size = UDim2.fromOffset(if touch then 200 else 250, 50)
+		warning.box.Position = UDim2.new(0.5, if touch then -16 else 0, 0.5, if touch then 42 else 58)
+		warning.words.Size = UDim2.new(1, if touch then -60 else -120, 1, -2)
 		warning.words.Text = if touch and not UiKit.canRoll() then "ROCKET! TURN" else "ROCKET! ROLL"
 		warning.key.Label.Text = (if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).roll
 	end
