@@ -160,6 +160,25 @@ end
 
 local watch = { slot = nil :: number?, spot = Vector3.zero, since = 0, angle = 0, focus = Vector3.zero, turned = false }
 
+-- Squeezed against a wall you would only see a wing: stand where there is most room instead
+local sinceMove = 0
+local function roomier(out: number)
+	local best, bestRoom = watch.angle, 0
+	for i = 0, 11 do
+		local angle = watch.angle + i * math.pi / 6
+		local offset = Vector3.new(sin(angle) * out, out * 0.35, cos(angle) * out)
+		local hit = Collide.cast(watch.focus, offset, SOFT)
+		local room = if hit then (hit - watch.focus).Magnitude else offset.Magnitude
+		if room > bestRoom + 4 then
+			best, bestRoom = angle, room
+		end
+	end
+	if best ~= watch.angle then
+		watch.angle = best
+		distance = math.max(bestRoom * 0.9, Config.minDistance)
+	end
+end
+
 local function circle(dt: number)
 	watch.since += dt
 	local slot = watch.slot
@@ -184,6 +203,15 @@ local function circle(dt: number)
 	watch.angle += rad(ORBIT) * dt
 	local out = if watch.since > WRECK then Config.spectate else Config.distance
 	local offset = Vector3.new(sin(watch.angle) * out, out * 0.35, cos(watch.angle) * out)
+	sinceMove += dt
+	if watch.since > WRECK and sinceMove > 1.2 then
+		local wall = Collide.cast(watch.focus, offset, SOFT)
+		if wall and (wall - watch.focus).Magnitude < out * 0.5 then
+			sinceMove = 0
+			roomier(out)
+			offset = Vector3.new(sin(watch.angle) * out, out * 0.35, cos(watch.angle) * out)
+		end
+	end
 	local spot = watch.focus + offset.Unit * reach(watch.focus, offset, dt)
 	local goal = CFrame.lookAt(spot, watch.focus)
 	-- glide when it is a short way, so the first moment does not jerk

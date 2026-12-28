@@ -530,7 +530,8 @@ return {
 	Collect = { chips = 7, sparks = 6, pull = 260 }, -- pull: how hard bits chase the plane
 
 	-- Lamps burn in the colour of the team that lives there; so does the air, a little
-	Home = { pale = 0.25, ambientMix = 0.3, ambientSpeed = 2.4 },
+	Home = { glass = 0.35, -- how much of the team colour a glowing shade or bulb takes: all of it is a flat red blob
+		pale = 0.25, ambientMix = 0.3, ambientSpeed = 2.4 },
 	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
 	Bonus = { gap = 0.4, reach = 200, glitter = 3, taken = 14 },
 
@@ -823,6 +824,8 @@ return {
 		globalShadows = { Low = false, Medium = true, High = true },
 		lampShadows = { Low = false, Medium = false, High = true },
 		brightness = { Low = 0.6, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
+		exposure = { Low = -0.45, Medium = 0, High = 0 }, -- added to the place's own: without shadows white walls glare
+		sky = { Low = 0.35, Medium = 1, High = 1 }, -- of the sky's light on everything, indoors too when there are no shadows
 	},
 	Settings = { quality = "Quality", reducedShake = "ReduceShake", reducedFlash = "ReduceFlash" }, -- keys read from ctx.Settings
 }

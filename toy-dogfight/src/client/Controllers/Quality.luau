@@ -30,7 +30,7 @@ local shown = 0 -- last level told to everyone
 local listeners: { [number]: (Level) -> () } = {}
 local nextListener = 0
 local lampShadows: { [Light]: boolean } = {} -- house lights that were built to cast shadows
-local sun = 1
+local sun, exposure, sky = 1, 0, 1
 local fps = 60
 
 local clock, frames, sum = 0, 0, 0
@@ -59,6 +59,8 @@ end
 
 local function setSun()
 	Lighting.Brightness = sun * Quality.pick(Q.brightness)
+	Lighting.ExposureCompensation = exposure + Quality.pick(Q.exposure)
+	Lighting.EnvironmentDiffuseScale = sky * Quality.pick(Q.sky)
 end
 
 function Quality.device(): string
@@ -175,7 +177,7 @@ function Quality.init(c: any)
 	ctx = c
 	device = detect()
 	index = table.find(ORDER, Q.start[device]) or 2
-	sun = Lighting.Brightness
+	sun, exposure, sky = Lighting.Brightness, Lighting.ExposureCompensation, Lighting.EnvironmentDiffuseScale
 end
 
 function Quality.start(c: any)

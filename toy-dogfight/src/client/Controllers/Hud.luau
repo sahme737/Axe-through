@@ -792,8 +792,13 @@ local function point(key: string, at: Vector3, team: number, label: string, colo
 			p.arrow.Rotation = 90
 			above = true
 		end
-		if UiKit.device() == "touch" then
+	end
+	if UiKit.device() == "touch" then -- never on the stick, the lever or the buttons
+		if on and key == BIG then
 			left = math.min(left, w - H.thumbs.X * scale)
+		end
+		if left < H.thumbLeft * scale or left > w - H.thumbs.X * scale then
+			top = math.min(top, h - H.thumbs.Y * scale)
 		end
 	end
 	if key == BIG then

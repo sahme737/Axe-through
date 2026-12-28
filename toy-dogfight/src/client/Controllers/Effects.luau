@@ -1383,7 +1383,7 @@ end
 local function lampOf(room: RoomState, item: RoomItem)
 	local lit = Fx.Colors.lit[room.team]
 	if lit then
-		item.inst.Color = if item.light then lit:Lerp(WHITE, Fx.Home.pale) else lit
+		item.inst.Color = if item.light then lit:Lerp(WHITE, Fx.Home.pale) else item.color:Lerp(lit, Fx.Home.glass)
 	else
 		item.inst.Color = item.color
 	end

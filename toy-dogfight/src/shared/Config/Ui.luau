@@ -91,6 +91,7 @@ return {
 		leadRange = 170,
 		leadCone = 20, -- degrees
 		arrowInset = 74, -- units from the edge
+		thumbLeft = 360, -- and up to here from the left: the stick and the speed lever
 		thumbs = Vector2.new(240, 300), -- on touch an edge marker stays this far from the right and from the bottom
 		pinTop = 290, -- a marker's pin stands above its thing only below this line: over it are the bars and the news
 		gate = Vector2.new(26, 36), -- studs of a doorway the "through here" frame covers
