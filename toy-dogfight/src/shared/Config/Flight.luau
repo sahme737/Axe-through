@@ -139,7 +139,7 @@ return {
 		mouseFull = 0.32, -- share of screen height from the centre that means full turn
 		rollSwipe = 90, -- px flick on the right side within rollSwipeTime = roll
 		rollSwipeTime = 0.22,
-		invertY = false, -- default setting; "up is up"
+		invertY = true, -- default setting: pull back to climb, like a real plane (Syed, 2026-12-28)
 	},
 
 	Camera = {

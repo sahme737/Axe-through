@@ -559,7 +559,7 @@ do
 	assert(T.running(), "starts in the first match")
 	h.step(0.25, 40)
 	assert(asked(h, "TutorialDone") == 0, "takes its time")
-	h.step(0.25, 280)
+	h.step(0.25, 300)
 	assert(not T.running() and asked(h, "TutorialDone") == 1, "ends by itself")
 	h.push({ tutorialDone = true })
 	h.step(1 / 60, 200)

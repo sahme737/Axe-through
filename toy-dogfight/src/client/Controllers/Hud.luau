@@ -189,6 +189,10 @@ local function statusText(): (string?, Color3)
 	if phase == "Finale" then
 		return "Rooms score double", C.brassUp
 	end
+	local team = UiKit.teamOf(UiKit.mySlot())
+	if t < Ui.Hud.goalTime and team ~= 0 then
+		return `Shoot {Ui.Team[3 - team].name}, light rooms. Top score wins`, C.brassUp
+	end
 	return nil, C.brass
 end
 

@@ -1,5 +1,5 @@
 --!strict
--- Flight school: five short lines inside the real first match, then single hints the first time something matters.
+-- Flight school: the aim of the game and five short lines inside the real first match, then single hints the first time something matters.
 --   Tutorial.cover(on)     the line steps aside while something you did is on screen (Feed)
 -- It never pauses or blocks the game. SKIP is always there. Finishing and skipping both send TutorialDone, once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -186,8 +186,8 @@ local function update(dt: number)
 	stepTime += dt
 	local input = ctx.Input.read()
 	local id = STEPS[step].id
-	local need = 0.8
-	local trying = (id == "steer" and input.steer.Magnitude > 0.35) or (id == "boost" and ctx.Pilot.state and ctx.Pilot.state.boosting)
+	local need = if id == "goal" then Ui.Tutorial.readTime else 0.8
+	local trying = id == "goal" or (id == "steer" and input.steer.Magnitude > 0.35) or (id == "boost" and ctx.Pilot.state and ctx.Pilot.state.boosting)
 	if trying then
 		effort += dt
 	end

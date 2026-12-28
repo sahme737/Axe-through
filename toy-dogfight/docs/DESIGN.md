@@ -209,12 +209,13 @@ Fresh profile, touch screen. If alone, all enemy bots are Rookies.
 |---|---|
 | 0:00 | Home: Sprout on the workbench, one big **FLY** button. No pop-ups, no gifts yet |
 | 0:03 | FLY. Straight off a shelf at 77 studs/s, protected, heading for open air |
-| 0:05 | Step 1, stick ring pulses: "Steer with your thumb" |
-| 0:09 | Step 2: "Hold FIRE" with an enemy Rookie flying level ahead inside 100 studs. First hit about here |
-| 0:20 | Step 3 when that plane falls, or after 15 s: "Hold BOOST to go faster" |
-| 0:26 | Step 4, arrow to the hallway switch: "Fly through the ring to turn on your light" |
+| 0:04 | Step 1, 5 s to read: "Shoot planes, light rooms. Top score wins!" The same aim stays under the score for the first 30 s of every match |
+| 0:09 | Step 2, stick ring pulses: "Pull the stick down to climb". Down climbs and up dives on every device; a settings switch turns it round |
+| 0:13 | Step 3: "Hold FIRE to shoot enemy planes" with an enemy Rookie flying level ahead inside 100 studs. First hit about here |
+| 0:22 | Step 4 when that plane falls, or after 15 s: "Hold BOOST to go faster" |
+| 0:28 | Step 5, arrow to the hallway switch: "Fly through the ring to turn on your light" |
 | 0:40 | The hallway turns their colour, with the capture banner. This is the game's hook |
-| 0:45 | Step 5 at the first pickup: "Tap SPECIAL to use it". Then only hints when they matter |
+| 0:47 | Step 6 at the first pickup: "Tap SPECIAL to use it". Then only hints when they matter |
 | 1:10 | Train call: "First plane to the train wins the big firework" |
 | about 2:00 | First time down: "Your team's rooms launch you again". Back in 3 s |
 | 4:00 | "Last minute! Rooms score double" |

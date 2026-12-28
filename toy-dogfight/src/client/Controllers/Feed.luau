@@ -443,7 +443,7 @@ end
 function WAITS.Phase(data, me)
 	if data.phase == "Playing" then
 		local team = UiKit.teamOf(me)
-		Feed.banner("MATCH ON", if team ~= 0 then `You fly for {Ui.Team[team].name}. Light the rooms!` else "", team, 5)
+		Feed.banner("MATCH ON", if team ~= 0 then `You are {Ui.Team[team].name}. Shoot {Ui.Team[3 - team].name}, light rooms!` else "", team, 5)
 	elseif data.phase == "Finale" then
 		Feed.banner("LAST MINUTE", "Every room scores double", 0, 6)
 	end

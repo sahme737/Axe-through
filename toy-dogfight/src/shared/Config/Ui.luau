@@ -8,6 +8,8 @@ export type Step = { id: string, touch: string, mouse: string, gamepad: string }
 local OSWALD = "rbxasset://fonts/families/Oswald.json"
 local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
 
+local GOAL = "Shoot planes, light rooms. Top score wins!"
+
 return {
 	Title = { "TOY", "DOGFIGHT" }, -- working title: Syed picks the final name
 
@@ -89,6 +91,7 @@ return {
 		closeGap = 40, -- points behind: one more room could still win it
 		arrowInset = 74, -- units from the edge
 		streakFrom = 3,
+		goalTime = 30, -- the aim of the game stays under the score this long at the start of a match
 	},
 
 	-- Units from the bottom right corner of the safe area to the middle of each button
@@ -168,9 +171,11 @@ return {
 	-- Tutorial: one line at a time, at most eight words
 	Tutorial = {
 		stepTime = 15, -- moves on by itself
+		readTime = 5, -- the first line has nothing to do, only to read
 		steps = {
-			{ id = "steer", touch = "Steer with your thumb", mouse = "Steer with the mouse", gamepad = "Steer with the left stick" },
-			{ id = "fire", touch = "Hold FIRE to shoot", mouse = "Hold click to shoot", gamepad = "Hold the right trigger to shoot" },
+			{ id = "goal", touch = GOAL, mouse = GOAL, gamepad = GOAL },
+			{ id = "steer", touch = "Pull the stick down to climb", mouse = "Pull the mouse down to climb", gamepad = "Pull the left stick down to climb" },
+			{ id = "fire", touch = "Hold FIRE to shoot enemy planes", mouse = "Hold click to shoot enemy planes", gamepad = "Hold right trigger to shoot enemy planes" },
 			{ id = "boost", touch = "Hold BOOST to go faster", mouse = "Hold Shift to go faster", gamepad = "Hold A to go faster" },
 			{ id = "ring", touch = "Fly through the ring, light your room", mouse = "Fly through the ring, light your room", gamepad = "Fly through the ring, light your room" },
 			{ id = "special", touch = "Grab a pickup, then tap SPECIAL", mouse = "Grab a pickup, then press F", gamepad = "Grab a pickup, then press X" },
@@ -213,7 +218,7 @@ return {
 	Settings = {
 		-- key, label, kind, default. Keys are what ctx.Settings.get(key) takes.
 		{ key = "Sensitivity", label = "Steering speed", kind = "slider", default = 0.5, group = "Flying" },
-		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = false, group = "Flying" },
+		{ key = "InvertY", label = "Pull back to climb", kind = "switch", default = true, group = "Flying" },
 		{ key = "WallHelp", label = "Help me miss walls", kind = "switch", default = true, group = "Flying" },
 		{ key = "ReduceShake", label = "Less camera shake", kind = "switch", default = false, group = "Comfort" },
 		{ key = "vibration", label = "Vibration", kind = "switch", default = true, group = "Comfort" },
@@ -224,6 +229,7 @@ return {
 	} :: { { key: string, label: string, kind: string, default: any, group: string, options: { string }? } },
 
 	Tips = {
+		"Two ways to score: shoot planes down and light up rooms.",
 		"Fly through a light switch to turn the room your color.",
 		"A room that was just turned is locked for a few seconds.",
 		"A roll shakes off a rocket.",

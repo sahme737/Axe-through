@@ -394,6 +394,16 @@ do
 	t.settings.InvertY = true
 	h.step(1 / 60)
 	assert(In.read().steer.Y < -0.9, "inverted")
+	-- Syed: pulling down climbs, unless you switch it off
+	t.settings.InvertY = nil
+	t.mouse.at = V2.new(640, 620)
+	h.step(1 / 60, 5)
+	assert(In.read().steer.Y > 0.9, "pull back to climb is the default")
+	for _, entry in h.require("Shared/Config/Ui").Settings do
+		assert(entry.key ~= "InvertY" or entry.default == true, "the switch must show it")
+	end
+	t.mouse.at = V2.new(640, 100)
+	h.step(1 / 60, 5)
 	t.settings.InvertY = false
 	-- keys win, and the cursor stays out of it afterwards
 	key(E.KeyCode.A, true)
