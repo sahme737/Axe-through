@@ -144,10 +144,10 @@ local function touched(s: State, normal: Vector3, into: number, _: Types.PlaneSt
 	s.touch = B.cooldown
 	if into >= B.hardSpeed then
 		s.stun = B.hardStun
-		s.speed = max(H.minSpeed, s.speed * 0.6)
+		s.speed = max(min(s.speed, H.bounceSpeed), s.speed * 0.6)
 		s.boosting = false
 	else
-		s.speed = max(H.minSpeed, s.speed - into * 0.25)
+		s.speed = max(min(s.speed, H.bounceSpeed), s.speed - into * 0.25)
 	end
 	return true
 end

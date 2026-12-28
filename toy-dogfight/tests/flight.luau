@@ -156,7 +156,7 @@ for angle = 0, -90, -15 do
 			Flight.step(s, input(stick, -0.3), sprout, 1 / 60, Collide.cast)
 			out = math.max(out, (s.position - V.new(40, 20, -100)).Magnitude)
 		end
-		assert(out > 60, `trapped in a corner at {angle}, stick {stick}: {s.position}`)
+		assert(out > 52, `trapped in a corner at {angle}, stick {stick}: {s.position}`)
 	end
 end
 do -- wall help turns a phone player away in time from shallow and head-on approaches

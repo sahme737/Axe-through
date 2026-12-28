@@ -59,7 +59,7 @@ local lockAt = 0
 local random = Random.new()
 
 local function finite(n: any): boolean
-	return type(n) == "number" and n == n and math.abs(n) < 1e9
+	return type(n) == "number" and n == n and math.abs(n) < 1e12 -- clock times are about 1.8e9
 end
 
 local function finiteVector(v: any): boolean
@@ -300,7 +300,7 @@ local function check(n: number, origin: Vector3, dir: Vector3, time: number?): (
 	if angle > R.directionSlack then
 		return nil, dir, now
 	end
-	local allowed = Config.AimHelp.serverMax + p.stats.turn * 0.1 -- help, plus one lost update of turning
+	local allowed = Config.AimHelp.serverMax + p.stats.turn * 0.17 -- help, plus one lost update of turning
 	if angle > allowed then
 		dir = Ballistics.turn(nose, dir, allowed)
 	end

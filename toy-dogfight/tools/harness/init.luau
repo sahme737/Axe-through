@@ -303,7 +303,7 @@ function H.new(options)
 		side = options.side or "server",
 		studio = options.studio or false,
 		now = 0,
-		epoch = 1000000,
+		epoch = 1798493737.25, -- a real date: with a small clock, a server that refused every shot of a person passed all tests (2026-12-28)
 		sent = {},
 		players = {},
 		renderSteps = {},
