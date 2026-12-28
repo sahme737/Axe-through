@@ -191,7 +191,7 @@ for owner = 1, 2 do
 	fresh("bomber", owner)
 	run(5)
 	local by = if owner == mine then foe else me
-	Targets.hurt(201, by, Bases.full * 0.025, "pellet", V.zero)
+	Targets.hurt(201, by, Bases.full * M.Jobs.bomber.health / 2, "pellet", V.zero)
 	run(0.5)
 	near(folder:GetAttribute("Share"), 0.5, "its health on the marker")
 	break_(201, by)
