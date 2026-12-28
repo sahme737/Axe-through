@@ -39,6 +39,12 @@ local function count(root)
 	return #root:GetDescendants()
 end
 
+-- What a lamp shows for a colour: its own light, part of the way to it
+local function lampWant(t, lamp, color)
+	local mix = if color == t.Fx.Colors.golden then 0.75 else t.Fx.Capture.lampMix
+	return lamp:GetAttribute("TestBase"):Lerp(color, mix)
+end
+
 local ORDER = { "Quality", "Effects", "Ambience" }
 
 local function boot(options)
@@ -51,14 +57,19 @@ local function boot(options)
 	h.localPlayer = h.addPlayer("Ann", 101)
 	local I, V, CF = h.env.Instance, h.env.Vector3, h.env.CFrame
 	local Lighting = h.game:GetService("Lighting")
-	Lighting.Ambient = h.env.Color3.new(0.42, 0.43, 0.47)
-	Lighting.Brightness = 2.4
+	Lighting.Ambient = h.env.Color3.new(0.65, 0.63, 0.6)
+	Lighting.Brightness = 3
 	Lighting.GlobalShadows = true
 	Lighting.OutdoorAmbient = h.env.Color3.new(0.5, 0.52, 0.56)
 	Lighting.ClockTime = 11
 	h.camera.CFrame = CF.new(-150, 60, 40)
 	if options.house then
 		h.require("Server/Services/HouseBuilder").build().Parent = h.workspace
+		for _, d in h.workspace:GetDescendants() do
+			if d:IsA("Light") then
+				d:SetAttribute("TestBase", d.Color)
+			end
+		end
 	else
 		local house = I.new("Folder")
 		house.Name = "House"
@@ -450,8 +461,8 @@ do
 	E.impact("pellet", V.new(-150, 0, 10), V.yAxis, 2)
 	local paint = named("Splat", true)
 	assert(#paint == 3 and paint[1].CFrame.Position.Y < 0.2, "splat")
+	assert(math.abs(paint[1].Color.R - t.Fx.Splat.paint[2].R) < 0.01, "splat colour")
 	local blue = t.h.require("Shared/Paints").Team[2]
-	assert(math.abs(paint[1].Color.B - blue.B) < 0.01, "splat colour")
 	E.impact("pellet", V.new(-150, 30, 10), V.yAxis, 2, 5)
 	assert(#named("Splat", true) == 3, "a hit left a splat in the air")
 
@@ -567,10 +578,8 @@ do
 	noErrors(t, "boot house")
 	local kitchen, hall = lamps("Kitchen"), lamps("Hallway")
 	assert(#kitchen > 0 and #hall > 0 and #lamps("Living") > 0, "no lamps found")
-	local red = Colors.lit[1]:Lerp(Colors.white, 0.25)
-	local blue = Colors.lit[2]:Lerp(Colors.white, 0.25)
 	for _, l in kitchen do
-		assert(near(l.Color, red), `kitchen starts red: {l:GetFullName()} {l.Color} not {red}`)
+		assert(near(l.Color, lampWant(t, l, Colors.lit[1])), `kitchen starts red: {l:GetFullName()} {l.Color}`)
 	end
 	local lit, all = hoop("Kitchen")
 	assert(lit[1] == all and all > 20, "kitchen hoop")
@@ -590,7 +599,7 @@ do
 	t.h.step(1 / 30, 3)
 	local far, close = 0, 0
 	for _, l in hall do
-		if near(l.Color, blue) then
+		if near(l.Color, lampWant(t, l, Colors.lit[2])) then
 			close += 1
 		else
 			far += 1
@@ -599,9 +608,9 @@ do
 	assert(far > 0, "the colour should sweep, not jump")
 	t.h.step(1 / 30, 120)
 	for _, l in hall do
-		assert(near(l.Color, blue), "hall lamp not blue")
+		assert(near(l.Color, lampWant(t, l, Colors.lit[2])), "hall lamp not blue")
 	end
-	assert(hall[1].Brightness > dark * 3, "lamp did not come on")
+	assert(hall[1].Brightness > dark * 2, "lamp did not come on")
 	assert((lever("Hallway").CFrame.LookVector - before.LookVector).Magnitude > 0.2, "lever did not flip")
 	assert((lever("Hallway").CFrame.Position - before.Position).Magnitude < 0.01, "lever moved away")
 
@@ -992,7 +1001,7 @@ do
 		for _, d in house:GetDescendants() do
 			if d:IsA("Light") and d:GetAttribute("RoomLight") == "Kitchen" then
 				local want = t.Fx.Colors[tag] or t.Fx.Colors.lit[tag]
-				want = want:Lerp(t.Fx.Colors.white, 0.25)
+				want = lampWant(t, d, want)
 				if math.abs(d.Color.R - want.R) + math.abs(d.Color.B - want.B) > 0.02 then
 					return false
 				end
@@ -1020,14 +1029,15 @@ do
 	surprise("golden", 0, 6)
 	t.state:SetAttribute("GoldenRoom", "Hallway")
 	t.h.step(1 / 30, 90)
-	local golden = t.Fx.Colors.golden:Lerp(t.Fx.Colors.white, 0.25)
+	local golden = t.Fx.Colors.golden
 	local function all(color, room)
 		for _, d in house:GetDescendants() do
 			if
 				d:IsA("Light")
 				and (if room then d:GetAttribute("RoomLight") == room else t.rooms:FindFirstChild(d:GetAttribute("RoomLight") or "?"))
 			then
-				if math.abs(d.Color.R - color.R) + math.abs(d.Color.B - color.B) > 0.02 then
+				local want = lampWant(t, d, color)
+				if math.abs(d.Color.R - want.R) + math.abs(d.Color.B - want.B) > 0.02 then
 					return false
 				end
 			end
@@ -1048,7 +1058,7 @@ do
 	t.state:SetAttribute("Phase", "Results")
 	game(t, "Results", { winner = 2 })
 	t.h.step(1 / 30, 3)
-	local blue = t.Fx.Colors.lit[2]:Lerp(t.Fx.Colors.white, 0.25)
+	local blue = t.Fx.Colors.lit[2]
 	assert(not all(blue), "the colour should run through the house, not jump")
 	t.h.step(1 / 30, 120)
 	assert(all(blue), "house not in the winner's colour")
@@ -1206,8 +1216,8 @@ do
 	end
 	local first, final = nearest()
 	for team, order in { [2] = "burst first", [1] = "capture first" } do
-		local goal = t.Fx.Colors.lit[team]:Lerp(t.Fx.Colors.white, 0.25)
 		local function off(d)
+			local goal = lampWant(t, d, t.Fx.Colors.lit[team])
 			return math.abs(d.Color.R - goal.R) + math.abs(d.Color.B - goal.B)
 		end
 		kitchen:SetAttribute("Owner", 3 - team)
@@ -1242,7 +1252,7 @@ do
 	assert(
 		h2.ctx.Effects.dark() == 0
 			and L.ClockTime == 11
-			and math.abs(L.Brightness - 2.4) < 1e-4
+			and math.abs(L.Brightness - 3) < 1e-4
 			and math.abs(L.OutdoorAmbient.R - 0.5) < 1e-3,
 		"joiner stays in the dark"
 	)

@@ -281,7 +281,12 @@ return {
 		slotRange = { Low = 140, Medium = 260, High = 500 }, -- trails of other planes
 	},
 
-	Splat = { life = 22, fade = 2, size = { 1.7, 2.9 }, thick = 0.07, drops = { Low = 0, Medium = 1, High = 2 } },
+	Splat = {
+		life = 22, fade = 2, size = { 1.7, 2.9 }, thick = 0.07, drops = { Low = 0, Medium = 1, High = 2 },
+		-- Lighter than the team colours, with cream drops: on dark wood the plain red looked like blood
+		paint = { rgb(255, 128, 98), rgb(84, 170, 255) },
+		drop = rgb(255, 244, 214),
+	},
 	Muzzle = { sparks = 2, puffs = 1 },
 	Impact = { spray = 7, sparks = 2 },
 	-- A confirmed hit: white pop plus paint flying back at the shooter. Misses only leave a splat.
@@ -350,10 +355,11 @@ return {
 		fade = 0.45,
 		chips = 26,
 		glitter = 14,
-		unlitBrightness = 0.15, -- of a lamp's own brightness while nobody holds the room
+		unlitBrightness = 0.5, -- of a lamp's own brightness while nobody holds the room
 		litBrightness = 1.35,
-		ambientMix = 0.42, -- how much the room you are in takes its owner's colour
-		unlitAmbient = 0.62,
+		lampMix = 0.3, -- how far a lamp's light turns to the owner's colour. In Roblox 0.75 drowned the whole room
+		ambientMix = 0.14, -- how much the room you are in takes its owner's colour
+		unlitAmbient = 0.88,
 		ambientSpeed = 2.4, -- 1/s
 		leverAngle = 24, -- degrees either way; middle = nobody
 		leverSpeed = 9,

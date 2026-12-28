@@ -569,7 +569,6 @@ local function sizeSplats()
 		local p = newPart("Splat")
 		p.Shape = Enum.PartType.Cylinder
 		p.Material = Enum.Material.SmoothPlastic
-		p.Reflectance = 0.1
 		table.insert(splats, { part = p, dies = 0, faded = true })
 	end
 	while #splats > cap do
@@ -600,7 +599,7 @@ function Effects.splat(position: Vector3, normal: Vector3, color: Color3, size: 
 	for _ = 1, pick(Fx.Splat.drops) do
 		local a = rng:NextNumber() * TAU
 		local away = (side.YVector * math.cos(a) + side.ZVector * math.sin(a)) * main * rng:NextNumber(0.55, 0.85)
-		disc(position + away, n, color, main * rng:NextNumber(0.18, 0.4))
+		disc(position + away, n, Fx.Splat.drop, main * rng:NextNumber(0.18, 0.4))
 	end
 end
 
@@ -1351,13 +1350,13 @@ function Effects.impact(weapon: string, position: Vector3, normal: Vector3?, tea
 	end
 	if Fx.Blast[weapon] then
 		if normal and not hit then
-			Effects.splat(position, normal, color, 5)
+			Effects.splat(position, normal, Fx.Splat.paint[team or 0] or color, 5)
 		end
 		Effects.blast(weapon, position, team)
 	elseif hit then
 		Effects.emit("spray", position, normal, color, 4) -- small until the server's `Hit` confirms it
 	elseif normal then
-		Effects.splat(position, normal, color)
+		Effects.splat(position, normal, Fx.Splat.paint[team or 0] or color)
 		Effects.emit("spray", position, normal, color, Fx.Impact.spray)
 	end
 end
@@ -1477,7 +1476,7 @@ local function goalOf(room: RoomState, item: RoomItem): (Color3, number)
 	elseif item.light then
 		if lit then
 			local power = if room.gold then Fx.Golden.power else Fx.Capture.litBrightness
-			return lit:Lerp(WHITE, 0.25), item.brightness * power
+			return item.color:Lerp(lit, if room.gold then 0.75 else Fx.Capture.lampMix), item.brightness * power
 		end
 		return item.color, item.brightness * Fx.Capture.unlitBrightness
 	end
