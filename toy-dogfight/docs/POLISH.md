@@ -1,5 +1,7 @@
 # Polish pass: the spec
 
+> **Pivot, 2026-12-28: `docs/MISSIONS.md` wins over this file.** No rooms or light rings any more: two bases, toys, smashables, batteries, jobs.
+
 Three expert reviews of the finished first version (combat feel, match flow, coming back) merged into one build list. Syed approved building the recommended changes. Numbers live in Config. Every text below is the text to ship. Nothing here is sold, nothing sold gets stronger, no fake urgency.
 
 ## Contract (new names; code against these exactly)

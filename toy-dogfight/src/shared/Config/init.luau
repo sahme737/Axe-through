@@ -6,6 +6,7 @@ return {
 	Match = require(script.Match),
 	Kits = require(script.Kits),
 	Goals = require(script.Goals),
+	Missions = require(script.Missions),
 	Shop = require(script.Shop),
 	Ui = require(script.Ui),
 	Effects = require(script.Effects),

@@ -126,4 +126,18 @@ export type ProfileView = {
 	pickOffer: { string }?, -- two cosmetic ids to choose from
 }
 
+-- Something shots can hit that is not a plane (docs/MISSIONS.md 11). Numbers: 1-12 planes, 101/102 bases, 110+i Layout.Toys, 140+i Layout.Smash, 201+ job things
+export type Target = {
+	n: number,
+	id: string,
+	group: "base" | "toy" | "smash" | "job",
+	kind: string,
+	room: string,
+	position: Vector3,
+	to: Vector3?, -- other end of its lane
+	half: Vector3?, -- a box instead of a ball
+	radius: number,
+}
+export type BaseSpot = { room: string, cf: CFrame, half: Vector3, plan: Vector3, toaster: Vector3 }
+
 return nil

@@ -1,5 +1,7 @@
 # Design: rules and numbers
 
+> **Pivot, 2026-12-28: `docs/MISSIONS.md` wins over this file.** No rooms or light rings any more: two bases, toys, smashables, batteries, jobs.
+
 > **2026-12-28, Syed: "speed should be controllable... the fans move slower... a missile lock button... it auto aims".** Built, and it wins over anything older below.
 > - **Speed lever.** Any speed from 0.55 to 1.3 of cruise, and it stays where you leave it (slower turns a little tighter). Phone: a lever beside the stick. Keys: W faster, S slower, or the mouse wheel. Gamepad: right stick or d-pad up and down. Steering keys are now A, D and the arrows. Boost still goes past the lever.
 > - **Propellers show it:** single blades you can see turning when slow, a blur when fast. Desktop and gamepad also get a speed gauge.

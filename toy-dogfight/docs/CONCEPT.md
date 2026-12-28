@@ -1,5 +1,7 @@
 # Concept (approved direction, 2026-12-27)
 
+> **Pivot, 2026-12-28: `docs/MISSIONS.md` wins over this file.** No rooms or light rings any more: two bases, toys, smashables, batteries, jobs.
+
 A Roblox multiplayer dogfight inside a giant house. Red and Blue teams of chunky toy planes fight 6v6 for rooms in five-minute matches. Feel: Airfix Dogfighter (2000), rebuilt as an original all-ages Roblox game. Never use the Airfix name, real armies, real insignia or real plane models.
 
 **Syed's decisions:** win by capturing rooms as a team · our own chunky toy planes · realistic house with bright, shiny toys · new planes come from model kits built with parts you earn · build all of it, no separate flight test · very high quality, captivating, fun for a long time.
