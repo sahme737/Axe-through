@@ -84,5 +84,8 @@ Economy.*                                          -- pure reward, price and kit
 - Audio calls each controller must make are listed at the top of `docs/SOUNDS.md`.
 - Client own-plane state: `ctx.Pilot.state: FlightState?`, `ctx.Pilot.slot: number?`, `ctx.Pilot.alive(): boolean`; every plane as drawn: `ctx.RemotePlanes.pose(slot): (CFrame?, number speed)`, `ctx.RemotePlanes.model(slot): Model?` (own plane included). Input: `ctx.Input.kind(): "touch"|"mouse"|"gamepad"`, `ctx.Input.read(): FlightInput`, `ctx.Input.setTouch(steer, fire, boost, special, roll)` fed by TouchControls. Camera: `ctx.CameraRig.kick(amount)`, `ctx.CameraRig.mode("fly"|"menu"|"watch")`. Effects: `ctx.Effects.muzzle/impact/hit/burst/...`, called by Shots and by itself from `Game` events. Quality: `ctx.Quality.level(): "Low"|"Medium"|"High"`. Settings: `ctx.Settings.get(key)`.
 
+- `Flight.step(state, input, stats, dt, cast?, wind?)`; `Snapshot.packOwn(state, time, info?)`. `MatchState.Underdog` = trailing team getting help (0 none). `Drop` also carries `floor`, `team`; `DropTaken` slot 0 = faded. `Capture` team 0 = the light went out. Pellets and bands that miss or hit walls send no `ShotEnd`. `Hit.weapon` can be `crash`, `ram`, `fan`. Warmup hits do damage but score nothing.
+- More client calls: `Input.poll/firing/takeSpecial/park/stick`, `Pilot.cframe/stats/clock/team/downBy`, `CameraRig.mode("watch", slot?, position?)`, `CameraRig.snap()`, `RemotePlanes.velocity/boosting/rolling/sees/time`.
+
 ## Checks
 `bash tools/check.sh` compiles, lints, type-checks, builds, and runs `tests/` headlessly in lune, where real `CFrame`/`Instance` types exist. It must end with "All checks passed." Studio is not available to agents: say what has not been seen running.

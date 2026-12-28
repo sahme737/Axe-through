@@ -42,3 +42,33 @@ jobs:
         with:
           name: AxeThrough-place
           path: AxeThrough.rbxl
+
+  toy-dogfight:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: toy-dogfight
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin" && cd "$HOME/bin"
+          get() { curl -sSfL --retry 3 -o t.zip "$1" && unzip -o -q t.zip && rm t.zip; }
+          get https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-linux-x86_64.zip
+          get https://github.com/Kampfkarren/selene/releases/download/0.27.1/selene-0.27.1-linux.zip
+          get https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          get https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.71.0/luau-lsp-linux-x86_64.zip
+          get https://github.com/lune-org/lune/releases/download/v0.10.4/lune-0.10.4-linux-x86_64.zip
+          chmod +x *
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Compile, lint, type-check, build and simulate
+        run: bash tools/check.sh
+
+      - name: Upload place file
+        uses: actions/upload-artifact@v4
+        with:
+          name: ToyDogfight-place
+          path: toy-dogfight/build/ToyDogfight.rbxl
