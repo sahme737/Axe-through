@@ -1,0 +1,44 @@
+--!strict
+-- Client bootstrap: init every controller in order, then start them. See docs/TECH.md.
+local ORDER = {
+	"Quality",
+	"Settings",
+	"Audio",
+	"Input",
+	"TouchControls",
+	"CameraRig",
+	"Pilot",
+	"RemotePlanes",
+	"Shots",
+	"Effects",
+	"Ambience",
+	"Hud",
+	"Feed",
+	"Goals",
+	"Workbench",
+	"ShopUi",
+	"Results",
+	"Tutorial",
+	"Home",
+}
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local state = ReplicatedStorage:WaitForChild("MatchState")
+while not state:GetAttribute("Ready") do
+	state:GetAttributeChangedSignal("Ready"):Wait()
+end
+
+local ctx: { [string]: any } = {}
+for _, name in ORDER do
+	ctx[name] = (require :: any)(script.Controllers:FindFirstChild(name))
+end
+for _, name in ORDER do
+	if ctx[name].init then
+		ctx[name].init(ctx)
+	end
+end
+for _, name in ORDER do
+	if ctx[name].start then
+		ctx[name].start(ctx)
+	end
+end

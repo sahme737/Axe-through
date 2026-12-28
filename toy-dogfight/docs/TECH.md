@@ -1,0 +1,80 @@
+# Technical contract
+
+Every agent codes against this file. Change it only through the lead. Studs, seconds, degrees. 1 metre = 40 studs. Floor is y = 0. Plane forward is -Z (CFrame.LookVector).
+
+## Shape of the game
+- No characters (`CharacterAutoLoads=false`). A player IS a plane. Camera is Scriptable.
+- 12 **slots** (1-12): odd = Red (team 1), even = Blue (team 2). A slot holds a player or a bot. Team 0 = nobody.
+- Each client simulates **its own** plane with `Shared/Flight` and sends it 20x/s. The server sanity-checks it, keeps 1 s of history, and broadcasts every plane 20x/s. Bots run the same `Shared/Flight` on the server.
+- Planes are **not** replicated Parts. Each client builds and moves the models locally (`PlaneModel`), others interpolated 0.12 s behind.
+- **The server decides every hit, kill, capture, pickup, reward.** Shots are simulated on the server against rewound positions.
+- The house is built once by the server from `Shared/Layout` + `HouseBuilder` into `workspace.House`. Parts with `CanQuery=true` block planes and shots; pure decoration has `CanQuery=false`, all have `CanCollide=false, CanTouch=false, Anchored=true`.
+
+## Files and owners
+| Path | Owner |
+|---|---|
+| `src/shared/Types.luau`, `Net.luau`, `Config/init.luau`, `docs/TECH.md`, `tools/harness/`, `init.*.luau` bootstraps | lead |
+| `src/shared/Config/{Flight,Combat,Match,Kits,Goals}.luau` | designer |
+| `src/shared/{Flight,Collide,Snapshot,Ballistics,TrainPath,RoomRules}.luau`; `src/server/Services/{Slots,Planes,Weapons,Pickups,Rooms,Train,Match,Bots}.luau`; `tests/` | senior-dev (gameplay) |
+| `src/server/Services/{Profile,Kits,Goals,Shop,Analytics,Social}.luau`, `src/shared/{Economy}.luau`, `Config/Shop.luau` | senior-dev (data) with growth |
+| `src/client/Controllers/{Input,Pilot,CameraRig,RemotePlanes,Shots}.luau` | senior-dev (client) |
+| `src/client/Controllers/{Hud,TouchControls,Home,Workbench,Results,Goals,ShopUi,Settings,Tutorial,Feed}.luau`, `src/client/UiKit.luau`, `src/first/`, `Config/Ui.luau` | ui |
+| `src/client/Controllers/{Effects,Ambience,Quality}.luau`, `Config/Effects.luau` | vfx |
+| `src/shared/Layout.luau`, `src/server/Services/HouseBuilder.luau`, `src/server/House/*.luau`, Lighting in `default.project.json` | builder |
+| `src/shared/{PlaneModel,TrainModel,PickupModel,MeshKit}.luau`, `Config/Models.luau`, `tools/blender/` | graphics |
+| `src/client/Controllers/Audio.luau`, `Config/Sounds.luau`, `docs/SOUNDS.md` | audio |
+
+Never edit a file you don't own: report the change you need instead. Every file `--!strict`.
+
+## Module shape
+Services and controllers return a table with optional `init(ctx)` and `start(ctx)`. The bootstrap calls every `init` in order, then every `start`. `ctx` is a table of all modules by name (`ctx.Match`, `ctx.Hud`), so siblings are reached through `ctx`, never by requiring each other. Shared modules are required directly.
+
+## Replicated state (server writes attributes, clients read)
+`ReplicatedStorage.MatchState` (Folder), created by the server bootstrap via `Slots.init`/`Rooms.init`/...
+- Attributes on it: `Phase` ("Warmup"|"Playing"|"Finale"|"Results"), `EndsAt` (ServerTimeNow the phase ends), `RedScore`, `BlueScore`, `MatchId`, `RedHome`, `BlueHome` (room ids).
+- `Slots/<n>`: `Name`, `UserId` (0 = bot), `Team`, `PlaneId`, `Paint` (id), `Decal` (id), `Trail` (id), `Burst` (id), `Alive`, `Health`, `MaxHealth`, `Kills`, `Deaths`, `Assists`, `Captures`, `Score`, `Special` (weapon id or ""), `SpecialAmmo`, `Protected` (spawn protection), `RespawnAt`, `Vip`.
+- `Rooms/<RoomId>`: `Owner` (0/1/2), `Progress` (-1 full Red ... +1 full Blue), `Contested` (bool).
+- `Pickups/<id>`: `Kind`, `Available`, `RespawnAt`. Positions come from `Layout.Pickups`.
+- `Train`: `Active`, `StartedAt`, `HasPrize`.
+- Parts drops (from shot-down planes): remote events, not attributes.
+
+## Remotes (`Shared/Net`)
+`Net.event(name)`, `Net.unreliable(name)`, `Net.func(name)` return the instance on both sides.
+
+| Name | Kind | Direction | Arguments |
+|---|---|---|---|
+| `State` | unreliable | C->S | `buffer` from `Snapshot.packOwn(state)` |
+| `Snapshot` | unreliable | S->C | `buffer` from `Snapshot.packAll(time, list)` |
+| `Fire` | event | C->S | `origin: Vector3, dir: Vector3, shotTime: number` (primary gun) |
+| `Special` | event | C->S | `origin, dir, shotTime, targetSlot: number?` |
+| `Play` | event | C->S | none: join the match from the home screen (client is in the menu until then) |
+| `Leave` | event | C->S | none: back to the home screen |
+| `Correct` | event | S->C | `CFrame, speed`: server put your plane here (spawn, or rejected movement) |
+| `Game` | event | S->C | `kind: string, data: table`, see below |
+| `Profile` | event | S->C | full profile view table, whenever it changes |
+| `Action` | func | C->S | `name: string, data: table?` -> `{ok: boolean, error: string?, ...}` |
+
+`Game` kinds: `Shot {slot, weapon, origin, dir, id, target?}` · `ShotEnd {id, pos, normal?, hit}` · `Hit {slot, by, damage, pos, weapon}` · `Down {slot, by, weapon, pos, vel, assist?}` · `Spawn {slot, cf}` · `Capture {room, team, slots}` · `Pickup {slot, id, kind}` · `Drop {id, pos, parts}` · `DropTaken {id, slot}` · `Train {state: "coming"|"start"|"taken"|"gone", slot?}` · `RoomEvent {room, kind, on}` · `Phase {phase, endsAt}` · `Results {winner, red, blue, rows, rewards, mvp}` · `Reward {reason, amount}` · `Streak {slot, count}` · `Notice {text}` · `Bounce {slot, pos}`.
+
+`Action` names: `GetProfile` · `BuildPiece {planeId}` · `Equip {slot: "Plane"|"Paint"|"Decal"|"Trail"|"Burst"|"Propeller", id}` · `BuyCosmetic {id}` (with parts) · `ClaimGoal {id}` · `ClaimDaily` · `SetSetting {key, value}` · `TutorialDone` · `RedeemCode {code}`.
+
+## Shared module APIs
+```lua
+-- Types.luau exports: PlaneStats, FlightState, FlightInput, WeaponDef, ProfileView, ...
+Flight.new(cf: CFrame, speed: number): FlightState
+Flight.step(state, input: FlightInput, stats: PlaneStats, dt, cast: Collide.Cast?): Flight.Contact?   -- mutates state; same code on client and server
+Collide.cast(from: Vector3, delta: Vector3, radius: number): (Vector3?, Vector3?)                     -- hit position, normal; hits only workspace.House
+Collide.blocked(a: Vector3, b: Vector3): boolean
+Snapshot.packOwn/unpackOwn/packAll/unpackAll                                                           -- buffers; id, pos, rotation, speed, flags (boost, roll, firing)
+Ballistics.aim(origin, dir, targets, weapon): Vector3                                                  -- aim help, used by client and re-checked by server
+TrainPath.at(distance): CFrame ; TrainPath.length ; TrainPath.sample(elapsed): {engine, coach1, coach2, prize}
+Layout.Rooms / Layout.Shelves / Layout.Pickups / Layout.Switches / Layout.Track / Layout.Nav           -- pure data, see Types
+PlaneModel.build(planeId, look): Model            -- PrimaryPart "Body"; parts "Propeller"; Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special
+PlaneModel.pieces(planeId): {PieceInfo}           -- the kit pieces, for the workbench and the burst
+TrainModel.build(): {engine: Model, coach1: Model, coach2: Model}
+PickupModel.build(kind): Model
+Economy.*                                          -- pure reward, price and kit maths
+```
+
+## Checks
+`bash tools/check.sh` compiles, lints, type-checks, builds, and runs `tests/` headlessly in lune, where real `CFrame`/`Instance` types exist. It must end with "All checks passed." Studio is not available to agents: say what has not been seen running.

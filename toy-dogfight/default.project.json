@@ -1,0 +1,33 @@
+{
+  "name": "ToyDogfight",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ReplicatedFirst": { "Boot": { "$path": "src/first" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "EnableMouseLockOption": false,
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable"
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 100 } },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "ClockTime": 11,
+        "Brightness": 2.4,
+        "Ambient": [0.42, 0.43, 0.47],
+        "OutdoorAmbient": [0.5, 0.52, 0.56],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.8,
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.35
+      }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}

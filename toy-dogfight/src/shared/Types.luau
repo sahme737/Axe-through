@@ -1,0 +1,102 @@
+--!strict
+-- Shared types. See docs/TECH.md.
+
+export type PlaneStats = {
+	speed: number, -- cruise, studs/s
+	boostSpeed: number,
+	boostTime: number, -- seconds of boost in a full tank
+	boostRefill: number, -- seconds to refill from empty
+	turn: number, -- degrees/s, yaw
+	pitch: number, -- degrees/s
+	health: number,
+	damage: number, -- multiplier on the primary gun
+	radius: number, -- collision sphere
+}
+
+export type FlightInput = {
+	steer: Vector2, -- x: right +1, y: up +1
+	boost: boolean,
+	roll: number, -- -1 left, 0 none, 1 right (edge triggered by the caller)
+	brake: boolean,
+}
+
+export type FlightState = {
+	position: Vector3,
+	yaw: number, -- radians
+	pitch: number, -- radians, nose up positive
+	bank: number, -- radians, visual and used for the turn feel
+	speed: number,
+	boost: number, -- 0..1 tank
+	boosting: boolean,
+	rollTime: number, -- seconds left of a barrel roll, 0 = none
+	rollDir: number,
+	rollCooldown: number,
+	knock: Vector3, -- velocity added by bounces, fades out
+	stun: number, -- seconds of reduced control after a hard crash
+}
+
+export type Contact = { position: Vector3, normal: Vector3, speed: number, hard: boolean }
+
+export type WeaponDef = {
+	id: string,
+	name: string,
+	kind: "gun" | "rocket" | "spread" | "bomb" | "mine" | "blast",
+	damage: number,
+	speed: number,
+	life: number, -- seconds
+	radius: number, -- hit radius added to the plane's
+	rate: number, -- shots per second
+	ammo: number, -- 0 = unlimited
+	count: number, -- pellets per shot
+	spread: number, -- degrees
+	splash: number, -- studs, 0 = none
+	gravity: number,
+	homing: number, -- degrees/s
+	arm: number, -- seconds before it can hit
+}
+
+export type Room = {
+	id: string,
+	name: string,
+	min: Vector3, -- inside faces
+	max: Vector3,
+	home: number, -- 0 neutral, 1 or 2 = default home team
+}
+
+export type Shelf = { room: string, cf: CFrame } -- launch points, several per room
+export type Switch = { room: string, cf: CFrame, radius: number } -- ring centre, ring faces LookVector
+export type PickupSpot = { id: string, room: string, position: Vector3, kinds: { string } }
+export type NavPoint = { id: number, position: Vector3, room: string, links: { number }, tight: boolean }
+
+export type Look = {
+	paint: string,
+	decal: string,
+	trail: string,
+	burst: string,
+	propeller: string,
+	team: number,
+}
+
+export type PieceInfo = { name: string, label: string, parts: { string } }
+
+export type KitView = { planeId: string, pieces: number, total: number, owned: boolean }
+export type GoalView = { id: string, text: string, progress: number, target: number, reward: number, claimed: boolean }
+
+export type ProfileView = {
+	parts: number, -- the currency
+	xp: number,
+	level: number,
+	owned: { [string]: boolean }, -- planes and cosmetics by id
+	kits: { [string]: number }, -- planeId -> pieces built
+	equipped: { Plane: string, Paint: string, Decal: string, Trail: string, Burst: string, Propeller: string },
+	goals: { GoalView },
+	goalsResetAt: number,
+	streak: number,
+	dailyReady: boolean,
+	settings: { [string]: any },
+	stats: { [string]: number },
+	tutorialDone: boolean,
+	vip: boolean,
+}
+
+return nil
