@@ -11,6 +11,8 @@ Full list in `docs/STORE.md`. The essentials: Max Players **12** (not in the pro
 
 ## How it works
 - **`docs/MISSIONS.md` the game as it is now; it wins over the older documents.** Numbers: `src/shared/Config/Missions.luau`
+- `docs/FIGHT.md` how fighting, escaping and warnings work
+- `docs/LOOK.md` the look: light, colours, materials (never Roblox's Fabric), budget
 - `docs/CONCEPT.md` what and why · `docs/DESIGN.md` rules and numbers · `docs/POLISH.md` the polish pass, which wins over DESIGN
 - `docs/TECH.md` modules, remotes, attributes · `docs/SOUNDS.md` every sound slot · `docs/PLAN.md` acceptance and Syed's playtest list
 - Every number to tune is in `src/shared/Config/`.

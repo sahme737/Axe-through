@@ -71,6 +71,9 @@ local function lookWith(item: Kits.Cosmetic): (string, any)
 	local id, look = UiKit.myLook()
 	local worn: any = look
 	worn[FIELD[item.slot]] = item.id
+	if item.slot == "Paint" then
+		worn.team = 0 -- the colour you buy; on a team's plane it may shift (Paints.forTeam)
+	end
 	return id, worn
 end
 
@@ -189,7 +192,7 @@ local function sample(item: Kits.Cosmetic): (any, any)
 		return PlaneModel.build(id, { paint = "p_classic", decal = item.id, trail = "", burst = "", propeller = "", team = 1 }), { yaw = 214, tilt = 42, margin = 1 }
 	end
 	local id = UiKit.myLook()
-	return PlaneModel.build(id, { paint = item.id, decal = "", trail = "", burst = "", propeller = "", team = 1 }, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }
+	return PlaneModel.build(id, { paint = item.id, decal = "", trail = "", burst = "", propeller = "", team = 0 }, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }
 end
 
 -- Preview -------------------------------------------------------------------------------------------------------

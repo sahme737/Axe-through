@@ -2012,7 +2012,7 @@ local function finishesFor(team: number): MeshKit.Finishes
 	local color = Paints.Team[team] or Paints.Kit.bumble
 	local out: MeshKit.Finishes = table.clone(Data.Toys) :: any
 	out.Team = { color = color, reflect = 0.12 }
-	out.TeamCloth = { color = color, material = Enum.Material.Fabric }
+	out.TeamCloth = { color = color, material = Enum.Material.SmoothPlastic }
 	out.TeamDark = { color = MeshKit.shade(color, 0.82), reflect = 0.12 }
 	return out
 end

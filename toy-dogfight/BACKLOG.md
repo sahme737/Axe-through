@@ -10,7 +10,10 @@
 - [x] Tester on the whole game with jobs; its two must-fixes are in (bomber gets through, "THEIR BASE" label), a newcomer gets one late job
 - [ ] Before publishing: replace the bump sound (named after Pizza Tower) and check that the 10 sounds uploaded by other players play in a published place
 - [~] First set of 93 sounds and 4 tracks; Syed swaps by ear (`docs/SOUNDS.md`)
-- [ ] Seen in Studio and on a phone. Never done since the pivot; about 15,000 instances, frame rate unknown
+- [x] Fighting that works and is fun (; , ): people's shots count, 10 hits down a plane, homing missiles, timed roll, air brake, warnings, one message at a time
+- [x] Look pass (), seen in Studio twice: light, team-coloured planes, garden, house dressing, giant cat, TV cartoon, bigger bursts
+- [ ] On a real phone: frame rate (about 29,000 objects), thumbs, markers beside a notch
+- [ ] Takedowns are faster than the 2 to 3 a minute we planned (4 to 6 for a scripted pilot): retune after real players
 - [ ] Tune with real people: knock-outs with one person or a full lobby are rarer than the half we want (simulated pilots: 1 in 4)
 
 ## First version (built 2026-12-27/28; its rings and room scoring are gone)

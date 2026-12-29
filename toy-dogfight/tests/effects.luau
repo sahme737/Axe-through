@@ -1537,13 +1537,12 @@ do
 		local function thing(parent, name, class, at, size)
 			local p = I.new("Part")
 			p.Name, p.Size, p.CFrame, p.CanQuery = name, size, CF.new(at), class == "solid"
-			p.Material = h.env.Enum.Material.Fabric
 			p.Parent = parent
 			return p
 		end
 		local ledge, plant = I.new("Model"), I.new("Model")
 		ledge.Name, plant.Name = "WindowLedge", "Plant"
-		local fold = thing(ledge, "Part", "", V.new(50, 60, 100), V.new(3, 60, 3))
+		local fold = thing(ledge, "Drape", "", V.new(50, 60, 100), V.new(3, 60, 3))
 		local solid = thing(ledge, "Part", "solid", V.new(50, 20, 100), V.new(10, 10, 10))
 		local flame = thing(house, "Flame", "", V.new(60, 60, 100), V.new(2, 5, 2))
 		local leaf = thing(plant, "Part", "", V.new(45, 60, 104), V.new(4, 6, 4))

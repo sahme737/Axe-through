@@ -565,7 +565,7 @@ return {
 			Doodle = { hang = true, angle = 9 },
 			CrayonPlane = { hang = true, angle = 6 },
 		} :: { [string]: { hang: boolean, angle: number } },
-		drapes = { WindowLedge = true } :: { [string]: boolean }, -- models whose loose Fabric parts are curtains
+		drapes = { WindowLedge = true } :: { [string]: boolean }, -- models whose parts named Drape are curtains
 		drape = { hang = true, angle = 3 },
 	},
 	Kick = {

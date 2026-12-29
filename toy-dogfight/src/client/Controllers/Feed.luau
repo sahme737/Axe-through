@@ -1,10 +1,12 @@
 --!strict
 -- Who got whom (three quiet lines, top right) and the one place for big moments, just under the bases.
---   Feed.banner(title, sub?, team?, priority?)     news: colors by team, 0 or nil is brass
---   Feed.mine(entry)                               something you did. Never waits and is never lost: whatever you do within
+--   Feed.banner(title, sub?, team?, priority?)     news: colors by team, 0 or nil is brass. From Ui.Fight.loud up it is never lost:
+--                                                  it waits its turn for as long as `still` says it is true
+--   Feed.mine(entry)                               something you did. Never lost, and waits only for loud news: whatever you do within
 --                                                  Config.Ui.Time.merge seconds becomes one callout, the best one as headline
 --   Feed.reward(reason, parts): boolean            true: it goes into the next line about you, so the HUD shows no "+4" of its own
--- In a fight one message at a time: a missile warning silences all of it, then what you did, then banners from Ui.Fight.loud up.
+-- In a fight one message at a time: a missile warning silences all of it, and what was hardly read comes back. Lines about you and
+-- banners from Ui.Fight.loud up take turns; smaller banners wait for the end of the fight. Nothing stays longer than Time.calloutMost.
 --   Feed.busy()                                    the place is taken: the HUD keeps its own line back
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,9 +27,9 @@ local C = Ui.Color
 local V2 = Vector2.new
 local Feed = {}
 
-type Moment = { title: string, sub: string, team: number, priority: number, born: number, up: Color3?, down: Color3?, size: number? }
+type Moment = { title: string, sub: string, team: number, priority: number, born: number, up: Color3?, down: Color3?, size: number?, still: (() -> boolean)? }
 -- size 0: a slim plate; 1-3: big letters. `short` is how it reads when something better is the headline.
-export type Mine = { title: string, sub: string?, short: string, rank: number, size: number, parts: number, up: Color3?, down: Color3? }
+export type Mine = { title: string, sub: string?, short: string, rank: number, size: number, parts: number, up: Color3?, down: Color3?, at: number? }
 
 local ctx: any
 local screen: UiKit.Screen
@@ -129,6 +131,9 @@ end
 local bursting = 0
 local later: { Mine } = {}
 local loud = 0 -- priority of the banner that is up
+local newsNext = false -- you had your line and loud news is waiting: it goes first
+local current: Moment? = nil -- the banner that is up
+local drawnAt = 0
 local owed, paid = 0, 0 -- parts waiting for a line; parts in the line that is up
 
 local function hushed(): boolean
@@ -140,13 +145,39 @@ local function held(): boolean
 	return (lowered and phone()) or hushed()
 end
 
+-- The best news that may be shown now; throws away what is no longer true, or too small to have waited
+local function news(): Moment?
+	local now = UiKit.now()
+	local fighting = ctx.Hud.fighting()
+	local pick: Moment? = nil
+	for i = #queue, 1, -1 do
+		local moment = queue[i]
+		local age = now - moment.born
+		local big = moment.priority >= Ui.Fight.loud
+		-- the event can arrive a moment before the state it is about
+		if (not big and age > 4) or (moment.still and age > 1 and not moment.still()) then
+			table.remove(queue, i)
+		elseif (big or not fighting) and (not pick or moment.priority >= pick.priority) then
+			pick = moment
+		end
+	end
+	return pick
+end
+
 local function clear()
+	newsNext = newsNext or #mine > 0
+	current = nil
 	serial += 1
 	showing = false
 	table.clear(mine)
 	banner.box.Visible = false
 	prize.box.Visible = false
-	ctx.Tutorial.cover(false)
+	ctx.Tutorial.cover(bursting > 0)
+end
+
+-- Seconds until your line has to be gone, however much joined it (the last bit is it leaving)
+local function remaining(): number
+	return if #mine > 0 then since + Ui.Time.calloutMost - 0.14 - UiKit.now() else Ui.Time.calloutMost - 0.14
 end
 
 -- Keeps what is on screen for `time`, then puts it away and brings the next
@@ -190,7 +221,7 @@ local function plate(title: string, sub: string, team: number, time: number)
 	banner.body.GroupTransparency = 0.4
 	UiKit.tween(banner.box, 0.28, { Size = UDim2.fromOffset(width, tall) }, "Back")
 	UiKit.tween(banner.body, 0.15, { GroupTransparency = 0 })
-	hold(time, function()
+	hold(math.min(time, remaining()), function()
 		UiKit.tween(banner.body, 0.12, { GroupTransparency = 1 })
 	end)
 end
@@ -246,7 +277,8 @@ local function callout(call: Call)
 			BackgroundTransparency = 1,
 		}, "Quad")
 	end
-	hold(Ui.Time.callout[size], function()
+	-- what joins does not start the clock again
+	hold(math.min(Ui.Time.callout[size], remaining()), function()
 		UiKit.tween(prize.scale, 0.13, { Scale = 0 }, "Quad", "In")
 	end)
 end
@@ -295,19 +327,27 @@ function Feed.mine(entry: Mine)
 	for _, other in mine do
 		top = math.max(top, other.rank)
 	end
-	if hushed() or (showing and #mine == 0 and loud > Ui.Fight.loud) then
+	if hushed() or (showing and #mine == 0 and loud >= Ui.Fight.loud) then
 		table.insert(later, entry)
 		return
 	end
 	local now = UiKit.now()
 	-- in a fight something smaller joins what is up instead of pushing it away
-	local joined = #mine > 0 and (now - since < Ui.Time.merge or (ctx.Hud.fighting() and top >= entry.rank))
+	local joined = #mine > 0 and remaining() >= Ui.Time.read and (now - since < Ui.Time.merge or (ctx.Hud.fighting() and top >= entry.rank))
+	if #mine > 0 and not joined then
+		local pick = news()
+		if top >= entry.rank or (pick and pick.priority >= Ui.Fight.loud and not held()) then
+			table.insert(later, entry) -- what is up is almost over: this comes after it, or after the news that waits
+			return
+		end
+	end
+	entry.at = now
 	if not joined then
 		table.clear(mine)
 		since, paid = now, 0
 	end
 	table.insert(mine, entry)
-	loud = 0
+	loud, current, drawnAt = 0, nil, now
 	paid += owed
 	owed = 0
 	drawMine(joined)
@@ -324,8 +364,11 @@ function Feed.reward(reason: string, parts: number): boolean
 end
 
 nextUp = function()
-	local now = UiKit.now()
-	if #later > 0 and not hushed() then -- what you did takes the place of a tutorial line
+	local pick = news()
+	if #later > 0 and not hushed() and not (pick and newsNext) then -- what you did takes the place of a tutorial line
+		if showing and #mine == 0 and loud >= Ui.Fight.loud then
+			return -- that is read to its end
+		end
 		local waiting = later
 		later = {}
 		for _, entry in waiting do
@@ -333,22 +376,12 @@ nextUp = function()
 		end
 		return
 	end
-	local pick: Moment? = nil
-	for i = #queue, 1, -1 do
-		if now - queue[i].born > (if queue[i].priority >= 6 then 10 else 4) then
-			table.remove(queue, i)
-		end
-	end
-	for _, moment in queue do
-		if (moment.priority >= Ui.Fight.loud or not ctx.Hud.fighting()) and (not pick or moment.priority > pick.priority) then
-			pick = moment
-		end
-	end
-	if not pick or held() then
+	if not pick or showing or held() then
 		return
 	end
 	table.remove(queue, table.find(queue, pick) :: number)
-	showing, loud = true, pick.priority
+	showing, loud, newsNext = true, pick.priority, false
+	current, drawnAt = pick, UiKit.now()
 	if pick.up and pick.down then
 		callout({ title = pick.title, sub = pick.sub, reward = "", coin = false, size = pick.size or 2, up = pick.up, down = pick.down, joined = false })
 	else
@@ -356,10 +389,16 @@ nextUp = function()
 	end
 end
 
-function Feed.banner(title: string, sub: string?, team: number?, priority: number?, up: Color3?, down: Color3?, size: number?)
-	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now(), up = up, down = down, size = size })
-	if #queue > 4 then
-		table.remove(queue, 1)
+function Feed.banner(title: string, sub: string?, team: number?, priority: number?, up: Color3?, down: Color3?, size: number?, still: (() -> boolean)?)
+	table.insert(queue, { title = title, sub = sub or "", team = team or 0, priority = priority or 1, born = UiKit.now(), up = up, down = down, size = size, still = still })
+	if #queue > 4 then -- the least important goes, the oldest of those
+		local least = 1
+		for i, moment in queue do
+			if moment.priority < queue[least].priority then
+				least = i
+			end
+		end
+		table.remove(queue, least)
 	end
 	if not showing and not held() then
 		nextUp()
@@ -374,12 +413,11 @@ function WAITS.Down(data, me)
 	addLine(data.by, data.slot, tostring(data.weapon or ""))
 	if me and data.by == me and data.slot ~= me then
 		bursting += 1
+		ctx.Tutorial.cover(true) -- nothing over the burst
 		task.delay(Ui.Time.burst, function()
 			bursting -= 1
-			if bursting > 0 then
-				return
-			end
-			if not showing or loud <= Ui.Fight.loud then
+			if bursting == 0 then
+				ctx.Tutorial.cover(#mine > 0)
 				nextUp()
 			end
 		end)
@@ -486,9 +524,11 @@ end
 function WAITS.Phase(data, me)
 	if data.phase == "Playing" then
 		local team = UiKit.teamOf(me)
-		Feed.banner(string.upper(Missions.Goal), if team ~= 0 then `You are {Ui.Team[team].name}` else "", team, 5)
+		Feed.banner(string.upper(Missions.Goal), if team ~= 0 then `You are {Ui.Team[team].name}` else "", team, 6)
 	elseif data.phase == "Finale" then
-		Feed.banner("LAST MINUTE", "Base hits count double", 0, 6)
+		Feed.banner("LAST MINUTE", "Base hits count double", 0, 6, nil, nil, nil, function()
+			return UiKit.get("Phase") == "Finale"
+		end)
 	end
 end
 
@@ -505,6 +545,7 @@ end
 
 -- The name of the job that is coming, with the seconds until it starts
 local calling = ""
+local calls = 0
 local function called(): string
 	local job = UiKit.job()
 	local left = if job and job:GetAttribute("State") == "coming" then math.ceil((job:GetAttribute("StartsAt") or 0) - UiKit.now()) else 0
@@ -527,9 +568,14 @@ function WAITS.Job(data, me)
 	end
 	local team = UiKit.teamOf(me)
 	if data.state == "coming" then
+		calls += 1
 		local owner = data.owner or 0
 		calling = string.upper(if owner == 0 or owner == team or not def.theirs then def.ours else def.theirs)
-		Feed.banner(called(), "", 0, 7)
+		local kind = data.kind
+		Feed.banner(called(), "", 0, 7, nil, nil, nil, function()
+			local job = UiKit.job()
+			return job ~= nil and job:GetAttribute("Kind") == kind
+		end)
 	elseif data.state == "taken" and data.slot then
 		if data.slot == me then
 			Feed.mine({ title = "YOU HAVE IT!", sub = if data.kind == "train" then Ui.Job.throw else Ui.Job.home, short = "You have it", rank = 66, size = 1, parts = 0 })
@@ -542,6 +588,10 @@ function WAITS.Job(data, me)
 		praise(data.slot, "saved the plan")
 	elseif data.state == "end" then
 		local winner = data.winner or 0
+		local call = calls
+		local function fresh(): boolean -- how it ended is news until the next one is called
+			return calls == call
+		end
 		if winner == 0 then
 			Feed.banner("TIME'S UP!", "", 0, 5)
 			return
@@ -552,9 +602,9 @@ function WAITS.Job(data, me)
 		if winner == team then
 			local helped = me ~= nil and type(data.helpers) == "table" and table.find(data.helpers, me) ~= nil
 			local gift = `+{Missions.JobRules.batteries} batteries`
-			Feed.banner(words, if helped then "You helped!  " .. gift else gift, winner, 8, C.brassUp, C.brass, if #words > 18 then 1 else 2)
+			Feed.banner(words, if helped then "You helped!  " .. gift else gift, winner, 8, C.brassUp, C.brass, if #words > 18 then 1 else 2, fresh)
 		else
-			Feed.banner(words, "", winner, 6)
+			Feed.banner(words, "", winner, 6, nil, nil, nil, fresh)
 		end
 	end
 end
@@ -575,14 +625,19 @@ local function watchBases()
 		local share, before = UiKit.base(team), seen.share[team]
 		seen.share[team] = share
 		if on and share > 0 and share <= Ui.Hud.breaking and before > Ui.Hud.breaking and mine ~= 0 then
-			Feed.banner(if team == mine then "OUR BASE IS BREAKING!" else "THEIR BASE IS BREAKING!", "", team, 9)
+			Feed.banner(if team == mine then "OUR BASE IS BREAKING!" else "THEIR BASE IS BREAKING!", "", team, 9, nil, nil, nil, function()
+				local left = UiKit.base(team)
+				return left > 0 and left <= Ui.Hud.breaking
+			end)
 		end
 	end
 	local soft = UiKit.get("Pillows") or 0
 	if soft ~= seen.pillows then
 		seen.pillows = soft
 		if on and soft ~= 0 then
-			Feed.banner("PILLOWS UP!", if soft == mine then "Our base is softer now" else "Their base is softer now", soft, 7)
+			Feed.banner("PILLOWS UP!", if soft == mine then "Our base is softer now" else "Their base is softer now", soft, 7, nil, nil, nil, function()
+				return UiKit.get("Pillows") == soft
+			end)
 		end
 	end
 end
@@ -701,13 +756,21 @@ function Feed.start(_context: any)
 			watchBases()
 			countIn()
 			if showing and Warnings.showing == "missile" then
-				-- dodge first; what has only just come up is said again afterwards
-				if #mine > 0 and UiKit.now() - since < 0.6 then
-					table.move(mine, 1, #mine, #later + 1, later)
+				-- dodge first; what you had no time to read is said again afterwards
+				local now = UiKit.now()
+				if current and now - drawnAt < Ui.Time.read then
+					table.insert(queue, current)
+				end
+				if #mine > 0 and now - since < Ui.Time.read then
 					owed += paid
 				end
+				for _, entry in mine do
+					if now - (entry.at or since) < Ui.Time.read then
+						table.insert(later, entry)
+					end
+				end
 				clear()
-			elseif not showing and ((#queue > 0 and not held()) or (#later > 0 and not hushed())) then
+			elseif not showing and (#queue > 0 or #later > 0) and not hushed() then
 				nextUp()
 			elseif owed > 0 and not showing and not held() and not ctx.Hud.fighting() then
 				ctx.Hud.gain(owed)

@@ -455,7 +455,6 @@ do
 		assert(not h.C("Feed").busy(), "news on the burst")
 		h.receive("Game", "Reward", { reason = "down", amount = 4 })
 		h.receive("Game", "Reward", { reason = "moment", amount = 2 })
-		h.receive("Game", "Job", { kind = "boats", state = "coming", owner = 0 })
 		h.C("Threat").missile = nil
 		h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
 			h.C("Pilot").state = { boost = 1, boosting = false, position = V(0, 50, 0), rollTime = 0, rollCooldown = 0, speed = 64, bank = 0, stun = 0 }
@@ -474,12 +473,173 @@ do
 		h.step(1 / 60, 4)
 		assert(not call.Visible and not plate.Visible and h.gui:FindFirstChild("Alert", true).Visible, "a missile silences the news")
 		h.pretendMissile = nil
-		h.step(1 / 60, 200)
-		assert(not plate.Visible and not call.Visible, "a job waits for the end of the fight")
+		h.step(1 / 60, 30)
+		assert(call.Visible, "and what was hardly read comes back")
 		clean(h, "notch")
 	end
 end
 print("ui: a notch moves no marker")
+
+-- The news in a fight: one at a time, nothing important lost, nothing for longer than two seconds
+do
+	local h = boot({ profile = Env.profile({ stats = { match = 5 }, tutorialDone = true, settings = {} }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.step(1 / 60, 400)
+	local Feed, Threat, state = h.C("Feed"), h.C("Threat"), h.state
+	local missile, fighting = nil, true
+	h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
+		Threat.missile, Threat.behind, Threat.rollNow, Threat.fighting = missile, nil, false, fighting
+	end)
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.C("RemotePlanes").pose = function(n)
+		return h.env.CFrame.new(n * 3, 50, -40), 60
+	end
+	state:SetAttribute("Phase", "Playing")
+	local boxes = { h.find("Feed", "Banner"), h.find("Feed", "Callout") }
+	local function up(words: string): boolean
+		for _, box in boxes do
+			for _, d in box:GetDescendants() do
+				if box.Visible and d:IsA("TextLabel") and string.find(d.Text, words, 1, true) then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	-- seconds each of them is on screen in the next `time`
+	local function read(time: number, ...: string): ...number
+		local list, sums = { ... }, {}
+		for _ = 1, time * 60 do
+			h.step(1 / 60, 1)
+			assert(not (boxes[1].Visible and boxes[2].Visible), "one at a time")
+			for i, words in list do
+				sums[i] = (sums[i] or 0) + (if up(words) then 1 / 60 else 0)
+			end
+		end
+		return table.unpack(sums)
+	end
+	local gold = h.env.Color3.new(1, 1, 0)
+	local function medal(rank: number?, title: string?)
+		Feed.mine({ title = title or "MEDAL WON", short = "Medal won", rank = rank or 65, size = 2, parts = 1 })
+	end
+	h.step(1 / 60, 30)
+
+	-- a job win and your medal in the same instant, either way round
+	Feed.banner("BOMBER POPPED!", "", 1, 8, gold, gold, 2)
+	medal()
+	local win, own = read(6, "BOMBER POPPED!", "MEDAL WON")
+	assert(win > 1 and own > 1, "win first")
+	medal()
+	Feed.banner("BOMBER POPPED!", "", 1, 8, gold, gold, 2)
+	win, own = read(6, "BOMBER POPPED!", "MEDAL WON")
+	assert(win > 1 and own > 1, "medal first")
+
+	-- calls come through between your own lines, however many of those there are
+	state:SetAttribute("Phase", "Finale")
+	medal(20)
+	Feed.banner("LAST MINUTE", "", 0, 6, nil, nil, nil, function()
+		return state:GetAttribute("Phase") == "Finale"
+	end)
+	local sum = 0
+	for i = 1, 12 do
+		medal(20 + i)
+		sum += read(0.5, "LAST MINUTE")
+	end
+	assert(sum > 0.8, "never between your lines")
+	read(8, "")
+	-- and wait behind a long warning for as long as they are true
+	for _, true_ in { true, false } do
+		missile = 90
+		h.step(1 / 60, 3)
+		Feed.banner("PILLOWS UP!", "", 1, 7, nil, nil, nil, function()
+			return true_
+		end)
+		assert(read(12, "PILLOWS UP!") == 0, "a missile silences the news")
+		missile = nil
+		assert((read(4, "PILLOWS UP!") > 1) == true_, "lost, or old news")
+	end
+
+	-- hardly read when a missile comes: again. Read: not again
+	for _, frames in { 6, 40, 70 } do
+		for _, mine in { true, false } do
+			if mine then
+				medal()
+			else
+				Feed.banner("LAST SLICE!", "", 1, 9)
+			end
+			local words = if mine then "MEDAL WON" else "LAST SLICE!"
+			assert(read(frames / 60, words) > 0)
+			missile = 90
+			h.step(1 / 60, 30)
+			assert(not Feed.busy() and not up(words))
+			missile = nil
+			assert((read(5, words) > 1) == (frames < 48), `{words} after {frames} frames`)
+		end
+	end
+
+	-- a full queue drops the least important
+	missile = 90
+	h.step(1 / 60, 3)
+	Feed.banner("LAST MINUTE", "", 0, 6)
+	for _ = 1, 5 do
+		Feed.banner("ASSIST", "", 0, 1)
+	end
+	missile = nil
+	assert(read(5, "LAST MINUTE") > 1, "pushed out by assists")
+
+	-- a callout is gone in two seconds, whatever joins it, and nothing that came is lost
+	medal(80, "TRIPLE DOWN")
+	local longest, still = 0, 0
+	for i = 1, 40 do
+		if i % 4 == 0 and i < 24 then
+			Feed.mine({ title = "TANK POPPED", short = "Tank popped", rank = 15, size = 0, parts = 0 })
+		end
+		for _ = 1, 6 do
+			h.step(1 / 60, 1)
+			still = if up("TRIPLE DOWN") then still + 1 / 60 else 0
+			longest = math.max(longest, still)
+		end
+	end
+	assert(longest > 1.4 and longest <= 2.02, `TRIPLE DOWN for {longest} s`)
+	read(4, "")
+
+	-- while a plane bursts the tutorial line is gone
+	local Tutorial = h.C("Tutorial")
+	local card = h.find("Tutorial", "Card")
+	fighting = false
+	h.step(1 / 60, 300)
+	Tutorial.hint("battery")
+	h.step(1 / 60, 3)
+	assert(card.Visible, "a hint")
+	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = h.env.Vector3.new(6, 50, -40) })
+	h.step(1 / 60, 1)
+	for _ = 1, 50 do
+		h.step(1 / 60, 1)
+		assert(not card.Visible, "a hint over the burst")
+	end
+	clean(h, "news")
+end
+print("ui: news in a fight, nothing lost")
+
+-- Paint in the shop is the paint, not what a side makes of it: the tiles and the big plane
+do
+	local h = boot({ profile = Env.profile({ parts = 9000 }) })
+	local PlaneModel = h.require("Shared/PlaneModel")
+	local build, sides = PlaneModel.build, {}
+	PlaneModel.build = function(id, look, ...)
+		if look.paint ~= "" and look.paint ~= "p_classic" then
+			sides[look.team] = (sides[look.team] or 0) + 1
+		end
+		return build(id, look, ...)
+	end
+	h.C("ShopUi").open()
+	h.step(1 / 60, 60)
+	assert((sides[0] or 0) > 3 and not sides[1] and not sides[2], "paint shifted to a side")
+end
+
 
 -- On a phone your first takedown still takes the place of the tutorial line
 do

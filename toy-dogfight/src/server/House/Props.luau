@@ -435,7 +435,7 @@ function Props.drape(k: Kit, x0: number, x1: number, y0: number, y1: number, z: 
 	local w = (x1 - x0) / folds
 	for i = 1, folds do
 		local x = x0 + (i - 0.5) * w
-		k:cyl(v3(x, y0, z + (i % 2) * w * 0.35), w * 0.62, y1 - y0, Kit.shade(look, if i % 2 == 0 then 0.86 else 1))
+		k:cyl(v3(x, y0, z + (i % 2) * w * 0.35), w * 0.62, y1 - y0, Kit.shade(look, if i % 2 == 0 then 0.86 else 1), { name = "Drape" }) -- client/Shiver stirs them
 	end
 end
 

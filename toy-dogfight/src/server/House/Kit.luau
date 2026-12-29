@@ -68,11 +68,12 @@ Kit.L = {
 	-- soft things
 	leather = { c = rgb(158, 88, 48), m = M.Leather, r = 0.05 },
 	leatherDark = { c = rgb(136, 78, 48), m = M.Leather },
-	velvet = { c = rgb(92, 136, 118), m = M.Fabric },
-	mustard = { c = rgb(214, 160, 54), m = M.Fabric },
-	linen = { c = rgb(214, 205, 186), m = M.Fabric },
-	check = { c = rgb(84, 116, 164), m = M.Fabric },
-	curtain = { c = rgb(196, 170, 118), m = M.Fabric },
+	-- cloth: never Roblox's Fabric, which draws light colours nearly black with lines like planks (seen in Studio)
+	velvet = { c = rgb(92, 136, 118), m = M.SmoothPlastic },
+	mustard = { c = rgb(214, 160, 54), m = M.SmoothPlastic },
+	linen = { c = rgb(214, 205, 186), m = M.SmoothPlastic },
+	check = { c = rgb(84, 116, 164), m = M.SmoothPlastic },
+	curtain = { c = rgb(196, 170, 118), m = M.SmoothPlastic },
 	plum = { c = rgb(102, 72, 80), m = M.Carpet },
 	navy = { c = rgb(60, 78, 114), m = M.Carpet },
 	ochreWool = { c = rgb(182, 140, 78), m = M.Carpet },
@@ -80,7 +81,7 @@ Kit.L = {
 	-- plants, glass, light
 	leaf = { c = rgb(74, 132, 62), m = M.SmoothPlastic },
 	leafDark = { c = rgb(46, 98, 56), m = M.SmoothPlastic },
-	glass = { c = rgb(206, 224, 230), m = M.Glass, t = 0.86, r = 0.06 },
+	glass = { c = rgb(206, 224, 230), m = M.SmoothPlastic, t = 0.9 }, -- window panes: Roblox's Glass hides everything see-through behind it (rainbow, sun shafts)
 	glassJar = { c = rgb(206, 224, 226), m = M.Glass, t = 0.6, r = 0.08 },
 	warm = { c = rgb(255, 214, 150), m = M.Neon },
 	bulb = { c = rgb(255, 236, 200), m = M.Neon },

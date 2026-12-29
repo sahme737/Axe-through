@@ -99,7 +99,7 @@ local function hall(root: Kit)
 	paws(k, CFrame.new(-52, 0, 32) * CFrame.Angles(0, rad(-78), 0), 5, Kit.shade(jam, 1.15))
 	-- somebody's pants on the newel post
 	local p = k:group("Pants", v3(-30.6, 24.6, 58.6))
-	p:cyl(v3(0, -1.6, 0), 3.3, 3.4, { c = rgb(246, 246, 240), m = M.Fabric })
+	p:cyl(v3(0, -1.6, 0), 3.3, 3.4, { c = rgb(246, 246, 240), m = M.SmoothPlastic })
 	for i = 0, 4 do
 		local a = i * 1.257
 		p:ball(v3(math.cos(a) * 3, 0.1, math.sin(a) * 3), 0.6, L.red)

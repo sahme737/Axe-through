@@ -74,6 +74,8 @@ return {
 		bannerPhone = 1, -- a kill or an assist on a phone
 		burst = 0.9, -- a plane you took down bursts, POP!, for this long; only then the banner
 		callout = { 1.5, 1.7, 2 }, -- a skill callout, by size
+		calloutMost = 2, -- and none longer than this, whatever joins it
+		read = 0.8, -- news on screen for less than this was not read
 		merge = 1.2, -- things you did within this many seconds become one callout
 		beatMoment = 1.1, -- seconds into the end beat: the moment of the match joins the winner's name
 		hitLit = 1.5, -- ROLL stays lit after a hit
@@ -157,7 +159,7 @@ return {
 		popAfter = 0.25, -- the burst first
 		popTime = 0.65,
 		popUp = 64, -- units above it
-		loud = 8, -- banners from this priority up may interrupt a fight; the others wait for the end of it
+		loud = 6, -- banners from this priority up come between your own lines in a fight; the others wait for the end of it
 		hits = 1.5, -- seconds their health bar stays after your last hit
 		hide = 0.18, -- seconds in which job line, base marker and other names leave when a fight starts
 		back = 0.9, -- and in which they come back
@@ -223,7 +225,7 @@ return {
 	},
 	-- Shown once each, ever, the first time it is any use
 	Hints = {
-		lock = { touch = "Tap LOCK!", mouse = "Right-click to LOCK!", gamepad = "LT to LOCK!" },
+		lock = { touch = "Tap LOCK!", mouse = "Press R to LOCK!", gamepad = "LT to LOCK!" },
 		missile = { touch = "Tap MISSILE!", mouse = "Press F: missile!", gamepad = "Press X: missile!" },
 		boost = { touch = "Hold BOOST!", mouse = "Hold SHIFT to boost!", gamepad = "Hold A to boost!" },
 		battery = { touch = "Grab batteries!", mouse = "Grab batteries!", gamepad = "Grab batteries!" },

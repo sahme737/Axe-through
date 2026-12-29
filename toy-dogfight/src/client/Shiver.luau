@@ -86,7 +86,7 @@ function Shiver.add(d: Instance)
 		if #parts <= S.most then
 			take(parts, look)
 		end
-	elseif d:IsA("BasePart") and d.Material == Enum.Material.Fabric and d.Parent and S.drapes[d.Parent.Name] then
+	elseif d:IsA("BasePart") and d.Name == "Drape" and d.Parent and S.drapes[d.Parent.Name] then
 		take({ d }, S.drape) -- a curtain: every fold by itself
 	end
 end

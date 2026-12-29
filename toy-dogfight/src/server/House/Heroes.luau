@@ -1,5 +1,5 @@
 --!strict
--- Three large, finely made things that stand close to the flying lines (docs/LOOK.md 15). Decoration, nothing solid
+-- Three large, finely made things that stand close to the flying lines (docs/LOOK.md 15). Decoration, only the big box lid is solid
 -- unless `q` is passed. All stand on y = 0 of `at` (Vector3 or CFrame) in the given pen; their front is +Z.
 --
 --   Heroes.kettle(k, at, s?, q?): (Kit, tip)   takes the place of Props.kettle for the big one: same size, same spout tip
@@ -103,11 +103,11 @@ function Heroes.kettle(k: Kit, at: CFrame | Vector3, size: number?, q: boolean?)
 			v3(x - 0.36, 20.6 + math.abs(i - 3) % 2 * 0.06, 0) * s,
 			v3(x + 0.36, 20.6, 0) * s,
 			(1.12 - i % 3 * 0.07) * s,
-			{ c = rgb(206, 182, 138), m = M.Fabric },
+			{ c = rgb(206, 182, 138), m = M.SmoothPlastic },
 			FINE
 		)
 	end
-	g:rod(v3(2.8, 20.2, 0.8) * s, v3(3.5, 17, 1.4) * s, 0.24 * s, { c = rgb(206, 182, 138), m = M.Fabric }, FINE) -- loose end
+	g:rod(v3(2.8, 20.2, 0.8) * s, v3(3.5, 17, 1.4) * s, 0.24 * s, { c = rgb(206, 182, 138), m = M.SmoothPlastic }, FINE) -- loose end
 	for _, x in { -1, 1 } do
 		g:rod(v3(x * 5.4, 9.8, -1.2) * s, v3(x * 5.4, 9.8, 1.2) * s, 1 * s, L.brass)
 	end
@@ -140,7 +140,7 @@ function Heroes.planeKit(k: Kit, at: CFrame | Vector3, size: number?): Kit
 	local teal, orange, plum = paint(58, 132, 136), paint(232, 130, 58), paint(112, 72, 104)
 	-- the lid stands at the back, a little crooked: this is the picture everybody remembers
 	local lid = g:at(CFrame.new(p(-4, 11.8, -10)) * CFrame.Angles(rad(-11), rad(6), rad(-1.5)))
-	lid:box(p(34, 23, 2.4), Vector3.zero, plum)
+	lid:box(p(34, 23, 2.4), Vector3.zero, plum, { q = true }) -- it looks solid, so it is
 	lid:box(p(32.4, 21.4, 0.4), p(0, 0, 1.2), paint(246, 206, 120), FINE)
 	for i = 0, 4 do -- sun rays, fanning out of the corner
 		local a = rad(10 + i * 18)

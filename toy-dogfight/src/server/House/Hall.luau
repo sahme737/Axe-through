@@ -46,16 +46,16 @@ local function frontDoor(root: Kit)
 
 	-- the door itself: a model with its pivot on the hinge
 	local d = root:group("FrontDoor", v3(-21.6, 0, -150))
-	local red: Look = { c = rgb(158, 44, 40), m = M.Wood, r = 0.06 }
-	d:span(0, 0.8, -1.4, 43.2, 88, 1.4, Kit.shade(red, 0.86), { q = true, name = "Slab" })
+	local green: Look = { c = rgb(62, 108, 92), m = M.Wood, r = 0.06 } -- a red one swallowed the red planes
+	d:span(0, 0.8, -1.4, 43.2, 88, 1.4, Kit.shade(green, 0.86), { q = true, name = "Slab" })
 	local function panel(x0: number, x1: number, y0: number, y1: number)
 		for _, z in { 1.4, -1.4 } do
 			local s = math.sign(z)
-			d:span(x0, y0, z, x1, y0 + 1.2, z + s * 0.8, red, { shadow = false })
-			d:span(x0, y1 - 1.2, z, x1, y1, z + s * 0.8, red, { shadow = false })
-			d:span(x0, y0, z, x0 + 1.2, y1, z + s * 0.8, red, { shadow = false })
-			d:span(x1 - 1.2, y0, z, x1, y1, z + s * 0.8, red, { shadow = false })
-			d:span(x0 + 2.6, y0 + 2.6, z, x1 - 2.6, y1 - 2.6, z + s * 0.6, red, { shadow = false })
+			d:span(x0, y0, z, x1, y0 + 1.2, z + s * 0.8, green, { shadow = false })
+			d:span(x0, y1 - 1.2, z, x1, y1, z + s * 0.8, green, { shadow = false })
+			d:span(x0, y0, z, x0 + 1.2, y1, z + s * 0.8, green, { shadow = false })
+			d:span(x1 - 1.2, y0, z, x1, y1, z + s * 0.8, green, { shadow = false })
+			d:span(x0 + 2.6, y0 + 2.6, z, x1 - 2.6, y1 - 2.6, z + s * 0.6, green, { shadow = false })
 		end
 	end
 	for _, x in { { 4, 20 }, { 23.2, 39.2 } } do
@@ -74,7 +74,7 @@ local function frontDoor(root: Kit)
 		d:cyl(v3(0.2, y, 1.6), 0.7, 5, L.brass)
 	end
 	local model = d.parent :: Model
-	model.PrimaryPart = d:box(v3(0.4, 0.4, 0.4), v3(0, 44, 0), { c = red.c, m = red.m, t = 1 }, { name = "Hinge", shadow = false })
+	model.PrimaryPart = d:box(v3(0.4, 0.4, 0.4), v3(0, 44, 0), { c = green.c, m = green.m, t = 1 }, { name = "Hinge", shadow = false })
 
 	local mat = root:group("Doormat")
 	mat:span(-20, 0.1, -146, 20, 1, -126, { c = rgb(150, 112, 66), m = M.Carpet })
@@ -268,7 +268,7 @@ local function den(root: Kit)
 			end
 		end
 	end
-	k:span(-13, 0.1, 4.6, 14, 16, 5, { c = rgb(44, 38, 42), m = M.Fabric }, { shadow = false })
+	k:span(-13, 0.1, 4.6, 14, 16, 5, { c = rgb(44, 38, 42), m = M.SmoothPlastic }, { shadow = false })
 	k:egg(v3(9, 7, 0.3), v3(5.6, 5, 4.5), { c = rgb(255, 196, 116), m = M.Neon, t = 0.35 }, { shadow = false })
 	k:egg(v3(12, 3, 7), v3(4.6, 1.5, 1), L.linen)
 	-- fairy lights over the door: one is dead
@@ -441,7 +441,7 @@ local function raincoat(k: Kit, x: number)
 end
 
 local function duffel(k: Kit, x: number)
-	local cloth: Look = { c = rgb(176, 130, 84), m = M.Fabric }
+	local cloth: Look = { c = rgb(176, 130, 84), m = M.SmoothPlastic }
 	local c = garment(k, x, "Duffel", { look = cloth, long = 40, half = 5.6, flare = 1.6, depth = 5.6 }, 40)
 	sleeves(c, cloth, 6, 23, 2.3, Kit.shade(cloth, 0.8))
 	c:wedge(v3(8.6, 6, 4), CFrame.new(0, 60.4, 1.6) * CFrame.Angles(0, math.pi, 0), Kit.shade(cloth, 0.88))
@@ -494,7 +494,7 @@ end
 
 -- The long tweed coat. Nobody has asked why it wears boots. client/Moments moves Boot, Hat, Eyes and the two flaps.
 local function coatBear(k: Kit, x: number)
-	local tweed: Look = { c = rgb(146, 138, 112), m = M.Fabric }
+	local tweed: Look = { c = rgb(146, 138, 112), m = M.SmoothPlastic }
 	local line = Kit.paint(tweed, rgb(176, 150, 104))
 	local c = garment(k, x, "CoatBear", { look = Kit.shade(tweed, 0.6), long = 40, half = 5.8, flare = 1.8, depth = 5 }, 40)
 	pivot(c, CFrame.new(0, 40, 0))

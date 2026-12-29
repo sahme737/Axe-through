@@ -28,7 +28,7 @@ local OUT = {
 local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, bays: number, cols: number, rows: number, sill: number)
 	local g = k:group("Window")
 	local black = Kit.paint(L.black, rgb(66, 70, 66))
-	g:span(x0, y0, -2.4, x1, y1, -2, L.glass, { q = true, name = "Glass" })
+	g:span(x0, y0, -2.4, x1, y1, -2, L.glass, { q = true, shadow = false, name = "Glass" })
 	local f = 3
 	g:span(x0, y0, -4, x0 + f, y1, 0.8, black)
 	g:span(x1 - f, y0, -4, x1, y1, 0.8, black)
@@ -361,7 +361,7 @@ function Shell.build(root: Kit)
 		-- stained-glass window over the landing
 		local sg = south:group("StainedGlass")
 		local x0, y0, x1, y1 = -lw[3], lw[2], -lw[1], lw[4]
-		sg:span(x0, y0, -2.6, x1, y1, -2.2, L.glass, { q = true, name = "Glass" })
+		sg:span(x0, y0, -2.6, x1, y1, -2.2, L.glass, { q = true, shadow = false, name = "Glass" })
 		local lead = L.iron
 		local tones = { rgb(214, 172, 74), rgb(92, 146, 126), rgb(178, 74, 58), rgb(98, 136, 172) }
 		local cw, ch = (x1 - x0) / 6, (y1 - y0) / 6

@@ -223,7 +223,7 @@ local function seating(root: Kit)
 	end
 	-- reading chair by the books
 	local chair =
-		sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, Kit.paint(L.velvet, rgb(198, 160, 98)), "Armchair", 1)
+		sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, Kit.paint(L.velvet, rgb(150, 108, 66)), "Armchair", 1)
 	pillow(chair, CFrame.new(0, 26, 3) * CFrame.Angles(rad(-18), 0, 0.1), 13, L.linen)
 	-- coffee table
 	local c = root:group("CoffeeTable", v3(224, 0, -22))
@@ -632,7 +632,7 @@ local function piano(root: Kit)
 	-- stool
 	local s = k:group("Stool", v3(0, 0, 38))
 	s:cyl(v3(0, 17, 0), 8, 2, w, { q = true })
-	s:egg(v3(15, 4, 15), v3(0, 19.4, 0), { c = rgb(142, 48, 46), m = M.Fabric })
+	s:egg(v3(15, 4, 15), v3(0, 19.4, 0), { c = rgb(142, 48, 46), m = M.SmoothPlastic })
 	for i = 0, 3 do
 		local a = i * math.pi / 2 + math.pi / 4
 		s:rod(v3(math.cos(a) * 7.4, 0, math.sin(a) * 7.4), v3(math.cos(a) * 5, 17, math.sin(a) * 5), 0.9, w)

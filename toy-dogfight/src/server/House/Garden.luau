@@ -132,9 +132,9 @@ end
 
 local TERRAIN = {
 	[GROUND] = rgb(146, 178, 84),
-	[LEAF] = rgb(122, 164, 72),
+	[LEAF] = rgb(96, 190, 92),
 	[MUD] = rgb(128, 104, 78),
-	[SHADE] = rgb(84, 126, 62), -- the deep side of a tree
+	[SHADE] = rgb(104, 158, 70), -- the deep side of a tree
 }
 
 local function fillTerrain(): boolean
@@ -198,7 +198,7 @@ end
 local bark: Look = { c = rgb(96, 78, 62), m = M.Wood }
 local plank: Look = { c = rgb(156, 118, 82), m = M.WoodPlanks }
 local stone: Look = { c = rgb(186, 176, 158), m = M.Limestone }
-local rope: Look = { c = rgb(214, 196, 158), m = M.Fabric }
+local rope: Look = { c = rgb(214, 196, 158), m = M.SmoothPlastic }
 local LEAVES = { rgb(96, 142, 62), rgb(74, 122, 58), rgb(128, 160, 72), rgb(86, 132, 52) }
 
 local function limb(k: Kit, points: { Vector3 }, r0: number, r1: number)
@@ -303,8 +303,8 @@ local function treeHouse(k: Kit)
 	h:box(v3(10, 11, 2.3), CFrame.new(14, 38.6, -10) * CFrame.Angles(0, 0, rad(-27)), { c = rgb(96, 132, 138), m = M.Metal }, OFF) -- the patch
 	-- a flag of our own: a pair of pants
 	h:rod(v3(-24, 30, -10), v3(-27, 66, -10), 0.8, plank, OFF)
-	h:box(v3(15, 9, 0.6), CFrame.new(-19, 60, -10) * CFrame.Angles(0, 0.2, 0.08), { c = rgb(238, 226, 204), m = M.Fabric }, OFF)
-	h:box(v3(15, 2, 0.8), CFrame.new(-19, 63.4, -10) * CFrame.Angles(0, 0.2, 0.08), { c = rgb(196, 92, 76), m = M.Fabric }, OFF)
+	h:box(v3(15, 9, 0.6), CFrame.new(-19, 60, -10) * CFrame.Angles(0, 0.2, 0.08), { c = rgb(238, 226, 204), m = M.SmoothPlastic }, OFF)
+	h:box(v3(15, 2, 0.8), CFrame.new(-19, 63.4, -10) * CFrame.Angles(0, 0.2, 0.08), { c = rgb(196, 92, 76), m = M.SmoothPlastic }, OFF)
 	-- rope ladder
 	for _, x in { -29, -23 } do
 		h:rod(v3(x, 1, -19), v3(x + 1, -66, -21), 0.5, rope, OFF)
@@ -527,8 +527,8 @@ local function washing(k: Kit)
 	end
 	local function sock(c: Color3, trim: Color3, s: number): (Kit) -> ()
 		return function(g)
-			g:cyl(v3(0, -13 * s, 0), 2.9 * s, 12 * s, { c = c, m = M.Fabric }, OFF)
-			g:cyl(v3(0, -3.4 * s, 0), 3.2 * s, 2.6 * s, { c = trim, m = M.Fabric }, OFF)
+			g:cyl(v3(0, -13 * s, 0), 2.9 * s, 12 * s, { c = c, m = M.SmoothPlastic }, OFF)
+			g:cyl(v3(0, -3.4 * s, 0), 3.2 * s, 2.6 * s, { c = trim, m = M.SmoothPlastic }, OFF)
 			g:egg(v3(12, 5.8, 5.8) * s, CFrame.new(3.4 * s, -14 * s, 0) * CFrame.Angles(0, 0, -0.2), { c = c, m = SP }, OFF)
 			g:egg(v3(4.4, 5.4, 5.4) * s, v3(7.6, -14.8, 0) * s, { c = trim, m = SP }, OFF)
 		end
@@ -538,7 +538,7 @@ local function washing(k: Kit)
 	cloth(w, on(0.17), -0.3, sock(mustard, plum, 1.15))
 	-- dungarees, still full of somebody
 	cloth(w, on(0.33), 0.12, function(g)
-		local denim: Look = { c = rgb(92, 122, 158), m = M.Fabric }
+		local denim: Look = { c = rgb(92, 122, 158), m = M.SmoothPlastic }
 		for _, s in { -1, 1 } do
 			g:box(v3(2.4, 13, 1), CFrame.new(s * 4.6, -6, 0) * CFrame.Angles(0, 0, s * 0.12), Kit.shade(denim, 0.82), OFF)
 			g:box(
@@ -553,22 +553,22 @@ local function washing(k: Kit)
 		g:box(v3(13, 13, 3), v3(0, -18, 0), denim, OFF)
 		g:box(v3(19, 8, 5), v3(0, -27, 0), denim, OFF)
 		g:box(v3(8, 6, 1), CFrame.new(0, -18, -2) * CFrame.Angles(0, 0, 0.05), Kit.shade(denim, 0.84), OFF)
-		g:box(v3(5, 6, 1), CFrame.new(5.6, -40, -2.4) * CFrame.Angles(0, 0, 0.3), { c = rgb(214, 118, 84), m = M.Fabric }, OFF) -- knee patch
+		g:box(v3(5, 6, 1), CFrame.new(5.6, -40, -2.4) * CFrame.Angles(0, 0, 0.3), { c = rgb(214, 118, 84), m = M.SmoothPlastic }, OFF) -- knee patch
 	end)
 	-- a tea towel with a bite out of it
 	cloth(w, on(0.52), -0.1, function(g)
-		g:box(v3(20, 27, 0.8), v3(0, -14, 0), { c = cream, m = M.Fabric }, OFF)
+		g:box(v3(20, 27, 0.8), v3(0, -14, 0), { c = cream, m = M.SmoothPlastic }, OFF)
 		for i = 0, 2 do
-			g:box(v3(20.1, 1.6, 1), v3(0, -20 - i * 2.8, 0), { c = teal, m = M.Fabric }, OFF)
+			g:box(v3(20.1, 1.6, 1), v3(0, -20 - i * 2.8, 0), { c = teal, m = M.SmoothPlastic }, OFF)
 		end
 	end)
 	cloth(w, on(0.68), 0.25, sock(plum, mustard, 0.8))
 	-- one lonely enormous jumper with one sleeve waving
 	cloth(w, on(0.84), 0.05, function(g)
-		local wool: Look = { c = rgb(112, 168, 160), m = M.Fabric }
+		local wool: Look = { c = rgb(112, 168, 160), m = M.SmoothPlastic }
 		g:box(v3(22, 25, 5), v3(0, -14, 0), wool, OFF)
 		g:box(v3(22.6, 3, 5.6), v3(0, -26, 0), Kit.shade(wool, 0.8), OFF)
-		g:box(v3(22.2, 3, 5.2), v3(0, -12, 0), { c = cream, m = M.Fabric }, OFF)
+		g:box(v3(22.2, 3, 5.2), v3(0, -12, 0), { c = cream, m = M.SmoothPlastic }, OFF)
 		g:rod(v3(-10, -4, 0), v3(-19, -24, 0), 3.4, wool, OFF)
 		g:rod(v3(10, -4, 0), v3(27, 2, 0), 3.4, wool, OFF)
 		g:rod(v3(27, 2, 0), v3(29, 11, -1), 3.2, wool, OFF)
@@ -594,7 +594,7 @@ local function sunflower(k: Kit, x: number, z: number, h: number, lean: number, 
 			OFF
 		)
 	end
-	face:rod(v3(0, 0, 0), v3(0, 0, -2.8), 5.2, { c = rgb(92, 60, 40), m = M.Fabric }, OFF)
+	face:rod(v3(0, 0, 0), v3(0, 0, -2.8), 5.2, { c = rgb(92, 60, 40), m = M.SmoothPlastic }, OFF)
 end
 
 local function gnome(k: Kit)
@@ -644,13 +644,13 @@ local function yard(k: Kit)
 	s:span(-24, 0, -22.4, 2, 60, -22, { c = rgb(40, 38, 40), m = SP }, OFF)
 	s:box(v3(27, 60, 1.6), CFrame.new(-24, 30, -22) * CFrame.Angles(0, rad(70), 0) * CFrame.new(13.5, 0, 0), Kit.shade(paint, 0.8), OFF)
 	s:span(10, 34, -23, 26, 50, -22, { c = rgb(196, 208, 204), m = M.Glass, r = 0.2 }, OFF)
-	s:box(v3(19, 19, 0.6), CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(50)), { c = rgb(238, 176, 74), m = M.Fabric }, OFF)
+	s:box(v3(19, 19, 0.6), CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(50)), { c = rgb(238, 176, 74), m = M.SmoothPlastic }, OFF)
 	s:box(v3(0.8, 26, 1.2), CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(5)), plank, OFF)
 	for i = 0, 3 do
 		s:box(
 			v3(5, 2.4, 0.6),
 			CFrame.new(8 - i * 6, 84 - i * 5, -20 - i * 2) * CFrame.Angles(0, 0, i * 0.7),
-			{ c = if i % 2 == 0 then rgb(214, 112, 92) else rgb(110, 154, 160), m = M.Fabric },
+			{ c = if i % 2 == 0 then rgb(214, 112, 92) else rgb(110, 154, 160), m = M.SmoothPlastic },
 			OFF
 		)
 	end
@@ -822,8 +822,8 @@ local function rainbow(k: Kit)
 		b.Color = ColorSequence.new(c)
 		b.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.12, 0.42),
-			NumberSequenceKeypoint.new(0.88, 0.42),
+			NumberSequenceKeypoint.new(0.12, 0.15),
+			NumberSequenceKeypoint.new(0.88, 0.15),
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		b.LightEmission, b.LightInfluence = 0, 0
