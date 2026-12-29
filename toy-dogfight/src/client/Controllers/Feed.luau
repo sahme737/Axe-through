@@ -365,7 +365,7 @@ end
 
 nextUp = function()
 	local pick = news()
-	if #later > 0 and not hushed() and not (pick and newsNext) then -- what you did takes the place of a tutorial line
+	if #later > 0 and not hushed() and not (pick and newsNext and not held()) then -- what you did takes the place of a tutorial line
 		if showing and #mine == 0 and loud >= Ui.Fight.loud then
 			return -- that is read to its end
 		end

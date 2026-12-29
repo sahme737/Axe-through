@@ -19,6 +19,8 @@ Paints.Team = {
 	[2] = rgb(20, 88, 240),
 }
 
+Paints.Shop = -1 -- "team" of a plane that shows a paint for sale: cream wings, so only the paint has a colour
+
 -- With no team (a kit on the workbench) each plane shows its own plastic colour.
 Paints.Kit = {
 	sprout = rgb(86, 186, 84),
@@ -91,7 +93,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local prop = find(look.propeller, "Propeller", Kits.Defaults.Propeller)
 	local main = Paints.forTeam(paint.main or rgb(244, 240, 228), look.team)
 	local accent = Paints.forTeam(paint.accent or rgb(70, 78, 92), look.team)
-	local team = Paints.Team[look.team] or Paints.Kit[planeId] or Paints.Kit.sprout
+	local team = if look.team == Paints.Shop then rgb(236, 226, 204) else Paints.Team[look.team] or Paints.Kit[planeId] or Paints.Kit.sprout
 	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
 	local gloss = (paint.reflectance or 0.06) + 0.03
 	local cream = MeshKit.Finishes.Cream

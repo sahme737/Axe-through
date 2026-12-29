@@ -272,7 +272,7 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 			q.things = ctx.Things.near(origin, dir, q.stop * weapon.speed, q.team)
 		end
 		if weapon.id == "pellet" then
-			q.root.Color = (Paints.Team[q.team] or Paints.Team[0]):Lerp(Color3.new(1, 1, 1), 0.35)
+			q.root.Color = (Paints.Team[q.team] or Color3.fromRGB(240, 236, 224)):Lerp(Color3.new(1, 1, 1), 0.35)
 		end
 	else
 		q.sim = Ballistics.new(weapon, origin, dir, velocity)

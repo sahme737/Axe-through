@@ -637,9 +637,8 @@ do
 	end
 	h.C("ShopUi").open()
 	h.step(1 / 60, 60)
-	assert((sides[0] or 0) > 3 and not sides[1] and not sides[2], "paint shifted to a side")
+	assert((sides[-1] or 0) > 3 and not sides[1] and not sides[2] and not sides[0], "paint shifted to a side")
 end
-
 
 -- On a phone your first takedown still takes the place of the tutorial line
 do
@@ -654,6 +653,14 @@ do
 	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet" })
 	h.step(1 / 60, 62)
 	assert(h.find("Feed", "Banner").Visible and not h.find("Tutorial", "Card").Visible, "your takedown on a phone")
+	-- the next one is not kept behind news that is itself waiting for the tutorial line
+	h.step(1 / 60, 200)
+	h.C("Feed").banner("WAITS FOR THE TUTORIAL", "", 1, 6)
+	h.step(1 / 60, 30)
+	assert(h.find("Tutorial", "Card").Visible)
+	h.receive("Game", "Down", { slot = 4, by = 1, weapon = "pellet" })
+	h.step(1 / 60, 75)
+	assert(h.find("Feed", "Banner").Visible and not h.find("Tutorial", "Card").Visible, "the second one waited behind news")
 end
 
 -- Play, fight, results, next match
