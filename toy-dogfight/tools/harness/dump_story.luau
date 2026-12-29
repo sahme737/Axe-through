@@ -160,6 +160,11 @@ for i, T in times do
 			settle(model.PrimaryPart, {})
 		end
 	end
+	for _, w in folder:GetDescendants() do -- pilots: their welds hang on themselves (Avatars)
+		if w:IsA("Weld") and w.Name == "Seat" and w.Part0 and w.Part1 then
+			w.Part1.CFrame = w.Part0.CFrame * w.C0
+		end
+	end
 	for name, lights in scene.lamps do
 		for _, light in lights do
 			light.Brightness = (light:GetAttribute("Now") or light:GetAttribute("Base")) * ((look.lamps and look.lamps[name]) or 1)

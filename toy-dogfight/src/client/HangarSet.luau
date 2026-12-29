@@ -98,7 +98,7 @@ local leaving: { model: Model, t: number }? = nil
 local arrive = 1 -- 0..1: flying in
 local tapped = 9
 local side, sideGoal = 0, 0
-type Shot = { eye: Vector3, look: Vector3, fov: number }
+type Shot = { eye: Vector3, look: Vector3, fov: number, up: number? } -- up: the picture that much higher, in half heights
 local SHOTS: { [string]: Shot } = {
 	home = { eye = V3(1.87, 9.46, 22.55), look = V3(1.87, 4.95, 0), fov = 29.8 },
 	hangar = { eye = V3(1.2, 9.2, 21), look = V3(-2.2, 4.1, 0), fov = 34 },
@@ -106,6 +106,7 @@ local SHOTS: { [string]: Shot } = {
 	winner = { eye = V3(-8.2, 4.6, 18.7), look = V3(-1.6, 4.1, 0), fov = 38 },
 	look = { eye = V3(-1.4, 10.2, 16.5), look = V3(-3.4, 4.4, 0), fov = 36 },
 }
+local HOME_FOV = SHOTS.home.fov
 local shot, from, moved = SHOTS.home, SHOTS.home, 1
 local aspect = 16 / 9
 local glass: UiKit.Screen? = nil -- an empty one over the whole glass: ViewportSize stops at the notch, the picture does not
@@ -430,20 +431,24 @@ local function workshop(home: Instance)
 	mount = stand(V3(-1.76, 0, -1), HERO - V3(0, 0.5, 0.2))
 end
 
+-- Judged in Studio, where lamps are much stronger close by than in our own pictures
+local LIGHT = { lamp = 2.2, lampBack = 5, lampAngle = 78, winner = 1.6 }
+
 local function build(): Folder
 	local home = Instance.new("Folder")
 	home.Name = "HangarSet"
 	workshop(home)
 	-- light: the warm lamp, moon and night through the window, a cool rim, a soft front, a little orange from the right
 	local lampAt = LAMP * UNIT
-	light(home, lampAt + DOWN * 0.9, "SpotLight", { Aim = lampAt + DOWN * 10, Angle = 118, Range = 30, Brightness = 4, Color = rgb(255, 186, 110), Shadows = true })
+	-- (the lamp's light comes from well above its shade: from inside it the wing right under it is burnt white and the bench stays dark)
+	light(home, lampAt - DOWN * LIGHT.lampBack, "SpotLight", { Name = "BenchLight", Aim = lampAt + DOWN * 10, Angle = LIGHT.lampAngle, Range = 44, Brightness = LIGHT.lamp, Color = rgb(255, 186, 110), Shadows = true })
 	light(home, V3(-15, 21.5, -16.6), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 60, Range = 60, Brightness = 2.2, Color = rgb(128, 176, 255), Shadows = false })
 	light(home, V3(-14.3, 14, -16.4), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 120, Range = 40, Brightness = 1.3, Color = rgb(110, 160, 255), Shadows = false })
 	light(home, V3(16.5, 14.3, -14.3), "SpotLight", { Aim = V3(8.8, 5.5, -6.6), Angle = 90, Range = 24, Brightness = 1.3, Color = rgb(120, 160, 230), Shadows = false })
 	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = 0.8, Color = rgb(240, 236, 236), Shadows = false })
 	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = 1.5, Color = rgb(255, 140, 70), Shadows = false })
 	-- and one for the best pilot on the end screen
-	light(home, V3(-12, 9, 20), "SpotLight", { Name = "Winner", Aim = V3(-3, 3, 6), Angle = 84, Range = 40, Brightness = 5, Color = rgb(255, 206, 156), Shadows = false, Enabled = false })
+	light(home, V3(-12, 9, 20), "SpotLight", { Name = "Winner", Aim = V3(-3, 3, 6), Angle = 84, Range = 40, Brightness = LIGHT.winner, Color = rgb(255, 206, 156), Shadows = false, Enabled = false })
 	return home
 end
 
@@ -654,13 +659,15 @@ local function eye(): (CFrame, number)
 	e = l + CFrame.Angles(0, math.sin(clock * 0.21) * 0.035, 0) * (e - l) + V3(0, math.sin(clock * 0.33) * 0.2, 0)
 	-- slides the plane to one side of the picture
 	local wide = (e - l).Magnitude * math.tan(math.rad(fov / 2)) * aspect
-	return AT * CFrame.lookAt(e, l) * CFrame.new(-side * wide, 0, 0), fov
+	local up = ((from.up or 0) + ((shot.up or 0) - (from.up or 0)) * k) * wide / aspect
+	return AT * CFrame.lookAt(e, l) * CFrame.new(-side * wide, -up, 0), fov
 end
 
 -- That shot at rest, where the camera is going
 function lens(of: Shot): CFrame
 	local e = of.eye
-	return CFrame.lookAt(e, of.look) * CFrame.new(-sideGoal * (e - of.look).Magnitude * math.tan(math.rad(of.fov / 2)) * aspect, 0, 0)
+	local tall = (e - of.look).Magnitude * math.tan(math.rad(of.fov / 2))
+	return CFrame.lookAt(e, of.look) * CFrame.new(-sideGoal * tall * aspect, -(of.up or 0) * tall, 0)
 end
 
 -- Where something of the set is in the picture, 0..1 from the top left: "plane" | "next"
@@ -680,11 +687,22 @@ function HangarSet.within(screen: UiKit.Screen, x: number, y: number): (number, 
 	return (x * all.glass.X - corner.X) / screen.scale, (y * all.glass.Y - corner.Y) / screen.scale
 end
 
+-- whole: how wide plane and pilot are together at full size, in heights of the picture; most: never bigger than this; hand: from
+-- his middle to his hand and a gap; nose: how far right of the middle he stands at most; apart: from the nose to his middle; up: see Shot
+local ROOM = { apart = 0.1435, whole = 1.25, most = 0.93, hand = 0.175, nose = 0.16, up = 0.1 }
 function HangarSet.room(screen: UiKit.Screen, x: number)
 	local all = glass
 	if all then
+		local wide = all.glass.X / all.glass.Y
 		local at = (x * screen.scale + screen.gui.AbsolutePosition.X - all.gui.AbsolutePosition.X) / all.glass.X
-		STAND.owner.x = math.min(at - 0.145 * all.glass.Y / all.glass.X, 0.572)
+		-- the narrower the picture left of the posters, the further back the lens stands: plane and pilot fit there side by side,
+		-- and the wing stays clear of the name and the doors under it
+		local k = math.clamp(at * wide / ROOM.whole, 0.55, ROOM.most)
+		SHOTS.home.fov = math.deg(2 * math.atan(math.tan(math.rad(HOME_FOV / 2)) / k))
+		SHOTS.home.up = ROOM.up
+		local stands = math.min(at - ROOM.hand * k / wide, 0.5 + ROOM.nose * k / wide)
+		STAND.owner.x = stands
+		HangarSet.frame(math.min(2 * (stands - 0.5) - 2 * (ROOM.apart * k / wide - 0.0075), 0)) -- the nose never in his face
 	end
 end
 
@@ -738,11 +756,11 @@ end
 
 -- Light belongs to the map while you fly; here it is night
 local MOOD: { [string]: any } = {
-	Ambient = rgb(20, 25, 38),
-	OutdoorAmbient = rgb(20, 25, 38),
+	Ambient = rgb(32, 37, 50),
+	OutdoorAmbient = rgb(32, 37, 50),
 	Brightness = 0,
 	ClockTime = 0,
-	ExposureCompensation = 0.35,
+	ExposureCompensation = 0.15,
 	EnvironmentDiffuseScale = 0.1,
 	EnvironmentSpecularScale = 0.6,
 }
@@ -798,7 +816,7 @@ local function lensOn(on: boolean)
 	if on and #lensFx == 0 then
 		for class, props in {
 			DepthOfFieldEffect = { FocusDistance = 21, InFocusRadius = 5, FarIntensity = 0.35, NearIntensity = 0.2 },
-			ColorCorrectionEffect = { Contrast = 0.2, TintColor = rgb(255, 250, 242) },
+			ColorCorrectionEffect = { Contrast = 0.12, TintColor = rgb(255, 250, 242) },
 			BloomEffect = { Intensity = 0.35, Size = 30, Threshold = 1.4 },
 		} :: { [string]: { [string]: any } } do
 			local effect: any = (Instance :: any).new(class)

@@ -426,7 +426,10 @@ end
 function Bold.counting(label: any, onChange: (() -> ())?)
 	local shown: number? = nil
 	local stop: (() -> ())? = nil
-	UiKit.onProfile(function(view: any)
+	UiKit.onProfile(function(view: any): boolean?
+		if label.Parent == nil then
+			return true -- its screen was built anew
+		end
 		local to = view.parts
 		if stop then
 			stop()
@@ -443,6 +446,7 @@ function Bold.counting(label: any, onChange: (() -> ())?)
 			end)
 		end
 		shown = to
+		return nil
 	end)
 end
 

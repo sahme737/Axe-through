@@ -1832,7 +1832,7 @@ local function apart(a: Color3, b: Color3): number
 end
 
 local function stepMood(dt: number)
-	local base = Stage.tone(Fx.Quality.ambient, level(), Layout.Mood.ambient)
+	local base = Stage.tone(Fx.Quality.ambient, level(), Stage.dim(level()).ambient)
 	local want = base
 	for _, room in homeRooms do
 		if eye.X >= room.min.X and eye.X <= room.max.X and eye.Z >= room.min.Z and eye.Z <= room.max.Z then

@@ -184,7 +184,13 @@ function PickCard.open()
 	screen = s
 	UiKit.sound("UiOpen")
 	UiKit.open("Pick", PickCard.close)
-	build(s)
+	s.fit(function()
+		build(s)
+	end, function()
+		if PickCard.waiting() == 0 then
+			PickCard.close() -- the choice was made: nothing left to show
+		end
+	end)
 	local clock = 0
 	link = RunService.RenderStepped:Connect(function(dt: number)
 		clock += dt

@@ -137,7 +137,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			p.block({ c = rgb(70, 76, 92), m = M.Plaster }, v3(62, 3, 120), v3(i * 50, 99, 0))
 		end
 	end
-	Living.sky(model, origin * cfn(0, 260, 0) * ang(rad(90), 0, 0), v3(500, 500, 2), { rgb(30, 40, 86), rgb(38, 52, 104), rgb(30, 40, 86) })
+	Living.around(model, origin * cfn(0, 160, 0), v3(500, 200, 500), { rgb(30, 40, 86), rgb(34, 46, 95), rgb(38, 52, 104) })
 	p.drum({ c = rgb(244, 240, 220), m = M.Neon }, v3(-26, 250, 62), Y, 34, 1)
 	local minis: { Cast.Mini } = {}
 	for i = 1, 3 do
@@ -156,7 +156,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 				model,
 				origin * CFrame.lookAt(v3(12, 26, 16), v3(1, 10, 0)),
 				"SpotLight",
-				{ Range = 44, Brightness = 4, Angle = 44, Color = rgb(255, 214, 160), Shadows = true }
+				{ Range = 44, Brightness = 2, Angle = 44, Color = rgb(255, 214, 160), Shadows = true }
 			),
 			Living.lamp(
 				model,
@@ -216,7 +216,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		{ Range = 26, Brightness = 0, Color = rgb(255, 70, 40), Shadows = false }
 	)
 	lamps.eyes = { ember }
-	Living.shaft(model, origin * cfn(1, 97, 8), origin * cfn(2, 0, 2), 14, 1.4, rgb(176, 200, 255), 0.95)
+	Living.shaft(model, origin * cfn(1, 88, 8), origin * cfn(2, 0, 2), 14, 1.4, rgb(176, 200, 255), 0.95)
 
 	local PLACE = 5 -- the egg is on its cushion
 	local function draw(T: number)
@@ -234,7 +234,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			coal.Color = rgb(26, 18, 16):Lerp(rgb(255, 84, 30), spark)
 			coal.Material = if spark > 0 then M.Neon else M.SmoothPlastic
 		end
-		ember:SetAttribute("Now", spark * 5)
+		ember:SetAttribute("Now", spark * 3)
 		-- he comes with the egg in his arms, puts it down, steps back
 		local walk = ease(T, 0, 2.7)
 		local step = math.sin(T * 9) * (1 - ease(T, 2.3, 2.8))

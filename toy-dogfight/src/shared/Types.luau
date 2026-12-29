@@ -183,6 +183,7 @@ export type Mood = {
 	saturation: number?,
 	tint: Color3,
 	sun: Color3?, -- Lighting.ColorShift_Top: a warm dawn, a cold moon
+	low: { ambient: Color3, exposure: number }?, -- instead of these two at the Low level
 }
 -- Named places of an operation: every key a list of points. `models` and `gated` are the two exceptions.
 export type OpSpots = { [string]: any }

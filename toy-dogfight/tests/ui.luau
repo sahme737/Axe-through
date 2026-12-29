@@ -1977,4 +1977,224 @@ for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	h.C("Settings").close()
 	clean(h, at .. " touch")
 end
+
+-- The size is asked again whenever it changes: a phone that still said 1280x720 while the menu was built gets the phone's layout,
+-- the same to the pixel as one that said so from the start, and a window pulled back gets the computer's
+do
+	local PLACES = { "Home/Fan", "Home/Bank", "Home/Play", "Home/Levels", "Home/Doors", "Hangar/Main", "Hangar/Strip", "Hangar/Words", "Results/Next", "Results/Home", "Goals/Page", "Goals/Gift", "Mission/Top", "Mission/General", "Mission/Calls" }
+	local function places(h)
+		h.measure()
+		local list = {}
+		for _, path in PLACES do
+			local s, name = string.match(path, "(%a+)/(%a+)")
+			local p, size = Env.rect(h.find(s, name))
+			list[path] = { p.X, p.Y, size.X, size.Y }
+		end
+		return list
+	end
+	local function same(a, b, where)
+		for path, box in a do
+			for i, value in box do
+				assert(math.abs(value - b[path][i]) < 0.6, `{where} {path}: {table.concat(box, ", ")} but {table.concat(b[path], ", ")}`)
+			end
+		end
+	end
+	local desk, phone = places(boot({})), places(boot({ size = { 844, 390 } }))
+	local h = boot({})
+	local function to(w, tall)
+		h.resize(w, tall)
+		h.step(1 / 60, 30)
+		h.push()
+		h.step(1 / 60, 60)
+	end
+	-- the menu, turned to another poster
+	h.C("Home").choose("battle", true)
+	to(844, 390)
+	same(phone, places(h), "to a phone:")
+	h.measure()
+	local bank, bankSize = Env.rect(h.find("Home", "Bank"))
+	local fan = Env.rect(h.find("Home", "Fan"))
+	assert(fan.Y >= bank.Y + bankSize.Y - 1, "the posters begin under the coins")
+	assert(h.find("Home", "Poster_battle").Rim.Visible, "the chosen poster stays in front")
+	local count = screens(h)
+	to(1280, 720)
+	same(desk, places(h), "and back:")
+	to(1100, 700)
+	to(844, 390)
+	assert(math.abs(screens(h) - count) <= 2, `built anew, nothing left behind: {count} and {screens(h)}`)
+	-- several sizes in a row: built once, for the last
+	local first = h.find("Home", "Fan")
+	for _, w in { 900, 1000, 1100 } do
+		h.resize(w, 700)
+		h.step(1 / 60, 2)
+		assert(h.find("Home", "Fan") == first, "waits for the size to settle")
+	end
+	to(1280, 720)
+	-- an open page stays open, with what was chosen
+	h.C("Hangar").open("planes", "talon")
+	h.step(1 / 60, 40)
+	to(844, 390)
+	assert(h.C("Hangar").isOpen() and shown(h, "Hangar") and h.find("Hangar", "talon").Edge.Visible, "the hangar as it was")
+	h.click(h.find("Hangar", "Back"))
+	h.step(1 / 60, 10)
+	h.C("Goals").open()
+	h.step(1 / 60, 5)
+	to(1280, 720)
+	assert(h.find("Goals", "Row1") ~= nil, "the goals are still there")
+	h.C("Goals").close()
+	clean(h, "sizes")
+end
+
+-- The end screen under two thumbs: NEXT MISSION covers no words, whatever size it had before
+for _, size in { { 844, 390 }, { 667, 375 }, { 568, 320 }, { 1180, 820 }, { 1280, 720 } } do
+	local h = boot({ size = if size[1] == 844 then { 1280, 720 } else size, touch = size[1] < 1200 })
+	fly(h, "toystorm")
+	h.sit()
+	h.step(1 / 60, 20)
+	h.C("Results").open({ id = "toystorm", level = 2, success = true, reason = "done", seconds = 201, stars = 2, got = { done = true, quick = true, third = false }, mvp = 1, rows = { { slot = 1, name = "SkyBiscuit", bot = false, plane = "dart", down = 3, damage = 200, score = 900 } }, titles = {}, rewards = { parts = 80, xp = 100, rows = {} } }, true)
+	h.step(1 / 60, 120)
+	if size[1] == 844 then
+		h.resize(844, 390) -- in the middle of the stars
+	end
+	h.step(1 / 60, 100)
+	h.measure()
+	local next = h.find("Results", "Next")
+	local at, wide = Env.rect(next)
+	local n = 0
+	for _, d in h.find("Results", "Page"):GetDescendants() do
+		if d.ClassName == "TextLabel" and d.Visible and d.Text ~= "" and d.TextTransparency < 1 then
+			n += 1
+			local p, s = Env.rect(d)
+			assert(p.X + s.X <= at.X or p.Y + s.Y <= at.Y, `{size[1]}x{size[2]}: NEXT MISSION over "{d.Text}"`)
+		end
+	end
+	assert(next.Visible and n >= 3, `{size[1]}: words under the stars: {n}`)
+	clean(h, "stars " .. size[1])
+end
+
+-- A boss counts what its sentence names: three turrets, then no number for the one gate
+do
+	local h = boot({})
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+	h.state:SetAttribute("Phase", "Playing")
+	h.sit()
+	h.receive("Game", "Arrived", { mode = "Op" })
+	h.state:SetAttribute("MapReady", true)
+	h.step(1 / 60, 60)
+	assert(shown(h, "Mission"), "in a mission")
+	for id, op in h.require("Shared/Config/Ops").Operations do
+		for n, step in op.steps do
+			local before = 0
+			for k, phase in if step.boss then step.boss.phases else {} do
+				local here
+				for _, target in step.targets do
+					here = if target.id == phase.targets then target.count else here
+				end
+				for have = 0, here do
+					for key, value in { Id = id, Level = 1, Step = n, Steps = #op.steps, State = "fly", Text = phase.text, Have = before + have, Need = step.count, Phase = k, EndsAt = h.epoch + h.now + 200, ShareKind = "boss" } do
+						h.state.Op:SetAttribute(key, value)
+					end
+					h.step(1 / 60, 3)
+					local want = if here > 1 then `{have}/{here}` else ""
+					assert(h.find("Mission", "Count").Text == want, `{id} "{phase.text}": {h.find("Mission", "Count").Text}, not {want}`)
+				end
+				local said = string.match(phase.text, "%d+")
+				assert(said == nil or tonumber(said) == here, `"{phase.text}" but there are {here}`)
+				before += here
+			end
+		end
+	end
+	assert(h.find("Mission", "Step").Visible, "the sentence is on screen")
+	clean(h, "tally")
+end
+
+-- What is in your hands is followed while you fly: a thumb takes the key hints away, a key brings them back; also without a press,
+-- when the device itself says so
+do
+	local h = boot({})
+	fly(h)
+	h.sit()
+	h.step(1 / 60, 30)
+	local uis, E = h.services.UserInputService, h.env.Enum
+	local lock = h.C("Lock")
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.C("Input").away = function()
+		return false
+	end
+	local function look(touch, where)
+		h.step(1 / 60, 3)
+		assert(h.Kit.device() == (if touch then "touch" else "mouse"), where .. ": " .. h.Kit.device())
+		assert(shown(h, "Touch") == touch, where .. ": thumbs' buttons")
+		assert(h.find("Hud", "Special").Visible ~= touch and h.find("Hud", "Speed").Visible ~= touch, where .. ": key plates")
+	end
+	look(false, "a keyboard")
+	h.touch(3, "Begin", 200, 400)
+	h.touch(3, "End", 200, 400)
+	look(true, "a thumb")
+	key(h, "W")
+	look(false, "a key")
+	uis.TouchEnabled, uis.MouseEnabled = true, false
+	uis:GetPropertyChangedSignal("TouchEnabled"):Fire()
+	look(true, "it has become a phone")
+	uis.TouchEnabled, uis.MouseEnabled = false, true
+	uis:GetPropertyChangedSignal("MouseEnabled"):Fire()
+	look(false, "and a computer again")
+	uis.PreferredInput = E.PreferredInput.Touch
+	uis:GetPropertyChangedSignal("PreferredInput"):Fire()
+	look(true, "Roblox says touch")
+	assert(lock ~= nil)
+	clean(h, "hands")
+end
+
+-- The workshop: lamps that burn nothing white (Studio, build c2be598), and room for the name and for his hand
+for _, size in { { 1280, 720 }, { 1280, 800 }, { 1720, 720 }, { 1180, 820 }, { 844, 390 }, { 667, 375 }, { 568, 320 } } do
+	local h = boot({ size = size, touch = size[1] < 1200, profile = Env.profile({ flying = "sprout" }) })
+	h.step(1 / 60, 60)
+	local at = `{size[1]}x{size[2]}`
+	local set = h.workspace:FindFirstChild("HangarSet")
+	for name, most in { Winner = 2, BenchLight = 2.3 } do
+		assert(set:FindFirstChild(name, true).Brightness <= most, name .. " burns")
+	end
+	h.measure()
+	local cam = h.camera
+	local tall = math.tan(math.rad(cam.FieldOfView / 2))
+	local function on(p) -- pixels
+		local q = cam.CFrame:PointToObjectSpace(p)
+		return size[1] / 2 + q.X / (-q.Z * tall) * size[2] / 2, size[2] / 2 - q.Y / (-q.Z * tall) * size[2] / 2
+	end
+	local posters = Env.rect(h.find("Home", "Fan"))
+	local plate = h.find("Home", "Mine")
+	local name = Env.rect(plate)
+	local nameWide = plate.Line.Size.X.Offset * h.Kit.scaleFor(cam.ViewportSize)
+	local right, low = 0, 0
+	local crew = h.workspace:FindFirstChild("Crew", true)
+	assert(crew and #crew:GetDescendants() > 5, "he stands there")
+	for _, part in crew:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			right = math.max(right, (on(part.CFrame.Position)))
+		end
+	end
+	assert(right > size[1] * 0.3 and right < posters.X - size[2] * 0.02, `{at}: his hand at {right}, the posters at {posters.X}`)
+	for _, model in set:GetChildren() do
+		if model:IsA("Model") and model.Name ~= "Workshop" and model.Name ~= "Stand" then
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") and part.Transparency < 1 then
+					for _, x in { -0.5, 0.5 } do
+						for _, z in { -0.5, 0.5 } do
+							local px, py = on((part.CFrame * h.env.CFrame.new(part.Size.X * x, 0, part.Size.Z * z)).Position)
+							if px < name.X + nameWide + 8 then
+								low = math.max(low, py)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	assert(low < name.Y, `{at}: the wing comes down to {low}, the name begins at {name.Y}`)
+	clean(h, at .. " workshop")
+end
 print("ui ok")

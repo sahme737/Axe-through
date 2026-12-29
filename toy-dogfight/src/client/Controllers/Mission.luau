@@ -35,6 +35,7 @@ local boss: { gui: any, name: any, fill: any, lost: any, open: any, share: numbe
 local general: { gui: any, slab: any, words: any, till: number }
 local waitingLine: { text: string, at: number }? = nil
 local calls: { button: any, wheel: any, open: boolean, next: number, heard: { [number]: { text: string, till: number } }, list: any, picks: { any }, rims: { any }, hint: any, at: number, till: number }
+local said = "" -- the sentence that was announced
 local out = false -- no spare plane left: you watch
 local freshAt = -9 -- a new step: his lines wait
 local clock = 0
@@ -138,9 +139,8 @@ end
 
 -- Building ---------------------------------------------------------------------------------------------------------------
 
-local function build()
-	screen = UiKit.screen("Mission", 6)
-	small = screen.height < 600
+local function build(phone: boolean)
+	small = phone
 	local root = screen.root
 	local wide, tall = if small then 400 else 520, if small then 56 else 64
 	local side = if small then 84 else 104
@@ -210,8 +210,29 @@ local function build()
 		showWheel(not calls.open)
 	end)
 	local list = UiKit.group({ Name = "Heard", Position = if small then off(12, 196) else off(24, 130), Size = off(420, 50) }, root)
-	calls = { button = button, wheel = wheel, open = false, next = 0, heard = {}, list = list, picks = picks, rims = rims, hint = hint, at = 0, till = math.huge }
-	screen.show(false)
+	calls = { button = button, wheel = wheel, open = false, next = if calls then calls.next else 0, heard = if calls then calls.heard else {}, list = list, picks = picks, rims = rims, hint = hint, at = 0, till = math.huge }
+end
+
+-- What the number beside the sentence counts. The server counts a whole step; a boss's sentence speaks of one phase, so there
+-- only that phase's targets count: three turrets, and nothing for the one gate behind them
+local function tally(f: any, def: any): (number, number)
+	local have, need = f:GetAttribute("Have") or 0, f:GetAttribute("Need") or 0
+	if not def.boss then
+		return have, need
+	end
+	local now = def.boss.phases[f:GetAttribute("Phase") or 0]
+	if not now then
+		return 0, 0
+	end
+	local before, here = 0, 0
+	for _, target in def.targets or {} do
+		if target.id == now.targets then
+			here = target.count
+			break
+		end
+		before += target.count
+	end
+	return math.clamp(have - before, 0, here), here
 end
 
 local function update(dt: number)
@@ -235,10 +256,13 @@ local function update(dt: number)
 	local text = f:GetAttribute("Text") or def.text
 	local key = `{f:GetAttribute("Id")} {f:GetAttribute("Step")} {text}`
 	if key ~= step.key then
-		local whole = string.match(step.key, "^%S+ %S+")
 		step.key = key
 		step.words.Text = text
 		step.words.TextSize = math.min(if small then 25 else 32, (step.gui.Size.X.Offset - 120) / (math.max(#text, 1) * 0.47))
+	end
+	if key ~= said then
+		local whole = string.match(said, "^%S+ %S+")
+		said = key
 		if whole ~= string.match(key, "^%S+ %S+") then
 			UiKit.sound("Notice")
 		end
@@ -246,8 +270,8 @@ local function update(dt: number)
 		freshAt = clock
 		general.gui.Visible = false
 	end
-	local need = f:GetAttribute("Need") or 0
-	local count = if need > 1 then `{f:GetAttribute("Have") or 0}/{need}` else ""
+	local have, need = tally(f, def)
+	local count = if need > 1 then `{have}/{need}` else ""
 	if step.count.Text ~= count then
 		step.count.Text = count
 		UiKit.pop(step.count, 1.6, 0.3)
@@ -333,7 +357,9 @@ local KEYS = { One = 1, Two = 2, Three = 3, Four = 4 }
 function Mission.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	build()
+	screen = UiKit.screen("Mission", 6)
+	screen.fit(build)
+	screen.show(false)
 end
 
 function Mission.start(_context: any)

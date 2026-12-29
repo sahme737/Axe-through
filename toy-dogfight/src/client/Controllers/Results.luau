@@ -40,6 +40,7 @@ local borrowing = false
 local opened, small = false, false
 local clock = 0
 local serial = 0
+local drawn = 0 -- how often the beats were drawn: what an older drawing still wanted to do is off
 local beat = 0
 local pressed = false
 local cancels: { () -> () } = {}
@@ -67,13 +68,14 @@ type Ending = {
 	red: number?,
 	blue: number?,
 	moment: any?,
+	battle: boolean?, -- the battle poster is what is new
 }
 local ending: Ending
 
 local function later(time: number, fn: () -> ())
-	local mine, at = serial, beat
+	local mine, at = drawn, beat
 	task.delay(time, function()
-		if opened and mine == serial and at == beat then
+		if opened and mine == drawn and at == beat then
 			fn()
 		end
 	end)
@@ -506,7 +508,8 @@ function BEAT.next()
 	local flown = view and view.stats and (view.stats.op or 0) or 0
 	local y = if small then 84 else 116
 	local tall = if small then 236 else 330
-	if ending.op and ending.won and view and view.status == "ready" and not view.settings[Ui.Ending.battle.key] and Progress.allWon() and not (entry and RANK[entry.kind] >= RANK.plane) then
+	ending.battle = ending.battle or (ending.op ~= nil and ending.won == true and view ~= nil and view.status == "ready" and not view.settings[Ui.Ending.battle.key] and Progress.allWon() and not (entry and RANK[entry.kind] >= RANK.plane))
+	if ending.battle then
 		battle(y, tall)
 	elseif entry and (entry.kind == "op" or entry.kind == "level") then
 		local poster = Posters.new(entry.id, { Name = "Unlocked", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.36, 0, 0, y), Size = off(tall * 0.74, tall), ZIndex = 5 }, page)
@@ -562,6 +565,7 @@ local ORDER = { "outcome", "stars", "best", "praise", "coins", "next" }
 local function show(n: number)
 	beat = n
 	clock = math.max(clock, BEATS[n])
+	drawn += 1
 	page:ClearAllChildren()
 	left.Visible = ORDER[n] == "best" or ORDER[n] == "praise"
 	veil.BackgroundTransparency = if ORDER[n] == "outcome" or ORDER[n] == "stars" then 0.45 elseif ORDER[n] == "best" or ORDER[n] == "praise" then 1 else 0.6
@@ -650,13 +654,17 @@ function Results.isOpen(): boolean
 	return opened
 end
 
+local function nameGo()
+	go.set(if not ending.op then "FLY AGAIN" elseif ending.won == false then "TRY AGAIN" else "NEXT MISSION", "go", true)
+end
+
 function Results.open(data: any, op: boolean?)
 	Results.close()
 	opened, pressed = true, false
 	serial += 1
 	clock = 0
 	ending = read(data, op == true)
-	go.set(if not op then "FLY AGAIN" elseif ending.won == false then "TRY AGAIN" else "NEXT MISSION", "go", true)
+	nameGo()
 	go.gui.Visible, homeButton.gui.Visible = false, false
 	offer.set(Ui.Ending.offer.text)
 	offer.gui.Visible = false
@@ -671,6 +679,7 @@ function Results.close()
 	end
 	opened = false
 	serial += 1
+	drawn += 1
 	for _, cancel in cancels do
 		cancel()
 	end
@@ -682,10 +691,9 @@ function Results.close()
 	UiKit.closed("Results")
 end
 
-local function build()
-	screen = UiKit.screen("Results", 20)
+local function build(phone: boolean)
 	local root = screen.root
-	small = screen.height < 600
+	small = phone
 	local foot = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(0, 1), Position = UDim2.new(0, -160, 1, 160), Size = UDim2.new(1, 320, 0, 330), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
 	UiKit.fade(foot, 1, 0.15, 90)
 	local top = UiKit.new("Frame", { Name = "Top", Position = off(-160, -160), Size = UDim2.new(1, 320, 0, 420), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
@@ -723,13 +731,24 @@ local function build()
 		end,
 		props = { Name = "Home", AnchorPoint = V2(0, 1), Position = UDim2.new(0, if small then 24 else 40, 1, if small then -28 else -42), Size = off(140, Ui.Touch), ZIndex = 12, Visible = false },
 	}, root)
-	screen.show(false)
 end
 
 function Results.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	build()
+	screen = UiKit.screen("Results", 20)
+	screen.fit(build, function()
+		if opened then
+			for _, cancel in cancels do
+				cancel()
+			end
+			table.clear(cancels)
+			nameGo()
+			show(beat)
+			showOffer()
+		end
+	end)
+	screen.show(false)
 end
 
 function Results.start(_context: any)

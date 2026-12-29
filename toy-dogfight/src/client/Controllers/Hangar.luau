@@ -460,10 +460,9 @@ local function turn(next: string, what: string?)
 	end
 end
 
-local function build()
-	screen = UiKit.screen("Hangar", 30)
+local function build(phone: boolean)
 	local root = screen.root
-	small = screen.height < 600
+	small, builtFor = phone, ""
 	cardWide, cardTall = if small then 146 else 186, if small then 122 else 164
 	local floor = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(0, 1), Position = UDim2.new(0, -160, 1, 160), Size = UDim2.new(1, 320, 0, 160 + cardTall + 90), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
 	UiKit.fade(floor, 1, 0.05, 90)
@@ -586,10 +585,6 @@ local function build()
 		ClipsDescendants = false,
 		ZIndex = 6,
 	}, root)
-	screen.onLayout(function(s: UiKit.Screen)
-		strip.CanvasSize = UDim2.fromScale((#cards * cardWide + 40) / s.width, 0)
-	end)
-	screen.show(false)
 end
 
 function Hangar.isOpen(): boolean
@@ -630,7 +625,16 @@ end
 function Hangar.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	build()
+	screen = UiKit.screen("Hangar", 30)
+	screen.fit(build, function()
+		if opened then
+			HangarSet.frame(if small then 0.04 else 0.02)
+			fill()
+			choose(chosen)
+			UiKit.focus(main.gui)
+		end
+	end)
+	screen.show(false)
 	UiKit.onProfile(draw)
 end
 

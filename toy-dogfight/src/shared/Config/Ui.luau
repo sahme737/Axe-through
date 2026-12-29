@@ -24,6 +24,8 @@ return {
 		phoneHeight = 520, -- design height below this many pixels
 		deskHeight = 720, -- and above this one; in between 1 unit = 1 pixel
 		minWidth = 900,
+		small = 600, -- lower than this many units: the layout for a phone
+		settle = 0.12, -- seconds a new size must last before a screen is built for it
 		max = 2.2,
 	},
 	Touch = 62, -- smallest touch target in units: 44 px on a 375 px high phone

@@ -490,6 +490,12 @@ function H.new(options)
 				if type(k) == "string" and (string.find(k, "Changed$") or string.find(k, "Failed$") or string.find(k, "Began$") or string.find(k, "Ended$") or string.find(k, "Finished$") or string.find(k, "Connected$") or string.find(k, "Disconnected$") or string.find(k, "Pan$") or string.find(k, "Tap$") or string.find(k, "InWorld$")) then
 					signals[k] = signals[k] or signal()
 					return signals[k]
+				elseif k == "GetPropertyChangedSignal" then
+					return function(_, name)
+						local key = "prop:" .. name
+						signals[key] = signals[key] or signal()
+						return signals[key]
+					end
 				end
 				return function() end
 			end,

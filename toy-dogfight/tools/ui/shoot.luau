@@ -15,7 +15,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 local OUT, FILTER = process.args[1], process.args[2]
-local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 }, tiny = { 568, 320 }, tablet = { 1180, 820 } }
+local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, wide = { 1720, 720 }, mac = { 1280, 800 }, notch = { 750, 381 }, tiny = { 568, 320 }, tablet = { 1180, 820 } }
 
 local function skipFilms(h) -- they have pictures of their own
 	for _ = 1, 600 do
@@ -359,7 +359,7 @@ scene("home-jet", "house", function() end, {
 	ops = { toystorm = { stars = 3, best = 171, level = 2, byLevel = { 3, 0, 0 }, fails = 0 }, rubberduck = { stars = 1, best = 171, level = 2, byLevel = { 1, 1, 0 }, fails = 0 } },
 })
 -- nobody who never flew sees this; a second visit after one mission does
-local NEW_PROFILE = { parts = 220, level = 1, xp = 0, levelInto = 0, levelNeed = 180, owned = { sprout = true, rocket = true }, stats = { op = 1 }, goals = {}, dailyReady = false, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm", equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }
+local NEW_PROFILE = { flying = "sprout", parts = 220, level = 1, xp = 0, levelInto = 0, levelNeed = 180, owned = { sprout = true, rocket = true }, stats = { op = 1 }, goals = {}, dailyReady = false, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm", equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }
 scene("home-canget", "house", function() end, { parts = 740, owned = { sprout = true, dart = true, rocket = true, p_classic = true } })
 scene("home-new", "house", function() end, NEW_PROFILE)
 local function choose(id, poster, profile)
@@ -1031,7 +1031,7 @@ for sizeName, size in SIZES do
 	for _, s in SCENES do
 		local id = s.id .. "@" .. sizeName
 		if not FILTER or string.find(id, FILTER) then
-			local touch = sizeName ~= "desk"
+			local touch = sizeName ~= "desk" and sizeName ~= "wide" and sizeName ~= "mac"
 			local h = boot(size, touch, Env.profile(s.profile))
 			s.fn(h)
 			shot(h, id, s.bg)

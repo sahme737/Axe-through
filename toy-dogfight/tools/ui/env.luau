@@ -170,6 +170,12 @@ function Env.new(opts)
 			end
 		end
 	end
+	-- another size, as when a phone reports its real one late or a window is pulled
+	h.resize = function(w, tall)
+		viewport = Vector2.new(w, tall)
+		h.camera.ViewportSize = viewport
+		h.fit()
+	end
 	if notch then
 		h.glass, h.corner = notch.glass, notch.safeAt - notch.at
 		local bootClient = h.bootClient

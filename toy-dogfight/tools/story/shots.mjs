@@ -12,7 +12,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const mod = (s) => `data:text/javascript;base64,${Buffer.from(s).toString("base64")}`;
 const three = fs.readFileSync(`${MODS}/three/build/three.module.js`, "utf8").replace(/from '\.\/three\.core\.js'/g, "from 'three-core'");
 const core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
-const html = `<!doctype html><style>*{margin:0}body{overflow:hidden;background:#000}canvas{position:absolute;inset:0}#w{position:absolute;left:0;right:0;bottom:9%;text-align:center;font:700 ${H * 0.075}px "DejaVu Sans Condensed",sans-serif;color:#fff;-webkit-text-stroke:${H * 0.014}px #140e12;paint-order:stroke fill}#w small{display:block;font-size:50%;color:#ffc45a}</style><div id=c></div><div id=w></div>
+const html = `<!doctype html><style>*{margin:0}body{overflow:hidden;background:#000}canvas{position:absolute;inset:0}#w{position:absolute;left:0;right:0;bottom:2.8%;text-align:center;font:700 ${H * 0.075}px "DejaVu Sans Condensed",sans-serif;color:#fff;-webkit-text-stroke:${H * 0.014}px #140e12;paint-order:stroke fill}#w span{display:inline-block;padding:.05em .45em .12em;border-radius:.2em;background:#140e12b3}#w small{display:block;font-size:68%;color:#ffc45a}</style><div id=c></div><div id=w></div>
 <script type=importmap>{"imports":{"three":"${mod(three)}","three-core":"${mod(core)}"}}</script><script type=module>import * as THREE from "three";window.THREE=THREE;window.ready=true</script>`;
 
 function setup([W, H]) {
@@ -120,7 +120,7 @@ function shoot([f, parts, lights, house, W, H, plain]) {
 	const U = S.dof.uniforms; U.t.value = S.rt.texture; U.d.value = S.rt.depthTexture; U.n.value = cam.near; U.f.value = cam.far; U.focus.value = f.blur ? f.blur[0] : 10; U.soft.value = f.blur ? f.blur[1] : 1e9; S.pass(S.dof, S.a);
 	const B = S.blur.uniforms; B.t.value = S.a.texture; B.cut.value = .9; B.dir.value.set(1.4 / W, 0); S.pass(S.blur, S.b); B.t.value = S.b.texture; B.cut.value = 0; B.dir.value.set(0, 1.4 / H); S.pass(S.blur, S.c);
 	const G = S.grade.uniforms; G.t.value = S.a.texture; G.g.value = S.c.texture; G.ex.value = 2 ** f.exposure; G.tint.value.setRGB(...f.tint); G.con.value = f.contrast; G.sat.value = f.saturation; G.bl.value = f.bloom * 1.4; S.pass(S.grade, null);
-	const w = document.getElementById("w"); w.innerHTML = ""; if (f.words && !plain) { if (f.words[1]) { const s = document.createElement("small"); s.textContent = f.words[1]; w.append(s); } w.append(f.words[0]); }
+	const w = document.getElementById("w"); w.innerHTML = ""; if (f.words && !plain) { const b = document.createElement("span"); if (f.words[1]) { const s = document.createElement("small"); s.textContent = f.words[1]; b.append(s); } b.append(f.words[0]); w.append(b); }
 	if (S.house) scene.remove(S.house);
 	scene.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); o.material.dispose(); } else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } if (o.isLight && o.shadow) o.shadow.dispose?.(); });
 }

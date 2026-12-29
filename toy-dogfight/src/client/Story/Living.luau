@@ -74,6 +74,15 @@ local function sky(parent: Instance, cf: CFrame, size: Vector3, colors: { Color3
 end
 Living.sky = sky
 
+-- Sky all the way round and above: wherever a shot looks, and however wide the screen is, it never sees the day of the real world outside
+function Living.around(parent: Instance, middle: CFrame, size: Vector3, colors: { Color3 })
+	for i = 0, 3 do
+		local wide, deep = if i % 2 == 0 then size.X else size.Z, if i % 2 == 0 then size.Z else size.X
+		sky(parent, middle * CFrame.Angles(0, i * math.pi / 2, 0) * cfn(0, 0, -deep / 2), v3(wide + 4, size.Y, 2), colors)
+	end
+	sky(parent, middle * cfn(0, size.Y / 2, 0) * CFrame.Angles(math.pi / 2, 0, 0), v3(size.X + 4, size.Z + 4, 2), { colors[1], colors[1] })
+end
+
 -- Light you can see: a wide faint beam between two points
 local function shaft(parent: Instance, a: CFrame, b: CFrame, wide: number, grow: number, color: Color3, clear: number): Beam
 	local mount = Instance.new("Part")
@@ -454,9 +463,9 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 			model,
 			origin * CFrame.lookAt(v3(-40, -9, 8), v3(-52, 10, 2)),
 			"SpotLight",
-			{ Range = 44, Brightness = 7, Angle = 80, Color = rgb(255, 122, 48), Shadows = true }
+			{ Range = 44, Brightness = 2.4, Angle = 80, Color = rgb(255, 122, 48), Shadows = true }
 		),
-		lamp(model, origin * cfn(-50, 14, -8), "PointLight", { Range = 22, Brightness = 2, Color = rgb(255, 176, 96), Shadows = false }),
+		lamp(model, origin * cfn(-50, 14, -8), "PointLight", { Range = 22, Brightness = 1.2, Color = rgb(255, 176, 96), Shadows = false }),
 	}
 	lamps.sky = {
 		lamp(

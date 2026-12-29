@@ -212,7 +212,7 @@ end
 
 -- Screens -----------------------------------------------------------------------------------------------
 
-export type Screen = { gui: any, root: any, width: number, height: number, scale: number, glass: Vector2, inset: Vector2, onLayout: ((Screen) -> ()) -> (), show: (boolean) -> () }
+export type Screen = { gui: any, root: any, width: number, height: number, scale: number, glass: Vector2, inset: Vector2, onLayout: ((Screen) -> ()) -> (), fit: ((boolean) -> (), (() -> ())?) -> (), show: (boolean) -> () }
 
 local function camera(): Camera?
 	return workspace.CurrentCamera
@@ -236,6 +236,9 @@ function UiKit.scaleFor(size: Vector2): number
 end
 
 -- `whole` screens cover notch and all (backgrounds, world markers); the others stay inside the safe area
+-- `screen.fit(make, again)`: `make(small)` puts the pieces in, now and once more whenever the size they were laid out for changes
+-- (a phone reports its real size late, a window is pulled); `again` then brings back what was open. Nothing in `make` may listen
+-- to anything that outlives the pieces
 -- `within`: a whole screen whose root lies exactly over the root of that other one. Its `glass` is the size a camera fills with
 -- its picture, in pixels, and `inset` where the root begins on it: on a phone with a notch the two are not the same
 function UiKit.screen(name: string, order: number, whole: boolean?, within: Screen?): Screen
@@ -289,6 +292,35 @@ function UiKit.screen(name: string, order: number, whole: boolean?, within: Scre
 		onLayout = function(fn)
 			table.insert(listeners, fn)
 			fn(screen)
+		end,
+		fit = function(make: (boolean) -> (), again: (() -> ())?)
+			local wide, tall, turn = 0, 0, 0
+			local function run()
+				wide, tall = screen.width, screen.height
+				make(tall < Ui.Scale.small)
+			end
+			run()
+			table.insert(listeners, function()
+				turn += 1
+				local mine = turn
+				if math.abs(screen.width - wide) < 1 and math.abs(screen.height - tall) < 1 then
+					return
+				end
+				task.delay(Ui.Scale.settle, function()
+					if mine ~= turn or not gui.Parent then
+						return
+					end
+					for _, child in root:GetChildren() do
+						if child ~= scaler then
+							child:Destroy()
+						end
+					end
+					run()
+					if again then
+						again()
+					end
+				end)
+			end)
 		end,
 		show = function(on)
 			gui.Enabled = on
@@ -1023,7 +1055,8 @@ local profileFns: { (Types.ProfileView) -> () } = {}
 UiKit.profile = nil :: Types.ProfileView?
 
 -- Runs now if there is a profile, and again whenever it changes
-function UiKit.onProfile(fn: (Types.ProfileView) -> ())
+-- `fn` may return true: it does not want to hear any more
+function UiKit.onProfile(fn: (Types.ProfileView) -> ...any)
 	table.insert(profileFns, fn)
 	if UiKit.profile then
 		fn(UiKit.profile)
@@ -1036,7 +1069,9 @@ local function setProfile(view: any)
 	end
 	UiKit.profile = view
 	for _, fn in table.clone(profileFns) do
-		fn(view)
+		if fn(view) == true then
+			table.remove(profileFns, table.find(profileFns, fn))
+		end
 	end
 end
 

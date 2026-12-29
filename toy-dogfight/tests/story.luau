@@ -54,9 +54,9 @@ local function settle(from, moved)
 end
 
 -- Everything solid, as boxes
-local function solids(root, out)
+local function solids(root, out, sky)
 	for _, d in root:GetDescendants() do
-		if d:IsA("BasePart") and d.Transparency < 0.45 and d.Name ~= "Sky" then
+		if d:IsA("BasePart") and d.Transparency < 0.45 and (sky or d.Name ~= "Sky") then
 			local round = (d.ClassName == "Part" and d.Shape.Name == "Ball") or d:FindFirstChildWhichIsA("SpecialMesh") ~= nil
 			local z = { d.Size.X, d.Size.Y, d.Size.Z }
 			table.sort(z)
@@ -100,6 +100,37 @@ local function cut(s, a, b)
 	return near
 end
 
+-- Something of ours at the end of every line of sight: outside our sets it is broad daylight. The rim of the picture and a few lines through it
+local function leaks(lens, cam, fov, solid)
+	local from = cam.Position
+	for _, screen in SCREENS do
+		local tan, aspect = math.tan(rad(lens(fov, screen.w / screen.h) / 2)), screen.w / screen.h
+		for i = 0, 12 do
+			for k = 0, 6 do
+				if i % 12 ~= 0 and k % 6 ~= 0 and (i % 4 ~= 0 or k % 2 ~= 0) then
+					continue
+				end
+				local x, y = (i / 6 - 1) * 0.995, (k / 3 - 1) * 0.995
+				local d = (cam.LookVector + cam.RightVector * (x * tan * aspect) + cam.UpVector * (y * tan)).Unit
+				local fx, fy, fz, dx, dy, dz = from.X, from.Y, from.Z, d.X, d.Y, d.Z
+				local far, hit = from + d * 4000, false
+				for _, s in solid do
+					local ox, oy, oz = s.x - fx, s.y - fy, s.z - fz
+					local along = ox * dx + oy * dy + oz * dz
+					if along > -s.reach and ox * ox + oy * oy + oz * oz - along * along < s.reach * s.reach and cut(s, from, far) then
+						hit = true
+						break
+					end
+				end
+				if not hit then
+					return string.format("%s at %d%%, %d%%", screen.name, (x + 1) * 50, (1 - y) * 50)
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local function look(id, who, real)
 	local h = H.new({ side = "server", quiet = true })
 	h.require("Shared/Net")
@@ -122,6 +153,21 @@ local function look(id, who, real)
 	for _, one in crew do
 		Avatars.ready(one)
 	end
+	local heads = {} -- yours, wherever they sit
+	for _, fn in { "figure", "seat" } do
+		local make = Avatars[fn]
+		Avatars[fn] = function(a, b)
+			local model = make(a, b)
+			if (if fn == "figure" then a else b) == crew[1] and model then
+				for _, d in (if fn == "figure" then model else a):GetDescendants() do
+					if d.Name == "Head" and d.Parent.Name == "Rider" then
+						table.insert(heads, d)
+					end
+				end
+			end
+			return model
+		end
+	end
 	h.step(1 / 30, 8)
 	local Films, Story = h.require("Client/Story/Films"), h.require("Shared/Config/Story")
 	local film = Story.Films[id]
@@ -142,14 +188,31 @@ local function look(id, who, real)
 			end
 		end
 	end
-	local rigs = {}
+	local solid = {} -- with the sky
+	if who.name == "usual" then
+		for _, root in { folder, real and h.workspace.House } do
+			for _, s in root and solids(root, {}, true) or {} do
+				table.insert(solid, s)
+			end
+		end
+		table.sort(solid, function(a, b)
+			return a.reach > b.reach
+		end)
+	end
+	local rigs, seats = {}, {}
+	for _, w in folder:GetDescendants() do -- pilots: their welds hang on themselves (Avatars)
+		if w:IsA("Weld") and w.Name == "Seat" and w.Part0 and w.Part1 then
+			table.insert(seats, w)
+		end
+	end
 	for _, m in folder:GetDescendants() do
 		if m:IsA("Model") and m.PrimaryPart then
 			table.insert(rigs, m.PrimaryPart)
 		end
 	end
 
-	local shot, lastEye, lastWay
+	local shot, lastEye, lastWay, checked
+	local sky = -1
 	local count, inside = 0, {}
 	local faults, worst = {}, {}
 	-- something that may be wrong for a moment, but not for long
@@ -205,6 +268,9 @@ local function look(id, who, real)
 		for _, root in rigs do
 			settle(root, {})
 		end
+		for _, w in seats do
+			w.Part1.CFrame = w.Part0.CFrame * w.C0
+		end
 		local cam = origin * h.env.CFrame.lookAt(eye, at) * roblox.CFrame.Angles(0, 0, rad(roll))
 		local from = cam.Position
 		if lastEye then
@@ -238,6 +304,29 @@ local function look(id, who, real)
 				end
 			end
 		end
+		if #solid > 0 and (now ~= checked or T > sky + 0.7) then
+			checked, sky = now, T
+			for _, s in solid do
+				local cf = s.part.CFrame
+				s.cf, s.x, s.y, s.z = cf, cf.X, cf.Y, cf.Z
+			end
+			local where = leaks(Films.lens, cam, fov, solid)
+			if where then
+				bad(id, shot.name, "the day outside shows: " .. where)
+			end
+		end
+		-- you, once
+		local faces = 0
+		for _, head in heads do
+			local p = cam:PointToObjectSpace(head.CFrame.Position)
+			local wide = math.tan(rad(fov / 2))
+			if p.Z < -0.5 and math.abs(p.Y / p.Z) < wide and math.abs(p.X / p.Z) < wide * 2.2 then
+				faces += 1
+			end
+		end
+		if faces > 1 then
+			bad(id, shot.name, "you are in the picture " .. faces .. " times")
+		end
 		local line
 		for _, one in film.lines do
 			if T >= one.at and T < one.to then
@@ -266,10 +355,10 @@ local function look(id, who, real)
 					if tall < (if shot.wide then WIDE elseif isFace then FACE else THING) then
 						fault(name .. " is small on the " .. screen.name, tall)
 					end
-					-- words: 50 of 720 high, 34 from the bottom, about half their height a letter wide; SKIP in the corner
+					-- words on their plate: 128 of 720 high from the bottom of the glass, about half their height a letter wide; SKIP in the corner
 					if line and isFace then
 						local half = #line.text * 0.034 / aspect
-						local top = -1 + 2 * 0.175
+						local top = -1 + 2 * 0.178
 						if y - tall * 0.8 < top and math.abs(x) - wide * 0.8 < half * 2 then
 							fault("words on the face of " .. name .. ", " .. screen.name)
 						end

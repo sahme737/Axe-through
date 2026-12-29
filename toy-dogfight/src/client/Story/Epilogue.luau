@@ -120,7 +120,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 			model,
 			origin * CFrame.lookAt(PLACE + v3(-3, 7, 11), PLACE + v3(0, 3.6, 0)),
 			"SpotLight",
-			{ Range = 24, Brightness = 3, Angle = 34, Color = rgb(255, 214, 164), Shadows = false }
+			{ Range = 24, Brightness = 1.2, Angle = 34, Color = rgb(255, 214, 164), Shadows = false }
 		),
 	}
 
@@ -171,7 +171,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		local rise = ease(T, 8.2, 9)
 		local turn = math.max(T - 7.1, 0) * 2.6 * (1 - ease(T, 9.3, 9.6)) -- and stops, looking at you
 		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + turn * (1 - ease(T, 9, 9.5)), 0))
-		glow:SetAttribute("Now", open * (3 + math.sin(T * 7) * 0.4))
+		glow:SetAttribute("Now", open * (1.2 + math.sin(T * 7) * 0.2))
 	end
 	local who = table.clone(evening.who)
 	who.you = function()

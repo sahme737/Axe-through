@@ -49,7 +49,7 @@ local function tub(parent: Instance, p: Pen.Pen)
 	Living.sky(
 		parent,
 		p.cf * cfn(10, 66, -112),
-		v3(230, 110, 2),
+		v3(420, 110, 2),
 		{ rgb(150, 164, 176), rgb(226, 196, 156), rgb(255, 176, 92), rgb(255, 150, 66), rgb(255, 206, 120) }
 	)
 	local HALF, SPRING = 26, 64
@@ -240,19 +240,19 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(-15, 21, -23), v3(-3.2, 15, -7.4)),
 				"SpotLight",
-				{ Range = 34, Brightness = 5, Angle = 60, Color = rgb(255, 204, 140), Shadows = false }
+				{ Range = 34, Brightness = 2, Angle = 60, Color = rgb(255, 204, 140), Shadows = false }
 			),
 			Living.lamp( -- and what comes back from the wall behind us
 				model,
 				origin * CFrame.lookAt(v3(-34, 20, 12), v3(-19, 13, -3)),
 				"SpotLight",
-				{ Range = 44, Brightness = 7, Angle = 60, Color = rgb(255, 214, 164), Shadows = false }
+				{ Range = 44, Brightness = 2, Angle = 60, Color = rgb(255, 214, 164), Shadows = false }
 			),
 			Living.lamp( -- on the ship, from where we first see her
 				model,
 				origin * CFrame.lookAt(v3(-34, 26, 40), v3(-2, 10, 4)),
 				"SpotLight",
-				{ Range = 60, Brightness = 5, Angle = 70, Color = rgb(255, 206, 150), Shadows = false }
+				{ Range = 60, Brightness = 3, Angle = 70, Color = rgb(255, 206, 150), Shadows = false }
 			),
 			Living.lamp(
 				model,
@@ -381,7 +381,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 					you.helmet(1)
 					you.pose(cf, how)
 					you.pose(cf * cfn(SEAT - cf:PointToObjectSpace(you.head().Position)), how)
-					fill:SetAttribute("Now", 5);
+					fill:SetAttribute("Now", 2);
 					(fill.Parent :: BasePart).CFrame = CFrame.lookAt((cf * cfn(6, 5, -12)).Position, cf.Position)
 				end
 				bursts[i](origin * v3(spot.X, 4, spot.Z + 4 - math.max(s - 0.3, 0) * 7), s - 0.3, 3.4)

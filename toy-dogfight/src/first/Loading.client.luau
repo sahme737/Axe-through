@@ -42,8 +42,14 @@ new("UIGradient", {
 }, wash)
 local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(640, 330), BackgroundTransparency = 1 }, page)
 local camera = workspace.CurrentCamera
-local height = if camera then camera.ViewportSize.Y else 720
-new("UIScale", { Scale = math.clamp(height / 520, 0.6, 2) }, box)
+local scale = new("UIScale", {}, box)
+local function fit() -- a phone reports its real size a moment late
+	scale.Scale = math.clamp((if camera then camera.ViewportSize.Y else 720) / 520, 0.6, 2)
+end
+fit()
+if camera then
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+end
 
 local function line(text: string, y: number, size: number, color: Color3): any
 	local label = new("TextLabel", {

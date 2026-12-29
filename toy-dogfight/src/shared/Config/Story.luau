@@ -218,7 +218,7 @@ Story.Films = {
 	opening = {
 		set = "Opening",
 		real = true,
-		time = 30,
+		time = 29.5,
 		short = 24.4,
 		alarm = 11.4,
 		shots = {
@@ -228,8 +228,8 @@ Story.Films = {
 				look = "golden",
 				who = { "bram", "pip" },
 				wide = true,
-				from = { v3(7, 16, 25), v3(0, 4, -7), 50 },
-				till = { v3(5, 13.6, 21), v3(0, 4.6, -7), 50 },
+				from = { v3(12.4, 17.8, 21.4), v3(-1, 5, -7), 50 }, -- past the cup: Bram stands behind it
+				till = { v3(11.6, 16.2, 18.8), v3(-1, 5, -7), 50 },
 				blur = { 30, 60 },
 			},
 			{
@@ -334,12 +334,12 @@ Story.Films = {
 			},
 			{
 				name = "go",
-				to = 30,
+				to = 29.5, -- then the plane is out of the picture
 				look = "hero",
 				who = { "plane" },
 				least = 0.6,
 				from = { v3(-5, 1.5, 9), v3(20, 3.4, 12.2), 40 },
-				till = { v3(-8, 1.7, 9.6), v3(6, 7, 12.6), 56 },
+				till = { v3(-6.9, 1.6, 9.4), v3(11.3, 5.6, 12.4), 50 },
 			},
 		},
 		lines = {
@@ -389,8 +389,8 @@ Story.Films = {
 				wide = true,
 				since = 0.8,
 				least = 0.7,
-				from = { v3(386, 4, 66), v3(400, 18, 0), 50 },
-				till = { v3(390, 7, 56), v3(400, 20, 0), 48 },
+				from = { v3(386, 4, 71), v3(400, 24.6, 0), 54 },
+				till = { v3(387, 4.6, 67), v3(400, 25, 0), 54 },
 			},
 			{
 				name = "fort",
@@ -441,8 +441,8 @@ Story.Films = {
 				wide = true,
 				since = 0.8,
 				least = 0.7,
-				from = { v3(386, 4, 66), v3(400, 18, 0), 50 },
-				till = { v3(390, 7, 56), v3(400, 20, 0), 48 },
+				from = { v3(386, 4, 71), v3(400, 24.6, 0), 54 },
+				till = { v3(387, 4.6, 67), v3(400, 25, 0), 54 },
 			},
 			{
 				name = "fort",
@@ -650,8 +650,8 @@ Story.Films = {
 				look = "golden",
 				who = { "bram", "pip", "you" },
 				wide = true,
-				from = { v3(6, 14.6, 25), v3(0, 4, -7), 50 },
-				till = { v3(5, 12, 20.6), v3(-0.4, 4.4, -7), 50 },
+				from = { v3(12, 17, 21.6), v3(0, 4.6, -6), 52 },
+				till = { v3(11.2, 16, 19.8), v3(0, 4.6, -6), 52 },
 				blur = { 28, 60 },
 			},
 			{
@@ -660,8 +660,8 @@ Story.Films = {
 				look = "cage",
 				who = { "crumbs" },
 				face = true,
-				from = { v3(-9, 5, 24.6), v3(-17, 6, 11), 40 },
-				till = { v3(-10, 5, 22.6), v3(-17, 6.4, 11), 36 },
+				from = { v3(-11.8, 9.6, 25.6), v3(-16.4, 6.4, 13), 38 }, -- his face between two bars, no dominoes before it
+				till = { v3(-12.2, 9, 24), v3(-16.4, 6.6, 13), 34 },
 				blur = { 15, 40 },
 			},
 			{

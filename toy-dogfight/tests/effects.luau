@@ -939,6 +939,7 @@ end
 -- 9. POWER UP: once for two messages, bigger at 5; corks: stars on a plane, dust on a wall, no paint
 do
 	local t = boot({})
+	t.settings.Quality = "High" -- the test steps at 30 fps: left alone it would go down
 	local E, V = t.ctx.Effects, t.V
 	for i = 1, 12 do
 		t.slots:FindFirstChild(tostring(i)):SetAttribute("Trail", "t_air")

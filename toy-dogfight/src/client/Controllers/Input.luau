@@ -454,9 +454,17 @@ function Input.takeActive(): boolean
 	return was
 end
 
+-- What is in your hands when nothing has been pressed yet; also when that changes without a press (a tablet leaves its keyboard)
+local function hands()
+	if typing() then
+		return
+	end
+	kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" elseif UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then "gamepad" else "mouse"
+end
+
 function Input.init(context: { [string]: any })
 	ctx = context
-	kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" elseif UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then "gamepad" else "mouse"
+	hands()
 end
 
 function Input.start(_: any)
@@ -469,10 +477,19 @@ function Input.start(_: any)
 	UserInputService.WindowFocused:Connect(function()
 		focused = true
 	end)
+	for _, name in { "TouchEnabled", "MouseEnabled" } do
+		UserInputService:GetPropertyChangedSignal(name):Connect(hands)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function() -- as Roblox sees it
+		local now = UserInputService.PreferredInput
+		if now and not typing() then
+			kind = if now == Enum.PreferredInput.Touch then "touch" elseif now == Enum.PreferredInput.Gamepad then "gamepad" else "mouse"
+		end
+	end)
 	UserInputService.GamepadDisconnected:Connect(function()
 		letGo()
 		if kind == "gamepad" then
-			kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" else "mouse"
+			hands()
 		end
 	end)
 	-- nobody walks here: switch off Roblox's thumbstick and walking keys if they are present

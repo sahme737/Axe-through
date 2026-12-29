@@ -103,7 +103,7 @@ local function setSun()
 	setAir()
 	local mood = Layout.Mood
 	Lighting.Brightness = mood.brightness * Quality.pick(Q.brightness)
-	Lighting.ExposureCompensation = mood.exposure + Quality.pick(Q.exposure)
+	Lighting.ExposureCompensation = Stage.dim(Quality.level()).exposure + Quality.pick(Q.exposure)
 	Lighting.EnvironmentDiffuseScale = mood.sky * Quality.pick(Q.sky)
 	Lighting.OutdoorAmbient = Stage.tone(Q.outdoor, Quality.level(), mood.outdoor) -- Ambient itself belongs to Effects, which tints it by room
 	Lighting.ColorShift_Top = mood.sun or Color3.new()
@@ -116,7 +116,7 @@ end
 -- All of this map's light, after the menu had its own
 function Quality.relight()
 	Lighting.ClockTime = Layout.Mood.clock
-	Lighting.Ambient = Stage.tone(Q.ambient, Quality.level(), Layout.Mood.ambient)
+	Lighting.Ambient = Stage.tone(Q.ambient, Quality.level(), Stage.dim(Quality.level()).ambient)
 	setSun()
 end
 
@@ -187,7 +187,8 @@ local function judge(seconds: number)
 	else
 		slowFor, fastFor = 0, 0
 	end
-	if slowFor >= Q.dropFor and index > 1 then
+	local patience = if clock < Q.soon and fps < Q.dropSoon then Q.window else Q.dropFor -- the first film must not stutter
+	if slowFor >= patience and index > 1 then
 		-- this level was too much: wait before trying it again, longer each time
 		blockTime[index] = if blockTime[index] then blockTime[index] * 2 else Q.retry
 		blockedUntil[index] = clock + blockTime[index]

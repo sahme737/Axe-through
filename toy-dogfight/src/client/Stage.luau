@@ -5,6 +5,7 @@
 --   Stage.onGone(fn)          the map goes: forget every part of it. Runs before Layout changes
 --   Stage.follow(add, gone)   both, with add(d) for everything in it, also what comes later
 --   Stage.tone(tier, level, mood) -> a colour of Config.Effects.Quality for the map we are in
+--   Stage.dim(level) -> { ambient, exposure } of the map we are in
 --   Stage.house() -> the complete map or nil
 --   Stage.film(on): a cutscene runs (on) or is over: the mission waits a while for this player's plane. The server hears by itself when a map is complete
 --   Stage.card(on): the same for the briefing, story included. The server hears "map complete" only when both are over
@@ -168,6 +169,12 @@ function Stage.tone(tier: any, level: string, mood: Color3): Color3
 		math.clamp(mood.G * own.G / math.max(full.G, 0.01), 0, 1),
 		math.clamp(mood.B * own.B / math.max(full.B, 0.01), 0, 1)
 	)
+end
+
+-- What this map says of ambient and exposure at this level of detail
+function Stage.dim(level: string): { ambient: Color3, exposure: number }
+	local mood = Layout.Mood
+	return if level == "Low" and mood.low then mood.low else mood
 end
 
 function Stage.house(): Instance?

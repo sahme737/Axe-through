@@ -35,6 +35,9 @@ local function wreck(parent: Instance, p: Pen.Pen)
 	end
 	p.block({ c = rgb(56, 74, 64), m = M.Plaster }, v3(180, 90, 2), v3(0, 45, -25))
 	p.block({ c = rgb(56, 74, 64), m = M.Plaster }, v3(2, 90, 150), v3(-62, 45, 48))
+	p.block({ c = rgb(56, 74, 64), m = M.Plaster }, v3(2, 90, 170), v3(90, 45, 56))
+	p.block({ c = rgb(56, 74, 64), m = M.Plaster }, v3(180, 90, 2), v3(10, 45, 140))
+	p.block({ c = rgb(96, 96, 92), m = M.Plaster }, v3(180, 2, 170), v3(15, 90, 56))
 	p.block(L.walnut, v3(200, 1, 170), v3(0, -0.7, 56))
 	p.block({ c = rgb(204, 196, 180) }, v3(180, 9, 1.6), v3(0, 4.5, -23.6))
 	p.block({ c = rgb(214, 206, 190) }, v3(180, 1.2, 2.4), v3(0, 9.4, -23.4))
@@ -111,10 +114,10 @@ local function wreck(parent: Instance, p: Pen.Pen)
 end
 
 local function street(parent: Instance, p: Pen.Pen)
-	Living.sky(
+	Living.around(
 		parent,
-		p.cf * cfn(0, 120, -190),
-		v3(700, 420, 2),
+		p.cf * cfn(0, 120, 30),
+		v3(560, 420, 440),
 		{ rgb(16, 20, 46), rgb(26, 36, 74), rgb(52, 66, 112), rgb(104, 98, 132), rgb(150, 116, 120) }
 	)
 	local rng = Random.new(12)
@@ -127,7 +130,7 @@ local function street(parent: Instance, p: Pen.Pen)
 	end
 	p.drum({ c = rgb(246, 240, 214), m = M.Neon }, v3(-62, 92, -184), Z, 26, 1)
 	local wet: Pen.Look = { c = rgb(46, 50, 66), m = M.Slate, r = 0.18 }
-	p.block(wet, v3(260, 2, 120), v3(0, -1, 50))
+	p.block(wet, v3(556, 2, 436), v3(0, -1.1, 30))
 	for _ = 1, 90 do
 		p.ball(
 			{ c = rgb(58, 62, 80), m = M.Slate, r = 0.2 },
@@ -145,7 +148,7 @@ local function street(parent: Instance, p: Pen.Pen)
 		p.block(green, v3(3, 30, 3.4), v3(x, 16, -0.6))
 		p.block(L.gold, v3(1.6, 1, 0.4), v3(x, 28, 1.3))
 	end
-	p.block({ c = rgb(24, 26, 44) }, v3(68, 26, 1), v3(0, 17, -19))
+	p.block({ c = rgb(24, 26, 44) }, v3(92, 30, 1), v3(0, 17, -19))
 	p.block(L.oak, v3(68, 1, 18), v3(0, 5.6, -10))
 	for _, x in { -23.2, 23.2 } do
 		p.block({ c = rgb(220, 230, 240), m = M.Glass, r = 0.2, t = 0.86 }, v3(19, 24, 0.2), v3(x, 17.4, -0.4))
@@ -488,7 +491,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(16, 15, 6), v3(0, 1, 0)),
 				"SpotLight",
-				{ Range = 44, Brightness = 3.4, Angle = 60, Color = rgb(255, 196, 128), Shadows = true }
+				{ Range = 44, Brightness = 2.6, Angle = 60, Color = rgb(255, 196, 128), Shadows = true }
 			),
 			Living.lamp(
 				model,
@@ -500,7 +503,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(9.6, 7.4, 4), v3(3.4, 3.6, -3.4)),
 				"SpotLight",
-				{ Range = 24, Brightness = 5, Angle = 44, Color = rgb(255, 214, 164), Shadows = false }
+				{ Range = 24, Brightness = 1.2, Angle = 44, Color = rgb(255, 214, 164), Shadows = false }
 			),
 		},
 		street = {
@@ -514,7 +517,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				out.cf * cfn(-23, 24, -8),
 				"PointLight",
-				{ Range = 34, Brightness = 3.2, Color = rgb(255, 200, 126), Shadows = false }
+				{ Range = 34, Brightness = 2.4, Color = rgb(255, 200, 126), Shadows = false }
 			),
 			Living.lamp(
 				model,
@@ -566,7 +569,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(-2, ROOF + 0.4, 3.4), v3(0, ROOF + 6, -5.6)),
 				"SpotLight",
-				{ Range = 20, Brightness = 7, Angle = 80, Color = rgb(255, 140, 62), Shadows = true }
+				{ Range = 20, Brightness = 2, Angle = 80, Color = rgb(255, 140, 62), Shadows = true }
 			),
 		},
 		peek = { -- the fort's light falls on them
@@ -574,7 +577,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(13.6, 10.4, 30), v3(17.4, 5, 45.4)),
 				"SpotLight",
-				{ Range = 30, Brightness = 11, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
+				{ Range = 30, Brightness = 3, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
 			),
 		},
 	}

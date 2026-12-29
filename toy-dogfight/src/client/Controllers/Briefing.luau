@@ -34,7 +34,7 @@ local clock = 0
 local now = 0
 local map = ""
 local skip = false
-local cardId, quietCard, twisted = "", false, false -- the mission on the card; there is a twist to read
+local cardId, cardLevel, quietCard, twisted = "", 1, false, false -- the mission on the card; there is a twist to read
 local lastId, lastAt = "", -99 -- the server says it too: once is enough
 local wantId, wantLevel = "", 1 -- what the card will say: another mission may be chosen while the story runs
 local telling = false -- the story runs
@@ -197,7 +197,7 @@ function Briefing.open(id: string, level: number, quiet: boolean?)
 	end
 	opened, clock, skip, map = true, 0, false, op.map
 	Stage.card(true)
-	cardId, quietCard = id, quiet == true
+	cardId, cardLevel, quietCard = id, level, quiet == true
 	draw(id, level, quietCard)
 	drawTwist()
 	waiting.Visible = false
@@ -244,11 +244,8 @@ function Briefing.launch(id: string, level: number)
 	end
 end
 
-function Briefing.init(context: any)
-	ctx = context
-	UiKit.start(context)
-	screen = UiKit.screen("Briefing", 45)
-	small = screen.height < 600
+local function build(phone: boolean)
+	small = phone
 	UiKit.new("Frame", { Name = "Back", Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), BackgroundColor3 = Bold.ink, BackgroundTransparency = 1, Active = true }, screen.root)
 	page = UiKit.group({ Name = "Page", Size = UDim2.fromScale(1, 1), ZIndex = 2 }, screen.root)
 	-- only when the map takes its time
@@ -258,6 +255,18 @@ function Briefing.init(context: any)
 	local tap = UiKit.new("TextButton", { Name = "Skip", Text = "", AutoButtonColor = false, Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), ZIndex = 9 }, screen.root)
 	tap.Activated:Connect(function()
 		skip = true
+	end)
+end
+
+function Briefing.init(context: any)
+	ctx = context
+	UiKit.start(context)
+	screen = UiKit.screen("Briefing", 45)
+	screen.fit(build, function()
+		if opened then
+			draw(cardId, cardLevel, quietCard)
+			drawTwist()
+		end
 	end)
 	screen.show(false)
 end

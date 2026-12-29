@@ -49,7 +49,7 @@ type Run = {
 local ctx: any
 local screen: UiKit.Screen
 local cover: any
-local words: { box: any, text: any, who: any }
+local words: { box: any, plate: any, text: any, who: any }
 local skipButton: any
 local skipWords: Bold.Button
 local shownFor = 0 -- seconds of film since nothing ran: the opening and the trail are one
@@ -302,6 +302,8 @@ local function say(line: Story.Line?)
 	if line then
 		words.text.Text = line.text
 		words.who.Text = line.who or ""
+		local high = if line.who then 108 else 70
+		words.plate.Size = off(math.max(Bold.width(line.text, 50), if line.who then Bold.width(line.who, 34) else 0) + 44, high)
 		UiKit.pop(words.box, 1.08, 0.18)
 	end
 end
@@ -407,7 +409,12 @@ local function frame(dt: number)
 		r.T += math.min(dt, 0.1) -- a hitch is no reason to miss a joke
 	end
 	shownFor += dt
-	skipWords.set(if tapped then Story.SkipWords.wait elseif not r.menu and shownFor >= Story.FlyNow and r.stop - r.T > 0.3 then Story.SkipWords.fly else Story.SkipWords.skip)
+	skipWords.set(
+		if tapped
+			then Story.SkipWords.wait
+			elseif not r.menu and shownFor >= Story.FlyNow and r.stop - r.T > 0.3 then Story.SkipWords.fly
+			else Story.SkipWords.skip
+	)
 	if r.film.hold and r.T >= Story.TrailLeast and r.line == nil and waitingMap and UiKit.get("Map") == waitingMap and arrived() then
 		finish()
 		return
@@ -645,14 +652,33 @@ function Cutscene.init(context: any)
 	local box = UiKit.group({
 		Name = "Words",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = off(1000, 92),
+		Position = UDim2.new(0.5, 0, 1, -20),
+		Size = off(1000, 108),
 		Visible = false,
 		ZIndex = 4,
 	}, root)
-	local who = Bold.words("", 24, { Name = "Who", Size = UDim2.new(1, 0, 0, 30) }, box, Bold.go, "Center", 2.5)
-	local text = Bold.words("", 50, { Name = "Text", Position = off(0, 28), Size = UDim2.new(1, 0, 0, 62) }, box, Bold.white, "Center", 3)
-	words = { box = box, text = text, who = who }
+	-- dark behind the words: some pictures are white paper
+	local plate = UiKit.new("Frame", {
+		Name = "Plate",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1),
+		BackgroundColor3 = Bold.ink,
+		BackgroundTransparency = 0.3,
+		ZIndex = 1,
+	}, box)
+	UiKit.corner(plate, 10)
+	local who =
+		Bold.words("", 34, { Name = "Who", Position = off(0, 4), Size = UDim2.new(1, 0, 0, 38), ZIndex = 2 }, box, Bold.go, "Center", 2.5)
+	local text = Bold.words(
+		"",
+		50,
+		{ Name = "Text", Position = off(0, 42), Size = UDim2.new(1, 0, 0, 62), ZIndex = 2 },
+		box,
+		Bold.white,
+		"Center",
+		3
+	)
+	words = { box = box, plate = plate, text = text, who = who }
 	screen.show(false)
 end
 

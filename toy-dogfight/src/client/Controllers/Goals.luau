@@ -149,10 +149,9 @@ local function draw()
 	gift.button.label.TextSize = if view.dailyReady then 44 else 34
 end
 
-local function build()
-	screen = UiKit.screen("Goals", 30)
+local function build(phone: boolean)
 	local root = screen.root
-	small = screen.height < 600
+	small = phone
 	local shade = UiKit.new("Frame", { Name = "Shade", Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), BackgroundColor3 = Bold.ink, Active = true, ZIndex = 0 }, root)
 	UiKit.fade(shade, 0.06, 0.2, 20)
 	local wide = math.min(screen.width - 40, 1160)
@@ -213,7 +212,6 @@ local function build()
 		ScrollBarImageColor3 = Bold.paper,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, page)
-	screen.show(false)
 end
 
 function Goals.isOpen(): boolean
@@ -245,7 +243,14 @@ end
 function Goals.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	build()
+	screen = UiKit.screen("Goals", 30)
+	screen.fit(build, function()
+		if opened then
+			draw()
+			UiKit.focus(gift.button.gui)
+		end
+	end)
+	screen.show(false)
 	UiKit.onProfile(function(view)
 		-- say so the moment a goal is finished, even in the middle of a match
 		local before = wasDone

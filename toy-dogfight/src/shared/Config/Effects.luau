@@ -932,7 +932,9 @@ return {
 	-- QUALITY ----------------------------------------------------------------------------------------------------
 	Quality = {
 		start = { phone = "Medium", console = "High", computer = "High" } :: { [string]: Level },
-		grace = 10, -- seconds after joining that do not count: everything is loading
+		grace = 4, -- seconds after joining that do not count: everything is loading
+		soon = 25, -- in the first seconds, below `dropSoon` fps, one slow reading is enough: the opening film plays now
+		dropSoon = 30,
 		window = 2, -- seconds of frames averaged per reading
 		drop = { phone = 28, console = 40, computer = 45 } :: { [string]: number }, -- fps below this ...
 		dropFor = 4, -- ... for this long: one level down

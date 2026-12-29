@@ -65,6 +65,9 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		Props.plane(model, "bumble", Props.look(Props.OURS)),
 		Props.plane(model, "loop", Props.look(Props.OURS)),
 	}
+	local bare = Props.look(Props.OURS)
+	bare.rider = true
+	local waits = Props.plane(model, "sprout", bare) -- yours, with an empty seat: nobody sits in the plane and in the deck chair
 	local WEST = ang(0, rad(90), 0)
 	local parked = { v3(20, GROUND, 12.2), v3(9, GROUND, 12.2), v3(-2, GROUND, 12.2) }
 	local wrecks = { Props.wreck(model, "bumble", Props.look(Props.OURS)), Props.wreck(model, "loop", Props.look(Props.OURS)) }
@@ -376,7 +379,11 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	end
 
 	local function start(T: number)
-		local plane = fleet[1]
+		local plane, other = fleet[1], waits
+		if T < GO then
+			plane, other = waits, fleet[1]
+		end
+		other.group.show(false)
 		plane.spin(if T > 27.9 then T else 0)
 		local s = math.max(T - GO, 0)
 		local u = 8 * s + 26 * s * s
@@ -430,10 +437,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	local WARM, EDGE = rgb(255, 214, 172), rgb(255, 236, 214)
 	local chair, stand = v3(19.4, 4, -1.8), v3(16.4, 4.3, 12.2)
 	local face: { { on: number, off: number, base: number, lamp: Light } } = {
-		{ on = 9, off = 11.4, base = 3, lamp = mine(v3(11.6, 7.4, -9), chair, 3, 34, WARM) },
-		{ on = 9, off = 11.4, base = 8, lamp = mine(v3(25.4, 10, 5), chair, 8, 40, EDGE) },
-		{ on = 27.2, off = 28.7, base = 3.2, lamp = mine(v3(8.4, 7.6, 6.4), stand, 3.2, 34, WARM) },
-		{ on = 27.2, off = 28.7, base = 8, lamp = mine(v3(22.4, 11, 16.6), stand, 8, 40, EDGE) },
+		{ on = 9, off = 11.4, base = 1.2, lamp = mine(v3(11.6, 7.4, -9), chair, 1.2, 34, WARM) },
+		{ on = 9, off = 11.4, base = 2.5, lamp = mine(v3(25.4, 10, 5), chair, 2.5, 40, EDGE) },
+		{ on = 27.2, off = 28.7, base = 1.2, lamp = mine(v3(8.4, 7.6, 6.4), stand, 1.2, 34, WARM) },
+		{ on = 27.2, off = 28.7, base = 2.5, lamp = mine(v3(22.4, 11, 16.6), stand, 2.5, 40, EDGE) },
 	}
 	set.lamps.face = {}
 	for i, one in face do
@@ -492,7 +499,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 				end
 				return fleet[2].group.cf, 6
 			end,
-			plane = thing(fleet[1].group, 6),
+			plane = function(): (CFrame, number)
+				local g = fleet[1].group
+				return if g.cf.Position.Y < origin.Y - 500 then waits.group.cf else g.cf, 6
+			end,
 			goldfish = thing(set.groups.goldfish, 3),
 			tea = function(): (CFrame, number)
 				return set.groups.tea.cf * cfn(0, 5.4, 0), 6

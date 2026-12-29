@@ -451,10 +451,10 @@ local function door(i: number, text: string, icon: string, wide: number, tall: n
 	return hit
 end
 
-local function build()
-	screen = UiKit.screen("Home", 10)
+local swipe: Vector3? = nil
+local function build(phone: boolean)
 	local root = screen.root
-	small = screen.height < 600
+	small = phone
 	-- the hangar is the picture; only behind the letters it darkens
 	local floor = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(0, 1), Position = UDim2.new(0, -160, 1, 160), Size = UDim2.new(1, 320, 0, 160 + (if small then 150 else 200)), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
 	UiKit.fade(floor, 1, 0.1, 90)
@@ -479,22 +479,9 @@ local function build()
 		cards[id] = makeCard(id)
 	end
 	spread(true)
-	local start: Vector3? = nil
 	fan.InputBegan:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			start = input.Position
-		end
-	end)
-	UserInputService.InputBegan:Connect(function()
-		filming = false
-	end)
-	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if start and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
-			local dx = input.Position.X - start.X
-			start = nil
-			if open and UiKit.top() == "Home" and math.abs(dx) > 40 then
-				turnPage(if dx < 0 then 1 else -1)
-			end
+			swipe = input.Position
 		end
 	end)
 
@@ -773,7 +760,23 @@ end
 function Home.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	build()
+	screen = UiKit.screen("Home", 10)
+	screen.fit(build, function()
+		Home.refocus()
+		draw()
+	end)
+	UserInputService.InputBegan:Connect(function()
+		filming = false
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if swipe and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			local dx = input.Position.X - swipe.X
+			swipe = nil
+			if open and UiKit.top() == "Home" and math.abs(dx) > 40 then
+				turnPage(if dx < 0 then 1 else -1)
+			end
+		end
+	end)
 	buildSquad()
 	UiKit.onProfile(function()
 		draw()

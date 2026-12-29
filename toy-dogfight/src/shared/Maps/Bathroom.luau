@@ -399,11 +399,12 @@ Map.Events = {} :: { Types.RoomEvent }
 Map.Mood = {
 	clock = 10.34,
 	latitude = 97,
-	ambient = Color3.new(0.47, 0.51, 0.55),
+	ambient = Color3.new(0.64, 0.67, 0.7),
 	outdoor = Color3.new(0.42, 0.44, 0.5),
 	sun = Color3.new(0.16, 0.08, 0),
 	brightness = 6.5,
-	exposure = 0.08,
+	exposure = 0.22,
+	low = { ambient = Color3.new(0.47, 0.51, 0.55), exposure = 0.08 }, -- without shadows it is bright enough
 	sky = 0.4,
 	specular = 0.9,
 	fog = 0.27,

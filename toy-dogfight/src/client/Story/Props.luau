@@ -31,7 +31,10 @@ end
 export type Plane = { model: Model, group: Pen.Group, place: (CFrame) -> (), spin: (number) -> () }
 
 function Props.plane(parent: Instance, id: string, look: any, userId: number?): Plane
-	local model = Avatars.build(id, look, userId, { show = true })
+	-- look.rider and nobody: an empty seat, not the peg
+	local model = if look.rider and not userId
+		then PlaneModel.build(id, look, { show = true })
+		else Avatars.build(id, look, userId, { show = true })
 	local g = Pen.wrap(model, parent)
 	return {
 		model = model,
