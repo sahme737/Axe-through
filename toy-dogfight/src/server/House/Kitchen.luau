@@ -677,8 +677,8 @@ local function dining(root: Kit)
 			g:cyl(v3(0, 1 + i * 1.4, 0), 9.6 - i * i * 0.27, 1.42, L.copper, { q = i == 1 })
 		end
 		g:cyl(v3(0, 0.6, 0), 9.8, 0.6, L.brass)
-		local bulb = g:ball(v3(0, 1, 0), 2.4, L.bulb, { light = true })
-		g:lamp(bulb, 58, 0.9)
+		g:ball(v3(0, 1, 0), 2.4, L.bulb, { light = true })
+		g:poolLamp(v3(0, -16, 0), 46, 0.9, rgb(255, 206, 146))
 	end
 end
 

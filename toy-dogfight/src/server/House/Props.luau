@@ -41,15 +41,15 @@ end
 
 -- Books standing in a row along x from x0 to x1, spines facing +z.
 local SPINES = {
-	rgb(122, 40, 40),
-	rgb(44, 66, 104),
-	rgb(48, 86, 66),
+	rgb(152, 62, 56),
+	rgb(74, 98, 140),
+	rgb(82, 124, 98),
 	rgb(188, 148, 84),
-	rgb(92, 58, 40),
+	rgb(128, 86, 60),
 	rgb(222, 206, 172),
 	rgb(168, 88, 48),
-	rgb(70, 60, 88),
-	rgb(56, 56, 60),
+	rgb(108, 92, 126),
+	rgb(96, 98, 102),
 	rgb(150, 60, 50),
 	rgb(104, 124, 96),
 	rgb(200, 178, 130),

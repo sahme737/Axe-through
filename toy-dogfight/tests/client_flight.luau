@@ -889,6 +889,9 @@ do
 		local clear = ctx.CameraRig.clear
 		assert(clear(eye + h.camera.CFrame.LookVector * 8) == 0 and clear(eye:Lerp(nose, 0.6)) == 0, "in front of the lens")
 		assert(clear(nose + ctx.Pilot.cframe().LookVector * 40) == 1, "ahead of you it is whole")
+		local lens, tall = h.camera.CFrame, math.tan(math.rad(h.camera.FieldOfView) / 2)
+		assert(clear((lens * CF.new(0, tall * 28, -30)).Position) < 0.3, "cut off by the edge, close by")
+		assert(clear((lens * CF.new(0, tall * 76, -80)).Position) == 1, "far off, the edge does not matter")
 		-- less camera shake: neither throws the view about
 		t.shake = 0
 		h.step(1 / 60, 90)

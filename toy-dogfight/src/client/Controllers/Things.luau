@@ -72,7 +72,7 @@ type Bundle = { units: { Model }, position: Vector3, floor: number, age: number,
 local RANGE: { [string]: number } = { Low = 170, Medium = 270, High = 420 } -- further away toys are not drawn; bases show at twice that
 local UNITS: { [string]: number } = { Low = 1, Medium = 2, High = 4 } -- batteries drawn per bundle at most
 local UNIT_CAP = 70
-local BATTERY_SCALE = 1.5
+local BATTERY_SCALE = 1.1
 local POLL = 0.2
 local STILL = 2.8 -- seconds
 local EDGE = 15 -- studs to keep from the frame of a doorway

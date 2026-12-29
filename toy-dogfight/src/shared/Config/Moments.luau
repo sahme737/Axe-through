@@ -27,9 +27,9 @@ return {
 
 	-- The long coat in the hall is hiding a toy bear
 	Bear = {
-		near = 45, -- your plane, from the coat, seen from above
+		near = 80, -- your plane, from the coat, seen from above
 		again = 20,
-		taps = 4,
+		taps = 2,
 		tap = 0.28, -- seconds each
 		lift = 24, -- degrees of the toe
 		peek = 0.35, -- seconds to come out
@@ -92,7 +92,7 @@ return {
 			{ at = v3(290, 80, 122), wide = 44 },
 		},
 		reach = 170,
-		clear = 0.93, -- where it is brightest; two layers add up to this
+		clear = 0.9, -- where it is brightest; two layers add up to this
 		color = rgb(255, 226, 170),
 		dust = { rate = 9, color = rgb(255, 212, 130), glow = 0.6, clear = 0.35, size = 0.34 },
 		swirl = { within = 12, gap = 0.1, count = 3, pool = 3 },

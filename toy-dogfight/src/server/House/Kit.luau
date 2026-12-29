@@ -21,60 +21,60 @@ export type Kit = typeof(setmetatable({} :: { parent: Instance, cf: CFrame, room
 
 Kit.L = {
 	-- paint and plaster
-	sage = { c = rgb(92, 116, 110), m = M.Wood },
-	sageDark = { c = rgb(62, 80, 75), m = M.Wood },
-	sageIn = { c = rgb(62, 82, 78), m = M.Wood },
-	bottle = { c = rgb(38, 58, 52), m = M.Wood },
+	sage = { c = rgb(126, 152, 142), m = M.Wood },
+	sageDark = { c = rgb(86, 108, 100), m = M.Wood },
+	sageIn = { c = rgb(98, 122, 114), m = M.Wood },
+	bottle = { c = rgb(68, 96, 86), m = M.Wood },
 	cream = { c = rgb(222, 212, 190), m = M.SmoothPlastic },
 	white = { c = rgb(224, 219, 206), m = M.SmoothPlastic },
 	putty = { c = rgb(178, 167, 146), m = M.Plaster },
 	ceiling = { c = rgb(206, 198, 182), m = M.Plaster },
 	ochre = { c = rgb(198, 164, 112), m = M.Plaster },
-	forest = { c = rgb(60, 80, 68), m = M.Plaster },
-	base = { c = rgb(54, 78, 70), m = M.Wood }, -- kitchen base units, two tones with sage above
-	forestTrim = { c = rgb(46, 64, 54), m = M.Wood },
+	forest = { c = rgb(104, 132, 112), m = M.Plaster },
+	base = { c = rgb(78, 108, 98), m = M.Wood }, -- kitchen base units, two tones with sage above
+	forestTrim = { c = rgb(80, 106, 92), m = M.Wood },
 	outside = { c = rgb(150, 108, 84), m = M.Brick },
 	-- wood
 	oak = { c = rgb(168, 116, 70), m = M.Wood, r = 0.04 },
 	oakLight = { c = rgb(205, 160, 106), m = M.Wood, r = 0.03 },
-	oakDark = { c = rgb(104, 66, 40), m = M.Wood, r = 0.03 },
-	walnut = { c = rgb(86, 52, 34), m = M.Wood, r = 0.08 },
-	mahogany = { c = rgb(112, 50, 32), m = M.Wood, r = 0.1 },
-	beam = { c = rgb(84, 58, 40), m = M.Wood },
+	oakDark = { c = rgb(118, 78, 50), m = M.Wood, r = 0.03 },
+	walnut = { c = rgb(126, 84, 58), m = M.Wood, r = 0.08 },
+	mahogany = { c = rgb(140, 72, 48), m = M.Wood, r = 0.1 },
+	beam = { c = rgb(116, 82, 58), m = M.Wood },
 	-- metal
 	copper = { c = rgb(206, 118, 82), m = M.Metal, r = 0.28 },
 	copperDark = { c = rgb(158, 78, 50), m = M.Metal, r = 0.15 },
 	brass = { c = rgb(222, 178, 84), m = M.Metal, r = 0.25 },
 	steel = { c = rgb(186, 192, 196), m = M.Metal, r = 0.25 },
-	iron = { c = rgb(38, 38, 40), m = M.Metal, r = 0.06 },
+	iron = { c = rgb(66, 64, 62), m = M.Metal, r = 0.06 },
 	galv = { c = rgb(166, 172, 174), m = M.DiamondPlate, r = 0.1 },
 	ductCopper = { c = rgb(168, 104, 74), m = M.Metal, r = 0.14 },
 	duct = { c = rgb(172, 178, 180), m = M.Metal, r = 0.18 },
-	enamel = { c = rgb(30, 34, 36), m = M.SmoothPlastic, r = 0.16 },
-	black = { c = rgb(28, 28, 30), m = M.SmoothPlastic, r = 0.08 },
+	enamel = { c = rgb(56, 60, 62), m = M.SmoothPlastic, r = 0.16 },
+	black = { c = rgb(42, 41, 43), m = M.SmoothPlastic, r = 0.08 },
 	-- stone and clay
 	marble = { c = rgb(212, 208, 200), m = M.Marble, r = 0.12 },
-	marbleBlack = { c = rgb(46, 48, 52), m = M.Marble, r = 0.14 },
-	marbleTile = { c = rgb(204, 196, 180), m = M.Marble, r = 0.12 },
-	slate = { c = rgb(72, 74, 78), m = M.Slate },
+	marbleBlack = { c = rgb(98, 88, 78), m = M.Marble, r = 0.14 },
+	marbleTile = { c = rgb(216, 204, 180), m = M.Marble, r = 0.12 },
+	slate = { c = rgb(98, 96, 96), m = M.Slate },
 	brick = { c = rgb(150, 82, 62), m = M.Brick },
-	soot = { c = rgb(70, 54, 48), m = M.Brick },
+	soot = { c = rgb(96, 74, 62), m = M.Brick },
 	tile = { c = rgb(220, 216, 204), m = M.SmoothPlastic, r = 0.14 },
 	grout = { c = rgb(176, 172, 162), m = M.Concrete },
 	china = { c = rgb(226, 222, 212), m = M.SmoothPlastic, r = 0.14 },
 	chinaBlue = { c = rgb(58, 88, 158), m = M.SmoothPlastic, r = 0.1 },
 	terracotta = { c = rgb(182, 96, 62), m = M.Concrete },
-	soil = { c = rgb(58, 42, 32), m = M.Ground },
+	soil = { c = rgb(84, 62, 46), m = M.Ground },
 	-- soft things
 	leather = { c = rgb(158, 88, 48), m = M.Leather, r = 0.05 },
-	leatherDark = { c = rgb(116, 60, 34), m = M.Leather },
-	velvet = { c = rgb(46, 92, 78), m = M.Fabric },
+	leatherDark = { c = rgb(136, 78, 48), m = M.Leather },
+	velvet = { c = rgb(92, 136, 118), m = M.Fabric },
 	mustard = { c = rgb(214, 160, 54), m = M.Fabric },
 	linen = { c = rgb(214, 205, 186), m = M.Fabric },
 	check = { c = rgb(84, 116, 164), m = M.Fabric },
 	curtain = { c = rgb(196, 170, 118), m = M.Fabric },
-	plum = { c = rgb(70, 48, 56), m = M.Carpet },
-	navy = { c = rgb(36, 48, 78), m = M.Carpet },
+	plum = { c = rgb(102, 72, 80), m = M.Carpet },
+	navy = { c = rgb(60, 78, 114), m = M.Carpet },
 	ochreWool = { c = rgb(182, 140, 78), m = M.Carpet },
 	wool = { c = rgb(228, 212, 176), m = M.Carpet },
 	-- plants, glass, light
@@ -241,6 +241,12 @@ function Kit.lathe(self: Kit, base: Vector3, profile: { { number } }, look: Look
 		self:cyl(base + v3(0, y, 0), p[1], p[2], look, opts)
 		y += p[2]
 	end
+end
+
+-- A light that hangs below its bulb and does not reach the ceiling: a home's team colour up there looks like a stain.
+function Kit.poolLamp(self: Kit, at: Vector3, range: number, brightness: number, color: Color3?): PointLight
+	local clear: Look = { c = rgb(255, 236, 206), m = M.SmoothPlastic, t = 1 }
+	return self:lamp(self:box(v3(0.4, 0.4, 0.4), at, clear, { shadow = false, name = "LampPool" }), range, brightness, color)
 end
 
 -- Hoop of straight pieces around `at` (ring lies in the frame's XY plane).

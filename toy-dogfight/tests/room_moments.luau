@@ -177,7 +177,8 @@ do
 	assert(S().bear == "rest", "nobody is near")
 	t.poses[1] = CF.new(-20, 45, 0)
 	local lifted = 0
-	for _ = 1, 60 do
+	local B = h.require("Shared/Config/Moments").Bear
+	for _ = 1, math.floor((B.taps * B.tap - 0.1) * 60) do
 		h.step(1 / 60)
 		lifted = math.max(lifted, at(t.bear, "BootPart").Y - rest.BootPart.Position.Y)
 	end

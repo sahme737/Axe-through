@@ -1575,46 +1575,51 @@ do
 	end
 end
 
--- 14. Light (LOOK.md 1): Low looks as it always did, the others get contrast, and changing back and forth leaves nothing behind
+-- 14. Light (LOOK.md 1): Low looks as it always did, the others as the place file says, and changing back and forth leaves nothing behind
 do
 	local t = boot({})
 	local Lighting = t.h.game:GetService("Lighting")
 	local C = t.h.env.Color3.new
-	-- the new place file; Quality has read the old one, so start it again
-	Lighting.Brightness, Lighting.ExposureCompensation, Lighting.EnvironmentDiffuseScale = 3.2, 0.12, 0.5
+	-- the light of the real place file; Quality has read another one, so start it again
+	local place = require("@lune/serde").decode("json", require("@lune/fs").readFile("default.project.json")).tree.Lighting
+	local sun = place["$properties"]
+	for _, key in { "Brightness", "ExposureCompensation", "EnvironmentDiffuseScale" } do
+		Lighting[key] = sun[key]
+	end
 	local rays = t.h.env.Instance.new("SunRaysEffect")
 	rays.Name = "HouseRays"
 	rays.Enabled = false
 	rays.Parent = Lighting
-	local function thing(class, name, values)
+	local function thing(class, name, keys)
 		local d = Lighting:FindFirstChild(name) or t.h.env.Instance.new(class)
 		d.Name = name
-		for key, value in values do
-			d[key] = value
+		for _, key in keys do
+			d[key] = place[name]["$properties"][key]
 		end
 		d.Parent = Lighting
 		return d
 	end
-	local air = thing("Atmosphere", "Atmosphere", { Density = 0.2, Haze = 1 })
-	local grade = thing("ColorCorrectionEffect", "HouseGrade", { Contrast = 0.12, Saturation = 0.05 })
-	local bloom = thing("BloomEffect", "HouseBloom", { Intensity = 0.25, Threshold = 2 })
+	local air = thing("Atmosphere", "Atmosphere", { "Density", "Haze" })
+	local grade = thing("ColorCorrectionEffect", "HouseGrade", { "Contrast", "Saturation" })
+	local bloom = thing("BloomEffect", "HouseBloom", { "Intensity", "Threshold" })
 	t.ctx.Quality.init(t.ctx)
 	for _, level in { "Low", "High", "Medium", "Low", "High" } do
 		t.settings.Quality = level
 		t.h.step(1 / 30, 200)
 		local low = level == "Low"
 		local ambient, outdoor =
-			if low then C(0.8, 0.77, 0.73) else C(0.42, 0.41, 0.45), if low then C(0.5, 0.52, 0.56) else C(0.4, 0.42, 0.48)
+			if low then C(0.8, 0.77, 0.73) else C(table.unpack(sun.Ambient)),
+			if low then C(0.5, 0.52, 0.56) else C(table.unpack(sun.OutdoorAmbient))
 		local function same(a, b)
 			return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.02
 		end
-		assert(math.abs(Lighting.Brightness - (if low then 1.8 else 3.2)) < 1e-3, `{level}: brightness {Lighting.Brightness}`)
+		assert(math.abs(Lighting.Brightness - (if low then 1.8 else sun.Brightness)) < 1e-3, `{level}: brightness {Lighting.Brightness}`)
 		assert(
-			math.abs(Lighting.ExposureCompensation - (if low then 0 else 0.12)) < 1e-3,
+			math.abs(Lighting.ExposureCompensation - (if low then 0 else sun.ExposureCompensation)) < 1e-3,
 			`{level}: exposure {Lighting.ExposureCompensation}`
 		)
 		assert(
-			math.abs(Lighting.EnvironmentDiffuseScale - (if low then 0.35 else 0.5)) < 1e-3,
+			math.abs(Lighting.EnvironmentDiffuseScale - (if low then 0.35 else sun.EnvironmentDiffuseScale)) < 1e-3,
 			`{level}: sky {Lighting.EnvironmentDiffuseScale}`
 		)
 		assert(
@@ -1625,12 +1630,12 @@ do
 		-- Low keeps the old fog, grade and glow
 		for i, pair in
 			{
-				{ air.Density, 0.28, 0.2 },
-				{ air.Haze, 1.4, 1 },
-				{ grade.Contrast, 0.08, 0.12 },
-				{ grade.Saturation, 0.08, 0.05 },
-				{ bloom.Intensity, 0.35, 0.25 },
-				{ bloom.Threshold, 1.4, 2 },
+				{ air.Density, 0.28, place.Atmosphere["$properties"].Density },
+				{ air.Haze, 1.4, place.Atmosphere["$properties"].Haze },
+				{ grade.Contrast, 0.08, place.HouseGrade["$properties"].Contrast },
+				{ grade.Saturation, 0.08, place.HouseGrade["$properties"].Saturation },
+				{ bloom.Intensity, 0.35, place.HouseBloom["$properties"].Intensity },
+				{ bloom.Threshold, 1.4, place.HouseBloom["$properties"].Threshold },
 			}
 		do
 			assert(math.abs(pair[1] - (if low then pair[2] else pair[3])) < 1e-3, `{level}: air {i} is {pair[1]}`)

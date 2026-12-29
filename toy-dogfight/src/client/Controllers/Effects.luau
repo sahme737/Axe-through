@@ -1951,7 +1951,9 @@ local function stepDrops(dt: number)
 		drop.glint -= dt
 		if drop.glint <= 0 then
 			drop.glint = B.glint
-			Effects.emit("spark", at, nil, Fx.Colors.gold, 4)
+			if share > 0.5 then
+				Effects.emit("spark", at, nil, Fx.Colors.gold, 4)
+			end
 		end
 	end
 end

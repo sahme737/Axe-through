@@ -19,7 +19,8 @@ Colour rules for everyone: large surfaces at most 35% saturation and 55% brightn
 
 **1. Light with contrast.** builder: `default.project.json`, `HouseBuilder.aimSun`; vfx: `Config/Effects.Quality`, `Quality.luau`, `Effects.stepMood`
 - Cause of the flat, washed look: `Ambient` 0.8 lights every corner before a lamp does anything, then sky 1.0 and exposure +0.45 push white over the top.
-- High and Medium start values: Ambient (0.42, 0.41, 0.45), OutdoorAmbient (0.40, 0.42, 0.48), Brightness 3.2, ExposureCompensation 0.12, EnvironmentDiffuseScale 0.5, SpecularScale 0.6, ShadowSoftness 0.2. Bloom intensity 0.25, threshold 2, so only glowing things bloom. Grade contrast 0.12, saturation 0.05. Atmosphere density 0.2, haze 1.
+- **Now in the game, chosen by eye in Studio (the first values below were far too dark: 40% of the kitchen nearly black):** Ambient (0.82, 0.78, 0.72), OutdoorAmbient (0.58, 0.58, 0.60), Brightness 8, ExposureCompensation 0.18, latitude 82, clock 10.63, grade 0.08/0.08, ambientMix 0.12. Depth comes from the strong sun, not from dark corners. Greens and dark cloth had to be lifted too. Blender previews cannot judge this.
+- First try, too dark: Ambient (0.42, 0.41, 0.45), OutdoorAmbient (0.40, 0.42, 0.48), Brightness 3.2, ExposureCompensation 0.12, EnvironmentDiffuseScale 0.5, SpecularScale 0.6, ShadowSoftness 0.2. Bloom intensity 0.25, threshold 2, so only glowing things bloom. Grade contrast 0.12, saturation 0.05. Atmosphere density 0.2, haze 1.
 - Sun direction about (0.35, 0.55, 0.76): the stripes then reach about 150 studs into the room. Check with `Lighting:GetSunDirection()` (Studio).
 - **Low must keep what it has now** (ambient 0.8, exposure 0, brightness 1.8, sky 0.35), as it already looks right: retune its multipliers to the new base and add an `ambient` tier; `stepMood` starts from that tier instead of the value it reads at start.
 - `SunRaysEffect` intensity 0.05, High only. Cost: 1 instance.

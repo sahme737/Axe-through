@@ -172,17 +172,26 @@ local function sofa(root: Kit, at: CFrame, w: number, lift: number, look: Look, 
 			k:ball(v3(s * (h - 4), y + 14 - i * 2.4, -d / 2 + 1.3), 0.4, L.brass)
 		end
 	end
+	-- seams: piping round the fronts of the arms, along the back roll and under the cushions, and tacks along the frame
+	local seam = Kit.shade(look, 0.62)
+	for _, s in { -1, 1 } do
+		k:hoop(CFrame.new(s * (h - 4), y + 20, -d / 2 + 0.7), 4.4, 0.5, 10, seam, { shadow = false })
+		k:rod(v3(s * (h - 0.6), y + 16, -d / 2 + 1.5), v3(s * (h - 0.6), y + 2, -d / 2 + 1.5), 0.25, seam, { shadow = false })
+		k:rod(v3(s * (h - 8), y + 16, -d / 2 + 1.5), v3(s * (h - 8), y + 2, -d / 2 + 1.5), 0.25, seam, { shadow = false })
+	end
+	k:rod(v3(-h + 9, y + 21.8, d / 2 - 9.4), v3(h - 9, y + 21.8, d / 2 - 9.4), 0.3, seam, { shadow = false })
+	k:rod(v3(-h + 9, y + 7, -d / 2 + 0.7), v3(h - 9, y + 7, -d / 2 + 0.7), 0.35, seam, { shadow = false })
 	-- deep buttons
 	local cols = math.floor((w - arm * 2) / 8)
 	for r = 0, 1 do
 		for c = 0, cols - 1 - r do
 			local x = (c - (cols - 1 - r) / 2) * 8
-			k:ball(v3(x, y + 16 + r * 5.4, d / 2 - 10.1), 0.7, dark)
-			for _, s in { -1, 1 } do
+			k:ball(v3(x, y + 16 + r * 5.4, d / 2 - 10.3), 0.8, seam)
+			for _, s in if r == 0 then { -1, 1 } else {} do
 				k:box(
 					v3(0.25, 7.2, 0.3),
 					CFrame.new(x + s * 2, y + 18.7 + r * 0.4, d / 2 - 10.05) * CFrame.Angles(0, 0, rad(-s * 36)),
-					dark,
+					seam,
 					{ shadow = false }
 				)
 			end
@@ -213,7 +222,8 @@ local function seating(root: Kit)
 		s:span(-57.2, 17, -14 + i * 3, -56.2, 34.8, -11 + i * 3, look)
 	end
 	-- reading chair by the books
-	local chair = sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, L.velvet, "Armchair", 1)
+	local chair =
+		sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, Kit.paint(L.velvet, rgb(198, 160, 98)), "Armchair", 1)
 	pillow(chair, CFrame.new(0, 26, 3) * CFrame.Angles(rad(-18), 0, 0.1), 13, L.linen)
 	-- coffee table
 	local c = root:group("CoffeeTable", v3(224, 0, -22))
@@ -252,7 +262,7 @@ local function seating(root: Kit)
 	local r = root:group("GamesTable", v3(g.x, 0, g.z))
 	r:cyl(v3(0, 28.4, 0), g.r, 1.6, L.mahogany, { q = true })
 	r:cyl(v3(0, 24.6, 0), g.r - 1.4, 3.8, Kit.shade(L.mahogany, 0.85), { q = true })
-	r:cyl(v3(0, 29.96, 0), g.r - 2.4, 0.08, Kit.paint(L.velvet, rgb(52, 92, 70)))
+	r:cyl(v3(0, 29.96, 0), g.r - 2.4, 0.08, Kit.paint(L.velvet, rgb(84, 128, 100)))
 	r:lathe(Vector3.zero, { { 5, 3 }, { 3, 5 }, { 4.4, 6 }, { 3.2, 8 }, { 6, 2.6 } }, L.mahogany, { q = true })
 	for i = 0, 3 do
 		local a = i * math.pi / 2 + 0.6
@@ -307,7 +317,7 @@ local function fireplace(root: Kit)
 		f:rod(v3(-13, 2 + i * 1.3, 5), v3(13, 2 + i * 1.3, 5), 0.35, L.iron)
 	end
 	f:egg(v3(24, 4, 9), v3(0, 3, 0), L.ember, { name = "FireEmbers" })
-	local bark: Look = { c = rgb(74, 52, 40), m = M.Wood }
+	local bark: Look = { c = rgb(104, 74, 54), m = M.Wood }
 	f:rod(v3(-11, 5, -2), v3(10, 5.4, 1), 2.1, bark)
 	f:rod(v3(-9, 5, 2.6), v3(11, 6, -2), 1.9, bark)
 	f:rod(v3(-6, 8.2, -1), v3(8, 8, 2), 1.7, bark)
@@ -373,7 +383,7 @@ local function fireplace(root: Kit)
 end
 
 -- What stands on one shelf, a .. e wide, 11 high. Books fill two thirds of the case; the rest is what the family put down.
-local SETS = { v = rgb(108, 46, 44), w = rgb(46, 70, 66), x = rgb(54, 62, 92), y = rgb(140, 104, 62) }
+local SETS = { v = rgb(150, 70, 62), w = rgb(82, 116, 104), x = rgb(82, 98, 138), y = rgb(178, 136, 82) }
 local function shelf(k: Kit, a: number, e: number, y: number, what: string)
 	local mid = (a + e) / 2
 	if SETS[what] then
@@ -584,7 +594,7 @@ end
 
 local function piano(root: Kit)
 	local k = root:group("Piano", Kit.wallFrame(v3(64, 0, -85), Vector3.xAxis)) -- local x = -z
-	local w: Look = { c = rgb(74, 40, 26), m = M.Wood, r = 0.16 }
+	local w: Look = { c = rgb(124, 70, 46), m = M.Wood, r = 0.12 }
 	k:span(-29, 3, 1, 29, 48, 14, w, { q = true })
 	k:span(-30, 48, 0.6, 30, 50, 16, w, { q = true })
 	k:span(-29, 0, 2, 29, 3, 15, w)
@@ -710,8 +720,8 @@ local function fan(root: Kit)
 	for i = 0, 2 do
 		still:cyl(v3(0, 97.4 - i * 1.2, 0), 6 - i * 1.3, 1.25, L.shade, { light = true })
 	end
-	local bulb = still:ball(v3(0, 93.6, 0), 1, L.bulb, { light = true })
-	still:lamp(bulb, 60, 1.2)
+	still:ball(v3(0, 93.6, 0), 1, L.bulb, { light = true })
+	still:poolLamp(v3(0, 68, 0), 50, 1, rgb(255, 206, 146))
 end
 
 local function sconce(p: Kit, x: number, y: number, bright: number)
@@ -722,7 +732,7 @@ local function sconce(p: Kit, x: number, y: number, bright: number)
 		p:cyl(v3(x, y + 2 + i * 1.8, 5), 2.2 + i * 0.6, 1.82, L.shade, { light = true })
 	end
 	local bulb = p:ball(v3(x, y + 5, 5), 0.7, L.bulb, { light = true })
-	p:lamp(bulb, 54, bright)
+	p:lamp(bulb, 46, bright, rgb(255, 206, 146))
 end
 
 local function corners(root: Kit)

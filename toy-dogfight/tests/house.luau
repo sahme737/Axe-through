@@ -70,7 +70,7 @@ print(string.format("shadows: %d parts of the house cast one", casting))
 if casting > 1100 then
 	bad("too many shadows:", tostring(casting))
 end
-if total > 8300 then
+if total > 8400 then
 	bad("too many parts:", tostring(total))
 end
 

@@ -293,7 +293,7 @@ local function mine(id, list, tutorial)
 		for _, e in list do
 			h.receive("Game", e[1], e[2])
 		end
-		go(h, 7)
+		go(h, list[1][1] == "Down" and 64 or 14) -- a takedown bursts first
 	end, tutorial and { tutorialDone = false })
 end
 mine("plate", { { "Down", { slot = 2, by = 1, weapon = "pellet" } } })
@@ -540,6 +540,20 @@ fighting("pop", {}, function(h)
 	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = h.env.Vector3.new(38, 62, -100) })
 	h.slot(2):SetAttribute("Alive", false)
 end, 34)
+-- everything at once, as in a real fight: the burst, then the line
+for name, frames in { burst = 30, line = 62 } do
+	fighting("pileup-" .. name, {}, function(h)
+		local pos = h.env.Vector3.new(38, 62, -100)
+		h.C("Hud").hit(2, 10, 90, 8)
+		h.receive("Game", "Down", { slot = 4, by = 7, weapon = "pellet" })
+		h.receive("Game", "Down", { slot = 9, by = 3, weapon = "rocket" })
+		h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = pos })
+		h.slot(2):SetAttribute("Alive", false)
+		h.receive("Game", "Reward", { reason = "down", amount = 4 })
+		h.receive("Game", "Job", { kind = "bomber", state = "coming", owner = 1 })
+		h.receive("Game", "Streak", { slot = 7, count = 3 })
+	end, frames)
+end
 fighting("overshot", {}, function(h)
 	h.receive("Game", "Moment", { kind = "overshot", slot = 1, parts = 0 })
 end, 34)

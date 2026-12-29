@@ -8,7 +8,7 @@
 --   CameraRig.target(): number?    the enemy you are chasing: nearest to your nose, in sight and in range
 --   CameraRig.targetDistance()     studs, 30 to 120: how far ahead the aim circle sits
 --   CameraRig.clear(position): number   0..1, how much of a floating thing there may show: nothing right in front of the lens or
---                                  between it and your own plane
+--                                  between it and your own plane, nor something close cut off by the edge of the screen
 --   CameraRig.snap()               forget the past: the plane has just appeared somewhere else
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -122,6 +122,16 @@ end
 function CameraRig.clear(position: Vector3): number
 	local far = (position - eye.Position).Magnitude
 	local share = math.clamp((far - Config.lens[1]) / (Config.lens[2] - Config.lens[1]), 0, 1)
+	local close = math.clamp(2 - far / Config.lens[2], 0, 1)
+	local camera = workspace.CurrentCamera
+	if share > 0 and close > 0 and camera then
+		local p = eye:PointToObjectSpace(position)
+		local tall = math.max(-p.Z, 0.1) * math.tan(math.rad(camera.FieldOfView) / 2)
+		local view = camera.ViewportSize
+		local out = math.max(math.abs(p.Y) / tall, math.abs(p.X) / (tall * view.X / math.max(view.Y, 1))) -- 1 is the edge
+		out += Config.lane / tall / 2 -- its own size
+		share *= 1 - close * (1 - math.clamp((1 - out) / Config.rim, 0, 1))
+	end
 	local cf: CFrame? = if share > 0 then ctx.Pilot.cframe() else nil
 	if cf then
 		local line = cf.Position - eye.Position

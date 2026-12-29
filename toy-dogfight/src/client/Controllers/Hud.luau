@@ -34,10 +34,15 @@ local shown = false
 -- In a fight only the fight is on screen: job line, base marker and other names leave, and come back softly after it
 local calm = 1 -- 0 = fighting
 local calmAt = 0
+local foughtAt = -9 -- a plane hit or taken down by you, or you hit by one
+local fighting = false
+function Hud.fighting(): boolean
+	return fighting and shown
+end
 local function updateCalm(now: number)
 	local dt = math.clamp(now - calmAt, 0, 0.1)
 	calmAt = now
-	local fighting = ctx.Threat.fighting == true and ctx.Pilot.alive()
+	fighting = (ctx.Threat.fighting == true or now - foughtAt < Combat.Threat.quiet) and ctx.Pilot.alive()
 	calm = math.clamp(calm + (if fighting then -dt / Ui.Fight.hide else dt / Ui.Fight.back), 0, 1)
 end
 -- Shrinks something by `share`, without the bounce of UiKit.pop
@@ -1291,7 +1296,7 @@ function Hud.hit(slot: number, _damage: number, total: number, streak: number)
 	if now - (gone[slot] or -9) < 1 then
 		return -- it is a burst by now: nothing over that
 	end
-	hitSlot, hitAt = slot, now
+	hitSlot, hitAt, foughtAt = slot, now, now
 	hitUntil = now + Combat.HitFeedback.markerTime
 	if now >= downUntil then
 		UiKit.pop(hitMark, 1.35)
@@ -1329,7 +1334,7 @@ end
 
 local gains: any
 local gainOrder = 0
-local function gain(amount: number)
+function Hud.gain(amount: number)
 	gainOrder += 1
 	local box = group({ LayoutOrder = -gainOrder, Size = UDim2.fromOffset(90, 26) }, gains)
 	local price = UiKit.price("+" .. math.floor(amount), 22, C.brassUp, { Size = UDim2.fromScale(1, 1) }, box, "End")
@@ -1357,10 +1362,19 @@ local function onGame(kind: string, data: any)
 		end
 	end
 	if kind == "Down" and typeof(data.pos) == "Vector3" and (data.slot == me or data.by == me or data.assist == me) and me then
-		task.delay(Ui.Time.burst, chip, UiKit.teamOf(data.slot), data.pos)
+		if data.by == me then
+			-- the flying fort would be one thing too many over your burst: their base bar knocks instead
+			local b = bases[UiKit.teamOf(data.slot)]
+			if b then
+				task.delay(Ui.Time.burst, UiKit.pop, b.plate, 1.14)
+			end
+		else
+			chip(UiKit.teamOf(data.slot), data.pos)
+		end
 	end
 	if kind == "Hit" and me then
 		if data.slot == me and data.by and data.by ~= me and data.by ~= 0 then
+			foughtAt = now
 			local cf = ctx.RemotePlanes.pose(data.by)
 			local oldest = arcs[1]
 			for _, arc in arcs do
@@ -1389,11 +1403,11 @@ local function onGame(kind: string, data: any)
 		if typeof(data.pos) == "Vector3" then
 			Warnings.pop(data.pos)
 		end
-		downUntil = now + 0.45
+		downUntil, foughtAt = now + 0.45, now
 		hitMark.Visible = true
 		UiKit.pop(hitMark, 1.6)
-	elseif kind == "Reward" and type(data.amount) == "number" and data.amount > 0 and shown then
-		gain(data.amount)
+	elseif kind == "Reward" and type(data.amount) == "number" and data.amount > 0 and shown and not ctx.Feed.reward(tostring(data.reason), data.amount) then
+		Hud.gain(data.amount)
 	end
 end
 

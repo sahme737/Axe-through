@@ -27,7 +27,7 @@ local OUT = {
 -- Big black-framed window in wall-local space: glass, thick posts, thin glazing bars, latches, sill.
 local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, bays: number, cols: number, rows: number, sill: number)
 	local g = k:group("Window")
-	local black = Kit.paint(L.black, rgb(34, 36, 36))
+	local black = Kit.paint(L.black, rgb(66, 70, 66))
 	g:span(x0, y0, -2.4, x1, y1, -2, L.glass, { q = true, name = "Glass" })
 	local f = 3
 	g:span(x0, y0, -4, x0 + f, y1, 0.8, black)
@@ -40,11 +40,11 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 		local x = x0 + i * w
 		g:span(x - 1.6, y0, -3.8, x + 1.6, y1, 0.6, black)
 	end
-	g:span(x0, split - 1.3, -3.6, x1, split + 1.3, 0.3, black)
+	g:span(x0, split - 1.3, -3.6, x1, split + 1.3, 0.3, black, { shadow = false })
 	for b = 0, bays - 1 do
 		for c = 1, cols - 1 do
 			local x = x0 + b * w + c * w / cols
-			g:span(x - 0.45, y0, -3, x + 0.45, y1, -1.2, black)
+			g:span(x - 0.45, y0, -3, x + 0.45, y1, -1.2, black, { shadow = false }) -- only the posts draw stripes on the floor
 		end
 		-- latch
 		local x = x0 + (b + 0.5) * w
@@ -54,7 +54,7 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 	for r = 1, rows - 1 do
 		local y = y0 + r * (y1 - y0) / rows
 		if math.abs(y - split) > 3 then
-			g:span(x0, y - 0.45, -3, x1, y + 0.45, -1.2, black)
+			g:span(x0, y - 0.45, -3, x1, y + 0.45, -1.2, black, { shadow = false })
 		end
 	end
 	-- casing and sill
@@ -63,7 +63,7 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 	g:span(x1, y0 - 1, 0, x1 + 4, y1, 1.4, white)
 	g:span(x0 - 5, y1, 0, x1 + 5, y1 + 4, 1.8, white)
 	g:span(x0 - 6, y1 + 4, 0, x1 + 6, y1 + 5, 2.8, white)
-	g:span(x0 - 6, y0 - 2, -2, x1 + 6, y0, sill, L.marble, { q = true })
+	g:span(x0 - 6, y0 - 2, -2, x1 + 6, y0, sill, L.marble, { q = true, shadow = false }) -- the wall below does the shading; this would only narrow the sun
 	g:span(x0 - 5, y0 - 3, 0, x1 + 5, y0 - 2, sill - 1.5, white)
 end
 
@@ -187,8 +187,8 @@ function Shell.build(root: Kit)
 		window(s, -kw[3], kw[2], -kw[1], kw[4], 4, 3, 4, 11)
 		-- dark tongue-and-groove under the window
 		s:span(64, 0, 0, 344, 33, 1, L.bottle)
-		for i = 0, 34 do
-			s:span(66 + i * 8.1, 6, 1, 66.7 + i * 8.1, 31, 1.5, Kit.shade(L.bottle, 1.25), { shadow = false })
+		for i = 0, 22 do
+			s:span(67 + i * 12.4, 6, 1, 67.8 + i * 12.4, 31, 1.5, Kit.shade(L.bottle, 1.25), { shadow = false })
 		end
 		s:span(64, 0, 1, 344, 6, 2.2, L.bottle)
 		s:span(64, 31, 1, 344, 33, 2, L.bottle)
@@ -459,7 +459,7 @@ function Shell.build(root: Kit)
 	-- LIVING ROOM ----------------------------------------------------------------------------------
 	do
 		local g = root:group("LivingShell")
-		g:span(living.min.X, -0.4, living.min.Z, living.max.X, 0, living.max.Z, Kit.shade(L.oakDark, 0.6), { q = true })
+		g:span(living.min.X, -0.4, living.min.Z, living.max.X, 0, living.max.Z, Kit.shade(L.oakDark, 0.8), { q = true })
 		local rng = k.rng
 		for j = 0, 19 do
 			local x = 64

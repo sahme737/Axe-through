@@ -637,13 +637,13 @@ return {
 	Home = {
 		glass = 0.35, -- how much of the team colour a glowing shade or bulb takes: all of it is a flat red blob
 		pale = 0.25,
-		ambientMix = 0.3, -- a tint brighter than the room is dimmed first: it colours the shade and does not lift it
+		ambientMix = 0.12, -- a tint brighter than the room is dimmed first: it colours the shade and does not lift it
 		ambientSpeed = 2.4,
 	},
 	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
 	Bonus = { gap = 0.4, reach = 200, glitter = 3, taken = 14 },
 
-	Finale = { tint = rgb(255, 238, 208), saturation = 0.1, contrast = 0.06, seconds = 2.5 },
+	Finale = { tint = rgb(255, 247, 232), saturation = 0.05, contrast = 0.03, seconds = 2.5 },
 	Confetti = { seconds = 6, rate = 26, ahead = 34, width = 46, above = 20 },
 
 	-- THINGS THAT BREAK (docs/MISSIONS.md 4; the jokes are in client/Reactions). Seconds from the hit unless noted.
@@ -882,7 +882,7 @@ return {
 	-- The glow round a battery bundle
 	Battery = {
 		glint = 1.6, -- seconds
-		halo = 7,
+		halo = 5.5,
 		clear = 0.84,
 		pulse = 3, -- radians/s: a slow breath
 		color = rgb(255, 226, 96),
@@ -926,20 +926,20 @@ return {
 		hitch = 0.25, -- longer frames are loading or a hidden window, not load
 		globalShadows = { Low = false, Medium = true, High = true },
 		lampShadows = { Low = false, Medium = false, High = true },
-		-- The place file is lit for shadows (brightness 3.2, exposure 0.12, sky 0.5). Low has none, so it gets its own, flatter light:
+		-- The place file is lit for shadows (brightness 8, exposure 0.18, sky 0.5; numbers chosen by eye in Studio). Low has none, so it gets its own, flatter light:
 		-- brightness 1.8, exposure 0, sky 0.35, as it was before
-		brightness = { Low = 0.5625, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
-		exposure = { Low = -0.12, Medium = 0, High = 0 }, -- added to the place's own: without shadows white walls glare
+		brightness = { Low = 0.225, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
+		exposure = { Low = -0.18, Medium = 0, High = 0 }, -- added to the place's own: without shadows white walls glare
 		sky = { Low = 0.7, Medium = 1, High = 1 }, -- of the sky's light on everything, indoors too when there are no shadows
 		ambient = { -- what is left where no light falls; Effects leans it to whoever lives in the room
 			Low = Color3.new(0.8, 0.77, 0.73),
-			Medium = Color3.new(0.42, 0.41, 0.45),
-			High = Color3.new(0.42, 0.41, 0.45),
+			Medium = Color3.new(0.82, 0.78, 0.72),
+			High = Color3.new(0.82, 0.78, 0.72),
 		},
 		outdoor = {
 			Low = Color3.new(0.5, 0.52, 0.56),
-			Medium = Color3.new(0.4, 0.42, 0.48),
-			High = Color3.new(0.4, 0.42, 0.48),
+			Medium = Color3.new(0.58, 0.58, 0.6),
+			High = Color3.new(0.58, 0.58, 0.6),
 		},
 		-- What else the place file sets for the shadowed look, as Low keeps it: fog, grade, bloom, shine
 		low = {

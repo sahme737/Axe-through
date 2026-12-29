@@ -4,7 +4,7 @@
 -- 44 studs to the metre), so the planes feel tiny: trees are huge, socks are as big as a plane.
 --
 -- Leaves, lawn and hills are Roblox Terrain (no instances). Config/Models.Garden.terrain = false, or a place without
--- Terrain (the headless tests), builds them from parts instead.
+-- Terrain (the headless tests), builds them from parts instead, and leaves out the ivy and the loose sprays of leaves.
 -- The low sun comes in from +Z. Anything big and leafy stays under Garden.ceiling(z), or it would put the room in the
 -- shade; parts out here cast no shadow at all.
 -- Names others use: "RainOutside" (vfx may switch the rain on), "WashingLine" with one model "Cloth" per garment
@@ -21,7 +21,7 @@ local M = Enum.Material
 local SP = M.SmoothPlastic
 local OFF: Kit.Opts = { shadow = false }
 
-local Garden = {}
+local Garden = { pretend = false } -- pretend: a tool without Terrain draws the lumps itself (tools/harness/dump_house)
 
 -- Earth ---------------------------------------------------------------------------------------------
 -- One lump of terrain: a ball, or a block when `size` is given.
@@ -33,7 +33,7 @@ function Garden.ceiling(z: number): number
 end
 
 local LAWN = -6
-local GROUND, MUD, LEAF, MOSS = M.Grass, M.Mud, M.LeafyGrass, M.Grass
+local GROUND, MUD, LEAF, MOSS, SHADE = M.Grass, M.Mud, M.LeafyGrass, M.Grass, M.Ground
 
 -- The crowns: middle, how wide. Hand placed, with gaps for the sky.
 local CROWNS: { { number } } = {
@@ -98,15 +98,18 @@ function Garden.earth(): { Lump }
 	do
 		put(LEAF, i[1], i[2], 362, i[3])
 	end
-	-- crowns: big lumps, smaller ones on their rims, a few lighter ones where the light catches them
-	for _, c in CROWNS do
-		put(LEAF, c[1], c[2], c[3], c[4])
-		for k = 1, 5 do
-			local a = k * 1.257 + c[1]
-			local r = c[4] * rng:NextNumber(0.34, 0.5)
-			local d = c[4] * rng:NextNumber(0.78, 0.95)
-			local y = math.min(c[2] + math.sin(a) * d * 0.8, Garden.ceiling(c[3]) - r)
-			put(if k == 1 then MOSS else LEAF, c[1] + math.cos(a) * d, y, c[3] - rng:NextNumber(0, 0.4) * c[4], r)
+	-- crowns: a small dark heart with gaps where the branches show, and around it bunches in three greens, lightest on top
+	for n, c in CROWNS do
+		put(SHADE, c[1], c[2] - c[4] * 0.12, c[3] + c[4] * 0.2, c[4] * 0.66)
+		local bunches = if c[4] > 20 then 9 else 6
+		for k = 1, bunches do
+			local a = k * 2.4 + n * 1.3 -- golden angle: never a ring
+			local r = c[4] * rng:NextNumber(0.24, 0.44)
+			local d = c[4] * rng:NextNumber(0.66, 1.02)
+			local up = math.sin(a) * d * 0.72
+			local y = math.min(c[2] + up, Garden.ceiling(c[3]) - r)
+			local m = if up > d * 0.3 then MOSS elseif up < -d * 0.35 then SHADE else LEAF
+			put(m, c[1] + math.cos(a) * d * 1.12, y, c[3] - rng:NextNumber(-0.1, 0.55) * c[4], r)
 		end
 	end
 	-- shrubs by the terrace, below the sills. The hall reaches out to z 154: between x -64 and 64 keep r + 6 clear of it
@@ -128,9 +131,10 @@ function Garden.earth(): { Lump }
 end
 
 local TERRAIN = {
-	[GROUND] = rgb(112, 134, 66),
-	[LEAF] = rgb(74, 98, 52),
+	[GROUND] = rgb(146, 178, 84),
+	[LEAF] = rgb(122, 164, 72),
 	[MUD] = rgb(128, 104, 78),
+	[SHADE] = rgb(84, 126, 62), -- the deep side of a tree
 }
 
 local function fillTerrain(): boolean
@@ -161,7 +165,14 @@ end
 -- The same lumps from parts: crossed blocks, so an edge is ragged like leaves and never a ball.
 local function fillParts(k: Kit)
 	local rng = Random.new(7)
+	local small = 0
 	for _, l in Garden.earth() do
+		if not l.size and l.r < 17 then
+			small += 1
+			if small % 3 > 0 then
+				continue -- every part counts here: a third of the small bunches will do
+			end
+		end
 		local look: Look = { c = TERRAIN[l.m] or TERRAIN[LEAF], m = l.m }
 		if l.size then
 			k:box(l.size, l.at, look, OFF)
@@ -170,7 +181,7 @@ local function fillParts(k: Kit)
 		elseif l.m == MUD then
 			k:cyl(l.at + v3(0, 6, 0), l.r * 0.8, 0.6, look, OFF)
 		else
-			for i = 1, if l.r > 13 then 3 else 1 do
+			for i = 1, if l.r > 27 then 2 else 1 do
 				k:box(
 					v3(1.25, 1.05, 1.15) * l.r * rng:NextNumber(0.9, 1.08),
 					CFrame.new(l.at) * CFrame.Angles(i * 1.1 + l.r, i * 0.9, i * 0.7 + l.r),
@@ -200,7 +211,7 @@ local function limb(k: Kit, points: { Vector3 }, r0: number, r1: number)
 	end
 end
 
-local function trunks(k: Kit)
+local function trunks(k: Kit, soft: boolean)
 	-- the apple tree: leaning, forked, propped up with a crutch
 	limb(k, { v3(-300, -8, 296), v3(-292, 34, 300), v3(-300, 66, 302), v3(-322, 104, 304) }, 10, 6)
 	limb(k, { v3(-296, 58, 301), v3(-274, 84, 302), v3(-262, 112, 306) }, 6, 5)
@@ -212,6 +223,51 @@ local function trunks(k: Kit)
 	limb(k, { v3(176, -8, 330), v3(170, 56, 328), v3(168, 120, 332) }, 11, 7)
 	limb(k, { v3(170, 74, 327), v3(204, 90, 322), v3(238, 92, 318) }, 5, 3.6)
 	limb(k, { v3(400, -8, 340), v3(398, 90, 340) }, 9, 8)
+	-- branches you can see between the leaves
+	for _, b in
+		{
+			{ -300, 66, 302, -352, 96, 292, 3.4 },
+			{ -274, 84, 302, -240, 100, 288, 3 },
+			{ -112, 84, 324, -74, 122, 316, 4 },
+			{ -140, 96, 328, -166, 122, 316, 2.6 },
+			{ 170, 80, 328, 122, 112, 318, 4 },
+			{ 169, 104, 330, 196, 140, 320, 3.2 },
+			{ 398, 74, 340, 432, 96, 324, 4 },
+			{ 399, 86, 340, 372, 116, 322, 3 },
+		}
+	do
+		k:rod(v3(b[1], b[2], b[3]), v3(b[4], b[5], b[6]), b[7], bark, OFF)
+	end
+	-- sprays of leaves that break the outline, and what grows on them
+	local rng = Random.new(12)
+	for n, c in if soft then CROWNS else {} do -- leaves made of blocks are ragged enough
+		for i = 1, if c[4] > 20 then 4 else 2 do
+			local a = rad(i * 58 - 60 + n * 23)
+			local long = rng:NextNumber(9, 15)
+			local at = v3(c[1] + math.cos(a) * c[4] * 1.18, c[2] + math.sin(a) * c[4] * 0.86, c[3] - c[4] * rng:NextNumber(0.2, 0.7))
+			if at.Y + long / 2 < Garden.ceiling(at.Z) then
+				k:egg(
+					v3(long, long * 0.34, 5),
+					CFrame.new(at) * CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), a + rng:NextNumber(-0.5, 0.5)),
+					{ c = LEAVES[(i + n) % 4 + 1], m = SP },
+					OFF
+				)
+			end
+		end
+	end
+	for _, a in
+		{
+			{ -352, 84, 276 },
+			{ -330, 96, 272 },
+			{ -312, 104, 270 },
+			{ -286, 92, 272 },
+			{ -262, 100, 278 },
+			{ -244, 86, 276 },
+			{ -298, 116, 270 },
+		}
+	do
+		k:ball(v3(a[1], a[2], a[3]), 3.4, { c = rgb(214, 84, 62), m = SP, r = 0.05 }, OFF)
+	end
 	for _, r in { { -300, 296, -24, 6 }, { -108, 322, 20, -14 }, { 176, 330, -18, -14 } } do -- a root breaking the lawn
 		k:rod(v3(r[1], 4, r[2]), v3(r[1] + r[3], -7, r[2] + r[4]), 4.6, bark, OFF)
 	end
@@ -258,14 +314,158 @@ local function treeHouse(k: Kit)
 	end
 end
 
-local function wall(k: Kit)
-	local brick: Look = { c = rgb(214, 190, 164), m = M.Brick }
+-- What happened to the garden wall over the years. Its face is z 364; everything here lies on it.
+local function wallLife(k: Kit, soft: boolean)
+	local rng = Random.new(23)
+	-- a door in the wall, sun-bleached blue, with a cat flap nobody asked the cat about
+	local g = k:group("Gate", v3(-232, LAWN, 362))
+	local blue: Look = { c = rgb(92, 150, 172), m = M.WoodPlanks }
+	local arch: Look = { c = rgb(178, 106, 80), m = M.Brick }
+	g:span(-21, 0, -1, 21, 66, 2, { c = rgb(62, 66, 70), m = SP }, OFF)
+	for i = 0, 4 do -- planks, no two the same blue
+		g:box(v3(7.6, 60 - math.abs(i - 2) * 1.6, 2), v3(-16 + i * 8, 30, -2), Kit.shade(blue, 0.9 + i * 3 % 5 * 0.06), OFF)
+	end
+	for _, y in { 14, 46 } do
+		g:box(v3(40, 4, 1.4), v3(0, y, -3.4), Kit.shade(blue, 0.78), OFF)
+	end
+	for i = 0, 8 do -- a brick arch, stone by stone
+		local a = rad(i * 22.5)
+		g:box(
+			v3(6, 9.4, 5),
+			CFrame.new(math.cos(a) * 23, 58 + math.sin(a) * 13, -1) * CFrame.Angles(0, 0, a - math.pi / 2),
+			Kit.shade(arch, 0.88 + i % 3 * 0.12),
+			OFF
+		)
+	end
+	for _, x in { -24, 24 } do
+		g:span(x - 3.4, 0, -4, x + 3.4, 56, 1, arch, OFF)
+	end
+	g:ball(v3(13, 28, -4.4), 2, Kit.L.brass, OFF)
+	g:box(v3(12, 12, 0.8), CFrame.new(-6, 8, -4) * CFrame.Angles(0, 0, 0.14), { c = rgb(232, 214, 176), m = SP }, OFF)
+	-- children were here with a box of chalk: a rocket, a planet, stars, a trail of smoke
+	local c = k:group("Chalk", CFrame.new(-352, 45, 363.4) * CFrame.Angles(0, 0, rad(-16)))
+	local function line(color: Color3, points: { Vector3 }, wide: number)
+		for i = 1, #points - 1 do
+			local d = points[i + 1] - points[i]
+			c:box(
+				v3(d.Magnitude + wide * 0.6, wide, 0.4),
+				CFrame.new((points[i] + points[i + 1]) / 2) * CFrame.Angles(0, 0, math.atan2(d.Y, d.X)),
+				{ c = color, m = SP },
+				OFF
+			)
+		end
+	end
+	local white, pink, yellow, sky = rgb(255, 255, 250), rgb(255, 150, 160), rgb(255, 222, 110), rgb(130, 196, 236)
+	line(
+		white,
+		{ v3(-7, -14, 0), v3(-8, 4, 0), v3(-4, 14, 0), v3(0, 20, 0), v3(4, 14, 0), v3(8, 4, 0), v3(7, -14, 0), v3(-7, -14, 0) },
+		1.5
+	)
+	line(pink, { v3(-7.6, -4, 0), v3(-15, -16, 0), v3(-7, -13, 0) }, 1.5)
+	line(pink, { v3(7.6, -4, 0), v3(15, -16, 0), v3(7, -13, 0) }, 1.5)
+	line(yellow, { v3(-5, -16, 0), v3(-3, -25, 0), v3(0, -18, 0), v3(3, -27, 0), v3(5, -16, 0) }, 1.5)
+	c:hoop(CFrame.new(0, 3, 0), 3.6, 1.4, 6, { c = sky, m = SP }, OFF)
+	c:hoop(CFrame.new(26, 14, 0), 5, 1.4, 7, { c = yellow, m = SP }, OFF)
+	line(pink, { v3(17, 10, 0), v3(35, 18, 0) }, 1.4)
+	for i, q in { v3(-22, 14, 0), v3(20, -8, 0) } do
+		for j = 0, 1 do
+			c:box(v3(6 - i * 0.6, 1.2, 0.4), CFrame.new(q) * CFrame.Angles(0, 0, j * math.pi / 2 + i), { c = white, m = SP }, OFF)
+		end
+	end
+	-- the other end of the wall: somebody's cat, and how tall everybody was
+	local d = k:group("ChalkCat", CFrame.new(136, 42, 363.4))
+	c = d
+	line(white, {
+		v3(-12, -10, 0),
+		v3(-13, 6, 0),
+		v3(-10, 16, 0),
+		v3(-4, 9, 0),
+		v3(4, 9, 0),
+		v3(10, 16, 0),
+		v3(13, 6, 0),
+		v3(12, -10, 0),
+		v3(-12, -10, 0),
+	}, 1.5)
+	for _, x in { -1, 1 } do
+		d:hoop(CFrame.new(x * 5, 2, 0), 1.8, 1.3, 6, { c = sky, m = SP }, OFF)
+		line(pink, { v3(x * 4, -4, 0), v3(x * 20, -2, 0) }, 1)
+		line(pink, { v3(x * 4, -6, 0), v3(x * 19, -8, 0) }, 1)
+	end
+	-- a trellis with climbing roses, coming loose at one corner
+	local t = k:group("Roses", CFrame.new(192, LAWN, 361) * CFrame.Angles(0, 0, 0.03))
+	for i = 0, 3 do
+		t:box(v3(1.6, 70, 1.4), v3(-21 + i * 14, 35, 0), Kit.L.white, OFF)
+		t:box(v3(46, 1.6, 1.4), v3(0, 14 + i * 17, -0.6), Kit.L.white, OFF)
+	end
+	for i = 0, 17 do
+		local f = i / 17
+		local x = math.sin(f * 9) * 17 + rng:NextNumber(-3, 3)
+		t:egg(
+			v3(rng:NextNumber(9, 13), 7, 4),
+			CFrame.new(x, 6 + f * 66, -2) * CFrame.Angles(0, 0, i * 1.9),
+			{ c = LEAVES[i % 4 + 1], m = SP },
+			OFF
+		)
+		if i % 2 == 0 then
+			t:ball(
+				v3(x + rng:NextNumber(-5, 5), 8 + f * 66, -4.6),
+				rng:NextNumber(1.8, 2.8),
+				{ c = if i % 6 == 0 then rgb(252, 226, 208) else rgb(236, 108, 112), m = SP },
+				OFF
+			)
+		end
+	end
+	-- ivy spilling over the top: long tails of leaves, big ones above, small ones below
+	local tails: { { number } } = if soft
+		then {
+			{ -306, 34, 1 },
+			{ -190, 44, -1 },
+			{ -172, 26, 1 },
+			{ -66, 50, 1 },
+			{ 92, 40, -1 },
+			{ 108, 24, 1 },
+			{ 196, 34, 1 },
+			{ 372, 48, -1 },
+		}
+		else {}
+	for _, v in tails do
+		local count = math.floor(v[2] / 6)
+		for i = 0, count do
+			local f = i / count
+			local size = 14 - f * 6
+			k:egg(
+				v3(size, size * 0.86, 3),
+				CFrame.new(v[1] + math.sin(i * 1.7) * 6 * (1 - f * 0.5) + v[3] * f * 9, 80 - f * v[2], 361.6 - i % 2)
+					* CFrame.Angles(0, 0, i * 1.1),
+				Kit.shade({ c = LEAVES[i % 4 + 1], m = SP }, 0.8 + i % 3 * 0.12),
+				OFF
+			)
+		end
+	end
+	-- a bird box with a tenant
+	local b = k:group("BirdBox", CFrame.new(-150, 56, 360) * CFrame.Angles(0, 0, rad(4)))
+	b:box(v3(14, 17, 9), v3(0, 0, 0), { c = rgb(232, 176, 88), m = M.WoodPlanks }, OFF)
+	for _, x in { -1, 1 } do
+		b:box(v3(12, 1.6, 13), CFrame.new(x * 4.4, 11, -1) * CFrame.Angles(0, 0, -x * 0.62), { c = rgb(188, 82, 74), m = SP }, OFF)
+	end
+	b:rod(v3(0, 1, -4), v3(0, 1, -4.8), 3.2, { c = rgb(48, 42, 42), m = SP }, OFF)
+	b:rod(v3(0, -4, -4), v3(0, -4, -9), 0.6, plank, OFF)
+	b:ball(v3(0, 0.6, -5.4), 2.3, { c = rgb(96, 156, 208), m = SP }, OFF)
+	b:egg(v3(1.4, 1.2, 3), v3(0, 0.4, -8), { c = rgb(244, 178, 72), m = SP }, OFF)
+	for _, x in { -1, 1 } do
+		b:ball(v3(x * 1.1, 1.4, -7.3), 0.5, { c = rgb(40, 38, 42), m = SP }, OFF)
+	end
+end
+
+local function wall(k: Kit, soft: boolean)
+	local brick: Look = { c = rgb(220, 180, 156), m = M.Brick }
 	for i, s in { { -640, -300, 74 }, { -300, 60, 78 }, { 60, 330, 74 }, { 330, 700, 80 } } do
 		k:span(s[1], LAWN - 4, 364, s[2], s[3], 374, Kit.shade(brick, 0.92 + i % 3 * 0.07), OFF)
 		k:span(s[1] - 1, s[3], 362, s[2] + 1, s[3] + 3, 376, stone, OFF)
 		k:span(s[2] - 6, LAWN, 360, s[2] + 6, 86, 378, Kit.shade(brick, 0.86), OFF)
 		k:span(s[2] - 8, 86, 358, s[2] + 8, 89, 380, stone, OFF)
 	end
+	wallLife(k, soft)
 	-- the neighbours: roofs, a lit attic window, chimneys that lean a little
 	for i, n in { { -400, 178, 84, 1 }, { -20, 190, 96, 0 }, { 300, 172, 78, 1 } } do
 		local x, top, half = n[1], n[2], n[3]
@@ -322,8 +522,8 @@ local function washing(k: Kit)
 	local function on(t: number): Vector3
 		return a:Lerp(b, t) - v3(0, 14 * 4 * t * (1 - t), 0)
 	end
-	for i = 0, 7 do
-		w:rod(on(i / 8), on((i + 1) / 8), 0.35, rope, OFF)
+	for i = 0, 5 do
+		w:rod(on(i / 6), on((i + 1) / 6), 0.35, rope, OFF)
 	end
 	local function sock(c: Color3, trim: Color3, s: number): (Kit) -> ()
 		return function(g)
@@ -381,15 +581,15 @@ local function sunflower(k: Kit, x: number, z: number, h: number, lean: number, 
 	local neck = v3(lean, h, -2)
 	g:rod(Vector3.zero, v3(lean * 0.3, h * 0.55, 0), 1.3, green, OFF)
 	g:rod(v3(lean * 0.3, h * 0.55, 0), neck, 1.1, green, OFF)
-	for i = 0, 2 do
+	for i = 0, 1 do
 		local s = if i % 2 == 0 then 1 else -1
 		g:egg(v3(13, 1.2, 8), CFrame.new(s * 6 + lean * 0.2, h * (0.25 + i * 0.2), -1) * CFrame.Angles(0, i, -s * 0.5), green, OFF)
 	end
 	local face = g:at(CFrame.new(neck) * CFrame.Angles(droop, lean * 0.03, 0))
-	for i = 0, 6 do
+	for i = 0, 5 do
 		face:box(
-			v3(19.5, 4.6, 0.7),
-			CFrame.Angles(0, 0, i * math.pi / 7) * CFrame.new(0, 0, -1.4 - i % 2 * 0.3),
+			v3(19.5, 5.4, 0.7),
+			CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, 0, -1.4 - i % 2 * 0.3),
 			{ c = if i % 2 == 0 then rgb(246, 190, 62) else rgb(232, 164, 48), m = SP },
 			OFF
 		)
@@ -473,8 +673,8 @@ local function yard(k: Kit)
 	end
 	g:span(-39, 61, -25, 39, 63, -22, white, OFF)
 	g:span(-39, 80, -1.2, 39, 82.6, 1.2, white, OFF)
-	for i = 0, 3 do -- tomatoes on their canes, bushier low down
-		local x, tall = -27 + i * 18, 30 + i % 3 * 8
+	for i = 0, 2 do -- tomatoes on their canes, bushier low down
+		local x, tall = -24 + i * 24, 30 + i % 3 * 8
 		local leaf: Look = { c = LEAVES[i + 1], m = SP }
 		g:rod(v3(x, 14, 2), v3(x + 1, 24 + tall, 2), 0.5, plank, OFF)
 		g:egg(v3(17, 13, 15), v3(x - 1, 20, 1), Kit.shade(leaf, 0.85), OFF)
@@ -500,8 +700,8 @@ local function yard(k: Kit)
 		b:cyl(v3(x, 15 + tall, z), r, 2.6, Kit.shade(clay, 1.08), OFF)
 		if i < 4 then -- the last one is empty
 			b:egg(v3(r * 2.6, r * 1.7, r * 2.4), v3(x, 19 + tall, z), { c = LEAVES[i], m = SP }, OFF)
-			for n = 0, 4 do
-				local a = n * 2.5 + i
+			for n = 0, 2 do
+				local a = n * 2.1 + i
 				b:ball(
 					v3(x + math.cos(a) * r * 0.8, 21 + tall + n % 2, z + math.sin(a) * r * 0.8),
 					1.5,
@@ -511,7 +711,7 @@ local function yard(k: Kit)
 			end
 		end
 	end
-	for i, f in { { -52, 338, 96, 5, 0.3 }, { -34, 334, 78, -4, 0.75 }, { 52, 340, 104, 4, 0.2 }, { 74, 336, 84, 9, 0.55 } } do
+	for i, f in { { -52, 338, 96, 5, 0.3 }, { -34, 334, 78, -4, 0.75 }, { 52, 340, 104, 4, 0.2 } } do
 		sunflower(k, f[1], f[2], f[3], f[4], f[5] + i * 0.02)
 	end
 	-- a snail on its way over the terrace
@@ -555,14 +755,14 @@ local function near(k: Kit)
 	local w = k:group("WindowBox", v3(-296, 35, 118))
 	w:span(-25, 0, -7, 25, 11, 7, { c = rgb(112, 132, 116), m = M.WoodPlanks }, OFF)
 	w:span(-24, 10, -6, 24, 11.4, 6, { c = rgb(72, 54, 42), m = SP }, OFF)
-	for i, f in { { -19, 7, 0 }, { -12, 11, 1 }, { -4, 8, 0 }, { 5, 12, 1 }, { 13, 7, 0 }, { 20, 5, 2 } } do
+	for i, f in { { -19, 7, 0 }, { -12, 11, 1 }, { -3, 8, 0 }, { 8, 12, 1 }, { 19, 5, 2 } } do
 		local top = v3(f[1] + rng:NextNumber(-2, 2), 12 + f[2], rng:NextNumber(-3, 1))
 		w:rod(v3(f[1], 11, 0), top, 0.5, { c = LEAVES[2], m = SP }, OFF)
-		for j = 0, 3 do -- round, wavy leaves, lying like plates
+		for j = 0, 1 do -- round, wavy leaves, lying like plates
 			local a = j * 1.7 + i
 			w:cyl(
-				v3(f[1] + math.cos(a) * 3.4, 12 + j * 1.3, math.sin(a) * 3.4 - 1),
-				2.6 - j * 0.3,
+				v3(f[1] + math.cos(a) * 3.4, 12 + j * 2, math.sin(a) * 3.4 - 1),
+				3.2 - j * 0.4,
 				0.4,
 				Kit.shade({ c = LEAVES[1 + (i + j) % 4], m = SP }, 0.9 + j * 0.08),
 				OFF
@@ -570,8 +770,8 @@ local function near(k: Kit)
 		end
 		if f[3] < 2 then
 			local c = if f[3] == 0 then rgb(214, 88, 84) else rgb(238, 146, 140)
-			for j = 0, 8 do -- a loose head of small florets, never a ball
-				local a, q = j * 2.4, math.sqrt(j / 8)
+			for j = 0, 5 do -- a loose head of small florets, never a ball
+				local a, q = j * 2.4, math.sqrt(j / 5)
 				w:egg(
 					v3(2.2, 1.5, 2.2),
 					CFrame.new(top + v3(math.cos(a) * 2.9 * q, 1.5 - q * 1.9 + j % 2 * 0.4, math.sin(a) * 2.6 * q)) * CFrame.Angles(a, 0, a),
@@ -593,48 +793,54 @@ local function near(k: Kit)
 	end
 end
 
--- Six thin arcs over the hills: the rain has only just stopped
+-- Six arcs over the roofs: the rain has only just stopped. A low, very wide bow, because the windows show only a narrow
+-- strip of sky between the roofs and their own top edge: this one crosses that strip in the kitchen and the living room.
+local BOW = { at = v3(60, -300, 600), r = 612, from = 36 } -- from: degrees above level where it fades in
 local function rainbow(k: Kit)
 	local colors = { rgb(255, 120, 110), rgb(255, 176, 96), rgb(255, 232, 130), rgb(150, 224, 140), rgb(120, 184, 255), rgb(178, 140, 240) }
 	local clear: Look = { c = Color3.new(1, 1, 1), m = SP, t = 1 }
 	local arc = k:group("Rainbow")
+	local hub = arc:box(Vector3.one, BOW.at + v3(0, BOW.r, 0), clear, OFF)
 	for i, c in colors do
-		local r = 330 - i * 8
+		local r = BOW.r - i * 13
+		local a = rad(BOW.from)
 		local ends: { Attachment } = {}
 		for _, s in { -1, 1 } do
-			local a = Instance.new("Attachment")
-			-- a beam leaves along its attachment's X axis: turned to point straight up
-			a.CFrame = CFrame.Angles(0, 0, if s < 0 then math.pi / 2 else -math.pi / 2)
-			a.Parent = arc:box(Vector3.one, v3(-60 + s * r, -40, 600), clear, OFF)
-			table.insert(ends, a)
+			local p = Instance.new("Attachment")
+			-- a beam follows its attachments' X axes: along the bow, from left to right
+			p.CFrame = CFrame.new(v3(s * math.cos(a), math.sin(a), 0) * r - v3(0, BOW.r, 0)) * CFrame.Angles(0, 0, -s * (math.pi / 2 - a))
+			p.Parent = hub
+			table.insert(ends, p)
 		end
 		local b = Instance.new("Beam")
 		b.Attachment0, b.Attachment1 = ends[1], ends[2]
-		b.CurveSize0, b.CurveSize1 = r * 1.33, r * 1.33
-		b.Width0, b.Width1 = 9, 9
-		b.Segments = 24
+		local pull = 4 / 3 * math.tan((math.pi - 2 * a) / 4) * r -- makes the curve a true circle
+		b.CurveSize0, b.CurveSize1 = pull, pull
+		b.Width0, b.Width1 = 13.5, 13.5
+		b.Segments = 40
 		b.FaceCamera = true
 		b.Color = ColorSequence.new(c)
 		b.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, 0.74),
-			NumberSequenceKeypoint.new(0.7, 0.8),
+			NumberSequenceKeypoint.new(0.12, 0.42),
+			NumberSequenceKeypoint.new(0.88, 0.42),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		b.LightEmission, b.LightInfluence = 0.5, 0
-		b.Parent = ends[1].Parent
+		b.LightEmission, b.LightInfluence = 0, 0
+		b.Parent = hub
 	end
 end
 
 function Garden.build(root: Kit)
 	local k = root:group("Garden")
-	if not fillTerrain() then
+	local soft = fillTerrain() or Garden.pretend
+	if not soft then
 		fillParts(k:group("Earth"))
 	end
 	k:span(-360, LAWN - 1, 104, 400, -4, 132, { c = rgb(178, 168, 150), m = M.Pavement }, OFF)
-	trunks(k)
+	trunks(k, soft)
 	treeHouse(k)
-	wall(k)
+	wall(k, soft)
 	washing(k)
 	gnome(k)
 	yard(k)

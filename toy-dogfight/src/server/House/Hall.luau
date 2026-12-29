@@ -250,7 +250,7 @@ local function den(root: Kit)
 		)
 	end
 	-- flags for the opening ceremony, and a flag that is a sock's better half
-	local pins = { v3(-19, 31, 5.2), v3(-10, 27.4, 5.2), v3(0, 26.2, 5.2), v3(10, 27.8, 5.2), v3(19, 32, 5.2) }
+	local pins = { v3(-24, 32, 5.2), v3(-12, 27.6, 5.2), v3(1, 26, 5.2), v3(14, 27, 5.2), v3(26, 31, 5.2) }
 	local cloths = { rgb(176, 68, 56), rgb(204, 162, 82), rgb(78, 108, 128), rgb(96, 124, 88) }
 	for i = 1, 4 do
 		local p, q = pins[i], pins[i + 1]
@@ -305,6 +305,78 @@ local function den(root: Kit)
 		k:rod(v3(9.8 + s * 1.4, 1.5, 1), v3(9.8 + s * 1.6, 1.4, -4.4), 0.95, Kit.paint(L.linen, rgb(104, 82, 60)))
 		k:egg(v3(2, 3.4, 2.4), CFrame.new(9.8 + s * 1.8, 1.8, -5) * CFrame.Angles(0, 0, -s * 0.3), L.black)
 	end
+end
+
+-- Next to the den: the control tower of the airfield, two parcels high, and what the staff drew on the clean white wall.
+local function tower(root: Kit)
+	local k = root:group("ControlTower", CFrame.new(-10, 0, 143) * CFrame.Angles(0, 0.16, 0)):fine()
+	local card: Look = { c = rgb(190, 148, 98), m = M.SmoothPlastic }
+	local cut: Look = { c = rgb(84, 62, 48), m = M.SmoothPlastic }
+	local tape: Look = { c = rgb(222, 200, 152), m = M.SmoothPlastic }
+	k:span(-8, 0, -5, 8, 14, 5, card)
+	k:span(-1.2, 0, -5.12, 1.2, 14, -5, tape, { shadow = false })
+	k:span(3, 0, -5.2, 6.6, 7.4, -5, cut, { shadow = false }) -- the door, cut with the bread knife
+	local top = k:at(CFrame.new(0.6, 14, 0) * CFrame.Angles(0, -0.14, 0))
+	top:span(-5.6, 0, -4, 5.6, 11, 4, Kit.shade(card, 0.93))
+	for i = -1, 1 do
+		top:span(i * 3.4 - 1.3, 4.6, -4.2, i * 3.4 + 1.3, 8.6, -4, cut, { shadow = false })
+	end
+	for _, x in { -0.9, 0.9 } do -- somebody is on duty
+		top:ball(v3(x - 3.4, 6.4, -4.2), 0.55, L.china)
+		top:ball(v3(x - 3.4, 6.3, -4.7), 0.25, L.black)
+	end
+	for _, s in { -1, 1 } do
+		top:box(v3(0.4, 4.6, 7.4), CFrame.new(s * 6.8, 12.4, 0) * CFrame.Angles(0, 0, -s * 0.9), card)
+	end
+	-- radar: a pie dish on a wooden spoon
+	top:rod(v3(0, 11, 0), v3(0.5, 17, 0), 0.4, L.oakLight)
+	top:rod(v3(0.4, 17, 0.2), v3(-0.4, 17.6, -1.2), 3, L.steel)
+	top:ball(v3(-0.6, 17.8, -1.9), 0.6, L.red)
+
+	-- crayon, on the panels behind it all. In wall space: x runs from the suitcases to the ball, y up
+	local w = root:group("WallCrayon", CFrame.new(0, 0, 149.05) * CFrame.Angles(0, math.pi, 0)):fine()
+	local red: Look = { c = rgb(196, 70, 58), m = M.SmoothPlastic }
+	local blue: Look = { c = rgb(80, 120, 176), m = M.SmoothPlastic }
+	local green: Look = { c = rgb(98, 148, 84), m = M.SmoothPlastic }
+	local sun: Look = { c = rgb(228, 176, 62), m = M.SmoothPlastic }
+	local function stroke(x0: number, y0: number, x1: number, y1: number, look: Look, wide: number?)
+		w:bar(v3(-x0, y0, 0), v3(-x1, y1, 0), 0.12, wide or 0.55, look, { shadow = false })
+	end
+	-- grass, a house with smoke, a sun with a face
+	for i = 0, 5 do
+		stroke(-54 + i * 7, 25 + i % 2 * 0.5, -47.4 + i * 7, 25.4 - i % 2 * 0.4, green, 0.8)
+	end
+	stroke(-50, 25.6, -50, 30, blue)
+	stroke(-42, 25.6, -42, 30, blue)
+	stroke(-50.6, 30, -46, 32.4, red, 0.8)
+	stroke(-46, 32.4, -41.4, 30, red, 0.8)
+	stroke(-47, 25.6, -47, 28.4, blue)
+	stroke(-47, 28.4, -45, 28.4, blue)
+	stroke(-45, 28.4, -45, 25.6, blue)
+	w:rod(v3(28, 30, -0.02), v3(28, 30, 0.08), 1.7, sun, { shadow = false })
+	for i = 0, 6 do
+		local a = i * math.pi * 2 / 7 + 0.2
+		stroke(-28 + math.cos(a) * 2.3, 30 + math.sin(a) * 2, -28 + math.cos(a) * 3.8, 30 + math.sin(a) * 2.9, sun)
+	end
+	-- the flight plan: a loop, three hops, and down the hole in the blanket
+	local plan = {
+		{ -22, 27 },
+		{ -18, 30.6 },
+		{ -13.4, 31.6 },
+		{ -10, 29.6 },
+		{ -11.6, 27.2 },
+		{ -14, 28.6 },
+		{ -11, 31.8 },
+		{ -5, 31 },
+		{ 0, 28.6 },
+	}
+	for i = 1, #plan - 1 do
+		local p, q = plan[i], plan[i + 1]
+		stroke(p[1], p[2], p[1] + (q[1] - p[1]) * 0.62, p[2] + (q[2] - p[2]) * 0.62, red, 0.5)
+	end
+	stroke(-26, 25.4, -21.6, 27.4, blue, 1.2)
+	stroke(-24, 26.4, -25, 29, red, 0.8)
+	stroke(-26, 25.4, -27.4, 27, red, 0.7)
 end
 
 -- Four coats, four people. Flat-sided parts carry cloth; anything round is smooth.
@@ -369,7 +441,7 @@ local function raincoat(k: Kit, x: number)
 end
 
 local function duffel(k: Kit, x: number)
-	local cloth: Look = { c = rgb(128, 92, 58), m = M.Fabric }
+	local cloth: Look = { c = rgb(176, 130, 84), m = M.Fabric }
 	local c = garment(k, x, "Duffel", { look = cloth, long = 40, half = 5.6, flare = 1.6, depth = 5.6 }, 40)
 	sleeves(c, cloth, 6, 23, 2.3, Kit.shade(cloth, 0.8))
 	c:wedge(v3(8.6, 6, 4), CFrame.new(0, 60.4, 1.6) * CFrame.Angles(0, math.pi, 0), Kit.shade(cloth, 0.88))
@@ -422,8 +494,8 @@ end
 
 -- The long tweed coat. Nobody has asked why it wears boots. client/Moments moves Boot, Hat, Eyes and the two flaps.
 local function coatBear(k: Kit, x: number)
-	local tweed: Look = { c = rgb(96, 92, 78), m = M.Fabric }
-	local line = Kit.paint(tweed, rgb(120, 104, 74))
+	local tweed: Look = { c = rgb(146, 138, 112), m = M.Fabric }
+	local line = Kit.paint(tweed, rgb(176, 150, 104))
 	local c = garment(k, x, "CoatBear", { look = Kit.shade(tweed, 0.6), long = 40, half = 5.8, flare = 1.8, depth = 5 }, 40)
 	pivot(c, CFrame.new(0, 40, 0))
 	sleeves(c, tweed, 6.2, 25, 2.3, Kit.shade(tweed, 0.75))
@@ -470,7 +542,7 @@ local function coatBear(k: Kit, x: number)
 		e:ball(v3(s * 1.5, 0.3, 0.7), 0.95, L.china, { shadow = false })
 		e:ball(v3(s * 1.4, 0.2, 1.4), 0.45, L.black, { shadow = false })
 	end
-	local felt: Look = { c = rgb(66, 58, 56), m = M.SmoothPlastic }
+	local felt: Look = { c = rgb(108, 94, 84), m = M.SmoothPlastic }
 	local h = c:group("Hat", v3(0, 60, 1))
 	pivot(h, CFrame.new(0, 0, -5))
 	h:egg(v3(14, 1.4, 11.6), CFrame.Angles(0.1, 0, 0.05), felt)
@@ -479,7 +551,7 @@ local function coatBear(k: Kit, x: number)
 	h:egg(v3(7.8, 3.4, 7.8), v3(0, 3.6, 0), felt)
 	h:box(v3(0.5, 4, 1.2), CFrame.new(3.8, 3, 0.8) * CFrame.Angles(0, 0, -0.3), L.mustard) -- a feather, or a crisp
 	-- boots, on the bench
-	local rubber: Look = { c = rgb(78, 52, 36), m = M.SmoothPlastic, r = 0.08 }
+	local rubber: Look = { c = rgb(122, 82, 56), m = M.SmoothPlastic, r = 0.08 }
 	for _, s in { -1, 1 } do
 		local at = v3(s * 2.9, 17, 1.6)
 		local b = if s < 0 then c:group("Boot", at) else c:at(at)
@@ -682,6 +754,7 @@ function Hall.build(root: Kit)
 	runner(root)
 	stairs(root)
 	den(root)
+	tower(root)
 	coats(root)
 	grandfatherClock(root)
 	furniture(root)

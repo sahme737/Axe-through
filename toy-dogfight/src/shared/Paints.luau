@@ -71,18 +71,32 @@ function Paints.trailTint(rank: number): Color3?
 	return if rank >= 5 then rgb(255, 196, 64) elseif rank >= 3 then rgb(255, 224, 150) else nil
 end
 
+-- Paint never wears the other side's colour: on a red plane blues go green (dark ones go charcoal), on a blue plane reds
+-- go amber and pinks lilac. The shop shows the paint as it is; only a plane with a team is shifted.
+function Paints.forTeam(color: Color3, team: number): Color3
+	local h, s, v = color:ToHSV()
+	if team == 1 and h > 0.5 and h < 0.8 and s > 0.2 then
+		return if v < 0.5 then Color3.fromHSV(0.4, s * 0.45, v * 0.85) else Color3.fromHSV(0.44, s * 0.8, v)
+	elseif team == 2 and s > 0.2 and h > 0.8 then
+		return Color3.fromHSV(0.73, s * 0.7, v)
+	elseif team == 2 and s > 0.35 and h < 0.1 then
+		return Color3.fromHSV(0.115, s, v)
+	end
+	return color
+end
+
 function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local paint = Paints.paintOf(look)
 	local decal = find(look.decal, "Decal", Kits.Defaults.Decal)
 	local prop = find(look.propeller, "Propeller", Kits.Defaults.Propeller)
-	local main = paint.main or rgb(244, 240, 228)
-	local accent = paint.accent or rgb(70, 78, 92)
+	local main = Paints.forTeam(paint.main or rgb(244, 240, 228), look.team)
+	local accent = Paints.forTeam(paint.accent or rgb(70, 78, 92), look.team)
 	local team = Paints.Team[look.team] or Paints.Kit[planeId] or Paints.Kit.sprout
 	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
 	local gloss = (paint.reflectance or 0.06) + 0.03
 	local cream = MeshKit.Finishes.Cream
 	local rank = (look :: any).mastery or 0
-	local bright = main.R * 0.3 + main.G * 0.59 + main.B * 0.11
+	local bright = team.R * 0.3 + team.G * 0.59 + team.B * 0.11 -- the back, where the mastery stripe runs
 	local clear = if paint.material == Enum.Material.Glass then 0.3 else 0
 	return {
 		Paint = { color = main, reflect = gloss, clear = clear, material = paint.material },
@@ -104,7 +118,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		ToyWood = { color = rgb(226, 168, 100), reflect = 0.05 },
 		ToyCork = { color = rgb(214, 160, 100), reflect = 0.02 },
 		PlateInk = { color = rgb(84, 48, 30), reflect = 0.04 },
-		-- readable on any paint: a dark stripe on light paint, a cream one on dark paint
+		-- readable on any back: a dark stripe on a light one, a cream one on a dark one
 		Mastery = if bright > 0.42 then { color = rgb(58, 62, 78), reflect = 0.1 } else cream,
 		Hub = { color = team, reflect = 0.04 },
 		Scarf = { color = team, reflect = 0 },
@@ -352,35 +366,40 @@ function Paints.pattern(list: List, id: string, cf: CFrame, size: number, belly:
 	end
 end
 
--- Bands and spots on the body.
-function Paints.bodyPattern(list: List, id: string, hull: Hull)
+-- Bands and spots on the front half of the body, where the paint is: on the cowling and on the stretch up to `seam`,
+-- where the team's half begins. `shell` is the painted ellipsoid.
+function Paints.bodyPattern(list: List, id: string, nose: Nose, shell: Hull, seam: number)
 	local pattern = find(id, "Paint", Kits.Defaults.Paint).pattern
-	local c, s = hull.center, hull.size
-	local function radius(f: number): number -- of the hull at f = -1 (nose) .. 1 (tail)
-		return math.sqrt(math.max(1 - f * f, 0))
+	local c, s = shell.center, shell.size
+	local function radius(z: number): number -- of what you see at z
+		local f = (z - c.Z) / (s.Z / 2)
+		local r = s.Y / 2 * math.sqrt(math.max(1 - f * f, 0))
+		return if z <= nose.back then math.max(r, nose.radius) else r
 	end
+	local z1, z2 = nose.center.Z, (nose.back + seam) / 2
 	if pattern == "stripes" or pattern == "panels" then
-		local width = if pattern == "stripes" then 0.26 else 0.07
-		for _, f in { 0.2, 0.62 } do
-			MeshKit.drum(list, "Trim", c + Z * (f * s.Z / 2), Z, s.Y * radius(f) + 0.05, width)
+		for _, z in { z1, z2 } do
+			MeshKit.drum(list, "Trim", v3(c.X, c.Y, z), Z, radius(z) * 2 + 0.07, if pattern == "stripes" then 0.36 else 0.08)
 		end
 	elseif pattern == "dots" or pattern == "splash" then
-		for i, f in { 0.18, 0.55 } do
+		for i, z in { z1, z2 } do
 			for _, side in { -1, 1 } do
-				local r = radius(f)
-				local d = if i == 1 then 0.6 else 0.42
-				local dir = v3(side * 0.94, 0.34, f * 0.3).Unit
-				local p = c + v3(side * s.X / 2 * r * 0.9, s.Y / 2 * r * 0.36, f * s.Z / 2)
-				MeshKit.ball(list, "Trim", v3(0.22, d, d), MeshKit.frame(p, dir))
+				local r = radius(z)
+				local d = r * (if pattern == "splash" then 0.95 elseif i == 1 then 0.56 else 0.44)
+				local dir = v3(side * 0.8, if i == 1 then 0.6 else 0.2, 0).Unit
+				MeshKit.ball(list, "Trim", v3(0.26, d, d), MeshKit.frame(v3(c.X, c.Y, z) + dir * (r - 0.02), dir))
 			end
 		end
-	elseif pattern == "checks" then -- gingham: bands round the body crossed by one along the back
-		for _, f in { 0.02, 0.36, 0.66 } do
-			MeshKit.drum(list, "Trim", c + Z * (f * s.Z / 2), Z, s.Y * radius(f) + 0.05, 0.3)
+	elseif pattern == "checks" then -- gingham: bands round the body crossed by bands along it
+		for _, z in { z1, z2 } do
+			MeshKit.drum(list, "Trim", v3(c.X, c.Y, z), Z, radius(z) * 2 + 0.07, 0.36)
 		end
-		MeshKit.ball(list, "Trim", v3(s.X * 0.3, s.Y * 1.03, s.Z * 0.99), CFrame.new(c))
+		local r = math.max(radius(z1), radius(z2)) * 2 + 0.05
+		local long, at = seam - z1 + 0.5, CFrame.new(c.X, c.Y, (seam + z1 - 0.5) / 2)
+		MeshKit.block(list, "Trim", v3(nose.radius * 0.36, r, long), at)
+		MeshKit.block(list, "Trim", v3(r, nose.radius * 0.36, long), at)
 	elseif pattern == "twoTone" then
-		MeshKit.ball(list, "Trim", v3(s.X * 1.02, s.Y * 0.8, s.Z * 0.985), CFrame.new(c - Y * s.Y * 0.12))
+		MeshKit.ball(list, "Trim", v3(s.X * 1.02, s.Y * 0.74, s.Z), CFrame.new(c - Y * s.Y * 0.16))
 	end
 end
 

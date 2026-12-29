@@ -953,7 +953,7 @@ do
 			if body and (body.CFrame.Position - there).Magnitude < 25 then
 				local faded = body.LocalTransparencyModifier
 				local far = (body.CFrame.Position - h.camera.CFrame.Position).Magnitude
-				assert(far > 11 and (far > 24 or faded > 0.03), `{far} studs from the lens and {faded} faded`)
+				assert(far > 18 and (far > 34 or faded > 0.03), `{far} studs from the lens and {faded} faded`)
 				whole += if faded == 0 then 1 else 0
 				faint += if faded > 0 then 1 else 0
 			end

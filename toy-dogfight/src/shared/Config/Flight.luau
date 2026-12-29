@@ -192,7 +192,8 @@ return {
 		brakeIn = 6, -- studs you are thrown towards it
 		brakeFov = 62,
 		pull = 9, -- 1/s, twice over: about half a second, for the distance and the view alike
-		lens = { 11, 25 }, -- studs from the camera: batteries are gone at the first, whole at the second
+		lens = { 18, 35 }, -- studs from the camera: batteries are gone at the first, whole at the second
+		rim = 0.3, -- and up to twice as far away they fade over this share of the half screen, before its edge cuts them
 		lane = 5, -- studs either side of the line to your own plane that they keep free
 		diveFov = 4, -- degrees wider, straight down
 		fovResponse = 9, -- 1/s: the view opens with the boost, not after it

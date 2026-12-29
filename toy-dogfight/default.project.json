@@ -19,14 +19,14 @@
       "$properties": {
         "Technology": "Future",
         "ClockTime": 10.63,
-        "GeographicLatitude": 77.5,
-        "Brightness": 3.2,
-        "Ambient": [0.42, 0.41, 0.45],
-        "OutdoorAmbient": [0.4, 0.42, 0.48],
+        "GeographicLatitude": 82,
+        "Brightness": 8,
+        "Ambient": [0.82, 0.78, 0.72],
+        "OutdoorAmbient": [0.58, 0.58, 0.6],
         "ColorShift_Top": [0.1, 0.07, 0.02],
         "EnvironmentDiffuseScale": 0.5,
         "EnvironmentSpecularScale": 0.6,
-        "ExposureCompensation": 0.12,
+        "ExposureCompensation": 0.18,
         "GlobalShadows": true,
         "ShadowSoftness": 0.2
       },
@@ -36,7 +36,7 @@
       },
       "HouseGrade": {
         "$className": "ColorCorrectionEffect",
-        "$properties": { "Brightness": 0, "Contrast": 0.12, "Saturation": 0.05, "TintColor": [1, 0.985, 0.955] }
+        "$properties": { "Brightness": 0, "Contrast": 0.08, "Saturation": 0.08, "TintColor": [1, 0.985, 0.955] }
       },
       "HouseBloom": {
         "$className": "BloomEffect",

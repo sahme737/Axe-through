@@ -453,12 +453,48 @@ do
 			assert(gui.Name ~= "Damage" or not gui.Visible, "a number on the burst")
 		end
 		assert(not h.C("Feed").busy(), "news on the burst")
-		h.step(1 / 60, 30)
-		assert(h.C("Feed").busy(), "then the news")
+		h.receive("Game", "Reward", { reason = "down", amount = 4 })
+		h.receive("Game", "Reward", { reason = "moment", amount = 2 })
+		h.receive("Game", "Job", { kind = "boats", state = "coming", owner = 0 })
+		h.C("Threat").missile = nil
+		h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
+			h.C("Pilot").state = { boost = 1, boosting = false, position = V(0, 50, 0), rollTime = 0, rollCooldown = 0, speed = 64, bank = 0, stun = 0 }
+			h.C("Threat").missile, h.C("Threat").rollNow, h.C("Threat").fighting = h.pretendMissile, false, true
+		end)
+		h.step(1 / 60, 50)
+		local call, plate = h.find("Feed", "Callout"), h.find("Feed", "Banner")
+		assert(h.C("Feed").busy() and call.Visible and not plate.Visible, "then one line")
+		local folded = false
+		for _, d in call:GetDescendants() do
+			folded = folded or (d:IsA("TextLabel") and d.Text == "+6")
+		end
+		assert(folded, "with all it earned")
+		assert(#h.gui.Hud.Root.Gains:GetChildren() == 1, "and no +4 beside it") -- its list
+		h.pretendMissile = 90
+		h.step(1 / 60, 4)
+		assert(not call.Visible and not plate.Visible and h.gui:FindFirstChild("Alert", true).Visible, "a missile silences the news")
+		h.pretendMissile = nil
+		h.step(1 / 60, 200)
+		assert(not plate.Visible and not call.Visible, "a job waits for the end of the fight")
 		clean(h, "notch")
 	end
 end
 print("ui: a notch moves no marker")
+
+-- On a phone your first takedown still takes the place of the tutorial line
+do
+	local h = boot({ touch = true, size = { 667, 375 }, profile = Env.profile({ tutorialDone = false }) })
+	h.click(h.find("Home", "Fly"))
+	h.sit()
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.step(1 / 60, 20)
+	assert(h.find("Tutorial", "Card").Visible)
+	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet" })
+	h.step(1 / 60, 62)
+	assert(h.find("Feed", "Banner").Visible and not h.find("Tutorial", "Card").Visible, "your takedown on a phone")
+end
 
 -- Play, fight, results, next match
 local function results(h)
@@ -542,6 +578,7 @@ do
 		h.slot(1):SetAttribute("Batteries", 0)
 		h.slot(1):SetAttribute("Power", 1)
 		-- no job, no line; then one of each, whatever is missing
+		h.step(1 / 60, 260) -- the fight is over
 		assert(not h.find("Hud", "JobLine").Visible, "quiet without a job")
 		for kind in h.require("Shared/Config/Missions").Jobs do
 			local job = h.state.Job
@@ -633,7 +670,7 @@ do
 		h.receive("Game", kind, data)
 		h.step(1 / 60, frames or 2)
 	end
-	game("Down", { slot = 2, by = 1, weapon = "pellet" }, 36)
+	game("Down", { slot = 2, by = 1, weapon = "pellet" }, 60)
 	assert(plate.Visible and not card.Visible, "your own kill takes the line's place")
 	game("Moment", { kind = "payback", slot = 1, parts = 2 })
 	game("Moment", { kind = "double", slot = 1, parts = 2 })

@@ -72,13 +72,13 @@ return {
 		slow = 0.45,
 		banner = 1.5, -- seconds each
 		bannerPhone = 1, -- a kill or an assist on a phone
-		burst = 0.5, -- a plane you took down bursts by itself this long; then come banner, badge and the little fort
+		burst = 0.9, -- a plane you took down bursts, POP!, for this long; only then the banner
 		callout = { 1.5, 1.7, 2 }, -- a skill callout, by size
 		merge = 1.2, -- things you did within this many seconds become one callout
 		beatMoment = 1.1, -- seconds into the end beat: the moment of the match joins the winner's name
 		hitLit = 1.5, -- ROLL stays lit after a hit
 		drain = 0.3, -- lost health running out of the bar
-		feed = 5,
+		feed = 3.5, -- lines of who got whom
 		results = { 7, 5 }, -- seconds on "your haul", then on "everyone"
 		count = 1.1, -- one number counting up
 		snap = 0.5, -- a kit piece flying to its place
@@ -155,8 +155,9 @@ return {
 		ringNear = 120, -- units: the thin ring, a missile at Roll.shake
 		ringFar = 330, -- three times as far away and more
 		popAfter = 0.25, -- the burst first
-		popTime = 0.9,
+		popTime = 0.65,
 		popUp = 64, -- units above it
+		loud = 8, -- banners from this priority up may interrupt a fight; the others wait for the end of it
 		hits = 1.5, -- seconds their health bar stays after your last hit
 		hide = 0.18, -- seconds in which job line, base marker and other names leave when a fight starts
 		back = 0.9, -- and in which they come back

@@ -152,7 +152,7 @@ for (mat, shadow), parts in groups.items():
 
 # ---- terrain: union of balls and blocks on a 4 stud grid, softened, like Roblox smooths its voxels --------------
 if os.path.exists(a.dump + ".terrain.json"):
-    TC = {"Grass": (112, 134, 66), "LeafyGrass": (74, 98, 52), "Mud": (128, 104, 78)}
+    TC = {"Grass": (146, 178, 84), "LeafyGrass": (122, 164, 72), "Mud": (128, 104, 78), "Ground": (84, 126, 62)}
     lumps = json.load(open(a.dump + ".terrain.json"))
     for tm in TC:
         for far in (0, 1):
@@ -166,7 +166,7 @@ if os.path.exists(a.dump + ".terrain.json"):
             ob = bpy.data.objects.new("terrain", me); scene.collection.objects.link(ob)
             rm = ob.modifiers.new("r", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = 10 if far else 4
             tx = bpy.data.textures.new("t", "CLOUDS"); tx.noise_scale = 7
-            if tm == "LeafyGrass": dm = ob.modifiers.new("d", "DISPLACE"); dm.texture = tx; dm.strength = 6; dm.texture_coords = "GLOBAL"
+            if tm in ("LeafyGrass", "Ground"): dm = ob.modifiers.new("d", "DISPLACE"); dm.texture = tx; dm.strength = 6; dm.texture_coords = "GLOBAL"
             bpy.context.view_layer.update(); me2 = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
             ob.modifiers.clear(); ob.data = me2; n = len(me2.vertices); co3 = np.empty(n * 3); me2.vertices.foreach_get("co", co3)
             me2.attributes.new("pcol", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.tile(lin([x / 255 for x in TC[tm]]) + [1], (n, 1)).ravel())
@@ -182,7 +182,7 @@ for l in data["lights"]:
 sun = bpy.data.lights.new("sun", "SUN"); sun.energy = a.sun; sun.angle = .02; sun.color = (1, .93, .82)
 so = bpy.data.objects.new("sun", sun); scene.collection.objects.link(so)
 from mathutils import Vector
-to_sun = Vector(B(np.array([.24, .62, .75])).tolist()); so.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler()
+to_sun = Vector(B(np.array([.35, .49, .80])).tolist()); so.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler()
 w = bpy.data.worlds.new("w"); scene.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]
 bg.inputs[0].default_value = (.62, .74, .86, 1); bg.inputs[1].default_value = .9
 

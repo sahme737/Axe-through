@@ -229,11 +229,17 @@ local function drawPop(view: View)
 	local wide, tall = view.size.X / view.scale, view.size.Y / view.scale
 	local x, y, front = view.spot(boom.at)
 	x, y = x / view.scale, y / view.scale
-	if not front or x < 130 or x > wide - 130 or y < 60 or y > tall * 0.6 then
-		x, y = wide / 2, tall / 2 - 40 -- off to the side: over the aim
+	-- never on your own plane, which is under the aim, nor near the thumbs or the bars; beside the burst when there is no room above
+	local right = wide - (if UiKit.device() == "touch" then Ui.Hud.thumbs.X else 0) - 90
+	local top, low = 140, tall / 2 - 46
+	if not front or x < 0 or x > wide or y < 0 or y > tall then
+		x, y = wide / 2, top
+	elseif y - F.popUp >= top then
+		y -= F.popUp
 	else
-		y += if y - F.popUp > 190 then -F.popUp else F.popUp + 10 -- over the burst, or under it where the news is
+		x += if x + 150 <= right then 150 else -150
 	end
+	x, y = math.clamp(x, 110, math.max(right, 110)), math.clamp(y, top, low)
 	boom.box.Position = UDim2.fromOffset(x, y - 26 * age / F.popTime)
 	-- lands big, sits, and is gone
 	local grow = math.min(age / 0.12, 1)
