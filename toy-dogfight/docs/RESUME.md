@@ -8,8 +8,10 @@
 - Seen in Studio before the last round: all three missions won on High and Low without script errors, about 54 to 57 fps on his PC with integrated graphics.
 
 ## Not checked yet (changes of the last round)
-- Five starts in a row with every jet and the bench whole (`MeshKit.complete`); it held in an unsaved Studio test, not yet in a build from this branch.
-- Menu bench lamp 0.8 and the new wall light; orange team colour; no writing on the wing undersides; the repainted patch on the Grizzly; the Manta's rear band.
+- Seen in the build of f3390e7: five of five starts whole (the late-arrival case itself did not come up), orange clear on all four jets, tool wall visible.
+- **To fix:** the bench lamp (0.8 in `HangarSet`) still burns the middle of the Talon's back, the Grizzly's inner wing and the Sprout's wings nearly white: go lower.
+- Look again: Manta, Arrow and Grizzly had no panel lines about 3 s after swapping jets on the bench (pictures may still have been loading).
+- Not seen yet: Looks page, bench on a phone, no writing on the wing undersides, the repainted patch on the Grizzly, the Manta's rear band in flight. The Grizzly's last picture (128009187948525) was still in Roblox's moderation.
 - Film lamps at toystorm 11 and 17.5, rubberduck 8; bathroom spectator camera 1; hint beside the General's message on small phones.
 - The tester's review of f485743..f3390e7 was stopped half way: run it again.
 - The Grizzly's gun must be seen turning from a real button press.
