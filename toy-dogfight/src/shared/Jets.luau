@@ -475,6 +475,24 @@ function Jets.add(BUILDERS: { [string]: (number) -> any }, kit: any)
 				line(t, q(3.35, 1.7, 0.11), q(3.35, 2.6, 0.11))
 				line(t, q(2.3, 1.72, 0.11), q(4.4, 1.72, 0.11))
 			end)
+			-- the uploaded hull has its team colour in front only: a slim band along the teeth, for whoever is behind or below
+			t.keep, t.group = true, "baked"
+			for _, edge in
+				{
+					{ v3(1.95, 0.05, 2.14), v3(2.96, 0.09, 2.82) },
+					{ v3(3.04, 0.09, 2.82), v3(4.36, 0.12, 1.9) },
+					{ v3(4.48, 0.12, 1.92), v3(5.3, 0.15, 2.5) },
+				}
+			do
+				local from, to = edge[1] * v3(side, 1, 1), edge[2] * v3(side, 1, 1)
+				block(
+					t,
+					"Team",
+					v3((to - from).Magnitude + 0.16, 0.15, 0.19),
+					MeshKit.frame((from + to) / 2 - Z * 0.09, (to - from) * side)
+				)
+			end
+			t.keep, t.group = false, nil
 			-- engine humps, sawtooth intakes on top, flat exhausts
 			local x = side * 1.45
 			ball(e, "Stealth", v3(1.3, 0.8, 3.6), at(x, 0.36, 0.15))

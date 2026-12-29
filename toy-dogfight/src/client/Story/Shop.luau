@@ -420,7 +420,7 @@ local function fort(_parent: Instance, p: Pen.Pen)
 	for _, s in { -1, 1 } do
 		box(GUN, v3(9, 52, 17), v3(s * 19, 26, 0))
 		box(RUST, v3(10, 3, 18), v3(s * 19, 1.5, 0))
-		box(TIN, v3(1.6, 47, 1), v3(s * 15.4, 26.5, 9))
+		box(GUN_DARK, v3(1.6, 47, 1), v3(s * 15.4, 26.5, 9)) -- dull: bright tin glares in the floodlight
 		for i = 0, 3 do
 			ball(TIN, Vector3.one * 1.6, v3(s * 21.4, 8 + i * 12, 8.8))
 		end
@@ -537,13 +537,13 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(0, 5, 26), v3(0, 19, -5)),
 				"SpotLight",
-				{ Range = 60, Brightness = 6, Angle = 60, Color = rgb(255, 206, 144), Shadows = false }
+				{ Range = 60, Brightness = 5, Angle = 60, Color = rgb(255, 206, 144), Shadows = false }
 			),
 			Living.lamp(
 				model,
 				inside.cf * CFrame.lookAt(v3(-17, 1.4, 17), v3(-24, 16, -7)),
 				"SpotLight",
-				{ Range = 52, Brightness = 5, Angle = 84, Color = rgb(255, 176, 96), Shadows = false }
+				{ Range = 52, Brightness = 5, Angle = 68, Color = rgb(255, 176, 96), Shadows = false }
 			),
 			Living.lamp(
 				model,
@@ -580,7 +580,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(13.6, 10.4, 30), v3(17.4, 5, 45.4)),
 				"SpotLight",
-				{ Range = 30, Brightness = 1.2, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
+				{ Range = 30, Brightness = 0.5, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
 			),
 		},
 	}
@@ -628,7 +628,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local function draw(T: number)
 		-- the lamps of one shot: his face when he speaks, and your faces between the cartons
 		lamps.speech[1]:SetAttribute("Now", if T >= 13 and T < 16.6 then 2 else 0.8)
-		lamps.squad[1]:SetAttribute("Now", if T >= 16.6 then 1 else 3)
+		lamps.squad[1]:SetAttribute("Now", if T >= 16.6 then 0.6 else 3)
 		if T > 14 then
 			hide.place(inside.cf)
 		else

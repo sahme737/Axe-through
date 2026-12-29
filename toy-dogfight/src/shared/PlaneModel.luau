@@ -1282,7 +1282,8 @@ local function specsFor(
 				(spec.group ~= "fine" or fine)
 				and (spec.group ~= "gear" or gear)
 				and not (baked and PATTERN[spec.group or ""])
-				and not (closed and closed[piece] and spec.name ~= "Hat")
+				and (spec.group ~= "baked" or baked)
+				and not (closed and closed[piece] and spec.name ~= "Hat" and spec.group ~= "baked")
 			then
 				table.insert(specs, spec)
 			end
@@ -1355,7 +1356,12 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	local baked = bakedSet(planeId, opt.show == true and opt.detail ~= false)
 	local specs, p = specsFor(planeId, full, opt.fine, opt.gear, opt.detail == false, baked ~= nil)
 	local recolor = recolorFor(full)
+	local finishes = Paints.finishes(planeId, full)
 	if baked then
+		if Paints.livery(full.team) then
+			-- the stripes that carried the accent are not on the baked hull: its panels do, or a squad jet is all grey
+			finishes.Team = finishes.Stripe
+		end
 		if Paints.paintOf(full).id ~= Kits.Defaults.Paint then
 			for _, piece in { "fuselage", "wingL", "wingR", "engine" } do
 				recolor[piece .. ".Stealth"] = "Paint"
@@ -1366,7 +1372,7 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 			flame.from = v3(flame.from.X, flames.Y, flames.Z)
 		end
 	end
-	local model = MeshKit.build(planeId, specs, Paints.finishes(planeId, full), {
+	local model = MeshKit.build(planeId, specs, finishes, {
 		detail = opt.detail,
 		scale = scale,
 		meshes = if Jets.Labels[planeId] then baked else planeId,

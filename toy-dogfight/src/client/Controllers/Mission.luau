@@ -6,6 +6,7 @@
 --   Mission.goal(): Vector3?, icon           where the arrow points
 --   Mission.call(slot): string?              what this pilot just called ("HELP!"), for the name over the plane
 --   Mission.say(text, mood)                  a line of General Crumbs
+--   Mission.edge(): number                   how far his corner reaches in from the left up where the hints are: 0 = not in their way
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -81,6 +82,14 @@ function Mission.say(text: string, _mood: string?)
 	general.gui.Visible = true
 	general.till = clock + M.line
 	UiKit.pop(general.gui, 1.25, 0.3)
+end
+
+-- On a phone he speaks from the top left, beside the hints: they move over (Tutorial)
+function Mission.edge(): number
+	if not small or not general.gui.Visible then
+		return 0
+	end
+	return general.gui.Position.X.Offset + general.gui.Size.X.Offset + general.slab.gui.Position.X.Offset + general.slab.gui.Size.X.Offset
 end
 
 -- Four calls -------------------------------------------------------------------------------------------------------------

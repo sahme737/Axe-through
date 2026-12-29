@@ -18,6 +18,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 
 local V2 = Vector2.new
 local STEPS = Ui.Tutorial.steps
+local TOP = 118
 local Tutorial = {}
 
 local ctx: any
@@ -31,6 +32,7 @@ local hintUntil = 0
 local hinted: { [string]: boolean } = {}
 local clock = 0
 local placed, covered = false, false
+local aside = 0 -- how far the line stands right of the middle, for the General's sake
 local upSince: number? = nil
 local gifts: { string } = {} -- buttons on their way, one at a time
 local opStep, opStepAt = 0, 0
@@ -49,6 +51,8 @@ end
 
 local function place(on: boolean)
 	placed = on
+	aside = 0
+	card.box.Position = UDim2.new(0.5, 0, 0, TOP)
 	card.box.Visible = on and not covered
 	ctx.Feed.lower(on)
 end
@@ -323,6 +327,14 @@ local function update(dt: number)
 		end
 	end
 	handOut()
+	if placed then
+		-- it stays there until it goes: no back and forth
+		local over = ctx.Mission.edge() + 10 - (screen.width - card.slab.gui.Size.X.Offset) / 2
+		if over > aside then
+			aside = over
+			card.box.Position = UDim2.new(0.5, aside, 0, TOP)
+		end
+	end
 	if step == 0 then
 		if placed and clock > hintUntil then
 			place(false)
@@ -360,7 +372,7 @@ function Tutorial.init(context: any)
 	ctx = context
 	UiKit.start(context)
 	screen = UiKit.screen("Tutorial", 8)
-	local box = UiKit.group({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 118), Size = UDim2.fromOffset(500, 66), Visible = false }, screen.root)
+	local box = UiKit.group({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, TOP), Size = UDim2.fromOffset(500, 66), Visible = false }, screen.root)
 	local slab = Bold.slab({ Name = "Prompt", AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(400, 60) }, box, Bold.ink, 13, 0.15)
 	card = { box = box, slab = slab, words = Bold.words("", 34, { Name = "Words", Size = UDim2.fromScale(1, 1) }, slab.face, Bold.white, "Center", 0, "button") }
 	screen.show(false)

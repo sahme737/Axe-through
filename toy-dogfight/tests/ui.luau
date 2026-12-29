@@ -717,6 +717,37 @@ do
 	assert(banner.Position.Y.Offset >= card.Position.Y.Offset + 60, "a hint and a banner on one spot")
 end
 
+-- On a phone the General speaks beside the hints: they make room, and still land on no button
+for _, size in { { 568, 320 }, { 667, 375 }, { 844, 390 }, { 750, 381, true }, { 932, 430 } } do
+	for _, id in { "brake", "roll", "missile" } do
+		local h = boot({ touch = true, size = { size[1], size[2] }, notch = size[3] and Env.NOTCH or nil, profile = Env.profile({ tutorialDone = true, settings = {} }) })
+		h.state:SetAttribute("Mode", "Op")
+		h.state:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+		h.state:SetAttribute("Phase", "Playing")
+		for k, value in { Id = "toystorm", Level = 1, Step = 1, Steps = 3, State = "fly", Text = "Smash the 3 searchlights", Have = 0, Need = 3, Lives = 3, EndsAt = h.epoch + h.now + 200, ShareKind = "" } do
+			h.state.Op:SetAttribute(k, value)
+		end
+		h.sit()
+		h.receive("Game", "Arrived", { mode = "Op" })
+		skipFilms(h)
+		h.state:SetAttribute("MapReady", true)
+		h.step(1 / 60, 400)
+		assert(shown(h, "Hud") and shown(h, "Mission"))
+		h.C("Tutorial").hint(id)
+		h.C("Mission").say("Stop breaking my alphabetical shelf!", "cross")
+		h.step(1 / 60, 40)
+		h.measure()
+		local hint, room = Env.rect(h.find("Tutorial", "Prompt"))
+		assert(h.find("Tutorial", "Card").Visible and h.find("Mission", "General").Visible)
+		for name, thing in { General = h.find("Mission", "General"), Says = h.find("Mission", "Says"), special = h.find("Touch", "special"), fire = h.find("Touch", "fire"), boost = h.find("Touch", "boost"), lock = h.find("Touch", "lock"), Roll = h.find("Touch", "Roll"), Calls = h.find("Mission", "Calls") } do
+			local q, r = Env.rect(thing)
+			assert(hint.X >= q.X + r.X or q.X >= hint.X + room.X or hint.Y >= q.Y + r.Y or q.Y >= hint.Y + room.Y, `{size[1]}: the hint {id} is on {name}`)
+		end
+		local edge, wide = Env.rect(h.gui.Tutorial)
+		assert(hint.X + room.X <= edge.X + wide.X, size[1] .. ": the hint leaves the screen")
+	end
+end
+
 -- Play, fight, results, next match
 local function results(h)
 	h.state:SetAttribute("Phase", "Results")

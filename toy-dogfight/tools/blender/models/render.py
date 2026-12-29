@@ -21,7 +21,7 @@ a = ap.parse_args()
 
 VIEWS = {  # camera direction in Roblox axes (x right, y up, z back)
     "hero": (-0.75, 0.52, -1.0), "frontz": (0.35, 0.42, 1.0), "back": (0.45, 0.42, 1.0), "top": (0, 1, 0.02), "side": (-1, 0.12, 0),
-    "front": (0, 0.1, -1), "sprue": (0.0, 0.05, -1), "train": (-1, 0.42, -0.62), "low": (-0.8, -0.35, -0.8),
+    "front": (0, 0.1, -1), "sprue": (0.0, 0.05, -1), "train": (-1, 0.42, -0.62), "low": (-0.8, -0.35, -0.8), "below": (0.02, -1, 0.02), "left": (-1, 0.05, 0.02), "right": (1, 0.05, 0.02), "chase": (0.12, 0.2, 1.0), "chaselow": (0.35, -0.4, 1.0),
 }
 R = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # Roblox (x,y,z) -> Blender (x,-z,y)
 
@@ -178,7 +178,7 @@ def render(job):
     if a.cam:
         c = [float(x) for x in a.cam.split(",")]; here, there = R @ Vector(c[:3]), R @ Vector(c[3:])
         cam.location = here; cam.rotation_euler = (here - there).to_track_quat("Z", "Y").to_euler(); mid = there
-    if a.view != "sprue" and a.view != "low":
+    if a.view not in ("sprue", "low", "below", "chaselow"):
         me = bpy.data.meshes.new("f"); z = lo.z - 0.02; k = 600 if a.cam else 200
         me.from_pydata([(-k, -k, z), (k, -k, z), (k, k, z), (-k, k, z)], [], [(0, 1, 2, 3)]); me.materials.append(FM)
         fl = bpy.data.objects.new("f", me); bpy.context.collection.objects.link(fl); obs.append(fl)

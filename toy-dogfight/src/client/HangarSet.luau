@@ -432,7 +432,7 @@ local function workshop(home: Instance)
 end
 
 -- Judged in Studio, where lamps are much stronger close by than in our own pictures
-local LIGHT = { lamp = 2.2, lampBack = 5, lampAngle = 78, winner = 1.6 }
+local LIGHT = { lamp = 0.8, lampBack = 5, lampAngle = 78, winner = 1.6 }
 
 local function build(): Folder
 	local home = Instance.new("Folder")
@@ -447,6 +447,7 @@ local function build(): Folder
 	light(home, V3(16.5, 14.3, -14.3), "SpotLight", { Aim = V3(8.8, 5.5, -6.6), Angle = 90, Range = 24, Brightness = 1.3, Color = rgb(120, 160, 230), Shadows = false })
 	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = 0.8, Color = rgb(240, 236, 236), Shadows = false })
 	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = 1.5, Color = rgb(255, 140, 70), Shadows = false })
+	light(home, V3(4, 16, -6), "SpotLight", { Aim = V3(8, 11, -17), Angle = 110, Range = 24, Brightness = 2.5, Color = rgb(255, 206, 150), Shadows = false }) -- the tools on the wall
 	-- and one for the best pilot on the end screen
 	light(home, V3(-12, 9, 20), "SpotLight", { Name = "Winner", Aim = V3(-3, 3, 6), Angle = 84, Range = 40, Brightness = LIGHT.winner, Color = rgb(255, 206, 156), Shadows = false, Enabled = false })
 	return home

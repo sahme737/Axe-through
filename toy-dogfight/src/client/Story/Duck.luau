@@ -203,10 +203,11 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local duck = Props.toy(model, "duck", 1, 1.35, origin)
 	local bram, pip = Cast.mini(model, nil, 2, S), Cast.mini(model, nil, 3, S)
 	local crumbs = Cast.general(model, 1.45, true)
+	local china: Pen.Look = { c = rgb(158, 146, 126) } -- in the full dawn: any lighter and it burns out
 	local cupg, cq = Pen.group(model, "HisCup")
-	cq.drum(L.china, v3(0, 0.36, 0), Y, 1, 0.72)
+	cq.drum(china, v3(0, 0.36, 0), Y, 1, 0.72)
 	cq.drum(L.tea, v3(0, 0.7, 0), Y, 0.86, 0.1)
-	cq.drum(L.china, v3(0, 0, 0), Y, 1.7, 0.12)
+	cq.drum(china, v3(0, 0, 0), Y, 1.7, 0.12)
 	local ring, rr = Pen.group(model, "SwimRing") -- in case he falls in. nobody may laugh
 	for i = 0, 15 do
 		local a = i / 16 * math.pi * 2

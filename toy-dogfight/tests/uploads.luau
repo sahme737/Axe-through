@@ -250,7 +250,7 @@ end
 local function arrived(h)
 	local home = h.game:GetService("ReplicatedStorage").ToyMeshes
 	assert(home:GetAttribute("Loading") == 0, "still loading")
-	H.sigFor(home, "attr:Loading"):Fire()
+	H.sigFor(home, "AttributeChanged"):Fire("Loading")
 	h.step(1 / 60, 2)
 end
 
@@ -298,6 +298,30 @@ do -- they arrive while you are in the menu
 		came == 1 and MeshKit.whole("talonMenu") and count(PM.build("talon", look(), { show = true })) == need(Data, "talonMenu", "Rubber"),
 		"late meshes"
 	)
+end
+
+do -- "all loaded" reaches a player before the last meshes and pictures do
+	local h, _, Data = start()
+	local MeshKit = h.require("Shared/MeshKit")
+	local home = h.game:GetService("ReplicatedStorage").ToyMeshes
+	assert(home:GetAttribute("Loading") == 0 and home:GetAttribute("Total") == #home:GetChildren(), "count")
+	local late, bare = home:FindFirstChild("talonMenu_tail_Team"), home:FindFirstChild("manta_wingL_Team")
+	local picture = bare:FindFirstChildOfClass("SurfaceAppearance")
+	late.Parent, picture.Parent = nil, nil
+	local came = 0
+	MeshKit.onReady(function()
+		came += 1
+	end)
+	assert(not MeshKit.whole("talonMenu") and not MeshKit.whole("manta") and MeshKit.whole("arrow"), "whole too early")
+	late.Parent = home
+	H.sigFor(home, "DescendantAdded"):Fire(late) -- the harness does not
+	h.step(1 / 60, 2)
+	assert(came == 0 and MeshKit.whole("talonMenu") and not MeshKit.whole("manta"), "one is still bare")
+	picture.Parent = bare
+	H.sigFor(home, "DescendantAdded"):Fire(picture)
+	h.step(1 / 60, 2)
+	assert(came == 1 and MeshKit.whole("manta"), `the last picture came: {came}`)
+	assert(need(Data, "manta", nil) > 0)
 end
 print("uploaded jets ok: all, none, half, late")
 

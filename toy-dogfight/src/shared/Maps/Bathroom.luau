@@ -417,7 +417,7 @@ Map.Mood = {
 } :: Types.Mood
 
 Map.Spectate = {
-	view("Bathroom", v3(196, 120, 100), v3(-70, 50, -24), 66), -- the whole harbour
+	view("Bathroom", v3(176, 112, 112), v3(-70, 50, -24), 66), -- the whole harbour
 	view("Bathroom", v3(-184, 126, 100), v3(60, 56, -10), 66),
 	view("Bathroom", v3(120, 74, -78), v3(-126, 60, -60), 62),
 	view("Dressing", v3(-226, 96, 60), v3(-330, 48, -20), 66),

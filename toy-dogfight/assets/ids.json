@@ -131,25 +131,25 @@
  },
  "textures": {
   "arrow": {
-   "Color": "rbxassetid://80745940999815",
+   "Color": "rbxassetid://106553907134301",
    "Normal": "rbxassetid://115740038742164",
    "Roughness": "rbxassetid://85961455950567",
    "Metalness": "rbxassetid://107541698508923"
   },
   "grizzly": {
-   "Color": "rbxassetid://102901823071079",
+   "Color": "rbxassetid://128009187948525",
    "Normal": "rbxassetid://122392781964000",
    "Roughness": "rbxassetid://83686881076356",
    "Metalness": "rbxassetid://91187968823625"
   },
   "manta": {
-   "Color": "rbxassetid://118908700240792",
+   "Color": "rbxassetid://107982288322853",
    "Normal": "rbxassetid://139707341608086",
    "Roughness": "rbxassetid://117517141492162",
    "Metalness": "rbxassetid://83439763504415"
   },
   "talon": {
-   "Color": "rbxassetid://89033923888460",
+   "Color": "rbxassetid://127900873319008",
    "Normal": "rbxassetid://104795850811722",
    "Roughness": "rbxassetid://78470300242202",
    "Metalness": "rbxassetid://112272858255949"

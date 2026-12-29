@@ -351,7 +351,8 @@ function MeshKit.loadServer()
 	local home = Instance.new("Folder")
 	home.Name = FOLDER
 	folder = home
-	local left = 0
+	local left, total = 0, 0
+	home:SetAttribute("Total", -1) -- how many a client has to wait for: they may arrive after the news that all are loaded
 	local function done(n: number)
 		left += n
 		home:SetAttribute("Loading", left)
@@ -366,6 +367,7 @@ function MeshKit.loadServer()
 			continue
 		end
 		done(1)
+		total += 1
 		task.spawn(function()
 			local ok, result = pcall(function(): any
 				return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
@@ -380,10 +382,15 @@ function MeshKit.loadServer()
 				part.Parent = home
 			else
 				warn(`[MeshKit] {key} failed to load, using parts: {tostring(result)}`)
+				total -= 1
+				if home:GetAttribute("Total") ~= -1 then
+					home:SetAttribute("Total", total)
+				end
 			end
 			done(-1)
 		end)
 	end
+	home:SetAttribute("Total", total)
 end
 
 local function find(): Instance?
@@ -391,20 +398,38 @@ local function find(): Instance?
 	return folder
 end
 
+-- Has every mesh that loaded arrived here, with its pictures?
+local function complete(home: Instance): boolean
+	local total = home:GetAttribute("Total")
+	if home:GetAttribute("Loading") ~= 0 or type(total) ~= "number" or total < 0 or #home:GetChildren() < total then
+		return false
+	end
+	for _, template in home:GetChildren() do
+		local info = Data.Meshes[template.Name]
+		if info and info.skin and not template:FindFirstChildOfClass("SurfaceAppearance") then
+			return false
+		end
+	end
+	return true
+end
+
 -- fn() once, when the last mesh has arrived. Never when they are all there already, or when there are none.
 function MeshKit.onReady(fn: () -> ())
 	local home = find()
-	local left = home and home:GetAttribute("Loading")
-	if home and type(left) == "number" and left > 0 then
-		local link: RBXScriptConnection? = nil
-		link = home:GetAttributeChangedSignal("Loading"):Connect(function()
-			if home:GetAttribute("Loading") == 0 and link then
-				link:Disconnect()
-				link = nil
-				fn()
-			end
-		end)
+	if not home or complete(home) then
+		return
 	end
+	local links: { RBXScriptConnection } = {}
+	local function look()
+		if #links > 0 and complete(home) then
+			for _, link in links do
+				link:Disconnect()
+			end
+			table.clear(links)
+			fn()
+		end
+	end
+	links = { home.AttributeChanged:Connect(look), home.DescendantAdded:Connect(look) }
 end
 
 local cached: { [string]: { [string]: { Entry } } } = {}
@@ -419,7 +444,7 @@ function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 	if not home then
 		return out
 	end
-	local left = home:GetAttribute("Loading") -- read before looking: what comes later is seen next time
+	local all = complete(home) -- read before looking: what comes later is seen next time
 	local broken: { [string]: boolean } = {}
 	for key, info in Data.Meshes do
 		if info.set == set then
@@ -444,7 +469,7 @@ function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 	for piece in broken do
 		out[piece] = nil
 	end
-	if left == nil or left == 0 then
+	if all then
 		cached[set] = out
 	end
 	return out
