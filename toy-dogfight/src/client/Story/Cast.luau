@@ -88,7 +88,7 @@ local function brush(model: Instance, bits: { Bit }, joint: string): Pen.Pen
 		end
 		return p
 	end
-	assert(real)
+	assert(real, "film cast needs a real avatar model")
 	return noting(out)
 end
 

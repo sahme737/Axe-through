@@ -145,7 +145,7 @@ end
 function Bits.bone(k: Kit, a: Vector3, b: Vector3, r: number, look: Look?, opts: Kit.Opts?)
 	local l = look or P.boneSmooth
 	local d = (b - a).Unit
-	local side = if math.abs(d.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis:Cross(d).Unit
+	local side = if math.abs(d.Y) > 0.9 then Vector3.xAxis else Vector3.new(0, 1, 0):Cross(d).Unit
 	k:rod(a, b, r, l, opts)
 	for i, e in { a, b } do
 		for _, s in { -1, 1 } do

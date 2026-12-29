@@ -16,7 +16,7 @@ local Hanging = {}
 local function whale(root: Kit)
 	local d = v3(0.54, 0, -0.84).Unit
 	-- local z = towards the mouth, x to the whale's left
-	local k = root:group("Whale", CFrame.fromMatrix(v3(67.6, 97, 46.9), Vector3.yAxis:Cross(-d), Vector3.yAxis, -d))
+	local k = root:group("Whale", CFrame.fromMatrix(v3(67.6, 97, 46.9), Vector3.new(0, 1, 0):Cross(-d), Vector3.yAxis, -d))
 	local b, dark, stone = P.boneSmooth, P.boneDark, P.bone -- rods and balls take the stone, egg shapes cannot
 	-- a chain of round bones, each joint filled
 	local function chain(list: { Vector3 }, r0: number, r1: number, look: Bits.Look)

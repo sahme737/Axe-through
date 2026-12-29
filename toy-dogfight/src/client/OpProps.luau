@@ -333,7 +333,7 @@ local function topple(p: Piece, way: Vector3, since: number)
 	local bounce = if rest > 0 then math.abs(math.sin(rest * 11)) * math.exp(-rest * 6) * 0.12 else 0
 	local angle = if rest > 1 then math.rad(86) else math.rad(86) * math.min(since / TOPPLE, 1) ^ 2.4 - bounce
 	local foot = cfn(p.foot)
-	local turn = foot * CFrame.fromAxisAngle(Vector3.yAxis:Cross(way), angle) * foot:Inverse()
+	local turn = foot * CFrame.fromAxisAngle(Vector3.new(0, 1, 0):Cross(way), angle) * foot:Inverse()
 	for i, part in p.parts do
 		part.CFrame = turn * p.at[i]
 	end
