@@ -271,7 +271,7 @@ local function stepCat(c: Cat, dt: number)
 	local total = B.up + B.hold + B.down
 	if t < total + 0.1 then
 		local k = if t < B.up then (t / B.up) ^ 2 elseif t < B.up + B.hold then 1 else 1 - swell((t - B.up - B.hold) / B.down)
-		paw.turn = CFrame.identity:Lerp(c.tap, k)
+		paw.turn = CFrame.new():Lerp(c.tap, k)
 		pose(paw, c.at)
 		if t >= B.up and c.printAt < c.batAt then
 			-- the print is where the end of the paw is: the part furthest from its hinge
