@@ -574,7 +574,7 @@ local function hear(player: Player, data: any)
 	s.boosting = own.boosting and ctx.Jobs.boostAllowed(n)
 	-- one press lasts `time`, then it cools down, whatever the client says
 	local air = Config.AirBrake
-	if own.braking == true and not s.boosting and now - p.brakedAt >= air.time + air.cooldown * 0.8 then
+	if own.braking == true and not s.boosting and now - p.brakedAt >= air.cooldown * 0.9 then
 		p.brakedAt = now
 	end
 	p.braking = own.braking == true and not s.boosting and now - p.brakedAt <= air.time + 0.3

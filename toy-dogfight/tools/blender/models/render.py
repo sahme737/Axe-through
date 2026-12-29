@@ -20,7 +20,7 @@ ap.add_argument("--threads", type=int, default=3)
 a = ap.parse_args()
 
 VIEWS = {  # camera direction in Roblox axes (x right, y up, z back)
-    "hero": (-0.75, 0.52, -1.0), "back": (0.45, 0.42, 1.0), "top": (0, 1, 0.02), "side": (-1, 0.12, 0),
+    "hero": (-0.75, 0.52, -1.0), "frontz": (0.35, 0.42, 1.0), "back": (0.45, 0.42, 1.0), "top": (0, 1, 0.02), "side": (-1, 0.12, 0),
     "front": (0, 0.1, -1), "sprue": (0.0, 0.05, -1), "train": (-1, 0.42, -0.62), "low": (-0.8, -0.35, -0.8),
 }
 R = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # Roblox (x,y,z) -> Blender (x,-z,y)

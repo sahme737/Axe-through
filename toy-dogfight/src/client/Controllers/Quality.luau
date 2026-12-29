@@ -57,10 +57,38 @@ function Quality.flash(): boolean
 	return not (calm or steady)
 end
 
+-- The place file's own numbers, read once; Low puts others in their place
+local placed: { [string]: { [string]: number } } = {}
+local function setAir()
+	local low = Quality.level() == "Low"
+	for name, values in Q.low do
+		local thing: any = if name == "Lighting" then Lighting else Lighting:FindFirstChild(name)
+		if thing then
+			local own = placed[name]
+			if not own then
+				own = {}
+				for key in values do
+					own[key] = thing[key]
+				end
+				placed[name] = own
+			end
+			for key, value in values do
+				thing[key] = if low then value else own[key]
+			end
+		end
+	end
+end
+
 local function setSun()
+	setAir()
 	Lighting.Brightness = sun * Quality.pick(Q.brightness)
 	Lighting.ExposureCompensation = exposure + Quality.pick(Q.exposure)
 	Lighting.EnvironmentDiffuseScale = sky * Quality.pick(Q.sky)
+	Lighting.OutdoorAmbient = Quality.pick(Q.outdoor) -- Ambient itself belongs to Effects, which tints it by room
+	local rays = Lighting:FindFirstChild("HouseRays")
+	if rays and rays:IsA("SunRaysEffect") then
+		rays.Enabled = Quality.pick(Q.rays)
+	end
 end
 
 function Quality.device(): string

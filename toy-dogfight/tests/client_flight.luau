@@ -867,6 +867,28 @@ do
 		h.step(1 / 60, 40)
 		framed("brake")
 		assert(h.camera.FieldOfView < calm - 6 and back().Z < still - 4, `brake: view {h.camera.FieldOfView}, {back().Z} back`)
+		-- let go: distance and view come back together, softly, in about half a second
+		local FOV, DIST, held = h.camera.FieldOfView, back().Z, {}
+		input.brake = false
+		local lastFov, lastBack, jump = FOV, DIST, 0
+		for i = 1, 60 do
+			h.step(1 / 60, 1)
+			local v, z = h.camera.FieldOfView, back().Z
+			jump = math.max(jump, math.abs(v - lastFov), math.abs(z - lastBack))
+			lastFov, lastBack = v, z
+			held[i] = { v, z }
+		end
+		local allFov, allBack = held[60][1] - FOV, held[60][2] - DIST
+		for i = 6, 36, 6 do
+			local a, b = (held[i][1] - FOV) / allFov, (held[i][2] - DIST) / allBack
+			assert(math.abs(a - b) < 0.16, `brake let go, frame {i}: view {a}, distance {b}`)
+		end
+		assert((held[30][1] - FOV) / allFov > 0.85 and (held[8][1] - FOV) / allFov < 0.5 and jump < 0.9, `{(held[30][1] - FOV) / allFov} {(held[8][1] - FOV) / allFov} jump {jump}`)
+		-- things that float about never fill the view
+		local eye, nose = h.camera.CFrame.Position, ctx.Pilot.cframe().Position
+		local clear = ctx.CameraRig.clear
+		assert(clear(eye + h.camera.CFrame.LookVector * 8) == 0 and clear(eye:Lerp(nose, 0.6)) == 0, "in front of the lens")
+		assert(clear(nose + ctx.Pilot.cframe().LookVector * 40) == 1, "ahead of you it is whole")
 		-- less camera shake: neither throws the view about
 		t.shake = 0
 		h.step(1 / 60, 90)

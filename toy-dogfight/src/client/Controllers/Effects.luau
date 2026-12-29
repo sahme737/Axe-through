@@ -84,7 +84,7 @@ export type ChipOptions = {
 	floor: { y: number, x: number, z: number, reach: number }?, -- a table top: lands there inside `reach`, else on the ground
 }
 type Rig = { mount: Attachment, emitter: ParticleEmitter, free: number }
-type Pop = { part: Part, age: number, life: number, radius: number, clear: number }
+type Pop = { part: Part, age: number, life: number, radius: number, clear: number, hold: number }
 type Splat = { part: Part, dies: number, faded: boolean }
 type Glow = { mount: Attachment, light: PointLight, age: number, life: number, power: number }
 type Piece = {
@@ -426,7 +426,7 @@ local function aimUp(position: Vector3, dir: Vector3?): CFrame
 	return MeshKit.frame(position, dir) * CFrame.Angles(0, 0, -math.pi / 2)
 end
 
-function Effects.emit(kind: string, position: Vector3, dir: Vector3?, color: Color3, count: number, important: boolean?)
+function Effects.emit(kind: string, position: Vector3, dir: Vector3?, color: Color3, count: number, important: boolean?, scale: number?)
 	local pool = rigs[kind]
 	if not pool or not isVector(position) or not near(position, important) then
 		return
@@ -448,6 +448,11 @@ function Effects.emit(kind: string, position: Vector3, dir: Vector3?, color: Col
 	if chosen then
 		chosen.mount.CFrame = aimUp(position, dir)
 		chosen.emitter.Color = ColorSequence.new(color)
+		if scale then
+			local def = Fx.Emitters[kind]
+			chosen.emitter.Size = NumberSequence.new(def.size[1] * scale, def.size[2] * scale)
+			chosen.emitter.Speed = NumberRange.new(def.speed[1] * scale, def.speed[2] * scale)
+		end
 		chosen.emitter:Emit(scaled(count))
 		chosen.free = clock + Fx.Emitters[kind].life[2]
 	end
@@ -486,7 +491,19 @@ local function sizePops()
 	end
 end
 
-function Effects.pop(position: Vector3, radius: number, color: Color3, seconds: number, important: boolean?)
+-- How many studs across something must be there to cover this share of the screen's width
+local function across(position: Vector3, share: number): number
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return 0
+	end
+	local view = camera.ViewportSize
+	local tall = 2 * (position - eye).Magnitude * math.tan(math.rad(camera.FieldOfView) / 2)
+	return tall * view.X / math.max(view.Y, 1) * share
+end
+
+-- hold: share of its time before it starts to fade
+function Effects.pop(position: Vector3, radius: number, color: Color3, seconds: number, important: boolean?, hold: number?)
 	if not isVector(position) or not near(position, important) then
 		return
 	end
@@ -500,7 +517,7 @@ function Effects.pop(position: Vector3, radius: number, color: Color3, seconds: 
 	-- big ones are see-through from the start, so they never hide a plane
 	local clear = math.clamp(0.25 + radius / 60, 0.25, 0.86)
 	part.Transparency = clear
-	table.insert(pops, { part = part, age = 0, life = seconds, radius = radius, clear = clear })
+	table.insert(pops, { part = part, age = 0, life = seconds, radius = radius, clear = clear, hold = hold or 0 })
 end
 
 local function glow(position: Vector3, range: number, color: Color3)
@@ -530,7 +547,7 @@ local function stepPops(dt: number)
 		else
 			local swell = 1 - (1 - k) * (1 - k)
 			p.part.Size = Vector3.one * math.max(0.4, p.radius * (0.5 + 1.5 * swell))
-			p.part.Transparency = p.clear + (1 - p.clear) * k
+			p.part.Transparency = p.clear + (1 - p.clear) * math.max(0, (k - p.hold) / (1 - p.hold))
 		end
 	end
 	for _, g in glows do
@@ -803,13 +820,6 @@ local function buildRig(slot: number, model: Model): PlaneRig?
 		for _, tip in { "WingL", "WingR" } do
 			ribbon("tips", tip, { WHITE }, Fx.Tips.width, Fx.Tips.life, 0.4, Fx.Tips.clear)
 		end
-		if level() ~= "Low" then
-			local lamp = Instance.new("PointLight")
-			lamp.Name = "OwnLamp"
-			lamp.Range, lamp.Brightness, lamp.Color, lamp.Shadows = Fx.Lamp.range, Fx.Lamp.brightness, Fx.Lamp.color, false
-			lamp.Parent = at("Seat", v3(0, Fx.Lamp.up, 0))
-			table.insert(rig.made, lamp)
-		end
 	end
 	local jet = stream("jet", "Tail", Fx.Emitters.spray, ColorSequence.new(Fx.Colors.air, streak), Fx.Boost.jet)
 	jet.Size = NumberSequence.new(0.9, 0)
@@ -1016,7 +1026,7 @@ local function stepFlaps(dt: number)
 end
 
 -- The nearest enemies in sight wear a line in their colour; the same Highlight turns white when they are hit
-local outlined: { [number]: boolean } = {}
+local outlined: { [number]: number } = {} -- how strong, 0..1
 local function readOutlines()
 	local O = Fx.Outline
 	local own = me()
@@ -1029,7 +1039,7 @@ local function readOutlines()
 			local at = if info.alive and info.team ~= slots[own].team then pose(slot) else nil
 			if at and sees(slot) then
 				local far = (at.Position - cf.Position).Magnitude
-				if far < O.range then
+				if far < O.range * 1.2 then
 					table.insert(found, { slot = slot, far = if outlined[slot] then far * O.keep else far })
 				end
 			end
@@ -1040,7 +1050,12 @@ local function readOutlines()
 	end
 	table.clear(outlined)
 	for i = 1, math.min(O.count, #found) do
-		outlined[found[i].slot] = true
+		local at = pose(found[i].slot)
+		local d = if at then (at.Position - eye).Magnitude else 0
+		local strong = math.min((d - O.near) / (O.full - O.near), (O.range - d) / (O.range - O.fade), 1)
+		if strong > 0.04 then
+			outlined[found[i].slot] = strong
+		end
 	end
 end
 
@@ -1051,10 +1066,15 @@ local function stepMark(slot: number, model: Model?)
 	local white = up and clock < whiteUntil[slot]
 	local h = highlights[slot]
 	local want = (if white then 2 else 0) + (if up and outlined[slot] then 1 else 0)
+	if up and outlined[slot] then
+		h.OutlineTransparency = 1 - (1 - Fx.Outline.clear) * outlined[slot]
+	end
 	if markLook[slot] ~= want then
 		markLook[slot] = want
 		h.FillTransparency = if white then Fx.White.clear else 1
-		h.OutlineTransparency = if want % 2 == 1 then Fx.Outline.clear else 1
+		if want % 2 == 0 then
+			h.OutlineTransparency = 1
+		end
 		h.OutlineColor = teamColor(slots[slot].team):Lerp(WHITE, Fx.Outline.pale)
 		h.Enabled = want > 0
 	end
@@ -1294,7 +1314,7 @@ local function endPiece(p: Piece)
 end
 
 -- Rings: two curved beams make a circle that opens towards the camera
-type Ring = { a: Attachment, b: Attachment, beams: { Beam }, at: Vector3, wait: number, age: number }
+type Ring = { a: Attachment, b: Attachment, beams: { Beam }, at: Vector3, wait: number, age: number, size: number }
 local rings: { Ring } = {}
 
 local function makeRings()
@@ -1302,7 +1322,7 @@ local function makeRings()
 		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
 		a.Name, b.Name = "RingA", "RingB"
 		a.Parent, b.Parent = holder, holder
-		local ring: Ring = { a = a, b = b, beams = {}, at = Vector3.zero, wait = 0, age = math.huge }
+		local ring: Ring = { a = a, b = b, beams = {}, at = Vector3.zero, wait = 0, age = math.huge, size = 1 }
 		for k = 1, 2 do
 			local beam = Instance.new("Beam")
 			beam.Name = "Ring"
@@ -1319,14 +1339,14 @@ local function makeRings()
 	end
 end
 
-local function openRing(at: Vector3, color: Color3, wait: number)
+local function openRing(at: Vector3, color: Color3, wait: number, size: number)
 	local use = rings[1]
 	for _, r in rings do
 		if r.age > use.age then
 			use = r
 		end
 	end
-	use.at, use.wait, use.age = at, wait, 0
+	use.at, use.wait, use.age, use.size = at, wait, 0, size
 	for _, beam in use.beams do
 		beam.Color = ColorSequence.new(color)
 		beam.Enabled = false
@@ -1352,7 +1372,7 @@ local function stepRings(dt: number)
 			end
 			continue
 		end
-		local half = (R.from + (R.to - R.from) * (1 - (1 - k) * (1 - k))) / 2
+		local half = (R.from + (R.to - R.from) * (1 - (1 - k) ^ 4)) / 2 * r.size -- most of it in the first fifth of a second
 		local back = eye - r.at
 		-- X of the attachments is how a beam leaves them: straight up the screen, so that each beam is half a circle
 		local face = if back.Magnitude > 1 and math.abs(back.Unit.Y) < 0.98 then CFrame.lookAt(r.at, eye) else CFrame.new(r.at)
@@ -1362,19 +1382,19 @@ local function stepRings(dt: number)
 		for i, beam in r.beams do
 			local bend = half * 4 / 3 * (if i == 1 then 1 else -1)
 			beam.CurveSize0, beam.CurveSize1 = bend, -bend
-			beam.Width0, beam.Width1 = R.thick, R.thick
+			beam.Width0, beam.Width1 = R.thick * r.size, R.thick * r.size
 			beam.Transparency = NumberSequence.new(R.clear + (1 - R.clear) * k * k)
 			beam.Enabled = true
 		end
 	end
 end
 
-local function cotton(at: Vector3, color: Color3)
+local function cotton(at: Vector3, color: Color3, size: number)
 	local P = Fx.Burst.puffs
 	local n = if level() == "Low" then P.low else P
 	local whole = pick(Fx.Caps.amount) -- emit scales; these numbers are already per level
-	Effects.emit("cotton", at, nil, Fx.Colors.cream, n.cotton / whole, true)
-	Effects.emit("core", at, nil, color, n.core / whole, true)
+	Effects.emit("cotton", at, nil, Fx.Colors.cream, n.cotton / whole, true, size)
+	Effects.emit("core", at, nil, color, n.core / whole, true, size)
 end
 
 function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: number?)
@@ -1390,16 +1410,19 @@ function Effects.burst(slot: number, position: Vector3, velocity: Vector3, by: n
 		ctx.Parachutes.drop(slot, position, vel)
 	end
 	if near(position, true) then
+		-- as large on the screen from across the room as from close by
+		local wide = math.min(across(position, B.least), B.farthest)
+		local size = math.max(1, wide * B.ring.wider / B.ring.to)
 		if mayFlash() then
-			Effects.pop(position, B.flash.radius, WHITE, B.flash.time, true)
+			Effects.pop(position, math.max(B.flash.radius, wide / 2), WHITE, B.flash.time, true, B.flash.hold)
 			glow(position, B.flash.light, B.flash.color)
 		end
-		openRing(position, if myKill then Fx.Colors.gold else Fx.Colors.cream, 0)
+		openRing(position, if myKill then Fx.Colors.gold else Fx.Colors.cream, 0, size)
 		if myKill then
-			openRing(position, Fx.Colors.gold, B.ring.second)
+			openRing(position, Fx.Colors.gold, B.ring.second, size)
 		end
 		after(B.puffs.after, function()
-			cotton(position + vel * B.puffs.after * 0.5, color)
+			cotton(position + vel * B.puffs.after * 0.5, color, size)
 		end)
 	end
 	if myKill then
@@ -1778,8 +1801,10 @@ end
 
 -- The mood of the room you are in, and of the finale ---------------------------------------------------------------------------------------
 
-local baseAmbient = Color3.new(0.42, 0.43, 0.47)
-local ambient = baseAmbient
+local ambient = Fx.Quality.ambient.Medium
+local function light(c: Color3): number
+	return c.R * 0.3 + c.G * 0.59 + c.B * 0.11
+end
 local grade: ColorCorrectionEffect? = nil
 local gradeNow = 0
 
@@ -1788,12 +1813,15 @@ local function apart(a: Color3, b: Color3): number
 end
 
 local function stepMood(dt: number)
-	local want = baseAmbient
+	local base: Color3 = pick(Fx.Quality.ambient)
+	local want = base
 	for _, room in homeRooms do
 		if eye.X >= room.min.X and eye.X <= room.max.X and eye.Z >= room.min.Z and eye.Z <= room.max.Z then
 			local tint = Fx.Colors.ambient[room.team]
 			if tint then
-				want = baseAmbient:Lerp(tint, Fx.Home.ambientMix)
+				local k = math.min(1, light(base) / math.max(light(tint), 0.01)) -- never brighter than the room
+				local even = Color3.new(tint.R * k, tint.G * k, tint.B * k)
+				want = base:Lerp(even, Fx.Home.ambientMix)
 			end
 			break
 		end
@@ -1914,6 +1942,10 @@ local function stepDrops(dt: number)
 			end
 		end
 		local shown = drop.age < Batteries.life - 2.5 and near(at)
+		local clear: ((Vector3) -> number)? = ctx.CameraRig and ctx.CameraRig.clear
+		local share = if clear then clear(at) else 1
+		shown = shown and share > 0.02
+		drop.halo.Transparency = 1 - (1 - B.clear) * share
 		drop.halo.CFrame = if shown then CFrame.new(at) else PARK
 		drop.halo.Size = Vector3.one * B.halo * (1 + 0.14 * math.sin(drop.age * B.pulse))
 		drop.glint -= dt
@@ -2087,7 +2119,7 @@ local function struck(at: Vector3, tint: Color3, chip: Color3, push: Vector3?)
 	local H = Fx.Hit
 	local back = eye - at
 	back = if back.Magnitude > 1 then back.Unit else UP
-	Effects.pop(at, H.flash, if mayFlash() then WHITE else tint:Lerp(WHITE, 0.3), H.flashTime, true)
+	Effects.pop(at, math.max(H.flash, across(at, H.least) / 2), if mayFlash() then WHITE else tint:Lerp(WHITE, 0.3), H.pop, true, 0.4)
 	Effects.emit("spray", at, back, tint, H.spray, true)
 	Effects.emit("spark", at, back, WHITE, H.sparks, true)
 	Effects.chips("bricks", at, { chip }, 1, { dir = (back + UP).Unit, spread = 0.4, velocity = push, important = true })
@@ -2708,8 +2740,12 @@ end
 
 local reach: Reactions.Reach = {
 	chips = Effects.chips,
-	emit = Effects.emit,
-	pop = Effects.pop,
+	emit = function(kind: string, position: Vector3, dir: Vector3?, color: Color3, count: number, important: boolean?)
+		Effects.emit(kind, position, dir, color, count, important)
+	end,
+	pop = function(position: Vector3, radius: number, color: Color3, seconds: number, important: boolean?)
+		Effects.pop(position, radius, color, seconds, important)
+	end,
 	splat = Effects.splat,
 	kick = Effects.kick,
 	punch = function(degrees: number, seconds: number)
@@ -2906,8 +2942,7 @@ function Effects.start(c: any)
 	h.Transparency = 1
 	h.CFrame = CFrame.identity
 	holder = h
-	baseAmbient = Lighting.Ambient
-	ambient = baseAmbient
+	ambient = Lighting.Ambient -- from the place file; stepMood takes it to this level's
 	local g = Instance.new("ColorCorrectionEffect")
 	g.Name = "FinaleGrade"
 	g.Enabled = false

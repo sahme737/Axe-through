@@ -18,29 +18,33 @@
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "ClockTime": 11,
-        "GeographicLatitude": 75,
-        "Brightness": 3,
-        "Ambient": [0.8, 0.77, 0.73],
-        "OutdoorAmbient": [0.5, 0.52, 0.56],
+        "ClockTime": 10.63,
+        "GeographicLatitude": 77.5,
+        "Brightness": 3.2,
+        "Ambient": [0.42, 0.41, 0.45],
+        "OutdoorAmbient": [0.4, 0.42, 0.48],
         "ColorShift_Top": [0.1, 0.07, 0.02],
-        "EnvironmentDiffuseScale": 1,
-        "EnvironmentSpecularScale": 0.8,
-        "ExposureCompensation": 0.45,
+        "EnvironmentDiffuseScale": 0.5,
+        "EnvironmentSpecularScale": 0.6,
+        "ExposureCompensation": 0.12,
         "GlobalShadows": true,
-        "ShadowSoftness": 0.3
+        "ShadowSoftness": 0.2
       },
       "Atmosphere": {
         "$className": "Atmosphere",
-        "$properties": { "Density": 0.28, "Offset": 0, "Color": [0.8, 0.86, 0.9], "Decay": [0.62, 0.7, 0.74], "Glare": 0, "Haze": 1.4 }
+        "$properties": { "Density": 0.2, "Offset": 0, "Color": [0.8, 0.86, 0.9], "Decay": [0.62, 0.7, 0.74], "Glare": 0, "Haze": 1 }
       },
       "HouseGrade": {
         "$className": "ColorCorrectionEffect",
-        "$properties": { "Brightness": 0, "Contrast": 0.08, "Saturation": 0.08, "TintColor": [1, 0.985, 0.955] }
+        "$properties": { "Brightness": 0, "Contrast": 0.12, "Saturation": 0.05, "TintColor": [1, 0.985, 0.955] }
       },
       "HouseBloom": {
         "$className": "BloomEffect",
-        "$properties": { "Intensity": 0.35, "Size": 18, "Threshold": 1.4 }
+        "$properties": { "Intensity": 0.25, "Size": 18, "Threshold": 2 }
+      },
+      "HouseRays": {
+        "$className": "SunRaysEffect",
+        "$properties": { "Intensity": 0.05, "Spread": 0.6, "Enabled": false }
       }
     },
     "SoundService": { "$properties": { "RespectFilteringEnabled": true } }

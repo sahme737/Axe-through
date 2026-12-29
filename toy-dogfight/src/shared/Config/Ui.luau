@@ -72,6 +72,7 @@ return {
 		slow = 0.45,
 		banner = 1.5, -- seconds each
 		bannerPhone = 1, -- a kill or an assist on a phone
+		burst = 0.5, -- a plane you took down bursts by itself this long; then come banner, badge and the little fort
 		callout = { 1.5, 1.7, 2 }, -- a skill callout, by size
 		merge = 1.2, -- things you did within this many seconds become one callout
 		beatMoment = 1.1, -- seconds into the end beat: the moment of the match joins the winner's name
@@ -86,6 +87,7 @@ return {
 	},
 
 	Hud = {
+		hurt = { share = 0.3, edge = 0.05, clear = 0.78, breath = 0.4, seconds = 2.4 }, -- red edges: from this share of health, share of the screen wide
 		markRange = 220, -- names over enemies
 		friendRange = 320,
 		leadRange = 170,
@@ -152,7 +154,9 @@ return {
 		under = 0.715, -- share of the screen height where the warning begins: below your plane
 		ringNear = 120, -- units: the thin ring, a missile at Roll.shake
 		ringFar = 330, -- three times as far away and more
+		popAfter = 0.25, -- the burst first
 		popTime = 0.9,
+		popUp = 64, -- units above it
 		hits = 1.5, -- seconds their health bar stays after your last hit
 		hide = 0.18, -- seconds in which job line, base marker and other names leave when a fight starts
 		back = 0.9, -- and in which they come back

@@ -64,7 +64,35 @@ if process.args[2] == "toys" then
 			put(t.kind, {}, CF.new(ground(t.position)) * CF.Angles(0, (t.room == "Living" and t.position.Z < 50 and t.position.Z > 0 or t.position.Z > 50) and 0 or math.pi, 0))
 		end
 	end
+	-- the chase views of house_views.json: a red plane 24 studs ahead of the camera, a blue one beyond it
+	local PlaneModel = h.require("Shared/PlaneModel")
+	for _, v in require("@lune/serde").decode("json", require("@lune/fs").readFile("tools/blender/house_views.json")) do
+		if string.sub(v.name, 1, 6) == "chase_" then
+			local from, to = V.new(table.unpack(v.from)), V.new(table.unpack(v.at))
+			local dir = (to - from).Unit
+			local flat = V.new(dir.X, 0, dir.Z).Unit
+			local right = V.new(-flat.Z, 0, flat.X)
+			for team, spot in { from + dir * 24 - V.new(0, 1.5, 0), from + dir * 62 + right * 9 + V.new(0, 3, 0) } do
+				local m = PlaneModel.build("sprout", { paint = "", decal = "", trail = "", burst = "", propeller = "", team = team })
+				local look = if team == 1 then flat else (flat + right * 0.7).Unit
+				ToyModel.place(m, CF.fromMatrix(spot, look:Cross(V.yAxis).Unit, V.yAxis, -look) * CF.Angles(0, 0, if team == 1 then -0.25 else 0.4))
+				settle(m.PrimaryPart, {})
+				m.Parent = folder
+			end
+		end
+	end
 	folder.Name = "Toys"
 	folder.Parent = house
+end
+-- There is no Terrain here: the garden's lumps go to <out>.terrain.json, and render_dump.py models them. "partsgarden" keeps
+-- the version made of parts instead.
+local earth = house.Outside.Garden:FindFirstChild("Earth")
+if earth and process.args[3] ~= "partsgarden" then
+	local lumps = {}
+	for _, l in h.require("Server/House/Garden").earth() do
+		table.insert(lumps, { m = l.m.Name, at = { l.at.X, l.at.Y, l.at.Z }, r = l.r, size = l.size and { l.size.X, l.size.Y, l.size.Z } })
+	end
+	require("@lune/fs").writeFile((process.args[1] or "build/house.json") .. ".terrain.json", require("@lune/serde").encode("json", lumps))
+	earth:Destroy()
 end
 print("parts, lights:", require("./dump")(house, process.args[1] or "build/house.json"))

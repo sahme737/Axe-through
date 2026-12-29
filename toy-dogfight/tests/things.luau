@@ -935,4 +935,33 @@ do
 	assert(ctx.Things.stats().jobs == 0, "left behind")
 	assert(#h.errors == 0, h.errors[1])
 end
+-- Batteries never fill the view
+do
+	state:SetAttribute("Phase", "Playing")
+	-- as you fly past one it fades by its distance from the lens, and is not drawn in front of it
+	hold(false)
+	fly(V.new(-250, 60, 0), V.new(0, 60, 0))
+	h.step(1 / 60, 60)
+	local ahead = P.cframe()
+	local there = ahead.Position + ahead.LookVector * 50
+	game("Drop", { id = 900, pos = there, batteries = 1, floor = there.Y, team = 0 })
+	local whole, faint = 0, 0
+	for _ = 1, 110 do
+		h.step(1 / 60, 1)
+		for _, m in h.game:GetService("Workspace").Things:GetChildren() do
+			local body = m.Name == "Battery" and m:FindFirstChild("Body")
+			if body and (body.CFrame.Position - there).Magnitude < 25 then
+				local faded = body.LocalTransparencyModifier
+				local far = (body.CFrame.Position - h.camera.CFrame.Position).Magnitude
+				assert(far > 11 and (far > 24 or faded > 0.03), `{far} studs from the lens and {faded} faded`)
+				whole += if faded == 0 then 1 else 0
+				faint += if faded > 0 then 1 else 0
+			end
+		end
+	end
+	game("DropTaken", { id = 900, slot = 0 })
+	h.step(1 / 60, 30)
+	assert(whole > 5 and faint > 0, `a battery you fly past: {whole} frames whole, {faint} faded`)
+	ok()
+end
 print("things ok")

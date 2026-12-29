@@ -1,5 +1,5 @@
 --!strict
--- The house breathing: the kettle on the boil now and then, the ceiling fan, rain on the glass, dust in the sun, tea steam,
+-- The house breathing: the kettle on the boil now and then, the ceiling fan, rain on the glass, tea steam,
 -- train smoke, the clock. All of it is decoration: nothing here pushes, hurts or warns.
 --
 --   Ambience.train(engine: Model?)            whoever draws the train hands over the engine (attachment "Smoke"); nil when it leaves
@@ -187,20 +187,6 @@ local function buildCalm()
 				face = Enum.NormalId.Bottom,
 			})
 		)
-	end
-	for _, zone in A.dust do
-		local p = box("SunDust", zone.center, zone.size)
-		local dust = source(p, zone.center, A.dustRate, {
-			texture = "spark",
-			color = Fx.Colors.cream,
-			size = { 0.35, 0.3 },
-			clear = 0.45,
-			life = { 5, 8 },
-			speed = { 0.3, 1.2 },
-			spread = 180,
-			glow = 0.7,
-		})
-		table.insert(sources, dust)
 	end
 end
 

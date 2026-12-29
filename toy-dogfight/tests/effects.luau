@@ -63,6 +63,7 @@ local function boot(options)
 	Lighting.OutdoorAmbient = h.env.Color3.new(0.5, 0.52, 0.56)
 	Lighting.ClockTime = 11
 	h.camera.CFrame = CF.new(-150, 60, 40)
+	h.camera.ViewportSize, h.camera.FieldOfView = h.env.Vector2.new(844, 390), 72
 	if options.house then
 		h.require("Server/Services/HouseBuilder").build().Parent = h.workspace
 		for _, d in h.workspace:GetDescendants() do
@@ -1362,6 +1363,7 @@ do
 		end
 		local lamps = t.Fx.Caps.lights[level]
 		local s = down(4)
+		noErrors(t, "down")
 		assert(
 			s.pops == 1 and s.rings == 1 and s.bursts == 1 and s.lights == math.min(1, lamps),
 			`{level}: {s.pops} pops {s.rings} rings {s.lights} lights`
@@ -1377,10 +1379,10 @@ do
 		h.step(1 / 60, 4)
 		cloud = emitted - from
 		assert(early == 0 and cloud == (if level == "Low" then 6 else 14), `{level}: {early}, then {cloud} puffs`)
-		h.step(1 / 60, 12)
+		h.step(1 / 60, 10)
 		local _, last, color = ringNow()
-		assert(last > 22 and last <= 26 and math.abs(color.R - t.Fx.Colors.cream.R) < 0.01, `ring ends {last} wide`)
-		h.step(1 / 60, 8)
+		assert(last > 18 and last <= 26 and math.abs(color.R - t.Fx.Colors.cream.R) < 0.01, `ring ends {last} wide`)
+		h.step(1 / 60, 42)
 		s = E.stats()
 		assert(ringNow() == 0 and s.rings == 0 and s.pops == 0, "the ring stayed")
 		h.step(1 / 60, 15)
@@ -1394,6 +1396,25 @@ do
 		n, _, color = ringNow()
 		assert(n == 2 and math.abs(color.B - t.Fx.Colors.gold.B) < 0.01, `{n} gold rings`)
 		h.step(1 / 60, 180)
+		-- from across the room it covers as much of the screen: 12% of its width, a fifth of a second after the hit
+		h.camera.CFrame = CF.new(at + V.new(0, 5, 90), at)
+		h.camera.ViewportSize, h.camera.FieldOfView = h.env.Vector2.new(844, 390), 72
+		h.step(1 / 60, 3)
+		down(4)
+		h.step(1 / 60, 12)
+		local wide = 0
+		for _, d in t.effects:GetChildren() do
+			if d.Name == "Pop" and d.CFrame.Position.Y < 1000 then
+				wide = math.max(wide, d.Size.X)
+				assert(d.Transparency < 0.6, "gone before it was seen")
+			end
+		end
+		local screen = 2 * 90 * math.tan(math.rad(36)) * 844 / 390
+		assert(wide / screen > 0.1 and wide / screen < 0.15, `{level}: the flash covers {wide / screen}`)
+		local _, far = ringNow()
+		assert(far > wide, `the ring ({far}) is hidden in the flash ({wide})`)
+		h.step(1 / 60, 240)
+		h.camera.CFrame = CF.new(at + V.new(0, 5, 40), at)
 		-- a second time costs nothing, also many at once
 		for i = 3, 12 do
 			t.slots:FindFirstChild(tostring(i)):SetAttribute("Alive", true)
@@ -1432,7 +1453,7 @@ do
 		local function lines()
 			local list = {}
 			for _, d in t.effects:GetChildren() do
-				if d.Name == "Mark" and d.Enabled and d.OutlineTransparency < 0.9 then
+				if d.Name == "Mark" and d.Enabled and d.OutlineTransparency < 0.99 then
 					assert(d.FillTransparency == 1, "a filled outline")
 					for n, m in t.models do
 						if d.Adornee == m then
@@ -1445,6 +1466,27 @@ do
 			return table.concat(list, " ")
 		end
 		assert(lines() == (if level == "Low" then "" else "2 4 6 8"), `{level}: lines round {lines()}`)
+		-- faint, whole from 60 to 140 studs, none on a plane close by
+		if level == "High" then
+			local function line(n)
+				for _, d in t.effects:GetChildren() do
+					if d.Name == "Mark" and d.Adornee == t.models[n] and d.Enabled then
+						return d.OutlineTransparency
+					end
+				end
+				return 1
+			end
+			local O = t.Fx.Outline
+			assert(
+				O.clear > 0.55 and math.abs(line(4) - O.clear) < 0.01 and line(2) > O.clear + 0.1 and line(8) > O.clear,
+				`{line(2)} {line(4)} {line(8)}`
+			)
+			t.poses[2] = CF.new(15, 60, 0)
+			h.step(1 / 30, 6)
+			assert(line(2) == 1, "a line close up")
+			t.poses[2] = CF.new(40, 60, 0)
+			h.step(1 / 30, 6)
+		end
 		t.hidden[4] = true
 		h.step(1 / 30, 6)
 		assert(lines() == (if level == "Low" then "" else "2 6 8 10"), `{level}: behind a wall: {lines()}`)
@@ -1465,7 +1507,7 @@ do
 		t.speeds[1] = 20
 		h.step(1 / 30, 3)
 		local lamp, tips = own(1)
-		assert(lamp == (if level == "Low" then 0 else 1) and tips == 0, `{level}: {lamp} lamps, {tips} tip lines`)
+		assert(lamp == 0 and tips == 0, `{level}: {lamp} lamps, {tips} tip lines`)
 		t.speeds[1] = 54
 		h.step(1 / 30, 3)
 		lamp, tips = own(1)
@@ -1531,5 +1573,69 @@ do
 		assert(Shiver.stats().moving == 0)
 		noErrors(t, "speed")
 	end
+end
+
+-- 14. Light (LOOK.md 1): Low looks as it always did, the others get contrast, and changing back and forth leaves nothing behind
+do
+	local t = boot({})
+	local Lighting = t.h.game:GetService("Lighting")
+	local C = t.h.env.Color3.new
+	-- the new place file; Quality has read the old one, so start it again
+	Lighting.Brightness, Lighting.ExposureCompensation, Lighting.EnvironmentDiffuseScale = 3.2, 0.12, 0.5
+	local rays = t.h.env.Instance.new("SunRaysEffect")
+	rays.Name = "HouseRays"
+	rays.Enabled = false
+	rays.Parent = Lighting
+	local function thing(class, name, values)
+		local d = Lighting:FindFirstChild(name) or t.h.env.Instance.new(class)
+		d.Name = name
+		for key, value in values do
+			d[key] = value
+		end
+		d.Parent = Lighting
+		return d
+	end
+	local air = thing("Atmosphere", "Atmosphere", { Density = 0.2, Haze = 1 })
+	local grade = thing("ColorCorrectionEffect", "HouseGrade", { Contrast = 0.12, Saturation = 0.05 })
+	local bloom = thing("BloomEffect", "HouseBloom", { Intensity = 0.25, Threshold = 2 })
+	t.ctx.Quality.init(t.ctx)
+	for _, level in { "Low", "High", "Medium", "Low", "High" } do
+		t.settings.Quality = level
+		t.h.step(1 / 30, 200)
+		local low = level == "Low"
+		local ambient, outdoor =
+			if low then C(0.8, 0.77, 0.73) else C(0.42, 0.41, 0.45), if low then C(0.5, 0.52, 0.56) else C(0.4, 0.42, 0.48)
+		local function same(a, b)
+			return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.02
+		end
+		assert(math.abs(Lighting.Brightness - (if low then 1.8 else 3.2)) < 1e-3, `{level}: brightness {Lighting.Brightness}`)
+		assert(
+			math.abs(Lighting.ExposureCompensation - (if low then 0 else 0.12)) < 1e-3,
+			`{level}: exposure {Lighting.ExposureCompensation}`
+		)
+		assert(
+			math.abs(Lighting.EnvironmentDiffuseScale - (if low then 0.35 else 0.5)) < 1e-3,
+			`{level}: sky {Lighting.EnvironmentDiffuseScale}`
+		)
+		assert(
+			same(Lighting.Ambient, ambient) and same(Lighting.OutdoorAmbient, outdoor),
+			`{level}: ambient {Lighting.Ambient}, {Lighting.OutdoorAmbient}`
+		)
+		assert(rays.Enabled == (level == "High"), level .. ": sun rays")
+		-- Low keeps the old fog, grade and glow
+		for i, pair in
+			{
+				{ air.Density, 0.28, 0.2 },
+				{ air.Haze, 1.4, 1 },
+				{ grade.Contrast, 0.08, 0.12 },
+				{ grade.Saturation, 0.08, 0.05 },
+				{ bloom.Intensity, 0.35, 0.25 },
+				{ bloom.Threshold, 1.4, 2 },
+			}
+		do
+			assert(math.abs(pair[1] - (if low then pair[2] else pair[3])) < 1e-3, `{level}: air {i} is {pair[1]}`)
+		end
+	end
+	noErrors(t, "light")
 end
 print("effects ok")

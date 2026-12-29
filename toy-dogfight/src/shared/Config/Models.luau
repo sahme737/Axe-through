@@ -524,4 +524,7 @@ local Toys: { [string]: Finish } = {
 	Soot = { color = rgb(58, 52, 56), reflect = 0 },
 }
 
-return { Ids = Ids, Meshes = Meshes, Toys = Toys }
+-- terrain = true: the garden's leaves, lawn and hills are Roblox Terrain. false: the same shapes from parts (about 400 more).
+local Garden = { terrain = true }
+
+return { Ids = Ids, Meshes = Meshes, Toys = Toys, Garden = Garden }

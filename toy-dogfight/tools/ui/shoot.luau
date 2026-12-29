@@ -8,7 +8,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 local OUT, FILTER = process.args[1], process.args[2]
-local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 } }
+local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 } }
 
 local function get(inst, key)
 	local ok, v = pcall(function()
@@ -135,18 +135,23 @@ local function shot(h, id, bg)
 		if gui.ClassName == "ScreenGui" and gui.Enabled then
 			local d = dump(gui)
 			d.at = gui.DisplayOrder
+			if h.glass then -- where this one lies on the glass
+				local p, s = Env.rect(gui)
+				p -= h.corner
+				d.rect = { p.X, p.Y, s.X, s.Y }
+			end
 			table.insert(guis, d)
 		end
 	end
 	table.sort(guis, function(a, b)
 		return a.at < b.at
 	end)
-	fs.writeFile(`{OUT}/{id}.json`, serde.encode("json", { id = id, w = h.camera.ViewportSize.X, h = h.camera.ViewportSize.Y, bg = bg, guis = guis }))
+	fs.writeFile(`{OUT}/{id}.json`, serde.encode("json", { id = id, w = (h.glass or h.camera.ViewportSize).X, h = (h.glass or h.camera.ViewportSize).Y, notch = h.glass ~= nil, bg = bg, guis = guis }))
 	print(id)
 end
 
 local function boot(size, touch, profile)
-	local h = Env.new({ quiet = false, touch = touch, size = size, profile = profile })
+	local h = Env.new({ quiet = false, touch = touch, size = size, profile = profile, notch = size == SIZES.notch and Env.NOTCH or nil })
 	if profile.selling then -- as it will be once the ids are filled in
 		local Store = h.require("Shared/Config/Shop")
 		for _, item in Store.Passes do
@@ -510,6 +515,7 @@ local function fighting(id, threat, fn, frames, profile)
 	end, profile)
 end
 fighting("behind", { behind = 6 })
+fighting("behind-brake", { behind = 6, brakeNow = true })
 fighting("behind-left", { behind = 3, losing = 0.75 }, function(h)
 	h.C("Input").brakeCooldown = function()
 		return 1.8
@@ -533,16 +539,16 @@ end)
 fighting("pop", {}, function(h)
 	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = h.env.Vector3.new(38, 62, -100) })
 	h.slot(2):SetAttribute("Alive", false)
-end, 12)
+end, 34)
 fighting("overshot", {}, function(h)
 	h.receive("Game", "Moment", { kind = "overshot", slot = 1, parts = 0 })
-end, 12)
+end, 34)
 fighting("lost", {}, function(h)
 	h.receive("Game", "Moment", { kind = "lost", slot = 1, parts = 0 })
-end, 12)
+end, 34)
 fighting("slipped", {}, function(h)
 	h.receive("Game", "Moment", { kind = "slipped", slot = 1, parts = 0 })
-end, 12)
+end, 34)
 local NEW = { settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintJob = true } }
 fighting("hint-roll", { missile = 90 }, nil, 20, NEW)
 fighting("hint-brake", { behind = 6 }, nil, 20, NEW)

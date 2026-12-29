@@ -3,7 +3,7 @@
 -- Builds the real models headlessly and writes their parts for render.py. Jobs:
 --   plane:<id>:<team>:<paint>:<decal>:<propeller>:<mastery>:<toys>   sprue:<id>:<built>:<team>   split:<id>:<team>
 --   toy:<kind>:<team>:<stage>[:low]   burst:<kind>:<team>:<spread>   scene:toys (scene.luau)
---   wagon:[open]  train                                             pickup:<kind>[:bonus]
+--   hero:<name in House/Heroes>   hero:garden:<group>   cat:<head yaw>:<paw degrees>   wagon:[open]  train                                             pickup:<kind>[:bonus]
 local H = require("../../harness")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -101,6 +101,30 @@ for i = 2, #process.args do
 				table.insert(parts, p)
 			end
 		end
+	elseif a[1] == "cat" then -- cat:<head yaw>:<paw degrees>
+		local m = h.require("Shared/CatModel").build()
+		local function turn(name, r)
+			local g = m:FindFirstChild(name)
+			local p = g.WorldPivot
+			for _, d in g:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CFrame = p * r * p:Inverse() * d.CFrame
+				end
+			end
+		end
+		turn("Head", CFrame.Angles(0, math.rad(tonumber(a[2]) or 0), 0))
+		turn("Paw", CFrame.Angles(math.rad(tonumber(a[3]) or 0), 0, 0))
+		parts = dump(m)
+	elseif a[1] == "hero" then -- hero:kettle | planeKit | paintJar | garden:<group name>
+		local f = h.env.Instance.new("Folder")
+		local k = h.require("Server/House/Kit").new(f, "None")
+		if a[2] == "garden" then
+			h.require("Server/House/Garden").build(k)
+			f = f.Garden:FindFirstChild(a[3])
+		else
+			h.require("Server/House/Heroes")[a[2]](k, CFrame.identity, 1)
+		end
+		parts = dump(f)
 	elseif a[1] == "scene" then
 		parts = require("./scene")(h, settle, dump, a[2])
 	elseif a[1] == "pickup" then

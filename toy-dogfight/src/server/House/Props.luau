@@ -12,8 +12,13 @@ local L = Kit.L
 local Props = {}
 
 -- Shaker door or drawer front in the XY plane; the face sits at z .. z + 1.2
-function Props.panel(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, look: Look, rail: number?, q: boolean?)
+-- Every front is painted by hand: a shade lighter or darker than its neighbour, never the same twice in a row.
+local SHADES = { 0.93, 0.965, 1, 1.035, 1.07 }
+local lastShade = 1
+function Props.panel(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, paint: Look, rail: number?, q: boolean?)
 	local r = rail or 3
+	lastShade = (lastShade + k.rng:NextInteger(0, 3)) % #SHADES + 1
+	local look = Kit.shade(paint, SHADES[lastShade] * if paint.c.G > 0.8 then 0.95 else 1)
 	local dark = Kit.shade(look, 0.9)
 	k:span(x0 + r - 0.2, y0 + r - 0.2, z, x1 - r + 0.2, y1 - r + 0.2, z + 0.5, dark, { shadow = false })
 	k:span(x0, y0, z, x0 + r, y1, z + 1.2, look, { q = q, shadow = false })
@@ -75,6 +80,25 @@ function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, d
 			k:span(x + 0.15, y + h * 0.72, zBack + d, x + w - 0.27, y + h * 0.8, zBack + d + 0.12, gilt, { shadow = false })
 		end
 		x += w
+	end
+end
+
+-- One encyclopaedia, bought by the metre: matching volumes, in up to three runs. One volume is always missing.
+function Props.volumes(k: Kit, x0: number, x1: number, y: number, zBack: number, depth: number, height: number, c: Color3)
+	local look: Look = { c = c, m = Enum.Material.Leather }
+	local gap = x0 + (x1 - x0) * k.rng:NextNumber(0.3, 0.7)
+	for i, r in { { x0, gap }, { gap + 2.6, x1 } } do
+		local a, b, h = r[1], r[2], height - i * 0.3
+		local z = zBack + depth
+		k:span(a, y, zBack, b, y + h, z, Kit.shade(look, 1.04 - i * 0.05), { shadow = false })
+		for _, f in { 0.2, 0.78 } do
+			k:span(a, y + h * f, z, b, y + h * f + 0.5, z + 0.1, L.brass, { shadow = false })
+		end
+		local n = math.max(1, math.round((b - a) / 2.8))
+		for j = 1, n - 1 do
+			local x = a + (b - a) * j / n
+			k:span(x - 0.16, y, z, x + 0.16, y + h + 0.05, z + 0.14, Kit.shade(look, 0.45), { shadow = false })
+		end
 	end
 end
 
@@ -179,10 +203,10 @@ function Props.teacup(k: Kit, at: Vector3, s: number, q: boolean?)
 end
 
 function Props.plates(k: Kit, at: Vector3, r: number, count: number)
+	k:cyl(at, r * 0.6, count * 0.75, Kit.shade(L.china, 0.8))
 	for i = 1, count do
 		local y = (i - 1) * 0.75
-		k:cyl(at + v3(0, y, 0), r * 0.6, 0.4, L.china)
-		k:cyl(at + v3(0, y + 0.4, 0), r, 0.3, if i == count then L.china else L.chinaBlue)
+		k:cyl(at + v3(0, y + 0.2, 0), r * (1 - i % 2 * 0.03), 0.5, if i == count then L.china else L.chinaBlue)
 	end
 	k:cyl(at + v3(0, count * 0.75 - 0.05, 0), r * 0.86, 0.06, L.chinaBlue)
 	k:cyl(at + v3(0, count * 0.75 - 0.03, 0), r * 0.78, 0.08, L.china)
@@ -213,28 +237,64 @@ local function leaf(k: Kit, from: Vector3, to: Vector3, width: number, look: Loo
 	k:egg(v3(width, width * 0.16, (to - from).Magnitude), cf, look, { shadow = false })
 end
 
--- Potted plant. style: "fern" arches, "bush" is round, "herb" is short
+-- Potted plant, standing on `at`. Every style is one character: "fern", "herb", "bush", "droop" (huge and tired),
+-- "cactus" (in a party hat), "pencil" (a tomato that needs help), "snake" (blades), "lone" (one leaf, very proud),
+-- "tulips", "palm".
 function Props.plant(k: Kit, at: Vector3, s: number, style: string, pot: Look?)
 	local g = k:group("Plant", at)
 	local rng = k.rng
 	local clay = pot or L.terracotta
-	g:lathe(Vector3.zero, { { 2.6 * s, 1.6 * s }, { 3 * s, 1.8 * s }, { 3.4 * s, 1.6 * s } }, clay)
-	g:cyl(v3(0, 5 * s, 0), 3.9 * s, 1.2 * s, clay)
-	g:cyl(v3(0, 6 * s, 0), 3.4 * s, 0.3 * s, L.soil)
+	if style == "droop" or style == "palm" then -- a big belly
+		g:lathe(Vector3.zero, { { 2.8 * s, 1 * s }, { 3.7 * s, 1.8 * s }, { 4 * s, 1.8 * s }, { 3.5 * s, 1.4 * s } }, clay)
+	else
+		g:lathe(Vector3.zero, { { 2.6 * s, 2.5 * s }, { 3.1 * s, 2.5 * s } }, clay)
+		g:cyl(v3(0, 5 * s, 0), 3.8 * s, 1.2 * s, clay)
+	end
+	g:cyl(v3(0, 6 * s, 0), 3.3 * s, 0.3 * s, L.soil)
 	local top = v3(0, 6.2 * s, 0)
 	local function green(): Look
 		return Kit.shade(if rng:NextNumber() < 0.5 then L.leaf else L.leafDark, rng:NextNumber(0.85, 1.25))
 	end
+	-- a leaf in two pieces, bent in the middle
+	local function arch(a: number, out: number, lift: number, fall: number, width: number)
+		local dir = v3(math.cos(a), 0, math.sin(a))
+		local mid = top + dir * out * 0.5 + v3(0, lift, 0)
+		local look = green()
+		leaf(g, top, mid, width * 0.75, look)
+		leaf(g, mid - dir * 0.6 * s, top + dir * out + v3(0, fall, 0), width, look)
+	end
 	if style == "fern" then
-		for i = 1, 15 do
-			local a = i * 2.4
-			local out = rng:NextNumber(5, 8.5) * s
+		for i = 1, 12 do
 			local lift = rng:NextNumber(3.5, 8) * s
+			arch(i * 2.4, rng:NextNumber(5, 8.5) * s, lift, lift * 0.5, 1.9 * s)
+		end
+	elseif style == "droop" then
+		for i = 1, 9 do -- broad leaves: up, over, and down past the rim
+			local a = i * 2.4
 			local dir = v3(math.cos(a), 0, math.sin(a))
-			local mid = top + dir * out * 0.5 + v3(0, lift, 0)
+			local side = v3(-dir.Z, 0, dir.X) * rng:NextNumber(-1, 1)
+			local out, up = rng:NextNumber(5.4, 8.4) * s, rng:NextNumber(5, 12) * s
+			local p1 = top + dir * out * 0.35 + v3(0, up, 0)
+			local p2 = top + dir * out * 0.85 + side * s + v3(0, up * 0.92, 0)
+			local p3 = top + dir * (out * 1.25) + side * 1.6 * s + v3(0, up * 0.92 - rng:NextNumber(3.4, 6) * s, 0)
 			local look = green()
-			leaf(g, top, mid, 1.5 * s, look)
-			leaf(g, mid - dir * 0.6 * s, top + dir * out + v3(0, lift * 0.55, 0), 2 * s, look)
+			g:rod(top, p1, 0.3 * s, L.leafDark, { shadow = false })
+			leaf(g, p1 - dir * 1.2 * s - v3(0, 0.6 * s, 0), p2 + dir * 1.1 * s, 5 * s, look)
+			leaf(g, p2 - dir * 1.2 * s + v3(0, 0.5 * s, 0), p3, 4.4 * s, Kit.shade(look, 0.92))
+		end
+		g:egg(v3(4, 0.5, 2.4) * s, v3(8.4 * s, 0.3, 1.2 * s), Kit.paint(L.leaf, rgb(168, 142, 62)), { shadow = false }) -- one gave up
+	elseif style == "palm" then
+		g:rod(top, top + v3(1, 9, 0.4) * s, 0.8 * s, L.oakDark)
+		g:rod(top + v3(1, 9, 0.4) * s, top + v3(0.6, 17, 0) * s, 0.6 * s, L.oakDark)
+		top += v3(0.6, 17, 0) * s
+		for i = 1, 10 do
+			arch(i * 2.4, rng:NextNumber(9, 13) * s, rng:NextNumber(3, 7) * s, -rng:NextNumber(1, 6) * s, 2.6 * s)
+		end
+	elseif style == "snake" then
+		for i = 1, 9 do
+			local a = i * 2.4
+			local dir = v3(math.cos(a), 0, math.sin(a))
+			leaf(g, top + dir * 0.8 * s, top + dir * (1.6 + i % 3 * 0.7) * s + v3(0, 8 + i * 7 % 5 * 1.7, 0) * s, 1.9 * s, green())
 		end
 	elseif style == "herb" then
 		for i = 1, 14 do
@@ -242,16 +302,60 @@ function Props.plant(k: Kit, at: Vector3, s: number, style: string, pot: Look?)
 			local dir = v3(math.cos(a), rng:NextNumber(0.9, 2.2), math.sin(a)).Unit
 			leaf(g, top + dir * s, top + dir * rng:NextNumber(3.5, 5.5) * s, 1.7 * s, green())
 		end
+	elseif style == "tulips" then
+		for i, c in { rgb(196, 92, 74), rgb(214, 160, 82), rgb(196, 92, 74) } do
+			local a = i * 2.1
+			local head = top + v3(math.cos(a) * 3, 9 - i * 1.4, math.sin(a) * 2) * s
+			g:rod(top, head, 0.3 * s, L.leaf)
+			g:egg(v3(2.4, 3.4, 2.4) * s, head + v3(0, 1.2 * s, 0), { c = c, m = Enum.Material.SmoothPlastic })
+			leaf(g, top, top + v3(math.cos(a + 0.8) * 3.4, 6, math.sin(a + 0.8) * 3) * s, 1.8 * s, green())
+		end
+	elseif style == "lone" then
+		g:rod(top, top + v3(0.6, 6, 0) * s, 0.35 * s, L.leaf)
+		leaf(g, top + v3(0.4, 5.4, 0) * s, top + v3(-4.6, 9, 1.4) * s, 3.4 * s, green())
+		g:box(v3(3, 1.6, 0.2) * s, CFrame.new(v3(1.6, 8.2, 2.4) * s) * CFrame.Angles(0, 0, 0.12), L.cream) -- its name plate
+		g:rod(top + v3(1.6, -0.4, 2.3) * s, top + v3(1.7, 1.6, 2.3) * s, 0.14 * s, L.oakLight)
+	elseif style == "cactus" then
+		local skin: Look = { c = rgb(94, 132, 84), m = Enum.Material.SmoothPlastic }
+		g:egg(v3(5.4, 11, 5.4) * s, top + v3(0, 4.6, 0) * s, skin)
+		g:rod(top + v3(2, 4, 0) * s, top + v3(4.4, 4.6, 0) * s, 1.1 * s, skin)
+		g:egg(v3(2.3, 5, 2.3) * s, top + v3(4.6, 6.4, 0) * s, skin)
+		for i = 0, 6 do
+			local a = i * 2.4
+			local p = top + v3(math.cos(a) * 2.6, 2 + i * 0.95, math.sin(a) * 2.6) * s
+			g:rod(p, p + v3(math.cos(a), 0.3, math.sin(a)) * 0.9 * s, 0.1 * s, L.cream, { shadow = false })
+		end
+		-- it is somebody's birthday
+		local hat = g:at(CFrame.new(top + v3(0.4, 9.4, 0) * s) * CFrame.Angles(0, 0, -0.2))
+		for i, look in { L.red, L.yellow, L.red, L.yellow } do
+			hat:cyl(v3(0, (i - 1) * 1.1 * s, 0), (2.1 - i * 0.42) * s, 1.12 * s, look)
+		end
+		hat:ball(v3(0, 4.9 * s, 0), 0.7 * s, L.cream)
+	elseif style == "pencil" then
+		local tip = top + v3(1, 14, 0) * s
+		g:rod(top + v3(1.6, -1, 0) * s, tip, 0.5 * s, L.yellow) -- the pencil
+		g:rod(tip, tip + v3(0.02, 0.9, 0) * s, 0.55 * s, Kit.paint(L.red, rgb(206, 132, 128)))
+		local bends =
+			{ top, top + v3(0.4, 5, 0.6) * s, top + v3(1.6, 9, 0.2) * s, top + v3(-1.6, 12.6, 0.6) * s, top + v3(-4.4, 11, 0.8) * s }
+		for i = 1, 4 do
+			g:rod(bends[i], bends[i + 1], 0.3 * s, L.leaf)
+			local side = if i % 2 == 0 then -1 else 1
+			leaf(g, bends[i + 1], bends[i + 1] + v3(side * 3.4, 0.8, 1.6) * s, 2 * s, green())
+			leaf(g, bends[i + 1], bends[i + 1] + v3(-side * 2.4, -0.6, -2) * s, 1.7 * s, green())
+		end
+		g:ball(bends[5] - v3(0, 1.8, 0) * s, 1.4 * s, { c = rgb(196, 70, 48), m = Enum.Material.SmoothPlastic, r = 0.08 })
+		g:ball(bends[4] - v3(-1, 1.6, -1) * s, 1 * s, { c = rgb(160, 168, 74), m = Enum.Material.SmoothPlastic, r = 0.08 })
+		g:hoop(CFrame.new(top + v3(1.4, 7.6, 0) * s) * CFrame.Angles(math.pi / 2, 0, 0), 0.7 * s, 0.25 * s, 5, L.red) -- string
 	else
-		for i = 1, 26 do
+		for i = 1, 22 do
 			local a = i * 2.4
 			local up = rng:NextNumber(0, 1)
 			local c = top + v3(math.cos(a) * (1 - up * 0.7) * 5, 2 + up * 8, math.sin(a) * (1 - up * 0.7) * 5) * s
 			local dir = (c - (top + v3(0, 2 * s, 0))).Unit
-			leaf(g, c - dir * 2 * s, c + (dir + v3(0, -0.35, 0)) * 2.4 * s, 2.9 * s, green())
+			leaf(g, c - dir * 2 * s, c + (dir + v3(0, -0.35, 0)) * 2.4 * s, 3.1 * s, green())
 		end
-		for i = 1, 4 do
-			local a = i * 1.7
+		for i = 1, 3 do
+			local a = i * 2.1
 			g:rod(top, top + v3(math.cos(a) * 2, 6, math.sin(a) * 2) * s, 0.22 * s, L.leafDark)
 		end
 	end
@@ -304,74 +408,6 @@ function Props.flowers(k: Kit, at: Vector3, s: number, color: Color3, second: Co
 	for i = 1, 6 do
 		local a = i * 1.05
 		leaf(g, v3(0, 7.4, 0) * s, v3(math.cos(a) * 6, 9, math.sin(a) * 6) * s, 2.8 * s, L.leafDark)
-	end
-end
-
--- Framed picture hanging on the wall plane z = 0, centre at (x, y)
-function Props.picture(k: Kit, x: number, y: number, w: number, h: number, kind: string, frame: Look?)
-	local g = k:group("Picture", v3(x, y, 0))
-	local f = frame or L.brass
-	local t = math.clamp(math.min(w, h) * 0.09, 1, 2.6)
-	g:span(-w / 2, -h / 2, 0, w / 2, h / 2, 0.5, L.cream, { shadow = false })
-	g:span(-w / 2 - t, h / 2, 0, w / 2 + t, h / 2 + t, 1.5, f)
-	g:span(-w / 2 - t, -h / 2 - t, 0, w / 2 + t, -h / 2, 1.5, f)
-	g:span(-w / 2 - t, -h / 2, 0, -w / 2, h / 2, 1.5, f)
-	g:span(w / 2, -h / 2, 0, w / 2 + t, h / 2, 1.5, f)
-	local m = math.min(w, h) * 0.1
-	local a, b = w / 2 - m, h / 2 - m
-	local function paint(c: Color3): Look
-		return { c = c, m = Enum.Material.Fabric }
-	end
-	if kind == "sea" then
-		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(196, 214, 216)), { shadow = false })
-		g:span(-a, -b, 0.62, a, -b * 0.1, 0.72, paint(rgb(58, 104, 122)), { shadow = false })
-		g:span(-a, -b, 0.72, a, -b * 0.55, 0.8, paint(rgb(38, 78, 98)), { shadow = false })
-		g:box(v3(a * 0.55, b * 0.12, 0.2), v3(a * 0.1, -b * 0.06, 0.85), paint(rgb(92, 56, 38)), { shadow = false })
-		g:wedge(
-			v3(0.2, b * 0.75, a * 0.34),
-			CFrame.new(a * 0.02, b * 0.4, 0.85) * CFrame.Angles(0, math.pi / 2, 0),
-			paint(rgb(240, 232, 212)),
-			{ shadow = false }
-		)
-		g:wedge(
-			v3(0.2, b * 0.55, a * 0.24),
-			CFrame.new(a * 0.32, b * 0.3, 0.85) * CFrame.Angles(0, -math.pi / 2, 0),
-			paint(rgb(226, 212, 184)),
-			{ shadow = false }
-		)
-	elseif kind == "flower" then
-		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 224, 200)), { shadow = false })
-		g:rod(v3(0, -b * 0.8, 0.7), v3(a * 0.1, b * 0.3, 0.7), 0.25, paint(rgb(74, 110, 62)))
-		for i = 0, 5 do
-			local q = i * math.pi / 3
-			g:egg(
-				v3(a * 0.5, a * 0.32, 0.3),
-				CFrame.new(a * 0.1 + math.cos(q) * a * 0.34, b * 0.35 + math.sin(q) * a * 0.34, 0.75) * CFrame.Angles(0, 0, q),
-				paint(rgb(198, 92, 84)),
-				{ shadow = false }
-			)
-		end
-		g:egg(v3(a * 0.32, a * 0.32, 0.5), v3(a * 0.1, b * 0.35, 0.85), paint(rgb(232, 186, 80)), { shadow = false })
-		g:egg(
-			v3(a * 0.7, a * 0.24, 0.3),
-			CFrame.new(a * 0.36, -b * 0.35, 0.72) * CFrame.Angles(0, 0, 0.6),
-			paint(rgb(84, 122, 70)),
-			{ shadow = false }
-		)
-	else -- hills
-		g:span(-a, -b, 0.5, a, b, 0.62, paint(rgb(232, 206, 164)), { shadow = false })
-		g:span(-a, b * 0.2, 0.62, a, b, 0.66, paint(rgb(172, 196, 204)), { shadow = false })
-		g:egg(v3(a * 0.3, a * 0.3, 0.2), v3(a * 0.45, b * 0.45, 0.72), paint(rgb(250, 226, 164)), { shadow = false })
-		g:span(-a, -b, 0.66, a, -b * 0.2, 0.76, paint(rgb(104, 128, 78)), { shadow = false })
-		g:span(-a, -b, 0.76, a, -b * 0.62, 0.84, paint(rgb(150, 142, 76)), { shadow = false })
-		for i = 0, 2 do
-			g:egg(
-				v3(a * 0.3, b * 0.36, 0.24),
-				v3(-a * 0.6 + i * a * 0.26, -b * 0.12 + (i % 2) * b * 0.06, 0.82),
-				paint(rgb(62, 88, 58)),
-				{ shadow = false }
-			)
-		end
 	end
 end
 

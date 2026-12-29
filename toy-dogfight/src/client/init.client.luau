@@ -17,6 +17,7 @@ local ORDER = {
 	"Effects",
 	"Parachutes",
 	"Ambience",
+	"Moments",
 	"Hud",
 	"Feed",
 	"Goals",

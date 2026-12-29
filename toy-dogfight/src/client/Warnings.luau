@@ -17,7 +17,8 @@ local C, F = Ui.Color, Ui.Fight
 local V2 = Vector2.new
 local new, group, text = UiKit.new, UiKit.group, UiKit.text
 
-export type View = { cam: CFrame, fov: number, size: Vector2, scale: number, mine: CFrame?, now: number }
+-- spot: a world point in pixels of the safe area; size: of the safe area
+export type View = { spot: (Vector3) -> (number, number, boolean), size: Vector2, scale: number, mine: CFrame?, now: number }
 
 local Warnings = {}
 Warnings.showing = ""
@@ -96,7 +97,7 @@ function Warnings.build(context: any, marks: any, hud: any)
 end
 
 function Warnings.pop(position: Vector3)
-	boom.at, boom.born = position, UiKit.now()
+	boom.at, boom.born = position, UiKit.now() + F.popAfter
 end
 
 -- The middle of the top of something `width` wide that stands under the plane. On a small phone the lever is on its left and
@@ -166,6 +167,10 @@ local function drawCard(view: View, kind: string, rollNow: boolean, losing: numb
 		-- offered only while braking would really make them fly past
 		card.brake.Visible = ctx.Threat.brakeNow or wait > 0
 		drawBrake(card.brake, card.brakeFill, wait)
+		-- without the brake the words stand in the middle of what is left
+		local chip = if card.brake.Visible then 52 else 10
+		card.words.Position = UDim2.fromOffset(if side < 0 then 38 else chip, 0)
+		card.words.Size = UDim2.new(1, -38 - chip, 1, -2)
 	end
 end
 
@@ -176,7 +181,7 @@ local function drawRing(view: View, missile: number?, rollNow: boolean)
 	if not missile or not mine then
 		return
 	end
-	local x, y = UiKit.project(view.cam, view.fov, view.size, mine.Position)
+	local x, y = view.spot(mine.Position)
 	local at = UDim2.fromOffset(x / view.scale, y / view.scale)
 	local near = Flight.Roll.shake
 	-- it meets the thin ring at the moment a roll helps, and closes on you after that
@@ -196,7 +201,7 @@ local function drawSlow(view: View): boolean
 	if not at then
 		return false
 	end
-	local x, y, front = UiKit.project(view.cam, view.fov, view.size, at)
+	local x, y, front = view.spot(at)
 	local wide, tall = view.size.X / view.scale, view.size.Y / view.scale
 	x, y = x / view.scale, y / view.scale
 	local touch = UiKit.device() == "touch"
@@ -222,10 +227,12 @@ local function drawPop(view: View)
 		return
 	end
 	local wide, tall = view.size.X / view.scale, view.size.Y / view.scale
-	local x, y, front = UiKit.project(view.cam, view.fov, view.size, boom.at)
+	local x, y, front = view.spot(boom.at)
 	x, y = x / view.scale, y / view.scale
-	if not front or x < 130 or x > wide - 130 or y < 190 or y > tall * 0.6 then
+	if not front or x < 130 or x > wide - 130 or y < 60 or y > tall * 0.6 then
 		x, y = wide / 2, tall / 2 - 40 -- off to the side: over the aim
+	else
+		y += if y - F.popUp > 190 then -F.popUp else F.popUp + 10 -- over the burst, or under it where the news is
 	end
 	boom.box.Position = UDim2.fromOffset(x, y - 26 * age / F.popTime)
 	-- lands big, sits, and is gone
@@ -241,6 +248,10 @@ function Warnings.update(view: View)
 	local up = view.mine ~= nil and ctx.Pilot.alive()
 	local missile: number?, behind: number? = if up then T.missile else nil, if up then T.behind else nil
 	local rollNow = missile ~= nil and T.rollNow
+	local flying = ctx.Pilot.state
+	if flying and (flying.rollTime or 0) > 0 then
+		missile, rollNow, behind = nil, false, nil -- you are answering it: say nothing until the roll is over
+	end
 	local kind = if missile then "missile" elseif behind then "behind" else ""
 	if behind and view.mine then
 		local at = UiKit.pose(behind)

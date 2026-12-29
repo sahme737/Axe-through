@@ -209,7 +209,7 @@ end
 
 -- Screens -----------------------------------------------------------------------------------------------
 
-export type Screen = { gui: any, root: any, width: number, height: number, scale: number, onLayout: ((Screen) -> ()) -> (), show: (boolean) -> () }
+export type Screen = { gui: any, root: any, width: number, height: number, scale: number, glass: Vector2, inset: Vector2, onLayout: ((Screen) -> ()) -> (), show: (boolean) -> () }
 
 local function camera(): Camera?
 	return workspace.CurrentCamera
@@ -233,7 +233,9 @@ function UiKit.scaleFor(size: Vector2): number
 end
 
 -- `whole` screens cover notch and all (backgrounds, world markers); the others stay inside the safe area
-function UiKit.screen(name: string, order: number, whole: boolean?): Screen
+-- `within`: a whole screen whose root lies exactly over the root of that other one. Its `glass` is the size a camera fills with
+-- its picture, in pixels, and `inset` where the root begins on it: on a phone with a notch the two are not the same
+function UiKit.screen(name: string, order: number, whole: boolean?, within: Screen?): Screen
 	local player = Players.LocalPlayer
 	local gui = new("ScreenGui", {
 		Name = name,
@@ -255,9 +257,19 @@ function UiKit.screen(name: string, order: number, whole: boolean?): Screen
 		if size.X < 1 then
 			size = UiKit.viewport()
 		end
+		screen.glass, screen.inset = size, Vector2.zero
+		local other = within and within.gui
+		if other and other.AbsoluteSize.X >= 1 then
+			size, screen.inset = other.AbsoluteSize, other.AbsolutePosition - gui.AbsolutePosition
+		end
 		local scale = UiKit.scaleFor(size)
 		scaler.Scale = scale
-		root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+		if within then
+			root.Position = UDim2.fromOffset(screen.inset.X, screen.inset.Y)
+			root.Size = UDim2.fromOffset(size.X / scale, size.Y / scale)
+		else
+			root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+		end
 		screen.scale, screen.width, screen.height = scale, size.X / scale, size.Y / scale
 		for _, fn in listeners do
 			fn(screen)
@@ -269,6 +281,8 @@ function UiKit.screen(name: string, order: number, whole: boolean?): Screen
 		width = 1280,
 		height = 720,
 		scale = 1,
+		glass = V2(1280, 720),
+		inset = Vector2.zero,
 		onLayout = function(fn)
 			table.insert(listeners, fn)
 			fn(screen)
@@ -277,7 +291,12 @@ function UiKit.screen(name: string, order: number, whole: boolean?): Screen
 			gui.Enabled = on
 		end,
 	}
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	for _, from in { gui, if within then within.gui else nil } :: { any } do
+		from:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+		if within then
+			from:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
+		end
+	end
 	layout()
 	return screen
 end
@@ -1243,7 +1262,7 @@ function UiKit.levelShare(view: Types.ProfileView): number
 	return math.clamp(view.levelInto / math.max(view.levelNeed, 1), 0, 1)
 end
 
--- Where a world point lands on a screen of `size` pixels. Third value: is it in front of the camera?
+-- Where a world point lands on a screen of `size` pixels: the whole glass, not camera.ViewportSize, which stops at the notch. Third value: is it in front of the camera?
 function UiKit.project(cam: CFrame, fov: number, size: Vector2, point: Vector3): (number, number, boolean)
 	local p = cam:PointToObjectSpace(point)
 	local depth = math.max(math.abs(p.Z), 0.01)

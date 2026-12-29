@@ -180,7 +180,8 @@ function draw(doc) {
 		}
 	}
 	root.innerHTML = "";
-	for (const g of doc.guis) for (const k of g.kids.filter(isGui)) place(k, root, rect(k, 0, 0, doc.w, doc.h, 1), g.name);
+	for (const g of doc.guis) for (const k of g.kids.filter(isGui)) { const [x, y, w, h] = g.rect || [0, 0, doc.w, doc.h]; place(k, root, rect(k, x, y, w, h, 1), g.name); }
+	if (doc.notch) root.insertAdjacentHTML("beforeend", `<div style="position:absolute;z-index:99;left:-14px;top:${doc.h / 2 - 85}px;width:44px;height:170px;border-radius:20px;background:#000"></div>`);
 	renderer.dispose();
 	return [...new Set(issues)];
 }

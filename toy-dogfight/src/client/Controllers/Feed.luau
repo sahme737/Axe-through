@@ -114,9 +114,13 @@ local function phone(): boolean
 	return screen.height < 600
 end
 
+-- A plane you took down bursts first: news and praise wait for it (Time.burst)
+local bursting = 0
+local later: { Mine } = {}
+
 -- On a phone there is no room for a tutorial line and a banner above the aim: news waits for the line to go
 local function held(): boolean
-	return lowered and phone()
+	return (lowered and phone()) or bursting > 0
 end
 
 local function clear()
@@ -270,6 +274,10 @@ function Feed.mine(entry: Mine)
 	if not screen.gui.Enabled then
 		return
 	end
+	if bursting > 0 then
+		table.insert(later, entry)
+		return
+	end
 	local now = UiKit.now()
 	local joined = #mine > 0 and now - since < Ui.Time.merge
 	if not joined then
@@ -322,6 +330,21 @@ local WAITS: { [string]: (any, number?) -> () } = {}
 function WAITS.Down(data, me)
 	addLine(data.by, data.slot, tostring(data.weapon or ""))
 	if me and data.by == me and data.slot ~= me then
+		bursting += 1
+		task.delay(Ui.Time.burst, function()
+			bursting -= 1
+			if bursting > 0 then
+				return
+			end
+			local waiting = later
+			later = {}
+			for _, entry in waiting do
+				Feed.mine(entry)
+			end
+			if not showing then
+				nextUp()
+			end
+		end)
 		local name = UiKit.nameOf(data.slot)
 		Feed.mine({ title = string.upper(name) .. " DOWN", short = name .. " down", rank = 20, size = 0, parts = 0 })
 	elseif me and data.assist == me and not showing then

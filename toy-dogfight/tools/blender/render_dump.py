@@ -150,6 +150,30 @@ for (mat, shadow), parts in groups.items():
     me.materials.append(bpy.data.materials.get(mat) or material(mat)); me.update()
     ob = bpy.data.objects.new(mat, me); scene.collection.objects.link(ob); ob.visible_shadow = bool(shadow)
 
+# ---- terrain: union of balls and blocks on a 4 stud grid, softened, like Roblox smooths its voxels --------------
+if os.path.exists(a.dump + ".terrain.json"):
+    TC = {"Grass": (112, 134, 66), "LeafyGrass": (74, 98, 52), "Mud": (128, 104, 78)}
+    lumps = json.load(open(a.dump + ".terrain.json"))
+    for tm in TC:
+        for far in (0, 1):
+            V, F = [], []
+            for l in lumps:
+                if l["m"] != tm or (l["at"][2] > 500) != bool(far): continue
+                v, f, _ = SHAPES["Block" if l.get("size") else "Ball"]; n = sum(map(len, V))
+                V.append(B(v * np.array(l.get("size") or [2 * l["r"]] * 3) + np.array(l["at"]))); F += [[i + n for i in face] for face in f]
+            if not V: continue
+            V = np.concatenate(V); me = bpy.data.meshes.new("terrain"); me.from_pydata(V.tolist(), [], F)
+            ob = bpy.data.objects.new("terrain", me); scene.collection.objects.link(ob)
+            rm = ob.modifiers.new("r", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = 10 if far else 4
+            tx = bpy.data.textures.new("t", "CLOUDS"); tx.noise_scale = 7
+            if tm == "LeafyGrass": dm = ob.modifiers.new("d", "DISPLACE"); dm.texture = tx; dm.strength = 6; dm.texture_coords = "GLOBAL"
+            bpy.context.view_layer.update(); me2 = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            ob.modifiers.clear(); ob.data = me2; n = len(me2.vertices); co3 = np.empty(n * 3); me2.vertices.foreach_get("co", co3)
+            me2.attributes.new("pcol", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.tile(lin([x / 255 for x in TC[tm]]) + [1], (n, 1)).ravel())
+            me2.attributes.new("puvw", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", co3)
+            me2.polygons.foreach_set("use_smooth", [True] * len(me2.polygons)); me2.materials.clear()
+            me2.materials.append(bpy.data.materials.get(tm if tm != "Mud" else "Ground") or material(tm if tm != "Mud" else "Ground"))
+
 # ---- light -------------------------------------------------------------------------------------------------------
 for l in data["lights"]:
     pos = np.array(l["c"][:3]); d = bpy.data.lights.new("l", "POINT")

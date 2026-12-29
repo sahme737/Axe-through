@@ -51,7 +51,8 @@ local LABEL_OVERRIDES: { [string]: { [string]: string } } = {
 }
 
 -- A place for a raised decal: Y points away from the surface.
-type Spot = { piece: string, cf: CFrame, size: number, lift: number, belly: Paints.Belly }
+type Spot = { piece: string, cf: CFrame, under: CFrame, size: number, lift: number } -- under: the same, Y pointing down
+local FLAT: Paints.Belly = { x = 0, rx = 1, rz = 1, height = 0 }
 
 type Plane = {
 	lists: { [string]: List },
@@ -144,9 +145,13 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		return w.rootZ.X + (w.tipZ.X - w.rootZ.X) * f, w.rootZ.Y + (w.tipZ.Y - w.rootZ.Y) * f
 	end
 	-- A slab is a wedge: full thickness at the front, thin at the back, so the chase camera sees a wing and not a plank.
-	local function slab(slot: string, u: number, width: number, front: number, back: number, raise: number)
-		local spec =
-			block(list, slot, v3(width, w.thick, back - front), rot * CFrame.Angles(0, math.pi, 0) + pt(u, (front + back) / 2, raise))
+	local function slab(slot: string, u: number, width: number, front: number, back: number, raise: number, slant: number?)
+		local spec = block(
+			list,
+			slot,
+			v3(width, w.thick, back - front),
+			rot * CFrame.Angles(0, math.pi + (slant or 0), 0) + pt(u, (front + back) / 2, raise)
+		)
 		spec.shape = "Wedge"
 	end
 	-- one panel between two distances out: a slab, triangles for the taper, a round leading edge
@@ -178,8 +183,17 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		list.detail, list.group = false, nil
 	end
 	local cut = w.span * w.tipAt
-	panel("Paint", 0, cut, w.thick)
+	-- From behind you must see at once whose plane it is: the whole top is the team's. The paint you own is underneath
+	-- (and on the body), where it shows in every turn. "Top" is the team colour too; only the explorer's map replaces it.
+	panel(if w.camber <= 0 and tag == nil then "Top" else "Team", 0, cut, w.thick)
 	panel("Team", cut, w.span, w.thick)
+	do
+		local l0, t0 = edge(0)
+		local l, t = edge(w.span * 0.9)
+		list.group = "under"
+		slab("Paint", w.span * 0.47, w.span * 0.86, math.max(l0, l) - 0.02, math.min(t0, t) - 0.06, -0.05)
+		list.group = nil
+	end
 	-- round tip
 	local l1, t1 = edge(w.span)
 	local chord = t1 - l1 + w.thick * 0.5
@@ -194,23 +208,25 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 	local bellyU, bellyR = cut * 0.42, cut * 0.525
 	if w.camber > 0 then
 		local l, t = edge(bellyU)
-		ball(list, "Paint", v3(bellyR * 2, w.camber * 2, (t - l) * 0.84), rot * lean + pt(bellyU, (l + t) / 2 - (t - l) * 0.03, -0.02))
+		ball(list, "Top", v3(bellyR * 2, w.camber * 2, (t - l) * 0.84), rot * lean + pt(bellyU, (l + t) / 2 - (t - l) * 0.03, -0.02))
 	end
 	-- team stripes: Red has one broad stripe, Blue two thin ones, so shape tells the teams apart too
+	local rake = math.rad(-16 * side) -- raked back like an arrowhead
 	local function stripe(u: number, width: number)
 		local l, t = edge(u)
 		if math.abs(w.tipZ.X - w.rootZ.X) > 0.4 then
 			l = math.max(l, w.tipZ.X) -- swept wing: the stripe lies on the sloping part only
 		end
 		list.detail = tag ~= nil
-		slab("Stripe", u, width, l, t, 0.045)
+		local short = (t - l) * 0.02 + width * 0.14 -- a raked band stays inside the wing's edges
+		slab("Stripe", u, width, l + short, t - short, 0.045, rake)
 		list.detail = false
 	end
 	if p.team == 2 then
-		stripe(cut + 0.2, 0.17)
-		stripe(cut + 0.52, 0.17)
+		stripe(cut + 0.14, 0.17)
+		stripe(cut + 0.46, 0.17)
 	else
-		stripe(cut + 0.32, 0.4)
+		stripe(cut + 0.3, 0.4)
 	end
 	if w.gun then
 		local l = edge(w.gun)
@@ -226,9 +242,9 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		table.insert(p.spots, {
 			piece = piece,
 			cf = CFrame.fromMatrix(pt(u, (l + t) / 2), out * side, up, Z) * lean,
+			under = CFrame.fromMatrix(pt(u, (l + t) / 2, -w.thick / 2 - 0.05), out * -side, -up, Z),
 			size = w.decalSize or 1.3,
 			lift = w.camber * math.sqrt(1 - f * f) + 0.03,
-			belly = { x = side * (bellyU - u), rx = bellyR, rz = (t - l) * 0.42, height = w.camber },
 		})
 	end
 	if tag == nil then
@@ -358,7 +374,7 @@ function BUILDERS.sprout(team: number): Plane
 	ball(t, "Team", v3(0.28, 2.2, 1.45), at(0, 0.85, 3.45))
 	finStripes(p, t, v3(0.28, 2.2, 1.45), at(0, 0.85, 3.45), 0.4)
 	local e = p.lists.engine
-	drum(e, "Team", v3(0, 0, -2.0), Z, 2.14, 1.25)
+	drum(e, "Paint", v3(0, 0, -2.0), Z, 2.14, 1.25)
 	ball(e, "Team", v3(2.14, 2.14, 1.1), at(0, 0, -2.6))
 	drum(e, "Brass", v3(0, 0, -1.35), Z, 2.22, 0.16)
 	drum(e, "Dark", v3(0, 0, -3.02), Z, 1.12, 0.16)
@@ -423,11 +439,11 @@ function BUILDERS.dart(team: number): Plane
 	end
 	ball(t, "Team", v3(0.9, 0.9, 1.5), at(0, 0.05, 3.6))
 	local e = p.lists.engine
-	ball(e, "Team", v3(1.32, 1.32, 3.6), at(0, 0, -2.1))
+	ball(e, "Paint", v3(1.32, 1.32, 3.6), at(0, 0, -2.1))
 	spare(e, function()
 		drum(e, "Brass", v3(0, 0, -1.95), Z, 1.36, 0.14)
 	end)
-	drum(e, "Trim", v3(0, 0, -3.1), Z, 1.1, 0.24)
+	drum(e, "Team", v3(0, 0, -3.1), Z, 1.12, 0.5)
 	for _, side in SIDES do
 		spare(e, function()
 			ball(e, "Dark", v3(0.34, 0.5, 1.0), at(side * 0.55, -0.32, -2.2))
@@ -490,18 +506,18 @@ function BUILDERS.bumble(team: number): Plane
 		decalSize = 1.05,
 	})
 	local t = p.lists.tail
-	ball(t, "Paint", v3(4.6, 0.36, 1.4), at(0, 0.5, 3.6))
+	ball(t, "Team", v3(4.6, 0.36, 1.4), at(0, 0.5, 3.6))
 	for _, side in SIDES do
 		ball(t, "Team", v3(0.38, 2.0, 1.75), at(side * 2.1, 0.72, 3.65))
 		finStripes(p, t, v3(0.38, 2.0, 1.75), at(side * 2.1, 0.72, 3.65), 0.36)
 	end
 	ball(t, "Team", v3(0.9, 0.9, 1.2), at(0, 0.4, 3.9))
 	local e = p.lists.engine
-	drum(e, "Team", v3(0, 0.1, -2.2), Z, 3.0, 1.1)
+	drum(e, "Paint", v3(0, 0.1, -2.1), Z, 3.0, 0.9)
 	detail(e, function()
 		drum(e, "Brass", v3(0, 0.1, -1.6), Z, 3.1, 0.18)
 	end)
-	drum(e, "Trim", v3(0, 0.1, -2.82), Z, 2.86, 0.2)
+	drum(e, "Team", v3(0, 0.1, -2.72), Z, 3.06, 0.4)
 	drum(e, "Dark", v3(0, 0.1, -2.86), Z, 2.4, 0.18)
 	for i = 0, 4 do -- chunky radial cylinders
 		local a = i / 5 * math.pi * 2
@@ -596,7 +612,7 @@ function BUILDERS.loop(team: number): Plane
 	drum(t, "Team", v3(0, 0.95, 3.65), X, 1.6, 0.2) -- round rudder
 	finStripes(p, t, v3(0.16, 1.6, 1.6), at(0, 0.95, 3.65), 0.3)
 	local e = p.lists.engine
-	drum(e, "Team", v3(0, 0, -1.75), Z, 1.85, 0.9)
+	drum(e, "Paint", v3(0, 0, -1.75), Z, 1.85, 0.9)
 	ball(e, "Team", v3(1.85, 1.85, 0.9), at(0, 0, -2.18))
 	drum(e, "Dark", v3(0, 0, -2.5), Z, 1.3, 0.2)
 	for i = 0, 4 do
@@ -671,7 +687,7 @@ function BUILDERS.comet(team: number): Plane
 		ball(t, "Team", v3(2.0, 0.24, 0.7), at(side * 0.95, 0.3, 4.75))
 	end
 	local e = p.lists.engine
-	drum(e, "Team", v3(0, 0, -2.0), Z, 1.76, 3.0)
+	drum(e, "Paint", v3(0, 0, -2.0), Z, 1.76, 3.0)
 	ball(e, "Team", v3(1.76, 1.76, 2.4), at(0, 0, -3.45))
 	spare(e, function()
 		drum(e, "Trim", v3(0, 0, -3.55), Z, 1.82, 0.2)
@@ -751,7 +767,7 @@ function BUILDERS.mallard(team: number): Plane
 		decalSize = 0.86,
 	})
 	local t = p.lists.tail
-	ball(t, "Paint", v3(0.5, 2.4, 1.6), at(0, 0.8, 4.0))
+	ball(t, "Team", v3(0.5, 2.4, 1.6), at(0, 0.8, 4.0))
 	ball(t, "Team", v3(3.9, 0.28, 1.25), at(0, 1.85, 4.15)) -- T tail
 	spare(t, function()
 		ball(t, "Team", v3(0.6, 0.6, 1.7), at(0, 1.85, 4.1))
@@ -986,6 +1002,7 @@ local function recolorFor(look: Types.Look): { [string]: string }
 	local gold = rankOf(look) >= 5 and not explorer
 	for _, piece in { "wingL", "wingR" } do
 		if explorer then
+			out[piece .. ".Top"] = "Map"
 			out[piece .. ".Paint"] = "Map"
 		end
 		if gold then
@@ -1015,6 +1032,14 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 	local explorer = Paints.designOf(look.decal) == "explorer"
 	if explorer then
 		addDial(p)
+		for _, piece in { "wingL", "wingR" } do -- the map on top needs the parts more than the underside does
+			local specs = p.lists[piece].specs
+			for i = #specs, 1, -1 do
+				if specs[i].group == "under" then
+					table.remove(specs, i)
+				end
+			end
+		end
 	end
 	addMastery(p, rankOf(look), look)
 	addToys(p, levelOf((look :: any).toys))
@@ -1023,7 +1048,7 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		list.keep = true
 		list.detail, list.group = true, "pattern"
 		if not explorer then -- the map covers the wing paint
-			Paints.pattern(list, look.paint, spot.cf, spot.size, spot.belly)
+			Paints.pattern(list, look.paint, spot.under, spot.size, FLAT)
 		end
 		list.detail, list.group = false, nil
 		local first = #list.specs + 1
@@ -1043,12 +1068,12 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		end
 	end
 	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
-	-- paint pattern and the small mastery trim, the round wing edges last
-	for _, pass in { "bits", "pattern", "toy", "mastery", "spare", "edge" } do
+	-- paint pattern and the small mastery trim, then the painted undersides, the round wing edges last
+	for _, pass in { "bits", "pattern", "toy", "mastery", "spare", "under", "edge" } do
 		local i = 1
 		while #specs > PlaneModel.MaxParts and i <= #specs do
 			local spec = specs[i]
-			if spec.detail and spec.slot ~= "Blur" and (spec.group or "bits") == pass then
+			if (spec.detail or pass == "under") and spec.slot ~= "Blur" and (spec.group or "bits") == pass then
 				table.remove(specs, i)
 			else
 				i += 1

@@ -37,5 +37,11 @@
 	{"name": "base_living_close", "from": [206, 58, -44], "at": [226, 42, 30], "fov": 66},
 	{"name": "base_hall", "from": [8, 58, 70], "at": [-2, 52, -130], "fov": 70},
 	{"name": "base_kitchen_wide", "from": [-314, 70, 56], "at": [-80, 56, -10], "fov": 72},
-	{"name": "mess_kitchen", "from": [-216, 70, 26], "at": [-78, 86, 18], "fov": 78}
+	{"name": "mess_kitchen", "from": [-216, 70, 26], "at": [-78, 86, 18], "fov": 78},
+	{"name": "chase_kitchen", "from": [-87, 65, 45], "at": [-139, 59, 33], "fov": 72},
+	{"name": "chase_window", "from": [-247, 67, -83], "at": [-231, 60, -31], "fov": 72},
+	{"name": "chase_living", "from": [76, 75, -24], "at": [129, 64, -15], "fov": 72},
+	{"name": "chase_books", "from": [241, 69, 91], "at": [217, 62, 43], "fov": 72},
+	{"name": "chase_hall", "from": [0, 68, 114], "at": [0, 59, 60], "fov": 72},
+	{"name": "chase_stairs", "from": [0, 65, -114], "at": [0, 58, -60], "fov": 72}
 ]

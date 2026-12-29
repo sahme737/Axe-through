@@ -21,17 +21,18 @@ export type Kit = typeof(setmetatable({} :: { parent: Instance, cf: CFrame, room
 
 Kit.L = {
 	-- paint and plaster
-	sage = { c = rgb(104, 139, 134), m = M.Wood },
-	sageDark = { c = rgb(74, 103, 99), m = M.Wood },
+	sage = { c = rgb(92, 116, 110), m = M.Wood },
+	sageDark = { c = rgb(62, 80, 75), m = M.Wood },
 	sageIn = { c = rgb(62, 82, 78), m = M.Wood },
 	bottle = { c = rgb(38, 58, 52), m = M.Wood },
-	cream = { c = rgb(236, 228, 208), m = M.SmoothPlastic },
-	white = { c = rgb(244, 241, 232), m = M.SmoothPlastic },
-	putty = { c = rgb(203, 192, 170), m = M.Plaster },
-	ceiling = { c = rgb(238, 232, 218), m = M.Plaster },
-	ochre = { c = rgb(222, 190, 132), m = M.Plaster },
-	forest = { c = rgb(82, 108, 88), m = M.Plaster },
-	forestTrim = { c = rgb(60, 84, 68), m = M.Wood },
+	cream = { c = rgb(222, 212, 190), m = M.SmoothPlastic },
+	white = { c = rgb(224, 219, 206), m = M.SmoothPlastic },
+	putty = { c = rgb(178, 167, 146), m = M.Plaster },
+	ceiling = { c = rgb(206, 198, 182), m = M.Plaster },
+	ochre = { c = rgb(198, 164, 112), m = M.Plaster },
+	forest = { c = rgb(60, 80, 68), m = M.Plaster },
+	base = { c = rgb(54, 78, 70), m = M.Wood }, -- kitchen base units, two tones with sage above
+	forestTrim = { c = rgb(46, 64, 54), m = M.Wood },
 	outside = { c = rgb(150, 108, 84), m = M.Brick },
 	-- wood
 	oak = { c = rgb(168, 116, 70), m = M.Wood, r = 0.04 },
@@ -52,15 +53,15 @@ Kit.L = {
 	enamel = { c = rgb(30, 34, 36), m = M.SmoothPlastic, r = 0.16 },
 	black = { c = rgb(28, 28, 30), m = M.SmoothPlastic, r = 0.08 },
 	-- stone and clay
-	marble = { c = rgb(238, 236, 232), m = M.Marble, r = 0.12 },
+	marble = { c = rgb(212, 208, 200), m = M.Marble, r = 0.12 },
 	marbleBlack = { c = rgb(46, 48, 52), m = M.Marble, r = 0.14 },
-	marbleTile = { c = rgb(232, 226, 212), m = M.Marble, r = 0.12 },
+	marbleTile = { c = rgb(204, 196, 180), m = M.Marble, r = 0.12 },
 	slate = { c = rgb(72, 74, 78), m = M.Slate },
 	brick = { c = rgb(150, 82, 62), m = M.Brick },
 	soot = { c = rgb(70, 54, 48), m = M.Brick },
-	tile = { c = rgb(242, 240, 232), m = M.SmoothPlastic, r = 0.14 },
+	tile = { c = rgb(220, 216, 204), m = M.SmoothPlastic, r = 0.14 },
 	grout = { c = rgb(176, 172, 162), m = M.Concrete },
-	china = { c = rgb(248, 246, 240), m = M.SmoothPlastic, r = 0.14 },
+	china = { c = rgb(226, 222, 212), m = M.SmoothPlastic, r = 0.14 },
 	chinaBlue = { c = rgb(58, 88, 158), m = M.SmoothPlastic, r = 0.1 },
 	terracotta = { c = rgb(182, 96, 62), m = M.Concrete },
 	soil = { c = rgb(58, 42, 32), m = M.Ground },
@@ -69,11 +70,12 @@ Kit.L = {
 	leatherDark = { c = rgb(116, 60, 34), m = M.Leather },
 	velvet = { c = rgb(46, 92, 78), m = M.Fabric },
 	mustard = { c = rgb(214, 160, 54), m = M.Fabric },
-	linen = { c = rgb(232, 224, 206), m = M.Fabric },
+	linen = { c = rgb(214, 205, 186), m = M.Fabric },
 	check = { c = rgb(84, 116, 164), m = M.Fabric },
 	curtain = { c = rgb(196, 170, 118), m = M.Fabric },
-	burgundy = { c = rgb(120, 32, 37), m = M.Carpet },
+	plum = { c = rgb(70, 48, 56), m = M.Carpet },
 	navy = { c = rgb(36, 48, 78), m = M.Carpet },
+	ochreWool = { c = rgb(182, 140, 78), m = M.Carpet },
 	wool = { c = rgb(228, 212, 176), m = M.Carpet },
 	-- plants, glass, light
 	leaf = { c = rgb(74, 132, 62), m = M.SmoothPlastic },
@@ -112,6 +114,12 @@ end
 -- This model is the household thing `id` of Layout.Smash: clients hide it while it is broken.
 function Kit.smash(self: Kit, id: string): Kit
 	self.parent:SetAttribute("Smash", id)
+	return self
+end
+
+-- Pure dressing: the client may take this model out of the world on low graphics. Never solid things.
+function Kit.fine(self: Kit): Kit
+	self.parent:AddTag("Fine")
 	return self
 end
 
@@ -208,9 +216,13 @@ function Kit.ball(self: Kit, at: Vector3, radius: number, look: Look, opts: Opts
 	return finish(self, part, Vector3.one * radius * 2, CFrame.new(at), look, opts)
 end
 
+local PLAIN: { [Enum.Material]: boolean } = { [M.Neon] = true, [M.Glass] = true, [M.SmoothPlastic] = true, [M.LeafyGrass] = true }
 -- Egg shape: any size on each axis.
 function Kit.egg(self: Kit, size: Vector3, at: CFrame | Vector3, look: Look, opts: Opts?): BasePart
 	local part = finish(self, Instance.new("Part"), size, toCF(at), look, opts)
+	if not PLAIN[look.m] then
+		part.Material = M.SmoothPlastic -- cloth, wood or sand stretched over a sphere mesh looks like carved wood
+	end
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = part

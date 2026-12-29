@@ -388,7 +388,7 @@ local Emitters: { [string]: Emitter } = {
 		texture = "puff",
 		size = { 3, 9 },
 		clear = { 0.15, 1 },
-		life = { 0.6, 0.9 },
+		life = { 0.7, 0.9 },
 		speed = { 14, 30 },
 		spread = 180,
 		drag = 5,
@@ -400,7 +400,7 @@ local Emitters: { [string]: Emitter } = {
 		texture = "puff",
 		size = { 2.4, 6 },
 		clear = { 0.05, 1 },
-		life = { 0.45, 0.7 },
+		life = { 0.6, 0.85 },
 		speed = { 4, 12 },
 		spread = 180,
 		drag = 5,
@@ -508,7 +508,7 @@ return {
 	Muzzle = { sparks = 2, puffs = 1 },
 	Impact = { spray = 7, sparks = 2 },
 	-- A confirmed hit: white pop plus paint flying back at the shooter. Misses only leave a splat.
-	Hit = { flash = 3.4, flashTime = 0.08, spray = 14, sparks = 7, streak = 1.2 }, -- streak: seconds without a hit before the tick starts low again
+	Hit = { flash = 3.4, flashTime = 0.08, spray = 14, sparks = 7, streak = 1.2, least = 0.04, pop = 0.13 }, -- streak: seconds without a hit before the tick starts low again
 	-- What is hit turns white. Every hit of yours shows, while the target is small on screen; anything that fills a good part of it (your own
 	-- plane, a fort, somebody nearer than `near`) keeps to one flash per `gap`: three a second is the safe limit
 	White = { time = 0.08, gap = 1 / 3, clear = 0.15, near = 20 },
@@ -527,9 +527,17 @@ return {
 	Reward = { stars = 5, rings = 3, gap = 0.09, out = 7, sparks = 12, streaks = 0.7 },
 	-- 0..1, sent to CameraRig.kick
 	-- So that you find them: a thin line in their colour round the nearest enemies in sight. High and Medium
-	Outline = { count = 4, range = 260, clear = 0.2, pale = 0.12, keep = 0.8 }, -- keep: one already marked counts as this much nearer
-	-- and a soft lamp over your own plane, so that it never sinks into a dark room
-	Lamp = { range = 12, brightness = 0.6, up = 5, color = rgb(255, 240, 214) },
+	Outline = {
+		count = 4,
+		keep = 0.8, -- one already marked counts as this much nearer
+		pale = 0.12,
+		clear = 0.62, -- where it is strongest
+		-- studs from the camera: nothing nearer, whole from, whole to, nothing beyond
+		near = 40,
+		full = 60,
+		fade = 140,
+		range = 220,
+	},
 	-- Speed you can feel: lines off the wing tips from this share of full boost, dust off a table you skim
 	Tips = { from = 0.72, width = 0.16, life = 0.32, clear = 0.45 },
 	Skid = { height = 4.5, speed = 24, gap = 0.07, level = 0.35, count = 2 },
@@ -582,9 +590,11 @@ return {
 	BlastColors = { rgb(255, 214, 92), rgb(255, 118, 146), rgb(116, 214, 255), rgb(150, 236, 150) },
 
 	Burst = {
-		flash = { radius = 9, time = 0.12, light = 40, color = rgb(255, 214, 150) },
+		least = 0.12, -- share of the screen's width it covers at its peak, however far away
+		farthest = 60, -- studs across, at the most
+		flash = { radius = 9, time = 0.3, hold = 0.65, light = 40, color = rgb(255, 214, 150) },
 		-- a ring that opens towards you: widths across in studs; yours is gold and has a second one behind it
-		ring = { pool = 6, from = 4, to = 26, thick = 1.2, time = 0.35, second = 0.1, clear = 0.1 },
+		ring = { pool = 6, from = 4, to = 26, thick = 1.2, time = 0.9, wider = 1.7, second = 0.1, clear = 0.1 },
 		puffs = { after = 0.05, cotton = 9, core = 5, low = { cotton = 4, core = 2 } },
 		wake = { time = 0.6, rate = 26 },
 		seed = { gravity = 18, spin = 17, lean = 0.45, drag = 1.6 }, -- one wing comes down like a sycamore seed
@@ -627,7 +637,7 @@ return {
 	Home = {
 		glass = 0.35, -- how much of the team colour a glowing shade or bulb takes: all of it is a flat red blob
 		pale = 0.25,
-		ambientMix = 0.3,
+		ambientMix = 0.3, -- a tint brighter than the room is dimmed first: it colours the shade and does not lift it
 		ambientSpeed = 2.4,
 	},
 	Dome = { color = rgb(214, 240, 255), pop = 7, chips = 24, glitter = 22 },
@@ -897,12 +907,6 @@ return {
 			{ center = v3(290, 73, 122.5), size = v3(108, 70, 0.4) },
 		},
 		paneRate = 0.0016, -- drops a second per square stud
-		dust = { -- where the sun comes in
-			{ center = v3(-210, 56, 58), size = v3(200, 70, 70) },
-			{ center = v3(0, 72, 104), size = v3(56, 66, 60) },
-			{ center = v3(224, 56, 74), size = v3(230, 70, 76) },
-		},
-		dustRate = 7,
 		cups = { v3(-206, 35.4, 9), v3(-172, 35.4, 20) }, -- breakfast tea on the kitchen table
 		cupRate = 2.5,
 		trainRate = 12,
@@ -922,9 +926,29 @@ return {
 		hitch = 0.25, -- longer frames are loading or a hidden window, not load
 		globalShadows = { Low = false, Medium = true, High = true },
 		lampShadows = { Low = false, Medium = false, High = true },
-		brightness = { Low = 0.6, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
-		exposure = { Low = -0.45, Medium = 0, High = 0 }, -- added to the place's own: without shadows white walls glare
-		sky = { Low = 0.35, Medium = 1, High = 1 }, -- of the sky's light on everything, indoors too when there are no shadows
+		-- The place file is lit for shadows (brightness 3.2, exposure 0.12, sky 0.5). Low has none, so it gets its own, flatter light:
+		-- brightness 1.8, exposure 0, sky 0.35, as it was before
+		brightness = { Low = 0.5625, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner
+		exposure = { Low = -0.12, Medium = 0, High = 0 }, -- added to the place's own: without shadows white walls glare
+		sky = { Low = 0.7, Medium = 1, High = 1 }, -- of the sky's light on everything, indoors too when there are no shadows
+		ambient = { -- what is left where no light falls; Effects leans it to whoever lives in the room
+			Low = Color3.new(0.8, 0.77, 0.73),
+			Medium = Color3.new(0.42, 0.41, 0.45),
+			High = Color3.new(0.42, 0.41, 0.45),
+		},
+		outdoor = {
+			Low = Color3.new(0.5, 0.52, 0.56),
+			Medium = Color3.new(0.4, 0.42, 0.48),
+			High = Color3.new(0.4, 0.42, 0.48),
+		},
+		-- What else the place file sets for the shadowed look, as Low keeps it: fog, grade, bloom, shine
+		low = {
+			Lighting = { EnvironmentSpecularScale = 0.8 },
+			Atmosphere = { Density = 0.28, Haze = 1.4 },
+			HouseGrade = { Contrast = 0.08, Saturation = 0.08 },
+			HouseBloom = { Intensity = 0.35, Threshold = 1.4 },
+		} :: { [string]: { [string]: number } },
+		rays = { Low = false, Medium = false, High = true }, -- Lighting.HouseRays
 	},
 	Settings = { quality = "Quality", reducedShake = "ReduceShake", reducedFlash = "ReduceFlash" }, -- keys read from ctx.Settings
 }

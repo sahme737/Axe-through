@@ -9,6 +9,8 @@ local Vector2, UDim2 = roblox.Vector2, roblox.UDim2
 
 local Env = {}
 local viewport = Vector2.new(1280, 720)
+local notch -- { glass, at: where the safe area begins on it, safeAt: AbsolutePosition of a gui in the safe area }
+Env.NOTCH = { glass = { 874, 401 }, at = { 62, 20 } } -- with size = { 750, 381 }: an iPhone lying on its side
 
 local function prop(class, name, get, set)
 	pcall(roblox.implementProperty, class, name, get, set)
@@ -25,12 +27,21 @@ sig("GuiButton", "Activated")
 sig("TextBox", "FocusLost")
 
 pcall(roblox.implementMethod, "Model", "PivotTo", function(self, cf)
-	local by = cf * self.PrimaryPart.CFrame:Inverse()
+	local main = self.PrimaryPart or self:FindFirstChildWhichIsA("BasePart", true)
+	if not main then
+		return
+	end
+	local by = cf * main.CFrame:Inverse()
 	for _, part in self:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.CFrame = by * part.CFrame
 		end
 	end
+end)
+
+pcall(roblox.implementMethod, "PVInstance", "GetPivot", function(self)
+	local main = self:IsA("BasePart") and self or self.PrimaryPart or self:FindFirstChildWhichIsA("BasePart", true)
+	return main and main.CFrame or roblox.CFrame.new()
 end)
 
 for class, names in { WorldRoot = { "BulkMoveTo" }, ParticleEmitter = { "Emit", "Clear" }, Trail = { "Clear" }, Sound = { "Play", "Stop" } } do
@@ -42,6 +53,10 @@ end
 -- Enough layout for touch tests: position, size, anchor and scale. No lists.
 local function rect(inst)
 	if inst.ClassName == "ScreenGui" then
+		if notch then
+			-- as measured in Studio: the corner of the safe area is (0, -58), the glass goes on to the left, above and below it
+			return if inst.ScreenInsets.Name == "None" then -notch.at + notch.safeAt else notch.safeAt, if inst.ScreenInsets.Name == "None" then notch.glass else viewport
+		end
 		return Vector2.zero, viewport
 	end
 	local scale, node = 1, inst
@@ -110,6 +125,7 @@ local NAMES = { "SkyBiscuit", "Pickles", "Marmalade", "Noodle", "Rusty", "Teaspo
 function Env.new(opts)
 	opts = opts or {}
 	viewport = Vector2.new(opts.size and opts.size[1] or 1280, opts.size and opts.size[2] or 720)
+	notch = opts.notch and { glass = Vector2.new(table.unpack(opts.notch.glass)), at = Vector2.new(table.unpack(opts.notch.at)), safeAt = Vector2.new(0, -58) }
 	-- the client waits for remotes the server makes
 	local h = H.new({ side = "server", quiet = opts.quiet ~= false, touch = opts.touch, studio = true })
 	h.require("Shared/Net")
@@ -143,6 +159,24 @@ function Env.new(opts)
 		end }
 	end
 	h.camera.ViewportSize = viewport
+	-- the engine tells every ScreenGui its place once it is on screen
+	h.fit = function()
+		for _, screen in h.gui:GetChildren() do
+			if screen.ClassName == "ScreenGui" then
+				screen.AbsolutePosition, screen.AbsoluteSize = rect(screen)
+				H.sigFor(screen, "prop:AbsoluteSize"):Fire()
+				H.sigFor(screen, "prop:AbsolutePosition"):Fire()
+			end
+		end
+	end
+	if notch then
+		h.glass, h.corner = notch.glass, notch.safeAt - notch.at
+		local bootClient = h.bootClient
+		h.bootClient = function()
+			bootClient()
+			h.fit()
+		end
+	end
 	h.measure = function()
 		measure(h.gui)
 	end

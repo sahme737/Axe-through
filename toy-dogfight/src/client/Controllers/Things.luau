@@ -67,7 +67,7 @@ type Thing = {
 	lights: { Light }?,
 	aim: Aim,
 }
-type Bundle = { units: { Model }, position: Vector3, floor: number, age: number, pop: number, count: number, to: number?, left: number }
+type Bundle = { units: { Model }, position: Vector3, floor: number, age: number, pop: number, count: number, to: number?, left: number, share: number? }
 
 local RANGE: { [string]: number } = { Low = 170, Medium = 270, High = 420 } -- further away toys are not drawn; bases show at twice that
 local UNITS: { [string]: number } = { Low = 1, Medium = 2, High = 4 } -- batteries drawn per bundle at most
@@ -654,6 +654,19 @@ local function drawBundles(dt: number)
 			end
 		end
 		local hidden = (at - eye).Magnitude > RANGE[level()] or (not b.to and b.age > life - 2.5 and math.floor(b.age * 6) % 2 == 1)
+		local clear: ((Vector3) -> number)? = ctx.CameraRig.clear
+		local share = if clear and not hidden then clear(at) else 1
+		hidden = hidden or share <= 0.02
+		if b.share ~= share and not hidden then -- never in front of the lens, or between it and your plane
+			b.share = share
+			for _, m in b.units do
+				for _, d in m:GetDescendants() do
+					if d:IsA("BasePart") then
+						d.LocalTransparencyModifier = 1 - share
+					end
+				end
+			end
+		end
 		local ring = if #b.units > 1 then 2.4 else 0
 		for i, m in b.units do
 			local a = b.age * 2.4 + i / #b.units * 2 * math.pi

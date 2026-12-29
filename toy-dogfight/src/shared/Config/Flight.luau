@@ -191,7 +191,9 @@ return {
 		boostBack = 5, -- studs the plane runs away from you as it takes off
 		brakeIn = 6, -- studs you are thrown towards it
 		brakeFov = 62,
-		pull = 7, -- 1/s
+		pull = 9, -- 1/s, twice over: about half a second, for the distance and the view alike
+		lens = { 11, 25 }, -- studs from the camera: batteries are gone at the first, whole at the second
+		lane = 5, -- studs either side of the line to your own plane that they keep free
 		diveFov = 4, -- degrees wider, straight down
 		fovResponse = 9, -- 1/s: the view opens with the boost, not after it
 		minDistance = 9, -- when squeezed by furniture

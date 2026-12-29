@@ -15,8 +15,8 @@ local v3 = Vector3.new
 local rgb = Color3.fromRGB
 
 Paints.Team = {
-	[1] = rgb(224, 38, 48),
-	[2] = rgb(24, 104, 232),
+	[1] = rgb(214, 26, 38),
+	[2] = rgb(20, 88, 240),
 }
 
 -- With no team (a kit on the workbench) each plane shows its own plastic colour.
@@ -91,9 +91,10 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 			reflect = gloss,
 			material = if paint.material == Enum.Material.Metal then Enum.Material.Metal else Enum.Material.SmoothPlastic,
 		},
-		Team = { color = team, reflect = 0.1 },
+		Team = { color = team, reflect = 0.04 }, -- hardly shiny: a mirrored sky turns red into pink
+		Top = { color = team, reflect = 0.04 }, -- wing tops
 		Stripe = cream,
-		StripeMid = if look.team == 2 then { color = team, reflect = 0.1 } else cream, -- uploaded meshes only
+		StripeMid = if look.team == 2 then { color = team, reflect = 0.04 } else cream, -- uploaded meshes only
 		Map = { color = rgb(226, 186, 118), reflect = 0.03 },
 		Gold = { color = rgb(255, 190, 44), reflect = 0.26 },
 		Pearl = { color = rgb(255, 246, 222), reflect = 0.14 },
@@ -105,7 +106,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		PlateInk = { color = rgb(84, 48, 30), reflect = 0.04 },
 		-- readable on any paint: a dark stripe on light paint, a cream one on dark paint
 		Mastery = if bright > 0.42 then { color = rgb(58, 62, 78), reflect = 0.1 } else cream,
-		Hub = { color = team, reflect = 0.1 },
+		Hub = { color = team, reflect = 0.04 },
 		Scarf = { color = team, reflect = 0 },
 		Goggles = { color = rgb(120, 214, 240), reflect = 0.25 },
 		Glass2 = { color = rgb(120, 190, 222), reflect = 0.3 },
@@ -233,7 +234,12 @@ function WING.explorer(c: Canvas)
 	-- slim points lying on the paper, long ones over short ones
 	local _, top = put(c, 1, 0, 0)
 	local function point(slot: string, long: number, wide: number, angle: number)
-		MeshKit.ball(c.list, slot, v3(wide * c.size, 0.14, long * c.size), c.cf * CFrame.new(0, top, 0) * CFrame.Angles(0, math.rad(angle), 0))
+		MeshKit.ball(
+			c.list,
+			slot,
+			v3(wide * c.size, 0.14, long * c.size),
+			c.cf * CFrame.new(0, top, 0) * CFrame.Angles(0, math.rad(angle), 0)
+		)
 	end
 	point("DecalB", 1.06, 0.24, 0)
 	point("DecalA", 1.0, 0.22, 90)
@@ -368,6 +374,11 @@ function Paints.bodyPattern(list: List, id: string, hull: Hull)
 				MeshKit.ball(list, "Trim", v3(0.22, d, d), MeshKit.frame(p, dir))
 			end
 		end
+	elseif pattern == "checks" then -- gingham: bands round the body crossed by one along the back
+		for _, f in { 0.02, 0.36, 0.66 } do
+			MeshKit.drum(list, "Trim", c + Z * (f * s.Z / 2), Z, s.Y * radius(f) + 0.05, 0.3)
+		end
+		MeshKit.ball(list, "Trim", v3(s.X * 0.3, s.Y * 1.03, s.Z * 0.99), CFrame.new(c))
 	elseif pattern == "twoTone" then
 		MeshKit.ball(list, "Trim", v3(s.X * 1.02, s.Y * 0.8, s.Z * 0.985), CFrame.new(c - Y * s.Y * 0.12))
 	end

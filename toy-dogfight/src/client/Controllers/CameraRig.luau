@@ -7,6 +7,8 @@
 --   CameraRig.punch(degrees, seconds)   the view tightens and springs back; nothing with "Less camera shake" either
 --   CameraRig.target(): number?    the enemy you are chasing: nearest to your nose, in sight and in range
 --   CameraRig.targetDistance()     studs, 30 to 120: how far ahead the aim circle sits
+--   CameraRig.clear(position): number   0..1, how much of a floating thing there may show: nothing right in front of the lens or
+--                                  between it and your own plane
 --   CameraRig.snap()               forget the past: the plane has just appeared somewhere else
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,7 +47,9 @@ local yaw, pitch = 0, 0
 local bank = 0
 local distance: number = Config.distance
 local kick = 0
-local pull = 0 -- studs further back (boost) or nearer (air brake)
+-- Boost and air brake: distance and view follow the same curve, eased at both ends, so that neither runs ahead of the other
+local pull, pullGoal = 0, 0 -- studs further back (boost) or nearer (air brake)
+local braced, bracedGoal = 0, 0 -- 0..1: how far the view has tightened for the brake
 local punch = { degrees = 0, seconds = 0.25, age = math.huge }
 local chased: number? = nil
 local aimDistance: number = Aim.far
@@ -115,17 +119,36 @@ local function chase(dt: number)
 	aimDistance += (want - aimDistance) * ease(Aim.response, dt)
 end
 
+function CameraRig.clear(position: Vector3): number
+	local far = (position - eye.Position).Magnitude
+	local share = math.clamp((far - Config.lens[1]) / (Config.lens[2] - Config.lens[1]), 0, 1)
+	local cf: CFrame? = if share > 0 then ctx.Pilot.cframe() else nil
+	if cf then
+		local line = cf.Position - eye.Position
+		local long = line.Magnitude
+		if long > 1 then
+			local along = (position - eye.Position):Dot(line.Unit)
+			if along > 0 and along < long - 3 then
+				local side = (position - eye.Position - line.Unit * along).Magnitude
+				share *= math.clamp((side - Config.lane) / Config.lane, 0, 1)
+			end
+		end
+	end
+	return share
+end
+
 function CameraRig.snap()
 	local cf: CFrame? = ctx.Pilot and ctx.Pilot.cframe()
 	if cf then
 		yaw, pitch = Flight.angles(cf.LookVector)
-		bank, pull = 0, 0
+		bank, pull, pullGoal, braced, bracedGoal = 0, 0, 0, 0, 0
 		distance = LAUNCH
 	end
 end
 
 -- How far the camera may stand from `from` along `offset`: the wide feeler eases it in early, the thin one is final.
-local function reach(from: Vector3, offset: Vector3, dt: number): number
+-- `extra` of it is already eased by whoever asks.
+local function reach(from: Vector3, offset: Vector3, dt: number, extra: number): number
 	local full = offset.Magnitude
 	local soft, near = full, full
 	local a = Collide.cast(from, offset, SOFT)
@@ -135,9 +158,10 @@ local function reach(from: Vector3, offset: Vector3, dt: number): number
 		near = if b then (b - from).Magnitude else full
 	end
 	soft = math.max(soft, math.min(near, Config.minDistance))
+	soft -= extra
 	distance += (soft - distance) * ease(if soft < distance then SQUEEZE else RELEASE, dt)
-	distance = math.clamp(distance, 0.5, math.max(near, 0.5))
-	return distance
+	distance = math.clamp(distance, 0.5 - extra, math.max(near, 0.5) - extra)
+	return distance + extra
 end
 
 local function standard(): number
@@ -150,25 +174,25 @@ local function fly(dt: number, cf: CFrame, state: Flight.State)
 	local slot: number? = ctx.Pilot.slot
 	local braking = slot ~= nil and ctx.RemotePlanes.braking(slot)
 	local want = if state.boosting then Config.boostBack elseif braking then -Config.brakeIn else 0
-	pull += (want * lively - pull) * ease(Config.pull, dt)
+	local p = ease(Config.pull, dt)
+	pullGoal += (want * lively - pullGoal) * p
+	pull += (pullGoal - pull) * p
+	bracedGoal += ((if braking then lively else 0) - bracedGoal) * p
+	braced += (bracedGoal - braced) * p
 	local look = cf.LookVector
 	local wantYaw, wantPitch = Flight.angles(look)
 	local k = ease(Config.follow, dt)
 	yaw, pitch = turn(yaw, wantYaw, k), pitch + (wantPitch - pitch) * k
 	bank += (state.bank * Config.roll - bank) * k
 	local at = cf.Position
-	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, standard() + pull))
-	local spot = at + offset.Unit * reach(at, offset, dt)
+	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, standard()))
+	local spot = at + offset.Unit * reach(at, offset + offset.Unit * pull, dt, pull)
 	-- looks at a point ahead of the nose, so a turn opens the view into the turn
 	eye = CFrame.lookAt(spot, at + look * Config.lookAhead + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, -bank)
 	local stats = ctx.Pilot.stats()
 	local rush = math.clamp((state.speed - stats.speed) / math.max(1, stats.boostSpeed - stats.speed), 0, 1)
 	local wide = Config.fov + (Config.boostFov - Config.fov) * (if state.boosting then math.max(rush, 0.5) else rush * 0.6)
-	if braking and lively > 0 then
-		wide = Config.brakeFov
-	else
-		wide += Config.diveFov * math.clamp(-look.Y / 0.8, 0, 1) * lively
-	end
+	wide += Config.diveFov * math.clamp(-look.Y / 0.8, 0, 1) * lively
 	fov += (wide - fov) * ease(Config.fovResponse, dt)
 end
 
@@ -228,7 +252,7 @@ local function circle(dt: number)
 			offset = Vector3.new(sin(watch.angle) * out, out * 0.35, cos(watch.angle) * out)
 		end
 	end
-	local spot = watch.focus + offset.Unit * reach(watch.focus, offset, dt)
+	local spot = watch.focus + offset.Unit * reach(watch.focus, offset, dt, 0)
 	local goal = CFrame.lookAt(spot, watch.focus)
 	-- glide when it is a short way, so the first moment does not jerk
 	eye = if (spot - eye.Position).Magnitude < 60 then eye:Lerp(goal, ease(7, dt)) else goal
@@ -313,7 +337,7 @@ local function step(dt: number)
 	punch.age += dt
 	local t = math.min(punch.age / punch.seconds, 1)
 	local tight = if t < 0.2 then t / 0.2 else ((1 - t) / 0.8) ^ 2 -- in over three frames, then out
-	camera.FieldOfView = fov - punch.degrees * tight
+	camera.FieldOfView = fov - punch.degrees * tight - (if current == "fly" then (Config.fov - Config.brakeFov) * braced else 0)
 	chase(dt)
 end
 

@@ -93,6 +93,7 @@ end
 
 local function hall(root: Kit)
 	local k = root:group("HallMess")
+	sock(k, CFrame.new(65.2, 88, -50) * CFrame.Angles(0, math.pi / 2, -0.12), 0.8, L.mustard, L.navy) -- the duct ate the other one
 	sock(k, CFrame.new(4.4, 107, -110) * CFrame.Angles(0, 0.5, 0.05), 0.95, L.red, L.wool)
 	friedEgg(k, CFrame.new(59.4, 50, -55) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.new(3, 3, 1.7), 0.5, 7) -- on the mirror
 	paws(k, CFrame.new(-52, 0, 32) * CFrame.Angles(0, rad(-78), 0), 5, Kit.shade(jam, 1.15))
@@ -120,9 +121,9 @@ local function living(root: Kit)
 		local x, z = 190 + i * 3.4 + (i % 3) * 3, -70 + i * 3.1 - (i % 4) * 2.4
 		k:ball(v3(x, 1.7, z), 0.9 + (i % 3) * 0.15, if i % 3 == 0 then yolk else milk)
 	end
-	-- a slice on the curtain pole, and Grandpa's boat picture has an egg for a sun
+	-- a slice on the curtain pole, and the poster over the television has an egg for a sun
 	toast(k, CFrame.new(224, 118, 115) * CFrame.Angles(0, math.pi, -0.2), 0.8, jam)
-	friedEgg(k, CFrame.new(230, 98, -118.6), 0.62, 6)
+	friedEgg(k, CFrame.new(216, 85, -118.9), 0.62, 5)
 end
 
 return {

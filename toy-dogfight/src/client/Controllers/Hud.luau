@@ -470,8 +470,9 @@ local function buildOwn(root: any)
 end
 
 local function buildGlow(root: any)
-	-- soft red edges when badly hurt: steady, never flashing
-	for i, spec in { { 0, 0, 0.12, 1, 0 }, { 0.88, 0, 0.12, 1, 180 }, { 0, 0, 1, 0.12, 90 }, { 0, 0.86, 1, 0.14, 270 } } do
+	-- thin red edges when badly hurt: they breathe slowly, never flash
+	local w = Ui.Hud.hurt.edge
+	for i, spec in { { 0, 0, w, 1, 0 }, { 1 - w, 0, w, 1, 180 }, { 0, 0, 1, w, 90 }, { 0, 1 - w, 1, w, 270 } } do
 		local edge = new("Frame", {
 			Name = "Hurt",
 			Position = UDim2.fromScale(spec[1], spec[2]),
@@ -480,7 +481,7 @@ local function buildGlow(root: any)
 			Visible = false,
 			ZIndex = -5,
 		}, root)
-		UiKit.fade(edge, 0.55, 1, spec[5] :: number)
+		UiKit.fade(edge, Ui.Hud.hurt.clear, 1, spec[5] :: number)
 		glow[i] = edge
 	end
 end
@@ -522,7 +523,7 @@ local function updateOwn(now: number)
 	if slot and alive then
 		local health, most = slot:GetAttribute("Health") or 0, slot:GetAttribute("MaxHealth") or 100
 		local share = health / math.max(most, 1)
-		hurt = share < Combat.HitFeedback.lowHealth
+		hurt = share < Ui.Hud.hurt.share
 		local label = tostring(math.ceil(health))
 		if healthLabel.Text ~= label then
 			local fresh = healthLabel.Text == ""
@@ -554,8 +555,10 @@ local function updateOwn(now: number)
 			end
 		end
 	end
+	local breath = Ui.Hud.hurt.breath * (0.5 + 0.5 * math.sin(now * 2 * math.pi / Ui.Hud.hurt.seconds))
 	for _, edge in glow do
 		edge.Visible = hurt
+		edge.BackgroundTransparency = breath
 	end
 
 	if slot and not touch then
@@ -596,6 +599,7 @@ local reticle: any
 local reticleRing: any
 local hitMark: any
 local hitUntil, downUntil = 0, 0
+local gone: { [number]: number } = {} -- slot -> when it went down
 local hitSlot, hitAt = 0, -9 -- who you are hitting, and since when not any more
 local lead: any
 local bracket: any
@@ -760,11 +764,18 @@ local function setIcon(icon: string)
 end
 
 local used: { [string]: boolean } = {}
+-- Where a world point lands, in pixels from the corner of the safe area: marks.root begins there
+local function spot(from: CFrame, wide: number, at: Vector3): (number, number, boolean)
+	local x, y, front = UiKit.project(from, wide, marks.glass, at)
+	return x - marks.inset.X, y - marks.inset.Y, front
+end
+
+-- `size`: the safe area in pixels. Everything that keeps off edges and thumbs measures from it
 local cam: CFrame, fov: number, size: Vector2, scale: number = CFrame.new(), 70, V2(1280, 720), 1
 
 -- Points at a world position: a tag on it when it is on screen, an arrow at the edge when not
 local function point(key: string, at: Vector3, team: number, label: string, color: Color3, onlyOff: boolean?)
-	local x, y, front = UiKit.project(cam, fov, size, at)
+	local x, y, front = spot(cam, fov, at)
 	local w, h = size.X, size.Y
 	local inset = H.arrowInset * scale
 	local on = front and x > inset and x < w - inset and y > inset and y < h - inset
@@ -860,13 +871,13 @@ local function doorway(n: number?, at: Vector3): (Vector3?, boolean)
 end
 
 local function drawGate(at: Vector3, color: Color3)
-	local x, y, front = UiKit.project(cam, fov, size, at)
+	local x, y, front = spot(cam, fov, at)
 	local inset = H.arrowInset * scale
 	if not front or x < inset or x > size.X - inset or y < inset or y > size.Y - inset then
 		return -- the arrow at the edge says it
 	end
 	local depth = math.max((at - cam.Position):Dot(cam.LookVector), 1)
-	local unit = size.Y / (2 * depth * math.tan(math.rad(fov / 2))) / scale -- units on screen per stud there
+	local unit = marks.glass.Y / (2 * depth * math.tan(math.rad(fov / 2))) / scale -- units on screen per stud there
 	local wide = math.clamp(H.gate.X * unit, H.gateSmall, H.gateLarge)
 	local tall = wide * H.gate.Y / H.gate.X
 	through = tall / 2 - 18
@@ -1034,8 +1045,8 @@ local function chip(team: number, from: Vector3)
 	end
 	local camera = workspace.CurrentCamera
 	local s = marks.scale
-	local view = UiKit.viewport()
-	local x, y, front = UiKit.project(camera.CFrame, camera.FieldOfView, view, from)
+	local view = V2(marks.width, marks.height) * s
+	local x, y, front = spot(camera.CFrame, camera.FieldOfView, from)
 	if not front or x < 0 or y < 0 or x > view.X or y > view.Y then
 		x, y = view.X / 2, view.Y / 2
 	end
@@ -1065,7 +1076,7 @@ local function updateMarks(now: number)
 	if not camera then
 		return
 	end
-	cam, fov, size, scale = camera.CFrame, camera.FieldOfView, UiKit.viewport(), marks.scale
+	cam, fov, size, scale = camera.CFrame, camera.FieldOfView, V2(marks.width, marks.height) * marks.scale, marks.scale
 	local n = UiKit.mySlot()
 	local slot = UiKit.slot(n)
 	local mine = if n and slot and slot:GetAttribute("Alive") then ctx.RemotePlanes.pose(n) else nil
@@ -1076,7 +1087,7 @@ local function updateMarks(now: number)
 	local best: number?, bestDot, bestLead = nil, math.cos(math.rad(H.leadCone)), Vector3.zero
 	if mine then
 		local ahead = mine.Position + mine.LookVector * (ctx.CameraRig.targetDistance() :: number)
-		local x, y, front = UiKit.project(cam, fov, size, ahead)
+		local x, y, front = spot(cam, fov, ahead)
 		reticle.Visible = front
 		reticle.Position = UDim2.fromOffset(x / scale, y / scale)
 	end
@@ -1101,7 +1112,7 @@ local function updateMarks(now: number)
 				local from = if mine then mine.Position else eye
 				local d = (cf.Position - from).Magnitude
 				local friend = team == myTeam
-				local x, y, front = UiKit.project(cam, fov, size, cf.Position + Vector3.new(0, 4.5, 0))
+				local x, y, front = spot(cam, fov, cf.Position + Vector3.new(0, 4.5, 0))
 				local mate = friend and UiKit.isMate(i)
 				local near = mate or d < (if friend then H.friendRange else H.markRange)
 				local seen = front and near and x > 0 and x < size.X and y > 0 and y < size.Y
@@ -1127,7 +1138,7 @@ local function updateMarks(now: number)
 					t.box.Visible = true
 					local high = y / scale
 					if i == framed then
-						local _, middle = UiKit.project(cam, fov, size, cf.Position)
+						local _, middle = spot(cam, fov, cf.Position)
 						high = math.min(high, middle / scale - reach)
 					end
 					t.box.Position = UDim2.fromOffset(x / scale, high)
@@ -1155,7 +1166,7 @@ local function updateMarks(now: number)
 	lead.Visible = best ~= nil
 	local onTarget = false
 	if best and mine then
-		local x, y = UiKit.project(cam, fov, size, bestLead)
+		local x, y = spot(cam, fov, bestLead)
 		lead.Position = UDim2.fromOffset(x / scale, y / scale)
 		onTarget = bestDot > math.cos(math.rad(3))
 	end
@@ -1165,7 +1176,7 @@ local function updateMarks(now: number)
 	local body = if other and mine and other:GetAttribute("Alive") then ctx.RemotePlanes.pose(foe) else nil
 	target.box.Visible = false
 	if other and body then
-		local x, y, front = UiKit.project(cam, fov, size, body.Position)
+		local x, y, front = spot(cam, fov, body.Position)
 		target.box.Visible = front
 		target.box.Position = UDim2.fromOffset(x / scale, y / scale + 62)
 		target.name.Text = ""
@@ -1197,7 +1208,7 @@ local function updateMarks(now: number)
 	if held ~= 0 or ready ~= 0 then
 		local at = UiKit.pose(if held ~= 0 then held else ready)
 		if at then
-			local x, y, front = UiKit.project(cam, fov, size, at)
+			local x, y, front = spot(cam, fov, at)
 			lockLabel.Visible = front
 			lockLabel.Position = UDim2.fromOffset(x / scale, y / scale + 68)
 			lockLabel.Text = if held ~= 0 then "LOCKED" elseif UiKit.device() == "touch" then "LOCK" else `[{(if UiKit.isPad() then Ui.Keys.gamepad else Ui.Keys.mouse).lock}] LOCK`
@@ -1217,7 +1228,7 @@ local function updateMarks(now: number)
 	if lockSlot ~= 0 then
 		local at = UiKit.pose(lockSlot)
 		if at then
-			local x, y, front = UiKit.project(cam, fov, size, at)
+			local x, y, front = spot(cam, fov, at)
 			local k = math.clamp((now - lockSince) / L.time, 0, 1)
 			bracket.Visible = front
 			bracket.Position = UDim2.fromOffset(x / scale, y / scale)
@@ -1260,7 +1271,7 @@ local function updateMarks(now: number)
 		tally.label.Visible = live
 		if live then
 			tally.pos = UiKit.pose(tally.slot) or tally.pos
-			local x, y, front = UiKit.project(cam, fov, size, tally.pos)
+			local x, y, front = spot(cam, fov, tally.pos)
 			tally.label.Visible = front
 			tally.label.Position = UDim2.fromOffset(x / scale + 34, y / scale + 6)
 			tally.label.TextTransparency = math.max(0, age - 0.7) / 0.3
@@ -1269,12 +1280,17 @@ local function updateMarks(now: number)
 	end
 
 	pointAll(if mine then mine.Position else eye, myTeam, now)
-	Warnings.update({ cam = cam, fov = fov, size = size, scale = scale, mine = mine, now = now })
+	Warnings.update({ spot = function(at: Vector3)
+		return spot(cam, fov, at)
+	end, size = size, scale = scale, mine = mine, now = now })
 end
 
 -- Your shot has landed: a white cross on the aim, and one number per plane that grows while you stay on it
 function Hud.hit(slot: number, _damage: number, total: number, streak: number)
 	local now = UiKit.now()
+	if now - (gone[slot] or -9) < 1 then
+		return -- it is a burst by now: nothing over that
+	end
 	hitSlot, hitAt = slot, now
 	hitUntil = now + Combat.HitFeedback.markerTime
 	if now >= downUntil then
@@ -1332,8 +1348,16 @@ local function onGame(kind: string, data: any)
 	end
 	local me = UiKit.mySlot()
 	local now = UiKit.now()
+	if kind == "Down" and data.slot then
+		gone[data.slot] = now
+		for _, tally in tallies do
+			if tally.slot == data.slot then
+				tally.born = -9
+			end
+		end
+	end
 	if kind == "Down" and typeof(data.pos) == "Vector3" and (data.slot == me or data.by == me or data.assist == me) and me then
-		chip(UiKit.teamOf(data.slot), data.pos)
+		task.delay(Ui.Time.burst, chip, UiKit.teamOf(data.slot), data.pos)
 	end
 	if kind == "Hit" and me then
 		if data.slot == me and data.by and data.by ~= me and data.by ~= 0 then
@@ -1394,9 +1418,9 @@ end
 function Hud.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	marks = UiKit.screen("Marks", 4, true)
 	hud = UiKit.screen("Hud", 6)
-	buildGlow(marks.root)
+	marks = UiKit.screen("Marks", 4, true, hud)
+	buildGlow(marks.gui)
 	buildMarks(marks.root)
 	bigPointer()
 	buildScore(hud.root)

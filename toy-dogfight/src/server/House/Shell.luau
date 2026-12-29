@@ -24,7 +24,7 @@ local OUT = {
 	east = -Vector3.xAxis,
 }
 
--- Big black-framed window in wall-local space: glass, thick posts, thin glazing bars, latches, sill, raindrops.
+-- Big black-framed window in wall-local space: glass, thick posts, thin glazing bars, latches, sill.
 local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, bays: number, cols: number, rows: number, sill: number)
 	local g = k:group("Window")
 	local black = Kit.paint(L.black, rgb(34, 36, 36))
@@ -56,13 +56,6 @@ local function window(k: Kit, x0: number, y0: number, x1: number, y1: number, ba
 		if math.abs(y - split) > 3 then
 			g:span(x0, y - 0.45, -3, x1, y + 0.45, -1.2, black)
 		end
-	end
-	-- rain on the outside of the panes
-	local rng = k.rng
-	for _ = 1, bays * 8 do
-		local x, y = rng:NextNumber(x0 + 4, x1 - 4), rng:NextNumber(y0 + 5, y1 - 5)
-		local long = if rng:NextNumber() < 0.3 then rng:NextNumber(2, 5) else rng:NextNumber(0.5, 0.9)
-		g:box(v3(0.28, long, 0.14), v3(x, y, -2.5), { c = rgb(235, 244, 250), m = M.Glass, t = 0.35, r = 0.2 }, { shadow = false })
 	end
 	-- casing and sill
 	local white = L.white
@@ -208,6 +201,18 @@ function Shell.build(root: Kit)
 		casing(e, holes[2], L.sage, 4, true)
 		ductTrim(e, holes[3])
 		skirting(e, -100, 100, { { holes[1][1] - 5, holes[1][3] + 5 } }, L.bottle)
+		-- who is how tall, in pencil on the door frame. The low one is the cat.
+		local chart = e:group("HeightChart", v3(holes[1][3] + 1, 0, 1.3)):fine()
+		local pencil: Look = { c = rgb(206, 200, 180), m = M.SmoothPlastic }
+		for i, m in { { 11, 1.2 }, { 31, 2.2 }, { 36.4, 1.8 }, { 38.8, 2.4 }, { 45, 2 } } do
+			chart:span(0, m[1], 0, m[2], m[1] + 0.22, 0.1, pencil, { shadow = false })
+			chart:box(
+				v3(1 + i % 2 * 0.5, 0.2, 0.1),
+				CFrame.new(1.2, m[1] + 1, 0.05) * CFrame.Angles(0, 0, 0.12 - i % 3 * 0.1),
+				if i == 4 then L.red else pencil,
+				{ shadow = false }
+			)
+		end
 		for _, side in { { n, -344, -64 }, { w, -100, 100 }, { s, 64, 344 }, { e, -100, -62 }, { e, -36, 100 } } do
 			cornice(side[1] :: Kit, side[2] :: number, side[3] :: number, 120, L.cream)
 		end
@@ -324,6 +329,29 @@ function Shell.build(root: Kit)
 		panels(east, -150, 150, { { eh[1][1] - 6, eh[1][3] + 6 } })
 		panels(north, -60, 60, { { -28, 28 } })
 		panels(south, -60, 60, {})
+		-- scuffs where boots, scooters and one tray went past, and a hand that had been in the jam
+		local scuff: Look = { c = rgb(150, 138, 120), m = M.SmoothPlastic }
+		for _, s in
+			{
+				{ west, 1, 13.6, 4.6, 0.06 },
+				{ west, 4.4, 14.9, 2.6, 0.02 },
+				{ west, 14, 21.8, 1.8, -0.5 },
+				{ west, -8, 7.6, 3.6, 0.1 },
+				{ east, -50, 15.2, 5.6, -0.05 },
+				{ east, -63, 13.4, 2.4, 0.2 },
+				{ east, 45, 18.6, 3.2, 0.12 },
+				{ east, 49, 7.8, 2.2, -0.2 },
+			} :: { { any } }
+		do
+			local wallK: Kit = s[1]
+			wallK:box(v3(s[4], 0.32, 0.08), CFrame.new(s[2], s[3], 0.64) * CFrame.Angles(0, 0, s[5]), scuff, { shadow = false })
+		end
+		local hand = east:group("JamHand", CFrame.new(-47, 23.4, 0.62) * CFrame.Angles(0, 0, -0.3)):fine()
+		local jam: Look = { c = rgb(172, 52, 62), m = M.SmoothPlastic }
+		hand:egg(v3(1.7, 1.8, 0.16), Vector3.zero, jam, { shadow = false })
+		for i = 0, 3 do
+			hand:egg(v3(0.5, 1.3, 0.14), CFrame.Angles(0, 0, 0.55 - i * 0.34) * CFrame.new(0, 1.5, 0), jam, { shadow = false })
+		end
 		cornice(west, -150, 150, 120, L.white)
 		cornice(east, -150, 58, 120, L.white)
 		cornice(east, 98, 150, 120, L.white)
@@ -372,13 +400,44 @@ function Shell.build(root: Kit)
 		du:span(a.X, b.Y, a.Z - 1, b.X, b.Y + 1, b.Z + 1, L.ductCopper, { q = true })
 		du:span(a.X, a.Y, a.Z - 1, b.X, b.Y, a.Z, L.ductCopper, { q = true })
 		du:span(a.X, a.Y, b.Z, b.X, b.Y, b.Z + 1, L.ductCopper, { q = true })
-		for i = 0, 6 do
-			local x = a.X + 1 + i * (b.X - a.X - 2) / 6
-			if i ~= 3 then
-				du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, a.Y - 1, b.Z + 2, L.brass)
+		-- sheet copper: a folded seam every 12 studs, a rivet here and there, brass only at the ends
+		local fold = Kit.shade(L.ductCopper, 0.72)
+		for i = 0, 11 do
+			local x = -59 + i * 118 / 11
+			local ends = i == 0 or i == 11
+			local look, w = if ends then L.brass else fold, if ends then 0.9 else 0.35
+			if x < dm.X or x > dx.X then
+				du:span(x - w, a.Y - 1.7, a.Z - 1.6, x + w, a.Y - 1, b.Z + 1.6, look, { shadow = false })
 			end
-			du:span(x - 0.8, a.Y - 2, a.Z - 2, x + 0.8, b.Y + 1.6, a.Z - 1, L.brass)
-			du:span(x - 0.8, a.Y - 2, b.Z + 1, x + 0.8, b.Y + 1.6, b.Z + 2, L.brass)
+			for _, z in { a.Z - 1.6, b.Z + 1 } do
+				du:span(x - w, a.Y - 1.7, z, x + w, b.Y + 1.4, z + 0.6, look, { shadow = false })
+			end
+			if i % 2 == 1 then
+				du:ball(v3(x + 1.6, a.Y + 1.4, b.Z + 1), 0.4, L.copper)
+				du:ball(v3(x + 1.6, b.Y - 1.6, b.Z + 1), 0.4, L.copper)
+			end
+		end
+		-- its long life: a patch, a hatch, a green stain below every leak, and an arrow for the sweep
+		local face = du:at(CFrame.new(0, 0, b.Z + 1)) -- the side you see from the stairs
+		face:box(
+			v3(8.6, 7, 0.4),
+			CFrame.new(-29.4, 107, 0.1) * CFrame.Angles(0.03, 0.02, 0.09),
+			Kit.shade(L.duct, 0.86),
+			{ shadow = false }
+		)
+		for _, c in { { -33, 104.4 }, { -26, 103.8 }, { -32.6, 110.2 }, { -25.6, 109.6 } } do
+			face:ball(v3(c[1], c[2], 0.4), 0.35, L.iron)
+		end
+		face:egg(v3(10.4, 13, 0.9), v3(39, 105.6, 0.1), Kit.shade(L.ductCopper, 1.14), { shadow = false })
+		face:hoop(CFrame.new(39, 105.6, 0.5), 2.2, 0.5, 8, L.brass)
+		local green: Look = { c = rgb(104, 142, 122), m = M.SmoothPlastic, t = 0.35 }
+		for _, s in { { -52, 97.4, 5, 5 }, { -50.4, 100.4, 2, 9 }, { 17.4, 97, 4, 4.4 }, { 27.4, 98, 1.4, 7 }, { 50.6, 98, 3, 7 } } do
+			face:egg(v3(s[3], s[4], 0.24), v3(s[1], s[2], 0.02), green, { shadow = false })
+		end
+		local stencil: Look = { c = rgb(226, 206, 160), m = M.SmoothPlastic }
+		face:span(-10, 106.6, 0, 6, 108, 0.1, stencil, { shadow = false })
+		for _, s in { -1, 1 } do
+			face:box(v3(6, 1.4, 0.12), CFrame.new(5, 107.3 + s * 1.7, 0.05) * CFrame.Angles(0, 0, -s * 0.72), stencil, { shadow = false })
 		end
 		-- brass ribs and little lamps inside, so it reads as a way through
 		for _, x in { -48, -32, 32, 48 } do

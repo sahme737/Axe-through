@@ -2,6 +2,7 @@
 -- Every screen of the real client: opens, closes, follows the profile and the match, on a desk and under two thumbs.
 local Env = require("../tools/ui/env")
 local H = require("../tools/harness")
+local Vector2 = require("@lune/roblox").Vector2
 
 local function boot(opts)
 	local h = Env.new(opts)
@@ -358,7 +359,7 @@ do
 	now({ fighting = true })
 	assert(up("Target"), "their health while you hit them")
 	h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = V(20, 55, -90) })
-	now({ fighting = true }, 6)
+	now({ fighting = true }, 24)
 	assert(h.gui.Marks.Root:FindFirstChild("Pop").Visible, "POP!")
 	now({}, 400)
 	assert(up("JobLine") and not h.gui.Marks.Root:FindFirstChild("Pop").Visible, "and everything is back")
@@ -368,6 +369,96 @@ do
 	clean(h, "fight")
 end
 print("ui: a fight, one warning at a time")
+
+-- A phone with a notch: the camera fills the whole glass, ViewportSize and the buttons stop at the safe area. Markers belong on
+-- the things in the picture, edge arrows inside the safe area.
+do
+	local spots = {}
+	for _, notched in { false, true } do
+		local h = boot({ touch = true, size = notched and { 750, 381 } or Env.NOTCH.glass, notch = notched and Env.NOTCH or nil })
+		h.click(h.find("Home", "Fly"))
+		h.sit()
+		local V, CF = h.env.Vector3.new, h.env.CFrame
+		h.C("Pilot").alive = function()
+			return true
+		end
+		local at = { [1] = CF.new(0, 50, 0), [2] = CF.new(38, 62, -100), [4] = CF.new(-120, 50, 30) }
+		h.C("RemotePlanes").pose = function(n)
+			return at[n], 40
+		end
+		h.C("RemotePlanes").sees = function()
+			return true
+		end
+		h.C("CameraRig").mode = function() end
+		h.renderSteps.Pilot, h.renderSteps.Threat = nil, nil
+		local eye = CF.lookAt(V(0, 57, 24), V(0, 50, -30))
+		h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
+			h.camera.CFrame, h.camera.FieldOfView = eye, 72
+			h.C("Pilot").state = { boost = 1, boosting = false, position = V(0, 50, 0), rollTime = 0, rollCooldown = 0, speed = 64, bank = 0, stun = 0 }
+			h.C("Lock").slot = 2
+			h.C("Threat").missile = 100
+		end)
+		h.step(1 / 60, 90)
+		local glass = Vector2.new(Env.NOTCH.glass[1], Env.NOTCH.glass[2])
+		local corner = notched and h.corner or Vector2.zero
+		local function middle(name)
+			for _, gui in h.gui.Marks.Root:GetChildren() do
+				if gui.Name == name and gui.Visible then
+					local p, s = Env.rect(gui)
+					return p + s / 2 - corner
+				end
+			end
+			error("not on screen: " .. name)
+		end
+		for name, thing in { Lock = at[2], MissileRing = at[1] } do
+			local x, y = h.Kit.project(eye, 72, glass, thing.Position)
+			local found = middle(name)
+			assert((found - Vector2.new(x, y)).Magnitude < 1, `{name} is at {found}, the plane at {x}, {y}`)
+			spots[name] = spots[name] or found
+			assert((spots[name] - found).Magnitude < 1, name .. " moved with the notch")
+		end
+		-- edges and thumbs: whichever way you look
+		local own, room = Env.rect(h.gui.Hud)
+		for turn = 0, 350, 10 do
+			eye = CF.new(0, 57, 24) * CF.Angles(math.rad(turn % 60 - 30), math.rad(turn), 0)
+			h.step(1 / 60, 2)
+			for _, gui in h.gui.Marks.Root:GetChildren() do
+				if gui.Name == "Pointer" and gui.Visible then
+					local p, s = Env.rect(gui)
+					local c = p + s / 2 - own
+					assert(c.X > 25 and c.Y > 25 and c.X < room.X - 25 and c.Y < room.Y - 25, `an arrow at {c} of {room}, turned {turn}`)
+				end
+			end
+		end
+		local p, s = Env.rect(h.gui:FindFirstChild("Alert", true))
+		for _, name in { "Stick", "Lever", "Roll", "fire", "boost", "special", "lock" } do
+			local q, r = Env.rect(h.find("Touch", name))
+			assert(p.X >= q.X + r.X or q.X >= p.X + s.X or p.Y >= q.Y + r.Y or q.Y >= p.Y + s.Y, "the warning is on " .. name)
+		end
+		-- a roll has begun: quiet until it is over
+		h.env.game:GetService("RunService"):BindToRenderStep("Pretend", 209, function()
+			h.C("Pilot").state = { boost = 1, boosting = false, position = V(0, 50, 0), rollTime = 0.3, rollCooldown = 2, speed = 64, bank = 0, stun = 0 }
+			h.C("Threat").missile = 40
+			h.C("Threat").rollNow = true
+		end)
+		h.step(1 / 60, 3)
+		assert(not h.gui:FindFirstChild("Alert", true).Visible, "TURN HARD! in the middle of a roll")
+		-- somebody goes down: the burst alone, then the news
+		h.C("Hud").hit(2, 10, 60, 6)
+		h.receive("Game", "Down", { slot = 2, by = 1, weapon = "pellet", pos = at[2].Position })
+		h.receive("Game", "Moment", { kind = "double", slot = 1, parts = 2 })
+		h.C("Hud").hit(2, 10, 70, 7)
+		h.step(1 / 60, 12)
+		for _, gui in h.gui.Marks.Root:GetChildren() do
+			assert(gui.Name ~= "Damage" or not gui.Visible, "a number on the burst")
+		end
+		assert(not h.C("Feed").busy(), "news on the burst")
+		h.step(1 / 60, 30)
+		assert(h.C("Feed").busy(), "then the news")
+		clean(h, "notch")
+	end
+end
+print("ui: a notch moves no marker")
 
 -- Play, fight, results, next match
 local function results(h)
@@ -389,6 +480,18 @@ do
 	assert(sent(h, "Play") == 1 and shown(h, "Hud") and not shown(h, "Home"), "one press and you fly")
 	h.sit()
 	h.step(1 / 60, 30)
+	-- the red edges: thin, only under 30% health, always see-through
+	h.C("Pilot").alive = function()
+		return true
+	end
+	for _, step in { { 45, false }, { 31, false }, { 29, true }, { 60, false } } do
+		h.slot(1):SetAttribute("Health", step[1])
+		h.step(1 / 60, 3)
+		local red = h.find("Marks", "Hurt")
+		assert(red.Visible == step[2], `red edge at {step[1]}`)
+		assert(math.min(red.Size.X.Scale, red.Size.Y.Scale) <= 0.06, "a thin edge")
+	end
+	h.slot(1):SetAttribute("Health", 100)
 	local base
 	for match = 1, 3 do
 		local function game(kind, data)
@@ -530,7 +633,7 @@ do
 		h.receive("Game", kind, data)
 		h.step(1 / 60, frames or 2)
 	end
-	game("Down", { slot = 2, by = 1, weapon = "pellet" })
+	game("Down", { slot = 2, by = 1, weapon = "pellet" }, 36)
 	assert(plate.Visible and not card.Visible, "your own kill takes the line's place")
 	game("Moment", { kind = "payback", slot = 1, parts = 2 })
 	game("Moment", { kind = "double", slot = 1, parts = 2 })

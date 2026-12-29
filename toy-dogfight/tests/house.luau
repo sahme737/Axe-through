@@ -18,12 +18,15 @@ local function show(p)
 end
 
 -- parts ------------------------------------------------------------------------------------------------
-local total, solid, lights, shadowLights = 0, {}, 0, 0
+local total, solid, lights, shadowLights, casting = 0, {}, 0, 0, 0
 local CELL = 24
 local grid = {}
 for _, d in house:GetDescendants() do
 	if d:IsA("BasePart") then
-		total += 1
+		if not (d.Parent.Name == "Earth" and d:FindFirstAncestor("Outside")) then -- stands in for Terrain, only in tests
+			total += 1
+		end
+		casting += if d.CastShadow and not d:FindFirstAncestor("Outside") then 1 else 0
 		if not d.Anchored or d.CanCollide or d.CanTouch then
 			bad("part flags", d:GetFullName())
 		end
@@ -63,7 +66,11 @@ for _, d in house:GetDescendants() do
 	end
 end
 print(string.format("house: %d parts, %d solid, %d lights (%d with shadows)", total, #solid, lights, shadowLights))
-if total > 9000 then
+print(string.format("shadows: %d parts of the house cast one", casting))
+if casting > 1100 then
+	bad("too many shadows:", tostring(casting))
+end
+if total > 8300 then
 	bad("too many parts:", tostring(total))
 end
 
