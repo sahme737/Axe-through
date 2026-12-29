@@ -256,7 +256,7 @@ case("rexy", function()
 	t.healthy()
 end)
 
--- Bosses take turns: shut, a hit is told and still takes a little; open, no attack begins; one opening never takes more than its share;
+-- Bosses take turns, open first: shut, a hit is told, still takes a little and opens it sooner, down to a floor; open, no attack begins; one opening never takes more than its share;
 -- it always opens again; everything that is not the phase's target takes the whole hit; nothing of it is left after the end
 case("turns", function()
 	local t = Op.new(4)
@@ -297,12 +297,29 @@ case("turns", function()
 		hit("turret" .. i, 5000)
 	end
 	t.run(0.3)
-	assert(t.op("Phase") == 2 and t.op("Open") == false, "the gate starts shut")
-	local due = t.op("OpenAt") - ann.serverTime()
-	assert(due > 3 and due <= 5, "opens in " .. due)
+	assert(t.op("Phase") == 2 and t.op("Open") == true, "the gate starts open")
+	-- nobody is there yet: the open time runs from the first hit of a person, or after 6 s
+	local function left()
+		return t.op("OpenAt") - ann.serverTime()
+	end
+	assert(left() > Config.Rules.approach + 9 - 0.6, "a closing door: " .. left())
+	hit("gate", 1)
+	assert(math.abs(left() - (9 - 0.3)) < 0.1, "it did not start with the hit: " .. left())
+	hit("gate", 1)
+	assert(math.abs(left() - (9 - 0.6)) < 0.1, "it started twice: " .. left())
+	local function shuts() -- it shuts now
+		ctx.Ops.active.turnAt = 0
+		t.run(1 / 60)
+		assert(t.op("Open") == false)
+		return t.op("OpenAt") - ann.serverTime()
+	end
+	local due = shuts()
+	assert(due > 3.9 and due <= 4, "opens in " .. due)
 	table.clear(told)
+	local opensAt = t.op("OpenAt")
 	assert(math.abs(hit("gate", 20) - 20 * Config.Rules.shutTakes) < 0.01, "shut takes a little")
 	assert(#told == 1 and told[1].shut == true and told[1].damage > 0, "nobody said it is shut")
+	assert(math.abs(opensAt - t.op("OpenAt") - Config.Rules.crack) < 0.001, "a hit opens it sooner")
 	-- somebody who joins now sees how it stands
 	assert(t.ask(ben, "JoinMode"))
 	assert(t.g.state.Op:GetAttribute("Open") == false and t.g.state.Op:GetAttribute("OpenAt") ~= nil)
@@ -311,6 +328,22 @@ case("turns", function()
 	end), "never opened")
 	table.clear(told)
 	assert(math.abs(hit("gate", 20) - 20) < 0.01 and told[1].shut == nil, "open takes all")
+	-- three fast shooters: a hundred hits a turn. It stays shut long enough for its attacks, and has the time between two chunks for them
+	local gate = 0
+	for _, target in h.require("Shared/TargetRules").list do
+		gate = if target.id == "gate" then target.n else gate
+	end
+	for _ = 1, 3 do
+		shuts()
+		local from, attacks = h.now, #t.all("attack")
+		assert(t.run(6, function()
+			ctx.Targets.hurt(gate, 1, 0.1, "pellet", at)
+			return t.op("Open") == true
+		end))
+		local took = h.now - from
+		assert(took > Config.Rules.shutLeast - 0.1 and took < Config.Rules.shutLeast + 0.4, "cracked in " .. took)
+		assert(#t.all("attack") > attacks, "it never got to attack")
+	end
 	-- left alone it opens and shuts for ever, never long shut
 	local flips, shutFor, was, attacks = 0, 0, true, #t.all("attack")
 	t.run(45, function()
@@ -318,7 +351,7 @@ case("turns", function()
 		flips += if open ~= was then 1 else 0
 		was = open
 		shutFor = if open then 0 else shutFor + 1 / 60
-		assert(shutFor < 5.3, "shut for too long")
+		assert(shutFor < 4.3, "shut for too long")
 		if #t.all("attack") > attacks then
 			attacks = #t.all("attack")
 			assert(not open, "an attack began while it was open")
@@ -326,31 +359,285 @@ case("turns", function()
 		return false
 	end)
 	assert(flips >= 5, "only " .. flips .. " turns")
-	-- the core: one opening costs it 45%, whatever hits it
+	-- the core: one opening costs it its share (`most`), whatever hits it
 	assert(t.run(6, function()
 		return t.op("Open") == true
 	end))
 	hit("gate", 5000)
 	t.run(0.3)
-	assert(t.op("Phase") == 3 and t.op("Open") == false)
-	assert(t.run(6, function()
-		return t.op("Open") == true
-	end))
+	assert(t.op("Phase") == 3 and t.op("Open") == true)
+	for _, c in t.all("chunk") do
+		assert(c.small, "a chunk without an empty budget")
+	end
+	local function loose()
+		local count = 0
+		for _, d in ctx.Batteries.drops do
+			count += d.count
+		end
+		return count
+	end
+	local lay = loose()
 	local e = select(2, hit("core", 1))
 	local full = e.full
+	local share = Config.Operations.toystorm.steps[3].boss.phases[3].rhythm.most
 	hit("core", full * 0.6)
-	assert(e.alive and e.health >= full * (1 - 0.45 - 0.06), `one opening took it to {e.health / full}`)
+	assert(e.alive and e.health >= full * (1 - share - 0.06), `one opening took it to {e.health / full}`)
 	assert(t.op("Open") == false, "it should have snapped shut")
+	local flew = t.all("chunk")
+	flew = { flew[#flew] }
+	assert(not flew[1].small and flew[1].n == e.target.n and typeof(flew[1].pos) == "Vector3", "one chunk an opening")
+	assert(loose() >= lay + Config.Rules.chunk, "batteries fly out")
 	-- half the squad leaves: the share is of the health it has now
 	t.gone(ben)
 	t.run(6, function()
 		return t.op("Open") == true
 	end)
-	assert(math.abs(ctx.Ops.active.budget - e.full * 0.45) < 1, "budget")
+	assert(math.abs(ctx.Ops.active.budget - e.full * share) < 1, "budget")
 	-- the end in the middle of a turn: nothing stays
 	ctx.Ops.active.limit, ctx.Ops.active.overtime = 1, true
 	t.run(1)
 	assert(t.results[ann.player] and t.op("Open") == nil and t.op("OpenAt") == nil and t.op("State") == "over")
+	t.healthy()
+end)
+
+-- Half its health gone: a small piece flies off, once for each target; batteries only from the body of a boss
+case("pieces", function()
+	for _, id in { "toystorm", "rubberduck", "bigbones" } do
+		local t = Op.new(8)
+		local h, ctx = t.h, t.ctx
+		local ann = t.person("Ann", 101, { idle = true })
+		t.run(0.5)
+		for k = 1, 3 do
+			ctx.Profile.opHelp = function()
+				return 2, k
+			end
+			t.run(3.5)
+			t.start(ann, id, 1)
+			t.run(3, function()
+				return t.op("State") ~= "fly"
+			end)
+			t.wait("fly", 25, k)
+			ctx.Ops.robotHit = function()
+				return 0
+			end
+			table.clear(t.log)
+			local function lying()
+				local count = 0
+				for _, d in ctx.Batteries.drops do
+					count += d.count
+				end
+				return count
+			end
+			for n, e in table.clone(ctx.Targets.byNumber) do
+				local info = h.require("Shared/OpRules").info(n)
+				if info and info.step == k and e.alive then
+					local rhythm = t.op("Open") ~= nil and ctx.Ops.active.def.steps[k].boss.phases[t.op("Phase")].targets == info.def.id
+					local lay = lying()
+					local function small()
+						local many = 0
+						for _, c in t.all("chunk") do
+							many += if c.n == n and c.small then 1 else 0
+						end
+						return many
+					end
+					ctx.Targets.hurt(n, 1, e.full * 0.3 / 1, "pellet", ctx.Planes.list[1].state.position)
+					t.run(0.05)
+					assert(small() == 0, "too soon")
+					while e.alive and e.health > e.full * 0.5 do
+						ctx.Targets.hurt(n, 1, 5, "pellet", ctx.Planes.list[1].state.position)
+					end
+					t.run(0.05)
+					ctx.Targets.hurt(n, 1, 2, "pellet", ctx.Planes.list[1].state.position)
+					t.run(0.05)
+					local big = #t.all("chunk") > small()
+					assert(small() == 1 or big, `{e.target.id}: {small()} pieces`)
+					assert(small() <= 1, "more than one")
+					if not rhythm then
+						assert(lying() == lay, e.target.id .. " drops batteries for a piece")
+					end
+				end
+			end
+		end
+		t.healthy()
+	end
+end)
+
+-- Easy, 12 s without a hit: wider to hit until the next one, without a word; not on Hard, not while there is nothing to hit
+case("mercy", function()
+	local t = Op.new(9)
+	local h, ctx = t.h, t.ctx
+	local Config, OpRules, TargetRules = h.require("Shared/Config/Ops"), h.require("Shared/OpRules"), h.require("Shared/TargetRules")
+	local ann = t.person("Ann", 101, { idle = true })
+	t.run(0.5)
+	local function fly(level, step)
+		ctx.Profile.opHelp = function()
+			return 2, step
+		end
+		t.run(3.5)
+		t.start(ann, "toystorm", level)
+		t.run(3, function()
+			return t.op("State") ~= "fly"
+		end)
+		t.wait("fly", 25, if level == 1 then step else 1)
+	end
+	local function reaches(id, off) -- does a pellet that passes `off` from its middle hit?
+		for _, target in OpRules.targets() do
+			if target.id == id then
+				local at = TargetRules.at(target, 0)
+				return TargetRules.sweep(target, at + h.env.Vector3.new(-40, off, 0), at + h.env.Vector3.new(40, off, 0), 0, 0) ~= nil, target.n
+			end
+		end
+	end
+	fly(1, 1)
+	local M = Config.Mercy
+	t.run(M.after - 1)
+	assert(t.op("Mercy") == nil and not reaches("light1", 10), "too early")
+	local words, lines = #t.all("help"), t.op("Text")
+	assert(t.run(2, function()
+		return t.op("Mercy") == M.grow
+	end), "no mercy")
+	assert(reaches("light1", 8 * M.grow - 0.1) and not reaches("light1", 8 * M.grow + 0.1))
+	assert(t.op("Text") == lines and #t.all("help") == words, "it is announced")
+	-- robots do not end it, a missile of a person does
+	local _, n = reaches("light1", 0)
+	ctx.Targets.hurt(n, 3, 5, "pellet", ctx.Planes.list[3].state.position)
+	t.run(0.3)
+	assert(t.op("Mercy") == M.grow, "a robot's hit counted")
+	assert(ctx.Ops.robotHit(0.4, 5) == 0, "robots finish for one who never hit anything")
+	ctx.Targets.hurt(n, 1, 1, "rocket", ctx.Planes.list[1].state.position)
+	assert(t.op("Mercy") == nil and not reaches("light1", 9), "a hit ends it at once")
+	t.run(M.after + 0.5)
+	assert(t.op("Mercy") == M.grow and ctx.Ops.robotHit(0.4, 5) == 0.4, "robots do not finish it for somebody who tried")
+	-- the turrets are easier on Easy, as big as they are drawn on Hard
+	fly(1, 3)
+	assert(t.op("Mercy") == nil and reaches("turret1", 10.9) and not reaches("turret1", 11.1))
+	local _, turret = reaches("turret1", 0)
+	assert(ctx.Targets.byNumber[turret].full == 50)
+	fly(2, 1)
+	t.run(M.after + 4)
+	assert(t.op("Mercy") == nil and not reaches("light1", 8.1), "mercy on Hard")
+	assert(not reaches("turret1", 8.1))
+	t.healthy()
+end)
+
+-- Two harmless planes in front in the last phases of every boss: they never shoot, and do not take the place of those that do
+case("baits", function()
+	for _, id in { "toystorm", "rubberduck", "bigbones" } do
+		local t = Op.new(6)
+		local ctx = t.ctx
+		local ann = t.person("Ann", 101, { idle = true })
+		t.run(0.5)
+		ctx.Profile.opHelp = function()
+			return 2, 3
+		end
+		t.start(ann, id, 1)
+		t.wait("fly", 20, 3)
+		local phases = ctx.Ops.active.def.steps[3].boss.phases
+		for k = 2, #phases do
+			for n, e in ctx.Targets.byNumber do -- on to the next phase
+				local info = t.h.require("Shared/OpRules").info(n)
+				if info and info.step == 3 and phases[k - 1].targets == info.def.id then
+					for _ = 1, 40 do
+						ctx.Targets.hurt(n, 1, 500, "pellet", ctx.Planes.list[1].state.position)
+					end
+				end
+			end
+			assert(t.run(12, function()
+				return t.op("Phase") == k
+			end) and t.op("Open") == true, `{id}: phase {k} does not start open`)
+			local baits = {}
+			assert(t.run(20, function()
+				for _, p in ctx.Planes.list do
+					if p.team == 2 and p.alive and ctx.Bots.brains[p.n].role == "bait" then
+						baits[p.n] = true
+					end
+				end
+				return next(baits) ~= nil and next(baits, (next(baits))) ~= nil
+			end), `{id}: no two baits in phase {k}`)
+			local fire, special = ctx.Weapons.fire, ctx.Weapons.special
+			ctx.Weapons.fire = function(n, ...)
+				assert(ctx.Bots.brains[n].role ~= "bait", "a bait shoots")
+				return fire(n, ...)
+			end
+			ctx.Weapons.special = function(n, ...)
+				assert(ctx.Bots.brains[n].role ~= "bait", "a bait shoots a missile")
+				return special(n, ...)
+			end
+			t.run(8)
+			ctx.Weapons.fire, ctx.Weapons.special = fire, special
+		end
+		t.healthy()
+	end
+end)
+
+-- Twists: only on what the starter has won, all five before one comes again, known before the briefing, gone with the mission
+case("twists", function()
+	local t = Op.new(7)
+	local h, ctx = t.h, t.ctx
+	local Config, Twist, Flight = h.require("Shared/Config/Ops"), h.require("Shared/Twist"), h.require("Shared/Config/Flight")
+	local ann = t.person("Ann", 101, { idle = true })
+	t.run(0.5)
+	local function fly(me, level)
+		t.run(3.5) -- sooner, it is the same press (Match.TWICE)
+		t.start(me, "toystorm", level)
+		assert(t.run(3, function()
+			return t.op("State") ~= "fly" -- the old one is cleared away first
+		end))
+		t.run(0.1)
+		local told = t.op("Twist")
+		t.wait("fly", 20)
+		assert(t.op("Twist") == told and t.last("brief").twist == told, "it came or went on the way")
+		return told
+	end
+	for _ = 1, 2 do
+		assert(fly(ann) == nil, "a twist on a mission never won")
+	end
+	ctx.Profile.get(ann.player).stats.op = 3
+	ctx.Profile.get(ann.player).ops.toystorm = { stars = { 1, 0, 0 }, best = { 100, 0, 0 }, fails = { 0, 0, 0 }, step = { 0, 0, 0 } }
+	assert(fly(ann, 2) == nil, "a twist on a level never won")
+	local last = nil
+	for _ = 1, 2 do
+		local seen, count = {}, 0
+		for _ = 1, #Config.Twists do
+			local id = fly(ann)
+			assert(id and id ~= last and not seen[id], "twice: " .. tostring(id))
+			seen[id], count, last = true, count + 1, id
+			local me = ctx.Planes.list[ann.slot()]
+			local slot = t.slot(ann)
+			local usual = Flight.Planes[slot.attrs.PlaneId]
+			assert((me.stats == usual) == (id ~= "turbo"), "only Turbo changes your plane")
+			if id == "ducks" then
+				assert(slot.attrs.Special == "duck" or slot.attrs.Special == "", "not a duck: " .. slot.attrs.Special)
+				ctx.Weapons.load(ann.slot())
+				assert(slot.attrs.Special == "duck")
+			elseif id == "rockets" then
+				ctx.Weapons.load(ann.slot())
+				ctx.Slots.set(slot, "Special", "")
+				local from = h.now
+				assert(t.run(6, function()
+					return slot.attrs.Special ~= ""
+				end) and h.now - from <= Config.TwistRules.rockets + 0.2, "the next missile took " .. h.now - from)
+			elseif id == "tiny" then
+				local small = nil
+				assert(t.run(40, function()
+					for _, p in ctx.Planes.list do
+						small = if p.team == 2 and p.alive then p else small
+					end
+					return small ~= nil
+				end))
+				local whole = Flight.Planes[ctx.Slots.list[small.n].attrs.PlaneId]
+				assert(small.stats.health == whole.health * 0.5 and small.stats.radius == whole.radius * 0.75 and small.stats.speed == whole.speed)
+				assert(Twist.size("tiny", 2) == 0.5 and Twist.size("tiny", 1) == 1)
+			end
+		end
+		assert(count == 5)
+	end
+	t.gone(ann)
+	t.run(2)
+	assert(ctx.Ops.active == nil and t.op("Twist") == nil, "a twist without a mission")
+	for _, twist in Config.Twists do
+		assert(#twist.name <= 14 and #twist.text <= 34 and Twist.get(twist.id) == twist, "too long for the briefing: " .. twist.id)
+	end
 	t.healthy()
 end)
 

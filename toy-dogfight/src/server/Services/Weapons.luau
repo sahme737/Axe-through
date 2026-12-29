@@ -28,6 +28,7 @@ local Flying = require(Shared.Config.Flight)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
+local OpsConfig = require(Shared.Config.Ops)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
@@ -634,12 +635,15 @@ end
 
 local function missileOf(slot: any): string -- what is in the slot
 	local id = slot.attrs.Missile
+	if ctx.Ops.twist() == "ducks" then
+		return "duck"
+	end
 	return if type(id) == "string" and Config.Missiles.loadout[id] then id else Config.Missiles.id
 end
 
 function Weapons.give(n: number, id: string, double: boolean?): boolean
 	local slot = ctx.Slots.list[n]
-	if id == Config.Missiles.id and Config.Missiles.pickupIsYours then
+	if (id == Config.Missiles.id and Config.Missiles.pickupIsYours) or (ctx.Ops.twist() == "ducks" and id ~= "firework") then
 		id = missileOf(slot)
 	end
 	local w = Config.Weapons[id]
@@ -766,13 +770,14 @@ local function refill()
 	if not ctx.Ops.missiles() then
 		return
 	end
+	local twist = ctx.Ops.twist()
 	for _, p in ctx.Planes.list do
 		local gun, slot = guns[p.n], ctx.Slots.list[p.n]
 		if not p.alive or p.parked or slot.attrs.Special ~= "" or ctx.Slots.isBot(p.n) then
 			gun.emptyAt = nil
 		elseif not gun.emptyAt then
 			gun.emptyAt = now
-		elseif now - gun.emptyAt >= (if gun.emptyAt - p.spawnedAt < 1 then M.first else M.loadout[missileOf(slot)] or M.refill) then
+		elseif now - gun.emptyAt >= (if gun.emptyAt - p.spawnedAt < 1 then M.first elseif twist == "rockets" then OpsConfig.TwistRules.rockets else M.loadout[missileOf(slot)] or M.refill) then
 			Weapons.load(p.n)
 		end
 	end

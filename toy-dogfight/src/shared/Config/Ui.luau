@@ -81,7 +81,7 @@ return {
 	Stick = { zone = 0.45, size = 168, knob = 74, home = Vector2.new(140, 136) }, -- home: from the bottom left
 	-- The speed lever: middle of its foot, from the bottom left, clear of the stick at rest
 	Lever = { x = 284, y = 40, w = 62, h = 196, handle = 40 },
-	RollButton = { x = 116, y = 262, w = 150, h = 62, matches = 1 }, -- after this many finished matches; its place stays empty until then
+	RollButton = { x = 116, y = 262, w = 150, h = 62, matches = 1, missions = 2 }, -- after this many finished battles or missions; its place stays empty until then
 
 	-- Skill callouts (docs/POLISH.md, B). `size` 1-3 is how loud, `rank` decides which one is the headline when several land
 	Moments = {
@@ -142,13 +142,13 @@ return {
 		slice = Color3.fromRGB(255, 206, 128),
 	},
 
-	Briefing = { time = 2.5, least = 0.6, long = 14, lost = 1.5 }, -- seconds: with the map there; before a tap skips it; longest wait for a map; a film that ended without a word
+	Briefing = { twist = 1.2, time = 2.5, least = 0.6, long = 14, lost = 1.5 }, -- seconds: longer with a twist to read; with the map there; before a tap skips it; longest wait for a map; a film that ended without a word
 	SeatKept = "Your seat was kept free. Tap PLAY when ready", -- the server's own words when somebody was away for too long
 	-- In a mission (client/Controllers/Mission)
 	Mission = {
 		hold = "GUARD IT!", -- the last part of a step: stay and guard
 		open = "OPEN!", -- at the end of the boss's bar
-		shut = "SHUT",
+		shut = "CRACK IT!", -- as the sign on the boss
 		shutColor = Color3.fromRGB(112, 120, 126),
 		speaker = "GENERAL CRUMBS",
 		waiting = "They are choosing. You fly next!", -- sat down while the squad looks at its results
@@ -170,7 +170,13 @@ return {
 		},
 	},
 	-- The end screen (docs/OPS.md 8): seconds at which each beat begins, and from when the big button works
-	Ending = { beats = { 0, 2, 4, 6, 8, 10 }, press = 3 },
+	Ending = {
+		beats = { 0, 2, 4, 6, 8, 10 },
+		press = 3,
+		offer = { op = "rubberduck", plane = "talon", text = "FLY THE TALON-7 NEXT, FREE" }, -- after this mission is won: the free try of a plane, once a day like every other
+		battle = { key = "SawBattle", title = "BATTLE: 6 V 6", text = "Red or blue, in the whole house" }, -- shown once, when every mission is won
+	},
+	NextPlanes = { "talon", "manta", "arrow" }, -- what the menu saves for, in this order; then the cheapest one missing
 	-- Why somebody is the MVP: the first line that is true, with how many. Broke: ids of Config/Ops targets
 	Why = {
 		brought = { key = { "Brought the key home", "Brought the key home" }, pilot = { "Saved a pilot", "Saved %d pilots" }, egg = { "Saved the egg", "Saved the egg" } },
@@ -236,6 +242,9 @@ return {
 	-- The first flight: two prompts; seconds after which each goes by itself
 	Tutorial = {
 		beat = 4, -- seconds a prompt of the very first flight stays (Ops.FirstFlight)
+		boostStep = 2, -- of the first mission: BOOST comes, this many seconds after the step has begun
+		boostAfter = 2,
+		missileStep = 3, -- MISSILE comes by now even if its moment was missed
 		steps = {
 			{ id = "steer", time = 6, touch = "Drag to steer", mouse = "Move the mouse to steer", gamepad = "Left stick to steer" },
 			{ id = "fire", time = 12, touch = "Hold FIRE!", mouse = "Hold click to fire!", gamepad = "Hold RT to fire!" },

@@ -1,5 +1,6 @@
 --!strict
--- The first flight: two prompts of three words while Toy Raid runs (Ops.FirstFlight). Then one hint each, the first time a team job, LOCK, MISSILE, BOOST,
+-- The first flight: two prompts of three words while Toy Raid runs (Ops.FirstFlight), then MISSILE at its beat and BOOST with step 2:
+-- the button and its words come together (UiKit.give). Then one hint each, the first time a team job, LOCK, MISSILE, BOOST,
 -- batteries, ROLL (a missile comes) and the air brake (somebody behind you) are any use. It never pauses or blocks the game. When it is over it sends TutorialDone, once.
 --   Tutorial.cover(on)     the line steps aside while something you did is on screen (Feed)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +32,8 @@ local hinted: { [string]: boolean } = {}
 local clock = 0
 local placed, covered = false, false
 local upSince: number? = nil
+local gifts: { string } = {} -- buttons on their way, one at a time
+local opStep, opStepAt = 0, 0
 local bundles: { { at: Vector3, born: number } } = {} -- batteries that popped up lately
 
 local POINT: { [string]: string } = { steer = "stick", fire = "fire", lock = "lock", missile = "special", boost = "boost", roll = "roll" }
@@ -88,11 +91,13 @@ local function finish()
 		return
 	end
 	finished = true
+	if step > 0 or clock >= hintUntil then -- not over a prompt that has just come
+		ctx.TouchControls.point(nil)
+		place(false)
+		hintUntil = clock + 3 -- a breath before the first hint
+	end
 	step = 0
-	ctx.TouchControls.point(nil)
 	ctx.Hud.guide = nil
-	place(false)
-	hintUntil = clock + 3 -- a breath before the first hint
 	task.spawn(function()
 		-- keeps trying: the 40 parts and "never again" both hang on it
 		for _ = 1, 5 do
@@ -122,11 +127,16 @@ function Tutorial.running(): boolean
 	return step > 0
 end
 
+local function keyOf(id: string): string
+	return "Hint" .. string.upper(string.sub(id, 1, 1)) .. string.sub(id, 2)
+end
+
 -- One line, once ever per player
+local NEEDS: { [string]: string } = { lock = "lock", missile = "special", boost = "boost" } -- no words about a button that is not there yet
 function Tutorial.hint(id: string)
 	local view = UiKit.profile
-	local key = "Hint" .. string.upper(string.sub(id, 1, 1)) .. string.sub(id, 2)
-	if hinted[id] or step > 0 or not view or not Ui.Hints[id] or clock < hintUntil then
+	local key = keyOf(id)
+	if hinted[id] or step > 0 or not view or not Ui.Hints[id] or clock < hintUntil or (NEEDS[id] and not UiKit.has(NEEDS[id])) then
 		return
 	end
 	hinted[id] = true
@@ -142,16 +152,61 @@ function Tutorial.hint(id: string)
 end
 
 -- The very first flight is Toy Raid with its own beats: the server says when
-local BEAT_WORDS: { [string]: any } = { steer = STEPS[1], fire = STEPS[2], missile = Ui.Hints.missile }
+local BEAT_WORDS: { [string]: any } = { steer = STEPS[1], fire = STEPS[2] }
 
 local function directed(): boolean
 	local op = UiKit.get("Mode") == "Op" and UiKit.state:FindFirstChild("Op")
 	return op and op:GetAttribute("First") == true
 end
 
+-- The button, what to do with it and a ring round it, all at once. That was its lesson: never again as a hint
+local function gift(id: string)
+	UiKit.give(NEEDS[id])
+	hinted[id] = true
+	task.spawn(UiKit.action, "SetSetting", { key = keyOf(id), value = true }, true)
+	write(words(Ui.Hints[id]))
+	place(true)
+	UiKit.pop(card.box, 1.08)
+	UiKit.sound("Notice")
+	hintUntil = clock + Ui.Tutorial.beat
+	ctx.TouchControls.point(POINT[id])
+	if id == "missile" then
+		task.delay(Ui.Tutorial.beat, finish)
+	end
+end
+
+local function promise(id: string)
+	if not hinted[id] and not table.find(gifts, id) then
+		table.insert(gifts, id)
+	end
+end
+
+local function handOut()
+	local T = Ui.Tutorial
+	if directed() then
+		local n = UiKit.state.Op:GetAttribute("Step") or 1
+		if n ~= opStep then
+			opStep, opStepAt = n, clock
+		end
+		if n >= T.boostStep and clock - opStepAt >= T.boostAfter then
+			promise("boost")
+		end
+		if n >= T.missileStep then
+			promise("missile")
+		end
+	end
+	if gifts[1] and clock >= hintUntil and ctx.Pilot.alive() then
+		gift(table.remove(gifts, 1) :: string)
+	end
+end
+
 -- A prompt that comes under the film waits for the gauges
 local waitingBeat: any = nil
 local function beat(data: any)
+	if data.id == "missile" or data.id == "boost" then
+		promise(data.id)
+		return
+	end
 	local text = if BEAT_WORDS[data.id] then words(BEAT_WORDS[data.id]) else data.text
 	if type(text) == "string" and text ~= "" then
 		write(text)
@@ -160,9 +215,6 @@ local function beat(data: any)
 		UiKit.sound("Notice")
 		hintUntil = clock + Ui.Tutorial.beat
 		ctx.TouchControls.point(POINT[data.id])
-	end
-	if data.id == "missile" then
-		task.delay(Ui.Tutorial.beat, finish)
 	end
 end
 
@@ -270,6 +322,7 @@ local function update(dt: number)
 			beat(data)
 		end
 	end
+	handOut()
 	if step == 0 then
 		if placed and clock > hintUntil then
 			place(false)

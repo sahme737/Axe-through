@@ -24,6 +24,7 @@ local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local RoomRules = require(Shared.RoomRules)
 local Snapshot = require(Shared.Snapshot)
+local Twist = require(Shared.Twist)
 local Types = require(Shared.Types)
 
 local N = Config.Net
@@ -255,7 +256,7 @@ function Planes.spawn(n: number, at: CFrame?)
 	if slot.player then
 		ctx.Slots.refreshLook(slot.player, true) -- a newly equipped plane arrives with the next launch
 	end
-	local stats = Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane]
+	local stats = Twist.stats(ctx.Ops.twist(), Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane], p.team)
 	local cf = at or (if ctx.Match.mode == "Op" then ctx.Ops.launch(n) else shelfFor(p))
 	p.shelf, p.launched = cf.Position, cf
 	p.stats = stats

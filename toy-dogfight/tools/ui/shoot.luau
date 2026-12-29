@@ -15,7 +15,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 local OUT, FILTER = process.args[1], process.args[2]
-local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 }, tiny = { 568, 320 } }
+local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 }, tiny = { 568, 320 }, tablet = { 1180, 820 } }
 
 local function skipFilms(h) -- they have pictures of their own
 	for _ = 1, 600 do
@@ -360,6 +360,7 @@ scene("home-jet", "house", function() end, {
 })
 -- nobody who never flew sees this; a second visit after one mission does
 local NEW_PROFILE = { parts = 220, level = 1, xp = 0, levelInto = 0, levelNeed = 180, owned = { sprout = true, rocket = true }, stats = { op = 1 }, goals = {}, dailyReady = false, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm", equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }
+scene("home-canget", "house", function() end, { parts = 740, owned = { sprout = true, dart = true, rocket = true, p_classic = true } })
 scene("home-new", "house", function() end, NEW_PROFILE)
 local function choose(id, poster, profile)
 	scene(id, "house", function(h)
@@ -762,6 +763,30 @@ for _, id in { "steer", "fire" } do
 		go(h, 30)
 	end, { tutorialDone = false, level = 1, stats = {}, ops = {}, seen = { opening = true, trail = true, toystorm = true } })
 end
+-- the very first flight, button by button
+for name, step in { first = 1, boost = 2, missile = 3 } do
+	scene("first-" .. name, "fly", function(h)
+		h.state.Op:SetAttribute("First", true)
+		mission(h, "toystorm", 1, { text = "Break the lights!", need = 3, have = 0 })
+		h.state.Op:SetAttribute("First", true)
+		go(h, 60)
+		h.receive("Game", "Op", { state = "beat", id = "steer", text = "Drag to steer" })
+		go(h, 60)
+		if step >= 2 then
+			go(h, 240)
+			h.state.Op:SetAttribute("Step", 2)
+			h.state.Op:SetAttribute("Text", h.require("Shared/Config/Ops").Operations.toystorm.steps[2].text)
+			go(h, 150)
+		end
+		if step >= 3 then
+			go(h, 240)
+			h.slot(1):SetAttribute("Special", "rocket")
+			h.slot(1):SetAttribute("SpecialAmmo", 2)
+			h.receive("Game", "Op", { state = "beat", id = "missile", text = "Tap MISSILE!" })
+			go(h, 30)
+		end
+	end, { tutorialDone = false, level = 1, stats = {}, settings = {}, ops = {}, seen = { opening = true, trail = true, toystorm = true } })
+end
 scene("hint", "fly", function(h)
 	play(h)
 	h.C("Lock").ready = function()
@@ -814,6 +839,21 @@ for name, at in { ["1-outcome"] = 1.2, ["2-stars"] = 3.7, ["3-best"] = 5.6, ["4-
 		results(h, "OpResults", WON, at)
 	end)
 end
+-- what comes once: a jet to try, and the battle
+for name, at in { ["offer"] = 9.6, ["offer-next"] = 12.5 } do
+	scene("won-" .. name, "fly", function(h)
+		h.view.tried = {}
+		results(h, "OpResults", WON, at)
+	end)
+end
+scene("won-battle", "fly", function(h)
+	local data = table.clone(WON)
+	data.id, data.nextId, data.unlocks = "bigbones", "toystorm", {}
+	results(h, "OpResults", data, 1)
+	h.view.ops.bigbones = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }
+	h.push()
+	h.step(1 / 60, 690)
+end)
 for name, at in { ["1-outcome"] = 1.6, ["5-coins"] = 5.2, ["6-next"] = 10 } do
 	scene("failed-" .. name, "fly", function(h)
 		results(h, "OpResults", LOST, at)
@@ -885,6 +925,18 @@ for name, id in { storm = "toystorm", duck = "rubberduck", bones = "bigbones" } 
 		h.step(1 / 60, 110)
 	end, { nextOp = "bigbones", ops = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } } })
 end
+scene("brief-twist", "house", function(h)
+	local Ops = h.require("Shared/Config/Ops")
+	local id = Ops.Twists[1].id
+	h.sit()
+	h.C("Home").choose("rubberduck", true)
+	h.state:SetAttribute("MapReady", false)
+	h.click(h.find("Home", "Play"))
+	h.step(1 / 60, 3)
+	skipFilms(h)
+	h.state.Op:SetAttribute("Twist", id)
+	h.step(1 / 60, 60)
+end)
 local function flying(id, op, step, values, after, frames)
 	scene(id, "fly", function(h)
 		mission(h, op, step, values)

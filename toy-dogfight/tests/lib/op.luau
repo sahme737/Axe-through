@@ -69,13 +69,20 @@ function Op.new(seed, before, mode) -- before(h): changes to the world before th
 			for _, me in t.people do
 				me.act(1 / 60)
 			end
-			local up = 0
+			local up, baits = 0, 0
 			for _, p in ctx.Planes.list do
-				up += if p.team == 2 and p.alive then 1 else 0
+				if p.team == 2 and p.alive then
+					if ctx.Bots.brains[p.n].role == "bait" then
+						baits += 1
+					else
+						up += 1
+					end
+				end
 			end
 			t.most = math.max(t.most, up)
 			if t.op("Level") and ctx.Match.mode == "Op" then
-				assert(up <= levels[t.op("Level")].enemies, "too many enemy planes: " .. up)
+				assert(up <= levels[t.op("Level")].enemies * (if t.op("Twist") == "tiny" then 2 else 1), "too many enemy planes: " .. up)
+				assert(baits <= 2 and up + baits <= 6, "too many planes in front: " .. baits)
 			end
 			if done and done() then
 				return true

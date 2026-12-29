@@ -5,6 +5,8 @@
 --   OpRules.targets(): its Targets, numbered from 301 in the order of the config; group "op", kind = the config's target id ("light", "cannon"...),
 --     id = kind .. index when there are several ("light2"), else the kind. TargetRules puts them into its own list
 --   OpRules.info(n) -> { def = Ops.Target, index = 1.., step = 1.. } of target n
+--   OpRules.grow(level, mercy): how much bigger than drawn its targets are to be hit: Target.easy on Easy, x the attribute Mercy. Server and clients
+--   OpRules.health(def, level): of one target before Levels.health and People.health
 --   OpRules.at(target, time): boats sail their loop, parts of the boss ride on it, the rest stands
 --   OpRules.boss(time) -> CFrame of the boss, nose = LookVector, origin on the floor or the water. nil on a map without a moving one
 --   OpRules.move: how it walks now. The client sets it with OpRules.read(MatchState.Op's attribute `Move`); TargetRules.follow does that for you
@@ -252,5 +254,17 @@ Layout.onChange(function()
 		end
 	end
 end)
+
+function OpRules.grow(level: number, mercy: number)
+	for _, target in list do
+		local def = infos[target.n].def
+		local easy = if level == 1 then def.easy else nil
+		target.grow = mercy * (if easy then easy.radius / def.radius else 1)
+	end
+end
+
+function OpRules.health(def: Ops.Target, level: number): number
+	return if level == 1 and def.easy then def.easy.health else def.health
+end
 
 return OpRules

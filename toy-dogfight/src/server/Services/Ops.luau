@@ -12,7 +12,8 @@
 --   Phase      1.. of the boss; 0 = no boss yet
 --   Open       false: what this phase is about is shut (collar dark, core behind its doors, hull in foam) and hardly takes a hit; true: open, shoot!
 --              nil: nothing here opens and shuts. Only the phase's own target shuts: turrets, planes, toys always take the whole hit
---   OpenAt     server time of the next change, a little earlier if it loses enough while open. nil with Open
+--   OpenAt     server time of the next change. Open first; shuts sooner if it loses enough, opens Rules.crack sooner for every hit. A new phase waits: the open time runs from the first
+--              hit of a person, or after Rules.approach seconds; OpenAt says the latest it can be, and moves with the hit. nil with Open
 --   ShareKind  also "hold" (Boss = what is being guarded): Share runs from 0 to 1 while the squad guards it, `At` is the place. Every enemy
 --              plane down moves it on. State stays "fly", Have = Need; the next change is `stepDone`
 --   Item       "" or what is carried in this step: "key" | "pilot" | "egg"; Items = how many
@@ -22,13 +23,18 @@
 --              v is about 0 when it stands. Changes a few times a minute, never streamed
 --   Help       0 | 1 (arrow pulses, a wingman flies ahead) | 2 (and what is next got weaker)
 --   Crumbs     where the General stands in this step
---   Golden     where the golden toy hides, nil once found
+--   Golden     where the golden toy hides, nil once found. Golden2, Golden3: two more in Gold Rush
+--   Mercy      nil | 1.4: on Easy nobody has hit anything for a while, and the targets are hit that much wider (OpRules.grow; client: OpProps)
+--   Twist      nil | "rockets" | "ducks" | "turbo" | "tiny" | "gold" (Config.Ops.Twists: name, text), there before "brief". Planes: Shared/Twist
 --   First      true: somebody's very first flight (no briefing; `beat`s below)
 -- `Game` "Op" {state = ...}:
---   "brief"    {id, level}                              "step"     {step, id, verb, text}
+--   "brief"    {id, level, twist?}                      "step"     {step, id, verb, text}
 --   "stepDone" {step, id, payoff, time, slot?}          "finisher" {payoff, at, seconds}   then stepDone, `slot` = who flew through (nil = by itself)
 --   "boss"     {phase, id, name, text}                  "line"     {text, mood}    General Crumbs, never within 3 s of a new sentence
 --   "item"     {what = "out" | "taken" | "dropped" | "back" | "brought", i, slot?, pos}. dropped: pos = where it fell from, Place<i> = where it hangs
+--   "chunk"    {n, pos, small = true}   half the health of target n is gone: a small piece flies off, once for each target
+--              {n, pos, left}   a boss has lost all it can in one opening: a big piece flies off target n, batteries fall, it snaps shut.
+--              left = share of its health, 0..1
 --   "help"     {text, level, n?}   n = the target that got weaker     "overtime" {text, seconds}     "triple" {text, slots, n}
 --   "hold"     {text, name, seconds, at}   the guarding begins (joined later: see ShareKind)
 --   "golden"   {slot, pos}                              "beat"     {id, text, pos?}   first flight, ids of Config.Ops.FirstFlight.beats
@@ -42,9 +48,9 @@
 --     `high` above the floor. A stomp's ring runs out from `pos` along the floor at `speed` until `range`, and hits planes lower than `high` above the floor.
 --     What it did to a plane is a normal `Hit` with by = 0 and weapon = the attack's id.
 -- `Game` "Phase" as in Battle. "TargetHit", "TargetDown" as in Battle, n = 301 and up.
--- `Game` "TargetHit" has shut = true when it hit something shut: answer it with a dull ping and "SHUT! Wait for it", never with nothing.
+-- `Game` "TargetHit" has shut = true when it hit something shut: answer it with a dull ping and "CRACK IT!", never with nothing.
 -- `Game` "OpResults", once per person: {id, level, success, reason = "win" | "time" | "planes", seconds, stars, got = {done = , quick = , third = true | false}, wasStars, best,
---   newBest, newStars, rows, mvp, titles, moment, closeness, bossLeft?, step, rewards, unlocks, nextId, nextLevel}. rows as in `Results`, people first,
+--   newBest, newStars, twist?, rows, mvp, titles, moment, closeness, bossLeft?, step, rewards, unlocks, nextId, nextLevel}. rows as in `Results`, people first,
 --   with brought, escort, golden, targets (health taken off op things). Then nothing starts by itself. After a StartOp: AgainCount/AgainNeed as in
 --   Battle, EndsAt = when it goes without the others. Those who flew choose; who sits down during the results flies along, and chooses only when
 --   the others have left or do nothing for IDLE_CREW seconds. The golden toy is paid in `rewards`, at the end. Somebody who joined late and did too
@@ -111,6 +117,12 @@ type Mission = {
 	phaseAt: number, -- in seconds flown
 	open: boolean?, -- of a phase with a rhythm; nil = always
 	turnAt: number, -- when it opens or shuts next
+	shutAt: number,
+	waits: boolean, -- a new phase: its open time runs from the first hit
+	hitAt: number, -- a person last hit a target of this step, or there was nothing to hit
+	mercy: number,
+	tried: boolean, -- a person has hit something in this step
+	pieces: { [number]: boolean }, -- targets that have lost one
 	budget: number, -- health it may still lose before it snaps shut
 	hold: number?, -- seconds flown when guarding began
 	quicker: number, -- seconds saved by shooting enemies down
@@ -123,7 +135,8 @@ type Mission = {
 	said: { [string]: boolean },
 	textAt: number,
 	text: string,
-	golden: Vector3?,
+	twist: string?, -- Config.Twists
+	golden: { Vector3? }, -- hidden toys; a found one is nil
 	goldenFound: boolean,
 	lost: boolean, -- a person went down
 	beats: { [string]: boolean }, -- of the first flight, said already
@@ -158,6 +171,7 @@ local spare: { [number]: number } = {} -- by UserId
 local crashes: { [number]: number } = {}
 local spree: { number } = {}
 local broken: { [number]: boolean } = {} -- targets of this mission
+local bags: { [Player]: { left: { string }, last: string } } = {} -- twists still to come
 local here: { [Player]: string } = {} -- the map their client has complete
 local settle: { [number]: number } = {} -- slot -> not before
 local waiting: { [number]: number } = {} -- slot -> takes off by then at the latest: its pilot joined late
@@ -217,7 +231,7 @@ local function statsOf(n: number): Stats?
 	end
 	local mine = stats[player.UserId]
 	if not mine then
-		mine = { acts = 0, time = 0, toy = 0 } -- seconds in the squad; 1 = the golden toy was found meanwhile
+		mine = { acts = 0, time = 0, toy = 0 } -- seconds in the squad; golden toys found meanwhile
 		for key in SCORE do
 			mine[key] = 0
 		end
@@ -330,7 +344,7 @@ local function placeOf(n: number): Vector3
 end
 
 local function healthOf(m: Mission, def: Config.Target): number
-	return def.health * m.rule.health * Config.People.health[crew]
+	return OpRules.health(def, m.level) * m.rule.health * Config.People.health[crew]
 end
 
 local function openTargets(m: Mission, step: number)
@@ -420,14 +434,63 @@ local function rhythmic(m: Mission, info: OpRules.Info): boolean -- does the pha
 	return m.open ~= nil and boss ~= nil and info.step == m.step and info.def.id == boss.phases[m.phase].targets
 end
 
+local function openTime(m: Mission): number
+	local boss = m.def.steps[m.step].boss
+	local rhythm = if boss and boss.phases[m.phase] then boss.phases[m.phase].rhythm else nil
+	return if rhythm then rhythm.open else 0
+end
+
+local function mercy(m: Mission, grow: number)
+	if m.mercy ~= grow then
+		m.mercy = grow
+		OpRules.grow(m.level, grow)
+		set("Mercy", if grow > 1 then grow else nil)
+	end
+end
+
+-- Half of it is gone: a small piece flies off. Not when a big one is due (chunk)
+local function piece(m: Mission, info: OpRules.Info, n: number)
+	local left = ctx.Targets.health(n)
+	if m.pieces[n] or left > RULES.pieceAt or left <= 0.001 then
+		return
+	end
+	local body = rhythmic(m, info)
+	if body and m.open and m.budget <= 0 then
+		return
+	end
+	m.pieces[n] = true
+	local at = placeOf(n)
+	if body then
+		ctx.Batteries.drop(RULES.chunk, at)
+	end
+	say("chunk", { n = n, pos = at, small = true })
+end
+
 -- Targets tells: `by` took this much health off target n
 function Ops.hit(n: number, by: number, took: number)
 	local m, info = Ops.active, OpRules.info(n)
-	if m and m.open and info and rhythmic(m, info) then
-		m.budget -= took
-		if m.budget <= 0 then -- ouch! It snaps shut, at the next look
-			m.turnAt = math.min(m.turnAt, now)
+	local person = by ~= 0 and ctx.Slots.player(by) ~= nil
+	if m and info and person and info.step == m.step then
+		m.hitAt, m.tried = now, true
+		mercy(m, 1)
+	end
+	if m and info and rhythmic(m, info) then
+		if m.open and m.waits and person then -- they are here: now it runs
+			m.waits, m.turnAt = false, now + openTime(m)
+			set("OpenAt", m.turnAt)
 		end
+		if m.open then
+			m.budget -= took
+			if m.budget <= 0 then -- ouch! It snaps shut, at the next look
+				m.turnAt = math.min(m.turnAt, now)
+			end
+		elseif person then -- crack it: every hit opens it a little sooner
+			m.turnAt = math.min(m.turnAt, math.max(m.turnAt - RULES.crack, m.shutAt + RULES.shutLeast))
+			set("OpenAt", m.turnAt)
+		end
+	end
+	if m and info then
+		piece(m, info, n)
 	end
 	if not m or not info or by == 0 then
 		return
@@ -448,9 +511,12 @@ function Ops.hit(n: number, by: number, took: number)
 	end
 end
 
--- What a robot's hit takes: company, not a replacement, and never the last bit
+-- What a robot's hit takes: company, not a replacement, and never the last bit. Only when somebody has hit things in this step and then
+-- nothing for a while (mercy) do they finish it for them
 function Ops.robotHit(health: number, amount: number): number
-	return math.min(amount * Config.Wingmen.things, math.max(0, health - 1))
+	local m = Ops.active
+	local last = if m and m.mercy > 1 and m.tried then 0 else 1
+	return math.min(amount * Config.Wingmen.things, math.max(0, health - last))
 end
 
 -- Carrying ----------------------------------------------------------------------------------------------------------------
@@ -576,7 +642,7 @@ end
 local function shareLeft(m: Mission): number -- of all that has to break in this step
 	local left, full = 0, 0
 	for _, n in numbers(m.step, nil) do
-		local health = (OpRules.info(n) :: OpRules.Info).def.health
+		local health = OpRules.health((OpRules.info(n) :: OpRules.Info).def, m.level)
 		full += health
 		if not broken[n] then
 			left += if ctx.Targets.byNumber[n] then ctx.Targets.health(n) * health else health
@@ -620,7 +686,7 @@ local function swing(m: Mission, open: boolean)
 	local boss = m.def.steps[m.step].boss :: Config.Boss
 	local p = boss.phases[m.phase]
 	local rhythm = p.rhythm :: Config.Rhythm
-	m.open = open
+	m.open, m.waits = open, false
 	m.turnAt = now + (if open then rhythm.open else rhythm.shut)
 	set("Open", open)
 	set("OpenAt", m.turnAt)
@@ -630,8 +696,25 @@ local function swing(m: Mission, open: boolean)
 			m.budget += healthOf(m, (OpRules.info(n) :: OpRules.Info).def) * rhythm.most
 		end
 	else
+		m.shutAt = now
 		for i, attack in p.attacks do
 			m.timers[attack.id] = now + 0.6 + (i - 1) * RULES.attackGap
+		end
+	end
+end
+
+-- All it may lose in one opening is gone: a big piece flies off, full of batteries, and it snaps shut
+local function chunk(m: Mission)
+	local boss = m.def.steps[m.step].boss :: Config.Boss
+	for _, n in numbers(m.step, boss.phases[m.phase].targets) do
+		if not broken[n] then
+			local at = placeOf(n)
+			if ctx.Targets.health(n) <= RULES.pieceAt then
+				m.pieces[n] = true -- this was it
+			end
+			ctx.Batteries.drop(RULES.chunk, at)
+			say("chunk", { n = n, pos = at, left = math.ceil(shareLeft(m) * 100) / 100 })
+			return
 		end
 	end
 end
@@ -658,7 +741,9 @@ local function phase(m: Mission, k: number)
 	end
 	table.clear(m.bossHits)
 	if p.rhythm then
-		swing(m, false)
+		swing(m, true) -- he starts out of breath: shoot!
+		m.waits, m.turnAt = true, m.turnAt + RULES.approach -- but nobody is there yet
+		set("OpenAt", m.turnAt)
 	end
 	if moves() then
 		walk(facing() * pace(m), false)
@@ -901,10 +986,10 @@ end
 
 -- Robots ----------------------------------------------------------------------------------------------------------------------
 
-local function enemies(): number
+local function enemies(bait: boolean): number -- alive: the harmless ones, or the others
 	local count = 0
 	for _, p in ctx.Planes.list do
-		count += if p.team == 2 and p.alive then 1 else 0
+		count += if p.team == 2 and p.alive and (ctx.Bots.brains[p.n].role == "bait") == bait then 1 else 0
 	end
 	return count
 end
@@ -943,6 +1028,9 @@ local function launchEnemy(m: Mission, wave: Config.Wave): boolean
 			ctx.Slots.set(s, "Active", true)
 			ctx.Planes.spawn(s.n, CFrame.lookAt(at, at + (if flat.Magnitude > 1 then flat else Vector3.zAxis)))
 			ctx.Bots.brains[s.n].role = wave.role
+			if m.twist == "ducks" and wave.role ~= "bait" then
+				ctx.Weapons.give(s.n, "duck")
+			end
 			return true
 		end
 	end
@@ -950,6 +1038,8 @@ local function launchEnemy(m: Mission, wave: Config.Wave): boolean
 end
 
 local function waves(m: Mission)
+	local tiny = m.twist == "tiny"
+	local most = if tiny then math.min(m.rule.enemies * Config.TwistRules.tiny.planes, Config.TwistRules.tiny.most) else m.rule.enemies
 	for i, wave in m.def.steps[m.step].waves do
 		local from: number? = m.stepAt
 		if wave.hold then
@@ -964,9 +1054,13 @@ local function waves(m: Mission)
 		end
 		if m.waves[i] == nil then
 			local count = wave.count[m.level]
-			m.waves[i] = count + (if count > 0 and wave.role ~= "bait" then Config.People.enemies[crew] else 0)
+			if count > 0 and wave.role ~= "bait" then
+				count = (count + Config.People.enemies[crew]) * (if tiny then Config.TwistRules.tiny.planes else 1)
+			end
+			m.waves[i] = count
 		end
-		while m.waves[i] > 0 and enemies() < m.rule.enemies and launchEnemy(m, wave) do
+		local bait = wave.role == "bait"
+		while m.waves[i] > 0 and enemies(bait) < (if bait then RULES.baits else most) and launchEnemy(m, wave) do
 			m.waves[i] -= 1
 		end
 	end
@@ -1073,10 +1167,18 @@ function Ops.respawn(n: number): number?
 	return now + m.rule.time
 end
 
+function Ops.twist(): string? -- of this mission
+	local m = Ops.active
+	return if m then m.twist else nil
+end
+
 local function takeOff(n: number)
 	ctx.Slots.set(ctx.Slots.list[n], "Out", nil)
 	ctx.Planes.list[n].activeAt = now -- what they watched before is no idling
 	ctx.Planes.spawn(n)
+	if Ops.twist() == "ducks" and not ctx.Slots.player(n) then
+		ctx.Weapons.give(n, "duck")
+	end
 end
 
 function Ops.watching(n: number): boolean -- a film, or their client has not all of the map yet
@@ -1208,6 +1310,9 @@ local function begin(m: Mission, k: number)
 	table.clear(m.waves)
 	table.clear(m.fallen)
 	table.clear(m.items)
+	m.hitAt, m.mercy, m.tried = now, 1, false
+	OpRules.grow(m.level, 1)
+	set("Mercy", nil)
 	progress(m)
 	set("Step", k)
 	set("Need", step.count)
@@ -1503,19 +1608,23 @@ function Ops.missiles(): boolean -- none before their moment on the first flight
 	return not (m and m.first and m.step == 1 and m.seconds < FIRST_MISSILE)
 end
 
+local GOLDEN = { "Golden", "Golden2", "Golden3" }
 local function golden(m: Mission)
-	local at = m.golden
-	for _, p in if at then Ops.pilots() else {} do
-		if p.alive and Ballistics.sweep(at :: Vector3, at :: Vector3, p.prev, p.state.position, Config.Golden.radius + p.stats.radius) then
-			m.golden, m.goldenFound = nil, true
-			set("Golden", nil)
+	for i in GOLDEN do
+		local at = m.golden[i]
+		for _, p in if at then Ops.pilots() else {} do
+			if not p.alive or not Ballistics.sweep(at :: Vector3, at :: Vector3, p.prev, p.state.position, Config.Golden.radius + p.stats.radius) then
+				continue
+			end
+			m.golden[i], m.goldenFound = nil, true
+			set(GOLDEN[i], nil)
 			Ops.count(p.n, "golden")
 			for _, q in Ops.pilots() do -- one finds it, all have it; paid at the end (finishOp), or restarting would pay best
-				(statsOf(q.n) :: Stats).toy = 1
+				(statsOf(q.n) :: Stats).toy += 1
 			end
 			say("golden", { slot = p.n, pos = at })
 			Ops.event("golden")
-			return
+			break
 		end
 	end
 end
@@ -1643,6 +1752,7 @@ local function finish(m: Mission, success: boolean, reason: string)
 			eligible = worked and whole,
 			story = story,
 			golden = mine.toy > 0,
+			gold = mine.toy * (if m.twist == "gold" then Config.TwistRules.gold.coins else Config.Golden.coins),
 		})
 		if not ok then
 			ctx.Match.fault("finishOp: " .. tostring(answer))
@@ -1651,6 +1761,7 @@ local function finish(m: Mission, success: boolean, reason: string)
 		local data = {
 			id = m.id,
 			level = m.level,
+			twist = m.twist,
 			success = success,
 			reason = reason,
 			seconds = seconds,
@@ -1690,11 +1801,35 @@ function Ops.quit() -- without a result
 		ctx.Slots.set(s, "Out", nil)
 		ctx.Slots.set(s, "Spare", nil)
 	end
-	for _, key in { "Id", "At", "Golden", "Crumbs", "Move", "Lives", "Open", "OpenAt", "Place1", "Place2", "Place3", "Carrier1", "Carrier2", "Carrier3" } do
+	for _, key in { "Id", "At", "Golden", "Golden2", "Golden3", "Twist", "Mercy", "Crumbs", "Move", "Lives", "Open", "OpenAt", "Place1", "Place2", "Place3", "Carrier1", "Carrier2", "Carrier3" } do
 		set(key, nil)
 	end
 	set("ShareKind", "")
 	set("State", "over")
+end
+
+-- Only on what the starter has won before, so the first time is always the plain one. A shuffled bag each: all of them before one comes again
+local function twistFor(by: Player, id: string, level: number): string?
+	local data = if ctx.Profile.status(by) == "ready" then ctx.Profile.get(by) else nil
+	local op = if data then data.ops[id] else nil
+	if not op or (op.stars[level] or 0) < 1 then
+		return nil
+	end
+	local bag = bags[by]
+	if not bag or #bag.left == 0 then
+		local left: { string } = {}
+		for _, twist in Config.Twists do
+			table.insert(left, twist.id)
+		end
+		random:Shuffle(left)
+		if bag and left[#left] == bag.last then
+			left[1], left[#left] = left[#left], left[1]
+		end
+		bag = { left = left, last = "" }
+		bags[by] = bag
+	end
+	bag.last = table.remove(bag.left) :: string
+	return bag.last
 end
 
 -- A new mission for these people (Match.startOp has cleared the air). The map comes one step later, so that everybody hears about it first
@@ -1712,6 +1847,7 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		local known = ctx.Profile.status(by) == "ready" -- without their save nobody knows if it is the first
 		first = known and #squad == 1 and id == F.op and level == F.level and flown == 0 and fails == 0
 	end
+	local twist = if by then twistFor(by, id, level) else nil
 	local step = if level == 1 and fails >= HELP.retryStep then math.clamp(reached, 1, #def.steps) else 1
 	local m: Mission = {
 		def = def,
@@ -1734,6 +1870,12 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		phaseAt = 0,
 		open = nil,
 		turnAt = 0,
+		shutAt = 0,
+		waits = false,
+		hitAt = now,
+		mercy = 1,
+		tried = false,
+		pieces = {},
 		budget = 0,
 		hold = nil,
 		quicker = 0,
@@ -1746,7 +1888,8 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		said = {},
 		textAt = now,
 		text = "",
-		golden = nil,
+		twist = twist,
+		golden = {},
 		goldenFound = false,
 		lost = false,
 		beats = {},
@@ -1771,6 +1914,7 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 	end
 	lastShot = 0
 	crew = math.clamp(#squad, 1, #Config.People.health)
+	set("Twist", twist) -- before anybody hears of the mission
 	set("Id", id)
 	set("Level", level)
 	set("Step", step)
@@ -1792,7 +1936,7 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		end
 	end
 	Ops.crew()
-	say("brief", { id = id, level = level })
+	say("brief", { id = id, level = level, twist = twist })
 end
 
 local function ready(m: Mission): boolean
@@ -1832,12 +1976,17 @@ local function go(m: Mission)
 		passed(m.def.steps[i])
 	end
 	local places: { Vector3 } = Layout.Op.golden or {}
+	local toys = if m.twist == "gold" then math.min(Config.TwistRules.gold.toys, #places) else 1
 	if #places > 1 then -- never the same twice running
 		local turn = ((goldenTurn[m.id] or random:NextInteger(0, #places - 1)) + random:NextInteger(1, #places - 1)) % #places
 		goldenTurn[m.id] = turn
-		m.golden = places[turn + 1]
+		for i = 1, toys do
+			m.golden[i] = places[(turn + (i - 1) * math.max(1, #places // toys)) % #places + 1]
+		end
 	end
-	set("Golden", m.golden)
+	for i, key in GOLDEN do
+		set(key, m.golden[i])
+	end
 	set("Help", 0)
 	ctx.Analytics.opStart(m.id, m.level, #Ops.pilots())
 	begin(m, m.step)
@@ -1871,6 +2020,18 @@ local function overtime(m: Mission)
 	end
 end
 
+-- Easy: the one who cannot hit it gets a wider ring, without a word (Config.Mercy)
+local function pity(m: Mission)
+	local rule, there = Config.Mercy, false
+	for _, n in if m.level == rule.level then numbers(m.step, nil) else {} do
+		there = there or ctx.Targets.up(n)
+	end
+	if not there then
+		m.hitAt = now
+	end
+	mercy(m, if now - m.hitAt >= rule.after then rule.grow else 1)
+end
+
 local function fly(m: Mission, dt: number)
 	m.seconds += dt
 	for _, s in ctx.Slots.list do
@@ -1890,6 +2051,9 @@ local function fly(m: Mission, dt: number)
 		thaw(m)
 		steer(m, boss)
 		if m.open ~= nil and now >= m.turnAt then
+			if m.open and m.budget <= 0 then
+				chunk(m)
+			end
 			swing(m, not m.open)
 		end
 		triple(m)
@@ -1983,6 +2147,7 @@ function Ops.step(dt: number, time: number)
 			lookAt = now + EVERY
 			publish(m)
 			assist(m)
+			pity(m)
 		end
 	elseif m.state == "finisher" then
 		local ring: Vector3 = Layout.Op.chain[1]
@@ -2102,7 +2267,7 @@ function Ops.listen() -- called by Match.start
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		here[player] = nil
+		here[player], bags[player] = nil, nil
 	end)
 end
 

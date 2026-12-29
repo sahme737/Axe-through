@@ -22,6 +22,7 @@ local Layout = require(Shared.Layout)
 local OpRules = require(Shared.OpRules)
 local Ops = require(Shared.Config.Ops)
 local TargetRules = require(Shared.TargetRules)
+local Twist = require(Shared.Twist)
 local BigMoments = require(script.Parent.BigMoments)
 local OpModels = require(script.Parent.OpModels)
 local UiKit = require(script.Parent.UiKit)
@@ -866,7 +867,7 @@ end
 
 -- Shut or open: plates over a cold thing, or apart over a hot one ----------------------------------------------------------
 
-local WORDS, WORD_TIME, WORD_REST = "SHUT! Wait for it", 1.5, 7
+local WORDS, WORD_TIME, WORD_REST = "CRACK IT!", 1.5, 7
 
 function OpProps.ping(n: number, position: Vector3)
 	ctx.Effects.emit("spark", position, nil, rgb(186, 188, 194), 5, true)
@@ -1432,6 +1433,162 @@ local function drawGeneral(dt: number)
 	})
 end
 
+-- A chunk that flies off when a boss has had enough for one opening -----------------------------------------------------------
+
+type Chunk = { part: Part, from: Vector3, velocity: Vector3, spin: Vector3, size: Vector3, at: number }
+local CHUNKS, CHUNK_TIME, CHUNK_FALL = 3, 1.5, 70
+local LOOKS: { [string]: { Color3 } } = { -- by the id of what it breaks off
+	gate = { rgb(196, 152, 98), rgb(222, 184, 132) }, -- cardboard
+	core = { rgb(92, 84, 84), rgb(255, 150, 72) }, -- metal and glow
+	mast = { rgb(206, 150, 84), rgb(255, 240, 214) }, -- biscuit and icing
+	hull = { rgb(206, 150, 84), rgb(255, 240, 214) },
+	collar = { rgb(240, 228, 200), GOLD }, -- bone and brass
+	light = { rgb(196, 60, 48), rgb(240, 236, 226) }, -- toy towers
+	turret = { rgb(196, 60, 48), rgb(222, 184, 132) },
+	boat = { rgb(70, 150, 214), rgb(255, 246, 226) },
+	cannon = { rgb(120, 92, 70), GOLD },
+	alarm = { rgb(214, 62, 48), rgb(240, 236, 226) },
+}
+local chunks: { Chunk } = {}
+
+local function solid(name: string, shape: Enum.PartType?): Part
+	local p = neon(shape)
+	p.Name, p.Material = name, Enum.Material.SmoothPlastic
+	return p
+end
+
+local function drawChunks()
+	for _, c in chunks do
+		local t = clock - c.at
+		if t < CHUNK_TIME then
+			local left = math.min((CHUNK_TIME - t) * 4, 1) -- gone before it could lie about
+			c.part.Size = c.size * math.max(left, 0.05)
+			c.part.CFrame = cfn(c.from + c.velocity * t - V3(0, CHUNK_FALL / 2 * t * t, 0)) * CFrame.Angles(c.spin.X * t, c.spin.Y * t, c.spin.Z * t)
+		elseif c.at > 0 then
+			c.at, c.part.CFrame = -math.huge, PARK
+		end
+	end
+end
+
+-- Golden toys: a little golden bear, that glints when you are near ------------------------------------------------------------
+
+type Bear = { balls: { Part }, at: Vector3?, glint: number }
+local GOLDEN, GOLDEN_FAR, GOLDEN_NEAR = { "Golden", "Golden2", "Golden3" }, 260, 90
+local BEAR = { -- where a ball sits, and how wide it is
+	{ V3(0, -0.6, 0), 3.6 },
+	{ V3(0, 1.9, 0), 2.8 },
+	{ V3(-1.1, 3.1, 0), 1.2 },
+	{ V3(1.1, 3.1, 0), 1.2 },
+	{ V3(0, 1.6, -1.2), 1.1 },
+}
+local bears: { Bear } = {}
+
+local function drawGolden(dt: number)
+	for i, key in GOLDEN do
+		local place = if on then attribute(key) else nil
+		local at: Vector3? = if typeof(place) == "Vector3" and (place - eye).Magnitude < GOLDEN_FAR then place else nil
+		local bear: Bear? = bears[i]
+		if at and not bear then
+			local new: Bear = { balls = {}, at = nil, glint = 0 }
+			for k in BEAR do
+				local ball = solid("GoldenToy", Enum.PartType.Ball)
+				ball.Material, ball.Color, ball.Reflectance = Enum.Material.Metal, GOLD, 0.25
+				ball.Size = Vector3.one * (BEAR[k][2] :: number)
+				new.balls[k] = ball
+			end
+			bears[i], bear = new, new
+		end
+		if at and bear then
+			local cf = cfn(at + V3(0, math.sin(clock * 2 + i) * 0.6, 0)) * CFrame.Angles(0, clock * 1.4, 0)
+			for k, ball in bear.balls do
+				ball.CFrame = cf * cfn(BEAR[k][1] :: Vector3)
+			end
+			bear.glint -= dt
+			if bear.glint <= 0 and (at - eye).Magnitude < GOLDEN_NEAR then
+				bear.glint = 0.8
+				ctx.Effects.emit("glitter", at, nil, GOLD, 5)
+			end
+		elseif bear and bear.at then
+			for _, ball in bear.balls do
+				ball.CFrame = PARK
+			end
+		end
+		if bear then
+			bear.at = at
+		end
+	end
+end
+
+-- Twists: what the server's planes do, seen here --------------------------------------------------------------------------------
+
+-- Slot -> its model as we made it small, and where its propellers then sit: RemotePlanes turns them round where they were
+type Small = { model: Model, hubs: { { joint: Motor6D, at: Vector3 } } }
+local small: { [number]: Small } = {}
+
+local function drawSizes(twist: string?)
+	if Twist.size(twist, 2) == 1 and next(small) == nil then
+		return
+	end
+	local slots = match:FindFirstChild("Slots")
+	for slot = 1, 12 do
+		local seat = slots and slots:FindFirstChild(tostring(slot))
+		local size = if seat then Twist.size(twist, seat:GetAttribute("Team") :: any) else 1
+		local model: Model? = ctx.RemotePlanes.model(slot)
+		local s: Small? = small[slot]
+		if s and s.model ~= model then -- it was built anew
+			small[slot], s = nil :: any, nil
+		end
+		if size ~= 1 and model and not s then
+			model:ScaleTo(size)
+			local new: Small = { model = model, hubs = {} }
+			for _, d in if model.PrimaryPart then model.PrimaryPart:GetChildren() else {} do
+				if d:IsA("Motor6D") and d:GetAttribute("Spin") then
+					table.insert(new.hubs, { joint = d, at = d.C0.Position })
+				end
+			end
+			small[slot], s = new, new
+		elseif size == 1 and s then
+			s.model:ScaleTo(1)
+			small[slot], s = nil :: any, nil
+		end
+		for _, hub in if s then s.hubs else {} do
+			hub.joint.C0 = hub.joint.C0.Rotation + hub.at
+		end
+	end
+end
+
+-- Targets are hit in a wider ring on Easy, and when nobody has hit anything for a while; the server counts the same
+local helped: { any } = {}
+local function drawMercy()
+	local more = if on then number("Mercy") else 0
+	more = math.clamp(more, 1, 2)
+	if on then
+		OpRules.grow(number("Level"), more)
+	end
+	for _, aim in helped do
+		aim.grow = nil
+	end
+	table.clear(helped)
+	if more > 1 then
+		for _, target in OpRules.targets() do
+			local aim = ctx.Things.aim(target.n)
+			if aim then
+				aim.grow = more
+				table.insert(helped, aim)
+			end
+		end
+	end
+end
+
+local function drawTwist()
+	local twist = if on then attribute("Twist") else nil
+	drawSizes(twist)
+	local state = ctx.Pilot.state
+	if twist == "turbo" and state then
+		state.boost = 1 -- as the server counts it
+	end
+end
+
 -- Once a frame ------------------------------------------------------------------------------------------------------------
 
 local function reset()
@@ -1478,6 +1635,9 @@ local function reset()
 	end
 	if told then
 		told.at, told.pings = -math.huge, 0
+	end
+	for _, c in chunks do
+		c.at, c.part.CFrame = -math.huge, PARK
 	end
 	BigMoments.clear()
 	table.clear(doneAt)
@@ -1564,6 +1724,10 @@ function OpProps.step(dt: number)
 			end
 		end
 	end
+	drawChunks()
+	drawGolden(dt)
+	drawTwist()
+	drawMercy()
 	for key, p in table.clone(props) do
 		if not p.seen then
 			remove(key)
@@ -1619,6 +1783,55 @@ function ON.item(data)
 		end
 	elseif data.what == "taken" and data.slot == ctx.Pilot.slot then
 		ctx.Haptics.pulse("medium")
+	end
+end
+
+local function spare(): number -- a free one, or the one that flew off longest ago
+	local best = 1
+	for i = 1, CHUNKS do
+		if not chunks[i] then
+			return i
+		elseif chunks[i].at < chunks[best].at then
+			best = i
+		end
+	end
+	return best
+end
+
+function ON.chunk(data)
+	local info = if type(data.n) == "number" then OpRules.info(data.n) else nil
+	local pos: Vector3? = if typeof(data.pos) == "Vector3" then data.pos else nil
+	if not info or not pos then
+		return
+	end
+	local look = LOOKS[string.gsub(info.def.id, "%d+$", "")] or LOOKS.gate
+	local small = data.small == true -- half its health is gone: a bit of it
+	local turn = clock * 2.4 % (2 * pi) -- another way every time
+	for i = 1, if detail and not small then CHUNKS else 1 do
+		local k = if small then spare() else i
+		local c = chunks[k] or { part = solid("Chunk"), from = pos, velocity = pos, spin = pos, size = pos, at = 0 }
+		chunks[k] = c
+		local way = turn + i * 2.1
+		c.from, c.at = pos, clock
+		c.velocity = V3(math.cos(way) * 26, if i == 1 then 44 else 32, math.sin(way) * 26)
+		c.spin = V3(5 + i, 3, 4 - i * 2)
+		c.size = if small then V3(3.6, 2.6, 1.6) elseif i == 1 then V3(9, 6, 3) else V3(4.5, 3, 2)
+		c.part.Color = look[(i - 1) % #look + 1]
+	end
+	ctx.Effects.emit("puff", pos, nil, look[1], if small then 5 else 14, true)
+	ctx.Effects.chips("bricks", pos, look, if small then 6 else 14, { important = true })
+	ctx.Audio.at("Clank", pos, { pitch = 0.7 })
+	local mine: CFrame? = ctx.Pilot.cframe()
+	if mine and not small then
+		ctx.Effects.kick(0.5 * math.clamp(1 - (pos - mine.Position).Magnitude / 200, 0, 1))
+	end
+	general.hurt = clock
+end
+
+function ON.golden(data)
+	if typeof(data.pos) == "Vector3" then
+		ctx.Effects.emit("glitter", data.pos, nil, GOLD, 18, true)
+		ctx.Effects.chips("stars", data.pos, { GOLD, HOT }, 12, { speed = 0.8 })
 	end
 end
 

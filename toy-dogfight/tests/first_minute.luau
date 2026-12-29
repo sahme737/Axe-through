@@ -150,4 +150,114 @@ table.sort(powers)
 assert(firsts[2] <= 10, "the first thing breaks within ten seconds")
 assert(bases[2] <= 60, "and the base is hit within a minute")
 assert(powers[2] <= 90, "and POWER 2 within a minute and a half")
+
+-- and on the screen: the buttons come one by one, each with its words; whoever has played before has them all
+local Env = require("../tools/ui/env")
+local function client(touch, change)
+	local h = Env.new({ touch = touch, size = if touch then { 844, 390 } else { 1280, 720 }, profile = Env.profile(change) })
+	h.bootClient()
+	h.track(h.state)
+	h.C = function(name)
+		return h.require("Client/Controllers/" .. name)
+	end
+	local op = { Id = "toystorm", Level = 1, Step = 1, Steps = 3, State = "fly", Text = "Break the lights!", Have = 0, Need = 3, EndsAt = h.epoch + 300, ShareKind = "" }
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("Phase", "Playing")
+	h.workspace.House:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+	h.state:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+	for key, value in op do
+		h.state.Op:SetAttribute(key, value)
+	end
+	h.state.Op:SetAttribute("First", next(change.stats) == nil and not change.friends)
+	h.push()
+	h.sit()
+	h.C("Pilot").alive = function()
+		return true
+	end
+	h.receive("Game", "Arrived", { mode = "Battle" }) -- in the air, without the films
+	h.step(1 / 60, 30)
+	for _ = 1, 2000 do
+		if h.C("Hud").isVisible() and not h.C("Briefing").busy() then
+			break
+		end
+		h.step(1 / 60)
+	end
+	h.step(1 / 60, 30)
+	function h.seen(screen, name)
+		local at = h.find(screen, name)
+		while at and at ~= h.gui do
+			if (at:IsA("GuiObject") and not at.Visible) or (at.ClassName == "ScreenGui" and not at.Enabled) then
+				return false
+			end
+			at = at.Parent
+		end
+		return at ~= nil
+	end
+	function h.says(text)
+		for _, d in h.find("Tutorial", "Card"):GetDescendants() do
+			if d.ClassName == "TextLabel" and d.Text == text then
+				return h.find("Tutorial", "Card").Visible
+			end
+		end
+		return false
+	end
+	function h.have(list, where)
+		for name, screen in if touch then { fire = "Touch", special = "Touch", boost = "Touch", lock = "Touch", Lever = "Touch" } else { Special = "Hud", Speed = "Hud", Boost = "Hud" } do
+			assert(h.seen(screen, name) == (table.find(list, name) ~= nil), `{where}: {name}`)
+		end
+		assert(#h.errors == 0, h.errors[1])
+	end
+	return h
+end
+local NEW = { tutorialDone = false, stats = {}, ops = {}, settings = {}, level = 1, seen = { opening = true, trail = true, toystorm = true, epilogue = true } }
+for _, touch in { true, false } do
+	local names = if touch then { "fire", "boost", "special", "lock", "Lever" } else { "", "Boost", "Special", "Speed" }
+	local h = client(touch, table.clone(NEW))
+	h.have({ names[1] }, "only stick and FIRE")
+	if touch then -- a thumb where a button will be presses nothing yet
+		h.measure()
+		local spec, scale = h.require("Shared/Config/Ui").TouchButtons.lock, 390 / 520
+		local last
+		local real = h.C("Input").lock
+		h.C("Input").lock = function()
+			last = true
+		end
+		h.touch(1, "Begin", 844 - spec.x * scale, 390 - spec.y * scale)
+		h.step(1 / 60, 20)
+		h.touch(1, "End", 844 - spec.x * scale, 390 - spec.y * scale)
+		assert(not last, "LOCK is not there")
+		h.C("Input").lock = real
+	end
+	h.receive("Game", "Op", { state = "beat", id = "steer", text = "Drag to steer" })
+	h.step(1 / 60, 400)
+	h.state.Op:SetAttribute("Step", 2)
+	h.step(1 / 60, 60)
+	h.have({ names[1] }, "the new sentence first")
+	h.step(1 / 60, 70)
+	h.have({ names[1], names[2] }, "BOOST with step 2")
+	assert(h.says(if touch then "Hold BOOST!" else "Hold SHIFT to boost!"))
+	h.receive("Game", "Op", { state = "beat", id = "missile", text = "Tap MISSILE!" })
+	h.step(1 / 60, 30)
+	h.have({ names[1], names[2] }, "one lesson at a time")
+	h.step(1 / 60, 260)
+	h.have({ names[1], names[2], names[3] }, "MISSILE at its beat")
+	assert(h.says(if touch then "Tap MISSILE!" else "Press F: missile!"))
+	h.step(1 / 60, 300)
+	assert(not h.find("Tutorial", "Card").Visible)
+	h.push({ tutorialDone = true })
+	h.step(1 / 60, 5)
+	h.have({ names[1], names[2], names[3] }, "LOCK and speed only with the second mission")
+	h.push({ stats = { op = 1 } })
+	h.step(1 / 60, 5)
+	h.have(names, "the second mission")
+	-- played before the buttons came one by one; or no save today
+	for _, change in { { stats = { match = 3 } }, { tutorialDone = true }, { status = "temporary" } } do
+		local view = table.clone(NEW)
+		for key, value in change do
+			view[key] = value
+		end
+		h = client(touch, view)
+		h.have(names, "whoever has played before")
+	end
+end
 print("first minute ok")

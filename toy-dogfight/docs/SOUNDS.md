@@ -257,7 +257,7 @@ Loops, no vocals, instrumental, light enough to hear a fight over. An empty trac
 | `Match` | The fight | Cheeky swing or surf chase, 125-140 BPM, not much bass | 2-3 min | `caper chase`, `spy surf playful`, `big band swing light` |
 | `Finale` | Last minute | The same mood pushed faster with snare drums, 145-160 BPM | 1-1.5 min | `frantic chase comedy`, `fast swing chase` |
 | `Results` | After the match | Relaxed, happy | 0.5-2 min | `happy light loop`, `celebration easy` |
-| `ToyStore` | Toy Storm | Toy shop at night: music box and sneaking bass, then drums. Until chosen: `Match` | 2-3 min | `toy shop night`, `music box caper` |
+| `ToyStore` | Toy Raid | Toy shop at night: music box and sneaking bass, then drums. Until chosen: `Match` | 2-3 min | `toy shop night`, `music box caper` |
 | `Bathroom` | Rubber Duck | Bath-time sea shanty, accordion and stomps. Until chosen: `Match` | 2-3 min | `sea shanty instrumental`, `pirate jig` (try 1845164089 The Song of the Pirate a, 1841610146 Pirate a) |
 | `Museum` | Big Bones | Museum at night: tiptoe pizzicato, a heist. Until chosen: `Match` | 2-3 min | `night heist`, `mystery pizzicato` (try 1839041963 Suspicious) |
 | `Boss` | Any boss phase | The biggest and fastest, brass and timpani. Until chosen: `Finale` | 1.5-2 min | `boss battle comedy`, `epic chase brass` |

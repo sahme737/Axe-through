@@ -17,7 +17,7 @@
 --       A MISSION. Once per person when it ends, success or not; the same MatchId rule. OpResult = { id, level (1-3), success,
 --       stars (1-3, only when won), seconds, step (the furthest one reached), closeness (0..1 of the whole mission, Config.Ops.Closeness),
 --       mvp, score, planeId, airtime? (seconds this person flew: a fail pays in full from Ops.Pay.fullFrom; left out = in full), eligible? (false = did less than Ops.Pay.active: keeps what they earned in flight, nothing more) }.
---       golden? = the golden toy was found while they were in the squad: Ops.Golden.coins, its own row "golden".
+--       golden? = the golden toy was found while they were in the squad: Ops.Golden.coins (or `gold` coins, Gold Rush), its own row "golden".
 --       story? (with eligible = false) = helped too little to be paid: a won mission still counts as won with one star, so the next one
 --       opens. Nothing else is paid, counted or saved, and their first real win later pays like a first win.
 --       Saves stars, best time, tries failed in a row and the step reached; pays; opens the next one. Answer, for `OpResults`:
@@ -95,6 +95,7 @@ export type OpResult = {
 	airtime: number?,
 	eligible: boolean?,
 	golden: boolean?,
+	gold: number?,
 	story: boolean?,
 	friend: boolean?, -- filled in here: a friend flew too
 }

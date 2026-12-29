@@ -1,7 +1,9 @@
 --!strict
 -- What you have done and what comes next, read from the profile and Config/Ops. Asks the server nothing.
 --   Progress.open(id, level) / stars(id, level?) / level(id) / next() / allStars() / flown()
---   Progress.price(planeId) / nextPlane(): id?, price      the cheapest plane you do not have
+--   Progress.price(planeId) / nextPlane(): id?, price      the one to save for: the jets first (Ui.NextPlanes), then the cheapest missing
+--   Progress.canGet(): id?, price                          the cheapest other plane there are coins for already
+--   Progress.allWon()                                      every mission at least once
 --   Progress.playing(): mode, name?, count, userId              who flies on this server already
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
 local Ops = require(Shared.Config.Ops)
+local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.UiKit)
 
 local Progress = {}
@@ -85,16 +88,45 @@ function Progress.price(id: string): number?
 	return if kit.price > 0 then kit.price else nil
 end
 
-function Progress.nextPlane(): (string?, number)
+local function cheapest(except: string?): (string?, number)
 	local view = UiKit.profile
 	local pick: string?, least = nil, math.huge
 	for id in Kits.Planes do
 		local price = Progress.price(id)
-		if view and price and not view.owned[id] and price < least then
+		if view and price and id ~= except and not view.owned[id] and price < least then
 			pick, least = id, price
 		end
 	end
 	return pick, if pick then least else 0
+end
+
+function Progress.nextPlane(): (string?, number)
+	local view = UiKit.profile
+	for _, id in Ui.NextPlanes do
+		local price = Progress.price(id)
+		if view and price and not view.owned[id] then
+			return id, price
+		end
+	end
+	return cheapest()
+end
+
+function Progress.canGet(): (string?, number)
+	local view = UiKit.profile
+	local id, price = cheapest((Progress.nextPlane()))
+	if not view or not id or view.parts < price then
+		return nil, 0
+	end
+	return id, price
+end
+
+function Progress.allWon(): boolean
+	for _, id in Ops.Order do
+		if row(id).level < 1 then
+			return false
+		end
+	end
+	return true
 end
 
 function Progress.playing(): (string, string?, number, number)

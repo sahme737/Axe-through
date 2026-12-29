@@ -114,18 +114,25 @@ function Economy.bonus(amount: number): number
 	return math.floor(amount * Goals.FriendBonus + 0.5)
 end
 
--- One goal from each group, turning over by number so the same goal never comes up twice running (when there is a choice).
+-- One goal from each group, turning over by number so the same goal never comes up twice running (when there is a choice),
+-- and never two that count the same thing. The last group goes first: it has the fewest to choose from.
 local function pick(groups: { [string]: { Goals.GoalDef } }, slots: { string }, number: number, level: number): { Goals.GoalDef }
 	local out: { Goals.GoalDef } = {}
-	for i, slot in slots do
+	local counted: { [string]: boolean } = {}
+	for i = #slots, 1, -1 do
 		local allowed: { Goals.GoalDef } = {}
-		for _, def in groups[slot] do
+		for _, def in groups[slots[i]] do
 			if level >= def.level then
 				table.insert(allowed, def)
 			end
 		end
 		if #allowed > 0 then
-			table.insert(out, allowed[(number + i) % #allowed + 1])
+			local def = allowed[(number + i) % #allowed + 1]
+			if counted[def.event] and #allowed > 2 then
+				def = allowed[(number + i + 2) % #allowed + 1] -- two on: tomorrow's is the next one
+			end
+			counted[def.event] = true
+			table.insert(out, 1, def)
 		end
 	end
 	return out
@@ -309,6 +316,9 @@ function Economy.opEvents(result: any): { { event: string, amount: number } }
 	return out
 end
 
+-- Gold Rush hides more toys, each worth less: `result.gold` = coins for those that were found
+local GOLD_MOST = math.max(Ops.Golden.coins, Ops.TwistRules.gold.toys * Ops.TwistRules.gold.coins)
+
 -- `was` = stars they had on this level, `flown` = missions finished before this one
 function Economy.opPay(result: any, was: number, flown: number): ({ { reason: string, parts: number } }, number)
 	local P, level: number = Ops.Pay, result.level
@@ -347,7 +357,7 @@ function Economy.opPay(result: any, was: number, flown: number): ({ { reason: st
 	local rows: { { reason: string, parts: number } } =
 		{ { reason = "op", parts = op }, { reason = "stars", parts = stars }, { reason = "first", parts = first } }
 	if result.golden then
-		table.insert(rows, { reason = "golden", parts = math.floor(Ops.Golden.coins * flewFor + 0.5) })
+		table.insert(rows, { reason = "golden", parts = math.floor(math.clamp(result.gold or Ops.Golden.coins, 0, GOLD_MOST) * flewFor + 0.5) })
 	end
 	for _, gift in P.gifts do
 		if flown + 1 == gift.flown then

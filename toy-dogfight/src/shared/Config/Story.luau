@@ -55,6 +55,9 @@ Story.SkipSize = 74
 Story.Fade = 0.25 -- out of the last picture into the game
 Story.Short = 3 -- seconds, once it was seen
 Story.House = 5 -- seconds to wait for the real living room
+Story.FlyNow = 3 -- from this second of a film that ends in the air SKIP says so
+Story.SkipWords = { skip = "SKIP", fly = "FLY NOW", wait = "READY!" } -- wait: tapped, but the map is still coming
+Story.TrailLeast = 3 -- seconds of the trail; then it ends as soon as the map is there and nobody is in the middle of a sentence
 Story.Hold = 14 -- seconds the last picture of the trail waits for the map
 
 -- Light -------------------------------------------------------------------------------------------------------------

@@ -215,6 +215,9 @@ local function hook()
 				d.Size *= by
 			elseif d:IsA("Attachment") then
 				d.CFrame = roblox.CFrame.new(d.CFrame.Position * by) * d.CFrame.Rotation
+			elseif d.ClassName == "Motor6D" or d.ClassName == "Weld" then
+				d.C0 = roblox.CFrame.new(d.C0.Position * by) * d.C0.Rotation
+				d.C1 = roblox.CFrame.new(d.C1.Position * by) * d.C1.Rotation
 			end
 		end
 	end)

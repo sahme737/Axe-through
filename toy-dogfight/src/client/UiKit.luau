@@ -1154,10 +1154,37 @@ function UiKit.job(): (any, any)
 	return if def then folder else nil, def
 end
 
--- The ROLL button and its hint come after the first finished match; keys, bumpers and the flick always work
+-- The ROLL button and its hint come after the first finished battle or the second mission; keys, bumpers and the flick always work
 function UiKit.canRoll(): boolean
-	local view = UiKit.profile
-	return view ~= nil and (((view.stats and view.stats.match) or 0) >= 1 or ((view.stats and view.stats.match) or 0) >= Ui.RollButton.matches)
+	local view: any = UiKit.profile
+	local stats = view and view.stats or {}
+	return (stats.match or 0) >= Ui.RollButton.matches or (stats.op or 0) >= Ui.RollButton.missions
+end
+
+-- Buttons come one by one to somebody who has never flown: first the stick and FIRE; "special" and "boost" when they are given
+-- (Tutorial); "lock" and "speed" with the second mission. Whoever has played before has everything from the start.
+local given: { [string]: boolean } = {}
+local veteran: boolean? = nil
+function UiKit.has(control: string): boolean
+	local view: any = UiKit.profile
+	if not view or view.status ~= "ready" then
+		return true -- without the save nobody knows: rather too much than too little
+	end
+	local flown = view.stats and ((view.stats.op or 0) + (view.stats.match or 0)) or 0
+	if veteran == nil then
+		veteran = view.tutorialDone == true or flown > 0
+	end
+	if veteran or flown > 0 or given[control] or control == "fire" then
+		return true
+	elseif control == "lock" or control == "speed" then
+		return false
+	end
+	local op = UiKit.get("Mode") == "Op" and UiKit.state:FindFirstChild("Op")
+	return not (op and op:GetAttribute("First") == true) -- flying along with friends: no lessons, so no waiting for them
+end
+
+function UiKit.give(control: string)
+	given[control] = true
 end
 
 local seat: number? = nil

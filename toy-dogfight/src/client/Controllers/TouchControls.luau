@@ -3,6 +3,7 @@
 -- ROLL is always there: towards the stick, or towards the half you press. A flick anywhere on the right rolls too,
 -- a flick DOWN there is the air brake. A flick may start on a button: that button then does nothing.
 -- LOCK holds on to an enemy in range. The lever beside the stick is the speed: it stays where the thumb leaves it.
+-- On a very first flight they come one by one (UiKit.has).
 -- Sliding from FIRE onto BOOST (or back) holds both with one thumb.
 -- Every frame: ctx.Input.setTouch(steer, fire, boost, special, roll). `special` is true while held; `roll` is -1 or 1
 -- for exactly one call per flick.
@@ -39,6 +40,7 @@ local litUntil = 0 -- someone is shooting at you
 local steer = Vector2.zero
 local roll = 0
 local lastSpecial = "none"
+local missing: { [string]: boolean } = {} -- buttons that have not been given yet
 local tapped: { [string]: boolean } = {} -- pressed and let go between two frames
 
 local function disc(name: string, spec: any, up: Color3, low: Color3): any
@@ -186,7 +188,7 @@ local function buttonAt(p: Vector2): string?
 	for name, b in buttons do
 		local size = b.gui.AbsoluteSize
 		local d = (p - b.gui.AbsolutePosition - size / 2).Magnitude / (size.X / 2)
-		if d < near then
+		if d < near and UiKit.has(name) then
 			best, near = name, d
 		end
 	end
@@ -439,11 +441,18 @@ local function draw()
 	-- nothing to press while you wait for the next launch
 	local up = ctx.Pilot.alive()
 	stick.base.Visible = up
-	for _, b in buttons do
-		b.gui.Visible = up
+	for name, b in buttons do
+		local mine = UiKit.has(name)
+		b.gui.Visible = up and mine
+		if mine and up and missing[name] then -- a new one
+			UiKit.pop(b.gui, 1.5, 0.4)
+			missing[name] = nil
+		elseif not mine then
+			missing[name] = true
+		end
 	end
 	drawRoll(up)
-	lever.box.Visible = up
+	lever.box.Visible = up and UiKit.has("speed")
 	local value = ctx.Input.throttle()
 	lever.handle.Position = UDim2.fromScale(0.5, 0.5 - value / 2)
 	lever.fill.Size = UDim2.fromScale(1, 0.5 + value / 2)

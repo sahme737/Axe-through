@@ -3,7 +3,8 @@
 --   Cutscene.opening(done)        before the very first flight: "The Quiet Evening", straight on into the trail to the toy shop. Yields until the
 --                                 first picture stands. `done` runs when the opening is over: only then may the map change
 --   Cutscene.play(id, done)       before mission `id`, or "epilogue": the whole film once, then its 3 seconds. `done` runs when it is over.
---                                 While the trail runs its last picture stays until the new map is there
+--                                 While the trail runs its last picture stays until the new map is there; it ends early if that is sooner
+--   SKIP reads FLY NOW from second 3 on, when the film ends in the air. Everybody skips their own: the server waits for the whole squad
 --   The epilogue starts by itself: once, in the menu, when the three missions are won
 --   Cutscene.again(id)            from the settings
 --   Cutscene.hasSeen(id)          to its end, or skipped
@@ -50,6 +51,10 @@ local screen: UiKit.Screen
 local cover: any
 local words: { box: any, text: any, who: any }
 local skipButton: any
+local skipWords: Bold.Button
+local shownFor = 0 -- seconds of film since nothing ran: the opening and the trail are one
+local tapped = false -- SKIP, while there is nowhere to go yet
+local waitingMap: string? = nil -- of the mission that waits for the trail
 local run: Run? = nil
 local ready: { [string]: Set } = {} -- built before they are needed
 local coming: string? = nil -- the film whose set is still being built: `run` comes a moment later, but it has its turn already
@@ -352,6 +357,7 @@ local function finish()
 	r.over()
 	if not run and not coming then -- nothing followed at once
 		skipButton.Visible = false
+		shownFor = 0
 		UiKit.closed("Cutscene")
 		ctx.Audio.film(nil)
 		Stage.film(false)
@@ -399,6 +405,12 @@ local function frame(dt: number)
 	end
 	if not (RunService:IsStudio() and workspace:GetAttribute("FilmStop") == true) then
 		r.T += math.min(dt, 0.1) -- a hitch is no reason to miss a joke
+	end
+	shownFor += dt
+	skipWords.set(if tapped then Story.SkipWords.wait elseif not r.menu and shownFor >= Story.FlyNow and r.stop - r.T > 0.3 then Story.SkipWords.fly else Story.SkipWords.skip)
+	if r.film.hold and r.T >= Story.TrailLeast and r.line == nil and waitingMap and UiKit.get("Map") == waitingMap and arrived() then
+		finish()
+		return
 	end
 	if r.T >= r.stop then
 		if r.film.hold and r.hold < Story.Hold and waiting and not arrived() then
@@ -461,6 +473,7 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 		cue += 1
 	end
 	coming = nil
+	tapped = false
 	run = {
 		id = id,
 		film = film,
@@ -500,6 +513,7 @@ function Cutscene.skip()
 		return
 	end
 	if r.film.hold and waiting and not arrived() then
+		tapped = true
 		r.T = math.max(r.T, r.stop - 0.05) -- there is nowhere to go yet: the last picture
 	else
 		finish()
@@ -526,7 +540,7 @@ function Cutscene.opening(done: () -> ())
 		task.spawn(done)
 		start("trail", 0, Story.Films.trail.time, function()
 			local fn = waiting
-			waiting = nil
+			waiting, waitingMap = nil, nil
 			if fn then
 				fn()
 			end
@@ -544,6 +558,8 @@ function Cutscene.play(id: string, done: () -> ())
 	local now = if run then run.film elseif coming then Story.Films[coming] else nil
 	if now and now.hold and waiting then -- the trail already leads there
 		waiting = done
+		local op = Ops.Operations[id]
+		waitingMap = op and op.map
 		return
 	elseif now or not film then
 		done()
@@ -613,19 +629,19 @@ function Cutscene.init(context: any)
 		ZIndex = 1,
 	}, root)
 	local skip = Bold.button({
-		text = "SKIP",
+		text = Story.SkipWords.skip,
 		size = 30,
 		color = Bold.ink,
 		props = {
 			Name = "Skip",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -20, 0, 16),
-			Size = off(136, Story.SkipSize),
+			Size = off(168, Story.SkipSize),
 			ZIndex = 5,
 		},
 		onClick = Cutscene.skip,
 	}, root)
-	skipButton = skip.gui
+	skipButton, skipWords = skip.gui, skip
 	local box = UiKit.group({
 		Name = "Words",
 		AnchorPoint = Vector2.new(0.5, 1),

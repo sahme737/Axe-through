@@ -173,7 +173,7 @@ do
 	h.step(1 / 60, 40)
 	h.click(main)
 	assert(asked(h, "BuyPlane") == 1, "not enough coins")
-	assert(h.find("Hangar", "Try").Visible, "TRY IT")
+	assert(h.find("Hangar", "Try").Visible, "TRY ONE MISSION")
 	h.push({ tried = { comet = true } })
 	h.step(1 / 60, 2)
 	h.click(h.find("Hangar", "Try"))
@@ -1448,6 +1448,184 @@ for _, size in { { 1024, 768, true }, { 1180, 820, true }, { 1280, 720, false },
 	clean(h, "calls")
 end
 print("ui: calls on a gamepad")
+
+-- What to save for: the jets first; what there are coins for already stands small beside the doors. Battle is a poster
+do
+	local own = { sprout = true, dart = true, rocket = true, p_classic = true }
+	local h = boot({ profile = Env.profile({ parts = 740, owned = own }) })
+	local Progress = h.require("Client/Progress")
+	local id, price = Progress.nextPlane()
+	assert(id == "talon" and price == 1000 and Progress.canGet() == "bumble")
+	assert(h.find("Home", "Ready").Visible and h.find("Home", "Ready").Label.Text == "BUMBLE")
+	h.click(h.find("Home", "Ready"))
+	h.step(1 / 60, 20)
+	assert(h.C("Hangar").isOpen())
+	h.C("Hangar").close()
+	for _, step in { { "talon", "manta" }, { "manta", "arrow" }, { "arrow", "bumble" } } do
+		own[step[1]] = true
+		h.push({ owned = own })
+		h.step(1 / 60, 2)
+		assert(Progress.nextPlane() == step[2], "after " .. step[1])
+	end
+	assert(Progress.canGet() == nil and not h.find("Home", "Ready").Visible, "it is the big one now")
+	h.push({ parts = 100 })
+	assert(Progress.canGet() == nil)
+	-- four posters on every screen, none on another
+	for _, size in { { 1280, 720 }, { 1180, 820 }, { 844, 390 }, { 667, 375 }, { 568, 320 } } do
+		h = boot({ size = size, touch = size[1] < 1200, profile = Env.profile({ parts = 740, owned = { sprout = true, dart = true } }) })
+		for _, name in { "toystorm", "battle" } do
+			h.C("Home").choose(name, true)
+			h.step(1 / 60, 40)
+			h.measure()
+			local boxes = {}
+			for _, poster in { "toystorm", "rubberduck", "bigbones", "battle" } do
+				local gui = h.find("Home", "Poster_" .. poster)
+				local p, s = Env.rect(gui)
+				assert(gui.Visible and s.X >= 44 and s.Y >= 40 and p.X >= 0 and p.X + s.X <= size[1], `{poster} at {size[1]}`)
+				for other, b in boxes do
+					assert(p.X >= b[1] + b[3] or b[1] >= p.X + s.X or p.Y >= b[2] + b[4] or b[2] >= p.Y + s.Y, `{poster} on {other} at {size[1]}`)
+				end
+				boxes[poster] = { p.X, p.Y, s.X, s.Y }
+			end
+		end
+		assert(not h.find("Home", "BATTLE"), "no small icon any more")
+		clean(h, "four posters")
+	end
+end
+-- words inside their plates, with the slanted corners to spare
+for _, size in { { 1280, 720 }, { 1180, 820 }, { 844, 390 }, { 568, 320 } } do
+	local h = boot({ size = size, touch = size[1] < 1200, profile = Env.profile({ parts = 9000 }) })
+	h.C("Hangar").open("planes", "loop")
+	h.step(1 / 60, 20)
+	local gui = h.find("Hangar", "Try")
+	local label = gui.Top.Face.Label
+	local need = h.require("Client/Bold").width(label.Text, label.TextSize / 1.12, "button")
+	assert(gui.Visible and need <= gui.Size.X.Offset - 24, `{label.Text} needs {need} of {gui.Size.X.Offset} at {size[1]}`)
+	print(string.format("  %s at %d: %.0f of %d units", label.Text, size[1], need, gui.Size.X.Offset))
+end
+print("ui: what to save for, four posters")
+
+-- After Rubber Duck the free try of the jet; after all three the battle, once
+do
+	local view = { parts = 500, tried = {}, stats = { op = 3 }, ops = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } } }
+	local function ending(change, id, win, refuse)
+		local all = table.clone(view)
+		all.settings = {}
+		for key, value in change do
+			all[key] = value
+		end
+		local h = boot({ profile = Env.profile(all) })
+		h.sit()
+		h.state:SetAttribute("Mode", "Op")
+		h.receive("Game", "Arrived", { mode = "Battle" })
+		h.answer = function(name)
+			return refuse and name == "TryPlane" and { ok = false, error = "Not now" } or nil
+		end
+		h.step(1 / 60, 10)
+		h.receive("Game", "OpResults", { id = id, level = 1, success = win ~= false, reason = "done", seconds = 100, stars = 2, got = { done = true }, wasStars = 0, best = 100, closeness = 0.5, mvp = 1, titles = {}, unlocks = {}, nextId = "bigbones", nextLevel = 1,
+			rows = { { slot = 1, userId = 101, name = "SkyBiscuit", bot = false, team = 1, plane = "dart", kills = 2, score = 100 } }, rewards = { parts = 90, rows = {} } })
+		return h
+	end
+	local function offer(h)
+		return h.find("Results", "Offer").Visible
+	end
+	local h = ending({}, "rubberduck")
+	h.step(1 / 60, 240)
+	assert(not offer(h), "after the people")
+	h.step(1 / 60, 360)
+	assert(offer(h) and h.find("Results", "Next").Visible)
+	assert(string.find(h.find("Results", "Offer").Top.Face.Label.Text, "TALON%-7 NEXT, FREE"))
+	h.measure()
+	local p, s = Env.rect(h.find("Results", "Offer"))
+	local q = Env.rect(h.find("Results", "Next"))
+	assert(p.Y + s.Y <= q.Y, "clear of the big button")
+	h.click(h.find("Results", "Offer"))
+	h.click(h.find("Results", "Offer"))
+	h.step(1 / 60, 5)
+	local n, what = asked(h, "TryPlane")
+	assert(n == 1 and what.planeId == "talon" and asked(h, "StartOp") == 1 and not offer(h), "one tap: the jet and the next mission")
+	clean(h, "offer")
+	-- refused: still on the page, the big button works
+	h = ending({}, "rubberduck", true, true)
+	h.step(1 / 60, 600)
+	h.click(h.find("Results", "Offer"))
+	h.step(1 / 60, 5)
+	assert(not offer(h) and asked(h, "StartOp") == 0)
+	h.click(h.find("Results", "Next"))
+	assert(asked(h, "StartOp") == 1)
+	-- not theirs to try
+	for name, case in {
+		owned = { { owned = { talon = true, sprout = true, dart = true } }, "rubberduck" },
+		tried = { { tried = { talon = true } }, "rubberduck" },
+		other = { {}, "toystorm" },
+		lost = { {}, "rubberduck", false },
+	} do
+		h = ending(case[1], case[2], case[3])
+		for _ = 1, 28 do
+			h.step(1 / 60, 30)
+			assert(not offer(h), name)
+		end
+		assert(not h.find("Results", "Battle"), "two of three")
+	end
+	local all = table.clone(view.ops)
+	all.bigbones = all.toystorm
+	h = ending({ ops = all }, "bigbones")
+	h.step(1 / 60, 800)
+	assert(h.find("Results", "Battle"), "a battle, now that the missions are won")
+	local _, saved = asked(h, "SetSetting")
+	assert(saved.key == "SawBattle" and saved.value == true)
+	h.click(h.find("Results", "ShowBattle"))
+	h.step(1 / 60, 30)
+	assert(shown(h, "Home") or h.C("Cutscene").playing())
+	clean(h, "battle poster")
+	h = ending({ ops = all, settings = { SawBattle = true } }, "bigbones")
+	h.step(1 / 60, 800)
+	assert(not h.find("Results", "Battle"), "once")
+end
+print("ui: the jet to try, the battle once")
+
+-- The twist of a mission on its card, whatever the server knows of it
+do
+	local h = boot({ profile = Env.profile({ parts = 700, seen = { rubberduck = true } }) })
+	local Ops, Ui = h.require("Shared/Config/Ops"), h.require("Shared/Config/Ui")
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("MapReady", false)
+	h.sit()
+	h.C("Home").choose("rubberduck", true)
+	h.click(h.find("Home", "Play"))
+	h.step(1 / 60, 3)
+	skipFilms(h)
+	h.step(1 / 60, 10)
+	local function twist()
+		local box = h.find("Briefing", "Twist")
+		return box and box:FindFirstChild("Name").Text, box and box:FindFirstChild("Line").Text
+	end
+	assert(h.C("Briefing").isOpen() and twist() == nil)
+	local real = Ops.Twists
+	for _, all in { real or { { id = "a", name = "TURBO", text = "Fast!" } }, { a = { name = "TURBO", line = "Fast!" } } } do
+		Ops.Twists = all
+		local id, def = next(all)
+		id = def.id or id
+		h.state.Op:SetAttribute("Twist", id)
+		h.step(1 / 60, 2)
+		local name, line = twist()
+		assert(name == string.upper(def.name) and line == (def.line or def.text))
+		h.state.Op:SetAttribute("Twist", "")
+		h.step(1 / 60, 2)
+		assert(twist() == nil)
+	end
+	Ops.Twists = nil
+	h.state.Op:SetAttribute("Twist", "a")
+	h.step(1 / 60, 2)
+	assert(twist() == nil, "no words for it")
+	Ops.Twists = { a = { name = "x" } }
+	h.state.Op:SetAttribute("Twist", "nobody")
+	h.step(1 / 60, 2)
+	assert(twist() == nil)
+	Ops.Twists = real
+	clean(h, "twist")
+end
+print("ui: the twist on the card")
 
 -- Nobody who never flew sees a menu
 do

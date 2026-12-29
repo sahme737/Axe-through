@@ -17,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Effects = require(ReplicatedStorage.Shared.Config.Effects)
 local Q = Effects.Quality
+local House = require(ReplicatedStorage.Shared.Maps.House)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Stage = require(script.Parent.Parent.Stage)
 
@@ -66,7 +67,8 @@ local MOOD: { [string]: { [string]: string } } = {
 	HouseGrade = { Contrast = "contrast", Saturation = "saturation" },
 	HouseBloom = { Intensity = "bloom" },
 }
--- The place file's own numbers, read once; Low puts others in their place
+-- The house's numbers, which the place file has too; Low puts others in their place. From its Mood, not from Lighting:
+-- whoever joins during a mission finds another map's light there
 local placed: { [string]: { [string]: number } } = {}
 local function setAir()
 	local low = Quality.level() == "Low"
@@ -76,8 +78,10 @@ local function setAir()
 			local own = placed[name]
 			if not own then
 				own = {}
+				local home: any = House.Mood
 				for key in values do
-					own[key] = thing[key]
+					local field = MOOD[name] and MOOD[name][key]
+					own[key] = field and home[field] or thing[key]
 				end
 				placed[name] = own
 			end

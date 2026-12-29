@@ -248,7 +248,7 @@ local function armour(target, halves, glow)
 	end
 	h.step(1 / 60, 5)
 	assert(count("hud") == hud and count("thingHit") == hits, "no praise for a hit on armour")
-	assert(find("ShutSign").Words.Enabled, "SHUT! Wait for it")
+	assert(find("ShutSign").Words.Enabled and find("ShutSign").Words:FindFirstChildWhichIsA("TextLabel", true).Text == "CRACK IT!")
 	h.step(1 / 60, 120)
 	assert(not find("ShutSign").Words.Enabled)
 	op:SetAttribute("Open", true)
@@ -471,6 +471,154 @@ op:SetAttribute("Open", false)
 h.step(1 / 60, 30)
 assert(h.workspace.House:FindFirstChild("Heart", true).Material ~= Enum.Material.Neon, "its heart is dark behind the doors")
 op:SetAttribute("Open", nil)
+-- a chunk flies off, is gone again, and the next one uses the same parts
+do
+	local n = numberOf("core")
+	local at = T.pose(n).Position
+	local function flying()
+		local list = {}
+		for _, part in h.workspace:GetDescendants() do
+			if part.Name == "Chunk" and part.ClassName == "Part" and part.CFrame.Position.Y < 4000 then
+				table.insert(list, part)
+			end
+		end
+		return list
+	end
+	local function all()
+		local many = 0
+		for _, part in h.workspace:GetDescendants() do
+			many += if part.Name == "Chunk" and part.ClassName == "Part" then 1 else 0
+		end
+		return many
+	end
+	for _ = 1, 3 do
+		game({ state = "chunk", n = n, pos = at, left = 0.5 })
+		h.step(1 / 60, 20)
+		local now = flying()
+		assert(#now == 3 and (now[1].CFrame.Position - at).Magnitude > 5, "nothing flew off")
+		h.step(1 / 60, 90)
+		assert(#flying() == 0 and all() == 3, "chunks lie about")
+	end
+	game({ state = "chunk", n = n, pos = at, small = true })
+	h.step(1 / 60, 10)
+	assert(#flying() == 1 and flying()[1].Size.Magnitude < 5, "half its health: one small piece")
+	h.step(1 / 60, 100)
+	assert(#flying() == 0 and all() == 3)
+	game({ state = "chunk", n = 9999, pos = at })
+	game({ state = "chunk", n = n, pos = "there" })
+	h.step(1 / 60)
+	assert(#flying() == 0)
+	ok()
+end
+
+-- Golden toys: seen where the server hid them, near you, until they are found
+do
+	local function seen()
+		local n = 0
+		for _, part in h.workspace:GetDescendants() do
+			n += if part.Name == "GoldenToy" and part.CFrame.Position.Y < 4000 then 1 else 0
+		end
+		return n
+	end
+	local place = Layout.Op.golden[1]
+	local function stand(away) -- the camera follows our plane, if we fly
+		local to = place + V.new(0, 5, away)
+		h.camera.CFrame = CF.lookAt(to, place)
+		if ctx.Pilot.state then
+			ctx.Pilot.state.position = to
+		end
+		h.step(1 / 60, 90)
+		if ctx.Pilot.state then
+			ctx.Pilot.state.position = to
+		end
+	end
+	stand(60)
+	op:SetAttribute("Golden", place)
+	h.step(1 / 60, 5)
+	assert(seen() == 5, "the golden toy is not to be seen")
+	op:SetAttribute("Golden3", place + V.new(10, 0, 0))
+	h.step(1 / 60, 5)
+	assert(seen() == 10, "Gold Rush hides more")
+	stand(900)
+	h.step(1 / 60, 5)
+	assert(seen() == 0, "too far")
+	stand(60)
+	op:SetAttribute("Golden", nil)
+	op:SetAttribute("Golden3", nil)
+	h.step(1 / 60, 5)
+	assert(seen() == 0, "found, and still there")
+	ok()
+end
+
+-- Tiny Planes: theirs are drawn half as big, propeller and all, and whole again without the twist. Turbo: your tank stays full
+do
+	local seat = slots:FindFirstChild("2")
+	local at = h.camera.CFrame.Position + V.new(0, 0, -20)
+	seat:SetAttribute("Alive", true)
+	h.receive("Game", "Spawn", { slot = 2 })
+	local function fly(steps)
+		for _ = 1, steps do
+			put({ [2] = at })
+			h.step(1 / 60, 4)
+		end
+	end
+	fly(20)
+	local model = ctx.RemotePlanes.model(2)
+	assert(model and ctx.RemotePlanes.pose(2), "no plane in slot 2")
+	local function measure() -- how big it is, and how far its propeller sits from its middle
+		local m = ctx.RemotePlanes.model(2)
+		local hub = 0
+		for _, d in m.PrimaryPart:GetChildren() do
+			if d.ClassName == "Motor6D" and d:GetAttribute("Spin") and d.Name ~= "ToyKey" then
+				hub = math.max(hub, d.C0.Position.Magnitude)
+			end
+		end
+		return m.PrimaryPart.Size.Magnitude, hub
+	end
+	local big, hub = measure()
+	assert(hub > 0)
+	op:SetAttribute("Twist", "tiny")
+	fly(10)
+	local small, near = measure()
+	assert(math.abs(small / big - 0.5) < 0.01, "not half: " .. small / big)
+	assert(math.abs(near / hub - 0.5) < 0.01, "its propeller stayed behind: " .. near / hub)
+	op:SetAttribute("Twist", "turbo")
+	fly(10)
+	local again, back = measure()
+	assert(math.abs(again / big - 1) < 0.01 and math.abs(back / hub - 1) < 0.01, "still small")
+	if ctx.Pilot.state then
+		ctx.Pilot.state.boost = 0.2
+		h.step(1 / 60, 2)
+		assert(ctx.Pilot.state.boost > 0.95, "Turbo ran out")
+	end
+	op:SetAttribute("Twist", nil)
+	seat:SetAttribute("Alive", false)
+	h.receive("Game", "Down", { slot = 2 })
+	h.step(1 / 60, 10)
+	ok()
+end
+-- Mercy: wider to hit and more aim help here too, and gone with the next hit
+do
+	local n, target = numberOf("core")
+	local B = h.require("Shared/Ballistics")
+	op:SetAttribute("Mercy", 1.4)
+	h.step(1 / 60, 3)
+	assert(math.abs(target.grow - 1.4 * 16 / 14) < 1e-3, "the server hits it wider")
+	local aim = T.aim(n)
+	assert(aim == nil or aim.grow == 1.4)
+	op:SetAttribute("Mercy", nil)
+	h.step(1 / 60, 3)
+	assert(math.abs(target.grow - 16 / 14) < 1e-3 and (aim == nil or aim.grow == nil), "it stays")
+	local weapon = Combat.Weapons[Combat.Primary]
+	local at = { position = V.new(0, 5000, -80), velocity = V.zero, radius = 8 }
+	local nose = CF.Angles(0, math.rad(14), 0).LookVector
+	local _, got = B.aim(V.new(0, 5000, 0), nose, { at }, weapon, { degrees = 12, strength = 0.92 })
+	assert(got == nil, "14 degrees off is outside")
+	at.grow = 1.4
+	_, got = B.aim(V.new(0, 5000, 0), nose, { at }, weapon, { degrees = 12, strength = 0.92 })
+	assert(got == at, "mercy reaches 16.8")
+	ok()
+end
 attack({ id = "springs", kind = "ring", n = numberOf("core"), range = 90 })
 for i = 1, 10 do
 	h.receive("Game", "Shot", { slot = 0, weapon = "springs", from = numberOf("core"), origin = Layout.Op.core[1], dir = V.new(math.cos(i), 0, math.sin(i)), id = 510 + i })
@@ -664,6 +812,14 @@ local function tip()
 	end
 	return far
 end
+-- he sways as he goes, and that adds to the blow: always begin in the same moment of it (coming back through the middle)
+local before, turns = tip(), 0
+repeat
+	local was = before
+	h.step(1 / 60)
+	before, turns = tip(), turns + 1
+until (was > 0 and before <= 0) or turns > 1200
+assert(turns <= 1200, "his tail hangs still")
 attack({ id = "tail", kind = "sweep", pos = OpRules.boss(time()).Position, radius = 8, range = 66, low = 14, high = 62 })
 worst = math.max(worst, OpProps.stats().rings)
 h.step(1 / 60, 20)

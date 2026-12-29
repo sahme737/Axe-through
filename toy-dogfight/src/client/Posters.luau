@@ -30,6 +30,11 @@ local PAINT: MeshKit.Finishes = {
 	BlockC = { color = rgb(176, 112, 62) },
 	BlockD = { color = rgb(74, 72, 92) },
 	Flag = { color = rgb(196, 52, 38) },
+	FlagBlue = { color = rgb(46, 104, 206) },
+	RedA = { color = rgb(142, 48, 40) },
+	RedB = { color = rgb(104, 40, 42) },
+	BlueA = { color = rgb(44, 78, 142) },
+	BlueB = { color = rgb(38, 58, 104) },
 	Lit = { color = rgb(255, 196, 104), material = NEON },
 	Ember = { color = rgb(255, 120, 40), material = NEON, clear = 0.966 },
 	Moon = { color = rgb(214, 232, 236), material = NEON },
@@ -222,23 +227,51 @@ SCENES.bigbones = {
 }
 
 SCENES.battle = {
-	sky = { rgb(14, 16, 24), rgb(28, 30, 42), rgb(12, 14, 20) },
-	light = rgb(255, 238, 214),
-	from = V3(0.3, -0.8, -0.6),
-	ambient = rgb(70, 74, 86),
+	sky = { rgb(16, 20, 48), rgb(46, 34, 72), rgb(14, 14, 26) },
+	light = rgb(255, 214, 170),
+	from = V3(-0.45, -0.7, -0.5),
+	ambient = rgb(78, 80, 104),
 	title = { "BATTLE", "6 V 6" },
 	draw = function(world, dark)
 		local l = MeshKit.list("clash")
-		glow(l, "RedGlow", V3(-14, 8, -74), 46, 48, 18)
-		glow(l, "BlueGlow", V3(14, -8, -74), 46, 48, 18)
-		rod(l, "RedTrail", V3(-4.6, 4.4, -27), V3(-15, 13, -40), 0.24)
-		rod(l, "BlueTrail", V3(4.6, -4, -27), V3(15, -12, -40), 0.24)
-		for i = 0, 3 do -- tracers
-			block(l, "Spark", V3(0.07, 0.07, 0.8), CFrame.lookAt(V3(-0.9 + i * 0.62, 1.5 - i * 0.74, -25), V3(6, -6.8, -26)))
+		local moon = V3(0, 13, -88)
+		glow(l, "RedGlow", V3(-17, -12, -80), 44, 40, 12)
+		glow(l, "BlueGlow", V3(17, -12, -80), 44, 40, 12)
+		drum(l, "MoonWarm", moon, Z, 25, 0.3)
+		for i = -3, 3 do -- the window of the living room
+			block(l, "BarBlue", V3(0.7, 80, 0.4), cfn(i * 11 + 5.5, 6, -84))
+			block(l, "BarBlue", V3(80, 0.7, 0.4), cfn(0, i * 11 + 3, -84))
+		end
+		-- a fort each, as they stand in the house
+		for side = -1, 1, 2 do
+			local a, b, flag = if side < 0 then "RedA" else "BlueA", if side < 0 then "RedB" else "BlueB", if side < 0 then "Flag" else "FlagBlue"
+			local x, z = side * 7.4, -40
+			local function wall(cx: number, wide: number, rows: number, dz: number)
+				for row = 0, rows - 1 do
+					for i = 0, wide - 1 do
+						block(l, if (i + row) % 2 == 0 then a else b, V3(1.78, 1.78, 1.78), cfn(cx + (i - (wide - 1) / 2) * 1.8, -14 + row * 1.8, z + dz))
+					end
+				end
+				for i = 0, wide - 1, 2 do
+					block(l, a, V3(0.9, 1, 1.2), cfn(cx + (i - (wide - 1) / 2) * 1.8, -14 + rows * 1.8 - 0.4, z + dz))
+				end
+			end
+			wall(x, 5, 4, 0)
+			wall(x - side * 3, 2, 6, 0.8)
+			wall(x + side * 2.4, 3, 9, -1.8)
+			rod(l, "BlockD", V3(x + side * 2.4, 1.6, z - 1.8), V3(x + side * 2.4, 7, z - 1.8), 0.18)
+			tri(l, flag, V3(x + side * 2.4, 6.9, z - 1.8), V3(x - side * 1.6, 5.6, z - 1.8), V3(x + side * 2.4, 4.3, z - 1.8), 0.1)
+			for _, spot in { V3(-3, -5.4, 1.72), V3(-2.4, -9.2, 1.72), V3(2.4, -0.8, -0.9), V3(1, -9.4, 0.92) } do
+				block(l, "Lit", V3(0.5, 1, 0.1), cfn(x + side * spot.X, spot.Y, z + spot.Z))
+			end
+		end
+		for i = 0, 4 do -- tracers, from the red one to the blue one
+			local at = V3(-0.4, 4.2, -23):Lerp(V3(0.4, 0.9, -21), 0.1 + i * 0.17)
+			block(l, "Spark", V3(0.09, 0.09, 0.7), CFrame.lookAt(at, V3(0.5, 0.5, -20.8)))
 		end
 		put(world, MeshKit.build("Clash", l.specs, PAINT), cfn(0, 0, 0), dark)
-		jet(world, cfn(-2.9, 3.4, -24) * angles(rad(-20), rad(-126), rad(-34)), 0.6, 1, rgb(16, 18, 24), 0.3)
-		jet(world, cfn(3.1, -2.6, -24) * angles(rad(16), rad(48), rad(30)), 0.6, 2, rgb(16, 18, 24), 0.3)
+		jet(world, cfn(-2.5, 5.2, -24) * angles(rad(-14), rad(-60), rad(-30)), 0.6, 1, rgb(30, 14, 18), 0.18)
+		jet(world, cfn(1.7, -0.9, -20) * angles(rad(16), rad(52), rad(34)), 0.66, 2, rgb(12, 18, 34), 0.12)
 	end,
 }
 

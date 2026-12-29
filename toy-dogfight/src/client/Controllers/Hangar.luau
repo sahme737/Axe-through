@@ -263,7 +263,7 @@ local function draw()
 	local short = thing.price - view.parts
 	try.gui.Visible = thing.slot == "Plane" and not own and thing.stars == nil
 	local gone = view.tried ~= nil and view.tried[thing.id] == true -- one go a day
-	try.set(if gone then "TRIED TODAY" else "TRY IT: ONE MISSION", if gone then "off" else "good", not gone)
+	try.set(if gone then "TRIED TODAY" else "TRY ONE MISSION", if gone then "off" else "good", not gone)
 	if own then
 		main.set("FLY!", "go", true)
 		setFace(nil, "FLY!")
@@ -566,7 +566,7 @@ local function build()
 	}, root)
 	mainFace = UiKit.group({ Name = "Price", Size = UDim2.fromScale(1, 1), ZIndex = 6 }, main.face)
 	try = Bold.button({
-		text = "TRY IT: ONE MISSION",
+		text = "TRY ONE MISSION",
 		kind = "good",
 		size = if small then 26 else 32,
 		lean = 13,

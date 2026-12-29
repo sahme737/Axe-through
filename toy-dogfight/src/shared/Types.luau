@@ -147,6 +147,7 @@ export type Target = {
 	to: Vector3?, -- other end of its lane
 	half: Vector3?, -- a box instead of a ball
 	radius: number,
+	grow: number?, -- x radius to be hit, nil = 1 (OpRules.grow)
 }
 export type BaseSpot = { room: string, cf: CFrame, half: Vector3, plan: Vector3, toaster: Vector3 }
 

@@ -532,8 +532,9 @@ local function updateOwn(now: number)
 	gauge.Visible = alive
 	local touch = UiKit.device() == "touch"
 	gauge.Position = UDim2.new(0.5, 0, 1, if touch then -3 else -8) -- LOCK hangs just over its corner on a small phone
-	specialBox.Visible = alive and not touch
-	speedBox.box.Visible = alive and not touch
+	specialBox.Visible = alive and not touch and UiKit.has("special")
+	speedBox.box.Visible = alive and not touch and UiKit.has("speed")
+	boostBar.gui.Visible = UiKit.has("boost")
 	local hurt = false
 	if slot and alive then
 		local health, most = slot:GetAttribute("Health") or 0, slot:GetAttribute("MaxHealth") or 100
@@ -1232,7 +1233,7 @@ local function updateMarks(now: number)
 		lockSlot, lockSince, lockSeen = held, math.min(ctx.Lock.since, now), now
 	end
 	bracket.Visible = lockSlot ~= 0
-	local ready: number = if mine then ctx.Lock.ready() else 0
+	local ready: number = if mine and UiKit.has("lock") then ctx.Lock.ready() else 0
 	lockLabel.Visible = false
 	if held ~= 0 or ready ~= 0 then
 		local at = UiKit.pose(if held ~= 0 then held else ready)

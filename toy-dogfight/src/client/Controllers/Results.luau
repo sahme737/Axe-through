@@ -35,6 +35,8 @@ local left: any -- a dark side for the name of the best
 local veil: any -- darkens the fight behind the first words
 local go: Bold.Button
 local homeButton: Bold.Button
+local offer: Bold.Button -- a free try of the next plane, after one mission
+local borrowing = false
 local opened, small = false, false
 local clock = 0
 local serial = 0
@@ -423,6 +425,11 @@ function BEAT.coins()
 	Bold.name(string.upper(Kits.Planes[id].name), Bold.fit(string.upper(Kits.Planes[id].name), 30, left, "name"), { Position = off(6, top + 4), Size = off(left, 30), ZIndex = 6 }, card.face)
 	local short = math.max(price - ending.had - ending.coins, 0)
 	Bold.words(if short == 0 then "You can buy it!" else `{UiKit.comma(short)} to go`, 24, { Position = off(6, top + 34), Size = off(left, 28), ZIndex = 6 }, card.face, if short == 0 then Bold.win else Bold.want, "Left", 2)
+	local can, cost = Progress.canGet()
+	if can and short > 0 then -- small: there is something they have the coins for
+		local text = `{Kits.Planes[can].name}: {UiKit.comma(cost)}, enough!`
+		Bold.words(text, Bold.fit(text, 20, left), { Name = "CanGet", Position = off(6, top + 90), Size = off(left, 24), ZIndex = 6 }, card.face, Bold.soft, "Left", 0)
+	end
 	local groove = UiKit.new("Frame", { Position = off(6, top + 74), Size = off(left, 6), BackgroundColor3 = Bold.white, BackgroundTransparency = 0.75, ZIndex = 6 }, card.face)
 	local fill = UiKit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(math.clamp(ending.had / price, 0.02, 1), 1), BackgroundColor3 = Bold.fill, ZIndex = 7 }, groove)
 	for i = 1, math.min(8, math.ceil(ending.coins / 20)) do
@@ -438,6 +445,16 @@ function BEAT.coins()
 		UiKit.tween(fill, 0.7, { Size = UDim2.fromScale(math.clamp((ending.had + ending.coins) / price, 0.02, 1), 1) })
 		UiKit.sound("UiBuy")
 	end)
+end
+
+-- The plane they save for, free for one mission: only after that one mission, only when it is not theirs and today's try is unused
+local function offered(): string?
+	local O = Ui.Ending.offer
+	local view: any = UiKit.profile
+	if not view or view.status ~= "ready" or ending.op ~= O.op or ending.won ~= true or view.owned[O.plane] or (view.tried and view.tried[O.plane]) then
+		return nil
+	end
+	return O.plane
 end
 
 -- What is new: a mission, a plane from stars, something you can pay for now. One thing, the biggest
@@ -457,13 +474,41 @@ local function newest(): any
 	return best
 end
 
+-- Every mission is won: there is a battle too. Once ever
+local function battle(y: number, tall: number)
+	local B = Ui.Ending.battle
+	local view: any = UiKit.profile
+	veil.BackgroundTransparency = 0.25 -- words over the plane
+	view.settings[B.key] = true -- not twice, however slow the answer
+	task.spawn(UiKit.action, "SetSetting", { key = B.key, value = true }, true)
+	local poster = Posters.new("battle", { Name = "Battle", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.3, 0, 0, y), Size = off(tall * 0.74, tall), ZIndex = 5 }, page)
+	UiKit.pop(poster.gui, 1.6, 0.4)
+	local size = math.min(if small then 60 else 84, screen.width * 0.42 / (#B.title * 0.46))
+	title(B.title, Bold.white, y + tall * 0.16, size, 0.68)
+	Bold.words(B.text, if small then 25 else 32, { Name = "Says", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.68, 0, 0, y + tall * 0.16 + size * 1.2), Size = off(screen.width * 0.44, 40), ZIndex = 5 }, page, Bold.soft, "Center", 0)
+	Bold.button({
+		text = "SHOW ME",
+		kind = "dark",
+		size = 28,
+		onClick = function()
+			Results.leave(function()
+				ctx.Home.choose("battle", true)
+			end)
+		end,
+		props = { Name = "ShowBattle", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.68, 0, 0, y + tall * 0.16 + size * 1.2 + (if small then 48 else 62)), Size = off(180, Ui.Touch), ZIndex = 6 },
+	}, page)
+	UiKit.sound("LevelPick")
+end
+
 function BEAT.next()
 	local entry = newest()
 	local view: any = UiKit.profile
 	local flown = view and view.stats and (view.stats.op or 0) or 0
 	local y = if small then 84 else 116
 	local tall = if small then 236 else 330
-	if entry and (entry.kind == "op" or entry.kind == "level") then
+	if ending.op and ending.won and view and view.status == "ready" and not view.settings[Ui.Ending.battle.key] and Progress.allWon() and not (entry and RANK[entry.kind] >= RANK.plane) then
+		battle(y, tall)
+	elseif entry and (entry.kind == "op" or entry.kind == "level") then
 		local poster = Posters.new(entry.id, { Name = "Unlocked", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.36, 0, 0, y), Size = off(tall * 0.74, tall), ZIndex = 5 }, page)
 		for i, word in poster.title do
 			Bold.words(word, tall * 0.17, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -12 - (2 - i) * tall * 0.14), Size = UDim2.new(1, 0, 0, tall * 0.17), ZIndex = 6 }, poster.inner, Bold.white, "Center", 4)
@@ -501,7 +546,7 @@ function BEAT.next()
 							ctx.Hangar.open(if plane then "planes" else "missiles", entry.id)
 						end)
 					end,
-					props = { Name = "Look", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + tall * 0.62 + (if small then 104 else 154)), Size = off(150, Ui.Touch), ZIndex = 6 },
+					props = { Name = "Look", AnchorPoint = V2(0.5, 0), Position = UDim2.new(if offered() then 0.38 else 0.5, 0, 0, y + tall * 0.62 + (if small then 104 else 154)), Size = off(150, Ui.Touch), ZIndex = 6 },
 				}, page)
 			end
 		end
@@ -526,6 +571,14 @@ local function show(n: number)
 	BEAT[ORDER[n]]()
 end
 
+local function showOffer()
+	local on = opened and ORDER[beat] ~= nil and BEATS[beat] >= BEATS[5] and offered() ~= nil
+	if on and not offer.gui.Visible then
+		UiKit.pop(offer.gui, 1.15, 0.3)
+	end
+	offer.gui.Visible = on
+end
+
 local function advance()
 	if not opened or beat >= #ORDER then
 		return
@@ -538,6 +591,7 @@ local function advance()
 		n += 1 -- it was said already
 	end
 	show(n)
+	showOffer()
 end
 
 -- Leaving -------------------------------------------------------------------------------------------------------------------
@@ -572,6 +626,26 @@ local function press()
 	end)
 end
 
+local function borrow()
+	local id = offered()
+	if borrowing or not id or not offer.gui.Visible then
+		return
+	end
+	borrowing = true
+	offer.set("READY!")
+	local mine = serial
+	task.spawn(function()
+		local answer = UiKit.action("TryPlane", { planeId = id }) -- says why not, if not
+		borrowing = false
+		if opened and mine == serial then
+			offer.gui.Visible = false
+			if answer.ok and not pressed then
+				press()
+			end
+		end
+	end)
+end
+
 function Results.isOpen(): boolean
 	return opened
 end
@@ -584,6 +658,8 @@ function Results.open(data: any, op: boolean?)
 	ending = read(data, op == true)
 	go.set(if not op then "FLY AGAIN" elseif ending.won == false then "TRY AGAIN" else "NEXT MISSION", "go", true)
 	go.gui.Visible, homeButton.gui.Visible = false, false
+	offer.set(Ui.Ending.offer.text)
+	offer.gui.Visible = false
 	screen.show(true)
 	UiKit.open("Results", function() end) -- B does nothing: the way out is on screen
 	show(1)
@@ -628,6 +704,15 @@ local function build()
 		sound = "UiPlay",
 		onClick = press,
 		props = { Name = "Next", AnchorPoint = V2(1, 1), Position = UDim2.new(1, if small then -24 else -40, 1, if small then -22 else -34), Size = off(if small then 370 else 490, if small then 84 else 108), ZIndex = 12, Visible = false },
+	}, root)
+	local wide, tall = go.gui.Size.X.Offset, go.gui.Size.Y.Offset
+	offer = Bold.button({
+		text = Ui.Ending.offer.text,
+		kind = "good",
+		size = Bold.fit(Ui.Ending.offer.text, 32, wide - 36),
+		sound = "UiPlay",
+		onClick = borrow,
+		props = { Name = "Offer", AnchorPoint = V2(1, 1), Position = UDim2.new(1, go.gui.Position.X.Offset, 1, go.gui.Position.Y.Offset - tall - 14), Size = off(wide, Ui.Touch), ZIndex = 12, Visible = false },
 	}, root)
 	homeButton = Bold.button({
 		text = "HOME",

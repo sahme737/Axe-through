@@ -7,7 +7,7 @@ local Collide = require(script.Parent.Collide)
 local Config = require(script.Parent.Config.Combat)
 local Types = require(script.Parent.Types)
 
-export type Target = { position: Vector3, velocity: Vector3, radius: number?, slot: number? }
+export type Target = { position: Vector3, velocity: Vector3, radius: number?, slot: number?, grow: number? }
 export type Help = { degrees: number, strength: number }
 export type Shot = {
 	weapon: Types.WeaponDef,
@@ -58,18 +58,18 @@ function Ballistics.lead(origin: Vector3, position: Vector3, velocity: Vector3, 
 end
 
 -- The slight aim help: closes part of the gap to the lead point of the best target inside the cone. Never curves later.
--- help: Config.Combat.AimHelp degrees/strength for this input kind; nil = mouse.
+-- help: Config.Combat.AimHelp degrees/strength for this input kind; nil = mouse. A target with `grow` has more of both (mercy in missions).
 function Ballistics.aim(origin: Vector3, dir: Vector3, targets: { Target }, weapon: Types.WeaponDef, help: Help?): (Vector3, Target?)
 	local A = Config.AimHelp
 	local cone = if help then help.degrees else A.degrees.mouse
 	local strength = if help then help.strength else A.strength.mouse
-	local best, bestAngle, bestDir = nil :: Target?, cone, dir
+	local best, bestAngle, bestDir = nil :: Target?, math.huge, dir
 	for _, target in targets do
 		if (target.position - origin).Magnitude <= A.range then
 			local to = Ballistics.lead(origin, target.position, target.velocity, weapon.speed) - origin
 			if to.Magnitude > 1 then
 				local angle = Ballistics.angle(dir, to)
-				if angle < bestAngle and not (A.needsSight and Collide.blocked(origin, target.position)) then
+				if angle < math.min(bestAngle, cone * (target.grow or 1)) and not (A.needsSight and Collide.blocked(origin, target.position)) then
 					best, bestAngle, bestDir = target, angle, to.Unit
 				end
 			end
@@ -78,7 +78,7 @@ function Ballistics.aim(origin: Vector3, dir: Vector3, targets: { Target }, weap
 	if not best then
 		return dir, nil
 	end
-	return Ballistics.turn(dir, bestDir, bestAngle * strength), best
+	return Ballistics.turn(dir, bestDir, bestAngle * math.min(1, strength * (best.grow or 1))), best
 end
 
 -- Where the poppers of a party bomb end when nothing is in their way: flat, the first towards +X, evenly round. Server and clients agree.

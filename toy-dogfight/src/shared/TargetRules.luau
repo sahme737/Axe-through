@@ -246,7 +246,7 @@ function TargetRules.sweep(target: Target, from: Vector3, to: Vector3, radius: n
 	if target.half then
 		return boxSweep(at, target.half + Vector3.new(radius, radius, radius), from, to)
 	end
-	return Ballistics.sweep(from, to, at, at, radius + target.radius)
+	return Ballistics.sweep(from, to, at, at, radius + target.radius * (target.grow or 1))
 end
 
 function TargetRules.distance(target: Target, point: Vector3, time: number): number
@@ -255,7 +255,7 @@ function TargetRules.distance(target: Target, point: Vector3, time: number): num
 	if half then
 		return Vector3.new(math.max(math.abs(d.X) - half.X, 0), math.max(math.abs(d.Y) - half.Y, 0), math.max(math.abs(d.Z) - half.Z, 0)).Magnitude
 	end
-	return math.max(0, d.Magnitude - target.radius)
+	return math.max(0, d.Magnitude - target.radius * (target.grow or 1))
 end
 
 function TargetRules.sees(target: Target, from: Vector3, time: number): boolean

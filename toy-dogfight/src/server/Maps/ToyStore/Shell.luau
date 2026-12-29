@@ -182,7 +182,7 @@ local function walls(root: Kit)
 		a:cyl(v3(-35.5 + i * 7.9, 70.6, 14.8), 3.9, 2, if i % 2 == 0 then P.mint else P.cream, FINE)
 	end
 	sign(a, v3(0, 90, 4.8), 44, 8, "DOLL HOSPITAL", P.cream, rgb(52, 110, 108), { thick = 1.4, light = 0.7 })
-	sign(a, v3(0, 81.4, 4.6), 32, 3.2, "All stuffing replaced while you weep", P.teal, P.paper.c, { thick = 0.6 })
+	sign(a, v3(0, 81.4, 4.6), 32, 3.2, "All stuffing replaced while you wait", P.teal, P.paper.c, { thick = 0.6 })
 	Goods.heart(a, CFrame.new(-29, 90, 5), 9, P.coral)
 	-- skylight: a round-cornered hatch where the ward steam goes out
 	local w = root:group("Skylight", v3(-96, 98, -144))

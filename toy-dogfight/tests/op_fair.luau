@@ -61,7 +61,8 @@ case("golden", function()
 	local function find()
 		t.start(ann, "toystorm", 1)
 		t.wait("fly", 25, 1)
-		ctx.Ops.active.golden = ctx.Planes.list[1].state.position
+		ctx.Ops.active.twist = nil -- Gold Rush is below
+		ctx.Ops.active.golden = { ctx.Planes.list[1].state.position }
 		t.run(0.1)
 		assert(ctx.Ops.active.goldenFound and t.op("Golden") == nil)
 	end
@@ -82,6 +83,73 @@ case("golden", function()
 	local won = over(t, ann, true)
 	assert(paidFor(won, "golden") == 50, "the golden toy pays " .. paidFor(won, "golden") .. " with a win")
 	assert(coins(t, ann) - from >= quick.rewards.parts + won.rewards.parts)
+	t.healthy()
+end)
+
+-- Gold Rush: three toys, 20 each, only at the end, by the same rules as the one toy
+case("rush", function()
+	local t = Op.new(5)
+	local ctx = t.ctx
+	local ann = t.person("Ann", 101, IDLE)
+	t.run(1)
+	veteran(t, ann)
+	local function find(toys)
+		repeat
+			t.start(ann, "toystorm", 1)
+			t.wait("fly", 25, 1)
+			t.run(1.2)
+		until t.op("Twist") == "gold"
+		assert(t.op("Golden") and t.op("Golden2") and t.op("Golden3") and t.op("Golden") ~= t.op("Golden2") and t.op("Golden2") ~= t.op("Golden3"))
+		for i = 1, toys do
+			ctx.Ops.active.golden[i] = ctx.Planes.list[1].state.position
+			t.run(0.1)
+		end
+		assert((t.op("Golden") == nil) == (toys >= 1) and (t.op("Golden2") == nil) == (toys >= 2) and t.op("Golden3") ~= nil)
+	end
+	local from = coins(t, ann)
+	find(2)
+	assert(coins(t, ann) == from, "paid at once")
+	assert(over(t, ann).rewards.parts == 0, "paid without doing anything")
+	find(2)
+	work(t, ann, 5)
+	assert(paidFor(over(t, ann), "golden") <= 5, "an instant fail pays for the toys")
+	find(1)
+	work(t, ann, 5)
+	assert(paidFor(over(t, ann, true), "golden") == 20)
+	find(2)
+	work(t, ann, 5)
+	ctx.Ops.active.golden[3] = ctx.Planes.list[1].state.position
+	t.run(0.1)
+	local r = over(t, ann, true)
+	assert(paidFor(r, "golden") == 60 and r.twist == "gold", "all three: " .. paidFor(r, "golden"))
+	t.healthy()
+end)
+
+-- Mercy lets robots finish what somebody has begun: one shot and then hands off does not win a mission
+case("lean", function()
+	local t = Op.new(5)
+	local ctx = t.ctx
+	local ann = t.person("Ann", 101, IDLE)
+	t.run(1)
+	veteran(t, ann)
+	local from = coins(t, ann)
+	t.start(ann, "toystorm", 1)
+	t.wait("fly", 25, 1)
+	for n, e in ctx.Targets.byNumber do
+		if e.target.id == "light1" then
+			ctx.Targets.hurt(n, 1, 1, "pellet", ctx.Planes.list[1].state.position)
+		end
+	end
+	local furthest = 1
+	t.run(420, function()
+		ann.send("Here", "ToyStore") -- a hand on the phone, so the seat stays
+		furthest = math.max(furthest, t.op("Step") or 1)
+		return t.results[ann.player] ~= nil or ctx.Ops.active == nil
+	end)
+	local r = t.results[ann.player]
+	assert(furthest <= 2 and not (r and r.success), "robots won it: step " .. furthest)
+	print("    one hit, then nothing: step " .. furthest .. ", " .. (if r then paidFor(r, "op") else 0) .. " coins for the mission, " .. coins(t, ann) - from .. " in all")
+	assert(not r or paidFor(r, "op") < t.h.require("Shared/Config/Ops").Pay.win[1] * 0.6, "it pays like a mission")
 	t.healthy()
 end)
 

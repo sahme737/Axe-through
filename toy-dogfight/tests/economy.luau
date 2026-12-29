@@ -222,4 +222,18 @@ while true do
 	used += 1
 end
 assert(used >= 13, "enough looks for every level choice, " .. used)
+
+-- The three goals of a day never count the same thing, and none comes back the day after
+for _, level in { 1, 5 } do
+	local before = {}
+	for day = 20000, 20400 do
+		local kinds, today = {}, {}
+		for _, def in E.daily(day, level) do
+			assert(not kinds[def.event], "two goals of one kind on day " .. day)
+			assert(not before[def.id], def.id .. " two days running, day " .. day)
+			kinds[def.event], today[def.id] = true, true
+		end
+		before = today
+	end
+end
 print("economy ok")

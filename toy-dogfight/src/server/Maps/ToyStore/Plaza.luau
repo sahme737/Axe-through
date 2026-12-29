@@ -495,7 +495,7 @@ local function overhead(root: Kit)
 			CFrame.new(0, 0, -0.8) * CFrame.Angles(0, math.pi, 0),
 			30,
 			6,
-			({ "GOODBYE, CUDDLES", "YOU LOST. BYE.", "SEE YOU, OLD FRIEND" })[i],
+			({ "GOODBYE, CUDDLES", "GONE TO LUNCH", "SEE YOU, OLD FRIEND" })[i],
 			L.oakDark,
 			rgb(214, 172, 98),
 			{

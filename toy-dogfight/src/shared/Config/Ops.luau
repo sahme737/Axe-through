@@ -30,6 +30,7 @@ export type Target = {
 	count: number,
 	health: number, -- each, on Easy for one person; x Levels.health x People.health
 	radius: number,
+	easy: { health: number, radius: number }?, -- instead, on Easy: it stays as big as it is drawn, but is hit more easily
 	after: string?, -- cannot be hurt until all targets of this id are down
 	speed: number?, -- sails its loop, studs/s
 	shoots: Attack?,
@@ -45,7 +46,7 @@ export type Carry = {
 	wanted: boolean, -- true: enemy planes go for whoever carries it
 }
 
--- Enemy planes that appear at `at` seconds of the step. Never more alive than Levels.enemies
+-- Enemy planes that appear at `at` seconds of the step. Never more alive than Levels.enemies, and Rules.baits harmless ones on top
 export type Wave = {
 	at: number,
 	count: PerLevel,
@@ -56,11 +57,12 @@ export type Wave = {
 	hold: boolean?, -- true: from the start of Step.hold
 }
 
--- What a phase is about opens and shuts by turns. Shut: the boss attacks and takes Rules.shutTakes of every hit. Open: no attacks, shoot!
+-- What a phase is about opens and shuts by turns, open first. Shut: the boss attacks and takes Rules.shutTakes of every hit, and every hit of a person
+-- opens it Rules.crack sooner. Open: no attacks, shoot!
 export type Rhythm = {
-	shut: number, -- seconds; first of all
+	shut: number, -- seconds
 	open: number,
-	most: number, -- share of the phase's health it can lose in one opening; then it snaps shut at once
+	most: number, -- share of the phase's health it can lose in one opening; then a chunk flies off, with batteries, and it snaps shut
 }
 
 -- After what was carried has arrived: guard it. A bar fills up in `time`, and nobody can fail
@@ -135,7 +137,7 @@ local EASY_HUNT = { "rookie", "regular", "sharp" }
 local SOAP: Attack = { id = "soap", kind = "aimed", every = 4, warn = 1, damage = 8, speed = 60, radius = 3, count = 1, range = 120 }
 
 -- 1. TOY RAID -------------------------------------------------------------------------------------------------
--- Health 3 x 75 + 3 x 70 + 160 + 270 = 865; the gate gives in in one opening or two, the core in three. docs/OPS.md 9
+-- Health 3 x 75 + 3 x 70 + 160 + 200 = 795; the gate gives in in one opening or two, the core in two. docs/OPS.md 9
 local ToyStorm: Operation = {
 	id = "toystorm",
 	name = "TOY RAID",
@@ -217,6 +219,7 @@ local ToyStorm: Operation = {
 					count = 3,
 					health = 70,
 					radius = 8,
+					easy = { health = 50, radius = 11 },
 					shoots = {
 						id = "cork",
 						kind = "aimed",
@@ -244,8 +247,9 @@ local ToyStorm: Operation = {
 					at = "core",
 					model = "FortCore",
 					count = 1,
-					health = 270,
+					health = 200,
 					radius = 14,
+					easy = { health = 150, radius = 16 },
 					after = "gate",
 				},
 			},
@@ -265,7 +269,7 @@ local ToyStorm: Operation = {
 						text = "Break the gate",
 						targets = "gate",
 						speed = 0,
-						rhythm = { shut = 5, open = 9, most = 1 },
+						rhythm = { shut = 4, open = 9, most = 1 },
 						attacks = {
 							{
 								id = "cork",
@@ -286,7 +290,7 @@ local ToyStorm: Operation = {
 						text = "Smash the glowing core",
 						targets = "core",
 						speed = 0,
-						rhythm = { shut = 5, open = 9, most = 0.45 },
+						rhythm = { shut = 4, open = 9, most = 0.5 },
 						attacks = {
 							{
 								id = "springs",
@@ -319,7 +323,9 @@ local ToyStorm: Operation = {
 			waves = {
 				{ at = 8, count = { 1, 1, 3 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, phase = 1 },
 				{ at = 1, count = { 1, 1, 3 }, plane = "bumble", role = "hunt", tier = EASY_HUNT, phase = 2 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 2 },
 				{ at = 1, count = { 2, 2, 4 }, plane = "dart", role = "hunt", tier = EASY_HUNT, phase = 3 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
 			line = line("Stand up straight, boxes! They're coming!", "cross"),
 			done = line("Not the ball pit! NOT THE BALL PIT!", "shocked"),
@@ -417,8 +423,8 @@ local RubberDuck: Operation = {
 			goal = 95,
 			targets = {
 				{ id = "cannon", part = "Cannon", count = 3, health = 95, radius = 8, drops = "batteries" },
-				{ id = "mast", part = "Mast", count = 1, health = 200, radius = 11, after = "cannon" },
-				{ id = "hull", part = "Hull", count = 1, health = 300, radius = 16, after = "mast" },
+				{ id = "mast", part = "Mast", count = 1, health = 200, radius = 11, easy = { health = 160, radius = 13 }, after = "cannon" },
+				{ id = "hull", part = "Hull", count = 1, health = 300, radius = 16, easy = { health = 230, radius = 18 }, after = "mast" },
 			},
 			boss = {
 				name = "The Soggy Biscuit",
@@ -448,7 +454,7 @@ local RubberDuck: Operation = {
 						text = "Knock down the mast",
 						targets = "mast",
 						speed = 11,
-						rhythm = { shut = 5, open = 9, most = 0.5 },
+						rhythm = { shut = 4, open = 9, most = 0.5 },
 						attacks = {
 							{
 								id = "bubbles",
@@ -469,7 +475,7 @@ local RubberDuck: Operation = {
 						text = "Hit the crumbly hull",
 						targets = "hull",
 						speed = 14,
-						rhythm = { shut = 5, open = 9, most = 0.4 },
+						rhythm = { shut = 4, open = 9, most = 0.4 },
 						attacks = {
 							{
 								id = "sponge",
@@ -494,7 +500,7 @@ local RubberDuck: Operation = {
 								range = 90,
 							},
 						},
-						line = line("We are getting soggy, men!", "scared"),
+						line = line("We are getting soggy, crew!", "scared"),
 					},
 				},
 				low = line("Who put a PLUG in this sea?", "shocked"),
@@ -502,7 +508,9 @@ local RubberDuck: Operation = {
 			waves = {
 				{ at = 10, count = { 1, 1, 3 }, plane = "dart", role = "hunt", tier = EASY_HUNT, phase = 1 },
 				{ at = 1, count = { 1, 1, 3 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, phase = 2 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 2 },
 				{ at = 1, count = { 2, 2, 4 }, plane = "mallard", role = "hunt", tier = EASY_HUNT, phase = 3 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
 			line = line("Hoist the towels! Fire the sponges!", "proud"),
 			done = line("Don't fly through that ring! DON'T!", "scared"),
@@ -622,17 +630,18 @@ local BigBones: Operation = {
 			arrow = "boss",
 			goal = 85,
 			targets = {
-				{ id = "collar1", part = "Collar", count = 1, health = 230, radius = 13, drops = "batteries" },
+				{ id = "collar1", part = "Collar", count = 1, health = 230, radius = 13, easy = { health = 210, radius = 15 }, drops = "batteries" },
 				{
 					id = "collar2",
 					part = "Collar",
 					count = 1,
 					health = 230,
 					radius = 13,
+					easy = { health = 210, radius = 15 },
 					after = "collar1",
 					drops = "batteries",
 				},
-				{ id = "collar3", part = "Collar", count = 1, health = 230, radius = 13, after = "collar2" },
+				{ id = "collar3", part = "Collar", count = 1, health = 230, radius = 13, easy = { health = 210, radius = 15 }, after = "collar2" },
 			},
 			boss = {
 				name = "Rexy",
@@ -642,7 +651,7 @@ local BigBones: Operation = {
 						text = "Shoot the glowing collar",
 						targets = "collar1",
 						speed = 11,
-						rhythm = { shut = 5, open = 9, most = 0.5 },
+						rhythm = { shut = 4, open = 9, most = 0.5 },
 						attacks = {
 							TAIL,
 							{
@@ -665,7 +674,7 @@ local BigBones: Operation = {
 						text = "Watch out for flying bones",
 						targets = "collar2",
 						speed = 14,
-						rhythm = { shut = 5, open = 9, most = 0.5 },
+						rhythm = { shut = 4, open = 9, most = 0.5 },
 						attacks = { BONES, TAIL },
 						line = line("He burps BONES? Nobody told me!", "shocked"),
 					},
@@ -674,7 +683,7 @@ local BigBones: Operation = {
 						text = "One more! Dodge his bite",
 						targets = "collar3",
 						speed = 17,
-						rhythm = { shut = 5, open = 8, most = 0.34 },
+						rhythm = { shut = 4, open = 8, most = 0.34 },
 						attacks = { BITE, TAIL, BONES },
 						line = line("Bad dog! Very, very bad dog!", "cross"),
 					},
@@ -684,7 +693,9 @@ local BigBones: Operation = {
 			},
 			waves = {
 				{ at = 1, count = { 1, 1, 3 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, phase = 2 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 2 },
 				{ at = 1, count = { 2, 2, 4 }, plane = "bumble", role = "hunt", tier = EASY_HUNT, phase = 3 },
+				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
 			line = line("Nice skeleton. Good skeleton. HELP!", "scared"),
 			done = line("He sits! He never sits for me!", "shocked"),
@@ -704,7 +715,7 @@ return {
 	-- An operation opens by `needs`. Level 2 of it opens when level 1 is won, level 3 when 2 is
 	Levels = {
 		-- spare: planes each PERSON has after the first; nil = as many as you like, never a reason to fail
-		{ name = "Easy", health = 1, damage = 0.5, warn = 1.3, enemies = 2, spare = nil :: number?, time = 5 },
+		{ name = "Easy", health = 1, damage = 0.5, warn = 1.3, enemies = 3, spare = nil :: number?, time = 5 },
 		{ name = "Hard", health = 1.8, damage = 0.9, warn = 1, enemies = 3, spare = 4 :: number?, time = 4 },
 		{ name = "Legend", health = 2.6, damage = 1.2, warn = 0.85, enemies = 4, spare = 5 :: number?, time = 4 },
 	}, -- `time`: seconds before a downed person flies again
@@ -737,12 +748,21 @@ return {
 		missiles = 2, -- x missile damage to targets and bosses: a missile must feel like the big one
 		freeze = 0.5, -- x the ice lolly's slow, on a boss
 		shutTakes = 0.1, -- x every hit on something shut: a dull PING, never nothing
+		crack = 0.25, -- seconds sooner open for every hit of a person while shut...
+		shutLeast = 2.6, -- ...but never shut for less: also with three fast shooters two attacks begin (0.6 s + attackGap)
+		chunk = 3, -- batteries that fly out with a chunk
+		pieceAt = 0.5, -- share of a target's health at which a small piece flies off, once; `chunk` batteries with it if it is what a boss phase opens and shuts
+		approach = 6, -- seconds a new phase waits for the first hit of a person before its open time runs
+		baits = 2, -- harmless planes alive at once, above Levels.enemies
 		attackGap = 1.9, -- seconds between two different attacks of one turn
 		linesGap = 9, -- seconds at least between two lines of the General; never while a step's sentence is new (3 s)
 		lowAt = 0.1, -- share of boss health for `low`
 		triple = { window = 2, count = 3, damage = 0.06, text = "TRIPLE POP!" }, -- people or wingmen that hit the boss within `window`: takes this share of the phase. Then not for 12 s
 		tripleRest = 12,
 	},
+
+	-- Easy, quiet: nobody has hit what there is to hit for `after` seconds. Until the next hit it is hit in a wider ring, with more aim help. Attribute Mercy
+	Mercy = { level = 1, after = 12, grow = 1.4 },
 
 	-- 1: seconds without progress (nothing hit, brought or carried). Counts again after every progress
 	Help = {
@@ -768,6 +788,22 @@ return {
 
 	-- One of `Op.golden`, by turns, never the same twice running. Glints and hums within 60 studs
 	Golden = { coins = 50, radius = 12 },
+
+	-- A mission its starter has won before on this level comes with one of these, from a shuffled bag. Pay, stars and time stay the same.
+	-- MatchState.Op.Twist = id. `text` is the one line of the briefing. What they do to planes: Shared/Twist
+	Twists = {
+		{ id = "rockets", name = "ROCKET PARTY", text = "Missiles come back at once!" },
+		{ id = "ducks", name = "QUACK ATTACK", text = "Every missile is a duck!" },
+		{ id = "turbo", name = "TURBO", text = "Your boost never runs out!" },
+		{ id = "tiny", name = "TINY PLANES", text = "Twice the planes, half the size!" },
+		{ id = "gold", name = "GOLD RUSH", text = "Find 3 golden toys!" },
+	},
+	TwistRules = {
+		rockets = 3, -- seconds until the next missile
+		-- enemy planes: twice as many (as far as there are seats), drawn at `size`, hit at `radius` of the normal one; each half as tough and half as strong
+		tiny = { size = 0.5, radius = 0.75, health = 0.5, damage = 0.5, planes = 2, most = 6 },
+		gold = { toys = 3, coins = 20 }, -- each, in place of Golden.coins
+	},
 
 	-- Coins. A win: (win + star x stars + first + newStar x new stars) x Operation.pay, to the nearest 5.
 	-- Nothing new in it (no first win of this level, no new star): win x repeats + star x stars.
@@ -822,11 +858,11 @@ return {
 		downed = { need = 2, line = line("Pop! Please pick up your pieces!", "proud") },
 		spree = { need = 5, line = line("Stop breaking my alphabetical shelf!", "cross") }, -- smashables within 15 s
 		golden = { need = 1, line = line("My golden toy! That was HIDDEN!", "shocked") },
-		dropped = { need = 1, line = line("Butterfingers! Quick, grab it, men!", "proud") },
+		dropped = { need = 1, line = line("Butterfingers! Quick, grab it, crew!", "proud") },
 		overtime = { need = 1, line = line("Not MORE of them! Unfair!", "cross") },
 	} :: { [string]: { need: number, line: Line } },
 
-	-- The first visit: no menu, no briefing. Toy Storm on Easy; seconds after the plane flies. What `at` shows waits up to 8 s more for the player
+	-- The first visit: no menu, no briefing. Toy Raid on Easy; seconds after the plane flies. What `at` shows waits up to 8 s more for the player
 	FirstFlight = {
 		op = "toystorm",
 		level = 1,

@@ -3,6 +3,7 @@
 -- It stands two and a half seconds when the map is there, longer only while that is still coming. A tap skips it then.
 --   Briefing.launch(opId, level)          story, then card, whoever started the mission
 --   Briefing.open(opId, level, quiet?)    only the card. quiet: only the cover (the very first flight has no briefing)
+--   A twist of this mission (attribute Twist of MatchState.Op, words in Config.Ops.Twists) is on the card, which then stays a little longer
 --   Briefing.isOpen() / Briefing.busy()   busy: the story counts too
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +34,7 @@ local clock = 0
 local now = 0
 local map = ""
 local skip = false
+local cardId, quietCard, twisted = "", false, false -- the mission on the card; there is a twist to read
 local lastId, lastAt = "", -99 -- the server says it too: once is enough
 local wantId, wantLevel = "", 1 -- what the card will say: another mission may be chosen while the story runs
 local telling = false -- the story runs
@@ -99,6 +101,50 @@ local function squad(parent: any, x: number, y: number)
 	end
 end
 
+-- What is different this time, as the server says it: attribute Twist, words in Config/Ops. Nothing there, nothing shown
+local function twistOf(id: string): (string?, string)
+	local folder = UiKit.state and UiKit.state:FindFirstChild("Op")
+	local at = folder and folder:GetAttribute("Id")
+	local which = folder and folder:GetAttribute("Twist") or UiKit.get("Twist")
+	local all: any = (Ops :: any).Twists
+	if type(all) ~= "table" or type(which) ~= "string" or (at ~= nil and at ~= id) then
+		return nil, ""
+	end
+	local def: any = all[which]
+	for _, one in all do -- a list, or by id
+		def = if type(one) == "table" and one.id == which then one else def
+	end
+	if type(def) ~= "table" or type(def.name) ~= "string" then
+		return nil, ""
+	end
+	return def.name, tostring(def.line or def.text or "")
+end
+
+local function drawTwist()
+	local old = page:FindFirstChild("Twist")
+	if old then
+		old:Destroy()
+	end
+	twisted = false
+	if not opened or quietCard then
+		return
+	end
+	local name, line = twistOf(cardId)
+	if not name then
+		return
+	end
+	twisted = true
+	local x, wide, tall = if small then 26 else 48, if small then 450 else 590, if small then 104 else 138
+	local box = UiKit.group({ Name = "Twist", Position = off(x, if small then 192 else 268), Size = off(wide, tall), ZIndex = 5 }, page)
+	UiKit.new("Frame", { Name = "Bar", Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = Bold.go }, box)
+	Bold.words("THIS TIME", if small then 19 else 24, { Position = off(16, 0), Size = off(200, if small then 22 else 28) }, box, Bold.go, "Left", 0)
+	local head = string.upper(name)
+	local size = Bold.fit(head, if small then 42 else 56, wide - 20, "title")
+	Bold.words(head, size, { Name = "Name", Position = off(15, if small then 23 else 30), Size = off(wide - 16, size * 1.1) }, box, Bold.white)
+	Bold.words(line, Bold.fit(line, if small then 26 else 32, wide - 20), { Name = "Line", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 16, 1, 0), Size = off(wide - 16, if small then 32 else 40) }, box, Bold.white, "Left", 0)
+	UiKit.pop(box, 1.15, 0.3)
+end
+
 local function draw(id: string, level: number, quiet: boolean)
 	page:ClearAllChildren()
 	page.Position = UDim2.new()
@@ -151,7 +197,9 @@ function Briefing.open(id: string, level: number, quiet: boolean?)
 	end
 	opened, clock, skip, map = true, 0, false, op.map
 	Stage.card(true)
-	draw(id, level, quiet == true)
+	cardId, quietCard = id, quiet == true
+	draw(id, level, quietCard)
+	drawTwist()
 	waiting.Visible = false
 	screen.show(true)
 	UiKit.open("Briefing", function()
@@ -220,6 +268,14 @@ function Briefing.start(_context: any)
 			Briefing.launch(data.id or "", data.level or 1)
 		end
 	end)
+	-- the server may say it a moment after the card has come up
+	local folder = UiKit.state and UiKit.state:FindFirstChild("Op")
+	for _, thing in { UiKit.state, folder } :: { any } do
+		thing:GetAttributeChangedSignal("Twist"):Connect(drawTwist)
+	end
+	if folder then
+		folder:GetAttributeChangedSignal("Id"):Connect(drawTwist)
+	end
 	RunService.RenderStepped:Connect(function(dt: number)
 		now += dt
 		if telling and afterStory then
@@ -238,7 +294,7 @@ function Briefing.start(_context: any)
 		end
 		clock += dt
 		local here = ready()
-		if clock > B.long or not ctx.Home.flying() or ctx.Results.isOpen() or (here and (clock >= B.time or (skip and clock > B.least) or ctx.Home.firstFlight())) then
+		if clock > B.long or not ctx.Home.flying() or ctx.Results.isOpen() or (here and (clock >= B.time + (if twisted then B.twist else 0) or (skip and clock > B.least) or ctx.Home.firstFlight())) then
 			close()
 		elseif clock > B.time then
 			waiting.Visible = true

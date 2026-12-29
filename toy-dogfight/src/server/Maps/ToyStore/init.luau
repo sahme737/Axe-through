@@ -1,5 +1,5 @@
 --!strict
--- OPERATION TOY STORM: Puddlewick Toys, a toy shop at night. Layout and named places: Shared/Maps/ToyStore.luau.
+-- OPERATION TOY RAID: Puddlewick Toys, a toy shop at night. Layout and named places: Shared/Maps/ToyStore.luau.
 local Kit = require(script.Parent.Parent.House.Kit)
 local Back = require(script.Back)
 local Edges = require(script.Edges)

@@ -57,7 +57,7 @@ local front = Ops.Order[1]
 local chosen = false -- you picked a poster yourself: the menu no longer turns to the next mission
 local level = 1
 local fan: any
-local frontWide, sideWide, fanTall = 0, 0, 0
+local frontWide, sideWide, sideTall, fanTall = 0, 0, 0, 0
 local go: Bold.Button
 local goShift = 0
 local filming = false -- buttons away until the next touch
@@ -67,7 +67,8 @@ local tag: { box: any, name: any, price: any, bar: any, lead: any }
 local plate: { name: any, line: any } -- which plane it is
 local news: any -- a corner of orange: something to do in the hangar
 local stars: { box: any, label: any }
-local corner: any -- the four other buttons
+local corner: any -- the other doors
+local ready: { box: any, view: UiKit.View, name: any, price: any, id: string? } -- a plane there are coins for already
 local saving: any
 local squad: { screen: UiKit.Screen, open: boolean, code: any, list: any, head: any, make: Bold.Button, leave: Bold.Button }
 
@@ -85,7 +86,7 @@ local function goText(): (string, string, boolean)
 	return "PLAY", "go", true
 end
 
--- The one you chose stands tall on the right, two others beside it
+-- The one you chose stands tall on the right, the three others beside it
 local GAP = 10
 local function spread(now: boolean?)
 	local row = 0
@@ -96,13 +97,8 @@ local function spread(now: boolean?)
 		if on then
 			place, size = off(sideWide + GAP, 0), off(frontWide, fanTall)
 		else
-			local shown = id ~= "battle" and row < 2
-			card.box.Visible = shown
-			place, size = off(0, row * (fanTall + GAP) / 2), off(sideWide, (fanTall - GAP) / 2)
-			row += if shown then 1 else 0
-		end
-		if on then
-			card.box.Visible = true
+			place, size = off(0, row * (sideTall + GAP)), off(sideWide, sideTall)
+			row += 1
 		end
 		card.box.ZIndex = if on then 5 else 4
 		card.big.Visible, card.little.Visible = on, not on
@@ -144,19 +140,21 @@ local function makeCard(id: string): Card
 	local hit = UiKit.new("TextButton", { Name = "Poster_" .. id, Text = "", AutoButtonColor = false, Size = off(frontWide, fanTall) }, fan)
 	local poster = Posters.new(id, { Name = "Art", Size = UDim2.fromScale(1, 1) }, hit)
 	local inner = poster.inner
-	-- large: OPERATION and its name on one line; beside it: one word under the other
+	-- large: OPERATION and its name on one line; beside it: one word under the other, on a flat one (a phone) side by side
 	local whole = table.concat(poster.title, " ")
 	local letter = Bold.fit(whole, fanTall * 0.16, frontWide - 24, "title")
 	local big = UiKit.group({ Name = "Title", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -10), Size = UDim2.new(1, 0, 0, letter * 1.3 + 20), ZIndex = 4 }, inner)
 	Bold.name(if battle then "RED OR BLUE" else "OPERATION", if small then 20 else 21, { Size = UDim2.new(1, 0, 0, 22) }, big, Bold.white, "Center")
 	Bold.words(whole, letter, { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, letter * 1.2) }, big, Bold.white, "Center", nil, "title")
-	local side = if small then 27 else 33
-	local little = UiKit.group({ Name = "Little", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -8), Size = UDim2.new(1, 0, 0, side * 2), ZIndex = 4 }, inner)
-	for i, word in poster.title do
+	local flat = sideTall < 110
+	local lines = if flat then { whole } else poster.title
+	local side = if flat then Bold.fit(whole, 27, sideWide - 12, "title") else math.floor(math.min(33, sideTall * 0.23))
+	local little = UiKit.group({ Name = "Little", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, if flat then -5 else -8), Size = UDim2.new(1, 0, 0, side * #lines), ZIndex = 4 }, inner)
+	for i, word in lines do
 		Bold.words(word, side, { Position = off(0, (i - 1) * side), Size = UDim2.new(1, 0, 0, side) }, little, Bold.white, "Center", nil, "title")
 	end
 	local row = UiKit.group({ Name = "Stars", Position = off(12, 10), Size = off(110, 28), ZIndex = 5 }, inner)
-	local lock = UiKit.group({ Name = "Lock", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, if small then 30 else 60), Size = UDim2.new(1, 0, 0, 60), ZIndex = 6, Visible = false }, inner)
+	local lock = UiKit.group({ Name = "Lock", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 28), Size = UDim2.new(1, 0, 0, 52), ZIndex = 6, Visible = false }, inner)
 	local rim = UiKit.group({ Name = "Rim", Position = off(-5, -5), Size = UDim2.new(1, 10, 1, 10), ZIndex = 7 }, hit)
 	UiKit.stroke(rim, Bold.go, 2, 0)
 	hit.Activated:Connect(function()
@@ -283,6 +281,15 @@ local function drawAll()
 		tag.bar.Size = UDim2.fromScale(math.clamp(view.parts / math.max(price, 1), 0.03, 1), 1)
 	end
 	news.Visible = PickCard.waiting() > 0 or (want ~= nil and view.parts >= price)
+	local can, cost = Progress.canGet()
+	ready.box.Visible = can ~= nil
+	if can and can ~= ready.id then
+		ready.id = can
+		ready.view.set(PlaneModel.build(can, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { detail = false }))
+		ready.name.Text = string.upper(Kits.Planes[can].name)
+		ready.name.TextSize = Bold.fit(ready.name.Text, if small then 20 else 23, ready.box.Size.X.Offset - 8)
+		ready.price.Text = UiKit.comma(cost)
+	end
 	drawJoin()
 end
 draw = drawAll
@@ -416,7 +423,7 @@ end
 
 -- Building it -----------------------------------------------------------------------------------------------------------
 
--- One of the four doors: black glass, a line picture, its name
+-- One of the doors: black glass, a line picture, its name
 local function door(i: number, text: string, icon: string, wide: number, tall: number, onClick: () -> ()): any
 	local hit = UiKit.new("TextButton", { Name = text, Text = "", AutoButtonColor = false, Position = off((i - 1) * (wide + 7), 0), Size = off(wide, tall) }, corner)
 	local shape = Bold.shape(UiKit.group({ Name = "Plate", Size = UDim2.fromScale(1, 1) }, hit), tall, "", 0)
@@ -425,7 +432,9 @@ local function door(i: number, text: string, icon: string, wide: number, tall: n
 		shape.line(Theme.Glass.line, if up then Theme.Glass.lineUp else Theme.Glass.lineClear)
 	end
 	dress(false)
-	Bold.icon(icon, tall * 0.2, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.37), ZIndex = 3 }, hit, Bold.white, math.max(1.6, tall * 0.021))
+	if icon ~= "" then
+		Bold.icon(icon, tall * 0.2, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.37), ZIndex = 3 }, hit, Bold.white, math.max(1.6, tall * 0.021))
+	end
 	Bold.words(text, if small then 20 else 23, { Name = "Label", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -tall * 0.05), Size = UDim2.new(1, 0, 0, tall * 0.3), ZIndex = 3 }, hit, Bold.white, "Center", 0)
 	hit.MouseEnter:Connect(function()
 		UiKit.sound("UiHover")
@@ -464,6 +473,7 @@ local function build()
 	fanTall = math.min(screen.height - foot - playTall - 12 - chipTall - 14 - head, if small then 330 else 420)
 	frontWide = math.floor(math.min(wide * 0.665, fanTall * 0.72))
 	sideWide = wide - frontWide - GAP
+	sideTall = math.floor((fanTall - GAP * (#ORDER - 2)) / (#ORDER - 1))
 	fan = UiKit.group({ Name = "Fan", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -margin, 1, -(foot + playTall + 12 + chipTall + 14)), Size = off(wide, fanTall), ZIndex = 3 }, root)
 	for _, id in ORDER do
 		cards[id] = makeCard(id)
@@ -588,7 +598,7 @@ local function build()
 		ctx.Hangar.open("planes", (Progress.nextPlane()))
 	end)
 
-	-- bottom left: which plane this is, and four doors
+	-- bottom left: which plane this is, three doors, and a plane you can have already
 	local doorWide, doorTall = if small then 112 else 118, if small then 80 else 94
 	corner = UiKit.group({ Name = "Doors", AnchorPoint = V2(0, 1), Position = UDim2.new(0, margin, 1, -foot), Size = off(doorWide * 4 + 21, doorTall), ZIndex = 6 }, root)
 	local size = if small then 31 else 40
@@ -606,9 +616,19 @@ local function build()
 		ctx.Hangar.open("missiles")
 	end)
 	door(3, "FRIENDS", "friends", doorWide, doorTall, openSquad)
-	door(4, "BATTLE", "battle", doorWide, doorTall, function()
-		Home.choose("battle", true)
+	local plane = door(4, "Ready", "", doorWide, doorTall, function()
+		ctx.Hangar.open("planes", ready.id)
 	end)
+	local coin = if small then 15 else 18
+	Bold.coin(coin, { Position = off(8, 7), ZIndex = 5 }, plane)
+	ready = {
+		box = plane,
+		view = UiKit.view({ Name = "Model", Position = off(if small then 24 else 22, if small then 8 else 10), Size = off(doorWide - (if small then 28 else 24), math.floor(doorTall * 0.62)), ZIndex = 3 }, nil, { yaw = 218, tilt = 16, margin = 1 }, plane),
+		name = plane:FindFirstChild("Label"),
+		price = Bold.words("", if small then 17 else 20, { Name = "Price", Position = off(coin + 12, 5), Size = off(60, coin + 4), ZIndex = 5 }, plane, Bold.white, "Left", 0),
+		id = nil,
+	}
+	plane.Visible = false
 	saving = Bold.words("Saving is slow. Fly on!", 18, { Position = off(Ui.TopLeft, 12), Size = off(300, 24), Visible = false }, root, Bold.want)
 end
 
@@ -843,7 +863,8 @@ function Home.start(_context: any)
 			local at, high = math.min(x, most), if small then 6 else 26
 			tag.box.Position = off(at, high)
 			HangarSet.room(screen, screen.width - (if small then 22 + 350 else 46 + 404))
-			tag.lead.Position = UDim2.new(0.5, x - at, 1, 0)
+			-- never away from its plate, where the screen is too narrow for the plane to show beside the posters
+			tag.lead.Position = UDim2.new(0.5, math.clamp(x - at, -size.X.Offset / 2 + 14, size.X.Offset / 2 - 14), 1, 0)
 			tag.lead.Size = off(1, math.max(y - high - size.Y.Offset, 10))
 			if clock - joinAt > 0.5 then
 				joinAt = clock

@@ -250,6 +250,84 @@ for _, at in { 0.1, 3, 29 } do
 end
 flying = true
 
+-- the trail ends as soon as the map is there, not before three seconds, not in the middle of a sentence; SKIP says FLY NOW from second 3
+local function skipSays()
+	for _, d in h.gui.Cutscene:FindFirstChild("Skip", true):GetDescendants() do
+		if d.ClassName == "TextLabel" and d.Text ~= "" then
+			return d.Text
+		end
+	end
+	return nil
+end
+local shop = h.require("Shared/Config/Ops").Operations.toystorm.map
+for _, case in { { 0.5, 3 }, { 4, 4 }, { 6.8, 7.9 } } do -- the map comes, the trail ends
+	table.clear(UiKit.profile.seen)
+	flying = false
+	h.workspace.House:SetAttribute("Map", "House")
+	state:SetAttribute("Map", "House")
+	state:SetAttribute("MapReady", true)
+	state:SetAttribute("Mode", "Menu")
+	run(0.5)
+	local began, ended = nil, nil
+	h.spawn(function()
+		Cutscene.opening(function()
+			flying, began = true, h.now
+			state:SetAttribute("Mode", "Op")
+			state:SetAttribute("Map", shop)
+			state:SetAttribute("MapReady", false)
+			Cutscene.play("toystorm", function()
+				ended = h.now
+			end)
+		end)
+	end)
+	run(2.5)
+	assert(skipSays() == Story.SkipWords.skip, tostring(skipSays()))
+	run(3) -- its set took a moment
+	assert(skipSays() == Story.SkipWords.fly, tostring(skipSays()))
+	tap()
+	for _ = 1, 100 do
+		if began then
+			break
+		end
+		run(FPS)
+	end
+	run(case[1])
+	assert(Cutscene.playing() and skipSays() == Story.SkipWords.fly)
+	h.workspace.House:SetAttribute("Map", shop)
+	state:SetAttribute("MapReady", true)
+	run(9)
+	local took = ended - began
+	assert(took >= case[2] - 0.2 and took < case[2] + 1.6, `map after {case[1]} s: the trail took {took} s`) -- its set takes a moment
+end
+h.workspace.House:SetAttribute("Map", "House")
+state:SetAttribute("Map", "House")
+run(0.5)
+-- tapped, and nowhere to go yet: the button says so
+do
+	table.clear(UiKit.profile.seen)
+	flying = false
+	local ended = false
+	h.spawn(function()
+		Cutscene.opening(function()
+			flying = true
+			state:SetAttribute("MapReady", false)
+			Cutscene.play("toystorm", function()
+				ended = true
+			end)
+		end)
+	end)
+	run(1)
+	tap()
+	run(3)
+	tap()
+	run(0.2)
+	assert(not ended and skipSays() == Story.SkipWords.wait, tostring(skipSays()))
+	state:SetAttribute("MapReady", true)
+	run(1)
+	assert(ended)
+end
+flying = true
+
 -- every other film: skipped in the middle, then in three seconds -----------------------------------------------------
 for _, id in { "toystorm", "rubberduck", "bigbones", "epilogue" } do
 	for _, how in { "High", "Low" } do
