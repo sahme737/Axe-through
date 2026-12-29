@@ -240,7 +240,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(-15, 21, -23), v3(-3.2, 15, -7.4)),
 				"SpotLight",
-				{ Range = 34, Brightness = 2, Angle = 60, Color = rgb(255, 204, 140), Shadows = false }
+				{ Range = 34, Brightness = 1.4, Angle = 60, Color = rgb(255, 204, 140), Shadows = false }
 			),
 			Living.lamp( -- and what comes back from the wall behind us
 				model,

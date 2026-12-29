@@ -225,7 +225,7 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	local function peace(T: number)
 		if T < HITS[1] then -- Bram, his whole weight on the spoon
 			if T < 15.9 then
-				local turn = math.min(T, 11.4) * 2.3
+				local turn = Living.stir(T, 11.4)
 				local grip = v3(6.75 + math.cos(turn) * 1.35, 9 + math.sin(turn) * 0.25, -5.1 + math.sin(turn) * 1.35)
 				local cf = flat(STEP, v3(3, 0, -3.6))
 				local top = origin * grip
@@ -437,8 +437,8 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	local WARM, EDGE = rgb(255, 214, 172), rgb(255, 236, 214)
 	local chair, stand = v3(19.4, 4, -1.8), v3(16.4, 4.3, 12.2)
 	local face: { { on: number, off: number, base: number, lamp: Light } } = {
-		{ on = 9, off = 11.4, base = 1.2, lamp = mine(v3(11.6, 7.4, -9), chair, 1.2, 34, WARM) },
-		{ on = 9, off = 11.4, base = 2.5, lamp = mine(v3(25.4, 10, 5), chair, 2.5, 40, EDGE) },
+		{ on = 9, off = 11.4, base = 0.6, lamp = mine(v3(11.6, 7.4, -9), chair, 0.6, 34, WARM) },
+		{ on = 9, off = 11.4, base = 1.1, lamp = mine(v3(25.4, 10, 5), chair, 1.1, 40, EDGE) },
 		{ on = 27.2, off = 28.7, base = 1.2, lamp = mine(v3(8.4, 7.6, 6.4), stand, 1.2, 34, WARM) },
 		{ on = 27.2, off = 28.7, base = 2.5, lamp = mine(v3(22.4, 11, 16.6), stand, 2.5, 40, EDGE) },
 	}

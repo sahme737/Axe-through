@@ -934,7 +934,8 @@ return {
 		start = { phone = "Medium", console = "High", computer = "High" } :: { [string]: Level },
 		grace = 4, -- seconds after joining that do not count: everything is loading
 		soon = 25, -- in the first seconds, below `dropSoon` fps, one slow reading is enough: the opening film plays now
-		dropSoon = 30,
+		dropSoon = 30, -- during a film at any time: only below this, and never under `filmLeast`
+		filmLeast = "Medium" :: Level, -- its sun needs shadows
 		window = 2, -- seconds of frames averaged per reading
 		drop = { phone = 28, console = 40, computer = 45 } :: { [string]: number }, -- fps below this ...
 		dropFor = 4, -- ... for this long: one level down

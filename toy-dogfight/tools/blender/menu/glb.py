@@ -1,7 +1,9 @@
 """The .obj files for upload as .glb, one file per model: Studio's Open Cloud tool takes glb, not obj.
-   python3 glb.py <folder with .obj> <folder for .glb>       Names, coordinates and UVs stay as they are; checked after writing."""
-import os, sys
+   python3 glb.py <folder with .obj> <folder for .glb>       Names and UVs stay as they are; checked after writing.
+   Everything is written turned half round: Studio turns a glb by 180 degrees when it takes it in, so there it faces as in the .obj."""
+import math, os, sys
 import bpy
+from mathutils import Matrix
 
 src, out = sys.argv[-2:]
 os.makedirs(out, exist_ok=True)
@@ -25,6 +27,7 @@ for name in sorted(os.listdir(src)):
     for o in bpy.data.objects:
         o.data.materials.clear()
         o.data.name = o.name  # Roblox may take either name
+        o.matrix_world = Matrix.Rotation(math.pi, 4, "Z") @ o.matrix_world
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)

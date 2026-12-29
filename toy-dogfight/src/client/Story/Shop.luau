@@ -491,7 +491,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(16, 15, 6), v3(0, 1, 0)),
 				"SpotLight",
-				{ Range = 44, Brightness = 2.6, Angle = 60, Color = rgb(255, 196, 128), Shadows = true }
+				{ Range = 44, Brightness = 1, Angle = 60, Color = rgb(255, 196, 128), Shadows = true }
 			),
 			Living.lamp(
 				model,
@@ -503,7 +503,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				origin * CFrame.lookAt(v3(9.6, 7.4, 4), v3(3.4, 3.6, -3.4)),
 				"SpotLight",
-				{ Range = 24, Brightness = 1.2, Angle = 44, Color = rgb(255, 214, 164), Shadows = false }
+				{ Range = 24, Brightness = 0.3, Angle = 44, Color = rgb(255, 214, 164), Shadows = false }
 			),
 		},
 		street = {
@@ -537,26 +537,28 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(0, 5, 26), v3(0, 19, -5)),
 				"SpotLight",
-				{ Range = 60, Brightness = 11, Angle = 60, Color = rgb(255, 206, 144), Shadows = false }
+				{ Range = 60, Brightness = 6, Angle = 60, Color = rgb(255, 206, 144), Shadows = false }
 			),
 			Living.lamp(
 				model,
 				inside.cf * CFrame.lookAt(v3(-17, 1.4, 17), v3(-24, 16, -7)),
 				"SpotLight",
-				{ Range = 52, Brightness = 10, Angle = 84, Color = rgb(255, 176, 96), Shadows = false }
+				{ Range = 52, Brightness = 5, Angle = 84, Color = rgb(255, 176, 96), Shadows = false }
 			),
 			Living.lamp(
 				model,
 				inside.cf * CFrame.lookAt(v3(17, 1.4, 17), v3(24, 22, -7)),
 				"SpotLight",
-				{ Range = 60, Brightness = 12, Angle = 84, Color = rgb(255, 176, 96), Shadows = false }
+				{ Range = 60, Brightness = 6, Angle = 84, Color = rgb(255, 176, 96), Shadows = false }
 			),
 			Living.lamp(
 				model,
 				inside.cf * CFrame.lookAt(v3(2, 5, -34), v3(0, 34, -47)),
 				"SpotLight",
-				{ Range = 60, Brightness = 10, Angle = 130, Color = rgb(96, 128, 220), Shadows = false }
+				{ Range = 60, Brightness = 5, Angle = 130, Color = rgb(96, 128, 220), Shadows = false }
 			),
+		},
+		squad = {
 			Living.lamp( -- on the squadron
 				model,
 				inside.cf * cfn(0, 16, 26),
@@ -564,12 +566,13 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				{ Range = 50, Brightness = 3, Color = rgb(190, 204, 255), Shadows = false }
 			),
 		},
+		shelves = {}, -- else they are black
 		speech = { -- from below, like a candle under his chin
 			Living.lamp(
 				model,
 				inside.cf * CFrame.lookAt(v3(-2, ROOF + 0.4, 3.4), v3(0, ROOF + 6, -5.6)),
 				"SpotLight",
-				{ Range = 20, Brightness = 2, Angle = 80, Color = rgb(255, 140, 62), Shadows = true }
+				{ Range = 20, Brightness = 0.8, Angle = 80, Color = rgb(255, 140, 62), Shadows = true }
 			),
 		},
 		peek = { -- the fort's light falls on them
@@ -577,10 +580,22 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				model,
 				inside.cf * CFrame.lookAt(v3(13.6, 10.4, 30), v3(17.4, 5, 45.4)),
 				"SpotLight",
-				{ Range = 30, Brightness = 3, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
+				{ Range = 30, Brightness = 1.2, Angle = 60, Color = rgb(255, 206, 150), Shadows = false }
 			),
 		},
 	}
+
+	for _, s in { -1, 1 } do
+		table.insert(
+			lamps.shelves,
+			Living.lamp(
+				model,
+				inside.cf * CFrame.lookAt(v3(s * 50, 40, 12), v3(s * 66, 32, -36)),
+				"SpotLight",
+				{ Range = 60, Brightness = 1.5, Angle = 100, Color = rgb(255, 214, 170), Shadows = false }
+			)
+		)
+	end
 
 	local minis: { Cast.Mini } = {}
 	for i = 1, 3 do
@@ -611,6 +626,9 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local smoke2 = Props.puffs(model, 10, { rgb(90, 86, 92), rgb(120, 116, 120), rgb(70, 68, 76) }, 6)
 
 	local function draw(T: number)
+		-- the lamps of one shot: his face when he speaks, and your faces between the cartons
+		lamps.speech[1]:SetAttribute("Now", if T >= 13 and T < 16.6 then 2 else 0.8)
+		lamps.squad[1]:SetAttribute("Now", if T >= 16.6 then 1 else 3)
 		if T > 14 then
 			hide.place(inside.cf)
 		else

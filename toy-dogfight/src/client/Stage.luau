@@ -8,6 +8,7 @@
 --   Stage.dim(level) -> { ambient, exposure } of the map we are in
 --   Stage.house() -> the complete map or nil
 --   Stage.film(on): a cutscene runs (on) or is over: the mission waits a while for this player's plane. The server hears by itself when a map is complete
+--   Stage.filming(): a cutscene runs, and the light is its own
 --   Stage.card(on): the same for the briefing, story included. The server hears "map complete" only when both are over
 -- Layout.onChange is for what is worked out from positions; this is for what needs the parts.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,6 +40,10 @@ local function tell() -- "Here": see services/Ops
 	elseif standing then
 		Net.event("Here"):FireServer(Layout.map)
 	end
+end
+
+function Stage.filming(): boolean
+	return filming
 end
 
 function Stage.film(on: boolean)

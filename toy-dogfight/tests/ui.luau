@@ -700,6 +700,23 @@ do
 	assert(h.find("Feed", "Banner").Visible and not h.find("Tutorial", "Card").Visible, "the second one waited behind news")
 end
 
+-- News is up and then a hint comes: the news steps down below it
+do
+	local h = boot({ size = { 1280, 720 }, profile = Env.profile({ tutorialDone = true, settings = {} }) })
+	fly(h)
+	h.sit()
+	h.step(1 / 60, 120)
+	h.C("Feed").banner("FORT CRUMBS!", "", 0, 9)
+	h.step(1 / 60, 10)
+	local banner = h.find("Feed", "Banner")
+	assert(banner.Visible)
+	h.C("Tutorial").hint("battery")
+	h.step(1 / 60, 5)
+	local card = h.find("Tutorial", "Card")
+	assert(card.Visible and banner.Visible)
+	assert(banner.Position.Y.Offset >= card.Position.Y.Offset + 60, "a hint and a banner on one spot")
+end
+
 -- Play, fight, results, next match
 local function results(h)
 	h.state:SetAttribute("Phase", "Results")

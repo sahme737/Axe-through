@@ -648,6 +648,9 @@ end
 -- The tutorial line is on: news moves below it, or waits
 function Feed.lower(on: boolean)
 	lowered = on
+	if on and #mine == 0 and banner.box.Visible then -- it was there first: both would stand on the same spot
+		banner.box.Position = UDim2.new(0.5, 0, 0, 182)
+	end
 	if not on and not showing then
 		nextUp()
 	end

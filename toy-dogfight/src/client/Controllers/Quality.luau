@@ -43,6 +43,7 @@ local blockTime: { [number]: number } = {}
 local settingTimer = 0
 local calm = false
 local steady = false
+local owed, owedAll = false, false -- light of the map that a film kept us from setting
 
 function Quality.level(): Level
 	return ORDER[manual or index]
@@ -100,6 +101,11 @@ local function setAir()
 end
 
 local function setSun()
+	if Stage.filming() then -- the light is the film's, every frame: ours would flash up for one
+		owed = true
+		return
+	end
+	owed = false
 	setAir()
 	local mood = Layout.Mood
 	Lighting.Brightness = mood.brightness * Quality.pick(Q.brightness)
@@ -115,6 +121,11 @@ end
 
 -- All of this map's light, after the menu had its own
 function Quality.relight()
+	if Stage.filming() then
+		owedAll = true
+		return
+	end
+	owedAll = false
 	Lighting.ClockTime = Layout.Mood.clock
 	Lighting.Ambient = Stage.tone(Q.ambient, Quality.level(), Stage.dim(Quality.level()).ambient)
 	setSun()
@@ -178,7 +189,9 @@ local function readSettings()
 end
 
 local function judge(seconds: number)
-	if fps < Q.drop[device] then
+	local film = Stage.filming()
+	local least = if film then table.find(ORDER, Q.filmLeast) or 1 else 1
+	if fps < (if film then Q.dropSoon else Q.drop[device]) then
 		slowFor += seconds
 		fastFor = 0
 	elseif fps >= Q.raise[device] then
@@ -188,10 +201,14 @@ local function judge(seconds: number)
 		slowFor, fastFor = 0, 0
 	end
 	local patience = if clock < Q.soon and fps < Q.dropSoon then Q.window else Q.dropFor -- the first film must not stutter
-	if slowFor >= patience and index > 1 then
+	if slowFor >= patience and index > least then
 		-- this level was too much: wait before trying it again, longer each time
-		blockTime[index] = if blockTime[index] then blockTime[index] * 2 else Q.retry
-		blockedUntil[index] = clock + blockTime[index]
+		if clock < Q.soon then
+			blockedUntil[index] = clock -- perhaps it was only the loading: back up as soon as it runs well
+		else
+			blockTime[index] = if blockTime[index] then blockTime[index] * 2 else Q.retry
+			blockedUntil[index] = clock + blockTime[index]
+		end
 		index -= 1
 		slowFor, fastFor = 0, 0
 	elseif fastFor >= Q.raiseFor and index < #ORDER and clock >= (blockedUntil[index + 1] or 0) then
@@ -202,6 +219,13 @@ end
 
 local function step(dt: number)
 	clock += dt
+	if (owed or owedAll) and not Stage.filming() then
+		if owedAll then
+			Quality.relight()
+		else
+			setSun()
+		end
+	end
 	settingTimer -= dt
 	if settingTimer <= 0 then
 		settingTimer = 0.5

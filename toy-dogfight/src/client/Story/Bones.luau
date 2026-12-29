@@ -123,6 +123,12 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			table.insert(coals, d)
 		end
 	end
+	local collar: { Light } = {} -- what glows in it when it opens
+	for _, d in model:GetDescendants() do
+		if d:IsA("PointLight") then
+			table.insert(collar, d)
+		end
+	end
 	-- the skylight: an iron ring with panes, one of them lifted out
 	for i = 0, 15 do
 		local a, c = i / 16 * math.pi * 2, (i + 1) / 16 * math.pi * 2
@@ -216,6 +222,13 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		{ Range = 26, Brightness = 0, Color = rgb(255, 70, 40), Shadows = false }
 	)
 	lamps.eyes = { ember }
+	local read = Living.lamp( -- on him and the egg while he puts it down; away from the bones
+		model,
+		origin * CFrame.lookAt(v3(-7, 15, -14), v3(2.4, 8.4, 1.2)),
+		"SpotLight",
+		{ Range = 34, Brightness = 1.4, Angle = 50, Color = rgb(255, 220, 176), Shadows = false }
+	)
+	lamps.egg = { read }
 	Living.shaft(model, origin * cfn(1, 88, 8), origin * cfn(2, 0, 2), 14, 1.4, rgb(176, 200, 255), 0.95)
 
 	local PLACE = 5 -- the egg is on its cushion
@@ -229,6 +242,13 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			bite = awake * 0.35 * (0.6 + 0.4 * math.sin(T * 2.2)),
 			wag = if T > 14 then 0.4 else 0,
 		})
+		for _, one in collar do
+			one.Brightness *= 0.3 -- made for a fight far away: here the camera is at his neck
+		end
+		read:SetAttribute("Now", if T >= 3.8 and T < 7.4 then 1.4 else 0)
+		local near = T >= 11 and T < 14
+		lamps.hall[4]:SetAttribute("Now", if near then 3.5 else 7)
+		lamps.hall[5]:SetAttribute("Now", if near then 3 else 6)
 		local spark = if T < WAKE then 0 else ease(T, WAKE, WAKE + 0.16) * (if T < WAKE + 0.5 then 0.6 + 0.4 * math.sin(T * 50) else 1)
 		for _, coal in coals do
 			coal.Color = rgb(26, 18, 16):Lerp(rgb(255, 84, 30), spark)

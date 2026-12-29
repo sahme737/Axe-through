@@ -445,6 +445,7 @@ do
 	t.h.step(1 / 60, 60 * 9)
 	t.h.step(0.2, 4) -- loading hitches
 	assert(Q.level() == "Medium", "judged too early")
+	t.h.step(1 / 60, 60 * 18) -- past the first seconds, where a level comes back as soon as it runs well
 	local changes = 0
 	Q.onChange(function()
 		changes += 1
@@ -473,6 +474,36 @@ do
 	assert(t.kicks == 0, "shook with reduced shake")
 	assert(boot({}).ctx.Quality.level() == "High", "computers start on High")
 	noErrors(t, "quality")
+end
+
+-- 3a. A film has its own light: ours waits for its end, and only real stutter lowers the level, never to Low
+do
+	local t = boot({})
+	local Q = t.ctx.Quality
+	local light = t.h.game:GetService("Lighting")
+	local Stage = t.h.require("Client/Stage")
+	t.h.step(1 / 60, 60 * 30)
+	assert(Q.level() == "High")
+	Stage.film(true)
+	light.Brightness, light.ExposureCompensation, light.ClockTime = 1.25, 0.75, 3
+	local function own(where)
+		assert(
+			light.Brightness == 1.25 and light.ExposureCompensation == 0.75 and light.ClockTime == 3,
+			where .. ": the film's light was touched"
+		)
+	end
+	t.h.step(1 / 40, 40 * 20)
+	assert(Q.level() == "High", "40 fps is enough for a film")
+	t.h.step(1 / 20, 20 * 40)
+	assert(Q.level() == "Medium", "20 fps: one level, not two, is " .. Q.level())
+	own("one level down")
+	Q.relight()
+	t.h.step(1 / 20, 5)
+	own("relight")
+	Stage.film(false)
+	t.h.step(1 / 60, 2)
+	assert(light.Brightness ~= 1.25 and light.ExposureCompensation ~= 0.75 and light.ClockTime ~= 3, "the light of the map comes back")
+	noErrors(t, "film")
 end
 
 -- 3b. One thing at a time, in a quiet world

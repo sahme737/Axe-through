@@ -163,7 +163,7 @@ Story.Looks = {
 		contrast = 0.2,
 		saturation = 0.04,
 		bloom = 0.5,
-		lamps = { fort = 0.25, speech = 1.2 },
+		lamps = { fort = 0.46, squad = 0.25, shelves = 0.4, speech = 1.2 },
 	},
 	-- the bathroom: a low golden dawn on deep turquoise
 	bath = {

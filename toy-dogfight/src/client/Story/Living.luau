@@ -74,6 +74,11 @@ local function sky(parent: Instance, cf: CFrame, size: Vector3, colors: { Color3
 end
 Living.sky = sky
 
+-- Where the spoon is in its round, in radians: this slow and from there it never passes before Bram's face in his close-up
+function Living.stir(clock: number, stop: number): number
+	return math.min(clock, stop) * 1.5 + 0.9
+end
+
 -- Sky all the way round and above: wherever a shot looks, and however wide the screen is, it never sees the day of the real world outside
 function Living.around(parent: Instance, middle: CFrame, size: Vector3, colors: { Color3 })
 	for i = 0, 3 do
@@ -608,7 +613,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 	end
 	function acts.spoon(t: number, data: any, clock: number)
 		-- it is stirred until `stop`; then it leans on the rim and rattles, then it flies
-		local a = math.min(clock, data.stop) * 2.3
+		local a = Living.stir(clock, data.stop)
 		local low = CUP + v3(math.cos(a) * 2.4, 2.4, math.sin(a) * 2.4)
 		local top = CUP + v3(5.4 + math.cos(a) * 0.7, 12.4, -2.6 + math.sin(a) * 0.9)
 		local up = (top - low).Unit
