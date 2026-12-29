@@ -18,7 +18,10 @@ function Uploads.load(h, options)
 	local MeshKit = h.require("Shared/MeshKit")
 	local home = h.game:GetService("ReplicatedStorage")
 	local shared = home.Shared
-	assert(not shared:FindFirstChild("Skins"), "real pictures are here already")
+	local real = shared:FindFirstChild("Skins")
+	if real then
+		real:Destroy()
+	end
 	local folder, made = new("Folder"), {}
 	folder.Name = "Skins"
 	local byId = {}

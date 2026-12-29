@@ -21,6 +21,9 @@ local MODELS, THEME = "src/shared/Config/Models.luau", "src/shared/Config/Theme.
 for _, f in { MODELS, THEME, "assets/ids.json" } do
 	fs.writeFile(`{dir}/{f}`, fs.readFile(f))
 end
+if fs.isDir("src/shared/Skins") then -- the real ids are in
+	fs.copy("src/shared/Skins", dir .. "/src/shared/Skins")
+end
 local function paste(...)
 	local r = process.exec("python3", { "tools/paste_ids.py", "--root", dir, ... })
 	return r.ok, r.stdout .. r.stderr
@@ -110,6 +113,9 @@ for _, bad in { "talon_wingL_Team = 900001\ntalon_wingR_Team = 900001" } do
 	fs.writeFile(dir .. "/out.txt", bad)
 	assert(not paste("--from", dir .. "/out.txt"), "the same id twice")
 end
+-- a jet and its menu twin of the same shape: Roblox gives both one id
+fs.writeFile(dir .. "/out.txt", "manta_wingL_Stealth = 900001\nmantaMenu_wingL_Stealth = 900001")
+assert(paste("--from", dir .. "/out.txt"), "twins with one id")
 fs.removeDir(dir)
 print(`paste_ids ok: {all} ids, {skins} SurfaceAppearances`)
 

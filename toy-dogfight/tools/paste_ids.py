@@ -92,7 +92,8 @@ for k in pics: pics[k] = clean(pics[k], f"pictures.{k}")
 every = [(v, k) for s in mesh.values() for k, v in s.items() if v] + [(v, f"{s}_{k}") for s, m in tex.items() for k, v in m.items() if v] + [(v, k) for k, v in pics.items() if v]
 for v in {v for v, _ in every}:
     names = [k for w, k in every if w == v]
-    if len(names) > 1: sys.exit(f"The same id {v} stands at {', '.join(names)}")
+    if len({k.replace("Menu_", "_") for k in names}) > 1: sys.exit(  # a jet and its menu twin may share a shape: Roblox then gives one id
+        f"The same id {v} stands at {', '.join(names)}")
 out[IDS] = json.dumps({"meshes": mesh, "textures": tex, "pictures": pics}, indent=1) + "\n"
 
 # the game's files
