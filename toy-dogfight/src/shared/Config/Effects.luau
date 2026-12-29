@@ -456,6 +456,12 @@ return {
 		pickup = {
 			glue = rgb(120, 220, 130),
 			rocket = rgb(255, 146, 60),
+			duck = rgb(255, 208, 40),
+			swarm = rgb(255, 206, 50),
+			lolly = rgb(150, 230, 255),
+			party = rgb(255, 110, 170),
+			pickle = rgb(110, 190, 70),
+			pudding = rgb(255, 214, 110),
 			band = rgb(255, 214, 80),
 			marble = rgb(110, 190, 250),
 			tack = rgb(200, 210, 224),
@@ -584,6 +590,13 @@ return {
 	-- Big booms. `radius` of the pop follows the real splash size.
 	Blast = {
 		rocket = { radius = 7, chips = 10, style = "confetti", sparks = 14, glitter = 0, light = 0 },
+		duck = { radius = 7, chips = 12, style = "bubbles", sparks = 10, glitter = 0, light = 0 },
+		swarm = { radius = 3.5, chips = 3, style = "stars", sparks = 5, glitter = 0, light = 0 },
+		lolly = { radius = 6, chips = 12, style = "glass", sparks = 12, glitter = 6, light = 0 },
+		party = { radius = 18, chips = 24, style = "confetti", sparks = 18, glitter = 10, light = 24 },
+		popper = { radius = 6, chips = 6, style = "confetti", sparks = 6, glitter = 0, light = 0 },
+		pickle = { radius = 28, chips = 34, style = "confetti", sparks = 26, glitter = 10, light = 40 },
+		pudding = { radius = 14, chips = 14, style = "paint", sparks = 8, glitter = 0, light = 0 },
 		marble = { radius = 20, chips = 20, style = "marbles", sparks = 20, glitter = 8, light = 24 },
 		firework = { radius = 48, chips = 70, style = "sparks", sparks = 34, glitter = 40, light = 60 },
 	} :: { [string]: { radius: number, chips: number, style: string, sparks: number, glitter: number, light: number } },
@@ -911,6 +924,9 @@ return {
 		cupRate = 2.5,
 		trainRate = 12,
 		pendulum = { degrees = 9, seconds = 1.6 },
+		-- the flooded bathroom, particles a second at each mark
+		water = { mist = 9, whirl = 7, fall = 14, bubbles = 3, dust = 9 },
+		wake = { most = { Low = 1, Medium = 2, High = 5 }, high = 11, slow = 14, rate = 46, look = 0.1 }, -- planes that raise spray: below `high` studs over the water, faster than `slow`; `look` = seconds between two choices
 	},
 
 	-- QUALITY ----------------------------------------------------------------------------------------------------

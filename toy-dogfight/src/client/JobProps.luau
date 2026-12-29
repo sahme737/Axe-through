@@ -54,12 +54,18 @@ local detail = true
 local shelf: { [string]: number } = {} -- height of what the toasters stand on
 local last: { [string]: Vector3 } = {} -- where the pieces were, for the moment it ends
 
-for _, target in TargetRules.list do
-	if target.group == "job" then
-		byNumber[target.n] = target
-		table.insert(JobProps.targets, target)
+Layout.onChange(function()
+	table.clear(byNumber)
+	table.clear(JobProps.targets)
+	table.clear(shelf)
+	table.clear(last)
+	for _, target in TargetRules.list do
+		if target.group == "job" then
+			byNumber[target.n] = target
+			table.insert(JobProps.targets, target)
+		end
 	end
-end
+end)
 
 local function attribute(name: string): any
 	return if job then job:GetAttribute(name) else nil
@@ -83,7 +89,8 @@ local function broken(n: number): boolean
 		return true
 	end
 	local all = match:FindFirstChild("Targets")
-	return all ~= nil and all:GetAttribute(byNumber[n].id) == 0
+	local target = byNumber[n]
+	return all ~= nil and target ~= nil and all:GetAttribute(target.id) == 0
 end
 
 function JobProps.live(n: number): boolean

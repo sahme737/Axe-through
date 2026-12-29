@@ -57,7 +57,8 @@ local function choose(s: Types.FlightState, except: { [number]: boolean }?): num
 		local far = d.Magnitude
 		if not (except and except[t.slot]) and far <= L.range and far > math.max(1, C.lockLetGo[group] or 0) then
 			local angle = Ballistics.angle(look, d)
-			local points = far + angle * 2.5 + C.lockRank[group] -- near beats dead ahead, but not by much
+			local shut = group == "op" and ctx.Things.shut(t.slot)
+			local points = far + angle * 2.5 + C.lockRank[group] + (if shut then C.lockShut else 0) -- near beats dead ahead, but not by much
 			if angle <= L.cone and points < score and not Collide.blocked(s.position, t.position) then
 				best, score = t.slot, points
 			end
@@ -191,7 +192,7 @@ end
 
 local function holding(): boolean -- a missile to send
 	local slot = UiKit.slot(ctx.Pilot.slot)
-	return slot ~= nil and slot:GetAttribute("Special") == "rocket" and (tonumber(slot:GetAttribute("SpecialAmmo")) or 0) > 0
+	return slot ~= nil and ctx.Shots.homes(slot:GetAttribute("Special")) and (tonumber(slot:GetAttribute("SpecialAmmo")) or 0) > 0
 end
 
 function Lock.step(s: Types.FlightState?, dt: number)

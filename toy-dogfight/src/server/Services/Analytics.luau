@@ -5,14 +5,17 @@
 --   Analytics.step(player, step)     first-session steps, each sent once per player for ever. GAMEPLAY CODE CALLS ONLY "hit" when a
 --                                    player damages a plane and "baseHit" when they hit the base (cheap enough for every hit); the data services send the rest.
 --       Funnel, in order: "join" | "fly" | "match" | "match2". Everyone who gets further did these, so its drop-off is true
---       Custom event `First`: "hit" | "smash" | "baseHit" | "battery" | "piece"; value = seconds since they first pressed FLY this visit
---       (0 = not flown yet, only possible for "piece"). Not in the funnel: Roblox marks skipped steps as done, which would hide them
+--       Custom event `First`: "hit" | "smash" | "baseHit" | "battery" | "buy"; value = seconds since they first pressed FLY this visit
+--       (0 = not flown yet, only possible for "buy", the first plane or missile). Not in the funnel: Roblox marks skipped steps as done, which would hide them
 --   Analytics.crash(player)          their plane hit a wall hard enough to count. Sent as one `Crashes` per match; only play counts
 --   Analytics.matchEnd(ko, length, gap)   once, when Results begins: a base fell or time ran out, seconds of play, and the gap between
 --                                    the bars (0 to 1)
 --                                    the people flying are counted here
 --   Analytics.job(kind, winner, owner?)   once per job when it ends; winner = team, 0 nobody; owner = the team whose job it was, 0 or
 --                                    nil when both teams wanted the same thing
+--   Analytics.opStart(id, level, people)  a mission begins          } GAMEPLAY CODE, once each for the whole squad
+--   Analytics.opStep(id, level, step)     a step was reached, 1 too }
+--   Analytics.op(player, result, stars)   its end, per person: only Profile.finishOp calls this
 --   Analytics.moment(player, kind)   a skill moment (docs/POLISH.md B). Counted, and sent as one event at the end of the match
 --   Analytics.event(player, name, value?, field1?, field2?, field3?)    custom event; at most 100 names in the whole game
 --   Analytics.economy(player, isSource, kind, sku, parts, balance)      only Profile calls this
@@ -22,7 +25,7 @@
 -- Moment (by kind), FlyAgain (once a match, divide by MatchResult), ReturnDay (days since the first visit, once a day),
 -- MatchEnd (length; field 1 KO or time, field 2 the gap, field 3 people flying) and Job, both once per server and not per player, Power (highest in a match),
 -- First (see step), Crashes (0 counts too; field 1 first match yes/no, field 2 finished or left),
--- SecretFound, LookPicked, FreeFlight, PlaneFinished, GoalClaimed, GiftClaimed, SquadJoined, LooksBought.
+-- SecretFound, LookPicked, FreeFlight, Bought (missions and battles finished by then), OpStart, OpStep (the step), OpEnd (seconds), GoalClaimed, GiftClaimed, SquadJoined, LooksBought.
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,8 +35,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 
 -- Order is the funnel's step number on the dashboard: never reorder, only add at the end.
 local STEPS = { "join", "fly", "match", "match2" }
-local LABELS = { "Joined", "Pressed Fly", "Finished a match", "Played a second match" }
-local FIRSTS = { "hit", "smash", "baseHit", "battery", "piece" }
+local LABELS = { "Joined", "Pressed Fly", "Finished a mission or battle", "Played a second one" }
+local FIRSTS = { "hit", "smash", "baseHit", "battery", "buy" }
 
 local Analytics = {}
 local ctx: { [string]: any } = {}
@@ -135,16 +138,14 @@ end
 local function quit(player: Player)
 	local data = ctx.Profile.get(player)
 	if crashes[player] and data and playing() and ctx.Profile.once(player, "quit") then
-		sendCrashes(player, "Left", (data.stats.match or 0) == 0)
+		sendCrashes(player, "Left", (data.stats.round or 0) == 0)
 	end
 	crashes[player] = nil
 end
 
-function Analytics.match(player: Player, finished: boolean, won: boolean, score: number, planeId: string, level: number)
-	local band = if level < 3 then "1-2" elseif level < 6 then "3-5" elseif level < 11 then "6-10" elseif level < 21 then "11-20" else "21+"
-	local result = if not finished then "Part" elseif won then "Win" else "Loss"
-	Analytics.event(player, "MatchResult", score, "Result - " .. result, "Plane - " .. planeId, "Level - " .. band)
-	local matches = ctx.Profile.get(player).stats.match or 0 -- a finished one is already in it
+-- What a battle and a mission both send at the end
+function Analytics.wrap(player: Player, finished: boolean)
+	local matches = ctx.Profile.get(player).stats.round or 0 -- a finished one is already in it
 	sendCrashes(player, if finished then "Finished" else "Joined late", matches <= (if finished then 1 else 0))
 	crashes[player] = 0
 	local total = 0
@@ -160,6 +161,13 @@ function Analytics.match(player: Player, finished: boolean, won: boolean, score:
 	if type(power) == "number" then
 		Analytics.event(player, "Power", power, "Power - " .. power)
 	end
+end
+
+function Analytics.match(player: Player, finished: boolean, won: boolean, score: number, planeId: string, level: number)
+	local band = if level < 3 then "1-2" elseif level < 6 then "3-5" elseif level < 11 then "6-10" elseif level < 21 then "11-20" else "21+"
+	local result = if not finished then "Part" elseif won then "Win" else "Loss"
+	Analytics.event(player, "MatchResult", score, "Result - " .. result, "Plane - " .. planeId, "Level - " .. band)
+	Analytics.wrap(player, finished)
 end
 
 -- Roblox ties every event to a player; for what happened to the whole match, one of them stands for all
@@ -178,6 +186,23 @@ end
 function Analytics.job(kind: string, winner: number, owner: number?)
 	local who = if winner == 0 then "Nobody" elseif not owner or owner == 0 then "Team" elseif winner == owner then "Owner" else "Other team"
 	once("Job", 1, "Job - " .. kind, "Winner - " .. who)
+end
+
+function Analytics.opStart(id: string, level: number, people: number)
+	once("OpStart", people, "Op - " .. id, "Level - " .. level)
+end
+
+function Analytics.opStep(id: string, level: number, step: number)
+	once("OpStep", step, "Op - " .. id, "Level - " .. level, "Step - " .. step)
+end
+
+function Analytics.op(player: Player, result: { [string]: any }, stars: number)
+	local how = if result.eligible == false
+		then "Joined late"
+		elseif result.success then "Won - " .. stars
+		else "Failed - step " .. (result.step or 1)
+	Analytics.event(player, "OpEnd", result.seconds, `Op - {result.id} {result.level}`, "How - " .. how, "Plane - " .. result.planeId)
+	Analytics.wrap(player, result.eligible ~= false)
 end
 
 function Analytics.moment(player: Player, kind: string)
@@ -202,7 +227,7 @@ end
 
 local function visit(player: Player, data: any)
 	local today = Economy.day(os.time())
-	session[player] = { first = data.firstDay == 0 and (data.stats.match or 0) == 0, matches = 0 }
+	session[player] = { first = data.firstDay == 0 and (data.stats.round or 0) == 0, matches = 0 }
 	if data.firstDay == 0 then
 		data.firstDay = today
 	elseif today > data.lastDay then

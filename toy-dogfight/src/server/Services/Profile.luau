@@ -5,17 +5,32 @@
 --   Profile.reward(player, reason, parts, xp): number
 --       In-match earnings ("down", "assist", "toy", "basePercent", "jobWin", "ko", "streak", a moment ...).
 --       Applies the per-match cap (Config.Goals.Parts.actionCap), sends `Game` Reward {reason, amount, xp} and returns the
---       parts really paid. Amounts come from Economy.action(name). "finish", "win" and "mvp" are ignored: use finishMatch.
+--       parts really paid. Amounts come from Economy.action(name). "finish" and "win" are ignored: use finishMatch.
+--       In a mission (MatchState.Mode "Op") the names in Config.Goals.Parts pay nothing, so the same calls can stay in: finishOp pays.
+--       "golden" is ignored too: say `golden` in the OpResult.
 --   Profile.finishMatch(player, { eligible, won, mvp, score, planeId }): Summary
---       Once per player when Results begins. `won` is also true for a draw. `eligible` = played Seating.lateJoinShare
---       seconds and still here. Pays finish, win, MVP, friends bonus, first win and mastery, and counts the goals
---       "match", "win", "mvp" and "score" (do not count those four yourself). A second call for the same MatchId pays
+--       A BATTLE. Once per player when Results begins. `won` is also true for a draw. `eligible` = played Seating.lateJoinShare
+--       seconds and still here. Pays finish, win, friends bonus and mastery, and counts the goals
+--       "match", "win", "mvp", "round" and "score" (do not count those yourself). A second call for the same MatchId pays
 --       nothing and returns the first summary. The returned table goes straight into the `Results` rewards field.
+--   Profile.finishOp(player, OpResult): OpAnswer
+--       A MISSION. Once per person when it ends, success or not; the same MatchId rule. OpResult = { id, level (1-3), success,
+--       stars (1-3, only when won), seconds, step (the furthest one reached), closeness (0..1 of the whole mission, Config.Ops.Closeness),
+--       mvp, score, planeId, airtime? (seconds this person flew: a fail pays in full from Ops.Pay.fullFrom; left out = in full), eligible? (false = did less than Ops.Pay.active: keeps what they earned in flight, nothing more) }.
+--       golden? = the golden toy was found while they were in the squad: Ops.Golden.coins, its own row "golden".
+--       story? (with eligible = false) = helped too little to be paid: a won mission still counts as won with one star, so the next one
+--       opens. Nothing else is paid, counted or saved, and their first real win later pays like a first win.
+--       Saves stars, best time, tries failed in a row and the step reached; pays; opens the next one. Answer, for `OpResults`:
+--       { rewards = Summary, unlocks = { { kind = "op"|"level"|"plane"|"look"|"afford", id, level?, price?, what? } }, stars, wasStars, best, newBest,
+--       newStars, nextId, nextLevel }. "plane" and "look" = earned with stars, theirs now; "afford" = they can buy it since this mission.
+--   Profile.opOpen(player, id, level): (boolean, string?)   may this person START it? The text says what is missing. Joining somebody
+--       else's is always fine and counts in full
+--   Profile.opHelp(player, id, level): (number, number)     tries failed in a row, and the furthest step reached in them (0 = none)
 --   Profile.records(player, { score, downs, base, streak, damage }): { { key, value, old } }
 --       New personal bests. Call once at the end of the match, before finishMatch; sends `Game` Record itself.
 --   Profile.foundSecret(player, id): boolean   a stunt line flown. True (and `Game` Secret, and 20 parts) only the first time ever;
 --       ids come from Layout.Secrets. The last one also gives the Explorer look
---   Profile.flyingPlane(player): string        the plane to launch: a loaner or test flight if chosen, else the equipped one
+--   Profile.flyingPlane(player): string        the plane to launch: the one being tried if there is one, else the equipped one
 --   Profile.mastery(player, planeId): number   rank 0 to 5, for the slot's Mastery attribute
 --   Profile.get(player): Data?        live saved data, read only; defaults while loading; nil once they have left
 --   Profile.level(player): number     pilot level, 1 if unknown
@@ -25,7 +40,7 @@
 --   The match is told apart by MatchState's MatchId attribute, which must change every match.
 --
 -- FOR THE OTHER DATA SERVICES:
---   Profile.grant(player, reason, parts, xp, kind?)   uncapped, only when "ready": goals, streak, level-ups follow by themselves
+--   Profile.grant(player, reason, parts, xp, kind?)   uncapped, only when "ready": goals, gifts, level-ups follow by themselves
 --   Profile.spend(player, parts, sku): boolean        only when "ready" and they can afford it
 --   Profile.save(player): boolean                     true once everything up to now is safely stored
 --   Profile.changed(player)                           send the client a new view soon
@@ -49,29 +64,50 @@ local Broadcast = require(script.Parent.Parent.Broadcast)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
 local Kits = require(Shared.Config.Kits)
+local HouseMap = require(Shared.Maps.House)
 local Layout = require(Shared.Layout)
 local Shop = require(Shared.Config.Shop)
 local Net = require(Shared.Net)
 
 local SAVE = Shop.Save
-local VERSION = 3
+local VERSION = 4
 local MAX_PARTS = 1e9
 
 export type GoalState = { id: string, progress: number, claimed: boolean }
+-- One operation. One number per level in each list, 0 = nothing yet
+export type OpState = {
+	stars: { number }, -- best
+	best: { number }, -- seconds, won ones only
+	fails: { number }, -- in a row, back to 0 when won
+	step: { number }, -- furthest step reached in those
+}
+export type OpResult = {
+	id: string,
+	level: number,
+	success: boolean,
+	stars: number?,
+	seconds: number,
+	step: number?,
+	closeness: number?,
+	mvp: boolean?,
+	score: number?,
+	planeId: string,
+	airtime: number?,
+	eligible: boolean?,
+	golden: boolean?,
+	story: boolean?,
+	friend: boolean?, -- filled in here: a friend flew too
+}
+export type Unlock = { kind: string, id: string, level: number?, price: number?, what: string? }
 export type Data = {
 	parts: number,
 	xp: number,
 	owned: { [string]: boolean },
-	kits: { [string]: number },
+	ops: { [string]: OpState },
 	equipped: { [string]: string },
 	day: number, -- the UTC day `daily` belongs to
 	daily: { GoalState },
-	dailyBonus: boolean,
-	week: number,
-	weekly: { GoalState },
-	streak: number,
-	streakDay: number,
-	firstWinDay: number,
+	giftDay: number, -- the last UTC day the welcome gift was taken
 	stats: { [string]: number },
 	medals: { [string]: boolean },
 	settings: { [string]: any },
@@ -83,10 +119,8 @@ export type Data = {
 	steps: { [string]: boolean }, -- first-session funnel steps already sent
 	records: { [string]: number },
 	secrets: { [string]: boolean },
-	loaner: string,
-	loanerDay: number,
-	loanerUsed: number, -- matches really played in it that day
-	tested: { [string]: boolean }, -- planes whose one test flight is gone
+	tried: { [string]: number }, -- plane -> the UTC day it was last tried
+	seen: { [string]: boolean }, -- cutscenes: "opening", an operation, "epilogue"
 	picksUsed: number,
 	pickOffer: { string }, -- stored, so rejoining never changes the choice
 	firstDay: number, -- first and latest UTC day seen
@@ -106,9 +140,10 @@ type MatchRecord = {
 	parts: number,
 	xp: number,
 	summary: Summary?,
+	op: any, -- what finishOp answered
 	counted: { [string]: boolean },
-	flown: { [string]: number }, -- seconds of play in each borrowed plane
-	free: { [string]: boolean }, -- borrowed planes already counted: free until this match ends
+	flown: { [string]: number }, -- seconds of play in each plane that is not theirs
+	tried: { [string]: boolean }, -- theirs until this mission or battle is over
 }
 type Session = {
 	player: Player,
@@ -119,6 +154,8 @@ type Session = {
 	carryParts: number, -- match earnings made while the save was not loaded
 	carryXp: number,
 	carrySettings: { [string]: any },
+	carrySeen: { [string]: boolean },
+	carryOps: { OpResult }, -- missions flown while the save was not loaded
 	busy: boolean, -- a save is running
 	leaving: boolean, -- the next write also releases the lock
 	removed: boolean,
@@ -168,16 +205,11 @@ local function fresh(): Data
 		parts = 0,
 		xp = 0,
 		owned = {},
-		kits = {},
+		ops = {},
 		equipped = copy(Kits.Defaults),
 		day = 0,
 		daily = {},
-		dailyBonus = false,
-		week = 0,
-		weekly = {},
-		streak = 0,
-		streakDay = 0,
-		firstWinDay = 0,
+		giftDay = 0,
 		stats = {},
 		medals = {},
 		settings = {},
@@ -189,10 +221,8 @@ local function fresh(): Data
 		steps = {},
 		records = {},
 		secrets = {},
-		loaner = "",
-		loanerDay = 0,
-		loanerUsed = 0,
-		tested = {},
+		seen = {},
+		tried = {},
 		picksUsed = 0,
 		pickOffer = {},
 		firstDay = 0,
@@ -223,6 +253,34 @@ local OLD_GOALS: { [string]: { any } } = {
 	w_down = { 50, 300, "w_shot", 150 },
 	w_special = { 35, 300 },
 	w_friends = { 5, 250, false, 5 },
+}
+
+-- Version 3 goals of a week or gone from the day: { target, reward, target now (if it lives on) }. Used by the migration only
+local OLD_GOALS_3: { [string]: { number } } = {
+	m_base = { 20, 60 },
+	m_job = { 3, 60 },
+	h_win = { 2, 90, 3 },
+	h_power = { 2, 90 },
+	h_guard = { 8, 90 },
+	w_match = { 12, 200 },
+	w_points = { 25000, 200 },
+	w_win = { 8, 250 },
+	w_job = { 11, 250 },
+	w_shot = { 150, 300 },
+	w_smash = { 180, 300 },
+	w_friends = { 5, 250 },
+}
+-- What finishes the rest, only to see whether all three of a day were done
+local OLD_TARGETS_3: { [string]: number } = {
+	e_match = 2,
+	e_battery = 80,
+	e_smash = 25,
+	e_toy = 5,
+	m_shot = 25,
+	m_help = 12,
+	m_special = 12,
+	h_streak = 4,
+	h_dodge = 4,
 }
 
 -- MIGRATIONS[n] turns version n data into version n + 1. Never edit an old one.
@@ -261,12 +319,61 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 		end
 		return data
 	end,
+	-- 3 -> 4: missions. Planes are bought whole: pieces of an unfinished kit come back as coins, at what they cost, and a finished one is
+	-- theirs. Weekly goals, the streak and the bonus for all three are gone: whatever was finished is paid.
+	[3] = function(data)
+		data.parts = if finite(data.parts) then data.parts else 0
+		data.owned = if type(data.owned) == "table" then data.owned else {}
+		local spent = { 4, 8, 13, 18, 24, 30, 37, 45 } -- weight of the first n pieces
+		local unit: { [string]: number } = { dart = 10, bumble = 10, loop = 24, comet = 40, mallard = 64 }
+		for id, built in if type(data.kits) == "table" then data.kits else {} do
+			local n = if unit[id] and finite(built) then math.clamp(math.floor(built), 0, 8) else 0
+			if n == 8 then
+				data.owned[id] = true
+			elseif n > 0 then
+				data.parts += unit[id] * spent[n]
+			end
+		end
+		local day, all = if type(data.daily) == "table" then data.daily else {}, 0
+		for _, list in { day, if type(data.weekly) == "table" then data.weekly else {} } do
+			for _, goal in list do
+				if type(goal) ~= "table" or type(goal.id) ~= "string" or not finite(goal.progress) then
+					continue
+				end
+				local old = OLD_GOALS_3[goal.id]
+				local target = if old then old[1] else OLD_TARGETS_3[goal.id]
+				if list == day and (goal.claimed == true or (target and goal.progress >= target)) then
+					all += 1
+				end
+				if old and goal.claimed ~= true then
+					if goal.progress >= old[1] then
+						data.parts += old[2]
+						goal.claimed = true
+					elseif old[3] then
+						goal.progress = math.floor(goal.progress / old[1] * old[3])
+					end
+				end
+			end
+		end
+		if all == 3 and data.dailyBonus ~= true then
+			data.parts += 40
+		end
+		data.giftDay = data.streakDay
+		if type(data.stats) == "table" and finite(data.stats.match) then
+			data.stats.round = data.stats.match
+		end
+		for _, key in
+			{ "kits", "tested", "week", "weekly", "dailyBonus", "streak", "streakDay", "firstWinDay", "loaner", "loanerDay", "loanerUsed" }
+		do
+			data[key] = nil
+		end
+		return data
+	end,
 }
 
 -- Fill what is missing and drop what has the wrong type, so nothing later has to check.
 local MAP_TYPES: { [string]: string } = {
 	owned = "boolean",
-	kits = "number",
 	stats = "number",
 	medals = "boolean",
 	codes = "boolean",
@@ -274,7 +381,8 @@ local MAP_TYPES: { [string]: string } = {
 	steps = "boolean",
 	records = "number",
 	secrets = "boolean",
-	tested = "boolean",
+	seen = "boolean",
+	tried = "number",
 }
 local function clean(data: any): Data
 	for key, default in (fresh() :: any) :: { [string]: any } do
@@ -290,15 +398,27 @@ local function clean(data: any): Data
 			end
 		end
 	end
-	for _, key in { "daily", "weekly" } do
-		local list = {}
-		for _, goal in data[key] do
-			if type(goal) == "table" and type(goal.id) == "string" and finite(goal.progress) then
-				table.insert(list, { id = goal.id, progress = goal.progress, claimed = goal.claimed == true })
-			end
+	local list = {}
+	for _, goal in data.daily do
+		if type(goal) == "table" and type(goal.id) == "string" and finite(goal.progress) then
+			table.insert(list, { id = goal.id, progress = goal.progress, claimed = goal.claimed == true })
 		end
-		data[key] = list
 	end
+	data.daily = list
+	local ops: { [string]: OpState } = {}
+	for id, saved in data.ops do
+		if type(id) == "string" and type(saved) == "table" then
+			local op = Economy.newOp()
+			for key, values in op :: any do
+				for level in values do
+					local value = if type(saved[key]) == "table" then saved[key][level] else nil
+					values[level] = if finite(value) then math.max(0, value) else 0
+				end
+			end
+			ops[id] = op -- also of a mission that is not in the game right now
+		end
+	end
+	data.ops = ops
 	data.parts = math.clamp(math.floor(data.parts), 0, MAX_PARTS)
 	data.xp = math.max(0, math.floor(data.xp))
 	local offer: { string } = {}
@@ -492,22 +612,44 @@ startLoader = function(s: Session)
 					data.settings[key] = value
 				end
 				s.carrySettings = {}
+				for id in s.carrySeen do
+					data.seen[id] = true
+				end
+				s.carrySeen = {}
 				s.data = data
 				s.status = "ready"
 				s.nextSave = os.clock() + SAVE.autosave * (0.5 + 0.5 * math.random())
 				for _, id in data.receipts do
 					s.saved[id] = true
 				end
-				if sessions[s.player] == s then
-					for _, fn in readyHooks do
-						call(fn, s.player, data)
+				-- First what was earned meanwhile, so the hooks see all of it: stars give planes and hats, counts give medals
+				for _, flown in s.carryOps do
+					-- They were paid as if nothing was new; now it is known what was
+					local done = Profile.saveOp(data, flown)
+					if flown.story then
+						continue
+					end
+					local rows = Economy.opPay(flown, done.paidStars, data.stats.op or 0)
+					local owed = -(flown :: any).paid
+					for _, row in rows do
+						owed += row.parts
+					end
+					data.parts += math.max(0, owed)
+					for _, count in Economy.opEvents(flown) do
+						data.stats[count.event] = (data.stats[count.event] or 0) + count.amount
 					end
 				end
+				s.carryOps = {}
 				local parts, xp = s.carryParts, s.carryXp
 				s.carryParts, s.carryXp = 0, 0
 				if parts > 0 or xp > 0 then
 					data.parts = math.min(MAX_PARTS, data.parts + parts + Economy.levelParts(data.xp, data.xp + xp))
 					data.xp += xp
+				end
+				if sessions[s.player] == s then
+					for _, fn in readyHooks do
+						call(fn, s.player, data)
+					end
 				end
 				if s.leaving then
 					finalSave(s)
@@ -551,6 +693,8 @@ local function open(player: Player)
 		carryParts = 0,
 		carryXp = 0,
 		carrySettings = {},
+		carrySeen = {},
+		carryOps = {},
 		busy = false,
 		leaving = false,
 		removed = false,
@@ -623,6 +767,8 @@ function Profile.owns(data: Data, id: string): boolean
 	local kit = Kits.Planes[id]
 	if kit then
 		return kit.starter
+	elseif Kits.Missiles[id] then
+		return Kits.Missiles[id].price == 0
 	end
 	for key in data.passes do
 		local pass = Shop.Passes[key]
@@ -663,13 +809,11 @@ function Profile.view(player: Player): any
 	for id in Kits.Planes do
 		owned[id] = Profile.owns(data, id) or nil
 	end
+	for id in Kits.Missiles do
+		owned[id] = Profile.owns(data, id) or nil
+	end
 	for _, item in Kits.Cosmetics do
 		owned[item.id] = Profile.owns(data, item.id) or nil
-	end
-	local ready, streak, gift = Economy.streak(data.streakDay, Economy.day(t), data.streak)
-	local goals = goalViews(data.daily)
-	for _, goal in goalViews(data.weekly) do
-		table.insert(goals, goal)
 	end
 	local mastery: { [string]: number }, points: { [string]: number } = {}, {}
 	for id in Kits.Planes do
@@ -680,18 +824,32 @@ function Profile.view(player: Player): any
 	for _, key in Goals.Records do
 		records[key] = data.records[key]
 	end
+	local ops: { [string]: any } = {}
+	for id, op in data.ops do
+		local stars, best, top = 0, 0, 0
+		for at, n in op.stars do
+			stars = math.max(stars, n)
+			top = if n > 0 then at else top
+			best = if n > 0 then op.best[at] else best
+		end
+		ops[id] = { stars = stars, best = best, level = top, byLevel = table.clone(op.stars), fails = table.clone(op.fails) }
+	end
+	local nextOp, nextLevel = Economy.nextOp(data.ops)
 	local view: any = {
 		parts = data.parts,
 		xp = data.xp,
 		level = level.level,
 		owned = owned,
-		kits = table.clone(data.kits),
+		-- per operation: stars = most ever, level = highest won (0 = none), best = seconds at that level, byLevel = stars on each
+		ops = ops,
+		opsWon = data.stats.opWin or 0,
+		opStars = Economy.totalStars(data.ops),
+		nextOp = nextOp, -- what the big PLAY button offers
+		nextLevel = nextLevel,
 		equipped = table.clone(data.equipped),
-		goals = goals,
+		goals = goalViews(data.daily),
 		goalsResetAt = Economy.nextDay(t),
-		weekResetAt = Economy.nextWeek(t),
-		streak = data.streak,
-		dailyReady = ready and s.status == "ready",
+		dailyReady = Economy.day(t) > data.giftDay and s.status == "ready",
 		settings = table.clone(data.settings),
 		stats = table.clone(data.stats),
 		tutorialDone = data.tutorialDone,
@@ -701,14 +859,13 @@ function Profile.view(player: Player): any
 		levelInto = level.into,
 		levelNeed = level.need,
 		stars = level.stars,
-		dailyDay = if ready then streak else data.streak, -- streak day the gift is, or was, for
-		dailyParts = gift,
-		firstWinReady = data.firstWinDay < Economy.day(t),
+		dailyParts = Goals.Gift, -- the welcome gift, always the same
 		medals = table.clone(data.medals),
 		records = records,
 		mastery = mastery,
 		masteryPoints = points,
 		secrets = table.clone(data.secrets),
+		seen = table.clone(data.seen),
 	}
 	for _, fn in viewHooks do
 		call(fn, player, data, view)
@@ -770,10 +927,10 @@ local function record(player: Player): MatchRecord
 	end
 	local r = matches[player.UserId]
 	if not r then
-		r = { parts = 0, xp = 0, summary = nil :: Summary?, counted = {}, flown = {}, free = {} }
+		r = { parts = 0, xp = 0, summary = nil :: Summary?, op = nil :: any, counted = {}, flown = {}, tried = {} }
 		matches[player.UserId] = r
 		local s = sessions[player]
-		if s and ctx.Analytics and (s.data.stats.match or 0) >= 1 then
+		if s and ctx.Analytics and (s.data.stats.round or 0) >= 1 then
 			ctx.Analytics.step(player, "match2")
 		end
 	end
@@ -794,12 +951,16 @@ function Profile.thisMatch(player: Player): MatchRecord
 	return record(player)
 end
 
-local FINISH_ONLY = { finish = true, win = true, mvp = true }
+local FINISH_ONLY = { finish = true, win = true, op = true, stars = true, first = true, gift = true, golden = true }
 
 function Profile.reward(player: Player, reason: string, parts: number, xp: number?): number
 	local s = sessions[player]
 	if not s or FINISH_ONLY[reason] then
 		return 0
+	end
+	local state = ReplicatedStorage:FindFirstChild("MatchState")
+	if state and state:GetAttribute("Mode") == "Op" and (Goals.Parts :: any)[reason] then
+		return 0 -- a mission pays for the whole (Config.Ops.Pay); moments and the golden toy still pay at once
 	end
 	local p, x = amounts(parts, xp)
 	local r = record(player)
@@ -860,19 +1021,23 @@ function Profile.flushLog(player: Player)
 	table.clear(s.log)
 end
 
-function Profile.finishMatch(
+type Give = (reason: string, parts: number, xp: number) -> ()
+
+-- Both kinds of ending: what was earned in flight, what `reward` gives for the end, mastery and levels, on one list
+local function settle(
 	player: Player,
-	info: { eligible: boolean, won: boolean, mvp: boolean, score: number, planeId: string }
+	s: Session,
+	r: MatchRecord,
+	info: {
+		eligible: boolean,
+		won: boolean,
+		mvp: boolean,
+		score: number,
+		planeId: string,
+		op: OpResult?,
+	},
+	reward: (give: Give) -> ()
 ): Summary
-	local s = sessions[player]
-	if not s then
-		local none = Economy.level(0)
-		return { rows = {}, parts = 0, xp = 0, levelBefore = 1, levelAfter = 1, before = none, after = none }
-	end
-	local r = record(player)
-	if r.summary then
-		return r.summary
-	end
 	local actionParts, actionXp = r.parts, r.xp
 	local rows: { Row } = {}
 	local sum: Summary = {
@@ -902,46 +1067,214 @@ function Profile.finishMatch(
 		end
 		pay(s, reason, parts, xp)
 	end
-	row("actions", actionParts, actionXp) -- already paid during the match
+	row("actions", actionParts, actionXp) -- already paid in flight
 	if info.eligible then
-		local base, baseXp = actionParts, actionXp
-		local p, x = Economy.action("finish")
-		give("finish", p, x)
-		base += p
-		baseXp += x
-		if info.won then
-			p, x = Economy.action("win")
-			give("win", p, x)
-			base += p
-			baseXp += x
-		end
-		if info.mvp then
-			give("mvp", Economy.action("mvp"))
-		end
+		reward(give)
 		if ctx.Social and ctx.Social.friendsBonus(player) then
-			give("friends", Economy.bonus(base), Economy.bonus(baseXp))
+			give("friends", Economy.bonus(sum.parts), Economy.bonus(sum.xp))
 		end
-		local today = Economy.day(os.time())
-		if info.won and s.status == "ready" and s.data.firstWinDay < today then
-			s.data.firstWinDay = today
-			give("firstWin", Goals.FirstWin, 0)
+		if ctx.Analytics then
+			ctx.Analytics.played(player)
 		end
 	end
-	if info.eligible and ctx.Analytics then
-		ctx.Analytics.played(player)
-	end
-	local score = if finite(info.score) then math.clamp(info.score, 0, 1e6) else 0
 	if ctx.Goals then
-		row("mastery", ctx.Goals.finish(player, info.eligible, info.won, info.mvp, score, info.planeId), 0)
+		row("mastery", ctx.Goals.finish(player, info.eligible, info.won, info.mvp, info.score, info.planeId, info.op), 0)
 	end
 	row("level", Economy.levelParts(math.max(0, s.data.xp - sum.xp), s.data.xp), 0)
 	sum.after = Economy.level(s.data.xp)
 	sum.levelBefore, sum.levelAfter = sum.before.level, sum.after.level
 	Profile.flushLog(player)
+	return sum
+end
+
+local function nothing(): Summary
+	local none = Economy.level(0)
+	return { rows = {}, parts = 0, xp = 0, levelBefore = 1, levelAfter = 1, before = none, after = none }
+end
+
+local function points(score: any): number
+	return if finite(score) then math.clamp(score, 0, 1e6) else 0
+end
+
+function Profile.finishMatch(
+	player: Player,
+	info: { eligible: boolean, won: boolean, mvp: boolean, score: number, planeId: string }
+): Summary
+	local s = sessions[player]
+	if not s then
+		return nothing()
+	end
+	local r = record(player)
+	if r.summary then
+		return r.summary
+	end
+	local clean = {
+		eligible = info.eligible,
+		won = info.won,
+		mvp = info.mvp,
+		score = points(info.score),
+		planeId = info.planeId,
+		op = nil :: OpResult?,
+	}
+	local sum = settle(player, s, r, clean, function(give)
+		give("finish", Economy.action("finish"))
+		if info.won then
+			give("win", Economy.action("win"))
+		end
+	end)
 	if ctx.Analytics then
-		ctx.Analytics.match(player, info.eligible, info.won, score, info.planeId, sum.levelAfter)
+		ctx.Analytics.match(player, info.eligible, info.won, clean.score, info.planeId, sum.levelAfter)
 	end
 	return sum
+end
+
+-- Missions ---------------------------------------------------------------------------------------------------------------------
+
+-- Writes the result down. Also run on the real save when a mission was flown before it had loaded
+function Profile.saveOp(
+	data: Data,
+	result: OpResult
+): { stars: number, wasStars: number, paidStars: number, best: number, newBest: boolean }
+	local op = data.ops[result.id]
+	if not op then
+		op = Economy.newOp()
+		data.ops[result.id] = op
+	end
+	local n = result.level
+	local was, old = op.stars[n], op.best[n]
+	local stars = if result.success then math.clamp(math.floor(result.stars or 1), 1, 3) else 0
+	local paid = if old > 0 then was else 0 -- a star from `story` has no time: it was never paid for
+	local newBest = false
+	if result.story then
+		stars = math.min(stars, 1)
+		op.stars[n] = math.max(was, stars)
+	elseif result.success then
+		op.stars[n] = math.max(was, stars)
+		newBest = old == 0 or result.seconds < old
+		op.best[n] = if newBest then result.seconds else old
+		op.fails[n], op.step[n] = 0, 0
+	else
+		op.fails[n] += 1
+		op.step[n] = math.max(op.step[n], result.step or 1)
+	end
+	return { stars = stars, wasStars = was, paidStars = paid, best = op.best[n], newBest = newBest }
+end
+
+-- Planes and hats that come with stars. Also run at load, so a changed number of stars never leaves anyone out
+local function starGifts(data: Data): { string }
+	local got: { string } = {}
+	local total = Economy.totalStars(data.ops)
+	local function check(id: string)
+		local need = Economy.starsNeeded(id)
+		if need and total >= need and not data.owned[id] then
+			data.owned[id] = true
+			table.insert(got, id)
+		end
+	end
+	for id in Kits.Planes do
+		check(id)
+	end
+	for _, item in Kits.Cosmetics do
+		check(item.id)
+	end
+	return got
+end
+
+function Profile.finishOp(player: Player, given: OpResult): any
+	local s = sessions[player]
+	local id, level = given.id, math.floor(given.level)
+	if not s or not Economy.operation(id) or level < 1 or level > Economy.OP_LEVELS then
+		return { rewards = nothing(), unlocks = {}, wasStars = 0, best = 0, newBest = false, newStars = 0, nextId = id, nextLevel = 1 }
+	end
+	local r = record(player)
+	if r.summary then
+		return r.op
+			or { rewards = r.summary, unlocks = {}, wasStars = 0, best = 0, newBest = false, newStars = 0, nextId = id, nextLevel = 1 }
+	end
+	local data = s.data
+	local result: OpResult = table.clone(given)
+	result.level = level
+	result.seconds = if finite(given.seconds) then math.clamp(math.floor(given.seconds * 10 + 0.5) / 10, 0.1, 3600) else 3600
+	result.eligible = given.eligible ~= false
+	result.friend = ctx.Social ~= nil and ctx.Social.friendFlying(player)
+	local before: { [string]: boolean } = {}
+	for _, open in Economy.openOps(data.ops) do
+		before[open.id .. open.level] = true
+	end
+	local ready = s.status == "ready"
+	result.story = given.story == true and not result.eligible and given.success
+	local keep = result.eligible or result.story
+	local done = { stars = 0, wasStars = 0, paidStars = 0, best = 0, newBest = false }
+	if keep then
+		done = Profile.saveOp(data, result)
+	end
+	result.stars = done.stars
+	-- Without the save nobody knows what is new: pay the least now, the rest when it arrives
+	local pay, xp = Economy.opPay(result, if ready then done.paidStars else 3, if ready then data.stats.op or 0 else math.huge)
+	if not ready and keep then
+		local carried: any = table.clone(result)
+		carried.paid = 0
+		for _, row in pay do
+			carried.paid += row.parts
+		end
+		table.insert(s.carryOps, carried)
+	end
+	local sum = settle(player, s, r, {
+		eligible = result.eligible :: boolean,
+		won = result.success,
+		mvp = result.mvp == true,
+		score = points(result.score),
+		planeId = result.planeId,
+		op = result,
+	}, function(give)
+		for i, row in pay do
+			give(row.reason, row.parts, if i == 1 then xp else 0)
+		end
+	end)
+
+	local unlocks: { Unlock } = {}
+	for _, open in Economy.openOps(data.ops) do
+		if not before[open.id .. open.level] then
+			table.insert(unlocks, { kind = if open.level == 1 then "op" else "level", id = open.id, level = open.level })
+		end
+	end
+	for _, got in starGifts(data) do
+		table.insert(unlocks, { kind = if Kits.Planes[got] then "plane" else "look", id = got })
+	end
+	for _, item in Economy.shelf() do
+		if ready and item.price <= data.parts and item.price > data.parts - sum.parts and not Profile.owns(data, item.id) then
+			table.insert(unlocks, { kind = "afford", id = item.id, price = item.price, what = item.what })
+		end
+	end
+	local nextId, nextLevel = Economy.nextOp(data.ops)
+	local answer = {
+		rewards = sum,
+		unlocks = unlocks,
+		stars = done.stars,
+		wasStars = done.wasStars,
+		best = done.best,
+		newBest = done.newBest and result.success,
+		newStars = math.max(0, done.stars - done.wasStars),
+		nextId = nextId,
+		nextLevel = nextLevel,
+	}
+	r.op = answer
+	if ctx.Analytics then
+		ctx.Analytics.op(player, result, done.stars)
+	end
+	s.dirty = true
+	return answer
+end
+
+function Profile.opOpen(player: Player, id: string, level: number): (boolean, string?)
+	local s = sessions[player]
+	return Economy.opOpen(if s then s.data.ops else {}, id, level)
+end
+
+function Profile.opHelp(player: Player, id: string, level: number): (number, number)
+	local s = sessions[player]
+	local op = if s then s.data.ops[id] else nil
+	return if op then op.fails[level] or 0 else 0, if op then op.step[level] or 0 else 0
 end
 
 -- Bests, secrets, planes ----------------------------------------------------------------------------------------------------
@@ -969,19 +1302,17 @@ function Profile.records(player: Player, stats: { [string]: number }): { { key: 
 end
 
 local function secretLines(): { any }
-	return (Layout :: any).Secrets or {}
+	return (Layout :: any).Secrets or {} -- of the map that is on
 end
 
--- Everything found: the look. Also run at load, so it can never be missed.
-local function explorer(data: Data): number
-	local lines, count = secretLines(), 0
-	for _, line in lines do
-		count += if data.secrets[line.id] then 1 else 0
+-- Every line of the HOUSE found: the look, whichever map is on. Also run at load, so it can never be missed.
+local function explorer(data: Data)
+	for _, line in HouseMap.Secrets do
+		if not data.secrets[line.id] then
+			return
+		end
 	end
-	if #lines > 0 and count == #lines then
-		data.owned[Goals.Secrets.look] = true
-	end
-	return count
+	data.owned[Goals.Secrets.look] = true
 end
 
 function Profile.foundSecret(player: Player, id: string): boolean
@@ -992,7 +1323,11 @@ function Profile.foundSecret(player: Player, id: string): boolean
 	for _, line in secretLines() do
 		if line.id == id then
 			s.data.secrets[id] = true
-			local count = explorer(s.data)
+			explorer(s.data)
+			local count = 0
+			for _, other in secretLines() do
+				count += if s.data.secrets[other.id] then 1 else 0
+			end
 			local slot = if ctx.Slots then ctx.Slots.of(player) else nil
 			Broadcast.to(player, "Secret", { slot = slot, id = id, count = count, total = #secretLines() })
 			Profile.grant(player, "secret", Goals.Secrets.parts, 0)
@@ -1082,11 +1417,27 @@ function Profile.init(context: { [string]: any })
 	ctx = context
 	Profile.onReady(function(_: Player, data: Data)
 		explorer(data)
+		starGifts(data)
 	end)
 	Net.func("Action").OnServerInvoke = invoke
 
 	Profile.action("GetProfile", function(player)
 		return { profile = Profile.view(player) }, nil
+	end, { any = true, rate = 1, burst = 5 })
+
+	-- A cutscene was watched or skipped (docs/OPS.md 10)
+	Profile.action("Seen", function(player, data, args)
+		local id = args.id
+		if id ~= "opening" and id ~= "epilogue" and not Economy.operation(id) then
+			return nil, "Unknown scene"
+		end
+		data.seen[id] = true
+		local s = sessions[player]
+		if s and s.status ~= "ready" then
+			s.carrySeen[id] = true
+		end
+		Profile.changed(player)
+		return { id = id }, nil
 	end, { any = true, rate = 1, burst = 5 })
 
 	-- The Settings screen owns the names; here only the shape is checked

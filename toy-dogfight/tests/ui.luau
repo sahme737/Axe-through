@@ -46,7 +46,31 @@ local function key(h, code, up)
 	uis.InputEnded:Fire(input, false)
 end
 
-local PAGES = { { "WORKBENCH", "Workbench", "Workbench" }, { "PAINT SHOP", "ShopUi", "Looks" }, { "GOALS", "Goals", "Goals" }, { "Settings", "Settings", "Settings" } }
+-- from the menu into a battle, or into a mission
+local function fly(h, id)
+	h.C("Home").choose(id or "battle", true)
+	h.state:SetAttribute("Mode", if id then "Op" else "Battle")
+	h.click(h.find("Home", "Play"))
+end
+
+-- the films have their own tests: over with them
+local function skipFilms(h)
+	for _ = 1, 600 do -- its set may still be going up
+		if h.C("Cutscene").playing() then
+			break
+		end
+		h.step(1 / 60, 1)
+	end
+	for i = 1, 60 do
+		if i > 3 and not h.C("Cutscene").playing() then
+			break
+		end
+		h.spawn(h.C("Cutscene").skip) -- the next set may take a moment
+		h.step(1 / 60, 3)
+	end
+end
+
+local PAGES = { { "HANGAR", "Hangar", "Hangar", "Back" }, { "MISSILES", "Hangar", "Hangar", "Back" }, { "AllStars", "Goals", "Goals", "Back" }, { "Settings", "Settings", "Settings", "Close" } }
 
 local lastGui
 for _, set in { { 1280, 720, false }, { 844, 390, true }, { 667, 375, true }, { 1180, 820, true } } do
@@ -63,7 +87,7 @@ for _, set in { { 1280, 720, false }, { 844, 390, true }, { 667, 375, true }, { 
 			h.step(1 / 60, 40)
 			assert(h.C(page[2]).isOpen() and shown(h, page[3]), at .. " open " .. page[2])
 			assert(not shown(h, "Home"), "home rests behind a full page")
-			h.click(h.find(page[3], "Close"))
+			h.click(h.find(page[3], page[4]))
 			h.step(1 / 60, 40)
 			assert(not h.C(page[2]).isOpen() and not shown(h, page[3]) and shown(h, "Home"), at .. " close " .. page[2])
 		end
@@ -111,59 +135,71 @@ do
 			end
 		end
 	end
-	h.click(h.find("Home", "PAINT SHOP"))
-	local sets = h.find("Looks", "Sets")
-	assert(selling or sets == nil or sets.Visible == false, "nothing without an id is for sale")
-	-- try on is free, wearing asks the server
-	h.click(h.find("Looks", "p_sky"))
+	h.C("Hangar").open("looks")
 	h.step(1 / 60, 5)
-	assert(asked(h, "Equip") == 0 and asked(h, "BuyCosmetic") == 0, "trying on asks nothing")
-	h.C("ShopUi").close()
+	assert(selling or #h.C("ShopUi").sets() == 0, "nothing without an id is for sale")
+	h.click(h.find("Hangar", "p_sky"))
+	h.step(1 / 60, 60)
+	assert(asked(h, "BuyCosmetic") == 0, "looking buys nothing")
+	h.C("Hangar").close()
 
-	-- a piece snaps on, once per press
-	h.click(h.find("Home", "WORKBENCH"))
-	h.step(1 / 60, 5)
-	h.answer = function(name)
-		if name == "BuildPiece" then
-			h.view.kits = { dart = 8, bumble = h.view.kits.bumble + 1 }
-			h.push()
+	-- a plane: look at it, buy it with one press, fly it
+	local Hangar = h.C("Hangar")
+	h.push({ parts = 9000 })
+	Hangar.open("planes", "loop")
+	h.step(1 / 60, 40)
+	assert(asked(h, "BuyPlane") == 0 and asked(h, "Equip") == 1, "only the sky is worn")
+	h.answer = function(name, data)
+		if name == "BuyPlane" then
+			h.view.owned[data.id] = true
+			h.push({ parts = h.view.parts - 1100 })
+			return { ok = true, id = data.id }
 		end
+		return nil
 	end
-	local build = h.find("Workbench", "Build")
-	h.click(build)
-	h.click(build)
-	h.step(1 / 60, 120)
-	assert(asked(h, "BuildPiece") == 1, "one press, one piece")
-	-- leaving in the middle of a snap is fine, and so is the last piece
-	h.click(build)
-	h.step(1 / 60, 4)
-	h.C("Workbench").close()
-	h.step(1 / 60, 120)
-	h.view.kits = { dart = 8, bumble = 7 }
-	h.push()
-	h.C("Workbench").open("bumble")
-	h.click(build)
-	h.step(1 / 60, 140)
-	assert(shown(h, "KitComplete"), "a finished kit is a moment")
-	key(h, "Backspace")
-	h.step(1 / 60, 10)
-	assert(h.gui:FindFirstChild("KitComplete") == nil, "and goes away")
-	h.C("Workbench").close()
+	local main = h.find("Hangar", "Main")
+	h.click(main)
+	h.click(main)
+	h.step(1 / 60, 90)
+	local bought, what = asked(h, "BuyPlane")
+	assert(bought == 1 and what.id == "loop", "one press, one plane")
+	local _, worn = asked(h, "Equip")
+	assert(worn.slot == "Plane" and worn.id == "loop", "and you sit in it")
+	assert(Hangar.isOpen(), "pressed twice: still here")
+	-- too dear: no request, and a try costs nothing
+	h.push({ parts = 10 })
+	Hangar.close()
+	Hangar.open("planes", "comet")
+	h.step(1 / 60, 40)
+	h.click(main)
+	assert(asked(h, "BuyPlane") == 1, "not enough coins")
+	assert(h.find("Hangar", "Try").Visible, "TRY IT")
+	h.push({ tried = { comet = true } })
+	h.step(1 / 60, 2)
+	h.click(h.find("Hangar", "Try"))
+	assert(asked(h, "TryPlane") == 0, "one try a day")
+	h.push({ tried = {} })
+	h.step(1 / 60, 2)
+	h.answer = function(name)
+		return name == "TryPlane" and { ok = false, error = "Not now" } or nil
+	end
+	h.click(h.find("Hangar", "Try"))
+	assert(asked(h, "TryPlane") == 1)
 	-- a refusal puts the button back
 	h.answer = function(name)
-		return name == "BuildPiece" and { ok = false, error = "Not enough parts" } or nil
+		return name == "BuyMissile" and { ok = false, error = "Not now" } or nil
 	end
-	h.view.kits = { dart = 8, bumble = 3 }
-	h.push()
-	h.C("Workbench").open("bumble")
-	h.click(build)
+	h.push({ parts = 9000 })
+	Hangar.close()
+	Hangar.open("missiles", "swarm")
+	h.step(1 / 60, 40)
+	h.click(main)
 	h.step(1 / 60, 10)
 	h.answer = nil
-	local n = asked(h, "BuildPiece")
-	h.click(build)
-	assert(asked(h, "BuildPiece") == n + 1, "can try again after a refusal")
-	h.step(1 / 60, 120)
-	h.C("Workbench").close()
+	h.click(main)
+	h.step(1 / 60, 30)
+	assert(asked(h, "BuyMissile") == 2, "can try again after a refusal")
+	Hangar.close()
 
 	-- settings are kept and sent once per change, not once per step
 	local Settings = h.C("Settings")
@@ -180,10 +216,11 @@ do
 	for _, d in h.gui.Home:GetDescendants() do
 		noted = noted or (d.ClassName == "TextLabel" and d.Visible and string.find(string.lower(d.Text), "sav") ~= nil)
 	end
+	clean(h, "saving")
 	assert(noted, "a temporary profile says so")
 	clean(h, "profile")
 end
-print("ui: workbench, shop, settings follow the server")
+print("ui: hangar, missiles, settings follow the server")
 
 local function sent(h, name)
 	local n = 0
@@ -196,7 +233,7 @@ end
 -- Team jobs: what each side reads, who has it, pips, both ends, one hint
 do
 	local h = boot({ profile = Env.profile({ settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true } }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.step(1 / 60, 400)
 	local Missions, Ui = h.require("Shared/Config/Missions"), h.require("Shared/Config/Ui")
@@ -289,7 +326,7 @@ print("ui: team jobs read right for both sides")
 -- A fight: one warning at a time, the rest of the screen steps aside, and one lesson each
 do
 	local h = boot({ touch = true, size = { 667, 375 }, profile = Env.profile({ settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintJob = true } }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	local V, CF = h.env.Vector3.new, h.env.CFrame
 	h.C("Pilot").alive = function()
@@ -376,7 +413,7 @@ do
 	local spots = {}
 	for _, notched in { false, true } do
 		local h = boot({ touch = true, size = notched and { 750, 381 } or Env.NOTCH.glass, notch = notched and Env.NOTCH or nil })
-		h.click(h.find("Home", "Fly"))
+		fly(h)
 		h.sit()
 		local V, CF = h.env.Vector3.new, h.env.CFrame
 		h.C("Pilot").alive = function()
@@ -483,7 +520,7 @@ print("ui: a notch moves no marker")
 -- The news in a fight: one at a time, nothing important lost, nothing for longer than two seconds
 do
 	local h = boot({ profile = Env.profile({ stats = { match = 5 }, tutorialDone = true, settings = {} }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.step(1 / 60, 400)
 	local Feed, Threat, state = h.C("Feed"), h.C("Threat"), h.state
@@ -635,7 +672,7 @@ do
 		end
 		return build(id, look, ...)
 	end
-	h.C("ShopUi").open()
+	h.C("Hangar").open("looks")
 	h.step(1 / 60, 60)
 	assert((sides[-1] or 0) > 3 and not sides[1] and not sides[2] and not sides[0], "paint shifted to a side")
 end
@@ -643,7 +680,7 @@ end
 -- On a phone your first takedown still takes the place of the tutorial line
 do
 	local h = boot({ touch = true, size = { 667, 375 }, profile = Env.profile({ tutorialDone = false }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true
@@ -679,7 +716,7 @@ end
 
 do
 	local h = boot({ profile = Env.profile({ stats = { match = 5 } }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	assert(sent(h, "Play") == 1 and shown(h, "Hud") and not shown(h, "Home"), "one press and you fly")
 	h.sit()
 	h.step(1 / 60, 30)
@@ -792,12 +829,16 @@ do
 		results(h)
 		h.step(1 / 60, 400)
 		assert(h.C("Results").isOpen() and not shown(h, "Hud"), "results")
-		h.click(h.find("Results", "Again"))
+		h.step(1 / 60, 1200)
+		assert(h.C("Results").isOpen() and sent(h, "Again") == match - 1, "nothing starts by itself")
+		h.click(h.find("Results", "Next"))
+		h.click(h.find("Results", "Next"))
+		assert(sent(h, "Again") == match, "FLY AGAIN once")
 		h.state:SetAttribute("MatchId", match + 1)
 		h.state:SetAttribute("Phase", "Playing")
 		h.state:SetAttribute("EndsAt", h.epoch + h.now + 300)
 		h.step(1 / 60, 420)
-		assert(not h.C("Results").isOpen() and shown(h, "Hud"), "the next match starts by itself")
+		assert(not h.C("Results").isOpen() and shown(h, "Hud"), "and off into the next")
 		clean(h, "match " .. match)
 		local n = screens(h)
 		if match == 1 then
@@ -813,7 +854,7 @@ do
 	h.step(1 / 60, 10)
 	assert(sent(h, "Leave") == 1 and shown(h, "Home") and not shown(h, "Hud"), "leave")
 	-- a lost seat brings you home
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.step(1 / 60, 20)
 	h.slot(1):SetAttribute("UserId", 0)
 	h.step(1 / 60, 120)
@@ -825,7 +866,7 @@ print("ui: three matches in a row, nothing left behind")
 -- Polish pass: moments, marks, the finish, building on the card, the kept seat, choices
 do
 	local h = boot({ profile = Env.profile({ stats = { match = 5 }, tutorialDone = false }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true
@@ -885,8 +926,8 @@ do
 	local state = h.state
 	h.step(1 / 60, 240)
 	h.C("Tutorial").cover(false)
-	h.click(h.find("Tutorial", "Skip"))
-	h.step(1 / 60, 5)
+	h.step(1 / 60, 1400)
+	assert(not h.C("Tutorial").running())
 	state:SetAttribute("BlueBase", 0.24)
 	h.step(1 / 60, 4)
 	assert(plate.Visible and says(plate, "THEIR BASE IS BREAKING!"), "their last quarter")
@@ -906,7 +947,7 @@ do
 	clean(h, "moments")
 
 	h = boot({ profile = Env.profile({ stats = { match = 5 }, parts = 900 }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.step(1 / 60, 20)
 	h.state:SetAttribute("Phase", "Finale")
@@ -934,64 +975,19 @@ do
 		end
 		h.receive("Game", "Results", { winner = 2, red = 40, blue = 45, ko = false, rows = rows, mvp = 2, titles = { "Ace" }, moment = { slot = 2, kind = "storm" } })
 	end
-	finish({ { key = "base", value = 3.4, old = 0 }, { key = "score", value = 800, old = 700 } })
-	h.step(1 / 60, 90)
-	assert(shown(h, "Beat") and not shown(h, "Results"), "the winner's three seconds first")
-	assert(says(h.gui.Beat, "BLUE WINS") and says(h.gui.Beat, "HOUSE STORM") and says(h.gui.Beat, "45%"))
-	h.step(1 / 60, 240)
-	assert(h.gui:FindFirstChild("Beat") == nil and shown(h, "Results"))
-	assert(says(h.gui.Results, "3% BASE DAMAGE") and says(h.gui.Results, "45%"), "the losing side reads its own best first")
-	assert(played.NewBest == 2, "a stamp for every record")
-	h.click(h.find("Results", "Again"))
-	h.click(h.find("Results", "Again"))
-	assert(sent(h, "Again") == 1, "FLY AGAIN once")
-	h.state:SetAttribute("AgainCount", 2)
-	h.step(1 / 60, 3)
-	assert(says(h.find("Results", "Again"), "READY 2 OF 3"))
-
-	-- the last piece snaps on right there
-	h.view.kits = { dart = 8, bumble = 7 }
-	h.push()
-	h.answer = function(name)
-		if name == "BuildPiece" then
-			h.view.owned.bumble = true
-			h.push()
-			return { ok = true, pieces = 8, finished = true }
-		end
-		return name == "TeamUp" and { ok = false } or name == "SquadCreate" and { ok = true, code = "KRBTM" } or nil
-	end
-	h.click(h.find("Results", "Kit"))
-	h.click(h.find("Results", "Kit"))
-	h.step(1 / 60, 120)
-	assert(asked(h, "BuildPiece") == 1 and played.PieceSnap == 1 and shown(h, "KitComplete") and played.KitDone == 1, "built on the card")
-	key(h, "Backspace")
-	h.click(h.find("Results", "Extra"))
-	h.step(1 / 60, 3)
-	assert(says(h.find("Results", "Extra"), "KRBTM"), "team up falls back to a code")
-
-	-- at the bench when the next match warms up: the seat stays, closing flies, and a bot has it only once it counts
-	h.C("Workbench").open()
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 12)
-	h.state:SetAttribute("Phase", "Warmup")
-	h.step(1 / 60, 30)
-	assert(h.C("Home").benched() and sent(h, "Leave") == 0 and h.C("Workbench").isOpen(), "seat kept")
-	assert(sent(h, "Busy") == 1, "the server knows you are building")
-	h.step(1 / 60, 40)
-	h.click(h.find("Workbench", "Close"))
-	h.step(1 / 60, 5)
-	assert(shown(h, "Hud") and not shown(h, "Home") and sent(h, "Leave") == 0, "and straight into the match")
-	assert(sent(h, "Busy") == 2, "and that you are done")
 	finish()
-	h.step(1 / 60, 240)
-	h.C("ShopUi").open()
-	h.state:SetAttribute("Phase", "Warmup")
-	h.step(1 / 60, 30)
-	h.state:SetAttribute("Phase", "Playing")
+	h.step(1 / 60, 60)
+	assert(shown(h, "Results") and not h.find("Results", "Next").Visible, "how it ended comes first, without buttons")
+	assert(says(h.gui.Results, "SO CLOSE!"))
+	h.click(h.find("Results", "Skip"))
+	h.step(1 / 60, 90)
+	assert(says(h.gui.Results, "40%") and says(h.gui.Results, "45%"), "both forts")
+	h.click(h.find("Results", "Skip"))
+	h.step(1 / 60, 60)
+	assert(says(h.gui.Results, "YOUR BEST MOMENT") and h.find("Results", "Next").Visible)
+	h.C("Home").leave()
 	h.step(1 / 60, 5)
-	assert(sent(h, "Leave") == 1 and h.C("ShopUi").isOpen() and not h.C("Home").flying(), "too long at the bench")
-	h.C("ShopUi").close()
-	h.step(1 / 60, 5)
-	assert(shown(h, "Home") and h.Kit.top() == "Home")
+	assert(sent(h, "Leave") == 1 and not shown(h, "Results") and shown(h, "Home") and h.Kit.top() == "Home")
 	clean(h, "finish")
 
 	-- inviting: only when Roblox allows it, with the squad's code along
@@ -1004,17 +1000,10 @@ do
 	h.Kit.invite()
 	assert(#h.invites == 1, "not allowed: no window")
 
-	-- a free plane, a choice of looks
+	-- a choice of looks
 	h.answer = nil
-	local offer = h.find("Home", "Offer")
-	h.click(offer:FindFirstChild("Offer", true))
-	local _, tried = asked(h, "TryPlane")
-	assert(tried and tried.planeId == "loop", "today's plane")
-	h.push({ flying = "loop" })
-	h.step(1 / 60, 3)
-	assert(says(h.gui.Home, "LOOP") and not offer:FindFirstChild("Offer", true).Visible)
 	h.push({ picks = 2, pickOffer = { "p_sky", "t_sunset" } })
-	h.click(offer:FindFirstChild("Offer", true))
+	h.C("Hangar").open("looks")
 	h.step(1 / 60, 30)
 	assert(shown(h, "Pick"))
 	h.answer = function(name)
@@ -1034,37 +1023,22 @@ do
 	assert(h.find("Pick", "Pick1") and not h.find("Pick", "Pick2"), "a single look left to offer")
 	key(h, "Backspace")
 	h.step(1 / 60, 5)
-	assert(not shown(h, "Pick") and shown(h, "Home"))
+	assert(not shown(h, "Pick") and h.C("Hangar").isOpen())
+	h.C("Hangar").close()
+	h.step(1 / 60, 5)
+	assert(shown(h, "Home"))
 	h.C("Goals").open("secrets")
 	h.step(1 / 60, 5)
-	assert(says(h.gui.Goals, "2 of 6 found") and says(h.gui.Goals, "Cupboard Run") and not says(h.gui.Goals, "Duct Dash"), "names only once found")
+	assert(says(h.gui.Goals, "FOUND") and says(h.gui.Goals, "Cupboard Run") and not says(h.gui.Goals, "Duct Dash"), "names only once found")
 	h.C("Goals").close()
 	clean(h, "choices")
 end
 print("ui: moments, surprises, finish, kept seat, choices")
 
--- After the very first match: the workbench, once, and FLY AGAIN from there
-do
-	local h = boot({ profile = Env.profile({ stats = { match = 1 }, kits = {} }) })
-	h.click(h.find("Home", "Fly"))
-	h.sit()
-	h.step(1 / 60, 10)
-	results(h)
-	h.step(1 / 60, 200)
-	h.state:SetAttribute("Phase", "Playing")
-	h.state:SetAttribute("MatchId", 2)
-	h.step(1 / 60, 60)
-	assert(h.C("Workbench").isOpen(), "first match ends at the workbench")
-	h.click(h.find("Workbench", "Close"))
-	h.step(1 / 60, 10)
-	assert(not h.C("Workbench").isOpen() and shown(h, "Hud"), "and flies on")
-	clean(h, "first match")
-end
-
 -- Flight school
 do
 	local h = boot({ touch = true, size = { 844, 390 }, profile = Env.profile({ tutorialDone = false, status = "loading" }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true
@@ -1100,13 +1074,8 @@ do
 	assert(line("Hold FIRE!"), "somebody else's cereal")
 	h.receive("Game", "TargetDown", { n = h.C("Hud").guide, by = 1, how = "shot", pos = h.env.Vector3.zero })
 	h.step(1 / 60, 3)
-	assert(line("Smash their base!") and h.C("Hud").guide == nil and asked(h, "TutorialDone") == 0)
-	h.receive("Game", "TargetHit", { n = 101, damage = 7, pos = h.env.Vector3.zero, shot = 1 })
-	h.step(1 / 60, 3)
-	assert(T.running(), "not our own base")
-	h.receive("Game", "TargetHit", { n = 102, damage = 7, pos = h.env.Vector3.zero, shot = 1 })
 	h.step(1 / 60, 10)
-	assert(not T.running() and asked(h, "TutorialDone") == 1, "ends by itself")
+	assert(not T.running() and asked(h, "TutorialDone") == 1, "two prompts, then it is over")
 	h.push({ tutorialDone = true })
 	h.step(1 / 60, 200)
 	assert(not T.running() and not h.find("Tutorial", "Card").Visible, "never twice")
@@ -1122,33 +1091,408 @@ do
 	assert(not h.find("Tutorial", "Card").Visible or not line("Tap LOCK!"), "once")
 	clean(h, "tutorial")
 
-	-- nobody touches anything: twenty to forty seconds, then it is over
+	-- nobody touches anything: under twenty seconds, then it is over
 	h = boot({ touch = true, size = { 844, 390 }, profile = Env.profile({ tutorialDone = false }) })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true
 	end
-	h.step(0.1, 380)
+	h.step(0.1, 260)
 	assert(not h.C("Tutorial").running() and asked(h, "TutorialDone") == 1, "ends by itself")
 	clean(h, "tutorial alone")
 
-	h = boot({ profile = Env.profile({ tutorialDone = false }) })
-	h.click(h.find("Home", "Fly"))
+end
+print("ui: flight school")
+
+-- A whole mission: the poster, the card, the sentence, the boss, his lines, a call, both endings
+for _, size in { { 1280, 720, false }, { 667, 375, true } } do
+	local h = boot({ size = { size[1], size[2] }, touch = size[3], profile = Env.profile({ parts = 700 }) })
+	local Ops, Ui = h.require("Shared/Config/Ops"), h.require("Shared/Config/Ui")
+	local state, f = h.state, h.state.Op
+	local function says(root, words)
+		for _, d in root:GetDescendants() do
+			if d:IsA("TextLabel") and string.find(d.Text, words, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	local function brief(id, match)
+		state:SetAttribute("Mode", "Op")
+		state:SetAttribute("Map", Ops.Operations[id].map)
+		state:SetAttribute("MapReady", false)
+		state:SetAttribute("Phase", "Briefing")
+		state:SetAttribute("MatchId", match)
+		for key, value in { Id = id, Level = 1, Step = 1, Steps = 3, State = "brief", Text = Ops.Operations[id].steps[1].text, Have = 0, Need = 3, EndsAt = h.epoch + h.now + 200, ShareKind = "" } do
+			f:SetAttribute(key, value)
+		end
+		h.receive("Game", "Op", { state = "brief", id = id, level = 1 })
+	end
+	-- a refusal keeps you home
+	h.C("Home").choose("toystorm", true)
+	h.answer = function(name)
+		return name == "StartOp" and { ok = false, error = "Busy" } or nil
+	end
+	h.click(h.find("Home", "Play"))
+	h.step(1 / 60, 5)
+	assert(not h.C("Home").flying() and shown(h, "Home"), "refused: still home")
+	h.answer = function(name)
+		if name == "StartOp" then
+			h.sit()
+			brief("toystorm", state:GetAttribute("MatchId") + 1)
+		end
+		return nil
+	end
+	h.click(h.find("Home", "Play"))
+	local _, what = asked(h, "StartOp")
+	assert(what.id == "toystorm" and what.level == 2, "the first level not won yet")
+	h.step(1 / 60, 3)
+	assert(not h.C("Briefing").isOpen(), "the story first")
+	skipFilms(h)
+	h.step(1 / 60, 30)
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "RAID") and not shown(h, "Hud") and not shown(h, "Mission"), "the card, and no gauges under it")
+	for _, step in Ops.Operations.toystorm.steps do
+		assert(says(h.gui.Briefing, step.text), "three steps")
+	end
+	h.step(1 / 60, 400)
+	assert(h.C("Briefing").isOpen(), "as long as the map is coming")
+	local Stage = h.require("Client/Stage")
+	local function heard() -- what the server knows: "film" = the plane waits
+		local said = nil
+		for _, m in h.sent do
+			said = if m.name == "Here" then m.args[1] else said
+		end
+		return said
+	end
+	assert(heard() == "film", "the plane would take off under the card: " .. tostring(heard()))
+	local held = 0
+	local card = Stage.card
+	Stage.card = function(on)
+		assert(on or not h.C("Briefing").isOpen(), "let go while the card stands")
+		held += if on then 0 else 1
+		card(on)
+	end
+	state:SetAttribute("MapReady", true)
+	h.step(1 / 60, 60)
+	assert(not h.C("Briefing").isOpen() and not shown(h, "Briefing"), "and not a moment longer")
+	Stage.card = card
+	assert(held == 1, "the server never hears that the card has closed")
+	state:SetAttribute("Phase", "Playing")
+	f:SetAttribute("State", "fly")
+	h.step(1 / 60, 30)
+	assert(shown(h, "Mission") and says(h.gui.Mission, Ops.Operations.toystorm.steps[1].text) and says(h.gui.Mission, "0/3"))
+	assert(not h.find("Hud", "RedBase").Visible or not h.find("Hud", "RedBase").Parent.Visible, "no forts in a mission")
+	assert(not h.find("Mission", "Spare").Visible, "endless planes are not counted")
+	f:SetAttribute("Lives", 4)
+	f:SetAttribute("ShareKind", "boss")
+	f:SetAttribute("Boss", "Soggy Biscuit")
+	f:SetAttribute("Share", 0.4)
+	h.step(1 / 60, 40)
+	assert(h.find("Mission", "Spare").Visible and h.find("Mission", "Boss").Visible and says(h.gui.Mission, "SOGGY BISCUIT"))
+	-- it opens and shuts: the bar says it. What you guard is green and fills
+	local bar, Mine = h.find("Mission", "Boss"), h.require("Shared/Config/Ui").Mission
+	f:SetAttribute("Open", false)
+	h.step(1 / 60, 2)
+	assert(says(bar, Mine.shut) and h.find("Mission", "Fill").BackgroundColor3 == Mine.shutColor)
+	f:SetAttribute("Open", true)
+	h.step(1 / 60, 2)
+	assert(says(bar, Mine.open) and h.find("Mission", "Fill").BackgroundColor3 ~= Mine.shutColor)
+	f:SetAttribute("Open", nil)
+	f:SetAttribute("ShareKind", "hold")
+	h.step(1 / 60, 2)
+	assert(not says(bar, Mine.open) and h.find("Mission", "Fill").BackgroundColor3 == h.require("Shared/Config/Theme").Menu.good, "guarding")
+	f:SetAttribute("ShareKind", "boss")
+	h.receive("Game", "Op", { state = "line", text = "My poor biscuit!", mood = "cross" })
+	h.step(1 / 60, 160)
+	assert(h.find("Mission", "General").Visible and says(h.gui.Mission, "My poor biscuit!"), "his line")
+	h.step(1 / 60, 240)
+	assert(not h.find("Mission", "General").Visible)
+	h.click(h.find("Mission", "Calls"))
+	h.click(h.find("Mission", "help"))
+	h.click(h.find("Mission", "Calls"))
+	h.click(h.find("Mission", "nice"))
+	h.step(1 / 60, 3)
+	local n, call = asked(h, "Call")
+	assert(n == 1 and call.id == "help", "one call at a time")
+	h.receive("Game", "Call", { slot = 7, id = "follow" })
+	assert(h.C("Mission").call(7) == "FOLLOW ME!")
+	if size[3] then -- nothing of it under a thumb
+		h.measure()
+		for _, name in { "Top", "Calls", "Wheel", "General" } do
+			local p, s = Env.rect(h.find("Mission", name))
+			for _, thumb in { "Stick", "fire", "boost", "special", "lock", "Roll" } do
+				local q, r = Env.rect(h.find("Touch", thumb))
+				assert(p.X >= q.X + r.X or q.X >= p.X + s.X or p.Y >= q.Y + r.Y or q.Y >= p.Y + s.Y, `{name} is on {thumb}`)
+			end
+		end
+	end
+	-- lost by a little, again, won
+	local function over(win, extra)
+		state:SetAttribute("Phase", "Results")
+		local rows = {}
+		for i, slot in { 1, 7 } do
+			table.insert(rows, { slot = slot, userId = 100 + i, name = slot == 1 and "SkyBiscuit" or "Mia_Flies", bot = false, team = 1, plane = "dart", kills = 2, score = 100 })
+		end
+		local data = { id = "toystorm", level = 1, success = win, reason = win and "win" or "planes", seconds = 150, stars = win and 2 or 0, got = { done = win, quick = win, third = false }, wasStars = 0, best = 150, rows = rows, mvp = 7,
+			titles = { ["1"] = "Rocket dodger", ["7"] = "Great helper" }, closeness = 0.9, bossLeft = not win and 0.12 or nil, rewards = { parts = 90, rows = {} }, unlocks = {}, nextId = win and "toystorm" or "toystorm", nextLevel = 1 }
+		for key, value in extra or {} do
+			data[key] = value
+		end
+		h.receive("Game", "OpResults", data)
+	end
+	h.push({ stats = { op = 6 } })
+	over(false, { unlocks = { { kind = "afford", id = "loop", price = 1100, what = "plane" } } })
+	h.step(1 / 60, 60)
+	assert(says(h.gui.Results, "MISSION FAILED") and says(h.gui.Results, "had 12% left!"))
+	h.step(1 / 60, 1500)
+	assert(h.C("Results").isOpen() and asked(h, "StartOp") == 2, "nothing starts by itself")
+	assert(not says(h.gui.Results, "YOU CAN BUY"), "nothing is sold after a defeat")
+	h.click(h.find("Results", "Next"))
+	h.click(h.find("Results", "Next"))
+	skipFilms(h)
+	assert(asked(h, "StartOp") == 3 and not h.C("Results").isOpen() and h.C("Briefing").isOpen(), "again in one press")
+	state:SetAttribute("MapReady", true)
+	h.step(1 / 60, 400)
+	assert(shown(h, "Mission") and not h.C("Results").isOpen())
+	for n = 301, 302 do -- the MVP's reason counts what they broke
+		h.receive("Game", "TargetDown", { n = n, by = 7, how = "shot", pos = h.env.Vector3.zero })
+	end
+	over(true, { unlocks = { { kind = "op", id = "toystorm" } } })
+	h.step(1 / 60, 30)
+	assert(says(h.gui.Results, "MISSION COMPLETE!"))
+	local most = 0
+	local seen = {}
+	local calm, flashed = size[3], false -- the phone asked for less shaking and flashing
+	h.C("Settings").set("ReduceShake", calm)
+	h.step(1 / 60, 40)
+	for _ = 1, 60 do
+		h.step(1 / 60, 15)
+		flashed = flashed or h.gui.Results:FindFirstChild("Flash", true) ~= nil
+		local count = 0
+		for _, d in h.gui.Results:GetDescendants() do
+			if d:IsA("TextLabel") and d.Text ~= "" then
+				local up, on = d, true
+				while up and up ~= h.gui.Results do
+					on = on and (not up:IsA("GuiObject") or up.Visible)
+					up = up.Parent
+				end
+				if on then
+					seen[d.Text] = true
+					for _ in string.gmatch(d.Text, "%S+") do
+						count += 1
+					end
+				end
+			end
+		end
+		most = math.max(most, count)
+	end
+	assert(most <= 25, `{most} words at once`)
+	assert(flashed ~= calm, "a white flash only for those who can take it")
+	assert(seen["MVP"] and seen["MIA_FLIES"] and seen["Broke 2 searchlights"] and seen["SKYBISCUIT"] and seen["Rocket dodger"] and seen["NEW MISSION!"] and seen["NEXT MISSION"], "every beat came")
+	h.C("Home").leave()
+	h.step(1 / 60, 10)
+	assert(shown(h, "Home") and not shown(h, "Mission") and not shown(h, "Results"))
+	clean(h, "mission")
+end
+print("ui: a mission from poster to end")
+
+-- Between our servers, and coming in late
+do
+	local h = boot({ profile = Env.profile({ parts = 700 }) })
+	local Ui = h.require("Shared/Config/Ui")
+	local function says(gui, words)
+		for _, d in (h.gui:FindFirstChild(gui) or h.gui):GetDescendants() do
+			if d:IsA("TextLabel") and d.Text == words then
+				return true
+			end
+		end
+		return false
+	end
+	h.answer = function(name)
+		return name == "StartOp" and { ok = true, mode = "Op", away = true } or nil
+	end
+	h.C("Home").choose("toystorm", true)
+	h.click(h.find("Home", "Play"))
+	h.step(1 / 60, 60 * 20)
+	assert(h.C("Home").flying(), "a journey takes longer than a seat")
+	h.receive("Game", "Travel", { away = true, text = "Trying again!" })
+	h.step(1 / 60, 60 * 30)
+	assert(h.C("Home").flying())
+	h.receive("Game", "Travel", { away = false, text = "Not right now." })
+	h.step(1 / 60, 3)
+	assert(not h.C("Home").flying() and shown(h, "Home") and says("Toast", "Not right now."), "back to the menu, and why")
+	-- came from another server: seated already, no menu
+	h.state:SetAttribute("Mode", "Op")
+	h.state.Op:SetAttribute("Id", "toystorm")
+	h.state.Op:SetAttribute("Level", 1)
+	h.sit()
+	h.receive("Game", "Arrived", { mode = "Op" })
+	h.step(1 / 60, 3)
+	assert(h.C("Home").flying() and not shown(h, "Home"), "straight to the mission")
+	skipFilms(h)
+	h.state:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+	h.state:SetAttribute("MapReady", true)
+	h.state:SetAttribute("Phase", "Playing")
+	h.state.Op:SetAttribute("State", "fly")
+	h.step(1 / 60, 400)
+	assert(shown(h, "Mission"))
+	h.receive("Game", "OpResults", {
+		id = "toystorm", level = 1, success = true, reason = "win", seconds = 150, stars = 1, got = { done = true, quick = false, third = false }, wasStars = 0, newStars = 1, best = 150, mvp = 1,
+		rows = { { slot = 1, userId = 101, name = "SkyBiscuit", bot = false, team = 1, plane = "dart", kills = 0, score = 1 } }, titles = {}, closeness = 1, rewards = { parts = 0, rows = {} }, unlocks = {}, nextId = "toystorm", nextLevel = 1,
+	})
+	local line, coins = false, false
+	for _ = 1, 60 do
+		h.step(1 / 60, 15)
+		line, coins = line or says("Results", Ui.Mission.late), coins or says("Results", Ui.Mission.noCoins)
+	end
+	assert(line and coins, "kind words for somebody who came late")
+	-- away for too long: the server's own words can still be read on the menu
+	h.receive("Game", "Notice", { text = "Your seat was kept free." })
+	h.slot(1):SetAttribute("UserId", 0)
+	h.step(1 / 60, 60 * 5)
+	assert(shown(h, "Home") and says("Toast", "Your seat was kept free."), "why you are back here")
+	h.step(1 / 60, 60 * 5)
+	assert(not says("Toast", "Your seat was kept free."))
+	clean(h, "travel")
+end
+print("ui: between servers")
+
+-- The workshop's light is the menu's; what it leaves behind is the light of the map we are in
+do
+	local h = boot({ profile = Env.profile({ parts = 700 }) })
+	local Layout, Set = h.require("Shared/Layout"), h.require("Client/HangarSet")
+	local L = h.game:GetService("Lighting")
+	h.step(1 / 60, 3)
+	local menu = { L.Brightness, L.ClockTime, L.Ambient }
+	assert(Set.shown() and L.Brightness == 0 and L.ClockTime == 0)
+	Layout.use("Museum")
+	L.Brightness, L.ClockTime, L.Ambient = 3, 5, h.env.Color3.new(1, 1, 1) -- the server's new map
+	h.step(1 / 60, 2)
+	assert(L.Brightness == menu[1] and L.ClockTime == menu[2] and L.Ambient == menu[3], "no museum light on the bench")
+	Set.show(false)
+	local mood = Layout.Mood
+	assert(math.abs(L.ClockTime - mood.clock) < 0.01 and L.Brightness > 0 and L.Ambient ~= menu[3], "not the light of the map we left")
+	assert(math.abs(L.ExposureCompensation - mood.exposure) < 0.3)
+	Layout.use("House")
+	clean(h, "light")
+end
+print("ui: the workshop gives the map its light back")
+
+-- Another mission meanwhile: its card, not the old one; and what PLAY asked for is what is shown
+do
+	local h = boot({ profile = Env.profile({ parts = 700, nextOp = "toystorm" }) })
+	local function says(gui, words)
+		for _, d in gui:GetDescendants() do
+			if d:IsA("TextLabel") and string.find(d.Text, words, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("MapReady", false)
+	h.C("Home").choose("toystorm", true)
+	h.answer = function(name)
+		if name == "StartOp" then
+			h.sit()
+			h.C("Home").choose("rubberduck", true) -- turned the page while the server was thinking
+		end
+		return nil
+	end
+	h.click(h.find("Home", "Play"))
+	h.step(1 / 60, 3)
+	skipFilms(h)
+	h.step(1 / 60, 10)
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "RAID"), "the mission that was asked for")
+	h.receive("Game", "Op", { state = "brief", id = "bigbones", level = 1 })
+	h.step(1 / 60, 3)
+	assert(not says(h.gui.Briefing, "RAID"), "the old card is gone")
+	skipFilms(h)
+	h.step(1 / 60, 10)
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "BONES"), "the card of the new one")
+	clean(h, "another card")
+end
+print("ui: the right briefing card")
+
+-- Calls with a gamepad; the calls button is clear of the top row on every size
+for _, size in { { 1024, 768, true }, { 1180, 820, true }, { 1280, 720, false }, { 568, 320, true } } do
+	local h = boot({ size = { size[1], size[2] }, touch = size[3], profile = Env.profile({ parts = 700, tutorialDone = true }) })
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("Map", h.require("Shared/Config/Ops").Operations.toystorm.map)
+	h.state:SetAttribute("Phase", "Playing")
+	for k, value in { Id = "toystorm", Level = 1, Step = 1, Steps = 3, State = "fly", Text = "Smash the 3 searchlights", Have = 0, Need = 3, Lives = 3, EndsAt = h.epoch + h.now + 200, ShareKind = "" } do
+		h.state.Op:SetAttribute(k, value)
+	end
+	h.sit()
+	h.receive("Game", "Arrived", { mode = "Op" })
+	skipFilms(h)
+	h.state:SetAttribute("MapReady", true)
+	h.step(1 / 60, 400)
+	assert(shown(h, "Mission"))
+	h.measure()
+	local p, s = Env.rect(h.find("Mission", "Spare"))
+	local q = Env.rect(h.find("Mission", "Calls"))
+	assert(p.X + s.X <= q.X, `spare planes under the calls button at {size[1]}`)
+	key(h, "DPadLeft")
+	assert(h.find("Mission", "Wheel").Visible and asked(h, "Call") == 0)
+	key(h, "DPadLeft")
+	key(h, "DPadLeft")
+	key(h, "DPadRight")
+	h.step(1 / 60, 2)
+	local n, call = asked(h, "Call")
+	assert(n == 1 and call.id == "nice" and not h.find("Mission", "Wheel").Visible, "the third call")
+	key(h, "DPadLeft")
+	h.step(1 / 60, 60 * 4)
+	assert(not h.find("Mission", "Wheel").Visible and asked(h, "Call") == 1, "nothing said")
+	clean(h, "calls")
+end
+print("ui: calls on a gamepad")
+
+-- Nobody who never flew sees a menu
+do
+	local h = boot({ profile = Env.profile({ tutorialDone = false, stats = {}, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm" }) })
+	skipFilms(h)
+	h.step(1 / 60, 200)
+	skipFilms(h)
+	h.step(1 / 60, 30)
+	local n, what = asked(h, "StartOp")
+	assert(n == 1 and what.id == "toystorm" and what.level == 1 and not shown(h, "Home"), "straight into the first flight")
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true
 	end
-	h.step(1 / 60, 10)
-	T = h.C("Tutorial")
-	assert(T.running())
-	h.click(h.find("Tutorial", "Skip"))
-	h.click(h.find("Tutorial", "Skip"))
-	h.step(1 / 60, 30)
-	assert(not T.running() and asked(h, "TutorialDone") == 1, "skip is final")
-	clean(h, "skip")
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("Map", "ToyStore")
+	h.state.Op:SetAttribute("Id", "toystorm")
+	h.state.Op:SetAttribute("First", true)
+	h.step(1 / 60, 60)
+	assert(not h.C("Briefing").isOpen(), "no briefing")
+	h.step(1 / 60, 120)
+	assert(not h.C("Tutorial").running() and not h.find("Tutorial", "Card").Visible, "the server says when")
+	h.receive("Game", "Op", { state = "beat", id = "steer", text = "Drag to steer" })
+	h.step(1 / 60, 3)
+	assert(not shown(h, "Hud") and not h.find("Tutorial", "Card").Visible, "no prompt under the film")
+	skipFilms(h)
+	for _ = 1, 1500 do -- no map comes here: the trail gives up waiting by itself
+		if shown(h, "Hud") then
+			break
+		end
+		h.step(1 / 60, 1)
+	end
+	h.step(1 / 60, 2)
+	assert(h.find("Tutorial", "Card").Visible)
+	h.step(1 / 60, 300)
+	assert(not h.find("Tutorial", "Card").Visible)
+	h.receive("Game", "Op", { state = "beat", id = "tower", text = "" })
+	h.step(1 / 60, 3)
+	assert(not h.find("Tutorial", "Card").Visible, "a beat without words")
+	h.receive("Game", "Op", { state = "beat", id = "missile", text = "Tap MISSILE!" })
+	h.step(1 / 60, 300)
+	assert(asked(h, "TutorialDone") == 1, "and never again")
+	clean(h, "first flight")
 end
-print("ui: first match and flight school")
+print("ui: the first flight has no menu")
 
 -- Roblox's own screens: score list and health never, chat only in flight and out of the way
 for _, touch in { false, true } do
@@ -1159,8 +1503,8 @@ for _, touch in { false, true } do
 	end
 	local gs = h.services.GuiService
 	assert(h.chatWindow.Enabled == false and gs.AutoSelectGuiEnabled == true)
-	gs.SelectedObject = h.find("Home", "Fly")
-	h.click(h.find("Home", "Fly"))
+	gs.SelectedObject = h.find("Home", "Play")
+	fly(h)
 	h.sit()
 	h.step(1 / 60, 5)
 	assert(h.core.Chat == true and h.chatWindow.Enabled and h.chatWindow.WidthScale < 0.8, "chat in flight, small")
@@ -1203,7 +1547,7 @@ print("ui: chat, core screens, loading")
 -- Every line in flight is six words at most, and nothing is left of the game this was
 do
 	local h = boot({})
-	local Ui, Missions = h.require("Shared/Config/Ui"), h.require("Shared/Config/Missions")
+	local Ui, Missions, Ops = h.require("Shared/Config/Ui"), h.require("Shared/Config/Missions"), h.require("Shared/Config/Ops")
 	local function short(text)
 		local n = 0
 		for word in string.gmatch(text, "%S+") do
@@ -1216,9 +1560,6 @@ do
 		for _, way in { "touch", "mouse", "gamepad" } do
 			table.insert(lines, step[way])
 		end
-	end
-	for i, step in Missions.Tutorial do
-		assert(Ui.Tutorial.steps[i].id == step.id and Ui.Tutorial.steps[i].touch == step.text, "one set of words")
 	end
 	for id, hint in Missions.Hints do
 		assert(Ui.Hints[id].touch == hint, "one set of words: " .. id)
@@ -1242,7 +1583,15 @@ do
 	for _, text in lines do
 		short(text)
 	end
-	local OLD = { "ring", "rings", "room", "rooms", "light", "lights", "switch", "underdog", "locked room", "golden", "blackout" }
+	for _, id in Ops.Order do
+		for _, step in Ops.Operations[id].steps do
+			short(step.text)
+		end
+	end
+	for _, call in Ui.Mission.calls do
+		short(call.text)
+	end
+	local OLD = { "kit", "kits", "workbench", "fuselage", "ring", "rings", "room", "rooms", "light", "lights", "switch", "underdog", "locked room", "golden", "blackout" }
 	local function look(value, where)
 		if type(value) == "table" then
 			for key, inner in value do
@@ -1284,7 +1633,7 @@ print("ui: words, settings, secrets")
 for _, size in { { 667, 375 }, { 844, 390 }, { 1180, 820 } } do
 	local at = `{size[1]}x{size[2]}`
 	local h = boot({ touch = true, size = size })
-	h.click(h.find("Home", "Fly"))
+	fly(h)
 	h.sit()
 	h.C("Pilot").alive = function()
 		return true

@@ -1,51 +1,30 @@
 --!strict
--- The paint shop: paints, stickers, trails, bursts and propellers, tried on your own plane before you pay in parts.
--- Sets and VIP for Robux have their own tab, which exists only when an id in Config/Shop is filled in.
---   ShopUi.open(slot?) / ShopUi.close()
+-- Looks in 3D: paints, stickers, trails, bursts, propellers and hats as the shop, the level choices and the end screen show them.
+-- The shop itself is the LOOKS page of Controllers/Hangar.
+--   ShopUi.items[slot]                      the looks of a slot, in order
+--   ShopUi.sample(item): models, options    the thing itself, small, for UiKit.view
 --   ShopUi.dress(view, item): fn(clock)     the item on your own plane in any view; call the function every frame
+--   ShopUi.wearing(item): planeId, look     your own plane with it on
+--   ShopUi.sets()                           Robux sets, empty until ids in Config/Shop are filled in
+--   ShopUi.open(slot?)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
+local Paints = require(Shared.Paints)
 local PlaneModel = require(Shared.PlaneModel)
 local Store = require(Shared.Config.Shop)
 local Ui = require(Shared.Config.Ui)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local C = Ui.Color
-local V2, V3 = Vector2.new, Vector3.new
+local V3 = Vector3.new
 local ShopUi = {}
 
-local SLOTS = {
-	{ slot = "Paint", label = "PAINT" },
-	{ slot = "Decal", label = "STICKERS" },
-	{ slot = "Trail", label = "TRAILS" },
-	{ slot = "Burst", label = "BURSTS" },
-	{ slot = "Propeller", label = "PROPS" },
-}
-local FIELD: { [string]: string } = { Paint = "paint", Decal = "decal", Trail = "trail", Burst = "burst", Propeller = "propeller" }
+local FIELD: { [string]: string } = { Paint = "paint", Decal = "decal", Trail = "trail", Burst = "burst", Propeller = "propeller", Hat = "hat" }
 
 local ctx: any
-local screen: UiKit.Screen
-local header: UiKit.Header
-local opened, busy = false, false
-local slot = "Paint"
-local chosen: Kits.Cosmetic
-local tabs: { [string]: UiKit.Button } = {}
-local grid: any
-type Tile = { item: Kits.Cosmetic, edge: any, state: any, price: any }
-local tiles: { Tile } = {}
-local builtFor = ""
-local stage: UiKit.View
-local name: any
-local note: any
-local priceBox: any
-local setPrice: (string, Color3?) -> ()
-local button: UiKit.Button
 type Bit = { part: any, dir: Vector3, spin: Vector3, at: number }
-local animate: ((number) -> ())? = nil
-local clock = 0
 
 local items: { [string]: { Kits.Cosmetic } } = {}
 for _, item in Kits.Cosmetics do
@@ -57,18 +36,23 @@ for _, list in items do
 		return a.order < b.order
 	end)
 end
+ShopUi.items = items
 
-local function selling(): boolean
+function ShopUi.sets(): { any }
+	local list: { any } = {}
 	for _, item in Store.Passes do
 		if item.id ~= 0 then
-			return true
+			table.insert(list, item)
 		end
 	end
-	return false
+	table.sort(list, function(a: any, b: any)
+		return a.order < b.order
+	end)
+	return list
 end
 
 local function lookWith(item: Kits.Cosmetic): (string, any)
-	local id, look = UiKit.myLook()
+	local id, look = UiKit.myLook(Paints.Squad)
 	local worn: any = look
 	worn[FIELD[item.slot]] = item.id
 	if item.slot == "Paint" then
@@ -76,6 +60,7 @@ local function lookWith(item: Kits.Cosmetic): (string, any)
 	end
 	return id, worn
 end
+ShopUi.wearing = lookWith
 
 -- Trails and bursts in 3D ------------------------------------------------------------------------------------
 
@@ -187,9 +172,15 @@ local function sample(item: Kits.Cosmetic): (any, any)
 		return partsOf(list), { yaw = 200, tilt = 14, margin = 1 }
 	elseif item.slot == "Propeller" then
 		return PlaneModel.split("sprout", { paint = "", decal = "", trail = "", burst = "", propeller = item.id, team = 1 }).propeller, { yaw = 200, tilt = 10, margin = 1.02 }
+	elseif item.slot == "Hat" then
+		local hat = PlaneModel.hat(item.id)
+		if hat then
+			return hat, { yaw = 214, tilt = 18, margin = 1.05 }
+		end
+		return PlaneModel.build(UiKit.myLook(), { paint = "p_classic", team = Paints.Squad } :: any, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }
 	elseif item.slot == "Decal" then
 		local id = UiKit.myLook()
-		return PlaneModel.build(id, { paint = "p_classic", decal = item.id, trail = "", burst = "", propeller = "", team = 1 }), { yaw = 214, tilt = 42, margin = 1 }
+		return PlaneModel.build(id, { paint = "p_classic", decal = item.id, trail = "", burst = "", propeller = "", team = Paints.Squad }), { yaw = 214, tilt = 42, margin = 1 }
 	end
 	local id = UiKit.myLook()
 	return PlaneModel.build(id, { paint = item.id, decal = "", trail = "", burst = "", propeller = "", team = -1 }, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }
@@ -208,7 +199,7 @@ function ShopUi.dress(view: UiKit.View, item: Kits.Cosmetic): (number) -> ()
 			placeBurst(bits, math.min(t % 2.2 / 1.7, 1))
 		end
 	end
-	local model = PlaneModel.build(id, look)
+	local model = PlaneModel.build(id, look, { fine = true, gear = true, show = true })
 	if item.slot == "Trail" then
 		local bits = trailBits(item, 13, 20)
 		placeTrail(bits, 0)
@@ -227,355 +218,19 @@ function ShopUi.dress(view: UiKit.View, item: Kits.Cosmetic): (number) -> ()
 		view.aim(210 + t * Ui.Time.turn, 18)
 		PlaneModel.spin(model, t * (if prop then 3 else 24), not prop)
 	end
-	step(clock)
+	step(0)
 	return step
 end
 
-local function dressStage()
-	animate = ShopUi.dress(stage, chosen)
-end
+ShopUi.sample = sample
 
-local function owns(item: Kits.Cosmetic): boolean
-	local view = UiKit.profile
-	return item.price == 0 or (view ~= nil and view.owned[item.id] == true)
-end
-
-local function draw()
-	local view = UiKit.profile
-	if not opened or not view or busy then
-		return
-	end
-	local worn: any = view.equipped
-	for key, tab in tabs do
-		tab.set(nil, if key == slot then "brass" else "navy")
-	end
-	for _, tile in tiles do
-		local item = tile.item
-		local own, on = owns(item), worn[slot] == item.id
-		tile.edge.Color = if item == chosen then C.brassUp else C.navyLine
-		tile.edge.Thickness = if item == chosen then 3 else 1.25
-		tile.price.Visible = not own and not item.earn and view.level >= item.level
-		tile.state.Text = if on then "ON" elseif own then "YOURS" elseif item.earn then (if view.level >= Ui.SecretsLevel then "SECRETS" else `LEVEL {Ui.SecretsLevel}`) elseif view.level < item.level then `LEVEL {item.level}` else ""
-		tile.state.TextColor3 = if on then C.brassUp elseif own then C.goodUp else C.mute
-	end
-	name.Text = chosen.name
-	local own = owns(chosen)
-	priceBox.Visible = not own and not chosen.earn
-	if own then
-		local on = worn[slot] == chosen.id
-		note.Text = "Yours"
-		button.set(if on then "WEARING IT" else "PUT IT ON", if on then "navy" else "brass", not on)
-	elseif chosen.earn then
-		note.Text = chosen.earn :: string -- never for sale
-		local open = view.level >= Ui.SecretsLevel
-		button.set(if open then "SEE THE HINTS" else `LEVEL {Ui.SecretsLevel}`, "navy", open)
-	elseif view.level < chosen.level then
-		note.Text = `Reach pilot level {chosen.level}. You are level {view.level}`
-		setPrice(UiKit.comma(chosen.price), C.light)
-		button.set(`LEVEL {chosen.level}`, "brass", false)
-	else
-		local short = chosen.price - view.parts
-		note.Text = if short > 0 then `{UiKit.comma(short)} more parts to go` else "Try it on for free, right here"
-		setPrice(UiKit.comma(chosen.price), if short > 0 then Color3.fromRGB(255, 150, 130) else C.brassUp)
-		button.set(if short > 0 then "KEEP FLYING" else "BUY AND WEAR", "brass", short <= 0)
-	end
-end
-
-local function choose(item: Kits.Cosmetic)
-	chosen = item
-	dressStage()
-	draw()
-end
-
-local function fillGrid()
-	local key = slot .. (UiKit.myLook())
-	if builtFor == key then
-		return
-	end
-	builtFor = key
-	for _, child in grid:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	grid.CanvasPosition = Vector2.zero
-	table.clear(tiles)
-	for i, item in items[slot] do
-		local hit = UiKit.new("TextButton", { Name = item.id, Text = "", AutoButtonColor = false, LayoutOrder = i }, grid)
-		local plate = UiKit.plate({ Size = UDim2.fromScale(1, 1) }, hit, 10, 0, 0)
-		local model, opts = sample(item)
-		opts.aspect = 1.55
-		UiKit.view({ Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -46) }, model, opts, plate.body)
-		UiKit.text(item.name, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 8, 1, -23), Size = UDim2.new(1, -16, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, C.light, "Center")
-		local price = UiKit.price(UiKit.comma(item.price), 16, C.brassUp, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, 0, 0, 20) }, plate.body)
-		local state = UiKit.text("", { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 20) }, plate.body, "head", 15, C.mute, "Center")
-		UiKit.ring(hit, 10)
-		hit.Activated:Connect(function()
-			if not busy then
-				UiKit.sound("UiTap")
-				choose(item)
-			end
-		end)
-		table.insert(tiles, { item = item, edge = plate.body:FindFirstChildOfClass("UIStroke"), state = state, price = price })
-	end
-end
-
-local cells: any
-local function shape()
-	local wide = math.min(screen.width - 40, 1360) - 492 - 16
-	local across = math.max(2, math.floor((wide + 9) / (if slot == "Sets" then 210 else 138)))
-	cells.CellSize = UDim2.fromOffset(math.floor((wide + 9) / across - 9), if slot == "Sets" then 242 else 128)
-end
-
--- Every look by name, and which of them you have already: nobody pays twice without knowing
-local function sets()
-	builtFor = "sets"
-	table.clear(tiles)
-	for _, child in grid:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	local byId: { [string]: Kits.Cosmetic } = {}
-	local vip: { string } = {}
-	for _, group in items do
-		for _, item in group do
-			byId[item.id] = item
-			if item.vip then
-				table.insert(vip, item.id)
-			end
-		end
-	end
-	table.sort(vip)
-	local list: { any } = {}
-	for _, item in Store.Passes do
-		table.insert(list, item)
-	end
-	table.sort(list, function(a: any, b: any)
-		return a.order < b.order
-	end)
-	for i, item in list do
-		if item.id ~= 0 then
-			local plate = UiKit.plate({ LayoutOrder = i }, grid, 10, 0, 0)
-			UiKit.text(item.name, { Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 24) }, plate.body, "head", 18, C.brassUp, "Center")
-			local pass = item == Store.Passes.vip
-			local grants: { string } = if pass then vip else item.grants
-			local have = 0
-			for n, id in grants do
-				local look = byId[id]
-				if look then
-					local own = owns(look)
-					have += if own then 1 else 0
-					local y = 30 + (n - 1) * 20
-					UiKit.text(look.name, { Position = UDim2.fromOffset(10, y), Size = UDim2.new(1, -66, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, if own then C.mute else C.light)
-					if own then
-						UiKit.text("YOURS", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -10, 0, y), Size = UDim2.fromOffset(50, 20) }, plate.body, "head", 14, C.goodUp, "Right")
-					end
-				end
-			end
-			local all = if pass then UiKit.profile ~= nil and (UiKit.profile :: any).vip == true else have == #grants
-			if pass then
-				UiKit.text("Plus a VIP name mark", { Position = UDim2.fromOffset(10, 32 + #grants * 20), Size = UDim2.new(1, -20, 0, 18) }, plate.body, "body", 14, C.mute)
-			end
-			-- Roblox's own window shows the price before anything is bought
-			local see = UiKit.button({
-				text = "SEE PRICE",
-				kind = "good",
-				size = 17,
-				lip = 3,
-				onClick = function()
-					UiKit.action("Prompt", { product = item.key })
-				end,
-				props = { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 8, 1, -6), Size = UDim2.new(1, -16, 0, Ui.Touch) },
-			}, plate.body)
-			if all then
-				see.set(if pass then "YOU ARE VIP" else "ALL YOURS", "navy", false)
-			end
-		end
-	end
-end
-
-local function toSlot(next: string)
-	slot = next
-	shape()
-	if next == "Sets" then
-		sets()
-		for key, tab in tabs do
-			tab.set(nil, if key == "Sets" then "brass" else "navy")
-		end
-		return
-	end
-	fillGrid()
-	local worn: any = UiKit.profile and UiKit.profile.equipped or Kits.Defaults
-	local pick = items[next][1]
-	for _, item in items[next] do
-		if item.id == worn[next] then
-			pick = item
-		end
-	end
-	choose(pick)
-end
-
-local function press()
-	if busy then
-		return
-	end
-	local item = chosen
-	if item.earn and not owns(item) then
-		ShopUi.close()
-		ctx.Goals.open("secrets")
-		return
-	end
-	busy = true
-	if not owns(item) then
-		local answer = UiKit.action("BuyCosmetic", { id = item.id })
-		if not answer.ok then
-			busy = false
-			draw()
-			return
-		end
-		UiKit.sound("UiBuy")
-		UiKit.confetti(screen.root, 34)
-	end
-	local answer = UiKit.action("Equip", { slot = item.slot, id = item.id })
-	busy = false
-	if answer.ok then
-		UiKit.sound("UiEquip")
-		UiKit.pop(name, 1.2)
-	end
-	draw()
-end
-
-local function build()
-	screen = UiKit.screen("Looks", 30)
-	UiKit.backdrop(screen.root, 0.04)
-	header = UiKit.header(screen.root, "PAINT SHOP", "Looks only. Every plane flies the same.", function()
-		ShopUi.close()
-	end)
-	UiKit.button({
-		text = "KITS",
-		kind = "navy",
-		size = 20,
-		onClick = function()
-			ShopUi.close()
-			ctx.Workbench.open()
-		end,
-		props = { Name = "Kits", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -290, 0, 8), Size = UDim2.fromOffset(110, Ui.Touch) },
-	}, header.gui)
-	local page = UiKit.group({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 90), Size = UDim2.new(1, -40, 1, -104) }, screen.root)
-	UiKit.new("UISizeConstraint", { MaxSize = V2(1360, 760) }, page)
-	for i, spec in SLOTS do
-		tabs[spec.slot] = UiKit.button({
-			text = spec.label,
-			size = 19,
-			onClick = function()
-				if not busy then
-					toSlot(spec.slot)
-				end
-			end,
-			props = { Name = spec.slot, Position = UDim2.fromOffset(0, (i - 1) * 70), Size = UDim2.fromOffset(122, Ui.Touch) },
-		}, page)
-	end
-	if selling() then
-		tabs.Sets = UiKit.button({
-			text = "SETS",
-			size = 19,
-			onClick = function()
-				if not busy then
-					toSlot("Sets")
-				end
-			end,
-			props = { Name = "Sets", Position = UDim2.fromOffset(0, #SLOTS * 70), Size = UDim2.fromOffset(122, Ui.Touch) },
-		}, page)
-	end
-	grid = UiKit.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(134, 0),
-		Size = UDim2.new(1, -492, 1, 0),
-		BackgroundTransparency = 1,
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = C.brass,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-	}, page)
-	UiKit.pad(grid, 4, 4)
-	cells = UiKit.new("UIGridLayout", { SortOrder = Enum.SortOrder.LayoutOrder, CellPadding = UDim2.fromOffset(9, 9) }, grid)
-
-	local side = UiKit.group({ AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 346, 1, 0) }, page)
-	UiKit.mat(side)
-	name = UiKit.text("", { Position = UDim2.fromOffset(18, 10), Size = UDim2.new(1, -36, 0, 36), ZIndex = 3 }, side, "display", 28)
-	note = UiKit.text("", { Position = UDim2.fromOffset(18, 44), Size = UDim2.new(1, -36, 0, 22), ZIndex = 3 }, side, "body", 15, C.mute)
-	stage = UiKit.view({ Position = UDim2.fromOffset(6, 66), Size = UDim2.new(1, -12, 1, -190), ZIndex = 2 }, nil, { spin = true, fov = 24, margin = 1.02, aspect = 1.4 }, side)
-	priceBox, setPrice = UiKit.price("", 27, C.brassUp, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -84), Size = UDim2.new(1, 0, 0, 36), ZIndex = 3 }, side)
-	button = UiKit.button({
-		text = "",
-		kind = "brass",
-		size = 25,
-		onClick = press,
-		props = { Name = "Wear", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 16, 1, -14), Size = UDim2.new(1, -32, 0, 64), ZIndex = 3 },
-	}, side)
-	screen.onLayout(function(s)
-		shape()
-		stage.shape(334 / math.max(100, math.min(s.height - 104, 760) - 190))
-	end)
-	screen.show(false)
-end
-
-function ShopUi.isOpen(): boolean
-	return opened
-end
-
-function ShopUi.open(start: string?)
-	if opened then
-		return
-	end
-	opened = true
-	screen.show(true)
-	toSlot(start or "Paint")
-	UiKit.sound("UiOpen")
-	UiKit.open("Looks", ShopUi.close, button.gui)
-end
-
-function ShopUi.close()
-	if not opened then
-		return
-	end
-	opened = false
-	screen.show(false)
-	stage.set(nil)
-	animate = nil
-	UiKit.closed("Looks")
-	ctx.Home.refocus()
+function ShopUi.open(slot: string?)
+	ctx.Hangar.open("looks", slot)
 end
 
 function ShopUi.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	chosen = items.Paint[1]
-	build()
-	UiKit.onProfile(function()
-		draw()
-		if opened and slot == "Sets" then
-			sets()
-		end
-	end)
-end
-
-function ShopUi.start(_context: any)
-	RunService.RenderStepped:Connect(function(dt)
-		if not opened then
-			return
-		end
-		clock += dt
-		-- the next match is waiting: closing this page flies
-		local out = if ctx.Home.benched() then "FLY AGAIN" else "BACK"
-		if header.close.label.Text ~= out then
-			header.close.set(out, if out == "BACK" then "navy" else "brass")
-		end
-		if animate then
-			animate(clock)
-		end
-	end)
 end
 
 return ShopUi

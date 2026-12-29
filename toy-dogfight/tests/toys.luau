@@ -193,7 +193,7 @@ for _, id in PlaneModel.Ids do
 				local m = PlaneModel.build(id, { team = 2, mastery = 5, toys = level, decal = decal, propeller = propeller })
 				local n, have = #parts(m), {}
 				worst = math.max(worst, n)
-				assert(n <= 70, `{id} toys {level} {decal} {propeller}: {n} parts`)
+				assert(n <= PlaneModel.MostParts, `{id} toys {level} {decal} {propeller}: {n} parts`)
 				for _, p in parts(m) do
 					have[p.Name] = true
 				end

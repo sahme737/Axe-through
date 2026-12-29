@@ -11,6 +11,14 @@
 --   Missions.Match.koBeat after a knock-out. red, blue = percent of the base left. rows, best first:
 --   {slot, name, userId, bot, team, plane, kills, deaths, assists, toys, smashed, base, power, jobs, score, parts, damage, streak}.
 --   `base` = percent of theirs, one decimal. `parts` = made in flight, before the finish rewards. titles[slot] = text for all twelve; moment = Moments.best.
+-- MODES (docs/OPS.md 2). MatchState.Mode: "Hangar" (nobody flies, whoever picks first decides), "Op" (services/Ops runs it), "Battle" (all of the above).
+--   Actions: StartOp {id, level} (during the results of one: "I want to go on"), JoinMode {}, StartBattle {}. All seat the player; Play after them is
+--   harmless, and alone it means "the next mission" in the Hangar and "let me in" elsewhere. Answers {mode}; what cannot be done says why.
+--   StartOp, StartBattle may answer away = true: another server of ours is being asked. `Travel` {away, text}: away = true, it failed and is tried once
+--   more; away = false, they stay here (or arrived and their wish cannot be granted): show `text`, back to the menu. `Arrived` {mode}: came from
+--   another server and is in. Nobody is asked what they have won before their save has arrived.
+--   Match.mode, Match.startOp(id, level, by, squad), Match.startBattle(by?), Match.hangar(), Match.calm(): nobody can be hurt now
+--   When the last person has left, the server goes back to the Hangar; a Battle server (Config.Places, StartMode) plays on.
 -- Also loads the services the bootstrap does not name: EXTRA.
 -- Calls out: Profile.reward(player, reason, parts, xp), Profile.finishMatch(player, {eligible, won, mvp, score, planeId}) -> `Results`.rewards,
 --   Profile.records(player, stats),
@@ -18,21 +26,33 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 
 local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
 local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
+local HouseBuilder = require(script.Parent.HouseBuilder)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
+local OpsConfig = require(Shared.Config.Ops)
+local Places = require(Shared.Config.Places)
 local RoomRules = require(Shared.RoomRules)
 
 local STEPS = { "Bots", "Planes", "Targets", "Toys", "Jobs", "Train", "Pickups", "Batteries", "Weapons", "Bases", "Secrets" }
-local EXTRA = { "Targets", "Bases", "Toys", "Batteries", "Jobs", "Moments", "Secrets" }
+local OP_STEPS = { "Ops", "Bots", "Planes", "Targets", "Toys", "Pickups", "Batteries", "Weapons", "Secrets" }
+local EXTRA = { "Targets", "Bases", "Toys", "Batteries", "Jobs", "Moments", "Secrets", "Ops" }
+
+local TWICE = 3 -- seconds in which the same wish is the same press: a first flight takes off in less than one
+local RETRY = 2 -- seconds before a journey that failed is tried once more
+local GIVE_UP = 40 -- and after this long without a word it is over
+
+type Trip = { place: number, wish: { [string]: any }, own: boolean, at: number, failed: boolean }
 
 local Match = {}
-Match.phase = "Warmup"
+Match.mode = "Hangar"
+Match.phase = "Hangar"
 Match.endsAt = 0
 Match.id = 0
 Match.faults = 0
@@ -47,7 +67,11 @@ local known: { [number]: boolean } = {} -- UserIds that have flown in this match
 local faultAt: { [string]: number } = {}
 local again: { [Player]: boolean } = {} -- pressed FLY AGAIN
 local beatEnds = 0
-local warmupAt, warmupEnds = 0, 0 -- its start, and its end if nobody is at the workbench
+local battleOnly = false -- a server for Battle: never goes to the Hangar
+local refused: { [Player]: number } = {} -- their last wish could not be granted: Play alone must not send them somewhere else
+local trips: { [Player]: Trip } = {} -- on the way to another server
+local opAt = 0 -- when this mission was started
+local warmupAt, warmupEnds = 0, 0 -- its start, and its end if nobody is in the hangar
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -59,6 +83,10 @@ end
 Match.live = scoring
 
 function Match.clock(): number
+	if Match.mode == "Op" then
+		local m = ctx.Ops.active
+		return if m and Match.phase == "Playing" then m.seconds else -1
+	end
 	return RoomRules.clock(Match.phase, Match.endsAt, now())
 end
 
@@ -72,12 +100,21 @@ function Match.finish(winner: number, by: number, how: string)
 	end
 end
 
+function Match.calm(): boolean
+	return Match.phase == "Results" or Match.phase == "Hangar" or Match.phase == "Briefing" or (Match.mode == "Op" and ctx.Ops.calm())
+end
+
+function Match.fault(text: string)
+	Match.faults += 1
+	warn(text)
+end
+
 function Match.celebrating(team: number): boolean
 	return Match.phase == "Results" and partying == team and now() < beatEnds
 end
 
 function Match.award(n: number, reason: string, parts: number, xp: number, points: number)
-	if not scoring() then
+	if not scoring() or Match.mode == "Op" then -- a mission counts and pays in its own way
 		return
 	end
 	local slot = ctx.Slots.list[n]
@@ -99,6 +136,9 @@ end
 -- by 0 = nobody gets it
 function Match.downed(n: number, by: number, assists: { number }, pos: Vector3)
 	if not scoring() then
+		return
+	elseif Match.mode == "Op" then
+		ctx.Ops.down(n, by, assists, pos)
 		return
 	end
 	local victim = ctx.Slots.list[n]
@@ -157,6 +197,10 @@ local function crew(): { string } -- who sits where, for the strength of the bas
 end
 
 function Match.seated(n: number)
+	if Match.mode ~= "Battle" then
+		ctx.Ops.seated(n)
+		return
+	end
 	local player = ctx.Slots.player(n) :: Player
 	local back = known[player.UserId] ~= nil -- lost the seat for a moment: on with it
 	known[player.UserId] = true
@@ -171,7 +215,7 @@ function Match.seated(n: number)
 	ctx.Planes.spawn(n)
 	if Match.phase == "Warmup" and ctx.Slots.first() then -- their first flight: get on with it
 		warmupEnds = math.min(warmupEnds, now() + Config.Phases.firstMatchWarmup)
-		Match.benches()
+		Match.hangarWait()
 	end
 end
 
@@ -185,7 +229,7 @@ local function setPhase(phase: string, length: number)
 	Broadcast.all("Phase", { phase = phase, endsAt = Match.endsAt })
 end
 
-local function setEnd(at: number)
+function Match.setEnd(at: number)
 	if Match.endsAt ~= at then
 		Match.endsAt = at
 		state:SetAttribute("EndsAt", at)
@@ -195,7 +239,11 @@ end
 -- FLY AGAIN: once every seated person has pressed it, the next match comes in a moment. Called again when somebody sits or leaves.
 function Match.recount()
 	local need, count = 0, 0
-	if Match.phase == "Results" then
+	if Match.mode == "Op" then
+		if Match.phase == "Results" then
+			need, count = ctx.Ops.recount()
+		end
+	elseif Match.phase == "Results" then
 		for _, s in ctx.Slots.list do
 			if s.player then
 				need += 1
@@ -205,28 +253,28 @@ function Match.recount()
 	end
 	state:SetAttribute("AgainNeed", need)
 	state:SetAttribute("AgainCount", count)
-	if need > 0 and count == need then
+	if Match.mode == "Battle" and need > 0 and count == need then
 		local soon = math.max(now(), beatEnds) + Config.Phases.again
 		if soon < Match.endsAt then
-			setEnd(soon)
+			Match.setEnd(soon)
 		end
 	end
 end
 
--- Warmup waits a while for people at the workbench. Called when one opens or closes it, or leaves.
-function Match.benches()
+-- Warmup waits a while for people in the hangar. Called when one opens or closes it, or leaves.
+function Match.hangarWait()
 	if Match.phase ~= "Warmup" then
 		return
 	end
 	local P = Config.Phases
-	local most = warmupAt + P.benchWarmup
+	local most = warmupAt + P.hangarWarmup
 	for _, s in ctx.Slots.list do
 		if s.player and s.busy then
-			setEnd(math.max(warmupEnds, most))
+			Match.setEnd(math.max(warmupEnds, most))
 			return
 		end
 	end
-	setEnd(if Match.endsAt > warmupEnds then math.min(Match.endsAt, math.max(warmupEnds, now() + P.benchClosed)) else warmupEnds)
+	Match.setEnd(if Match.endsAt > warmupEnds then math.min(Match.endsAt, math.max(warmupEnds, now() + P.hangarClosed)) else warmupEnds)
 end
 
 local function clearField()
@@ -259,7 +307,7 @@ warmup = function(short: boolean?)
 	warmupAt = now()
 	warmupEnds = warmupAt + length
 	setPhase("Warmup", length)
-	Match.benches()
+	Match.hangarWait()
 	table.clear(again)
 	Match.recount()
 	ctx.Planes.reset()
@@ -468,12 +516,315 @@ local function advance()
 	end
 end
 
+-- Modes --------------------------------------------------------------------------------------------------------------------------
+
+local function setMode(mode: string)
+	Match.mode = mode
+	state:SetAttribute("Mode", mode)
+end
+
+local function grounded() -- nobody flies, nothing is in the air
+	for _, slot in ctx.Slots.list do
+		ctx.Planes.away(slot.n)
+	end
+	homes[1], homes[2] = "", ""
+	state:SetAttribute("RedHome", "")
+	state:SetAttribute("BlueHome", "")
+	clearField()
+	table.clear(again)
+	table.clear(known)
+end
+
+local function newMatch()
+	Match.id += 1
+	state:SetAttribute("MatchId", Match.id)
+end
+
+function Match.hangar()
+	ctx.Ops.quit()
+	grounded()
+	setMode("Hangar")
+	setPhase("Hangar", 0)
+end
+
+function Match.startBattle(by: Player?)
+	ctx.Ops.quit()
+	grounded()
+	setMode("Battle")
+	HouseBuilder.use("House")
+	if by then
+		ctx.Slots.squad({})
+		warmup() -- the field first: joining looks at the bases
+		ctx.Slots.join(by)
+	else
+		warmup()
+	end
+	ctx.Slots.admit()
+end
+
+function Match.startOp(id: string, level: number, by: Player?, squad: { Player })
+	grounded()
+	setMode("Op")
+	newMatch()
+	opAt = now()
+	setPhase("Briefing", 0)
+	ctx.Ops.start(id, level, by, squad)
+	ctx.Slots.admit()
+	Match.recount()
+end
+
+function Match.fly() -- Ops: the map stands and everybody is here
+	clearField()
+	setPhase("Playing", 0)
+end
+
+function Match.over() -- Ops: won or lost. Nothing starts by itself after this
+	setPhase("Results", 0)
+	Match.recount()
+end
+
+local function teleport(player: Player, trip: Trip): boolean
+	trip.at = now()
+	local ok, err = pcall(function()
+		local options: any = Instance.new("TeleportOptions")
+		options:SetTeleportData(trip.wish)
+		options.ShouldReserveServer = trip.own
+		TeleportService:TeleportAsync(trip.place, { player }, options)
+	end)
+	if not ok then
+		warn("teleport: " .. tostring(err))
+	end
+	return ok
+end
+
+-- To another server of ours; only with the place ids set up
+local function send(player: Player, place: number, wish: { [string]: any }, own: boolean): boolean
+	if place == 0 or RunService:IsStudio() then
+		return false
+	end
+	local old = trips[player]
+	if old and now() - old.at < GIVE_UP then
+		return true -- on the way already
+	end
+	local trip: Trip = { place = place, wish = wish, own = own, at = 0, failed = false }
+	trips[player] = trip
+	local ok = teleport(player, trip)
+	if not ok and trips[player] == trip then
+		trips[player] = nil
+	end
+	return ok
+end
+
+-- Roblox says later that a journey did not begin: once more, then say so
+local function stranded(player: Player, result: any, message: any)
+	local trip = trips[player]
+	if not trip or result == Enum.TeleportResult.IsTeleporting then
+		return
+	end
+	warn(`teleport: {result} {message}`)
+	if not trip.failed then
+		trip.failed = true
+		Broadcast.to(player, "Travel", { away = true, text = "That didn't work. Trying again!" })
+		task.wait(RETRY)
+		if trips[player] ~= trip or player.Parent == nil or teleport(player, trip) then
+			return
+		end
+	end
+	trips[player] = nil
+	Broadcast.to(player, "Travel", { away = false, text = "You can't get there right now. Try again in a moment!" })
+end
+
+-- Until it is known what they have won: a save that is still on its way knows nothing. False: they have left
+local function settled(player: Player): boolean
+	while ctx.Profile.status(player) == "loading" do
+		task.wait(0.1)
+	end
+	return player.Parent ~= nil
+end
+
+local function others(player: Player): string? -- somebody else who flies here
+	for _, slot in ctx.Slots.list do
+		if slot.player and slot.player ~= player then
+			return slot.attrs.Name
+		end
+	end
+	return nil
+end
+
+local function busy(who: string): string
+	local m = ctx.Ops.active
+	return `{who} is flying {if Match.mode == "Op" and m then m.def.name else "Battle"}. Press JOIN!`
+end
+
+local function sit(player: Player): (any, string?)
+	Broadcast.ready(player)
+	ctx.Slots.join(player)
+	if not ctx.Slots.of(player) then
+		return nil, "All seats are taken. You are next!"
+	end
+	return { mode = Match.mode }
+end
+
+local function wantOp(player: Player, _data: any, args: { [string]: any }): (any, string?)
+	local id, level = args.id, args.level
+	local def = if type(id) == "string" then OpsConfig.Operations[id] else nil
+	if not def or type(level) ~= "number" or level % 1 ~= 0 or level < 1 or level > #OpsConfig.Levels then
+		return nil, "Unknown mission"
+	end
+	if not settled(player) then
+		return nil, "Not in the game"
+	end
+	local mayStart, why = ctx.Profile.opOpen(player, id, level)
+	local who = others(player)
+	local m = ctx.Ops.active
+	local coming = Match.phase == "Briefing" or (Match.phase == "Playing" and now() - opAt < TWICE)
+	if Match.mode == "Op" and coming and m and m.id == id and m.level == level and ctx.Slots.of(player) then
+		return { mode = "Op" } -- pressed twice: it is coming
+	end
+	if Match.mode == "Op" and m and who then
+		if Match.phase == "Results" then
+			if not mayStart then
+				return nil, why
+			end
+			Broadcast.ready(player)
+			ctx.Slots.join(player) -- somebody new sits down first, or waits for a seat
+			ctx.Ops.press(player, id, level)
+			Match.recount()
+			return { mode = "Op", waiting = true }
+		elseif m.id == id and m.level == level then
+			return sit(player)
+		end
+	end
+	if not mayStart then
+		return nil, why
+	elseif who then
+		if send(player, Places.Ops, { what = "StartOp", id = id, level = level }, true) then
+			return { mode = "Op", away = true }
+		end
+		return nil, busy(who)
+	elseif battleOnly then
+		if send(player, Places.Ops, { what = "StartOp", id = id, level = level }, false) then
+			return { mode = "Op", away = true }
+		end
+		who = others(player) -- somebody may have sat down meanwhile
+		if who then
+			return nil, busy(who)
+		end
+	end
+	Broadcast.ready(player)
+	Match.startOp(id, level, player, { player })
+	return { mode = "Op" }
+end
+
+local function wantBattle(player: Player): (any, string?)
+	if Match.mode == "Battle" then
+		return sit(player)
+	elseif not battleOnly and send(player, Places.Battle, { what = "StartBattle" }, false) then
+		return { mode = "Battle", away = true }
+	end
+	local who = others(player)
+	if who then
+		return nil, busy(who)
+	end
+	Broadcast.ready(player)
+	Match.startBattle(player)
+	return { mode = "Battle" }
+end
+
+local function wantIn(player: Player): (any, string?)
+	if Match.mode == "Hangar" then
+		return nil, "Nobody is flying yet. Pick a mission!"
+	end
+	return sit(player)
+end
+
+-- `Play` without a wish: the next mission from the Hangar, else in with the others
+function Match.play(player: Player)
+	if Match.mode == "Hangar" and not settled(player) then
+		return
+	end
+	if ctx.Slots.of(player) or now() - (refused[player] or 0) < 3 then
+		return
+	elseif Match.mode == "Hangar" then
+		local id, level = OpsConfig.FirstFlight.op, OpsConfig.FirstFlight.level
+		local data = ctx.Profile.get(player)
+		if data then
+			id, level = Economy.nextOp(data.ops)
+		end
+		wantOp(player, data, { id = id, level = level })
+	else
+		sit(player)
+	end
+end
+
+local function listen()
+	local wishes: { [string]: (Player, any, { [string]: any }) -> (any, string?) } = {
+		StartOp = wantOp,
+		StartBattle = function(player)
+			return wantBattle(player)
+		end,
+		JoinMode = function(player)
+			return wantIn(player)
+		end,
+	}
+	for name, fn in wishes do
+		ctx.Profile.action(name, function(player: Player, data: any, args: { [string]: any })
+			local answer: any, why: string? = fn(player, data, args)
+			refused[player] = if answer then nil else now()
+			return answer, why
+		end, { rate = 1, burst = 4, any = true })
+	end
+	-- sent here by another server of ours, with a wish. A client could have made it up: it goes through the same checks
+	Broadcast.onReady(function(player: Player)
+		local ok, join = pcall(function(): any
+			return player:GetJoinData()
+		end)
+		local wish: any = if ok and type(join) == "table" then join.TeleportData else nil
+		if type(wish) ~= "table" or (wish.what ~= "StartOp" and wish.what ~= "StartBattle") then
+			return
+		end
+		task.spawn(function()
+			if not settled(player) or ctx.Slots.of(player) then
+				return
+			end
+			local answer: any, why: string?
+			if wish.what == "StartOp" then
+				answer, why = wantOp(player, nil, wish)
+			else
+				answer, why = wantBattle(player)
+			end
+			if answer then
+				Broadcast.to(player, "Arrived", { mode = Match.mode })
+			else
+				Broadcast.to(player, "Travel", { away = false, text = why or "Pick a mission!" })
+			end
+		end)
+	end)
+	TeleportService.TeleportInitFailed:Connect(stranded)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		refused[player] = nil
+		trips[player] = nil
+	end)
+end
+
 local function step(dt: number)
 	local time = now()
-	if time >= Match.endsAt then
+	if Match.mode ~= "Battle" or not battleOnly then
+		if Match.mode ~= "Hangar" and ctx.Slots.humans() == 0 then
+			if battleOnly then
+				Match.startBattle() -- a mission flown here because the journey failed: back to what this server is for
+			else
+				Match.hangar()
+			end
+		end
+		if Match.mode == "Hangar" then
+			return
+		end
+	end
+	if Match.mode == "Battle" and time >= Match.endsAt then
 		advance()
 	end
-	for _, name in STEPS do
+	for _, name in if Match.mode == "Op" then OP_STEPS else STEPS do
 		local ok, err = pcall(ctx[name].step, dt, time)
 		if not ok then
 			Match.faults += 1
@@ -483,7 +834,7 @@ local function step(dt: number)
 			end
 		end
 	end
-	if fallen and scoring() then
+	if fallen and scoring() and Match.mode == "Battle" then
 		results()
 	end
 end
@@ -513,10 +864,17 @@ function Match.start(_: any)
 			Match.recount()
 		end
 	end)
+	listen()
+	ctx.Ops.listen()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		again[player] = nil
 	end)
-	warmup()
+	battleOnly = HouseBuilder.battle()
+	if battleOnly then
+		Match.startBattle()
+	else
+		Match.hangar()
+	end
 	RunService.Heartbeat:Connect(step)
 end
 

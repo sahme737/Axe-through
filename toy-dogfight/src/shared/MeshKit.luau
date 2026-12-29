@@ -160,6 +160,11 @@ local function dress(part: BasePart, finish: Finish)
 	part.Massless = true
 end
 
+-- A mesh with pictures: only the colour shows through them, so shine, glass and materials of a paint do not count.
+local function dressSkin(part: BasePart, finish: Finish)
+	dress(part, { color = finish.color })
+end
+
 local function makePart(spec: Spec, finish: Finish, scale: number): BasePart
 	local part: BasePart
 	if spec.shape == "Wedge" then
@@ -193,6 +198,7 @@ export type Options = {
 	detail: boolean?, -- false leaves the small parts out (far away, or low quality)
 	scale: number?,
 	meshes: string?, -- mesh set name in Config/Models.luau, e.g. "sprout"
+	bare: { [string]: boolean }?, -- "piece.Slot" of an uploaded mesh that is left out (wheels of a plane on a stand)
 	root: string?, -- name for the PrimaryPart
 	parts: { [string]: boolean }?, -- pieces built from parts even when a mesh is uploaded
 	recolor: { [string]: string }?, -- "piece.Slot" -> the slot whose finish it takes instead
@@ -238,11 +244,18 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 			end
 			meshed[piece] = true
 			for _, entry in entries do
+				if opt.bare and opt.bare[piece .. "." .. entry.slot] then
+					continue
+				end
 				local part = entry.template:Clone()
 				part.Name = piece .. "_" .. entry.slot
 				part.Size = entry.size * scale
 				local slot = recolor[piece .. "." .. entry.slot] or entry.slot
-				dress(part, finishOf(slot))
+				if entry.skinned then
+					dressSkin(part, finishOf(slot))
+				else
+					dress(part, finishOf(slot))
+				end
 				part.Anchored = false
 				part:SetAttribute("Piece", piece)
 				part:SetAttribute("Slot", slot)
@@ -324,74 +337,131 @@ function MeshKit.spin(model: Model, angle: number)
 end
 
 -- Uploaded meshes -----------------------------------------------------------------------------------
--- The server turns ids into template MeshParts; clients clone them. No ids: nothing happens.
+-- The ids live in assets/ids.json; tools/paste_ids.py writes them into Config/Models and makes the pictures of the meshes, one
+-- SurfaceAppearance each, in Shared/Skins (a script cannot set those at run time). The server turns ids into template
+-- MeshParts that already wear their pictures; clients clone them. No ids: nothing happens.
 
-export type Entry = { slot: string, template: MeshPart, size: Vector3, center: Vector3, spin: Vector3?, axis: Vector3? }
+export type Entry = { slot: string, template: MeshPart, size: Vector3, center: Vector3, spin: Vector3?, axis: Vector3?, skinned: boolean }
 local FOLDER = "ToyMeshes"
 local folder: Instance? = nil
 
 function MeshKit.loadServer()
 	local AssetService = game:GetService("AssetService")
+	local skins = script.Parent:FindFirstChild("Skins")
 	local home = Instance.new("Folder")
 	home.Name = FOLDER
-	home.Parent = ReplicatedStorage
 	folder = home
+	local left = 0
+	local function done(n: number)
+		left += n
+		home:SetAttribute("Loading", left)
+	end
+	done(0)
+	home.Parent = ReplicatedStorage
 	for key, id in Data.Ids do
-		if id ~= "" then
-			task.spawn(function()
-				local ok, result = pcall(function(): any
-					return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
-				end)
-				if ok and result then
-					local part = result :: MeshPart
-					part.Name = key
-					part.Anchored = true
-					part.Parent = home
-				else
-					warn(`[MeshKit] {key} failed to load, using parts: {tostring(result)}`)
-				end
-			end)
+		local info = Data.Meshes[key]
+		local skin = if info and info.skin and skins then skins:FindFirstChild(info.skin) else nil
+		-- without its pictures a mesh would be plain grey: it waits, the parts stay
+		if id == "" or (info and info.skin and not skin) then
+			continue
 		end
+		done(1)
+		task.spawn(function()
+			local ok, result = pcall(function(): any
+				return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
+			end)
+			if ok and result then
+				local part = result :: MeshPart
+				part.Name = key
+				part.Anchored = true
+				if skin then
+					skin:Clone().Parent = part
+				end
+				part.Parent = home
+			else
+				warn(`[MeshKit] {key} failed to load, using parts: {tostring(result)}`)
+			end
+			done(-1)
+		end)
+	end
+end
+
+local function find(): Instance?
+	folder = folder or ReplicatedStorage:FindFirstChild(FOLDER)
+	return folder
+end
+
+-- fn() once, when the last mesh has arrived. Never when they are all there already, or when there are none.
+function MeshKit.onReady(fn: () -> ())
+	local home = find()
+	local left = home and home:GetAttribute("Loading")
+	if home and type(left) == "number" and left > 0 then
+		local link: RBXScriptConnection? = nil
+		link = home:GetAttributeChangedSignal("Loading"):Connect(function()
+			if home:GetAttribute("Loading") == 0 and link then
+				link:Disconnect()
+				link = nil
+				fn()
+			end
+		end)
 	end
 end
 
 local cached: { [string]: { [string]: { Entry } } } = {}
 
--- The pieces of a set whose every mesh is loaded.
+-- The pieces of a set whose every mesh is loaded, with its pictures if it has some.
 function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 	if cached[set] then
 		return cached[set]
 	end
-	local home = folder or ReplicatedStorage:FindFirstChild(FOLDER)
+	local home = find()
 	local out: { [string]: { Entry } } = {}
 	if not home then
 		return out
 	end
-	folder = home
+	local left = home:GetAttribute("Loading") -- read before looking: what comes later is seen next time
 	local broken: { [string]: boolean } = {}
-	local waiting = false
 	for key, info in Data.Meshes do
 		if info.set == set then
 			local template = home:FindFirstChild(key)
-			if template and template:IsA("MeshPart") then
+			local skinned = template ~= nil and template:FindFirstChildOfClass("SurfaceAppearance") ~= nil
+			if template and template:IsA("MeshPart") and (skinned or not info.skin) then
 				out[info.piece] = out[info.piece] or {}
-				table.insert(
-					out[info.piece],
-					{ slot = info.slot, template = template, size = info.size, center = info.center, spin = info.spin, axis = info.axis }
-				)
+				table.insert(out[info.piece], {
+					slot = info.slot,
+					template = template,
+					size = info.size,
+					center = info.center,
+					spin = info.spin,
+					axis = info.axis,
+					skinned = skinned,
+				})
 			else
 				broken[info.piece] = true
-				waiting = waiting or (Data.Ids[key] or "") ~= ""
 			end
 		end
 	end
 	for piece in broken do
 		out[piece] = nil
 	end
-	if not waiting then
+	if left == nil or left == 0 then
 		cached[set] = out
 	end
 	return out
+end
+
+-- Is there such a set, and is all of it here? For things that would look odd half and half, like a jet.
+function MeshKit.whole(set: string): boolean
+	local pieces, any = MeshKit.meshesFor(set), false
+	for _, info in Data.Meshes do
+		if info.set == set then
+			any = true
+			if not pieces[info.piece] then
+				return false
+			end
+		end
+	end
+	return any
 end
 
 -- The two corners of the upright box round one spec.

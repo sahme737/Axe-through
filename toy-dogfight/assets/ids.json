@@ -1,0 +1,181 @@
+{
+ "meshes": {
+  "talon": {
+   "talon_fuselage_Paint": "",
+   "talon_fuselage_Team": "",
+   "talon_wingL_Paint": "",
+   "talon_wingL_Team": "",
+   "talon_wingR_Paint": "",
+   "talon_wingR_Team": "",
+   "talon_tail_Team": "",
+   "talon_engine_Steel": "",
+   "talon_wheels_Shell": ""
+  },
+  "talonMenu": {
+   "talonMenu_fuselage_Paint": "",
+   "talonMenu_fuselage_Team": "",
+   "talonMenu_wingL_Paint": "",
+   "talonMenu_wingL_Team": "",
+   "talonMenu_wingR_Paint": "",
+   "talonMenu_wingR_Team": "",
+   "talonMenu_tail_Team": "",
+   "talonMenu_engine_Steel": "",
+   "talonMenu_cockpit_Dark": "",
+   "talonMenu_cockpit_Canopy": "",
+   "talonMenu_wheels_Shell": "",
+   "talonMenu_wheels_Rubber": ""
+  },
+  "manta": {
+   "manta_fuselage_Stealth": "",
+   "manta_wingL_Stealth": "",
+   "manta_wingL_Team": "",
+   "manta_wingR_Stealth": "",
+   "manta_wingR_Team": "",
+   "manta_cockpit_Dark": "",
+   "manta_engine_Burnt": ""
+  },
+  "mantaMenu": {
+   "mantaMenu_fuselage_Stealth": "",
+   "mantaMenu_wingL_Stealth": "",
+   "mantaMenu_wingL_Team": "",
+   "mantaMenu_wingR_Stealth": "",
+   "mantaMenu_wingR_Team": "",
+   "mantaMenu_cockpit_Dark": "",
+   "mantaMenu_engine_Burnt": "",
+   "mantaMenu_wheels_Rubber": ""
+  },
+  "arrow": {
+   "arrow_fuselage_Stealth": "",
+   "arrow_fuselage_Team": "",
+   "arrow_wingL_Stealth": "",
+   "arrow_wingL_Team": "",
+   "arrow_wingR_Stealth": "",
+   "arrow_wingR_Team": "",
+   "arrow_engine_Stealth": "",
+   "arrow_engine_Team": "",
+   "arrow_engine_Steel": "",
+   "arrow_tail_Team": "",
+   "arrow_wheels_Trim": ""
+  },
+  "arrowMenu": {
+   "arrowMenu_fuselage_Stealth": "",
+   "arrowMenu_fuselage_Team": "",
+   "arrowMenu_wingL_Stealth": "",
+   "arrowMenu_wingL_Team": "",
+   "arrowMenu_wingR_Stealth": "",
+   "arrowMenu_wingR_Team": "",
+   "arrowMenu_engine_Stealth": "",
+   "arrowMenu_engine_Team": "",
+   "arrowMenu_engine_Steel": "",
+   "arrowMenu_tail_Team": "",
+   "arrowMenu_wheels_Trim": "",
+   "arrowMenu_cockpit_Dark": "",
+   "arrowMenu_cockpit_Canopy": "",
+   "arrowMenu_wheels_Rubber": ""
+  },
+  "grizzly": {
+   "grizzly_fuselage_Paint": "",
+   "grizzly_wingL_Paint": "",
+   "grizzly_wingL_Team": "",
+   "grizzly_wingR_Paint": "",
+   "grizzly_wingR_Team": "",
+   "grizzly_engine_Paint": "",
+   "grizzly_engine_Team": "",
+   "grizzly_engine_Steel": "",
+   "grizzly_engine_Gun": "",
+   "grizzly_tail_Team": "",
+   "grizzly_wheels_Trim": ""
+  },
+  "grizzlyMenu": {
+   "grizzlyMenu_fuselage_Paint": "",
+   "grizzlyMenu_wingL_Paint": "",
+   "grizzlyMenu_wingL_Team": "",
+   "grizzlyMenu_wingR_Paint": "",
+   "grizzlyMenu_wingR_Team": "",
+   "grizzlyMenu_engine_Paint": "",
+   "grizzlyMenu_engine_Team": "",
+   "grizzlyMenu_engine_Steel": "",
+   "grizzlyMenu_engine_Gun": "",
+   "grizzlyMenu_tail_Team": "",
+   "grizzlyMenu_wheels_Trim": "",
+   "grizzlyMenu_cockpit_Dark": "",
+   "grizzlyMenu_cockpit_Canopy": "",
+   "grizzlyMenu_wheels_Rubber": ""
+  },
+  "workshop": {
+   "workshop_shelf_Baked": "",
+   "workshop_spanners_Baked": "",
+   "workshop_pliers_Baked": "",
+   "workshop_hammers_Baked": "",
+   "workshop_vice_Baked": "",
+   "workshop_brushes_Baked": "",
+   "workshop_screwdriver_Baked": "",
+   "workshop_spanner_Baked": "",
+   "workshop_sprue_Baked": "",
+   "workshop_caliper_Baked": "",
+   "workshop_coins_Baked": "",
+   "workshop_bolts_Baked": "",
+   "workshop_lamp_Baked": "",
+   "workshop_bench_Wood": "",
+   "workshop_wall_Peg": "",
+   "workshop_window_View": "",
+   "workshop_plans_PrintA": "",
+   "workshop_plans_PrintB": "",
+   "workshop_window_Frame": "",
+   "workshop_shelf_WalnutB": "",
+   "workshop_bench_WalnutB": ""
+  },
+  "stand": {
+   "stand_stand_Baked": ""
+  }
+ },
+ "textures": {
+  "arrow": {
+   "Color": "",
+   "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  },
+  "grizzly": {
+   "Color": "",
+   "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  },
+  "manta": {
+   "Color": "",
+   "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  },
+  "talon": {
+   "Color": "",
+   "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  },
+  "workshop": {
+   "Color": "",
+   "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  }
+ },
+ "pictures": {
+  "general": "",
+  "poster_toystorm": "",
+  "poster_rubberduck": "",
+  "poster_bigbones": "",
+  "icon_hangar": "",
+  "icon_missile": "",
+  "icon_friends": "",
+  "icon_battle": "",
+  "icon_gear": "",
+  "icon_lock": "",
+  "workshop_bench": "",
+  "workshop_blueprint_manta": "",
+  "workshop_blueprint_talon": "",
+  "workshop_wall": "",
+  "workshop_window": ""
+ }
+}

@@ -16,7 +16,9 @@ local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local TargetRules = require(Shared.TargetRules)
 local TrainPath = require(Shared.TrainPath)
+local Theme = require(Shared.Config.Theme)
 local Ui = require(Shared.Config.Ui)
+local Icons = require(script.Parent.Parent.Icons)
 local UiKit = require(script.Parent.Parent.UiKit)
 local Warnings = require(script.Parent.Parent.Warnings)
 
@@ -76,8 +78,8 @@ local double: any -- "HITS x2" in the last minute
 local task_: { holder: any, label: any, stripe: any, bar: UiKit.Bar, number: any, row: any, pips: { any }, key: string }
 local count: { box: any, letters: UiKit.Prize, last: number }
 
-local GOLD_INK = Color3.fromRGB(52, 30, 6)
-local PILLOW = Color3.fromRGB(255, 240, 214)
+local GOLD_INK = C.onBrass
+local PILLOW = C.lost
 local BAR_W, FORT_W, CLOCK_W = 214, 74, 100
 local BAR_AT = 52 -- the bar starts where the fort ends: its last quarter must not hide behind it
 
@@ -116,7 +118,7 @@ local function buildBase(top: any, team: number)
 		Position = UDim2.new(if left then 0 else 1, (if left then 1 else -1) * (FORT_W / 2 - 18), 0, 27),
 		Size = UDim2.fromOffset(FORT_W, 62),
 		ZIndex = 6,
-	}, box, { yaw = if left then 205 else 155, tilt = 12, margin = 1.02, fov = 18, ambient = Color3.fromRGB(186, 188, 200) })
+	}, box, { yaw = if left then 205 else 155, tilt = 12, margin = 1.02, fov = 18, ambient = Theme.View.marker })
 	local pillow = UiKit.plate({ Name = "Pillows", AnchorPoint = V2(if left then 1 else 0, 0), Position = UDim2.new(if left then 1 else 0, if left then -12 else 12, 0, 50), Size = UDim2.fromOffset(104, 24), Visible = false }, box, 7, 0.08, 0)
 	UiKit.view({ Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(28, 22) }, UiKit.toy("cushion"), { yaw = 205, tilt = 24, margin = 1 }, pillow.body)
 	text("PILLOWS", { Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -40, 1, -1) }, pillow.body, "head", 15, PILLOW, "Center")
@@ -136,8 +138,10 @@ local function buildBase(top: any, team: number)
 	}
 end
 
+local score: any -- the two bases and the clock: not in a mission
 local function buildScore(root: any)
 	local top = group({ Name = "Score", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(CLOCK_W + 2 * BAR_W, 112) }, root)
+	score = top
 	buildBase(top, 1)
 	buildBase(top, 2)
 	local clock = UiKit.plate({ Name = "Clock", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 3), Size = UDim2.fromOffset(CLOCK_W, 54), ZIndex = 8 }, top, 11, 0, 0.8)
@@ -278,7 +282,7 @@ local function updateCount(left: number, on: boolean)
 	if whole ~= count.last then
 		count.last = whole
 		local late = whole <= 3
-		count.letters.set(tostring(whole), if late then Color3.fromRGB(255, 196, 160) else C.brassUp, if late then Ui.Team[1].main else C.brass, if hud.height < 600 then 56 else 68)
+		count.letters.set(tostring(whole), if late then C.late else C.brassUp, if late then Ui.Team[1].main else C.brass, if hud.height < 600 then 56 else 68)
 		UiKit.pop(count.letters.gui, 1.45)
 	end
 end
@@ -335,6 +339,12 @@ end
 
 local lastTick = -1
 local function updateScore(now: number)
+	local battle = not ctx.Mission.on()
+	score.Visible = battle
+	if not battle then
+		count.box.Visible = false
+		return
+	end
 	updateBase(1, now)
 	updateBase(2, now)
 	local phase = UiKit.get("Phase")
@@ -344,7 +354,7 @@ local function updateScore(now: number)
 		clockLabel.Text = clock
 	end
 	local last = phase == "Finale"
-	clockLabel.TextColor3 = if last then Color3.fromRGB(56, 32, 6) else C.light
+	clockLabel.TextColor3 = if last then C.onBrass else C.light
 	clockPaint.Color = if last then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(C.navyUp, C.navy)
 	if last ~= double.Visible then
 		double.Visible = last
@@ -408,7 +418,7 @@ local function buildOwn(root: any)
 
 	local wide = GAUGE_W - 72 - 10
 	healthBar = UiKit.bar({ Name = "Health", Position = UDim2.fromOffset(72, 7), Size = UDim2.fromOffset(wide, 21) }, plate.body, C.goodUp, C.good)
-	lost = new("Frame", { Name = "Lost", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 236, 214), ZIndex = 0 }, healthBar.gui)
+	lost = new("Frame", { Name = "Lost", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.lost, ZIndex = 0 }, healthBar.gui)
 	UiKit.corner(lost)
 	healthLabel = text("100", { Size = UDim2.new(1, 0, 1, -1), ZIndex = 5 }, healthBar.gui, "number", 18, C.light, "Center")
 	UiKit.outline(healthLabel, 1.75, C.ink, 0.2)
@@ -425,7 +435,7 @@ local function buildOwn(root: any)
 		cap:SetAttribute("Battery", i)
 	end
 	power = { tile = tile, number = number, cells = cells, level = 0, into = -1 }
-	boostBar = UiKit.bar({ Name = "Boost", Position = UDim2.fromOffset(72, 51), Size = UDim2.fromOffset(wide, 7) }, plate.body, C.light, Color3.fromRGB(150, 190, 240))
+	boostBar = UiKit.bar({ Name = "Boost", Position = UDim2.fromOffset(72, 51), Size = UDim2.fromOffset(wide, 7) }, plate.body, C.light, C.mute)
 
 	-- keyboard and gamepad only; on touch it lives on the button
 	local beside = GAUGE_W / 2 + 10
@@ -502,7 +512,7 @@ local function updatePower(slot: any)
 	power.number.Text = tostring(level)
 	for i, cell in power.cells do
 		local lit = i <= into
-		cell.paint.Color = if lit then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(Color3.fromRGB(14, 22, 40), Color3.fromRGB(8, 13, 25))
+		cell.paint.Color = if lit then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(C.cellUp, C.cellDown)
 		cell.gui.Cap.BackgroundColor3 = if lit then C.brass else C.navyLine
 		if lit and more and i > power.into and not rose then
 			UiKit.pop(cell.gui, 1.5)
@@ -542,8 +552,8 @@ local function updateOwn(now: number)
 				UiKit.tween(lost, 0.01, { Size = UDim2.fromScale(share, 1) })
 			end
 			shownShare = share
-			healthBar.color(if hurt then Color3.fromRGB(255, 146, 116) else C.goodUp, if hurt then Ui.Team[1].main else C.good)
-			healthLabel.TextColor3 = if hurt then Color3.fromRGB(255, 160, 140) else C.light
+			healthBar.color(if hurt then C.hurtUp else C.goodUp, if hurt then Ui.Team[1].main else C.good)
+			healthLabel.TextColor3 = if hurt then C.hurtText else C.light
 		end
 		updatePower(slot)
 		if pilot.state then
@@ -752,7 +762,7 @@ local function bigPointer()
 		UiKit.corner(ring, 10)
 		gate.rings[i] = { gui = ring, line = UiKit.stroke(ring, C.brassUp, if i == 1 then 5 else 3, 0) }
 	end
-	big = { icon = "", edge = edge, view = UiKit.view({ Name = "Icon", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(52, 48) }, nil, { yaw = 205, tilt = 14, margin = 1, fov = 20, ambient = Color3.fromRGB(186, 188, 200) }, p.plate) }
+	big = { icon = "", edge = edge, view = UiKit.view({ Name = "Icon", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromOffset(52, 48) }, nil, { yaw = 205, tilt = 14, margin = 1, fov = 20, ambient = Theme.View.marker }, p.plate) }
 end
 
 local MODEL: { [string]: string } = { jar = "jamjar", boats = "duck" }
@@ -762,7 +772,7 @@ local function setIcon(icon: string)
 	end
 	big.icon = icon
 	local kind, team = string.match(icon, "^(%a+)(%d)$")
-	local model: any = if kind == "train" then UiKit.pickup("firework") else UiKit.toy(MODEL[kind :: string] or kind :: string, { team = tonumber(team), detail = false })
+	local model: any = if kind == nil then Icons.plain(Icons.model(icon)) elseif kind == "train" then UiKit.pickup("firework") else UiKit.toy(MODEL[kind :: string] or kind :: string, { team = tonumber(team), detail = false })
 	big.view.set(model)
 	local mark = pointers[BIG].mark
 	mark.Visible = model == nil
@@ -975,7 +985,16 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 	local guided = Hud.guide and UiKit.pose(Hud.guide)
 	local job, def = UiKit.job()
 	local stays = guided ~= nil -- in a fight the marker leaves, unless you carry something home or it is your first target
-	if alive and myTeam ~= 0 and UiKit.get("Phase") ~= "Results" then
+	if alive and ctx.Mission.on() then
+		-- a mission: the server says where; the thing itself is on the marker
+		local goal, icon = ctx.Mission.goal()
+		if goal then
+			stays = true
+			if (goal - me).Magnitude > H.goalNear then
+				bigPoint(icon, goal, me, "", C.brassUp, ctx.Things.GOAL)
+			end
+		end
+	elseif alive and myTeam ~= 0 and UiKit.get("Phase") ~= "Results" then
 		local at: Vector3?, word = nil, ""
 		if guided then
 			local target = TargetRules.byNumber[Hud.guide :: number]
@@ -1012,7 +1031,9 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 			used[BIG] = nil
 			gate.box.Visible = false
 		else
-			shrink(pointers[BIG].box, share)
+			-- in a mission it pulses when nothing has happened for a while
+			local lost = ctx.Mission.on() and UiKit.state:FindFirstChild("Op") and (UiKit.state.Op:GetAttribute("Help") or 0) > 0
+			shrink(pointers[BIG].box, if lost then share * (1.15 + 0.2 * math.sin(UiKit.now() * 6)) else share)
 		end
 	end
 
@@ -1024,7 +1045,10 @@ local function pointAll(me: Vector3, myTeam: number, _now: number)
 			if cf then
 				local team = slot:GetAttribute("Team") or 0
 				local d = (cf.Position - me).Magnitude
-				if UiKit.isMate(n) and calm > 0.5 then
+				local word = ctx.Mission.call(n)
+				if word then
+					point("mate" .. n, cf.Position, team, word, C.brassUp)
+				elseif UiKit.isMate(n) and calm > 0.5 then
 					point("mate" .. n, cf.Position, team, tostring(slot:GetAttribute("Name")), C.brassUp, true)
 				elseif team ~= myTeam and d < foeNear and not slot:GetAttribute("Protected") then
 					foe, foeAt, foeNear = n, cf.Position, d
@@ -1194,7 +1218,7 @@ local function updateMarks(now: number)
 
 	-- rocket lock: hold the enemy inside the cone
 	local L = Combat.Lock
-	local wants = slot ~= nil and slot:GetAttribute("Special") == "rocket"
+	local wants = slot ~= nil and ctx.Shots.homes(slot:GetAttribute("Special"))
 	if wants and best and bestDot > math.cos(math.rad(L.cone)) then
 		if lockSlot ~= best then
 			lockSlot, lockSince = best, now

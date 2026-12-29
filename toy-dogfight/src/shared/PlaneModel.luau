@@ -1,5 +1,5 @@
 --!strict
--- The six toy planes, each made of 8 kit pieces. Forward is -Z, up is +Y, wingspan about 9 studs.
+-- The toy planes, each made of 8 kit pieces: six propeller planes here, five fancy ones in Jets.luau. Forward is -Z, up is +Y, wingspan about 9 studs.
 --
 --   PlaneModel.build(planeId, look, options?): Model   anchored PrimaryPart "Body", all else welded to it.
 --       Move it with PlaneModel.place(model, cf) or model:PivotTo(cf). Never anchor the other parts.
@@ -13,10 +13,13 @@
 --       pods, 3 a brass nose ring, 4 twin kazoo boosters, 5 a big wind-up key at the back. For show: hit sizes never change.
 --       The key turns with PlaneModel.wind(model, angle); PlaneModel.spin does it too.
 --       Attribute "Toys"; parts are named ToyGun, ToyPod, ToyRing, ToyKazoo, ToyKey.
+--   PlaneModel.animate(model, clock, power, firing?, doors?)   jets only (attribute "Jet"): call it every frame instead of
+--       spin. Flames follow `power` (0 parked, 0.5 cruising, 1 boost). On a propeller plane it does nothing.
 --   PlaneModel.pieces(planeId): {PieceInfo}            in building order.
 --   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
 --   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
 local Avatar = require(script.Parent.Config.Effects).Avatar
+local Jets = require(script.Parent.Jets)
 local Kits = require(script.Parent.Config.Kits)
 local MeshKit = require(script.Parent.MeshKit)
 local Paints = require(script.Parent.Paints)
@@ -33,8 +36,9 @@ local ball, block, rod, drum, tri = MeshKit.ball, MeshKit.block, MeshKit.rod, Me
 local SIDES = { -1, 1 }
 
 PlaneModel.Order = Kits.PieceOrder :: { string }
-PlaneModel.MaxParts = 69 -- plus the invisible Body
-PlaneModel.Ids = { "sprout", "dart", "bumble", "loop", "comet", "mallard" }
+PlaneModel.MaxParts = 69 -- plus the invisible Body: small things go until a plane is this light
+PlaneModel.MostParts = 84 -- what a plane may weigh wearing everything at once
+PlaneModel.Ids = { "sprout", "dart", "bumble", "loop", "comet", "mallard", "talon", "manta", "grizzly", "arrow", "saucer" }
 
 local LABELS: { [string]: string } = {
 	fuselage = "Fuselage",
@@ -69,6 +73,11 @@ type Plane = {
 	seat: Vector3, -- the pilot's neck
 	seatSize: number, -- 1 = Sprout's pilot
 	seatBack: number, -- how much further back a real player sits
+	hinges: { [string]: { at: Vector3, axis: Vector3, range: number } }, -- doors
+	flames: { [string]: { from: Vector3, dir: Vector3, size: Vector3 } }?, -- jets
+	shell: Paints.Hull?, -- the painted front, when the body is not one ellipsoid
+	seam: number?,
+	plain: boolean?, -- no paint pattern on the body
 	peg: number, -- first of the cockpit parts that make room for a real player
 }
 
@@ -95,6 +104,7 @@ local function new(team: number): Plane
 		seat = Vector3.zero,
 		seatSize = 1,
 		seatBack = 0,
+		hinges = {},
 		peg = math.huge,
 	}
 end
@@ -227,6 +237,18 @@ local function wing(p: Plane, side: number, w: Wing, tag: string?)
 		stripe(cut + 0.46, 0.17)
 	else
 		stripe(cut + 0.3, 0.4)
+	end
+	if Paints.livery(p.team) then -- panel lines: along the chord twice, and the flap
+		list.detail, list.group, list.keep = true, "lines", true
+		for _, u in { cut - 0.04, w.span * 0.95 } do
+			local l, t = edge(u)
+			slab("Line", u, 0.045, l + 0.14, t - 0.12, 0.022)
+		end
+		local mid = (cut + w.span) / 2
+		local l, t = edge(mid)
+		local back = (t - l) * 0.24
+		block(list, "Line", v3(w.span - cut - 0.1, 0.06, 0.055), rot * lean + pt(mid, t - back, w.thick * (back / (t - l) - 0.5)))
+		list.detail, list.group, list.keep = false, nil, false
 	end
 	if w.gun then
 		local l = edge(w.gun)
@@ -828,6 +850,11 @@ function BUILDERS.mallard(team: number): Plane
 	return p
 end
 
+Jets.add(BUILDERS, { new = new })
+for id, labels in Jets.Labels do
+	LABEL_OVERRIDES[id] = labels
+end
+
 -- Propellers and decals come from the look ----------------------------------------------------------
 
 local function addPropellers(p: Plane, id: string)
@@ -991,6 +1018,156 @@ local function addToys(p: Plane, level: number)
 	end
 end
 
+-- HATS ------------------------------------------------------------------------------------------------
+
+-- How high `spec` reaches at (x, z), or nil when it is not there.
+local function reach(spec: Spec, x: number, z: number): number?
+	local cf, half = spec.cf, spec.size / 2
+	local from, dir = cf:PointToObjectSpace(v3(x, 20, z)), cf:VectorToObjectSpace(v3(0, -1, 0))
+	if spec.shape == "Ball" then
+		local a, b = from / half, dir / half
+		local k, m = b:Dot(b), a:Dot(b)
+		local d = m * m - k * (a:Dot(a) - 1)
+		return if d >= 0 then 20 + (m + math.sqrt(d)) / k else nil
+	end
+	local near: any, far: any = -1000, 1000 -- others as their box: near enough under a hat
+	for _, axis in { X, Y, Z } do
+		local o, v, h = from:Dot(axis), dir:Dot(axis), half:Dot(axis)
+		if math.abs(v) > 1e-5 then
+			local a, b = (-h - o) / v, (h - o) / v
+			near, far = math.max(near, math.min(a, b)), math.min(far, math.max(a, b))
+		elseif math.abs(o) > h then
+			return nil
+		end
+	end
+	return if near <= far then 20 - near else nil
+end
+
+-- The top of whatever stands at (x, z), or nil.
+local function topAt(p: Plane, x: number, z: number): number?
+	local best = -1000
+	for _, piece in PlaneModel.Order do
+		for _, spec in p.lists[piece].specs do
+			if spec.spin == nil then
+				best = math.max(best, reach(spec, x, z) or -1000)
+			end
+		end
+	end
+	return if best > -1000 then best else nil
+end
+
+-- Each hat stands on the origin, its front towards -Z, about 1.1 wide and at most 1.5 tall. Three or four parts say what it is;
+-- what `bits` adds goes when the plane wears too much.
+local HATS: { [string]: (list: List, o: CFrame, bits: (fn: () -> ()) -> ()) -> () } = {
+	teacup = function(list, o, bits)
+		drum(list, "HatA", o * v3(0, 0.05, 0), o.YVector, 1.36, 0.1) -- saucer
+		drum(list, "HatA", o * v3(0, 0.22, 0), o.YVector, 0.6, 0.26)
+		drum(list, "HatA", o * v3(0, 0.56, 0), o.YVector, 0.94, 0.5)
+		drum(list, "HatB", o * v3(0, 0.7, 0), o.YVector, 0.97, 0.12)
+		drum(list, "HatTea", o * v3(0, 0.8, 0), o.YVector, 0.8, 0.06)
+		bits(function()
+			drum(list, "HatB", o * v3(0.54, 0.54, 0), o.ZVector, 0.46, 0.12) -- ear
+		end)
+	end,
+	cone = function(list, o, _bits)
+		block(list, "HatA", v3(1.16, 0.12, 1.16), o * at(0, 0.06, 0))
+		drum(list, "HatA", o * v3(0, 0.3, 0), o.YVector, 0.8, 0.5)
+		ball(list, "HatA", v3(0.81, 1.6, 0.81), o * at(0, 0.55, 0))
+		drum(list, "HatB", o * v3(0, 0.46, 0), o.YVector, 0.84, 0.2)
+		drum(list, "HatB", o * v3(0, 0.92, 0), o.YVector, 0.74, 0.16)
+	end,
+	sock = function(list, o, bits)
+		drum(list, "HatB", o * v3(0, 0.14, 0), o.YVector, 1.04, 0.28) -- ribbed cuff
+		rod(list, "HatA", o * v3(0, 0.2, 0), o * v3(0, 0.78, 0.1), 0.88)
+		ball(list, "HatB", v3(0.92, 0.8, 0.86), o * at(0, 0.86, 0.16)) -- heel
+		rod(list, "HatA", o * v3(0, 0.88, 0.2), o * v3(0, 0.62, 1.0), 0.7)
+		ball(list, "HatB", v3(0.72, 0.66, 0.6), o * at(0, 0.58, 1.08)) -- toes
+		bits(function()
+			drum(list, "HatB", o * v3(0, 0.48, 0.05), o.YVector, 0.93, 0.12)
+		end)
+	end,
+	egg = function(list, o, bits)
+		ball(list, "HatA", v3(1.4, 0.2, 1.24), o * at(0, 0.08, 0))
+		ball(list, "HatA", v3(0.86, 0.17, 0.8), o * at(-0.44, 0.06, 0.42))
+		ball(list, "HatYolk", v3(0.68, 0.56, 0.68), o * at(0.06, 0.18, -0.04))
+		bits(function()
+			ball(list, "HatA", v3(0.7, 0.15, 0.9), o * at(0.5, 0.05, 0.3))
+			ball(list, "HatA", v3(0.17, 0.08, 0.12), o * at(-0.06, 0.42, -0.16)) -- the shine
+		end)
+	end,
+	chef = function(list, o, bits)
+		drum(list, "HatB", o * v3(0, 0.26, 0), o.YVector, 0.82, 0.52)
+		for i = 0, 2 do
+			local turn = o * CFrame.Angles(0, i * math.pi * 2 / 3, 0)
+			ball(list, "HatA", v3(0.8, 0.66, 0.8), turn * at(0, 0.76, -0.27))
+		end
+		bits(function()
+			ball(list, "HatA", v3(0.76, 0.6, 0.76), o * at(0.02, 1.02, 0))
+		end)
+	end,
+	duck = function(list, o, bits)
+		ball(list, "HatA", v3(0.84, 0.62, 1.12), o * at(0, 0.29, 0.06))
+		ball(list, "HatA", v3(0.62, 0.62, 0.62), o * at(0, 0.8, -0.24))
+		ball(list, "HatB", v3(0.36, 0.13, 0.36), o * at(0, 0.74, -0.6))
+		ball(list, "HatA", v3(0.4, 0.2, 0.46), o * at(0, 0.52, 0.6) * CFrame.Angles(math.rad(-34), 0, 0)) -- tail
+		bits(function()
+			ball(list, "Dark", v3(0.56, 0.1, 0.1), o * at(0, 0.9, -0.44)) -- both eyes in one
+			ball(list, "HatA", v3(1.0, 0.34, 0.66), o * at(0, 0.36, 0.14)) -- wings
+		end)
+	end,
+	wizard = function(list, o, bits)
+		drum(list, "HatA", o * v3(0, 0.05, 0), o.YVector, 1.42, 0.1)
+		drum(list, "HatA", o * v3(0, 0.26, 0), o.YVector, 0.8, 0.46)
+		ball(list, "HatA", v3(0.81, 1.3, 0.81), o * at(0, 0.49, 0))
+		drum(list, "HatB", o * v3(0, 0.16, 0), o.YVector, 0.88, 0.16)
+		ball(list, "HatA", v3(0.42, 0.42, 0.86), o * at(0, 1.02, 0.24) * CFrame.Angles(math.rad(-28), 0, 0)) -- the bent tip
+		bits(function()
+			ball(list, "HatB", v3(0.28, 0.28, 0.28), o * at(0, 1.2, 0.62))
+		end)
+	end,
+	general = function(list, o, bits) -- a bicorne: a round crown between two drooping points
+		ball(list, "HatA", v3(1.36, 1.16, 0.5), o * at(0, 0.42, 0))
+		ball(list, "HatB", v3(1.52, 1.32, 0.2), o * at(0, 0.44, 0)) -- gold braid over the top
+		for _, side in SIDES do
+			local a, b = o * v3(side * 1.12, -0.12, 0), o * v3(side * 0.1, 0.7, 0)
+			MeshKit.tri(list, "HatA", o * v3(side * 0.1, -0.06, 0), a, b, 0.34)
+			rod(list, "HatB", a, o * v3(side * 0.62, 0.42, 0), 0.13)
+		end
+		bits(function() -- his biscuit, on the side the chase camera sees too
+			drum(list, "HatBiscuit", o * v3(0, 0.48, 0), o.ZVector, 0.42, 0.62)
+		end)
+	end,
+}
+
+-- On top of the canopy, or on the nose when a real head fills the cockpit.
+-- low: on a baked hull that has no canopy
+local function addHat(p: Plane, id: string?, rider: boolean?, low: boolean?)
+	local make = HATS[Paints.hatOf(id)]
+	if not make then
+		return
+	end
+	local s = p.seatSize
+	local z = if rider then p.seat.Z - 1.9 * s else p.seat.Z
+	local top = topAt(p, p.seat.X, z)
+	if not top then
+		return
+	end
+	local slope = (topAt(p, p.seat.X, z + 0.25) or top) - (topAt(p, p.seat.X, z - 0.25) or top)
+	local tilt = math.clamp(math.atan(slope / 0.5), -0.35, 0.35)
+	local list = p.lists.cockpit
+	local first = #list.specs + 1
+	list.keep = true
+	make(list, CFrame.new(p.seat.X, top - (if low then 0.2 else 0.06), z) * CFrame.Angles(-tilt, 0, 0), function(fn)
+		list.detail, list.group = true, "mastery"
+		fn()
+		list.detail, list.group = false, nil
+	end)
+	list.keep = false
+	for i = first, #list.specs do
+		list.specs[i].name = "Hat"
+	end
+end
+
 local function levelOf(value: any): number
 	return if type(value) == "number" and value == value then math.clamp(math.floor(value), 0, 5) else 0
 end
@@ -1021,12 +1198,28 @@ local function recolorFor(look: Types.Look): { [string]: string }
 	return out
 end
 
-local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
+local FINEST = 230 -- parts with { fine = true, gear = true }: one or two planes on screen at most
+
+-- Where the fire leaves the baked hull, when that is not where the parts have it
+local BAKED_FLAMES: { [string]: Vector3 } = { manta = v3(0, 0.12, 1.9) }
+local PATTERN = { pattern = true, below = true } -- the raised shapes of a bought paint
+-- Baked hulls that have these pieces in them already: no parts at all. The Manta's pilot sits deep behind narrow panes, unseen.
+local CLOSED: { [string]: { [string]: boolean } } = { manta = { cockpit = true, tail = true, propeller = true } }
+
+local function specsFor(
+	planeId: string,
+	look: Types.Look,
+	fine: boolean?,
+	gear: boolean?,
+	low: boolean?,
+	baked: boolean?
+): ({ Spec }, Plane)
 	local make = BUILDERS[planeId] or BUILDERS.sprout
 	local p = make(look.team)
-	if look.rider then
+	if look.rider and not (baked and CLOSED[planeId]) then
 		openCockpit(p)
 	end
+	addHat(p, look.hat, look.rider and not (baked and CLOSED[planeId]), baked and CLOSED[planeId] ~= nil) -- before the stripes and the dial, so it stands on the bare plane
 	addPropellers(p, look.propeller)
 	local fuselage, engine = p.lists.fuselage, p.lists.engine
 	fuselage.keep, engine.keep = true, true
@@ -1036,7 +1229,9 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		size = v3(size.X * 1.06, size.Y * 1.06, size.Z * PAINTED),
 		center = middle - Z * size.Z * (0.5 - PAINTED / 2),
 	}
-	Paints.bodyPattern(fuselage, look.paint, p.nose, shell, middle.Z + SEAM * size.Z / 2)
+	if not p.plain then
+		Paints.bodyPattern(fuselage, look.paint, p.nose, p.shell or shell, p.seam or middle.Z + SEAM * size.Z / 2)
+	end
 	fuselage.detail, fuselage.group = false, nil
 	Paints.noseDecal(engine, fuselage, look.decal, p.nose, p.hull)
 	fuselage.keep, engine.keep = false, false
@@ -1051,6 +1246,13 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 				end
 			end
 		end
+	end
+	if Paints.livery(look.team) and not p.flames then
+		fuselage.keep, fuselage.detail, fuselage.group = true, true, "lines"
+		for _, f in { -0.36, 0.16, 0.5 } do
+			band(p, "Line", p.hull.center.Z + f * p.hull.size.Z / 2, 0.05)
+		end
+		fuselage.keep, fuselage.detail, fuselage.group = false, false, nil
 	end
 	addMastery(p, rankOf(look), look)
 	addToys(p, levelOf((look :: any).toys))
@@ -1073,16 +1275,28 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 		list.keep = false
 	end
 	local specs: { Spec } = {}
+	local closed = if baked then CLOSED[planeId] else nil
 	for _, piece in PlaneModel.Order do
 		for _, spec in p.lists[piece].specs do
-			table.insert(specs, spec)
+			if
+				(spec.group ~= "fine" or fine)
+				and (spec.group ~= "gear" or gear)
+				and not (baked and PATTERN[spec.group or ""])
+				and not (closed and closed[piece] and spec.name ~= "Hat")
+			then
+				table.insert(specs, spec)
+			end
 		end
 	end
 	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
 	-- paint pattern and the small mastery trim, then the painted undersides, the round wing edges last
-	for _, pass in { "bits", "below", "pattern", "toy", "mastery", "spare", "seam", "under", "edge" } do
+	local budget = if fine or gear then FINEST elseif low and p.flames then PlaneModel.MaxParts - 11 else PlaneModel.MaxParts
+	if Paints.livery(look.team) and not low then
+		budget += 8 -- its panel lines: only the few planes of a mission wear them
+	end
+	for _, pass in { "bits", "below", "pattern", "toy", "mastery", "spare", "seam", "under", "edge", "lines", "late" } do
 		local i = 1
-		while #specs > PlaneModel.MaxParts and i <= #specs do
+		while #specs > budget and i <= #specs do
 			local spec = specs[i]
 			if (spec.detail or pass == "under" or pass == "seam") and spec.slot ~= "Blur" and (spec.group or "bits") == pass then
 				table.remove(specs, i)
@@ -1091,7 +1305,7 @@ local function specsFor(planeId: string, look: Types.Look): ({ Spec }, Plane)
 			end
 		end
 	end
-	if #specs > PlaneModel.MaxParts then -- everything at once: the wing stickers go, as a pair
+	if #specs > budget then -- everything at once: the wing stickers go, as a pair
 		for i = #specs, 1, -1 do
 			if specs[i].group == "sticker" then
 				table.remove(specs, i)
@@ -1113,27 +1327,94 @@ local function fullLook(look: any): Types.Look
 		mastery = rankOf(l),
 		toys = levelOf(l.toys),
 		rider = l.rider == true,
+		hat = if type(l.hat) == "string" then l.hat else nil,
 	}
 	return full
 end
 
-export type BuildOptions = { detail: boolean?, scale: number? }
+-- fine: panel lines, stencil numbers, vents (jets only), for the shop, the menu and your own plane. gear: wheels down, for a
+-- plane that stands. Together up to about 200 parts: never for everybody in a fight.
+-- show: this plane is looked at from close by (menu, shop, end screen, films): the finest uploaded meshes, "<id>Menu".
+export type BuildOptions = { detail: boolean?, scale: number?, fine: boolean?, gear: boolean?, show: boolean? }
+
+-- The uploaded jets are baked: one hull with worn metal, panel lines and numbers in its pictures. Whole or not at all, or the
+-- hull would sit inside the parts. Your paint is the colour of the hull under all that wear; its pattern does not show.
+local function bakedSet(planeId: string, show: boolean): string?
+	for _, set in if show then { planeId .. "Menu", planeId } else { planeId } do
+		if MeshKit.whole(set) and Jets.Labels[planeId] then
+			return set
+		end
+	end
+	return nil
+end
 
 function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOptions?): Model
 	local full = fullLook(look)
 	local opt: BuildOptions = options or {}
 	local scale = opt.scale or 1
-	local specs, p = specsFor(planeId, full)
+	local baked = bakedSet(planeId, opt.show == true and opt.detail ~= false)
+	local specs, p = specsFor(planeId, full, opt.fine, opt.gear, opt.detail == false, baked ~= nil)
+	local recolor = recolorFor(full)
+	if baked then
+		if Paints.paintOf(full).id ~= Kits.Defaults.Paint then
+			for _, piece in { "fuselage", "wingL", "wingR", "engine" } do
+				recolor[piece .. ".Stealth"] = "Paint"
+			end
+		end
+		local flames = BAKED_FLAMES[planeId]
+		for _, flame in if flames then p.flames or {} else {} do
+			flame.from = v3(flame.from.X, flames.Y, flames.Z)
+		end
+	end
 	local model = MeshKit.build(planeId, specs, Paints.finishes(planeId, full), {
 		detail = opt.detail,
 		scale = scale,
-		meshes = planeId,
-		parts = if full.rider then { cockpit = true } else nil, -- an uploaded cockpit has the peg pilot in it
-		recolor = recolorFor(full),
+		meshes = if Jets.Labels[planeId] then baked else planeId,
+		parts = if full.rider and not (baked and CLOSED[planeId]) then { cockpit = true } else nil, -- an uploaded cockpit has the peg pilot in it
+		bare = if opt.gear then nil else { ["wheels.Rubber"] = baked ~= nil }, -- wheels up
+		recolor = recolor,
 	})
+	local barrels = model:FindFirstChild("engine_Gun")
+	if barrels then -- the Grizzly's gun from a mesh turns like the one from parts
+		barrels.Name = "GunSpin";
+		((model.PrimaryPart :: BasePart):FindFirstChild("engine_Gun") :: Instance).Name = "GunSpin"
+	end
 	local keyJoint = (model.PrimaryPart :: BasePart):FindFirstChild("ToyKey")
 	if keyJoint then -- not a propeller: it winds at its own slow pace
 		keyJoint:SetAttribute("Spin", nil)
+	end
+	local root = model.PrimaryPart :: BasePart
+	for name, flame in p.flames or {} do
+		local part = model:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			part:SetAttribute("From", flame.from * scale)
+			part:SetAttribute("Dir", flame.dir)
+			part:SetAttribute("Full", flame.size * scale)
+		end
+	end
+	for name, hinge in p.hinges do -- doors turn about their edge, not their middle
+		local part, joint = model:FindFirstChild(name), root:FindFirstChild(name)
+		if part and part:IsA("BasePart") and joint and joint:IsA("Motor6D") then
+			local pivot = CFrame.new(hinge.at * scale)
+			joint.C1 = part.CFrame:Inverse() * pivot
+			joint.C0 = pivot
+			joint:SetAttribute("Spin", nil)
+			joint:SetAttribute("Hinge", hinge.axis * hinge.range)
+		end
+	end
+	local gun = root:FindFirstChild("GunSpin")
+	if gun then -- turns with the trigger, not with the fans
+		gun:SetAttribute("Spin", nil)
+	end
+	if p.flames then
+		model:SetAttribute("Jet", true)
+		PlaneModel.thrust(model, 0.45)
+		for name in p.flames do -- parts lie where their joints say, also before physics has seen them
+			local part, joint = model:FindFirstChild(name), root:FindFirstChild(name)
+			if part and part:IsA("BasePart") and joint and joint:IsA("JointInstance") then
+				part.CFrame = joint.C0
+			end
+		end
 	end
 	local rank = rankOf(full)
 	model:SetAttribute("Mastery", rank)
@@ -1142,7 +1423,7 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	model:SetAttribute("PlaneId", planeId)
 	model:SetAttribute("Team", full.team)
 	model:SetAttribute("SeatSize", p.seatSize * scale)
-	p.marks.Seat = p.seat
+	p.marks.Seat = if baked and CLOSED[planeId] then nil :: any else p.seat
 	local body = model.PrimaryPart :: BasePart
 	for name, position in p.marks do
 		local mark = Instance.new("Attachment")
@@ -1153,6 +1434,19 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	return model
 end
 
+-- A hat alone, for its shop picture; nil for "no hat".
+function PlaneModel.hat(id: string, scale: number?): Model?
+	local make = HATS[Paints.hatOf(id)]
+	if not make then
+		return nil
+	end
+	local list = MeshKit.list("hat")
+	make(list, CFrame.new(), function(fn)
+		fn()
+	end)
+	return MeshKit.build("Hat", list.specs, Paints.finishes("sprout", fullLook({ hat = id })), { scale = scale or 1 })
+end
+
 PlaneModel.place = MeshKit.place
 
 -- `fast` shows the soft blur disc instead of leaving sharp blades to strobe.
@@ -1160,6 +1454,56 @@ function PlaneModel.spin(model: Model, angle: number, fast: boolean?)
 	MeshKit.spin(model, angle)
 	PlaneModel.blur(model, fast == true)
 	PlaneModel.wind(model, os.clock() * 3)
+end
+
+-- How long the fire behind a jet is: 0 = parked, 0.5 = cruising, 1 = boost. Does nothing on planes with propellers.
+function PlaneModel.thrust(model: Model, power: number, flicker: number?)
+	local root = model.PrimaryPart
+	if not root or not model:GetAttribute("Jet") then
+		return
+	end
+	local k = math.clamp(power, 0, 1.2)
+	for i = 1, 2 do
+		for _, name in { "Flame" .. i, "FlameCore" .. i } do
+			local part, joint = model:FindFirstChild(name), root:FindFirstChild(name)
+			if part and part:IsA("BasePart") and joint and joint:IsA("JointInstance") then
+				local full, from, dir =
+					part:GetAttribute("Full") :: Vector3, part:GetAttribute("From") :: Vector3, part:GetAttribute("Dir") :: Vector3
+				local along = Vector3.new(math.abs(dir.X), math.abs(dir.Y), math.abs(dir.Z))
+				local long = full:Dot(along) * (0.14 + 0.86 * k) * (1 + (flicker or 0) * 0.12)
+				local wide = 0.72 + 0.28 * k
+				part.Size = (full - along * full:Dot(along)) * wide + along * long
+				joint.C0 = CFrame.new(from + dir * long * 0.34) -- a third of it is up the pipe
+			end
+		end
+	end
+end
+
+-- Everything on a jet that moves, in one call a frame (cheap; nothing happens on a propeller plane): `power` as in
+-- thrust, `clock` in seconds, `firing` turns the Grizzly's gun, `doors` 0..1 opens the Manta's bomb bay.
+function PlaneModel.animate(model: Model, clock: number, power: number, firing: boolean?, doors: number?)
+	local root = model.PrimaryPart
+	if not root or not model:GetAttribute("Jet") then
+		return
+	end
+	PlaneModel.thrust(model, power, math.sin(clock * 47) * 0.6 + math.sin(clock * 83) * 0.4)
+	MeshKit.spin(model, clock * (if model:GetAttribute("PlaneId") == "saucer" then 1.6 + power * 2 else 9))
+	local gun = root:FindFirstChild("GunSpin")
+	if gun and gun:IsA("Motor6D") and firing then
+		gun.C0 = CFrame.new(gun.C0.Position) * CFrame.Angles(0, 0, clock * 21)
+	end
+	PlaneModel.doors(model, doors or 0)
+end
+
+function PlaneModel.doors(model: Model, open: number)
+	local root = model.PrimaryPart
+	for _, name in { "DoorL", "DoorR" } do
+		local joint = root and root:FindFirstChild(name)
+		local hinge = joint and joint:GetAttribute("Hinge")
+		if joint and joint:IsA("Motor6D") and typeof(hinge) == "Vector3" then
+			joint.C0 = CFrame.new(joint.C0.Position) * CFrame.fromAxisAngle(hinge.Unit, hinge.Magnitude * math.clamp(open, 0, 1))
+		end
+	end
 end
 
 -- Turns the wind-up key of POWER 5; does nothing on other planes.

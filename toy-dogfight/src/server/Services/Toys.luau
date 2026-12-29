@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Ballistics = require(Shared.Ballistics)
 local Collide = require(Shared.Collide)
+local Layout = require(Shared.Layout)
 local Missions = require(Shared.Config.Missions)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
@@ -82,12 +83,15 @@ end
 
 function Toys.init(context: { [string]: any })
 	ctx = context
-	for _, target in TargetRules.list do
-		local rule = if target.group == "toy" then Missions.Toys[target.kind] else nil
-		if rule and rule.guard then
-			table.insert(Toys.guards, { target = target, rule = rule, look = Vector3.zAxis, shootAt = 0, slot = 0 })
+	Layout.onChange(function()
+		table.clear(Toys.guards)
+		for _, target in TargetRules.list do
+			local rule = if target.group == "toy" then Missions.Toys[target.kind] else nil
+			if rule and rule.guard then
+				table.insert(Toys.guards, { target = target, rule = rule, look = Vector3.zAxis, shootAt = 0, slot = 0 })
+			end
 		end
-	end
+	end)
 end
 
 return Toys

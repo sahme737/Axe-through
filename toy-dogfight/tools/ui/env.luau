@@ -46,7 +46,11 @@ end)
 
 for class, names in { WorldRoot = { "BulkMoveTo" }, ParticleEmitter = { "Emit", "Clear" }, Trail = { "Clear" }, Sound = { "Play", "Stop" } } do
 	for _, name in names do
-		pcall(roblox.implementMethod, class, name, function() end)
+		pcall(roblox.implementMethod, class, name, function(self, n)
+			if name == "Emit" and Env.puffs then -- for the pictures (shoot.luau)
+				table.insert(Env.puffs, { e = self, n = n, cf = self.Parent.CFrame, at = Env.seconds() })
+			end
+		end)
 	end
 end
 
@@ -91,24 +95,21 @@ end
 
 function Env.profile(change)
 	local view = {
-		parts = 286, xp = 900, level = 7, owned = { sprout = true, dart = true },
-		kits = { dart = 8, bumble = 3 },
-		equipped = { Plane = "dart", Paint = "p_classic", Decal = "d_star", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard" },
+		parts = 286, xp = 900, level = 7, owned = { sprout = true, dart = true, bumble = true, rocket = true, duck = true },
+		equipped = { Plane = "dart", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" },
 		goals = {
-			{ id = "e_smash", text = "Smash 25 household things", progress = 25, target = 25, reward = 40, claimed = false },
-			{ id = "m_base", text = "Knock 20% off their base", progress = 13, target = 20, reward = 60, claimed = false },
-			{ id = "h_win", text = "Win 2 matches", progress = 2, target = 2, reward = 90, claimed = true },
-			{ id = "w_match", text = "Finish 12 matches this week", progress = 5, target = 12, reward = 200, claimed = false },
-			{ id = "w_smash", text = "Smash 180 household things this week", progress = 64, target = 180, reward = 250, claimed = false },
-			{ id = "w_down", text = "Shoot down 50 planes this week", progress = 31, target = 50, reward = 300, claimed = false },
-			{ id = "w_friends", text = "Finish 5 matches with a friend", progress = 2, target = 5, reward = 250, claimed = false },
+			{ id = "e_smash", text = "Smash 25 things", progress = 25, target = 25, reward = 40, claimed = false },
+			{ id = "m_base", text = "Pop 20 enemy toys", progress = 13, target = 20, reward = 60, claimed = false },
+			{ id = "h_win", text = "Win 2 missions", progress = 2, target = 2, reward = 90, claimed = true },
 		},
-		goalsResetAt = 1000000 + 18600, weekResetAt = 1000000 + 300000, streak = 3, dailyReady = true, dailyDay = 4, dailyParts = 60,
-		settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true, HintJob = true, HintBrake = true }, stats = { match = 11, down = 64, smash = 210, toy = 22, win = 6, mvp = 2, dodge = 4 },
-		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0, firstWinReady = true,
+		goalsResetAt = 1000000 + 18600, dailyReady = true, dailyParts = 60,
+		settings = { HintLock = true, HintMissile = true, HintBoost = true, HintBattery = true, HintRoll = true, HintJob = true, HintBrake = true },
+		stats = { match = 11, op = 11, down = 64, smash = 210, toy = 22, win = 6, dodge = 4 },
+		tutorialDone = true, vip = false, status = "ready", levelInto = 320, levelNeed = 552, stars = 0,
 		medals = { firstDown = true }, friends = { "Mia_Flies" },
-		records = { downs = 9, base = 12, score = 1310, streak = 4, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },
-		secrets = { cupboard = true, tv = true }, flying = "dart", testFlights = {}, loaner = "loop", loanerLeft = 3, tomorrow = "comet", picks = 0,
+		records = { downs = 9, base = 12, score = 1310, damage = 610 }, mastery = { dart = 2, sprout = 1 }, masteryPoints = { dart = 210, sprout = 64 },
+		secrets = { cupboard = true, tv = true }, flying = "dart", picks = 0,
+		ops = { toystorm = { stars = 2, best = 171, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } }, nextOp = "rubberduck", nextLevel = 1, opsWon = 2, opStars = 2,
 	}
 	for _, item in { "p_classic", "d_none", "d_star", "t_air", "b_bricks", "r_standard", "p_sky" } do
 		view.owned[item] = true
@@ -246,7 +247,7 @@ function Env.new(opts)
 	local state = I.new("Folder")
 	state.Name = "MatchState"
 	h.state = state
-	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedBase = 0.82, BlueBase = 0.64, Pillows = 0, BaseHitAt1 = 0, BaseHitAt2 = 0, RedScore = 82, BlueScore = 64, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Timetable = 1, AgainCount = 0, AgainNeed = 1 } do
+	for key, value in { Ready = true, Phase = "Playing", EndsAt = h.epoch + 137, RedBase = 0.82, BlueBase = 0.64, Pillows = 0, BaseHitAt1 = 0, BaseHitAt2 = 0, RedScore = 82, BlueScore = 64, MatchId = 1, RedHome = "Kitchen", BlueHome = "Living", Mode = "Hangar", Map = "House", MapReady = true, Timetable = 1, AgainCount = 0, AgainNeed = 1 } do
 		state:SetAttribute(key, value)
 	end
 	local slots = I.new("Folder")
@@ -276,7 +277,7 @@ function Env.new(opts)
 		r:SetAttribute("LockedUntil", 0)
 		r.Parent = rooms
 	end
-	for name, values in { Targets = {}, Job = { Kind = "", State = "", Owner = 0, StartsAt = 0, EndsAt = 0, Share = 1, Carrier1 = 0, Carrier2 = 0, Red = 0, Blue = 0 } } do
+	for name, values in { Targets = {}, Op = {}, Job = { Kind = "", State = "", Owner = 0, StartsAt = 0, EndsAt = 0, Share = 1, Carrier1 = 0, Carrier2 = 0, Red = 0, Blue = 0 } } do
 		local folder = I.new("Folder")
 		folder.Name = name
 		for key, value in values do

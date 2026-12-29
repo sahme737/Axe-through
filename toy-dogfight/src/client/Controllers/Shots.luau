@@ -10,6 +10,8 @@
 -- cast: the server sends nothing for those.
 --   Shots.homing(slot): studs from that plane to the nearest enemy missile still following it, else nil. A missile loses its target as on
 --     the server: a roll that STARTS near enough (Flight.Roll.shake), or too long without sight (Combat.Lock.blind).
+-- The missiles of the loadout look and move their own way (client/Missiles.luau). A party bomb bursts into poppers wherever it ends:
+--     every client draws the same ones (Ballistics.poppers), the server sends nothing for them. A `Hit` with `slow` freezes the plane.
 --   Shots.stats(): counts, for tests.   Shots.clear(): new match
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,7 +26,9 @@ local Fx = require(Shared.Config.Effects)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
+local OpRules = require(Shared.OpRules)
 local Paints = require(Shared.Paints)
+local Missiles = require(script.Parent.Parent.Missiles)
 local PickupModel = require(Shared.PickupModel)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
@@ -34,8 +38,31 @@ local FAR = 280 -- studs: pellets fired further away are not drawn
 local JOIN = 0.14 -- seconds in which a shot slides from the gun it left onto its true line
 local FORGET = 1.5 -- seconds the server has to confirm a shot
 local STALE = 1 -- seconds past its life before anything still here is removed
-local SCALE: { [string]: number } = { rocket = 0.6, marble = 0.85, firework = 0.9, tack = 1.5 }
+local SCALE: { [string]: number } = { marble = 0.85, firework = 0.9, tack = 1.5 }
 local PARK = CFrame.new(0, 4200, 0)
+local QUACK = 0.75 -- seconds
+local FRESH: { [string]: boolean } = { pudding = true, popper = true } -- built and flown by Missiles, nose -Z
+for _, id in Combat.Loadout do
+	FRESH[id] = true
+end
+local LOOP: { [string]: number } = { rocket = 1, duck = 0.8, swarm = 1, lolly = 1.25, pickle = 0.6 } -- pitch of the flying noise
+local POPPER: Types.WeaponDef = {
+	id = "popper",
+	name = "Popper",
+	kind = "bomb",
+	damage = 0,
+	speed = Combat.Split.speed,
+	life = Combat.Split.time,
+	radius = 1,
+	rate = 1,
+	ammo = 0,
+	count = 1,
+	spread = 0,
+	splash = Combat.Split.splash,
+	gravity = 0,
+	homing = 0,
+	arm = 0,
+}
 
 type Proj = {
 	root: BasePart, -- a lone part, or the anchored PrimaryPart of `model` with the rest welded to it
@@ -62,6 +89,8 @@ type Proj = {
 	things: { Types.Target }?, -- what a straight shot could meet that is not a plane
 	gone: boolean,
 	key: string, -- names its sound loop
+	nth: number, -- of the shots of one press
+	quack: number, -- seconds until a duck says something
 }
 type Held = { data: any, n: number, id: number, at: number } -- a hit of yours whose tracer is still on its way
 type Combo = { total: number, streak: number, at: number }
@@ -134,6 +163,9 @@ local function buildRoot(weapon: Types.WeaponDef): BasePart
 		cork.Color = Color3.fromRGB(206, 158, 104)
 		return cork
 	end
+	if FRESH[weapon.id] or OpRules.weapon(weapon.id) then
+		return Missiles.build(weapon.id).PrimaryPart :: BasePart
+	end
 	local model = PickupModel.build(weapon.id, { scale = SCALE[weapon.id] or 0.8, detail = level() ~= "Low" })
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -151,7 +183,7 @@ local function facing(weapon: Types.WeaponDef, dir: Vector3): CFrame
 	end
 	local up = if math.abs(dir.Unit.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
 	local cf = CFrame.lookAt(Vector3.zero, dir, up)
-	return if weapon.kind == "rocket" or weapon.kind == "blast" then cf * LIE else cf
+	return if weapon.kind == "blast" then cf * LIE else cf
 end
 
 -- The pool -------------------------------------------------------------------------------------------------------
@@ -175,16 +207,16 @@ local function retire(i: number)
 	table.insert(pools[p.weapon.id], p)
 end
 
-local function room(weapon: Types.WeaponDef, own: boolean, origin: Vector3): boolean
+local function room(weapon: Types.WeaponDef, own: boolean, origin: Vector3, slot: number): boolean
 	local camera = workspace.CurrentCamera
 	local small = weapon.kind == "gun" or weapon.kind == "spread"
-	if small and not own and camera and (camera.CFrame.Position - origin).Magnitude > FAR then
+	if small and not own and slot > 0 and camera and (camera.CFrame.Position - origin).Magnitude > FAR then
 		return false
 	end
 	if #live < CAP[level()] then
 		return true
 	end
-	if small and not own then
+	if small and not own and slot > 0 then
 		return false
 	end
 	for i, p in live do -- something that matters: the oldest stranger's pellet makes way
@@ -213,7 +245,7 @@ local function muzzle(slot: number, origin: Vector3): Vector3 -- offset from the
 end
 
 local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, dir: Vector3, own: boolean, offset: Vector3, velocity: Vector3?, side_: number?): Proj?
-	if not room(weapon, own, origin) then
+	if not room(weapon, own, origin, slot) then
 		return nil
 	end
 	local pool = pools[weapon.id]
@@ -250,15 +282,19 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 			things = nil,
 			gone = false,
 			key = "shot" .. made,
+			nth = 1,
+			quack = 0,
 		}
 		local whole: Instance = root.Parent or root
 		whole.Parent = home
 	end
 	local q = p :: Proj
 	serial[q] = (serial[q] or 0) + 1
+	q.weapon = weapon -- a turret's cork flies further than a toy's
 	q.slot, q.team, q.own, q.pos, q.age, q.hit, q.offset, q.gone, q.target = slot, teamOf(slot), own, origin, 0, false, offset, false, nil
 	q.team = side_ or q.team
 	q.normal, q.things = nil, nil
+	q.nth, q.quack = 1, 0
 	q.rolled, q.blind, q.look = nil, 0, 0
 	q.turn = facing(weapon, dir)
 	if q.straight then
@@ -268,7 +304,7 @@ local function launch(weapon: Types.WeaponDef, slot: number, origin: Vector3, di
 		if at then -- the house never moves: one ray settles where it stops
 			q.stop, q.normal = (at - origin).Magnitude / weapon.speed, normal
 		end
-		if weapon.id ~= "cork" then
+		if slot > 0 then -- what toys and bosses throw is only for planes
 			q.things = ctx.Things.near(origin, dir, q.stop * weapon.speed, q.team)
 		end
 		if weapon.id == "pellet" then
@@ -315,7 +351,7 @@ local function predict(weapon: Types.WeaponDef, slot: number, origin: Vector3, d
 	for i, way in Ballistics.fan(weapon, dir) do
 		local p = launch(weapon, slot, origin, way, true, offset, velocity)
 		if p then
-			p.target = target
+			p.target, p.nth = target, i
 			press.shots[i], press.serials[i] = p, serial[p]
 		end
 	end
@@ -348,7 +384,7 @@ end
 -- Where a shot goes: at the locked enemy if there is one and the nose is near enough, else with the usual help
 local LOCKED: Ballistics.Help = { degrees = Combat.LockOn.shotCone, strength = Combat.LockOn.strength }
 local only: { Ballistics.Target } = {}
-local ORDER = { "job", "toy", "base", "smash" } -- planes come before all of these
+local ORDER = { "op", "job", "toy", "base", "smash" } -- planes come before all of these
 local group: { Ballistics.Target } = {}
 local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): Vector3
 	local held = if weapon.kind == "rocket" then ctx.Lock.target() else ctx.Lock.sight()
@@ -380,6 +416,12 @@ local function aimed(origin: Vector3, look: Vector3, weapon: Types.WeaponDef): V
 	return look
 end
 
+-- Does this special follow a lock? All missiles but the party bomb
+function Shots.homes(id: any): boolean
+	local weapon = if type(id) == "string" then Combat.Weapons[id] else nil
+	return weapon ~= nil and weapon.kind == "rocket"
+end
+
 local owedTo = 0
 local owedAt = -math.huge -- a missile asked for while the locked enemy was too far off the nose
 local function trigger()
@@ -395,11 +437,12 @@ local function trigger()
 	end
 
 	local locked = ctx.Lock.slot ~= 0
-	if locked and input.specialWaiting() and slotAttribute(slot, "Special") == "rocket" and not ctx.Lock.clear() then
+	local homes = Shots.homes(slotAttribute(slot, "Special"))
+	if locked and input.specialWaiting() and homes and not ctx.Lock.clear() then
 		input.takeSpecial()
 		owedAt, owedTo = clock, ctx.Lock.slot
 	end
-	if owedTo ~= ctx.Lock.slot or clock - owedAt > Combat.LockOn.missileWait or slotAttribute(slot, "Special") ~= "rocket" or input.away() then
+	if owedTo ~= ctx.Lock.slot or clock - owedAt > Combat.LockOn.missileWait or not homes or input.away() then
 		owedTo = 0
 	end
 	local owed = owedTo ~= 0 and ctx.Lock.clear()
@@ -440,9 +483,10 @@ local function trigger()
 
 	if (input.firing() or input.auto()) and not waiting and clock >= nextFire then
 		local weapon = Combat.Weapons[Combat.Primary]
-		nextFire = math.max(nextFire + 1 / weapon.rate, clock)
-		if nextFire - clock < 0.5 / weapon.rate then
-			nextFire = clock + 1 / weapon.rate
+		local rate = weapon.rate * (ctx.Pilot.stats().gunRate or 1)
+		nextFire = math.max(nextFire + 1 / rate, clock)
+		if nextFire - clock < 0.5 / rate then
+			nextFire = clock + 1 / rate
 		end
 		lastFire = clock
 		local dir = aimed(origin, look, weapon)
@@ -472,7 +516,11 @@ local function confirm(weapon: string, origin: Vector3): Press?
 end
 
 local function shot(data: any)
-	local weapon = if data.weapon == "cork" then Missions.Cork elseif type(data.weapon) == "string" then Combat.Weapons[data.weapon] else nil
+	local from = if data.slot == 0 and type(data.from) == "number" then data.from else nil -- a toy, a target of a mission, or 0 = its boss
+	local weapon: Types.WeaponDef? = nil
+	if type(data.weapon) == "string" then
+		weapon = if not from then Combat.Weapons[data.weapon] elseif from > 0 and from <= OpRules.FIRST then Missions.Cork else OpRules.weapon(data.weapon)
+	end
 	if not weapon or type(data.slot) ~= "number" or type(data.id) ~= "number" or not isVector(data.origin) or not isVector(data.dir) then
 		return
 	end
@@ -495,19 +543,19 @@ local function shot(data: any)
 			return
 		end
 	end
-	local toy = weapon.id == "cork"
+	local toy = from ~= nil
 	local offset = if late or toy or weapon.kind == "mine" then Vector3.zero else muzzle(data.slot, data.origin)
 	local velocity = data.dir * (if type(data.vel) == "number" then data.vel else 0)
 	local drew = false
 	for i, way in Ballistics.fan(weapon, data.dir) do
-		local p = launch(weapon, data.slot, data.origin, way, own, offset, velocity, if toy then ctx.Things.team(data.from) else nil)
+		local p = launch(weapon, data.slot, data.origin, way, own, offset, velocity, if from then (if from == 0 or from > OpRules.FIRST then 2 else ctx.Things.team(from)) else nil)
 		if p then
 			drew = true
 			if late and p.sim and type(data.age) == "number" and data.age >= 0 then
 				p.age, p.sim.age = data.age, data.age
 			end
 			p.id = data.id + i - 1
-			p.target = target
+			p.target, p.nth = target, i
 			byId[p.id] = p
 		end
 	end
@@ -522,15 +570,27 @@ local function indexOf(p: Proj): number?
 	return table.find(live, p)
 end
 
-local function finish(i: number, pos: Vector3, normal: Vector3?, hit: boolean)
+local function finish(i: number, pos: Vector3, normal: Vector3?, hit: boolean, n: number?)
 	local p = live[i]
-	local kind = p.weapon.kind
+	local kind, id = p.weapon.kind, p.weapon.id
+	if id == "duck" and (hit or normal) then
+		Missiles.sit(if normal then pos + normal * 0.6 else pos, n)
+	end
 	if hit or normal or kind == "bomb" or kind == "blast" then
 		ctx.Effects.impact(p.weapon.id, pos, normal, p.team, hit)
 	elseif kind == "rocket" or kind == "mine" then
 		ctx.Effects.emit("puff", pos, nil, Color3.fromRGB(255, 246, 226), 4) -- it just ran out
 	end
+	local slot, team, split = p.slot, p.team, p.weapon.split
 	retire(i)
+	if split then
+		for _, to in Ballistics.poppers(p.weapon, pos) do
+			local q = launch(POPPER, slot, pos, (to - pos).Unit, false, Vector3.zero, nil, team)
+			if q and q.sim then
+				q.sim.bounces = 0 -- the first touch bursts it
+			end
+		end
+	end
 end
 
 -- Something that is not a plane was hit: it shakes and sheds bits. Yours are counted by the server first (TargetHit)
@@ -560,7 +620,7 @@ local function shotEnd(data: any)
 	end
 	local i = indexOf(p)
 	if i then
-		finish(i, data.pos, if isVector(data.normal) then data.normal else nil, hit)
+		finish(i, data.pos, if isVector(data.normal) then data.normal else nil, hit, if hit then data.hit else nil)
 	end
 end
 
@@ -576,6 +636,11 @@ local function landed(h: Held)
 	combo.total += damage
 	combo.streak += 1
 	combo.at = clock
+	if h.data.shut == true then -- armour: a ping and a grey spark, and none of the praise
+		combo.streak = 0
+		ctx.Things.ping(slot, h.data.pos)
+		return
+	end
 	ctx.Hud.hit(slot, damage, combo.total, combo.streak, h.data.pos)
 	if slot > MatchConfig.Seats then
 		shaken(slot, h.data.pos, damage, true)
@@ -601,6 +666,13 @@ local function thingHit(data: any)
 end
 
 local function hit(data: any)
+	if type(data.slow) == "number" and type(data.slot) == "number" and data.slow > 0 then
+		local state: Flight.State? = if data.slot == ctx.Pilot.slot then ctx.Pilot.state else nil
+		if state then
+			Flight.freeze(state, math.min(data.slow, 0.8)) -- you fly your plane, so the ice is yours to apply
+		end
+		Missiles.freeze(data.slot, data.slow)
+	end
 	local me = ctx.Pilot.slot
 	if not me or data.by ~= me or data.slot == me or type(data.slot) ~= "number" or type(data.damage) ~= "number" then
 		return
@@ -642,6 +714,7 @@ function Shots.clear()
 		retire(i)
 	end
 	table.clear(pending)
+	Missiles.clear()
 end
 
 -- Flying --------------------------------------------------------------------------------------------------------------------
@@ -740,9 +813,12 @@ local function flyOther(i: number, p: Proj, sim: Ballistics.Shot, dt: number): b
 	if p.weapon.kind == "mine" then
 		p.turn = CFrame.Angles(0.35 * math.sin(clock * 2), p.age * 2.4, 0)
 	elseif p.weapon.kind == "bomb" then
-		p.turn = CFrame.fromAxisAngle(Vector3.xAxis, dt * 7) * p.turn
+		p.turn = if p.weapon.id == "pudding" then CFrame.Angles(math.sin(p.age * 11) * 0.25, p.age * 2, math.cos(p.age * 9) * 0.25) else CFrame.fromAxisAngle(Vector3.xAxis, dt * 7) * p.turn
 	else
 		p.turn = facing(p.weapon, p.vel)
+		if FRESH[p.weapon.id] then
+			p.turn *= Missiles.turn(p.weapon.id, p.age, p.nth)
+		end
 	end
 	return true
 end
@@ -767,6 +843,7 @@ local function step(dt: number)
 			end
 		end
 	end
+	Missiles.step(dt)
 	release(dt)
 	trigger() -- after the flying, so a new shot is drawn at the gun
 	table.clear(parts)
@@ -774,16 +851,31 @@ local function step(dt: number)
 	local audio, me = ctx.Audio, ctx.Pilot.slot
 	local ownAt: CFrame? = ctx.Pilot.cframe()
 	for _, p in live do
+		if p.slot == 0 and p.model then
+			p.turn = facing(p.weapon, p.vel) * Missiles.turn(p.weapon.id, p.age, p.id % 7)
+		end
 		local join = 1 - p.age / JOIN
 		local cf = p.turn + (if join > 0 then p.pos + p.offset * join else p.pos)
 		if p.model then
+			if p.weapon.id == "swarm" then
+				cf += facing(p.weapon, p.vel) * Missiles.wander("swarm", p.age, p.nth)
+			end
 			PickupModel.place(p.model, cf)
 		else -- pellets and bands: single parts, many at once
 			table.insert(parts, p.root)
 			table.insert(places, cf)
 		end
 		if audio and p.weapon.kind == "rocket" then
-			audio.loop(p.key, "RocketLoop", p.pos)
+			if p.nth == 1 then -- five bees, one buzz
+				audio.loop(p.key, if p.weapon.id == "swarm" then "SwarmLoop" else "RocketLoop", p.pos, { pitch = LOOP[p.weapon.id] })
+			end
+			if p.weapon.id == "duck" then
+				p.quack -= dt
+				if p.quack <= 0 then
+					p.quack = QUACK
+					audio.at("Quack", p.pos)
+				end
+			end
 			if p.target == me and ownAt and p.id ~= 0 then
 				audio.threat(p.id, (p.pos - ownAt.Position).Magnitude)
 			end
@@ -825,6 +917,7 @@ function Shots.init(context: { [string]: any })
 	home = Instance.new("Folder")
 	home.Name = "Shots"
 	home.Parent = workspace
+	Missiles.init(ctx, home)
 	fireEvent, specialEvent = Net.event("Fire"), Net.event("Special")
 end
 

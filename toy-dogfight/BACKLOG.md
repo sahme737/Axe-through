@@ -29,6 +29,10 @@
 - [x] First full match in Studio (2026-12-28): no script errors; lighting, splats, switch rings and best pilot fixed
 - [x] Speed lever, propellers that show the speed, LOCK with auto-aim, refilling missiles (Syed, 2026-12-28; `tests/lock`). Not yet flown in Studio
 - [~] Real players fly as their own mini avatar, with a parachute when shot down (`tests/avatars`). Seen in Studio with a real avatar on all six planes and under the parachute. Still to see there: the later fixes (3D jacket sleeves, tall hats, long hair, Loop seat, locked blue ring) and phone frame rate
+- [~] Missions as the main game (Syed, 2026-12-28; `docs/OPS.md`): three missions for up to 3 people on three new maps, bosses, MVP, whole planes and missiles for coins, night workshop menu (Syed picked it), six story films. Built and tested headless; a scripted pilot won all three in Studio. Still to see in Studio with a screen: film shots, map light, menu, frame rate
+- [ ] Upload the jet, workshop and poster files (approved by Syed, private), then paste the ids (`tools/studio/STEPS.md`)
+- [ ] Friends who press BATTLE together should land on the same server (`Match.luau`, only matters once the two places exist)
+- [ ] Museum sits at its limit of 9,500 instances and has 62 lamps: test on a real phone
 - [ ] Syed's playtest of the new game (`docs/PLAN.md`, playtest list)
 
 ## Before launch (each needs Syed's yes)

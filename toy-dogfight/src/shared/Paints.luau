@@ -21,7 +21,21 @@ Paints.Team = {
 
 Paints.Shop = -1 -- "team" of a plane that shows a paint for sale: cream wings, so only the paint has a colour
 
--- With no team (a kit on the workbench) each plane shows its own plastic colour.
+Paints.Squad = -2 -- "team" of the players' planes in the menu, the hangar and the missions: worn off-white and graphite, one
+-- orange accent. Battle keeps red and blue. A paint you bought still shows on the body.
+Paints.Crumbs = -3 -- "team" of General Crumbs' planes: near-black with dull red
+
+type Livery = { light: Color3, dark: Color3, accent: Color3 } -- wings and tail, body and undersides, stripes
+local LIVERY: { [number]: Livery } = {
+	[Paints.Squad] = { light = rgb(214, 210, 198), dark = rgb(70, 74, 80), accent = rgb(226, 102, 34) },
+	[Paints.Crumbs] = { light = rgb(44, 45, 50), dark = rgb(92, 32, 32), accent = rgb(150, 40, 36) },
+}
+
+function Paints.livery(team: number): boolean
+	return LIVERY[team] ~= nil
+end
+
+-- With no team each plane shows its own plastic colour.
 Paints.Kit = {
 	sprout = rgb(86, 186, 84),
 	dart = rgb(255, 196, 40),
@@ -29,6 +43,11 @@ Paints.Kit = {
 	loop = rgb(28, 178, 168),
 	comet = rgb(142, 88, 220),
 	mallard = rgb(244, 102, 158),
+	talon = rgb(226, 92, 20),
+	manta = rgb(122, 84, 214),
+	grizzly = rgb(126, 160, 62),
+	arrow = rgb(0, 190, 226),
+	saucer = rgb(52, 196, 150),
 } :: { [string]: Color3 }
 
 local byId: { [string]: Kits.Cosmetic } = {}
@@ -60,12 +79,35 @@ local function find(id: string, slot: string, fallback: string): Kits.Cosmetic
 	return byId[fallback]
 end
 
+-- The fire behind each jet: glow and heart.
+local FLAMES: { [string]: { Color3 } } = {
+	talon = { rgb(255, 128, 30), rgb(255, 236, 160) },
+	manta = { rgb(60, 226, 200), rgb(220, 255, 246) },
+	grizzly = { rgb(255, 104, 40), rgb(255, 220, 130) },
+	arrow = { rgb(96, 130, 255), rgb(226, 236, 255) },
+	saucer = { rgb(130, 255, 110), rgb(240, 255, 200) },
+}
+
+-- What each jet is painted when you have not chosen a paint: bare hull and darker panels. The toy planes stay cream.
+local METAL: { [string]: { Color3 } } = {
+	talon = { rgb(126, 134, 142), rgb(58, 65, 73) },
+	manta = { rgb(66, 71, 80), rgb(38, 41, 47) },
+	grizzly = { rgb(112, 118, 104), rgb(58, 62, 54) },
+	arrow = { rgb(62, 67, 76), rgb(38, 41, 47) },
+	saucer = { rgb(168, 174, 180), rgb(66, 71, 78) },
+}
+
 function Paints.paintOf(look: Types.Look): Kits.Cosmetic
 	return find(look.paint, "Paint", Kits.Defaults.Paint)
 end
 
 function Paints.designOf(decal: string): string
 	return find(decal, "Decal", Kits.Defaults.Decal).design or "none"
+end
+
+-- What stands on the canopy: a name in PlaneModel's HATS, "none" for none.
+function Paints.hatOf(hat: string?): string
+	return find(hat or "", "Hat", "h_none").design or "none"
 end
 
 -- The colour a trail leans to from mastery rank 3; nil below that.
@@ -93,14 +135,61 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 	local prop = find(look.propeller, "Propeller", Kits.Defaults.Propeller)
 	local main = Paints.forTeam(paint.main or rgb(244, 240, 228), look.team)
 	local accent = Paints.forTeam(paint.accent or rgb(70, 78, 92), look.team)
+	local metal = METAL[planeId]
+	if metal and paint.id == Kits.Defaults.Paint then
+		main, accent = metal[1], metal[2]
+	end
 	local team = if look.team == Paints.Shop then rgb(236, 226, 204) else Paints.Team[look.team] or Paints.Kit[planeId] or Paints.Kit.sprout
+	local livery = LIVERY[look.team]
+	if livery then
+		-- jets have a big hull and small panels, the toy planes the other way round: light is always on top
+		team = if metal then livery.dark else livery.light
+		if paint.id == Kits.Defaults.Paint then
+			main, accent = if metal then livery.light else livery.dark, if metal then rgb(58, 61, 67) else rgb(46, 49, 54)
+		end
+	end
 	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
+	if metal and prop.id == Kits.Defaults.Propeller then
+		colors = { rgb(52, 55, 60), rgb(150, 156, 164) }
+	end
+	if livery and prop.id == Kits.Defaults.Propeller then
+		colors = { rgb(48, 51, 56), livery.accent }
+	end
 	local gloss = (paint.reflectance or 0.06) + 0.03
 	local cream = MeshKit.Finishes.Cream
 	local rank = (look :: any).mastery or 0
 	local bright = team.R * 0.3 + team.G * 0.59 + team.B * 0.11 -- the back, where the mastery stripe runs
 	local clear = if paint.material == Enum.Material.Glass then 0.3 else 0
-	return {
+	local fire = FLAMES[planeId] or FLAMES.talon
+	local hat = find(look.hat or "", "Hat", "h_none")
+	local out: Finishes = {
+		HatA = { color = hat.main or cream.color, reflect = 0.08 },
+		HatB = { color = hat.accent or cream.color, reflect = 0.08 },
+		HatYolk = { color = hat.accent or cream.color, reflect = 0.04 },
+		HatTea = { color = rgb(134, 74, 34), reflect = 0.2 },
+		HatBiscuit = { color = rgb(206, 134, 66) },
+		FlameA = { color = fire[1], clear = 0.5, material = Enum.Material.Neon },
+		FlameB = { color = fire[2], clear = 0.05, material = Enum.Material.Neon },
+		Lamp = { color = rgb(255, 238, 170), material = Enum.Material.Neon },
+		LightA = { color = rgb(255, 216, 70), material = Enum.Material.Neon },
+		LightB = {
+			color = if prop.id ~= Kits.Defaults.Propeller and colors[2] then colors[2] else rgb(255, 110, 40),
+			material = Enum.Material.Neon,
+		},
+		Stealth = { color = rgb(50, 54, 62), reflect = 0.05 }, -- graphite, never flat black
+		Canopy = { color = rgb(58, 50, 38), reflect = 0.22, clear = 0.35 }, -- smoked gold
+		Frame = { color = rgb(36, 39, 44), reflect = 0.05 },
+		Helmet = { color = rgb(214, 210, 198), reflect = 0.12 },
+		Shell = { color = rgb(212, 212, 204), reflect = 0.06 }, -- off-white: missiles, stencils
+		Line = { color = rgb(8, 9, 12), clear = 0.45 },
+		Stencil = { color = rgb(196, 198, 192) },
+		Burnt = { color = rgb(104, 84, 78), reflect = 0.12, material = Enum.Material.Metal },
+		Gun = { color = rgb(92, 96, 102), reflect = 0.15, material = Enum.Material.Metal },
+		NavL = { color = rgb(255, 70, 50), material = Enum.Material.Neon },
+		NavR = { color = rgb(90, 255, 170), material = Enum.Material.Neon },
+		Brass = if metal then { color = rgb(92, 96, 102), reflect = 0.15, material = Enum.Material.Metal } else MeshKit.Finishes.Brass,
+		Steel = if metal then { color = rgb(150, 155, 162), reflect = 0.15, material = Enum.Material.Metal } else MeshKit.Finishes.Steel,
+		Dark = if metal then { color = rgb(26, 28, 32), reflect = 0.04 } else MeshKit.Finishes.Dark,
 		Paint = { color = main, reflect = gloss, clear = clear, material = paint.material },
 		Trim = {
 			color = accent,
@@ -109,7 +198,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		},
 		Team = { color = team, reflect = 0.04 }, -- hardly shiny: a mirrored sky turns red into pink
 		Top = { color = team, reflect = 0.04 }, -- wing tops
-		Stripe = cream,
+		Stripe = if metal then { color = rgb(226, 224, 214), reflect = 0.05 } else cream,
 		StripeMid = if look.team == 2 then { color = team, reflect = 0.04 } else cream, -- uploaded meshes only
 		Map = { color = rgb(226, 186, 118), reflect = 0.03 },
 		Gold = { color = rgb(255, 190, 44), reflect = 0.26 },
@@ -131,6 +220,22 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		PropA = { color = colors[1], reflect = 0.14 },
 		PropB = { color = colors[2] or colors[1], reflect = 0.14 },
 	}
+	if livery then
+		local steel: MeshKit.Finish = { color = rgb(92, 96, 102), reflect = 0.15, material = Enum.Material.Metal }
+		out.Stripe = { color = livery.accent, reflect = 0.04 }
+		out.StripeMid = out.Stripe
+		out.Scarf = { color = livery.accent }
+		out.LightA = { color = rgb(255, 240, 214), material = Enum.Material.Neon }
+		out.Wood = { color = rgb(96, 74, 58), reflect = 0.04 }
+		out.Brass, out.Gold, out.ToyGold = steel, { color = rgb(168, 170, 170), reflect = 0.24 }, steel
+		out.Steel = { color = rgb(130, 134, 140), reflect = 0.15, material = Enum.Material.Metal }
+		out.Hub = { color = rgb(86, 90, 96), reflect = 0.12 }
+		out.Leather = { color = rgb(74, 56, 44) }
+		out.ToyBright = { color = livery.accent, reflect = 0.06 }
+		out.ToyWood, out.ToyCork = { color = rgb(120, 96, 74) }, { color = rgb(150, 122, 92) }
+		out.Stealth = { color = if look.team == Paints.Squad then rgb(150, 150, 146) else rgb(30, 31, 35), reflect = 0.05 }
+	end
+	return out
 end
 
 -- Flat designs --------------------------------------------------------------------------------------

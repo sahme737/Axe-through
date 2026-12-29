@@ -72,6 +72,10 @@ end
 
 function Secrets.init(context: { [string]: any })
 	ctx = context
+	Layout.onChange(function()
+		Secrets.lines = Layout.Secrets
+		table.clear(runs)
+	end)
 end
 
 return Secrets

@@ -188,12 +188,50 @@ Sounds.EndBeat = 3.2 -- a level gained in the end beat rings after it
 Sounds.Weapons = {
 	{ key = "firework", fire = "FireworkLaunch", own = "FireworkLaunch", boom = "FireworkBoom" },
 	{ key = "rocket", fire = "RocketLaunch", own = "RocketLaunch", boom = "RocketBoom" },
+	{ key = "duck", fire = "RocketLaunch", own = "RocketLaunch", boom = "Quack" },
+	{ key = "swarm", fire = "SwarmLaunch", own = "SwarmLaunch", boom = "BandSnap" },
+	{ key = "lolly", fire = "RocketLaunch", own = "RocketLaunch", boom = "IceHit" },
+	{ key = "party", fire = "MarbleDrop", own = "MarbleDrop", boom = "PartyBoom" },
+	{ key = "pickle", fire = "BigLaunch", own = "BigLaunch", boom = "BigBoom" },
+	{ key = "pudding", fire = "MarbleDrop", own = "MarbleDrop", boom = "PuddingSplat" },
 	{ key = "band", fire = "BandTwang", own = "BandTwang", boom = "BandSnap" },
 	{ key = "marble", fire = "MarbleDrop", own = "MarbleDrop", boom = "MarbleBoom" },
 	{ key = "tack", fire = "BandSnap", own = "BandSnap", boom = "BandSnap" }, -- no longer handed out
 	{ key = "cork", fire = "Cork", own = "Cork", boom = "" },
+	-- thrown in missions (OpRules.weapon)
+	{ key = "soap", fire = "Cork", own = "Cork", boom = "" },
+	{ key = "sponge", fire = "Cannon", own = "Cannon", boom = "" }, -- the galleon
+	{ key = "bubbles", fire = "MarbleDrop", own = "MarbleDrop", boom = "" },
+	{ key = "bones", fire = "BandTwang", own = "BandTwang", boom = "" },
+	{ key = "springs", fire = "BandTwang", own = "BandTwang", boom = "" },
 	{ key = "", fire = "Gun", own = "GunOwn", boom = "" },
 }
+
+-- Planes that sound like a jet (`PlaneId` of the slot). Idle fades in below `idleUnder` (0..1 speed), only on your own plane.
+Sounds.Jets = { talon = true, manta = true, grizzly = true, arrow = true } :: { [string]: boolean }
+Sounds.JetIdleUnder = 0.4
+
+-- What a mission step's big moment sounds like, by its `payoff` (Config/Ops): seconds after the step is done, slot, pitch.
+-- Timed to OpProps.CHANGE. The glugs and pours are several short sounds; with one long recording, one row is enough.
+Sounds.Payoffs = {
+	shutter = { { 0.4, "Shutter", 1 }, { 2, "Shutter", 0.92 } },
+	ballpit = { { 0.3, "KnockOut", 1 }, { 1.4, "BallPour", 1 }, { 2.6, "BallPour", 1.1 }, { 3.8, "BallPour", 0.92 } },
+	duckhat = { { 0.7, "Quack", 1 }, { 1.3, "Quack", 1.15 } },
+	galleon = { { 0.8, "ShipCreak", 1 }, { 2.4, "ShipCreak", 0.88 } },
+	drain = {
+		{ 0.7, "DrainGlug", 1 },
+		{ 1.9, "DrainGlug", 0.93 },
+		{ 3, "DrainGlug", 0.86 },
+		{ 4, "DrainGlug", 0.8 },
+		{ 4.8, "DrainGlug", 0.9 },
+		{ 5.4, "DrainGlug", 1.05 },
+		{ 5.9, "DrainGlug", 1.25 },
+	},
+	crane = { { 0.6, "Alarm", 1 } },
+	wake = { { 3.8, "BossRoar", 1 } },
+	gooddog = { { 1.2, "SmashSqueak", 0.7 }, { 4, "BaseStage", 0.9 } }, -- he sits; his tail meets the pillar
+} :: { [string]: { { any } } }
+Sounds.BossCry = { Museum = { 1.1, "BossRoar", 1.1 } } :: { [string]: { any } } -- by map: after the horn of each boss phase
 
 Sounds.List = {
 	-- Engines and loops
@@ -202,6 +240,12 @@ Sounds.List = {
 	EngineOther = sound("Engines", 40, 0.6, 0, { range = "Room" }),
 	RocketLoop = sound("World", 60, 0.5, 0, { range = "Room" }),
 	TrainLoop = sound("World", 45, 0.6, 0, { range = "House" }),
+
+	JetCruise = sound("Engines", 100, 0.42, 0, { like = "EngineBoost", likePitch = 0.8 }), -- your jet; EngineOwn's place
+	JetIdle = sound("Engines", 94, 0.3, 0, { like = "EngineBoost", likePitch = 0.55 }), -- under it when slow; also for a jet standing in the hangar
+	JetBurner = sound("Engines", 95, 0.5, 0, { like = "RocketLoop", likePitch = 0.55 }), -- afterburner, while boosting
+	JetOther = sound("Engines", 41, 0.6, 0, { range = "Room", like = "EngineBoost", likePitch = 0.8 }),
+	SwarmLoop = sound("World", 60, 0.4, 0, { range = "Room", like = "EngineOther", likePitch = 1.7 }),
 
 	-- Flying
 	BoostStart = sound("World", 55, 0.45, 0.5, { pitchMin = 0.97, pitchMax = 1.05, voices = 1, cooldown = 0.3 }),
@@ -225,6 +269,18 @@ Sounds.List = {
 	MarbleBoom = sound("World", 68, 0.8, 1.1, { pitchMin = 0.92, pitchMax = 1.05 }),
 	FireworkLaunch = sound("World", 75, 0.75, 1.2, { cooldown = 0.2, range = "House" }),
 	FireworkBoom = sound("World", 85, 0.95, 2.2, { voices = 1, cooldown = 0.3, range = "House", duck = "Cue" }),
+	SwarmLaunch = sound("World", 60, 0.5, 0.6, { pitchMin = 0.95, pitchMax = 1.08, like = "BandTwang", likePitch = 1.35 }),
+	IceHit = sound("World", 62, 0.6, 0.8, { pitchMin = 0.96, pitchMax = 1.06, voices = 2, like = "SmashGlass", likePitch = 1.4 }),
+	PartyBoom = sound("World", 66, 0.7, 1.2, { pitchMin = 0.95, pitchMax = 1.1, voices = 3, like = "FireworkBoom", likePitch = 1.2 }),
+	BigLaunch = sound("World", 70, 0.65, 1.2, { voices = 1, cooldown = 0.2, like = "FireworkLaunch", likePitch = 0.6 }),
+	BigBoom = sound(
+		"World",
+		84,
+		0.95,
+		2.2,
+		{ voices = 1, cooldown = 0.3, range = "House", duck = "Cue", like = "PlaneBurst", likePitch = 0.6 }
+	),
+	PuddingSplat = sound("World", 66, 0.75, 0.9, { pitchMin = 0.92, pitchMax = 1.06, like = "PickupRepair", likePitch = 0.6 }),
 	PelletHit = sound("World", 8, 0.3, 0.12, { pitchMin = 0.85, pitchMax = 1.2, voices = 3, cooldown = 0.05, range = "Close" }),
 	PlaneHit = sound("World", 22, 0.4, 0.15, { pitchMin = 0.92, pitchMax = 1.12, voices = 3, cooldown = 0.04, range = "Close" }),
 
@@ -245,6 +301,7 @@ Sounds.List = {
 		0.8,
 		{ pitchMin = 0.95, pitchMax = 1.06, voices = 2, cooldown = 0.06, like = "SmashCardboard", likePitch = 1.3 }
 	),
+	Quack = sound("World", 58, 0.55, 0.5, { pitchMin = 0.72, pitchMax = 0.8, voices = 2, cooldown = 0.3, like = "SmashSqueak" }), -- the duck missile, on its way
 	SmashSqueak = sound("Smash", 44, 0.6, 0.5, { pitchMin = 0.97, pitchMax = 1.04, voices = 2, cooldown = 0.06 }),
 	SmashSpring = sound("Smash", 43, 0.6, 1, { pitchMin = 0.96, pitchMax = 1.05, voices = 2, cooldown = 0.06 }),
 	ToyPop = sound(
@@ -305,6 +362,30 @@ Sounds.List = {
 	JobLost = sound("Alerts", 91, 0.6, 1.2, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingOurs", likePitch = 1.12 }),
 	JobNobody = sound("Alerts", 70, 0.45, 0.6, { voices = 1, cooldown = 1, like = "Notice", likePitch = 0.85 }),
 
+	-- Missions
+	StepDone = sound("Alerts", 92, 0.65, 2, { voices = 1, cooldown = 1, duck = "Cue" }),
+	BossWarning = sound("Key", 97, 0.65, 1.2, { voices = 1, cooldown = 2, duck = "Big" }),
+	BossRoar = sound("Alerts", 95, 0.85, 3, { pitchMin = 0.62, pitchMax = 0.68, voices = 1, cooldown = 1, duck = "Cue" }),
+	Stomp = sound("World", 82, 0.95, 1.1, { pitchMin = 0.6, pitchMax = 0.68, cooldown = 0.2, range = "House" }),
+	Clank = sound("World", 74, 0.7, 0.8, { cooldown = 0.2, range = "House", like = "PlaneHit", likePitch = 0.72 }), -- a boss opens or shuts
+	ShutHit = sound("World", 60, 0.5, 0.4, { pitchMin = 0.94, pitchMax = 1.04, voices = 2, cooldown = 0.08, like = "ToyHit", likePitch = 0.55 }),
+	TailSweep = sound("World", 82, 0.95, 0.8, { cooldown = 0.2, range = "House", like = "Roll", likePitch = 0.55 }),
+	Bite = sound("World", 80, 0.8, 0.5, { cooldown = 0.2, like = "SmashCardboard", likePitch = 0.6 }),
+	Cannon = sound(
+		"World",
+		62,
+		0.7,
+		1,
+		{ pitchMin = 0.95, pitchMax = 1.05, voices = 3, cooldown = 0.08, like = "RocketBoom", likePitch = 0.75 }
+	),
+	ShipCreak = sound("Alerts", 80, 0.7, 1.4, { cooldown = 0.4, like = "JobNobody", likePitch = 0.5 }),
+	DrainGlug = sound("Alerts", 86, 0.8, 0.8, { cooldown = 0.2, like = "Notice", likePitch = 0.5 }),
+	Shutter = sound("Alerts", 86, 0.7, 1.8, { cooldown = 0.4, like = "BaseStage", likePitch = 1.2 }),
+	Alarm = sound("Alerts", 90, 0.55, 2, { voices = 1, cooldown = 1, like = "FinaleStart", likePitch = 1.1 }),
+	BallPour = sound("Alerts", 86, 0.7, 2, { voices = 3, cooldown = 0.4, like = "MarbleBoom", likePitch = 1.2 }),
+	OpWin = sound("Alerts", 97, 0.8, 4.5, { voices = 1, cooldown = 3, duck = "Big" }),
+	OpFail = sound("Alerts", 97, 0.6, 3, { voices = 1, cooldown = 3, duck = "Big", like = "Lose", likePitch = 1.08 }),
+
 	-- Match
 	DomePop = sound("Alerts", 90, 0.65, 0.8, { voices = 1, cooldown = 2, duck = "Cue" }),
 	Countdown = sound("Alerts", 88, 0.5, 0.15, { voices = 1, cooldown = 0.3 }),
@@ -338,19 +419,37 @@ Sounds.List = {
 	UiGoalDone = sound("Ui", 84, 0.55, 0.9, { voices = 1, cooldown = 0.5 }),
 	PieceSnap = sound("Ui", 86, 0.65, 0.4, { pitchMin = 0.98, pitchMax = 1.03, voices = 2 }),
 	KitDone = sound("Ui", 93, 0.8, 3, { voices = 1, cooldown = 1, duck = "Big" }),
+	StarSlam = sound("Ui", 92, 0.75, 1.2, { voices = 3, cooldown = 0.1 }), -- pitch it up a little for each star
+	Coins = sound("Ui", 87, 0.6, 1.8, { voices = 2, cooldown = 0.3 }),
+	Mvp = sound("Ui", 93, 0.8, 3, { voices = 1, cooldown = 1, duck = "Big", like = "KitDone" }),
+	PlaneStart = sound("Ui", 88, 0.6, 2, { voices = 1, cooldown = 0.6, like = "EngineOwn", likePitch = 0.9 }), -- the plane on the menu starts up
 	NewBest = sound("Ui", 90, 0.65, 1, { voices = 2, cooldown = 0.15 }),
 	LevelPick = sound("Ui", 89, 0.6, 1, { voices = 1, cooldown = 0.3 }),
 	LevelUp = sound("Ui", 88, 0.6, 1.3, { voices = 1, cooldown = 1, duck = "Cue" }),
 } :: { [string]: SoundDef }
 
--- Looping tracks. With no id, the fallback plays instead, so one approved track already covers a match.
+-- Looping tracks. With no id, the fallback plays instead. ToyStore to FilmAttack still wait for their own.
 Sounds.Music = {
-	Menu = { id = "rbxassetid://1841545466", volume = 0.5 }, -- Tinker Belles a
+	Menu = { id = "rbxassetid://1839048285", volume = 0.5 }, -- Happy Adventure (was Tinker Belles a, 1841545466: too cute)
 	Match = { id = "rbxassetid://1844611874", volume = 0.4 }, -- Comedy Chase
 	Finale = { id = "rbxassetid://1838520230", volume = 0.55, fallback = "Match" }, -- Laughter Makers - Hurry 4
 	Results = { id = "rbxassetid://1839864887", volume = 0.45, fallback = "Menu" }, -- Without A Care
+	ToyStore = { id = "", volume = 0.4, fallback = "Match" },
+	Bathroom = { id = "", volume = 0.4, fallback = "Match" },
+	Museum = { id = "", volume = 0.4, fallback = "Match" },
+	Boss = { id = "", volume = 0.55, fallback = "Finale" },
+	FilmQuiet = { id = "", volume = 0.35, fallback = "Results" },
+	FilmAttack = { id = "", volume = 0.55, fallback = "Finale" },
 } :: { [string]: MusicDef }
-Sounds.PhaseMusic = { Warmup = "Match", Playing = "Match", Finale = "Finale", Results = "Results" } :: { [string]: string }
+Sounds.PhaseMusic = {
+	Hangar = "Menu",
+	Briefing = "Match",
+	Warmup = "Match",
+	Playing = "Match",
+	Finale = "Finale",
+	Results = "Results",
+} :: { [string]: string }
+Sounds.MapMusic = { ToyStore = "ToyStore", Bathroom = "Bathroom", Museum = "Museum" } :: { [string]: string } -- instead of Match
 
 -- id, seconds the recording lasts, name. A recording longer than its slot is faded out.
 Sounds.Picks = {
@@ -447,6 +546,14 @@ Sounds.Picks = {
 	NewBest = { 9114873538, 1.0, "Ink Stamp Action 14" },
 	LevelPick = { 9125724621, 1.1, "Paper Tear Fast Harsh Rip" },
 	LevelUp = { 1841173394, 6, "Magical (a)" },
+	-- missions, 2026-12-28; unheard
+	StepDone = { 1844692556, 2, "Game Show fanfare" },
+	BossWarning = { 9114402205, 1.2, "Dual Air Horns 2" },
+	BossRoar = { 9114624343, 3, "Goblin Growl 2" },
+	Stomp = { 9113480915, 1.1, "Body Fall Thud 2" },
+	OpWin = { 1844584698, 5, "Winner" },
+	StarSlam = { 9117969687, 1.8, "Punch Kit Beefy Hit 2" },
+	Coins = { 127645268874265, 2, "CoinTransfer_01" },
 } :: { [string]: { any } }
 Sounds.LoopParts = { -- without the switching on and off
 	EngineOwn = { 1.5, 7.5 },

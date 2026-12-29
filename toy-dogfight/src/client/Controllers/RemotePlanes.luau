@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Collide = require(Shared.Collide)
+local Combat = require(Shared.Config.Combat)
 local Config = require(Shared.Config.Flight)
 local Fx = require(Shared.Config.Effects)
 local Kits = require(Shared.Config.Kits)
@@ -24,6 +25,7 @@ local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
 local Net = require(Shared.Net)
 local PickupModel = require(Shared.PickupModel)
+local Paints = require(Shared.Paints)
 local PlaneModel = require(Shared.PlaneModel)
 local Snapshot = require(Shared.Snapshot)
 local TrainModel = require(Shared.TrainModel)
@@ -63,6 +65,11 @@ type Plane = {
 	boosting: boolean,
 	rolling: boolean,
 	braking: boolean,
+	firing: boolean,
+	jet: boolean, -- fire instead of a propeller (PlaneModel.animate)
+	power: number, -- of that fire
+	bay: number, -- until then Night Manta's doors stay open
+	doors: number, -- 0 shut, 1 open
 	guessed: boolean, -- drawn past the newest snapshot
 	ease: Vector3, -- what is left of the jump back from a guess
 	angle: number,
@@ -114,6 +121,11 @@ for n = 1, MatchConfig.Seats do
 		boosting = false,
 		rolling = false,
 		braking = false,
+		firing = false,
+		jet = false,
+		power = 0.5,
+		bay = 0,
+		doors = 0,
 		guessed = false,
 		ease = Vector3.zero,
 		angle = n,
@@ -187,6 +199,11 @@ end
 
 -- Models, one built per frame at most ----------------------------------------------------------------------------
 
+-- Your own plane is always near: panel lines and vents on it, on strong devices
+local function finest(p: Plane): boolean
+	return p.n == ctx.Pilot.slot and quality() == "High"
+end
+
 local LOOKS = { "Paint", "Decal", "Trail", "Burst", "Propeller" }
 local KEYS = { "paint", "decal", "trail", "burst", "propeller" }
 
@@ -203,6 +220,9 @@ local function readLook(p: Plane)
 		look[KEYS[i]] = if type(value) == "string" then value else (Kits.Defaults :: any)[name]
 	end
 	look.team = (p.n + 1) % 2 + 1
+	if match:GetAttribute("Mode") == "Op" then -- a mission: the squad's own paint, and the General's
+		look.team = if look.team == 1 then Paints.Squad else Paints.Crumbs
+	end
 	local rank = f:GetAttribute("Mastery")
 	look.mastery = if type(rank) == "number" then math.clamp(rank, 0, 5) else 0
 	if f:GetAttribute("Explorer") == true then
@@ -211,7 +231,7 @@ local function readLook(p: Plane)
 	local power = f:GetAttribute("Power")
 	look.toys = if type(power) == "number" and power > 1 then math.min(power, 5) else 0 -- nothing at POWER 1
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{detail}|{p.wantRider or 0}`
+	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{look.team}|{detail}|{finest(p)}|{p.wantRider or 0}`
 end
 
 -- Who gets their avatar in the cockpit: you, then the lowest seats, as many as this device should draw
@@ -235,9 +255,10 @@ end
 
 local function buildPlane(p: Plane)
 	local old = p.model
-	local model = Avatars.build(p.planeId, p.look, p.wantRider, { detail = detail })
+	local model = Avatars.build(p.planeId, p.look, p.wantRider, { detail = detail, fine = finest(p) })
 	PlaneModel.spin(model, 0, true) -- motion blur discs on
 	p.blur = true
+	p.jet = model:GetAttribute("Jet") == true
 	model.Name = "Plane" .. p.n
 	local root = model.PrimaryPart :: BasePart
 	table.clear(p.hubs)
@@ -291,6 +312,13 @@ local function takePickup(kind: string, bonus: boolean): Model
 	return PickupModel.build(kind, { detail = detail, bonus = bonus })
 end
 
+local function putBack(model: Model, kind: string, bonus: boolean)
+	local pool = poolOf(kind, bonus)
+	idle[pool] = idle[pool] or {}
+	table.insert(idle[pool], model)
+	PickupModel.place(model, parking(30))
+end
+
 local function buildOne()
 	local mine = ctx.Pilot.slot
 	if mine and planes[mine] and planes[mine].want ~= planes[mine].key then
@@ -307,10 +335,7 @@ local function buildOne()
 		if spot.kind ~= spot.shown then
 			local old, bonus = spot.model, spot.info.bonus == true
 			if old then
-				local pool = poolOf(spot.shown, bonus)
-				idle[pool] = idle[pool] or {}
-				table.insert(idle[pool], old)
-				PickupModel.place(old, parking(30))
+				putBack(old, spot.shown, bonus)
 			end
 			spot.model = nil
 			if spot.kind ~= "" then
@@ -325,7 +350,7 @@ local function buildOne()
 			return
 		end
 	end
-	if not train then
+	if not train and #Layout.Track > 0 then
 		buildTrain()
 	end
 end
@@ -388,6 +413,13 @@ function ON.Down(data) -- the pose stays readable until the next frame, for the 
 	end
 end
 
+function ON.Shot(data) -- a pudding falls out of the bay
+	local p = planes[data.slot]
+	if p and data.weapon == Combat.BombBay.weapon then
+		p.bay = clock + 0.9
+	end
+end
+
 -- Attributes, five times a second
 local function poll()
 	local slots, pickups = match:FindFirstChild("Slots"), match:FindFirstChild("Pickups")
@@ -407,6 +439,9 @@ local function poll()
 		end
 	end
 	for _, spot in spots do
+		if spot.folder and not spot.folder.Parent then
+			spot.folder = nil
+		end
 		spot.folder = spot.folder or (pickups and pickups:FindFirstChild(spot.info.id))
 		local f = spot.folder
 		if f then
@@ -457,6 +492,7 @@ local function sample(p: Plane, time: number, dt: number): CFrame?
 	local near = if share > 0.5 then b else a
 	p.boosting, p.rolling = near.boosting, near.rolling
 	p.braking = (near :: any).braking == true
+	p.firing = (near :: any).firing == true
 
 	-- back from a guess: slide over instead of jumping
 	local before = p.cf
@@ -467,6 +503,32 @@ local function sample(p: Plane, time: number, dt: number): CFrame?
 	p.ease *= math.exp(-10 * dt)
 	p.guessed = time > p.times[count]
 	return if p.ease.Magnitude > 0.01 then cf + p.ease else cf
+end
+
+-- A jet has no propeller: cruising is half the fire, boosting all of it. Grizzly's gun and Night Manta's doors move too.
+local function drawJet(p: Plane, model: Model, stats: Types.PlaneStats, dt: number)
+	local want = if p.braking
+		then 0.05
+		elseif p.speed <= stats.speed then 0.5 * p.speed / stats.speed
+		else 0.5 + 0.5 * math.min(1, (p.speed - stats.speed) / (stats.boostSpeed - stats.speed))
+	p.power += (want - p.power) * (1 - math.exp(-9 * dt))
+	p.doors = math.clamp(p.doors + (if clock < p.bay then dt else -dt) * 6, 0, 1)
+	PlaneModel.animate(model, clock, p.power, p.firing, p.doors)
+end
+
+local function drawPropeller(p: Plane, model: Model, stats: Types.PlaneStats, dt: number)
+	local slow = stats.speed * Config.Handling.slow
+	local share = math.clamp((p.speed - slow) / (stats.boostSpeed - slow), 0, 1)
+	p.spin += ((if p.braking then SPIN_BRAKE else SPIN_SLOW + (SPIN_FAST - SPIN_SLOW) * share) - p.spin) * (1 - math.exp(-12 * dt))
+	p.angle = (p.angle + p.spin * dt) % (2 * math.pi)
+	local blur = not p.braking and share > (if p.blur then BLUR_OFF else BLUR_ON)
+	if blur ~= p.blur then
+		p.blur = blur
+		PlaneModel.blur(model, blur)
+	end
+	for _, hub in p.hubs do
+		hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, if hub.key then os.clock() * KEY % (2 * math.pi) else p.angle)
+	end
 end
 
 local function drawPlane(p: Plane, dt: number, spinRange: number)
@@ -481,6 +543,7 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 			p.boosting, p.rolling = s.boosting, s.rollTime > 0
 			local input: any = ctx.Input
 			p.braking = input ~= nil and input.read().brake == true and not s.boosting
+			p.firing = input ~= nil and (input.firing() or input.auto())
 		end
 	elseif not p.down then
 		cf = sample(p, shownTime, dt)
@@ -496,17 +559,10 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 		PlaneModel.place(model, cf)
 		if (cf.Position - eye).Magnitude < spinRange then
 			local stats = Config.Planes[p.planeId] or Config.Planes[Config.DefaultPlane]
-			local slow = stats.speed * Config.Handling.slow
-			local share = math.clamp((p.speed - slow) / (stats.boostSpeed - slow), 0, 1)
-			p.spin += ((if p.braking then SPIN_BRAKE else SPIN_SLOW + (SPIN_FAST - SPIN_SLOW) * share) - p.spin) * (1 - math.exp(-12 * dt))
-			p.angle = (p.angle + p.spin * dt) % (2 * math.pi)
-			local blur = not p.braking and share > (if p.blur then BLUR_OFF else BLUR_ON)
-			if blur ~= p.blur then
-				p.blur = blur
-				PlaneModel.blur(model, blur)
-			end
-			for _, hub in p.hubs do
-				hub.joint.C0 = hub.at * CFrame.fromAxisAngle(hub.axis, if hub.key then os.clock() * KEY % (2 * math.pi) else p.angle)
+			if p.jet then
+				drawJet(p, model, stats, dt)
+			else
+				drawPropeller(p, model, stats, dt)
 			end
 		end
 	end
@@ -624,9 +680,17 @@ function RemotePlanes.init(context: { [string]: any })
 	home = Instance.new("Folder")
 	home.Name = "Planes"
 	home.Parent = workspace
-	for i, info in Layout.Pickups do
-		spots[i] = { info = info, folder = nil, kind = "", shown = "", model = nil, phase = i * 1.7, still = false }
-	end
+	Layout.onChange(function()
+		for _, spot in spots do
+			if spot.model then
+				putBack(spot.model, spot.shown, spot.info.bonus == true)
+			end
+		end
+		table.clear(spots)
+		for i, info in Layout.Pickups do
+			spots[i] = { info = info, folder = nil, kind = "", shown = "", model = nil, phase = i * 1.7, still = false }
+		end
+	end)
 end
 
 function RemotePlanes.start(_: any)

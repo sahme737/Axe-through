@@ -18,7 +18,7 @@ Every agent codes against this file. Change it only through the lead. Studs, sec
 | `src/shared/{Flight,Collide,Snapshot,Ballistics,TrainPath,RoomRules}.luau`; `src/server/Services/{Slots,Planes,Weapons,Pickups,Rooms,Train,Match,Bots}.luau`; `tests/` | senior-dev (gameplay) |
 | `src/server/Services/{Profile,Kits,Goals,Shop,Analytics,Social}.luau`, `src/shared/{Economy}.luau`, `Config/Shop.luau` | senior-dev (data) with growth |
 | `src/client/Controllers/{Input,Pilot,CameraRig,RemotePlanes,Shots}.luau` | senior-dev (client) |
-| `src/client/Controllers/{Hud,TouchControls,Home,Workbench,Results,Goals,ShopUi,Settings,Tutorial,Feed}.luau`, `src/client/UiKit.luau`, `src/first/`, `Config/Ui.luau` | ui |
+| `src/client/Controllers/{Hud,TouchControls,Home,Hangar,Briefing,Mission,Results,Goals,ShopUi,Settings,Tutorial,Feed}.luau`, `src/client/UiKit.luau`, `src/first/`, `Config/Ui.luau` | ui |
 | `src/client/Controllers/{Effects,Ambience,Quality}.luau`, `Config/Effects.luau` | vfx |
 | `src/shared/Layout.luau`, `src/server/Services/HouseBuilder.luau`, `src/server/House/*.luau`, Lighting in `default.project.json` | builder |
 | `src/shared/{PlaneModel,Paints,TrainModel,PickupModel,MeshKit}.luau`, `Config/Models.luau`, `tools/blender/` | graphics |
@@ -70,7 +70,7 @@ Ballistics.aim(origin, dir, targets, weapon): Vector3                           
 TrainPath.at(distance): CFrame ; TrainPath.length ; TrainPath.sample(elapsed): {engine, coach1, coach2, prize}
 Layout.Rooms / Layout.Shelves / Layout.Pickups / Layout.Switches / Layout.Track / Layout.Nav           -- pure data, see Types
 PlaneModel.build(planeId, look): Model            -- PrimaryPart "Body"; parts "Propeller"; Attachments on Body: MuzzleL, MuzzleR, Tail, WingL, WingR, Special, Seat
-PlaneModel.pieces(planeId): {PieceInfo}           -- the kit pieces, for the workbench and the burst
+PlaneModel.pieces(planeId): {PieceInfo}           -- the pieces it bursts into
 TrainModel.build(): {engine: Model, coach1: Model, coach2: Model}
 PickupModel.build(kind): Model
 Economy.*                                          -- pure reward, price and kit maths
@@ -92,7 +92,7 @@ Economy.*                                          -- pure reward, price and kit
 
 ## Added in the polish pass
 New remotes, events and attributes: `docs/POLISH.md`. Also: controller `Haptics` (after Audio); `CameraRig.punch(degrees, seconds)`, `.target()`, `.targetDistance()`; `Input.roll(-1|1)` for the ROLL button; `Input.away()`. A shooter's own hits are shown only by Shots (`Hud.hit`, `Effects.hit`, `Audio.hit`), never from the raw `Hit` event. Effects sends every camera kick. Only Quality writes `Lighting.Brightness`; only Effects writes `Ambient`, `OutdoorAmbient`, `ClockTime`. All broadcasts go through `server/Broadcast`.
-More: `Busy` event (C->S, boolean: at the workbench); `Slots/<n>.Parked` (the server holds the plane on its shelf in warmup: Pilot holds still and sends nothing); `Rooms/<id>.LockedUntil`; `Train.OpensAt`; `Game "Blocked"`. Services `Moments`, `Surprises`, `Secrets` are loaded by `Match.init`. `RoomRules.pass(r, team, underdog)` returns `blocked`; `RoomRules.third(redHome, blueHome)`. `EndsAt` can move during warmup and results.
+More: `Busy` event (C->S, boolean: in the hangar); `Slots/<n>.Parked` (the server holds the plane on its shelf in warmup: Pilot holds still and sends nothing); `Rooms/<id>.LockedUntil`; `Train.OpensAt`; `Game "Blocked"`. Services `Moments`, `Surprises`, `Secrets` are loaded by `Match.init`. `RoomRules.pass(r, team, underdog)` returns `blocked`; `RoomRules.third(redHome, blueHome)`. `EndsAt` can move during warmup and results.
 
 **Pilots (Syed, 2026-12-28):** real players fly as a mini version of their own Roblox avatar; bots keep the peg pilot. `client/Avatars.luau` loads each avatar once, keeps what shows above the cockpit, and seats copies in planes built with `look.rider`. Anything still loading or failed shows the peg pilot. `Parachutes` floats the avatar off when that player goes down. Numbers: `Config.Effects.Avatar`. Avatars never change what can be hit.
 
@@ -109,3 +109,13 @@ More: `Busy` event (C->S, boolean: at the workbench); `Slots/<n>.Parked` (the se
 `docs/MISSIONS.md` section 11 is the contract for bases, targets, batteries, POWER and jobs, and wins over everything above where they differ. New files: `Shared/TargetRules`, services `Targets`, `Bases`, `Toys`, `Batteries`, `Jobs` (gameplay), controller `Things` (client flying, after `RemotePlanes`), `Shared/ToyModel` (graphics), `Config/Missions` (designer). Stage 1 first: everything except jobs.
 Client additions: `Things` (targets as drawn: `targets()`, `pose(n)`, `model(n)`), `Input.auto` (AutoFire), `Lock.near`, `Pilot.over` (after a knock-out). `Lock.slot` may hold a target number.
 Stage 2: `client/JobProps` (drawn job things, owned by `Things`), `Things.goals`, service `Jobs` (contract notes in its header).
+
+## Loadout, jets and missions on the client (2026-12-29)
+- `client/Missiles`: how each missile of the loadout, and what bosses throw, looks and wobbles; the tiny duck that stays on what it hit (8 at most, 7 s); the ice on a plane. `Shots` owns where they fly. `Shots.homes(id)`: this special needs a target (`Lock` and `Hud` ask it).
+- `Flight.freeze(state, share)` -> did it take. Only the target speed falls; it melts after `Combat.Slow.time`, a roll that starts shakes it off, `Slow.rest` before the next. Server: robots, and `Hit.slow` for people, whose client freezes its own plane. A `Correct` keeps the ice. `PlaneStats.gunRate` x the pellet's rate, `brakeTurn` instead of `Handling.brakeTurn`, `bombBay` = seconds between two puddings.
+- `Ballistics.poppers(weapon, position)`: the six ends of a party bomb, the same on both sides. The server sends nothing for them.
+- `client/OpProps` (owned by `Things`, as `JobProps`): the mission's targets (group `op`, 301...), key, pilots and egg on a string, Mother Duck, galleon, Rexy, and the mark before every attack. It reads what the header of `Services/Ops` says and `Shared/OpRules`, nothing else. `client/OpModels`: how those stars are built and move, in `KINDS`; better models go in there.
+- `client/BigMoments` (called by `OpProps`): what people film: the fort falls in stages, the ball pit runs out down the aisle with the General on a box lid, the whirlpool and his hat, the lamps going out before Rexy wakes. All worked out from the seconds since `stepDone`.
+- `client/Controllers/Cutscene` plays the films of `Config/Story` (shots, words, sounds); who acts in them is in `client/Story/*`. In Studio: workspace attribute `Film` = `opening`, `opening 26` or `opening crumbs` jumps there, `FilmStop` = true holds the picture. `tests/story.luau` checks every shot on three screens, `tools/harness/dump_story.luau` + `tools/story/shots.mjs` draw them.
+- Map models named in `Ops.Target.model` are hidden or toppled by the client only: a solid part that must open (gate, shutter) is the server's `CanQuery`.
+- `Things.way(Things.GOAL)`: the doorway on the way to `MatchState.Op.At`. A new target group needs a line in `Pilot` (`EXTRA`, `STOP`), `Shots` (`ORDER`) and `Missions.Controls` (`lockRank`, `lockLetGo`).

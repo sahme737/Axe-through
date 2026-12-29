@@ -104,27 +104,33 @@ function Pickups.init(context: { [string]: any })
 	local root = Instance.new("Folder")
 	root.Name = "Pickups"
 	local off = Config.Pickups.off
-	for _, info in Layout.Pickups do
-		local kinds = {}
-		for _, kind in info.kinds do
-			if not table.find(off, kind) then
-				table.insert(kinds, kind)
+	Layout.onChange(function()
+		for _, spot in Pickups.list do
+			spot.folder:Destroy()
+		end
+		table.clear(Pickups.list)
+		for _, info in Layout.Pickups do
+			local kinds = {}
+			for _, kind in info.kinds do
+				if not table.find(off, kind) then
+					table.insert(kinds, kind)
+				end
 			end
+			if #kinds == 0 and info.bonus then -- a shortcut always pays
+				kinds[1] = "rocket"
+			end
+			if #kinds == 0 then
+				continue
+			end
+			local folder = Instance.new("Folder")
+			folder.Name = info.id
+			folder.Parent = root
+			local spot: Spot = { info = info, kinds = kinds, folder = folder, kind = "", ready = false, at = 0 }
+			table.insert(Pickups.list, spot)
+			choose(spot)
+			setReady(spot, Config.Pickups.readyAtStart, 0)
 		end
-		if #kinds == 0 and info.bonus then -- a shortcut always pays
-			kinds[1] = "rocket"
-		end
-		if #kinds == 0 then
-			continue
-		end
-		local folder = Instance.new("Folder")
-		folder.Name = info.id
-		folder.Parent = root
-		local spot: Spot = { info = info, kinds = kinds, folder = folder, kind = "", ready = false, at = 0 }
-		table.insert(Pickups.list, spot)
-		choose(spot)
-		setReady(spot, Config.Pickups.readyAtStart, 0)
-	end
+	end)
 	root.Parent = ReplicatedStorage:WaitForChild("MatchState")
 end
 

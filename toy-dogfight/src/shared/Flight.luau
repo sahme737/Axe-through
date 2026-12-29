@@ -30,6 +30,7 @@ local ZERO = Vector3.zero
 local MAX_STEP = 1 / 30
 local SKIN = 0.08 -- studs kept between a plane and what it touched
 local SURGE = Config.Boost.surge
+local SLOW = require(script.Parent.Config.Combat).Slow
 local SWING_TIME = 0.5
 local MAX_PITCH = rad(H.maxPitch)
 
@@ -96,6 +97,17 @@ end
 
 function Flight.cframe(s: Types.FlightState): CFrame
 	return CFrame.new(s.position) * CFrame.fromEulerAnglesYXZ(s.pitch, s.yaw, -Flight.lean(s))
+end
+
+-- Ice lolly: `share` of its speed is gone for Slow.time, turning stays. A roll that starts shakes it off. False: it does not take,
+-- the last one melted a moment ago. Hit again while frozen starts the time again and never adds up.
+function Flight.freeze(s: Types.FlightState, share: number): boolean
+	local ice, rest = s.ice or 0, s.iceRest or 0
+	if ice <= 0 and rest > 0 or s.rollTime > 0 then
+		return false
+	end
+	s.ice, s.iceShare, s.iceRest = SLOW.time, share, SLOW.time + SLOW.rest
+	return true
 end
 
 function Flight.push(s: Types.FlightState, velocity: Vector3)
@@ -187,9 +199,14 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	s.touch = max(0, s.touch - dt)
 	s.brushed += dt
 	s.rollCooldown = max(0, s.rollCooldown - dt)
+	local ice = s.ice or 0
+	if ice > 0 or (s.iceRest or 0) > 0 then
+		s.ice, s.iceRest = max(0, ice - dt), max(0, (s.iceRest or 0) - dt)
+	end
 
 	if roll ~= 0 and s.rollTime <= 0 and s.rollCooldown <= 0 and s.stun <= 0 then
 		s.rollTime = R.time
+		s.ice = 0
 		s.rollDir = if roll > 0 then 1 else -1
 		s.rollCooldown = R.cooldown
 	end
@@ -218,7 +235,7 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 
 	-- turning
 	local lever = clean(input.throttle or 0)
-	local scale = if boosting then H.boostTurn elseif input.brake then H.brakeTurn elseif lever < 0 then 1 - lever * (H.slowTurn - 1) else 1 + lever * (H.fastTurn - 1)
+	local scale = if boosting then H.boostTurn elseif input.brake then (stats.brakeTurn or H.brakeTurn) elseif lever < 0 then 1 - lever * (H.slowTurn - 1) else 1 + lever * (H.fastTurn - 1)
 	if s.rollTime > 0 then
 		scale *= R.turnScale
 	end
@@ -271,6 +288,9 @@ local function substep(s: State, input: Types.FlightInput, roll: number, stats: 
 	local target = if boosting then stats.boostSpeed elseif input.brake then stats.speed * H.brakeSpeed elseif lever < 0 then stats.speed * (1 + lever * (1 - H.slow)) else stats.speed * (1 + lever * (H.fast - 1))
 	local slope = sin(s.pitch)
 	target *= if slope < 0 then 1 - slope * H.diveSpeed else 1 - slope * H.climbSpeed
+	if ice > 0 then
+		target *= 1 - (s.iceShare or 0)
+	end
 	target = max(target, H.minSpeed)
 	s.speed += (target - s.speed) * (1 - exp(-(if input.brake and not boosting then H.brakeResponse else H.speedResponse) * dt))
 

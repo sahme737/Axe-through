@@ -5,6 +5,7 @@
 --   CameraRig.mode(): string       what it is doing now
 --   CameraRig.kick(amount)         0..1, the biggest one counts; does nothing with "Less camera shake"
 --   CameraRig.punch(degrees, seconds)   the view tightens and springs back; nothing with "Less camera shake" either
+--   CameraRig.sway(degrees)        the picture leans by so much while this is called every frame; not with "Less camera shake"
 --   CameraRig.target(): number?    the enemy you are chasing: nearest to your nose, in sight and in range
 --   CameraRig.targetDistance()     studs, 30 to 120: how far ahead the aim circle sits
 --   CameraRig.clear(position): number   0..1, how much of a floating thing there may show: nothing right in front of the lens or
@@ -45,6 +46,7 @@ local eye = CFrame.identity
 local fov: number = Config.fov
 local yaw, pitch = 0, 0
 local bank = 0
+local sway, swayGoal = 0, 0
 local distance: number = Config.distance
 local kick = 0
 -- Boost and air brake: distance and view follow the same curve, eased at both ends, so that neither runs ahead of the other
@@ -71,6 +73,10 @@ end
 
 function CameraRig.punch(degrees: number, seconds: number)
 	punch.degrees, punch.seconds, punch.age = degrees * (ctx.Quality.shake() :: number), math.max(seconds, 0.01), 0
+end
+
+function CameraRig.sway(degrees: number)
+	swayGoal = rad(degrees) * (ctx.Quality.shake() :: number)
 end
 
 function CameraRig.target(): number?
@@ -151,7 +157,7 @@ function CameraRig.snap()
 	local cf: CFrame? = ctx.Pilot and ctx.Pilot.cframe()
 	if cf then
 		yaw, pitch = Flight.angles(cf.LookVector)
-		bank, pull, pullGoal, braced, bracedGoal = 0, 0, 0, 0, 0
+		bank, sway, pull, pullGoal, braced, bracedGoal = 0, 0, 0, 0, 0, 0
 		distance = LAUNCH
 	end
 end
@@ -194,11 +200,12 @@ local function fly(dt: number, cf: CFrame, state: Flight.State)
 	local k = ease(Config.follow, dt)
 	yaw, pitch = turn(yaw, wantYaw, k), pitch + (wantPitch - pitch) * k
 	bank += (state.bank * Config.roll - bank) * k
+	sway, swayGoal = sway + (swayGoal - sway) * ease(3, dt), 0
 	local at = cf.Position
 	local offset = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0):VectorToWorldSpace(Vector3.new(0, Config.height, standard()))
 	local spot = at + offset.Unit * reach(at, offset + offset.Unit * pull, dt, pull)
 	-- looks at a point ahead of the nose, so a turn opens the view into the turn
-	eye = CFrame.lookAt(spot, at + look * Config.lookAhead + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, -bank)
+	eye = CFrame.lookAt(spot, at + look * Config.lookAhead + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, sway - bank)
 	local stats = ctx.Pilot.stats()
 	local rush = math.clamp((state.speed - stats.speed) / math.max(1, stats.boostSpeed - stats.speed), 0, 1)
 	local wide = Config.fov + (Config.boostFov - Config.fov) * (if state.boosting then math.max(rush, 0.5) else rush * 0.6)
@@ -275,7 +282,7 @@ local view, viewFor, creep = 0, math.huge, 0
 
 local function drift(dt: number)
 	viewFor += dt
-	if viewFor > VIEW then
+	if viewFor > VIEW or not Layout.Spectate[view] then
 		viewFor = 0
 		view = view % #Layout.Spectate + 1
 		local v = Layout.Spectate[view].cf

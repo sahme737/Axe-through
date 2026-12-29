@@ -16,13 +16,13 @@ do
 	s.wait(2)
 	assert(s.Profile.get(ann) == nil and s.Profile.reward(ann, "down", 4, 12) == 0 and s.Profile.status(ann) == "gone")
 	local r = D.record(cloud, 1)
-	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 3, "saved " .. r.data.parts)
+	assert(r.lock == nil and r.data.parts == 48 and r.data.xp == 24 and r.v == 4, "saved " .. r.data.parts)
 	s.quietCheck()
 	local s2 = D.server({ cloud = cloud })
 	local again = s2.join("Ann", 1)
 	local view = s2.act(again, "GetProfile").profile
 	assert(view.parts == 48 and view.settings.music == false and view.tutorialDone and view.status == "ready")
-	assert(#view.goals == 7 and view.weekResetAt > view.goalsResetAt - 1 and view.owned.sprout and not view.owned.dart)
+	assert(#view.goals == 3 and view.owned.sprout and not view.owned.dart)
 	s2.quietCheck()
 end
 
@@ -38,7 +38,7 @@ do
 	s.wait(12)
 	assert(s.Profile.status(ann) == "temporary" and s.Profile.view(ann).status == "temporary")
 	assert(s.Profile.reward(ann, "down", 4, 12) == 4 and s.Profile.get(ann).parts == 4)
-	assert(not s.act(ann, "BuildPiece", { planeId = "dart" }).ok and not s.act(ann, "ClaimDaily").ok)
+	assert(not s.act(ann, "BuyPlane", { id = "dart" }).ok and not s.act(ann, "ClaimDaily").ok)
 	assert(s.act(ann, "SetSetting", { key = "music", value = 0.3 }).ok)
 	s.Profile.save(ann)
 	assert(cloud.data.u_1 == before and cloud.writes == 0, "a failed load must never write")
@@ -82,20 +82,16 @@ end
 -- 4. Wrong types inside a good save are repaired, not fatal
 do
 	local cloud = D.cloud()
-	D.put(
-		cloud,
-		1,
-		{
-			v = 1,
-			data = {
-				parts = "many",
-				xp = 500.7,
-				owned = { dart = "yes", loop = true },
-				daily = { 5, { id = "e_match" } },
-				equipped = { Plane = "loop", Paint = "p_gold" },
-			},
-		}
-	)
+	D.put(cloud, 1, {
+		v = 1,
+		data = {
+			parts = "many",
+			xp = 500.7,
+			owned = { dart = "yes", loop = true },
+			daily = { 5, { id = "e_match" } },
+			equipped = { Plane = "loop", Paint = "p_gold" },
+		},
+	})
 	local s = D.server({ cloud = cloud })
 	local ann = s.join("Ann", 1)
 	local d = s.Profile.get(ann)
@@ -238,7 +234,7 @@ do
 	local sum = s.Profile.finishMatch(ann, info)
 	local parts, xp = s.Profile.get(ann).parts, s.Profile.get(ann).xp
 	assert(
-		xp == s.GoalsConfig.Xp.actionCap + 70 + 40 + 25
+		xp == s.GoalsConfig.Xp.actionCap + 70 + 40
 			and sum.levelBefore == 1
 			and sum.levelAfter == s.Profile.level(ann)
 			and sum.levelAfter > 1
@@ -255,8 +251,7 @@ do
 		row("actions") == 160
 			and row("finish") == 30
 			and row("win") == 30
-			and row("mvp") == 15
-			and row("firstWin") == 50
+			and not row("mvp") -- an honour, not a wage
 			and not row("friends")
 	)
 	local total = 0
@@ -266,7 +261,7 @@ do
 	assert(total == parts, `rows {total}, balance {parts}`)
 	s.state:SetAttribute("MatchId", 2)
 	sum = s.Profile.finishMatch(ann, { eligible = true, won = true, mvp = false, score = 0 / 0, planeId = "nope" })
-	assert(sum ~= nil and row("finish") == 30 and row("firstWin") == nil, "new match pays, first win only once a day")
+	assert(sum ~= nil and row("finish") == 30, "new match pays")
 	s.state:SetAttribute("MatchId", 3)
 	sum = s.Profile.finishMatch(ann, { eligible = false, won = true, mvp = true, score = 100, planeId = "sprout" })
 	assert(row("finish") == nil and row("win") == nil, "too short to count")
@@ -288,7 +283,9 @@ do
 	s.Profile.grant(ann, "test", 1000, 0)
 	local before = s.Profile.get(ann).parts
 	local names = {
-		"BuildPiece",
+		"BuyPlane",
+		"BuyMissile",
+		"TryPlane",
 		"Equip",
 		"BuyCosmetic",
 		"ClaimGoal",
@@ -345,21 +342,21 @@ do
 		local s = D.server({ studio = true, cloud = cloud, gameId = why == "id0" and 0 or 5 })
 		local ann = s.join("Ann", 1)
 		assert(s.Profile.status(ann) == "ready", why .. ": " .. s.Profile.status(ann))
-		s.Profile.reward(ann, "down", 100, 0)
-		assert(s.act(ann, "BuildPiece", { planeId = "dart" }).ok, why .. ": can build")
+		s.Profile.grant(ann, "test", 500, 0)
+		assert(s.act(ann, "BuyPlane", { id = "dart" }).ok, why .. ": can buy")
 		assert(s.Profile.save(ann), why .. ": saves in memory")
 		s.quietCheck()
 		s.h.removePlayer(ann)
 		s.wait(3)
 		local back = s.join("Ann", 1)
-		assert(s.Profile.get(back).kits.dart == 1, why .. ": still there after rejoining the session")
+		assert(s.Profile.get(back).owned.dart, why .. ": still there after rejoining the session")
 		assert(cloud.writes == 0, "nothing reached a real store")
 
 		local live = D.server({ studio = false, cloud = cloud, gameId = why == "id0" and 0 or 5 })
 		local bob = live.join("Bob", 2)
 		live.wait(30)
 		assert(live.Profile.status(bob) == "temporary", why .. ": a live server never uses memory")
-		assert(not live.act(bob, "BuildPiece", { planeId = "dart" }).ok)
+		assert(not live.act(bob, "BuyPlane", { id = "dart" }).ok)
 	end
 	-- a store that is only slow today, or that already answered, is kept
 	local cloud = D.cloud()

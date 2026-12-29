@@ -6,8 +6,11 @@ local Game = {}
 function Game.new(options)
 	local h = H.new({ side = "server", quiet = options and options.quiet, seed = options and options.seed })
 	local g = { h = h, ctx = {}, count = {}, games = {} }
-	h.bootServer()
-	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Secrets", "Targets", "Bases", "Toys", "Batteries", "Jobs" } do
+	if options and options.before then
+		options.before(h)
+	end
+	h.bootServer(options and options.mode)
+	for _, name in { "Slots", "Planes", "Weapons", "Pickups", "Rooms", "Train", "Match", "Bots", "Profile", "Goals", "Social", "Kits", "Shop", "Moments", "Secrets", "Targets", "Bases", "Toys", "Batteries", "Jobs", "Ops" } do
 		g.ctx[name] = h.require("Server/Services/" .. name)
 	end
 	g.state = h.game:GetService("ReplicatedStorage").MatchState
@@ -92,6 +95,9 @@ function Game.pilot(g, name, id, latency)
 			elseif m.kind == "Hit" and me.state and m.data.slot == me.slot() and m.data.weapon == "ram" then
 				Flight.push(me.state, (me.state.position - m.data.pos).Unit * 32)
 			end
+			if m.kind == "Hit" and me.state and m.data.slot == me.slot() and m.data.slow then
+				Flight.freeze(me.state, m.data.slow)
+			end
 			if me.onMessage then
 				me.onMessage(m)
 			end
@@ -106,7 +112,7 @@ function Game.pilot(g, name, id, latency)
 			if h.now >= me.sendAt and not me.silent then
 				me.sendAt = math.max(me.sendAt + 1 / Config.Net.sendRate, h.now)
 				if not (me.loss and me.random:NextNumber() < me.loss) then
-					up("State", Snapshot.packOwn(s, me.serverTime(), { crash = me.crash }))
+					up("State", Snapshot.packOwn(s, me.serverTime(), { crash = me.crash, active = not me.inactive }))
 					me.crash = 0
 				end
 			end

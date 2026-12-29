@@ -133,14 +133,14 @@ local function buy(player: Player, data: any, args: { [string]: any }): (any, st
 	end
 	if ctx.Profile.owns(data, item.id) then
 		return nil, "You already own that"
-	elseif item.earn then
-		return nil, item.earn
+	elseif item.earn or item.stars then
+		return nil, item.earn or "Earn it with stars"
 	end
 	if Economy.level(data.xp).level < item.level then
 		return nil, "Reach level " .. item.level .. " first"
 	end
 	if not ctx.Profile.spend(player, item.price, item.id) then
-		return nil, "Not enough parts"
+		return nil, "Not enough coins yet"
 	end
 	data.owned[item.id] = true
 	ctx.Profile.changed(player)

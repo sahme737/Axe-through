@@ -1,15 +1,19 @@
 --!nocheck
+-- BAKED=1 lune run ...: as if the jets and the workshop of the upload folder were uploaded (render.py takes them from there).
 -- lune run tools/blender/models/dump.luau <out.json> <job> [<job> ...]
 -- Builds the real models headlessly and writes their parts for render.py. Jobs:
---   plane:<id>:<team>:<paint>:<decal>:<propeller>:<mastery>:<toys>   sprue:<id>:<built>:<team>   split:<id>:<team>
+--   plane:<id>:<team>:<paint>:<decal>:<propeller>:<mastery>:<toys>:<jet power 0-100>:<letters d doors, f fine, g gear, s on show, r empty cockpit>   sprue:<id>:<built>:<team>   split:<id>:<team>
 --   toy:<kind>:<team>:<stage>[:low]   burst:<kind>:<team>:<spread>   scene:toys (scene.luau)
---   hero:<name in House/Heroes>   hero:garden:<group>   cat:<head yaw>:<paw degrees>   wagon:[open]  train                                             pickup:<kind>[:bonus]
+--   general:<pose>:<bust|robe|>:<clock>   missile:<id>   op:<galleon|rexy|motherduck|key|egg|bubble>:<phase>:<bite or hat 0-1>:<stomp 0-1>   hero:<name in House/Heroes>   hero:garden:<group>   cat:<head yaw>:<paw degrees>   wagon:[open]  train                                             pickup:<kind>[:bonus]
 local H = require("../../harness")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local process = require("@lune/process")
 local h = H.new({ side = "client" })
 local CFrame = h.env.CFrame
+if process.env.BAKED then
+	require("../../../tests/lib/uploads").load(h)
+end
 
 -- Roblox moves a part when its joint changes; the harness does not, so follow the joints here
 local function settle(model)
@@ -32,7 +36,9 @@ local function dump(model)
 		if d:IsA("BasePart") and d.Transparency < 0.99 then
 			local shape = "Block"
 			local mesh = d:FindFirstChildOfClass("SpecialMesh")
-			if d.ClassName == "WedgePart" then
+			if d:GetAttribute("Key") then
+				shape = "Upload"
+			elseif d.ClassName == "WedgePart" then
 				shape = "Wedge"
 			elseif mesh then
 				shape = mesh.MeshType.Name == "Sphere" and "Ball" or mesh.MeshType.Name
@@ -44,7 +50,7 @@ local function dump(model)
 			table.insert(parts, {
 				name = d.Name, shape = shape, size = { d.Size.X, d.Size.Y, d.Size.Z }, cf = { d.CFrame:GetComponents() },
 				color = { d.Color.R, d.Color.G, d.Color.B }, material = d.Material.Name, reflect = d.Reflectance, clear = d.Transparency,
-				piece = d:GetAttribute("Piece"), slot = d:GetAttribute("Slot"),
+				piece = d:GetAttribute("Piece"), slot = d:GetAttribute("Slot"), key = d:GetAttribute("Key"),
 			})
 		end
 	end
@@ -61,7 +67,58 @@ for i = 2, #process.args do
 	local a = string.split(job, ":")
 	local parts = {}
 	if a[1] == "plane" then
-		parts = dump(h.require("Shared/PlaneModel").build(a[2], look(a[3], a[4], a[5], a[6], a[7], a[8])))
+		local PM = h.require("Shared/PlaneModel")
+		local how = a[10] or "" -- letters: d doors open, f fine, g gear
+		local worn = look(a[3], a[4], a[5], a[6], a[7], a[8])
+		worn.rider = how:find("r") ~= nil
+		local m = PM.build(a[2], worn, { fine = how:find("f") ~= nil, gear = how:find("g") ~= nil, show = how:find("s") ~= nil })
+		if a[9] then -- jets: power 0-100, and :doors
+			PM.animate(m, 0.3, tonumber(a[9]) / 100, true, if how:find("d") then 1 else 0)
+			settle(m)
+		end
+		parts = dump(m)
+	elseif a[1] == "general" then
+		local G = h.require("Shared/GeneralModel")
+		local m = G.build({ bust = a[3] == "bust", robe = a[3] == "robe" })
+		G.pose(m, a[2], tonumber(a[4]) or 1.27, 0)
+		settle(m)
+		parts = dump(m)
+	elseif a[1] == "bench" then -- bench:<your plane>:<next plane>: the set behind the menu
+		local Env = require("../../ui/env")
+		local c = Env.new and Env.new({ size = { 1280, 720 } }) or h
+		if process.env.BAKED then
+			require("../../../tests/lib/uploads").load(c)
+		end
+		local Set, PM = c.require("Client/HangarSet"), c.require("Shared/PlaneModel")
+		Set.plane(PM.build(a[2], { team = -2, paint = "p_classic" }, { fine = true, show = true, scale = Set.fit(a[2]) }), "a")
+		Set.next(PM.build(a[3], { team = -2, paint = "p_classic" }, { fine = true, show = true, scale = Set.fit(a[3]) * 0.9 }), "b")
+		Set.show(true)
+		c.step(1 / 60, 30)
+		local set = c.workspace:FindFirstChild("HangarSet")
+		for _, m in set:GetDescendants() do
+			if m:IsA("Model") and m.PrimaryPart then
+				settle(m)
+			end
+		end
+		parts = dump(set)
+		for _, q in parts do -- the set stands 6000 studs up
+			q.cf[2] -= 6000
+		end
+	elseif a[1] == "hat" then -- hat:<id>[:<plane>[:rider]]
+		local PM = h.require("Shared/PlaneModel")
+		parts = dump(if a[3] then PM.build(a[3], { team = 1, hat = a[2], paint = "p_classic", rider = a[4] == "rider" }, { fine = true }) else PM.hat(a[2]))
+	elseif a[1] == "missile" then
+		parts = dump(h.require("Shared/MissileModel").build(a[2]))
+	elseif a[1] == "op" then -- op:<kind>:<phase>:<bite>:<stomp>
+		local rig = h.require("Client/OpModels").build(a[2], true)
+		rig.pose(CFrame.new(), { clock = 0.4, along = 3, phase = tonumber(a[3]) or 1, bite = tonumber(a[4]), stomp = tonumber(a[5]), open = tonumber(a[4]) })
+		for _, m in h.env.workspace:FindFirstChild("OpModels"):GetChildren() do
+			settle(m)
+			for _, p in dump(m) do
+				table.insert(parts, p)
+			end
+		end
+		rig.remove()
 	elseif a[1] == "sprue" then
 		parts = dump(h.require("Shared/PlaneModel").sprue(a[2], tonumber(a[3]) or 0, look(a[4])))
 	elseif a[1] == "split" then

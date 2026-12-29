@@ -1,5 +1,5 @@
 --!strict
--- Planes as model kits, and every look a player can earn. All prices are in earned parts.
+-- Planes, missiles, and every look a player can earn. All prices are in earned coins (`parts` in code).
 -- Team colour always stays on wing tips, tail and prop hub: a paint never hides which side you are on.
 
 export type Kit = {
@@ -8,12 +8,22 @@ export type Kit = {
 	role: string, -- shown on the card
 	good: string, -- one strength, plain words
 	weak: string, -- one weakness, plain words
-	unit: number, -- parts per piece weight; total = unit x 45
-	order: number, -- on the workbench
+	price: number, -- coins, the whole plane; 0 = everyone has it
+	stars: number?, -- set: never sold; it is yours at this many stars from operations. Its price is then not used, and is above 0 so nobody starts with it
+	unit: number, -- old: parts per piece weight, until services/Kits stops selling pieces
+	order: number, -- in the hangar
 	starter: boolean,
 }
 
-export type Slot = "Paint" | "Decal" | "Trail" | "Burst" | "Propeller"
+export type Missile = {
+	id: string, -- Config.Combat.Weapons
+	name: string,
+	text: string, -- on the card, 8 words at most
+	price: number,
+	order: number,
+}
+
+export type Slot = "Paint" | "Decal" | "Trail" | "Burst" | "Propeller" | "Hat"
 
 export type Cosmetic = {
 	id: string,
@@ -21,6 +31,7 @@ export type Cosmetic = {
 	name: string,
 	price: number, -- parts; 0 = everyone owns it
 	earn: string?, -- set: never sold, offered or given to bots; this says how to get it. Its price is not used, and is above 0 so nobody starts with it
+	stars: number?, -- hats: yours at this many stars from operations; `earn` says the same in words
 	level: number, -- pilot level needed to buy; 1 = none
 	order: number,
 	vip: boolean, -- true: could join the VIP set later. Until Syed creates VIP it is sold for parts like the rest
@@ -30,7 +41,7 @@ export type Cosmetic = {
 	material: Enum.Material?,
 	reflectance: number?,
 	pattern: string?, -- "plain" | "twoTone" | "stripes" | "checks" | "dots" | "splash" | "panels"
-	-- Decal: drawn from parts by PlaneModel, no uploaded images
+	-- Decal, Hat: drawn from parts by PlaneModel, no uploaded images
 	design: string?,
 	-- Trail, Burst: colours in order; Propeller uses the first two
 	colors: { Color3 }?,
@@ -44,14 +55,29 @@ export type Cosmetic = {
 local rgb = Color3.fromRGB
 local M = Enum.Material
 
+-- Side-grades: nobody wins a duel by price (tools/balance.luau). Prices against pay: docs/OPS.md 9
 local Planes: { [string]: Kit } = {
-	sprout = { id = "sprout", name = "Sprout", role = "All-rounder", good = "Good at everything", weak = "Best at nothing", unit = 0, order = 1, starter = true },
-	-- Two cheap kits, opposite styles: the second plane is a real choice at 450 parts, about match three.
-	dart = { id = "dart", name = "Dart", role = "Light", good = "Fast and quick to turn", weak = "Breaks easily", unit = 10, order = 2, starter = false },
-	bumble = { id = "bumble", name = "Bumble", role = "Tough", good = "Takes the most hits", weak = "Slow, can't run away", unit = 10, order = 3, starter = false },
-	loop = { id = "loop", name = "Loop", role = "Turner", good = "Tightest turn in the house", weak = "Slow in a straight line", unit = 24, order = 4, starter = false }, -- 1,080
-	comet = { id = "comet", name = "Comet", role = "Racer", good = "Longest boost, hard hits", weak = "Wide turns", unit = 40, order = 5, starter = false }, -- 1,800
-	mallard = { id = "mallard", name = "Puddle", role = "Carrier", good = "Half again as much special ammo", weak = "Weaker pellet gun", unit = 64, order = 6, starter = false }, -- 2,880
+	sprout = { id = "sprout", name = "Sprout", role = "All-rounder", good = "Good at everything", weak = "Best at nothing", price = 0, unit = 0, order = 1, starter = true },
+	dart = { id = "dart", name = "Dart", role = "Light", good = "Fast and quick to turn", weak = "Breaks easily", price = 450, unit = 10, order = 2, starter = false },
+	bumble = { id = "bumble", name = "Bumble", role = "Tough", good = "Takes the most hits", weak = "Slow, can't run away", price = 450, unit = 10, order = 3, starter = false },
+	talon = { id = "talon", name = "Talon-7", role = "Jet", good = "Afterburner that lasts and lasts", weak = "Long wait for the next boost", price = 1000, unit = 22, order = 4, starter = false }, -- the first jet, by mission five
+	loop = { id = "loop", name = "Loop", role = "Turner", good = "Tightest turn in the house", weak = "Slow in a straight line", price = 1100, unit = 24, order = 5, starter = false },
+	grizzly = { id = "grizzly", name = "Grizzly", role = "Tank buster", good = "Huge nose gun. BONK!", weak = "Slow, few shots", price = 1500, unit = 33, order = 6, starter = false },
+	comet = { id = "comet", name = "Comet", role = "Racer", good = "Fast, with hard hits", weak = "Wide turns", price = 1800, unit = 40, order = 7, starter = false },
+	manta = { id = "manta", name = "Night Manta", role = "Bomber", good = "Drops bombs all by itself", weak = "Big and easy to hit", price = 2400, unit = 53, order = 8, starter = false },
+	mallard = { id = "mallard", name = "Puddle", role = "Carrier", good = "Carries more missiles", weak = "Weaker pellet gun", price = 2800, unit = 64, order = 9, starter = false },
+	arrow = { id = "arrow", name = "Dark Arrow", role = "Speed", good = "Fastest thing in the house", weak = "Widest turns of all", price = 3500, unit = 77, order = 10, starter = false },
+	saucer = { id = "saucer", name = "The Saucer", role = "Mystery", good = "Spins round on the spot", weak = "Tickles more than it hits", price = 99999, stars = 15, unit = 2222, order = 11, starter = false },
+}
+
+-- The missile your plane carries: one at a time. How they work: Config.Combat
+local Missiles: { [string]: Missile } = {
+	rocket = { id = "rocket", name = "Bottle rocket", text = "Fast and simple. Whoosh!", price = 0, order = 1 },
+	duck = { id = "duck", name = "Quackers", text = "Slow, but never gives up. QUACK!", price = 150, order = 2 }, -- right after the first mission, won or not
+	swarm = { id = "swarm", name = "Angry bees", text = "Five at once. Bzzz!", price = 400, order = 3 },
+	lolly = { id = "lolly", name = "Ice lolly", text = "Slows them right down. Brrr!", price = 700, order = 4 },
+	party = { id = "party", name = "Party bomb", text = "Bounces, then bursts into six pops!", price = 1200, order = 5 },
+	pickle = { id = "pickle", name = "The Big Pickle", text = "Very slow. VERY big.", price = 2000, order = 6 },
 }
 
 local Cosmetics: { Cosmetic } = {
@@ -96,7 +122,7 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "t_stardust", slot = "Trail", name = "Stardust", price = 4000, level = 34, order = 9, vip = false, colors = { rgb(255, 246, 200), rgb(255, 206, 96), rgb(180, 150, 255) }, style = "dots", width = 1.2, life = 0.9, glow = 0.9 },
 
 	-- BURSTS: what your plane breaks into, and the shoot-down flourish you leave on others -------------------
-	{ id = "b_bricks", slot = "Burst", name = "Kit pieces", price = 0, level = 1, order = 1, vip = false, colors = { rgb(244, 240, 228), rgb(70, 78, 92) }, style = "bricks" },
+	{ id = "b_bricks", slot = "Burst", name = "Loose bolts", price = 0, level = 1, order = 1, vip = false, colors = { rgb(244, 240, 228), rgb(70, 78, 92) }, style = "bricks" },
 	{ id = "b_confetti", slot = "Burst", name = "Confetti", price = 400, level = 3, order = 2, vip = false, colors = { rgb(250, 96, 120), rgb(255, 206, 80), rgb(96, 200, 240), rgb(130, 220, 130) }, style = "confetti" },
 	{ id = "b_bubbles", slot = "Burst", name = "Bubble pop", price = 600, level = 7, order = 3, vip = false, colors = { rgb(196, 236, 255), rgb(255, 214, 246) }, style = "bubbles" },
 	{ id = "b_paint", slot = "Burst", name = "Paint pots", price = 900, level = 10, order = 4, vip = false, colors = { rgb(64, 170, 230), rgb(250, 190, 60), rgb(236, 104, 160) }, style = "paint" },
@@ -112,19 +138,28 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "r_petal", slot = "Propeller", name = "Daisy", price = 1000, level = 12, order = 5, vip = false, colors = { rgb(255, 255, 250), rgb(255, 206, 70) }, style = "petal", blades = 6 },
 	{ id = "r_scythe", slot = "Propeller", name = "Swept blades", price = 1600, level = 18, order = 6, vip = false, colors = { rgb(84, 92, 110), rgb(96, 214, 220) }, style = "scythe", blades = 5 },
 	{ id = "r_brass", slot = "Propeller", name = "Polished brass", price = 3000, level = 28, order = 7, vip = true, colors = { rgb(226, 178, 86), rgb(120, 84, 46) }, style = "round", blades = 4 },
+
+	-- HATS for your plane: only from stars, 27 in all. `design` is the model PlaneModel builds
+	{ id = "h_none", slot = "Hat", name = "No hat", price = 0, level = 1, order = 1, vip = false, design = "none" },
+	{ id = "h_teacup", slot = "Hat", name = "Teacup", price = 1, stars = 2, level = 99, order = 2, vip = false, earn = "Get 2 stars", design = "teacup", main = rgb(250, 246, 238), accent = rgb(110, 170, 220) },
+	{ id = "h_cone", slot = "Hat", name = "Traffic cone", price = 1, stars = 4, level = 99, order = 3, vip = false, earn = "Get 4 stars", design = "cone", main = rgb(255, 128, 40), accent = rgb(255, 255, 255) },
+	{ id = "h_sock", slot = "Hat", name = "Lost sock", price = 1, stars = 6, level = 99, order = 4, vip = false, earn = "Get 6 stars", design = "sock", main = rgb(96, 190, 170), accent = rgb(255, 214, 90) },
+	{ id = "h_egg", slot = "Hat", name = "Fried egg", price = 1, stars = 9, level = 99, order = 5, vip = false, earn = "Get 9 stars", design = "egg", main = rgb(255, 255, 250), accent = rgb(255, 196, 50) },
+	{ id = "h_chef", slot = "Hat", name = "Chef's hat", price = 1, stars = 12, level = 99, order = 6, vip = false, earn = "Get 12 stars", design = "chef", main = rgb(255, 255, 255), accent = rgb(226, 230, 236) },
+	{ id = "h_duck", slot = "Hat", name = "Tiny duck", price = 1, stars = 18, level = 99, order = 7, vip = false, earn = "Get 18 stars", design = "duck", main = rgb(255, 214, 50), accent = rgb(255, 140, 40) },
+	{ id = "h_wizard", slot = "Hat", name = "Wizard hat", price = 1, stars = 22, level = 99, order = 8, vip = false, earn = "Get 22 stars", design = "wizard", main = rgb(86, 70, 170), accent = rgb(255, 226, 110) },
+	{ id = "h_crumbs", slot = "Hat", name = "The General's hat", price = 1, stars = 27, level = 99, order = 9, vip = false, earn = "Get all 27 stars", design = "general", main = rgb(44, 45, 52), accent = rgb(244, 190, 74) },
 }
 
 return {
 	Planes = Planes,
+	Missiles = Missiles,
 	-- The order pieces are built in, for every kit. BuildPiece always builds the next one.
 	-- Propeller last, so the finished plane spins to life.
 	PieceOrder = { "fuselage", "wheels", "wingL", "wingR", "tail", "cockpit", "engine", "propeller" },
 	-- Price of piece n = unit x weight n. Sum is 45. Early pieces are cheap so match one already builds something.
 	PieceWeight = { 4, 4, 5, 5, 6, 6, 7, 8 },
 	Cosmetics = Cosmetics,
-	-- One plane a day you don't own, free. A match counts after Config.Match.Seating.lateJoinShare seconds of play in it.
-	-- Whoever owns them all gets one of their own instead, earning mastery `ownedMastery` times over all day.
-	Loaner = { matches = 3, ownedMastery = 2 },
 	TestFlight = { pieces = 4 }, -- of 8: one free match, once per plane
 	-- A choice of two looks at these levels, then at every `every` levels after the last
 	Picks = { levels = { 2, 4, 6, 8, 10 }, every = 5, maxPrice = 1200 },
@@ -135,5 +170,7 @@ return {
 		Trail = "t_air",
 		Burst = "b_bricks",
 		Propeller = "r_standard",
+		Hat = "h_none",
+		Missile = "rocket",
 	},
 }

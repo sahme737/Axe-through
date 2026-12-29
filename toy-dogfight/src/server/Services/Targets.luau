@@ -3,17 +3,21 @@
 --   Targets.near(from, dir, length, team) -> numbers worth checking for a straight shot, nil = none     Targets.first(...) which one it meets
 --   Targets.hurt(n, by, amount, weapon, pos, shot?, how?) -> boolean      Targets.heal(n, amount)      Targets.up(n)      Targets.health(n) 0..1
 --   Targets.spawn(target, health, team, onDown?), Targets.remove(n): job things       Targets.reset()
+--   Targets.wear(n, by, amount): health that goes by itself (help, TRIPLE POP!), never the last bit
 --   Targets.soft(pos): beside a smashable or toy, where bumping costs nothing
 -- MatchState.Targets: one attribute per target id: 0 broken, 1 to 4 quarters of health left.
--- `TargetHit` {n, damage, pos, shot?} only to the shooter, gathered. `TargetDown` {n, by, how = "shot"|"splash"|"ram", pos} to all.
+-- `TargetHit` {n, damage, pos, shot?, shut? = true: it was shut (Ops), a dull ping} only to the shooter, gathered. `TargetDown` {n, by, how = "shot"|"splash"|"ram", pos} to all.
 -- Calls out: Bases.hit/chip, Batteries.power/drop, Match.award/live/home/phase, Goals.count, Moments.wrecker, Analytics.step
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
 local Ballistics = require(Shared.Ballistics)
+local Combat = require(Shared.Config.Combat)
 local Economy = require(Shared.Economy)
+local Layout = require(Shared.Layout)
 local Missions = require(Shared.Config.Missions)
+local Ops = require(Shared.Config.Ops)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
@@ -28,7 +32,7 @@ export type Entry = {
 	quarter: number,
 	onDown: ((number) -> ())?,
 }
-type Told = { damage: number, pos: Vector3, shot: number?, at: number, due: boolean }
+type Told = { damage: number, pos: Vector3, shot: number?, at: number, due: boolean, shut: boolean }
 
 local TELL = 0.1 -- seconds between `TargetHit`s about one thing to one shooter
 local RAM_TOY = 40 -- flying into a toy does this much to it
@@ -88,6 +92,9 @@ end
 -- Bases keep their own health; this is only what everybody sees of it
 function Targets.show(n: number, share: number)
 	local e = Targets.byNumber[n]
+	if not e then
+		return -- no bases on this map
+	end
 	e.health = share * e.full
 	e.alive = share > 0
 	publish(e)
@@ -167,23 +174,23 @@ local function tell(by: number, n: number, t: Told)
 	t.at, t.due = now, false
 	local player = ctx.Slots.player(by)
 	if player then
-		Broadcast.to(player, "TargetHit", { n = n, damage = math.round(t.damage * 10) / 10, pos = t.pos, shot = t.shot })
+		Broadcast.to(player, "TargetHit", { n = n, damage = math.round(t.damage * 10) / 10, pos = t.pos, shot = t.shot, shut = if t.shut then true else nil })
 	end
 	t.damage = 0
 end
 
-local function feel(by: number, n: number, amount: number, pos: Vector3, shot: number?)
+local function feel(by: number, n: number, amount: number, pos: Vector3, shot: number?, shut: boolean?)
 	if by == 0 or ctx.Slots.isBot(by) then
 		return
 	end
 	local key = by * 1000 + n
 	local t = told[key]
 	if not t then
-		t = { damage = 0, pos = pos, shot = shot, at = -1, due = false }
+		t = { damage = 0, pos = pos, shot = shot, at = -1, due = false, shut = false }
 		told[key] = t
 	end
 	t.damage += amount
-	t.pos, t.shot, t.due = pos, shot, true
+	t.pos, t.shot, t.due, t.shut = pos, shot, true, shut == true
 	if now - t.at >= TELL then
 		tell(by, n, t)
 	end
@@ -257,6 +264,7 @@ local function broken(e: Entry, by: number, how: string, pos: Vector3)
 		local parts, xp = Economy.action(kind)
 		ctx.Match.award(by, kind, parts, xp, if toy then Missions.Score.toy else Missions.Score.smash)
 		ctx.Goals.count(by, kind)
+		ctx.Ops.count(by, "smash")
 		ctx.Slots.add(slot, if toy then "Toys" else "Smashed", 1)
 		if toy then
 			slot.losses = 0
@@ -292,18 +300,56 @@ function Targets.hurt(n: number, by: number, amount: number, weapon: string, pos
 		feel(by, n, took, pos, shot)
 		return true
 	end
+	local shut = false
+	if e.target.group == "op" then
+		if ctx.Match.calm() then
+			return false
+		end
+		local w = Combat.Weapons[weapon]
+		if w and w.kind ~= "gun" and w.kind ~= "spread" then
+			amount *= Ops.Rules.missiles
+		end
+		amount, shut = ctx.Ops.takes(n, amount)
+		if by ~= 0 and ctx.Slots.isBot(by) then
+			amount = ctx.Ops.robotHit(e.health, amount)
+			if amount <= 0 then
+				return false
+			end
+		end
+	end
 	amount = math.min(amount, e.health)
 	e.health -= amount
+	if e.target.group == "op" then
+		ctx.Ops.hit(n, by, amount)
+		local w = Combat.Weapons[weapon]
+		if w and w.slow then
+			ctx.Ops.freeze(w.slow)
+		end
+	end
 	if e.target.group == "job" and by ~= 0 then
 		ctx.Jobs.help(by)
 	end
-	feel(by, n, amount, pos, shot)
+	feel(by, n, amount, pos, shot, shut)
 	if e.health <= 0.01 then
 		broken(e, by, how or "shot", pos)
 	else
 		publish(e)
 	end
 	return true
+end
+
+function Targets.wear(n: number, by: number, amount: number)
+	local e = Targets.byNumber[n]
+	if e and e.alive then
+		local took = math.min(amount, e.health - 1)
+		if took > 0 then
+			e.health -= took
+			if by ~= 0 then
+				ctx.Ops.hit(n, by, took)
+			end
+			publish(e)
+		end
+	end
 end
 
 function Targets.heal(n: number, amount: number)
@@ -355,7 +401,7 @@ local function ram(p: any)
 	local from: Vector3, to: Vector3, radius: number = p.prev, p.state.position, p.stats.radius
 	for _, e in Targets.list do
 		local target = e.target
-		if not e.alive or e.team == p.team or target.group == "base" or target.group == "job" then
+		if not e.alive or e.team == p.team or target.group == "base" or target.group == "job" or target.group == "op" then
 			continue
 		end
 		local at = TargetRules.at(target, now)
@@ -382,7 +428,7 @@ function Targets.step(_dt: number, time: number)
 			returns(e)
 		end
 	end
-	if ctx.Match.phase ~= "Results" then
+	if not ctx.Match.calm() then
 		for _, p in ctx.Planes.list do
 			if p.alive and not p.parked and p.protectedUntil <= now then
 				ram(p)
@@ -407,7 +453,7 @@ function Targets.reset()
 	TargetRules.homes(home) -- now, not whenever the attribute's signal comes round
 	for i = #Targets.list, 1, -1 do
 		local e = Targets.list[i]
-		if e.target.group == "job" then
+		if e.target.group == "job" or e.target.group == "op" then
 			Targets.remove(e.target.n)
 		else
 			if not e.alive then
@@ -426,13 +472,23 @@ function Targets.init(context: { [string]: any })
 	TargetRules.follow(state)
 	folder = Instance.new("Folder")
 	folder.Name = "Targets"
-	for _, target in TargetRules.list do
-		if target.group == "job" then
-			continue -- Jobs brings those when they are due
+	Layout.onChange(function()
+		solids = nil -- the old map's furniture is gone
+		for _, e in Targets.list do
+			folder:SetAttribute(e.target.id, nil)
 		end
-		local health = if target.group == "base" then 1 elseif target.group == "toy" then Missions.Toys[target.kind].health else Missions.Smash.health
-		add(target, health, 0)
-	end
+		table.clear(Targets.list)
+		table.clear(Targets.byNumber)
+		table.clear(told)
+		table.clear(rammed)
+		for _, target in TargetRules.list do
+			if target.group == "job" or target.group == "op" then
+				continue -- Jobs and Ops bring those when they are due
+			end
+			local health = if target.group == "base" then 1 elseif target.group == "toy" then Missions.Toys[target.kind].health else Missions.Smash.health
+			add(target, health, 0)
+		end
+	end)
 	folder.Parent = state
 end
 

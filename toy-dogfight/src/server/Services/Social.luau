@@ -7,7 +7,7 @@
 --   Social.groups(players): { { Player } }  everyone given, exactly once, in groups that belong on one team: squads first, then
 --                                           Roblox friends, at most Config.Match.TeamSize each. Biggest first. Seat a group at a time
 --   Social.friendsBonus(player): boolean    a Roblox friend is on this server (Profile.finishMatch already uses it)
---   Social.together(player): boolean        a Roblox friend or a squad mate is on this server: counts for the weekly friend goal
+--   Social.friendFlying(player): boolean    one is in a seat right now (the "win with a friend" medal)
 --
 -- Action TeamUp -> {count, code}: every Roblox friend here who is in no squad joins yours, up to the size limit. `count` = how many
 --   joined now. Fails when that would leave you alone. Someone who walked out of a squad with you is left alone for a while.
@@ -57,9 +57,14 @@ function Social.friendsBonus(player: Player): boolean
 	return friends[player] ~= nil and next(friends[player]) ~= nil
 end
 
-function Social.together(player: Player): boolean
-	local squad = squads[player]
-	return Social.friendsBonus(player) or (squad ~= nil and #squad.members > 1)
+-- A friend who is in a plane's seat too, not one who only watches
+function Social.friendFlying(player: Player): boolean
+	for friend in friends[player] or {} do
+		if ctx.Slots.of(friend) then
+			return true
+		end
+	end
+	return false
 end
 
 local function leave(player: Player)

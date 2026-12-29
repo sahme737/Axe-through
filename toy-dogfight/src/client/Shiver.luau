@@ -2,6 +2,7 @@
 -- Cloth, paper, leaves and flames tremble as your plane goes by. Only looks: solid parts are never touched, and everything ends
 -- exactly where it was. Ambience feeds it.
 --   Shiver.add(d)                          every descendant of the house; takes what Config.Effects.Shiver names
+--   Shiver.clear()                         another map
 --   Shiver.step(dt, plane?, speed)         plane = where yours is; nil = nobody flies, let it all come to rest
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local S = require(ReplicatedStorage.Shared.Config.Effects).Shiver
@@ -129,6 +130,12 @@ function Shiver.step(dt: number, plane: Vector3?, speed: number)
 		end
 		workspace:BulkMoveTo(item.parts, item.goals, Enum.BulkMoveMode.FireCFrameChanged)
 	end
+end
+
+function Shiver.clear()
+	table.clear(items)
+	table.clear(moving)
+	table.clear(taken)
 end
 
 function Shiver.stats(): { [string]: number }

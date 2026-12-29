@@ -1,12 +1,11 @@
 --!strict
--- Every colour, size, time and line of text on screen. Sizes are design units: the screen is always at least 520 units
+-- Every time, place and line of text on screen (colours and fonts: Theme). Sizes are design units: the screen is always at least 520 units
 -- high (a phone) and 720 on a desktop, so 16 units is about 11 px on the smallest phone. Never go below `Text.tiny`.
 local rgb = Color3.fromRGB
 
-export type Step = { id: string, touch: string, mouse: string, gamepad: string }
+export type Step = { id: string, time: number, touch: string, mouse: string, gamepad: string }
 
-local OSWALD = "rbxasset://fonts/families/Oswald.json"
-local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
+local Theme = require(script.Parent.Theme)
 
 -- The rules, jobs and hints of a mission have their own words in Config/Missions; what is here is only how they read per device.
 -- In flight every line is at most six words.
@@ -14,47 +13,12 @@ local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
 return {
 	Title = { "TOY", "DOGFIGHT" }, -- working title: Syed picks the final name
 
-	Color = {
-		ink = rgb(9, 15, 28), -- darkest navy: page background
-		navy = rgb(18, 30, 54),
-		navyUp = rgb(29, 46, 79), -- raised surfaces
-		navyLine = rgb(74, 98, 142), -- hairlines on navy
-		cream = rgb(248, 240, 222), -- card stock
-		creamDown = rgb(232, 219, 192),
-		paperInk = rgb(24, 34, 56), -- text on card
-		paperMute = rgb(98, 98, 108),
-		paperLine = rgb(206, 190, 158),
-		light = rgb(252, 249, 240), -- text on navy
-		mute = rgb(172, 186, 212),
-		brass = rgb(233, 178, 76),
-		brassUp = rgb(255, 220, 138),
-		brassDown = rgb(136, 88, 26),
-		good = rgb(74, 170, 104),
-		goodUp = rgb(142, 220, 150),
-		warn = rgb(255, 126, 58),
-		dark = rgb(108, 116, 134), -- nobody's
-	},
-	-- [0] nobody, [1] Red, [2] Blue. Red is always a square mark, Blue a round one.
-	Team = {
-		[0] = { name = "Nobody", main = rgb(150, 158, 176), up = rgb(196, 202, 216), down = rgb(84, 92, 112) },
-		[1] = { name = "Red", main = rgb(222, 50, 50), up = rgb(255, 104, 88), down = rgb(134, 20, 28) },
-		[2] = { name = "Blue", main = rgb(32, 108, 226), up = rgb(104, 174, 255), down = rgb(18, 58, 134) },
-	},
-	-- Used instead when "High contrast markers" is on
-	TeamContrast = {
-		[0] = { name = "Nobody", main = rgb(235, 235, 235), up = rgb(255, 255, 255), down = rgb(40, 40, 40) },
-		[1] = { name = "Red", main = rgb(255, 84, 0), up = rgb(255, 146, 60), down = rgb(110, 26, 0) },
-		[2] = { name = "Blue", main = rgb(0, 176, 255), up = rgb(110, 220, 255), down = rgb(0, 44, 110) },
-	},
-
-	Font = {
-		display = { OSWALD, Enum.FontWeight.Bold },
-		head = { OSWALD, Enum.FontWeight.SemiBold },
-		number = { OSWALD, Enum.FontWeight.SemiBold },
-		body = { MONTSERRAT, Enum.FontWeight.SemiBold },
-		strong = { MONTSERRAT, Enum.FontWeight.ExtraBold },
-	} :: { [string]: { any } },
-	Text = { tiny = 14, small = 16, body = 18, big = 22, head = 28, title = 40, huge = 64 },
+	-- the look lives in Config/Theme
+	Color = Theme.Hud,
+	Team = Theme.Team,
+	TeamContrast = Theme.TeamContrast,
+	Font = Theme.Font,
+	Text = Theme.Text,
 
 	Scale = {
 		phoneHeight = 520, -- design height below this many pixels
@@ -63,6 +27,7 @@ return {
 		max = 2.2,
 	},
 	Touch = 62, -- smallest touch target in units: 44 px on a 375 px high phone
+	MoreFrom = 5, -- missions flown before the menu shows more than Coins and Stars (medals, secrets)
 	SecretsLevel = 4, -- the SECRETS tab and everything that mentions it: one thing less to wonder about before that
 	TopLeft = 176, -- units at the top left that belong to Roblox's own buttons
 
@@ -81,9 +46,7 @@ return {
 		hitLit = 1.5, -- ROLL stays lit after a hit
 		drain = 0.3, -- lost health running out of the bar
 		feed = 3.5, -- lines of who got whom
-		results = { 7, 5 }, -- seconds on "your haul", then on "everyone"
 		count = 1.1, -- one number counting up
-		snap = 0.5, -- a kit piece flying to its place
 		turn = 22, -- degrees per second of a plane on its stand
 		hitArc = 1.1,
 	},
@@ -101,6 +64,7 @@ return {
 		gate = Vector2.new(26, 36), -- studs of a doorway the "through here" frame covers
 		gateSmall = 46, -- units it is wide at least, and at most
 		gateLarge = 150,
+		goalNear = 45, -- studs: in a mission the arrow goes when you are this near
 		goalHide = 75, -- studs: this near their base you do not need the arrow to it
 		flash = 0.35, -- seconds a base bar flashes when it is hit
 		breaking = 0.25, -- share of a base: its bar glows and pulses
@@ -178,6 +142,55 @@ return {
 		slice = Color3.fromRGB(255, 206, 128),
 	},
 
+	Briefing = { time = 2.5, least = 0.6, long = 14, lost = 1.5 }, -- seconds: with the map there; before a tap skips it; longest wait for a map; a film that ended without a word
+	SeatKept = "Your seat was kept free. Tap PLAY when ready", -- the server's own words when somebody was away for too long
+	-- In a mission (client/Controllers/Mission)
+	Mission = {
+		hold = "GUARD IT!", -- the last part of a step: stay and guard
+		open = "OPEN!", -- at the end of the boss's bar
+		shut = "SHUT",
+		shutColor = Color3.fromRGB(112, 120, 126),
+		speaker = "GENERAL CRUMBS",
+		waiting = "They are choosing. You fly next!", -- sat down while the squad looks at its results
+		late = "You came late. It still counts!", -- and at the coins:
+		noCoins = "COINS NEXT TIME!",
+		out = "NO PLANES LEFT. CHEER THEM ON!",
+		line = 3.2, -- seconds a line of the General stays
+		quiet = 3, -- none that long after a new sentence
+		hurry = 20, -- the clock turns red
+		callTime = 3,
+		callRest = 4,
+		callOpen = 3, -- seconds the calls stay open for a gamepad that does nothing
+		callPad = "D-PAD:  LEFT = NEXT   RIGHT = SAY IT",
+		calls = {
+			{ id = "help", text = "HELP!", icon = "help" },
+			{ id = "follow", text = "FOLLOW ME!", icon = "follow" },
+			{ id = "nice", text = "NICE!", icon = "nice" },
+			{ id = "thanks", text = "THANKS!", icon = "thanks" },
+		},
+	},
+	-- The end screen (docs/OPS.md 8): seconds at which each beat begins, and from when the big button works
+	Ending = { beats = { 0, 2, 4, 6, 8, 10 }, press = 3 },
+	-- Why somebody is the MVP: the first line that is true, with how many. Broke: ids of Config/Ops targets
+	Why = {
+		brought = { key = { "Brought the key home", "Brought the key home" }, pilot = { "Saved a pilot", "Saved %d pilots" }, egg = { "Saved the egg", "Saved the egg" } },
+		order = { "core", "collar", "hull", "mast", "gate", "cannon", "turret", "alarm", "light", "boat" },
+		broke = {
+			core = { "Blew up the core", "Blew up the core" },
+			collar = { "Broke Rexy's collar", "Broke %d collars" },
+			hull = { "Sank the pirate ship", "Sank the pirate ship" },
+			mast = { "Knocked down the mast", "Knocked down the mast" },
+			gate = { "Broke the gate", "Broke the gate" },
+			cannon = { "Popped a cannon", "Popped %d cannons" },
+			turret = { "Popped a turret", "Popped %d turrets" },
+			alarm = { "Broke an alarm", "Broke %d alarms" },
+			light = { "Broke a searchlight", "Broke %d searchlights" },
+			boat = { "Popped a boat", "Popped %d boats" },
+		},
+		golden = { "Found the golden toy", "Found the golden toy" },
+		kills = { "Shot down a plane", "Shot down %d planes" },
+		smashed = { "Smashed one thing", "Smashed %d things" },
+	},
 	-- Results tiles: which number, what to call it, how much one of it is worth when choosing your best
 	Stats = {
 		{ key = "kills", record = "downs", label = "shot down", headline = "SHOT DOWN", weight = 100 },
@@ -199,6 +212,12 @@ return {
 
 	Special = {
 		rocket = { name = "Bottle rocket", short = "MISSILE" },
+		duck = { name = "Quackers", short = "QUACKERS" },
+		swarm = { name = "Angry bees", short = "BEES" },
+		lolly = { name = "Ice lolly", short = "LOLLY" },
+		party = { name = "Party bomb", short = "PARTY" },
+		pickle = { name = "The Big Pickle", short = "PICKLE" },
+		pudding = { name = "Pudding bomb", short = "PUDDING" },
 		band = { name = "Rubber bands", short = "BANDS" },
 		marble = { name = "Marble bomb", short = "MARBLE" },
 		firework = { name = "Big firework", short = "FIREWORK" },
@@ -214,12 +233,12 @@ return {
 		gamepad = { fire = "RT", boost = "A", brake = "B", special = "X", lock = "LT", roll = "LB  RB", speed = "R STICK", menu = "BACK" },
 	},
 
-	-- The first flight: three lines, words from Missions.Tutorial on touch
+	-- The first flight: two prompts; seconds after which each goes by itself
 	Tutorial = {
+		beat = 4, -- seconds a prompt of the very first flight stays (Ops.FirstFlight)
 		steps = {
-			{ id = "steer", touch = "Drag to steer", mouse = "Move the mouse to steer", gamepad = "Left stick to steer" },
-			{ id = "fire", touch = "Hold FIRE!", mouse = "Hold click to fire!", gamepad = "Hold RT to fire!" },
-			{ id = "base", touch = "Smash their base!", mouse = "Smash their base!", gamepad = "Smash their base!" },
+			{ id = "steer", time = 6, touch = "Drag to steer", mouse = "Move the mouse to steer", gamepad = "Left stick to steer" },
+			{ id = "fire", time = 12, touch = "Hold FIRE!", mouse = "Hold click to fire!", gamepad = "Hold RT to fire!" },
 		} :: { Step },
 		steer = 1, -- seconds of steering that are enough
 	},
@@ -247,13 +266,9 @@ return {
 		basePercent = "Base damage",
 		jobWin = "Team jobs won",
 		ko = "Base smashed",
-		drop = "Wreck parts",
-		mvp = "Best pilot",
-		streak = "Streaks",
-		streakEnd = "Streaks ended",
+		drop = "Wreck coins",
 		friends = "Flying with friends",
 		mastery = "Plane mastery",
-		firstWin = "First win today",
 		level = "New level",
 		tutorial = "Flight school",
 		actions = "In the fight",
@@ -277,20 +292,11 @@ return {
 
 	Tips = {
 		"Smash their base before they smash yours.",
-		"Every shot-down plane costs their base a piece.",
+		"Every shot-down plane hurts their base.",
 		"Batteries fill your POWER. More POWER, bigger bangs.",
 		"Fly right through the cereal. It costs you nothing.",
 		"Hits on a base count double in the last minute.",
 		"A POWER you have reached is yours for the match.",
 		"Far behind? Pillows pop up to protect your base.",
-	},
-
-	-- Scales for the comparison bars on the workbench: 0 at `low`, full at `high`
-	Bars = {
-		{ label = "Speed", key = "speed", low = 30, high = 45 },
-		{ label = "Turning", key = "turn", low = 65, high = 91 },
-		{ label = "Strength", key = "health", low = 50, high = 138 },
-		{ label = "Boost", key = "boostRange", low = 80, high = 300 }, -- boostSpeed x boostTime
-		{ label = "Pellet power", key = "damage", low = 0.6, high = 1.22 },
 	},
 }

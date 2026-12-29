@@ -74,6 +74,48 @@ Must loop with no click or audible seam.
 | `PelletHit` | A pellet hits the house | Dry tick on wood or plastic | 0.12 s | `tick wood`, `plastic tick`, `pebble hit` |
 | `PlaneHit` | A pellet hits any plane | Hollow plastic tock | 0.15 s | `plastic hit hollow`, `toy block knock` |
 
+## Jets, missiles and missions
+Added 2026-12-28 for the operations (docs/OPS.md). **Nobody has heard any of these.** "Now" is what plays today: a pick by name, creator and length, or another slot borrowed at another pitch until this one has its own id. The Creator Store could not be searched directly from the build machine. "Try first" ids came from a web search: their names fit, but **creator and length are not checked, so none is in the game**. Take one only if its page says ProSoundEffects, APM or Roblox. No sound may be named after another game.
+
+| Slot | When | Should feel like | Now | Search words | Try first |
+|---|---|---|---|---|---|
+| `JetCruise` | Your jet (`Sounds.Jets`: talon, manta, grizzly, arrow), all the time | Smooth turbine hum, a toy's idea of a jet; its pitch is your speed. Loop | `EngineBoost` 0.8x | `jet engine loop`, `turbine hum`, `vacuum cleaner steady` | 9119413354 Spaceship Interior Rocket Engine Constant 1 |
+| `JetIdle` | Your jet when slow; free for a jet standing in the hangar | Low lazy whine. Loop | `EngineBoost` 0.55x | `jet idle`, `turbine idle` | |
+| `JetBurner` | A jet boosting | Tearing roar over the hum, exciting, not harsh. Loop | `RocketLoop` 0.55x | `afterburner`, `jet roar`, `blowtorch steady` | 9118591689 Rocket Flare Out 4 |
+| `JetOther` | Other jets, from where they are | As `JetCruise`, a bit thinner. Loop | `EngineBoost` 0.8x | as `JetCruise` | as `JetCruise` |
+| `Quack` | Rubber duck, flying and landing | A REAL rubber duck, two notes, funny every time | `SmashSqueak`, low | `rubber duck squeak`, `duck call`, `duck quack` | |
+| `SwarmLaunch`, `SwarmLoop` | The bees go; the bees fly (loop) | A twang, then small angry buzzing | `BandTwang` 1.35x, `EngineOther` 1.7x | `bee swarm`, `insect buzz loop` | 9113752994 Central Core Hive Buzzing Insect Swarm 2 |
+| `IceHit` | The ice lolly lands | Glassy crackle, brrr | `SmashGlass` 1.4x | `ice crack`, `freeze crackle` | |
+| `PartyBoom` | The party bomb | Party popper and paper horn | `FireworkBoom` 1.2x | `party popper`, `party horn` | |
+| `BigLaunch`, `BigBoom` | The big slow one goes; lands | Long whistle; the fattest, silliest boom | `FireworkLaunch` 0.6x, `PlaneBurst` 0.6x | `slide whistle fall`, `cartoon explosion big` | 9125402735 Boom Impact Deep Distant |
+| `PuddingSplat` | The pudding lands | One huge wet splat | `PickupRepair` 0.6x | `splat big`, `pie splat`, `jelly drop` | |
+| `StepDone` | A mission sentence is done | Short proud fanfare | 1844692556 Game Show fanfare (APM) | `fanfare short` | |
+| `BossWarning` | Each boss phase | Two horn blasts: look out! | 9114402205 Dual Air Horns 2 (PSE) | `warning horn` | 9113089195 Alarm Master 23 |
+| `BossRoar` | Rexy wakes, and each of his phases | Big, goofy, hollow roar | 9114624343 Goblin Growl 2 (PSE), pitched down | `dinosaur roar`, `creature roar` | 9113985604 Creature Roar Mix Of Animals Gate Creaks 1 |
+| `Stomp` | His foot comes down | Deep thump you feel, cups rattle | 9113480915 Body Fall Thud 2 (PSE), low | `giant footstep`, `deep thud` | 9125402735 Boom Impact Deep Distant |
+| `Bite` | His jaws shut | Wooden CLACK | `SmashCardboard` 0.6x | `wood clack`, `jaw snap` | 9120906684 Wood Impact 12 |
+| `Clank` | The armour of a boss opens or shuts | One heavy iron clank | `PlaneHit` 0.72x | `metal hatch`, `iron door latch` | |
+| `ShutHit` | You hit it while it is shut | A dull ping: heard, but clearly not it | `ToyHit` 0.55x | `metal ping dull`, `ricochet toy` | |
+| `TailSweep` | Rexy's tail comes round | One huge, slow whoosh | `Roll` 0.55x | `big whoosh`, `heavy swing` | |
+| `Cannon` | The galleon throws a sponge | Round toy "thoomp" | `RocketBoom` 0.75x | `toy cannon`, `mortar thump`, `air cannon` | |
+| `ShipCreak` | The galleon sails out | Old wood, slow | `JobNobody` 0.5x | `ship creak`, `wood creak slow` | 9120839174 Wood Door Creak Squeak 3 |
+| `DrainGlug` | The plug is out | Bathtub glugs, faster at the end. With one 6 s recording keep one row in `Sounds.Payoffs.drain` | `Notice` 0.5x, seven times | `bathtub drain`, `sink gurgle` | |
+| `Shutter` | The toy shop's shutter rises | Rattling roll-up door | `BaseStage` 1.2x | `roller shutter`, `garage door` | 9119630175 Steel Door 4 |
+| `Alarm` | The egg is lifted, lamps turn | Old hand bell alarm, never a real siren | `FinaleStart` 1.1x | `alarm bell ringing`, `school bell` | 9113083860 Alarm Beeps 1 |
+| `BallPour` | Crumbs' fort becomes a ball pit | Thousands of plastic balls | `MarbleBoom` 1.2x, three times | `plastic balls pour`, `ping pong balls falling` | 9125369865 Ball Rolling In Metal Cage |
+| `OpWin` | MISSION COMPLETE | Brass, big and short | 1844584698 Winner (APM) | `victory fanfare` | |
+| `OpFail` | Mission failed | Funny, not sad: a wobbly trombone with a wink | `Lose` 1.08x | `trombone fail`, `slide whistle down` | |
+| `StarSlam` | Each star lands (pitch 1, 1.06, 1.12) | Heavy stamp | 9117969687 Punch Kit Beefy Hit 2 (PSE) | `stamp heavy`, `impact bright` | |
+| `Coins` | Coins fly into the next plane | A happy pour of coins | 127645268874265 CoinTransfer_01 (Roblox) | `coins pour` | |
+| `Mvp` | The MVP on the podium | The proudest one | `KitDone` | `award fanfare`, `drum roll and hit` | |
+| `PlaneStart` | A plane on the menu or in the hangar starts up | Cough, cough, brrrm | `EngineOwn`, first 2 s, 0.9x | `propeller start`, `small engine start` | |
+
+Menu hover and press stay `UiHover` and `UiTap` (Roblox's own). The mission also uses `PickupGold` (you grab the key, pilot or egg), `MomentMedal` (it is brought home), `MomentTriple` (triple pop), `SecretFound` (golden toy) and `FinaleStart` (overtime).
+
+What plays at a step's big moment, and when: `Sounds.Payoffs`. The fort coming down is `KnockOut`; the shop sign has no sound of its own.
+
+**Films** (`Config/Story.luau`): cue any slot by name. Music: `Audio.film("FilmQuiet")` for the evening, `Audio.film("FilmAttack")` when the raid begins (11.4 s in the opening), `Audio.film(nil)` at the end or on skip.
+
 ## Smashing things
 Everything that breaks uses one of these. The game changes the pitch per thing, so one good sound serves a whole group. Always funny, never a real accident. When many break at once, at most four play and each extra one is softer; what **you** broke comes first.
 
@@ -200,21 +242,27 @@ UI code plays these with `Audio.play("<slot>")`. One family: wood and plastic ta
 | `UiClaim` | A goal or daily reward claimed | Prize box pop and sparkle | 1 s | `reward claim`, `gift open` |
 | `UiCount` | Results numbers counting up | Tiny ratchet tick | under 0.08 s | `counter tick`, `ratchet tick` |
 | `UiGoalDone` | A daily goal is completed | Stamp on paper and a chime | 0.9 s | `stamp`, `achievement small` |
-| `PieceSnap` | SNAP IT ON: a kit piece snaps onto the plane, on results or at the workbench | **The best click in the game.** Deep, crisp plastic snap | 0.4 s | `plastic snap`, `click satisfying`, `toy brick click` |
+| `PieceSnap` | A plastic piece snaps on (nothing plays it since planes are bought whole) | **The best click in the game.** Deep, crisp plastic snap | 0.4 s | `plastic snap`, `click satisfying`, `toy brick click` |
 | `KitDone` | KIT COMPLETE | Proud fanfare over a propeller starting | 3 s | `unlock fanfare`, `new item reveal` |
 | `NewBest` | The NEW BEST stamp lands | Rubber stamp thump and a bright ping | 1 s | `stamp thump`, `new record`, `high score` |
 | `LevelPick` | You choose a look for a level | Ribbon pulled off a present | 1 s | `gift open`, `ribbon unwrap`, `choose confirm` |
 | `LevelUp` | You gain a level | Rising xylophone run | 1.3 s | `level up`, `xylophone glissando` |
 
 ## Music
-Loops, no vocals, instrumental, light enough to hear a fight over. An empty `Finale` keeps `Match` playing; an empty `Results` uses `Menu`. So one track for `Match` and one for `Menu` is enough to start.
+Loops, no vocals, instrumental, light enough to hear a fight over. An empty track plays its `fallback`, so one track for `Match` and one for `Menu` is enough to start.
 
 | Track | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
-| `Menu` | Home screen, workbench | Cosy tinkering: pizzicato, glockenspiel, brushes, 90-105 BPM | 1.5-3 min | `playful pizzicato`, `whimsical curious`, `toy workshop` |
+| `Menu` | Main menu, hangar | Cool, not childish: a plane film's swagger, brass or surf guitar, 100-120 BPM. Now Happy Adventure (APM), named and checked but unheard; before it Tinker Belles a, 1841545466 | 1.5-3 min | `spy surf`, `cool big band`, `heist funk` (try 1844837874 Spy Action) |
 | `Match` | The fight | Cheeky swing or surf chase, 125-140 BPM, not much bass | 2-3 min | `caper chase`, `spy surf playful`, `big band swing light` |
 | `Finale` | Last minute | The same mood pushed faster with snare drums, 145-160 BPM | 1-1.5 min | `frantic chase comedy`, `fast swing chase` |
 | `Results` | After the match | Relaxed, happy | 0.5-2 min | `happy light loop`, `celebration easy` |
+| `ToyStore` | Toy Storm | Toy shop at night: music box and sneaking bass, then drums. Until chosen: `Match` | 2-3 min | `toy shop night`, `music box caper` |
+| `Bathroom` | Rubber Duck | Bath-time sea shanty, accordion and stomps. Until chosen: `Match` | 2-3 min | `sea shanty instrumental`, `pirate jig` (try 1845164089 The Song of the Pirate a, 1841610146 Pirate a) |
+| `Museum` | Big Bones | Museum at night: tiptoe pizzicato, a heist. Until chosen: `Match` | 2-3 min | `night heist`, `mystery pizzicato` (try 1839041963 Suspicious) |
+| `Boss` | Any boss phase | The biggest and fastest, brass and timpani. Until chosen: `Finale` | 1.5-2 min | `boss battle comedy`, `epic chase brass` |
+| `FilmQuiet` | Opening film, the evening | Old radio by the fire. Until chosen: `Results` | 0.5-1 min | `vintage radio waltz`, `cosy evening` |
+| `FilmAttack` | Opening film, the raid | Sudden panic, drums, mock-heroic. Until chosen: `Finale` | 0.5-1 min | `air raid comedy`, `heroic march fast` |
 
 ## The mix
 - **Buses:** Music, Engines, World, Smash (everything that breaks), Ui, Alerts, and Key (your downs, POWER UP, Moments, the knock-out, the rocket warning), which nothing ducks. Settings has two sliders: `Music` and `Sfx` (everything but music).

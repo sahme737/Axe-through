@@ -1146,7 +1146,7 @@ function PLAY.toaster(s)
 	s.ends = J.faint + 1.5
 end
 
--- Up goes the bow, down goes the ship. The captain goes on standing on the water, saluting, until somebody tells him.
+-- Up goes the bow, down goes the ship. The captain goes on standing on the water, very straight, until somebody tells him.
 function PLAY.boat(s)
 	local J = T.boat
 	local last: Actor? = find(s, "captain") or find(s, "flag")
@@ -1967,20 +1967,23 @@ function Reactions.start(reach: Reach)
 			table.insert(wanted, { kind = model, team = team, scale = scaleOf(kind) })
 		end
 	end
-	for _, target in TargetRules.list do
-		if target.group == "smash" then
-			want(target.kind, 0)
-		elseif target.group == "toy" then
-			if Missions.Toys[target.kind].guard then
-				want(target.kind, 1)
-				want(target.kind, 2)
-			else
+	Layout.onChange(function()
+		for _, target in TargetRules.list do
+			if target.group == "smash" then
 				want(target.kind, 0)
+			elseif target.group == "toy" then
+				if Missions.Toys[target.kind].guard then
+					want(target.kind, 1)
+					want(target.kind, 2)
+				else
+					want(target.kind, 0)
+				end
+			elseif target.group == "base" then
+				want("base", 1)
+				want("base", 2)
 			end
 		end
-	end
-	want("base", 1)
-	want("base", 2)
+	end)
 end
 
 return Reactions

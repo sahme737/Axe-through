@@ -81,6 +81,17 @@ function Ballistics.aim(origin: Vector3, dir: Vector3, targets: { Target }, weap
 	return Ballistics.turn(dir, bestDir, bestAngle * strength), best
 end
 
+-- Where the poppers of a party bomb end when nothing is in their way: flat, the first towards +X, evenly round. Server and clients agree.
+function Ballistics.poppers(weapon: Types.WeaponDef, position: Vector3): { Vector3 }
+	local list: { Vector3 } = {}
+	local count, reach = weapon.split or 0, Config.Split.speed * Config.Split.time
+	for i = 1, count do
+		local a = (i - 1) / count * 2 * math.pi
+		list[i] = position + Vector3.new(math.cos(a), 0, math.sin(a)) * reach
+	end
+	return list
+end
+
 -- Can a rocket see this target? Hold it for Config.Combat.Lock.time. slack: degrees and share of range the server forgives.
 function Ballistics.lockable(position: Vector3, look: Vector3, target: Vector3, slack: number?): boolean
 	local L = Config.Lock
@@ -112,7 +123,7 @@ function Ballistics.new(weapon: Types.WeaponDef, origin: Vector3, dir: Vector3, 
 		position = origin,
 		velocity = dir * weapon.speed + (planeVelocity or Vector3.zero) * inherit,
 		age = 0,
-		bounces = if weapon.kind == "bomb" then Config.MarbleBounces else 0,
+		bounces = if weapon.kind == "bomb" and weapon.id ~= Config.BombBay.weapon then Config.MarbleBounces else 0,
 	}
 end
 

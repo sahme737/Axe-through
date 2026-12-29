@@ -1,6 +1,13 @@
 --!nocheck
 -- lune run tools/ui/shoot.luau <out folder> [filter]
 -- Boots the real client, puts it in one situation after another and writes every visible screen as JSON for render.mjs.
+-- before env.luau, which would only swallow it: the pilots of the menu are moved this way
+require("@lune/roblox").implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
+	for i, part in parts do
+		part.CFrame = cfs[i]
+	end
+end)
+
 local Env = require("./env")
 local H = require("../harness")
 local fs = require("@lune/fs")
@@ -8,7 +15,23 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 
 local OUT, FILTER = process.args[1], process.args[2]
-local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 } }
+local SIZES = { desk = { 1280, 720 }, phone = { 844, 390 }, small = { 667, 375 }, notch = { 750, 381 }, tiny = { 568, 320 } }
+
+local function skipFilms(h) -- they have pictures of their own
+	for _ = 1, 600 do
+		if h.C("Cutscene").playing() or h.C("Briefing").isOpen() or not h.C("Briefing").busy() then
+			break
+		end
+		h.step(1 / 60, 1)
+	end
+	for _ = 1, 60 do
+		h.spawn(h.C("Cutscene").skip)
+		h.step(1 / 60, 3)
+		if not h.C("Cutscene").playing() then
+			break
+		end
+	end
+end
 
 local function get(inst, key)
 	local ok, v = pcall(function()
@@ -57,6 +80,8 @@ local function parts(world)
 				shape = "Wedge"
 			elseif mesh then
 				shape = mesh.MeshType.Name == "Sphere" and "Ball" or mesh.MeshType.Name
+			elseif d.ClassName == "MeshPart" then
+				shape = d.Name == "Head" and "Ball" or "Block"
 			elseif d.Shape.Name == "Cylinder" then
 				shape = "Cyl"
 			elseif d.Shape.Name == "Ball" then
@@ -129,6 +154,33 @@ local function dump(inst)
 	return node
 end
 
+-- The harness' avatars are grey blocks: skin, a shirt, a face and hair, so that a picture says something
+local SKIN, SHIRT, HAIR = { { 226, 172, 130 }, { 128, 84, 60 }, { 244, 204, 170 } }, { { 46, 108, 128 }, { 196, 148, 48 }, { 104, 62, 120 } }, { { 70, 42, 26 }, { 28, 24, 26 }, { 196, 142, 70 } }
+local function dress(h, root)
+	local env = h.env
+	for _, rider in root:GetDescendants() do
+		if rider.Name == "Rider" and not rider:FindFirstChild("FaceMark", true) then
+			for _, p in rider:GetDescendants() do
+				if p:IsA("BasePart") then
+					local kind = p.Name
+					local t = ((kind == "Head" or kind:find("Hand$")) and SKIN or (kind:find("Torso") or kind:find("Arm")) and SHIRT or HAIR)[rider.Parent.Name == "left" and 2 or rider.Parent.Name == "right" and 3 or 1]
+					p.Color = env.Color3.fromRGB(t[1], t[2], t[3])
+					if kind == "Head" then
+						local s = p.Size
+						for _, spot in { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } } do
+							local e = env.Instance.new("Part")
+							e.Name, e.Anchored, e.Color = "FaceMark", true, env.Color3.fromRGB(38, 26, 28)
+							e.Size = env.Vector3.new(spot[3] * s.X, spot[4] * s.Y, 0.03)
+							e.CFrame = p.CFrame * env.CFrame.new(spot[1] * s.X, spot[2] * s.Y, -s.Z / 2 - 0.01)
+							e.Parent = p
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 local function shot(h, id, bg)
 	local guis = {}
 	for _, gui in h.gui:GetChildren() do
@@ -146,16 +198,74 @@ local function shot(h, id, bg)
 	table.sort(guis, function(a, b)
 		return a.at < b.at
 	end)
-	fs.writeFile(`{OUT}/{id}.json`, serde.encode("json", { id = id, w = (h.glass or h.camera.ViewportSize).X, h = (h.glass or h.camera.ViewportSize).Y, notch = h.glass ~= nil, bg = bg, guis = guis }))
+	-- the menu stands in a real 3D set: draw it behind the guis
+	local set, world = h.workspace:FindFirstChild("HangarSet"), nil
+	if set then
+		dress(h, set)
+		local lamps = {}
+		for _, d in set:GetDescendants() do
+			if d:IsA("Light") and d.Enabled then
+				local cf = d.Parent.CFrame
+				table.insert(lamps, { spot = d.ClassName == "SpotLight", c = { cf:GetComponents() }, k = rgb(d.Color), b = d.Brightness, r = d.Range, a = d.ClassName == "SpotLight" and d.Angle or 0, shadow = d.Shadows })
+			end
+		end
+		local L = h.game:GetService("Lighting")
+		local blur = L:FindFirstChildOfClass("DepthOfFieldEffect")
+		-- smoke and sparks that came out in one go, about where they are by now
+		local soft, dice, seed = {}, {}, 4
+		function dice:NextNumber(from, to)
+			seed = seed * 16807 % 2147483647
+			return from + seed / 2147483647 * (to - from)
+		end
+		local function at(seq, t)
+			local a = seq[1]
+			for _, b in seq do
+				if b.Time >= t then
+					return a.Value + (b.Value - a.Value) * (b.Time > a.Time and (t - a.Time) / (b.Time - a.Time) or 0), a, b
+				end
+				a = b
+			end
+			return a.Value
+		end
+		for _, puff in Env.puffs do
+			local e = puff.e
+			for _ = 1, puff.n do
+				local age = h.now - puff.at
+				local life = dice:NextNumber(e.Lifetime.Min, e.Lifetime.Max)
+				local dir = h.env.Vector3.new(dice:NextNumber(-1, 1), dice:NextNumber(-1, 1), dice:NextNumber(-1, 1)).Unit
+				local far = dice:NextNumber(e.Speed.Min, e.Speed.Max) * (1 - math.exp(-e.Drag * 0.7 * age)) / (e.Drag * 0.7)
+				if age < life then
+					local p, k = puff.cf.Position + dir * far + e.Acceleration * (age * age / 2), age / life
+					local c = e.Color.Keypoints
+					local color = c[1].Value:Lerp(c[#c].Value, k)
+					table.insert(soft, { p = { p.X, p.Y, p.Z }, z = at(e.Size.Keypoints, k), t = at(e.Transparency.Keypoints, k), k = rgb(color), glow = e.LightEmission > 0.5 })
+				end
+			end
+		end
+		world = { soft = soft, dof = blur and { blur.FocusDistance, blur.InFocusRadius, blur.FarIntensity } or nil, cf = { h.camera.CFrame:GetComponents() }, fov = h.camera.FieldOfView, parts = parts(set), lamps = lamps, amb = rgb(L.Ambient), exposure = L.ExposureCompensation }
+	end
+	fs.writeFile(`{OUT}/{id}.json`, serde.encode("json", { id = id, w = (h.glass or h.camera.ViewportSize).X, h = (h.glass or h.camera.ViewportSize).Y, notch = h.glass ~= nil, bg = bg, guis = guis, world = world }))
 	print(id)
 end
 
 local function boot(size, touch, profile)
-	local h = Env.new({ quiet = false, touch = touch, size = size, profile = profile, notch = size == SIZES.notch and Env.NOTCH or nil })
+	Env.puffs = {}
+	local h
+	Env.seconds = function()
+		return h and h.now or 0
+	end
+	h = Env.new({ quiet = false, touch = touch, size = size, profile = profile, notch = size == SIZES.notch and Env.NOTCH or nil })
 	if profile.selling then -- as it will be once the ids are filled in
 		local Store = h.require("Shared/Config/Shop")
 		for _, item in Store.Passes do
 			item.id = 1
+		end
+	end
+	h.avatars = true -- people as people: the grey figures of the harness, dressed in `dress`
+	local real = h.game:GetService("Players")
+	for _, name in { "GetHumanoidDescriptionFromUserIdAsync", "CreateHumanoidModelFromDescriptionAsync" } do
+		h.services.Players[name] = function(_, ...)
+			return real[name](real, ...)
 		end
 	end
 	h.bootClient()
@@ -223,6 +333,7 @@ local function fight(h, where)
 end
 
 local function go(h, frames)
+	skipFilms(h)
 	for _ = 1, frames or 30 do
 		h.freeze()
 		h.step(1 / 60)
@@ -240,16 +351,60 @@ scene("loading", "house", function(h)
 	h.step(1 / 60, 100)
 end)
 scene("home", "house", function() end)
-scene("home-new", "house", function() end, { parts = 0, level = 1, xp = 0, levelInto = 0, levelNeed = 180, kits = {}, owned = { sprout = true }, stats = {}, goals = {}, dailyReady = false, tutorialDone = false, equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard" } })
+-- as in the painted menu, previews/ui/menu3/option_A.png
+scene("home-jet", "house", function() end, {
+	parts = 1286, flying = "talon", nextLevel = 2, opStars = 4,
+	owned = { sprout = true, dart = true, bumble = true, talon = true, loop = true, grizzly = true, comet = true, mallard = true, rocket = true, p_classic = true },
+	equipped = { Plane = "talon", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" },
+	ops = { toystorm = { stars = 3, best = 171, level = 2, byLevel = { 3, 0, 0 }, fails = 0 }, rubberduck = { stars = 1, best = 171, level = 2, byLevel = { 1, 1, 0 }, fails = 0 } },
+})
+-- nobody who never flew sees this; a second visit after one mission does
+local NEW_PROFILE = { parts = 220, level = 1, xp = 0, levelInto = 0, levelNeed = 180, owned = { sprout = true, rocket = true }, stats = { op = 1 }, goals = {}, dailyReady = false, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm", equipped = { Plane = "sprout", Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }
+scene("home-new", "house", function() end, NEW_PROFILE)
+local function choose(id, poster, profile)
+	scene(id, "house", function(h)
+		h.C("Home").choose(poster, true)
+		h.step(1 / 60, 40)
+	end, profile)
+end
+choose("home-storm", "toystorm", { ops = { toystorm = { stars = 3, best = 171, level = 2, byLevel = { 3, 1, 0 }, fails = 0 } } })
+choose("home-locked", "bigbones")
+choose("home-battle", "battle")
+scene("home-join", "house", function(h)
+	h.state:SetAttribute("Mode", "Op")
+	h.state.Op:SetAttribute("Id", "rubberduck")
+	h.push()
+	h.step(1 / 60, 20)
+end)
 scene("squad", "house", function(h)
 	h.view.squad = { code = "KRBTM", members = { "SkyBiscuit", "Mia_Flies" } }
 	h.push()
-	h.click(h.find("Home", "SQUAD"))
+	h.click(h.find("Home", "FRIENDS"))
 end)
+local mission
 local function play(h, where)
-	h.click(h.find("Home", "Fly"))
+	h.C("Home").choose("battle", true)
+	h.state:SetAttribute("Mode", "Battle")
+	h.click(h.find("Home", "Play"))
 	fight(h, where)
 	go(h, 10)
+end
+-- in a mission, at step `n`
+mission = function(h, id, n, values)
+	local Ops = h.require("Shared/Config/Ops")
+	local op = Ops.Operations[id]
+	h.state:SetAttribute("Mode", "Op")
+	h.state:SetAttribute("Map", op.map)
+	for key, value in { Id = id, Level = 1, Step = n, Steps = #op.steps, Text = values.text or op.steps[n].text, Have = values.have or 0, Need = values.need or 0, At = h.env.Vector3.new(60, 58, -220), EndsAt = h.epoch + h.now + 163, Lives = 4, Share = values.share or 1, ShareKind = values.kind or "", Boss = values.boss or "" } do
+		h.state.Op:SetAttribute(key, value)
+	end
+	h.view.ops, h.view.nextOp = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } }, "bigbones"
+	h.push()
+	h.C("Home").choose(id, true)
+	h.click(h.find("Home", "Play"))
+	fight(h)
+	h.C("Briefing").isOpen()
+	go(h, 260)
 end
 -- in front of Blue's base in the living room, nose towards it
 local function atTheirs(h)
@@ -597,21 +752,15 @@ scene("down", "fly", function(h)
 	h.slot(1):SetAttribute("RespawnAt", h.epoch + h.now + 2.4)
 	go(h, 2)
 end)
-for i, id in { "steer", "fire", "base" } do
-	scene(i == 3 and "tutorial" or "tutorial-" .. id, "fly", function(h)
-		play(h, i == 3 and atTheirs(h) or nil)
-		go(h, 40)
-		if i >= 2 then
-			h.C("Input").read = function()
-				return { steer = h.env.Vector2.new(1, 0), fire = false, boost = false, roll = 0 }
-			end
-			go(h, 70)
-		end
-		if i == 3 then
-			h.receive("Game", "TargetDown", { n = 141, by = 1, how = "shot", pos = h.env.Vector3.new(0, 40, -60) })
-			go(h, 30)
-		end
-	end, { tutorialDone = false, level = 1 })
+for _, id in { "steer", "fire" } do
+	scene("tutorial-" .. id, "fly", function(h)
+		mission(h, "toystorm", 1, { text = "Break the lights!", need = 3, have = 0 })
+		skipFilms(h)
+		go(h, 240)
+		h.state.Op:SetAttribute("First", true)
+		h.receive("Game", "Op", { state = "beat", id = id, text = "" })
+		go(h, 30)
+	end, { tutorialDone = false, level = 1, stats = {}, ops = {}, seen = { opening = true, trail = true, toystorm = true } })
 end
 scene("hint", "fly", function(h)
 	play(h)
@@ -620,157 +769,210 @@ scene("hint", "fly", function(h)
 	end
 	go(h, 60)
 end, { level = 1, settings = {} })
-local function results(h, winner, change, record, frames)
+-- how it ended: `at` seconds in
+local function results(h, kind, data, at)
 	h.sit()
-	h.click(h.find("Home", "Fly"))
+	h.view.ops, h.view.nextOp = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } }, "bigbones"
+	h.push()
+	h.state:SetAttribute("Map", data.id and h.require("Shared/Config/Ops").Operations[data.id].map or "House")
+	h.C("Home").choose(data.id or "battle", true)
+	h.state:SetAttribute("Mode", if data.id then "Op" else "Battle")
+	h.click(h.find("Home", "Play"))
 	h.step(1 / 60, 10)
-	h.state:SetAttribute("Phase", "Results")
-	h.state:SetAttribute("EndsAt", h.epoch + h.now + 18 + (change and change.ko and 5 or 3))
-	h.state:SetAttribute("AgainNeed", 3)
+	skipFilms(h)
+	h.step(1 / 60, 5)
 	local rows = {}
 	for i = 1, 12 do
-		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7, team = i % 2 == 1 and 1 or 2, plane = "dart", kills = 13 - i, deaths = 3, assists = i % 4, base = (14 - i) * 0.6, smashed = (i * 5) % 19, toys = i % 4, jobs = 0, power = 3, score = 1650 - i * 110, damage = 700 - i * 30, parts = 40 })
+		table.insert(rows, { slot = i, name = h.slot(i):GetAttribute("Name"), bot = i ~= 1 and i ~= 7 and not (data.full and i <= 5), team = i % 2 == 1 and 1 or 2, plane = ({ "dart", "comet", "bumble" })[i % 3 + 1], kills = 13 - i, deaths = 3, assists = i % 4, base = (14 - i) * 0.6, smashed = (i * 5) % 19, toys = i % 4, jobs = 0, power = 3, score = 1650 - i * 110, damage = 700 - i * 30, parts = 40 })
 	end
-	h.slot(7):SetAttribute("Mastery", 5)
-	if record then
-		h.receive("Game", "Record", { list = record })
+	if data.id then
+		rows = { rows[1], rows[3], rows[7] }
 	end
-	local data = { winner = winner, red = winner == 2 and 23 or 58, blue = winner == 2 and 41 or 31, ko = false, rows = rows, mvp = 1, titles = { ["1"] = "Rocket dodger" }, moment = { slot = 7, kind = "triple", count = 3 }, rewards = {
-		rows = { { reason = "actions", parts = 58, xp = 120 }, { reason = "finish", parts = 30, xp = 70 }, { reason = "win", parts = 30, xp = 40 }, { reason = "mvp", parts = 15, xp = 25 }, { reason = "firstWin", parts = 50, xp = 0 }, { reason = "level", parts = 25, xp = 0 } },
-		parts = 208, xp = 255, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
-	} }
-	for key, value in change or {} do
-		data[key] = value
+	local out = { winner = 1, red = 58, blue = 31, ko = false, rows = rows, mvp = 1, titles = { ["1"] = "Rocket dodger", ["3"] = "Best shot", ["7"] = "Great helper" }, rewards = {
+		rows = {}, parts = 208, xp = 255, levelBefore = 6, levelAfter = 7, before = { into = 400, need = 490 }, after = { into = 165, need = 552 },
+	}, unlocks = {} }
+	for key, value in data do
+		out[key] = value
 	end
-	h.receive("Game", "Results", data)
-	h.step(1 / 60, frames or 480)
-end
-scene("beat", "fly", function(h)
-	results(h, 1, nil, nil, 24)
-end)
-scene("beat-moment", "fly", function(h)
-	results(h, 2, nil, nil, 110)
-end)
-local BEST = { { key = "score", value = 1540, old = 1310 }, { key = "downs", value = 12, old = 9 } }
-scene("results-time", "fly", function(h)
-	results(h, 1, nil, BEST)
-end)
-scene("results-ko", "fly", function(h)
-	results(h, 1, { ko = true, blue = 0, moment = { slot = 1, kind = "ko" } }, BEST)
-end)
-scene("beat-ko", "fly", function(h)
-	results(h, 1, { ko = true, blue = 0, moment = { slot = 1, kind = "ko" } }, nil, 110)
-end)
-scene("beat-ko-lost", "fly", function(h)
-	results(h, 2, { ko = true, red = 0 }, nil, 24)
-end)
-scene("results-lost", "fly", function(h)
-	results(h, 2, nil, BEST, 420)
-	h.click(h.find("Results", "Again"))
-	h.state:SetAttribute("AgainCount", 2)
-	h.step(1 / 60, 10)
-end, { friends = {}, picks = 1, pickOffer = { "p_sky", "t_sunset" } })
-scene("results-invite", "fly", function(h)
-	results(h, 1, nil, nil, 420)
-end, { friends = {} })
-scene("results-all", "fly", function(h)
-	results(h, 2, nil, nil, 680)
-end)
-scene("results-snap", "fly", function(h)
-	results(h, 1, nil, nil, 420)
-	h.answer = function(name)
-		return name == "BuildPiece" and { ok = true, pieces = 4, testFlight = true } or nil
+	if data.id == "bigbones" or data.id == "rubberduck" then
+		for n = 301, 330 do -- the boss is theirs
+			local info = h.require("Shared/OpRules").info(n)
+			if info and (info.def.id == "cannon" or string.find(info.def.id, "collar")) then
+				h.receive("Game", "TargetDown", { n = n, by = 1, how = "shot", pos = h.env.Vector3.zero })
+			end
+		end
 	end
-	h.click(h.find("Results", "Kit"))
-	h.view.kits = { dart = 8, bumble = 4 }
-	h.view.testFlights = { "bumble" }
+	h.receive("Game", kind, out)
+	h.view.parts = 286 + 208
 	h.push()
-	h.step(1 / 60, 90)
+	h.step(1 / 60, math.floor(at * 60))
+end
+local WON = { id = "rubberduck", level = 1, success = true, reason = "done", seconds = 201, stars = 2, got = { done = true, quick = true, third = false }, wasStars = 0, best = 201, closeness = 1, nextId = "bigbones", nextLevel = 1, unlocks = { { kind = "op", id = "bigbones" } } }
+local LOST = { id = "bigbones", level = 1, success = false, reason = "planes", seconds = 188, stars = 0, wasStars = 0, best = 0, closeness = 0.88, bossLeft = 0.12, nextId = "bigbones", nextLevel = 1 }
+for name, at in { ["1-outcome"] = 1.2, ["2-stars"] = 3.7, ["3-best"] = 5.6, ["4-praise"] = 7.6, ["5-coins"] = 9.6, ["6-next"] = 12.5 } do
+	scene("won-" .. name, "fly", function(h)
+		results(h, "OpResults", WON, at)
+	end)
+end
+for name, at in { ["1-outcome"] = 1.6, ["5-coins"] = 5.2, ["6-next"] = 10 } do
+	scene("failed-" .. name, "fly", function(h)
+		results(h, "OpResults", LOST, at)
+	end)
+end
+scene("won-best-friend", "fly", function(h)
+	local data = table.clone(WON)
+	data.mvp, data.full = 3, true
+	results(h, "OpResults", data, 5.6)
 end)
+for name, at in { ["1-outcome"] = 1.2, ["3-best"] = 5.6, ["6-next"] = 12.5 } do
+	scene("battle-" .. name, "fly", function(h)
+		results(h, "Results", { full = true }, at)
+	end)
+end
+scene("battle-lost", "fly", function(h)
+	results(h, "Results", { winner = 2, red = 0, blue = 41, ko = true, full = true }, 1.2)
+end)
+-- the hangar
+local function hangar(id, page, what, change, frames)
+	scene(id, "house", function(h)
+		h.C("Hangar").open(page, what)
+		h.step(1 / 60, frames or 70)
+	end, change)
+end
+hangar("hangar", "planes")
+hangar("hangar-buy", "planes", "loop", { parts = 9000 })
+hangar("hangar-save", "planes", "comet")
+hangar("hangar-stars", "planes", "mallard")
+hangar("missiles", "missiles", nil, nil, 100)
+hangar("missiles-duck", "missiles", "duck", nil, 130)
+hangar("missiles-swarm", "missiles", "swarm", { parts = 9000 }, 130)
+hangar("missiles-pickle", "missiles", "pickle", nil, 130)
+hangar("missiles-past", "missiles", "rocket", nil, 205)
+hangar("missiles-burst", "missiles", "rocket", nil, 259)
+hangar("looks", "looks")
+hangar("looks-trail", "looks", "Trail")
+hangar("looks-burst", "looks", "Burst")
 scene("pick", "house", function(h)
-	h.click(h.find("Home", "Offer"):FindFirstChild("Offer", true))
+	h.require("Client/PickCard").open()
 	h.step(1 / 60, 40)
 end, { picks = 1, pickOffer = { "p_sky", "t_sunset" } })
-scene("picked", "house", function(h)
-	h.click(h.find("Home", "Offer"):FindFirstChild("Offer", true))
-	h.step(1 / 60, 40)
-	h.click(h.find("Pick", "Pick2"))
-	h.step(1 / 60, 60)
-end, { picks = 1, pickOffer = { "b_confetti", "d_checks" } })
-scene("home-pick", "house", function() end, { picks = 2, pickOffer = { "p_sky", "t_sunset" } })
-scene("home-tomorrow", "house", function() end, { loanerLeft = 0 })
-scene("secrets", "house", function(h)
-	h.click(h.find("Home", "GOALS"))
-	h.C("Goals").open("secrets")
-	h.step(1 / 60, 10)
-	h.C("Goals").close()
-	h.C("Goals").open("secrets")
-	h.step(1 / 60, 10)
-end)
-scene("workbench-free", "house", function(h)
-	h.click(h.find("Home", "WORKBENCH"))
-	h.click(h.find("Workbench", "loop"))
-	h.step(1 / 60, 20)
-end)
-scene("workbench", "house", function(h)
-	h.click(h.find("Home", "WORKBENCH"))
-	h.step(1 / 60, 20)
-end)
-scene("workbench-owned", "house", function(h)
-	h.click(h.find("Home", "WORKBENCH"))
-	h.click(h.find("Workbench", "sprout"))
-	h.step(1 / 60, 20)
-end)
-scene("kit-done", "house", function(h)
-	h.view.kits = { dart = 8, bumble = 7 }
-	h.view.parts = 900
-	h.push()
-	h.click(h.find("Home", "WORKBENCH"))
-	h.click(h.find("Workbench", "Build"))
-	h.view.owned.bumble = true
-	h.push()
-	h.step(1 / 60, 130)
-end)
-scene("shop", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.step(1 / 60, 20)
-	h.click(h.find("Looks", "p_lemon"))
-	h.step(1 / 60, 2)
-end)
-scene("shop-sets", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.click(h.find("Looks", "Sets"))
-	h.step(1 / 60, 10)
-end, { selling = true, owned = { sprout = true, dart = true, p_picnic = true, r_petal = true, b_leaves = true, t_bubbles = true, d_flames = true } })
-scene("shop-trail", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.click(h.find("Looks", "Trail"))
-	h.click(h.find("Looks", "t_sunset"))
-	h.step(1 / 60, 10)
-end)
-scene("shop-burst", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.click(h.find("Looks", "Burst"))
-	h.click(h.find("Looks", "b_confetti"))
-	h.step(1 / 60, 30)
-end)
-scene("shop-prop", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.click(h.find("Looks", "Propeller"))
-	h.step(1 / 60, 30)
-end)
-scene("shop-sticker", "house", function(h)
-	h.click(h.find("Home", "PAINT SHOP"))
-	h.click(h.find("Looks", "Decal"))
-	h.step(1 / 60, 30)
-end)
 scene("goals", "house", function(h)
-	h.click(h.find("Home", "GOALS"))
+	h.C("Goals").open()
+	h.step(1 / 60, 10)
+end)
+scene("goals-new", "house", function(h)
+	h.C("Goals").open()
+	h.step(1 / 60, 10)
+end, { stats = { op = 2 }, dailyReady = false })
+scene("secrets", "house", function(h)
+	h.C("Goals").open("secrets")
 	h.step(1 / 60, 10)
 end)
 scene("settings", "house", function(h)
 	h.click(h.find("Home", "Settings"))
 	h.step(1 / 60, 10)
+end)
+
+-- missions
+for name, id in { storm = "toystorm", duck = "rubberduck", bones = "bigbones" } do
+	scene("brief-" .. name, "house", function(h)
+		h.sit()
+		h.C("Home").choose(id, true)
+		h.state:SetAttribute("MapReady", false)
+		h.click(h.find("Home", "Play"))
+		h.step(1 / 60, 3)
+		skipFilms(h)
+		h.step(1 / 60, 110)
+	end, { nextOp = "bigbones", ops = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } } })
+end
+local function flying(id, op, step, values, after, frames)
+	scene(id, "fly", function(h)
+		mission(h, op, step, values)
+		if after then
+			after(h)
+		end
+		go(h, frames or 30)
+	end)
+end
+flying("op-step", "toystorm", 1, { need = 3, have = 1 })
+flying("op-guard", "rubberduck", 2, { share = 0.62, kind = "guard" })
+flying("op-boss", "bigbones", 3, { share = 0.41, kind = "boss", boss = "Rexy" }, function(h)
+	h.state.Op:SetAttribute("Open", true)
+	h.receive("Game", "Op", { state = "line", text = "My beautiful bones!", mood = "cross" })
+end)
+flying("op-boss-shut", "bigbones", 3, { share = 0.41, kind = "boss", boss = "Rexy" }, function(h)
+	h.state.Op:SetAttribute("Open", false)
+end)
+flying("op-hold", "rubberduck", 1, { share = 0.35, kind = "hold", boss = "The mast" }, function(h)
+	h.receive("Game", "Op", { state = "hold", name = "The mast" })
+end, 45)
+flying("op-boss-comes", "bigbones", 3, { share = 1, kind = "boss", boss = "Rexy" }, function(h)
+	h.receive("Game", "Op", { state = "boss", name = "Rexy" })
+end, 45)
+flying("op-stepdone", "toystorm", 1, { need = 3, have = 3 }, function(h)
+	h.receive("Game", "Op", { state = "stepDone", step = 1 })
+end, 20)
+flying("op-calls", "rubberduck", 1, { need = 4, have = 2 }, function(h)
+	h.receive("Game", "Call", { slot = 7, id = "help" })
+	h.click(h.find("Mission", "Calls"))
+end)
+flying("op-roll", "bigbones", 2, { need = 2, have = 1 }, function(h)
+	local freeze = h.freeze
+	h.freeze = function()
+		freeze()
+		local T = h.C("Threat")
+		T.behind, T.missile, T.rollNow, T.fighting, T.losing, T.slowDown = nil, 38, true, true, 0, false
+	end
+end)
+
+scene("set", "house", function(h)
+	local Set, Avatars = h.require("Client/HangarSet"), h.require("Client/Avatars")
+	for _, gui in h.gui:GetChildren() do
+		gui.Enabled = false
+	end
+	Set.plane(Avatars.build("comet", { paint = "p_classic", decal = "d_star", trail = "", burst = "", propeller = "r_standard", team = 1, mastery = 0 }, 101), "a")
+	Set.show(true)
+	h.renderSteps.CameraRig = nil
+	h.step(1 / 60, 30)
+end)
+
+scene("menu-b", "house", function(h) -- the other direction: a cinema wall. Not used, kept to compare
+	local Posters, UiKit, Bold = h.require("Client/Posters"), h.require("Client/UiKit"), h.require("Client/Bold")
+	local U, V2, rgb = h.env.UDim2, h.env.Vector2.new, h.env.Color3.fromRGB
+	local s = UiKit.screen("MenuB", 60)
+	local w, t = s.width, s.height
+	local bg = UiKit.new("Frame", { Size = U.fromScale(1, 1), BackgroundColor3 = rgb(255, 82, 58) }, s.root)
+	for i = 0, 7 do
+		UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = U.fromScale(0.5, 0.46), Size = U.fromOffset(1800, 70), Rotation = i * 22.5, BackgroundColor3 = rgb(255, 128, 52) }, bg)
+	end
+	local k = t / 720
+	for i, spec in { { "toystorm", -330, -7 }, { "bigbones", 330, 8 }, { "rubberduck", 0, 0 } } do
+		local mid = i == 3
+		local p = Posters.new(spec[1], { AnchorPoint = V2(0.5, 0.5), Position = U.new(0.5, spec[2] * k, 0.42, 0), Size = U.fromOffset((mid and 380 or 280) * k, (mid and 500 or 380) * k), Rotation = spec[3], ZIndex = mid and 6 or 4 }, s.root, { dark = i == 2 })
+		if mid then
+			Bold.words("RUBBER", 100 * k, { Position = U.new(0, 0, 0.6, 0), ZIndex = 4 }, p.inner, nil, "Center")
+			Bold.words("DUCK", 100 * k, { Position = U.new(0, 0, 0.76, 0), ZIndex = 4 }, p.inner, Bold.go, "Center")
+		end
+	end
+	UiKit.view({ AnchorPoint = V2(0.5, 1), Position = U.new(0.19, 0, 1, 10), Size = U.fromOffset(430 * k, 330 * k), ZIndex = 9 }, h.require("Shared/PlaneModel").build("comet", { paint = "p_classic", decal = "d_star", trail = "", burst = "", propeller = "", team = 1 }), { yaw = 140, tilt = 10, margin = 1 }, s.root)
+	Bold.button({ text = "PLAY", size = 100 * k, kind = "go", props = { AnchorPoint = V2(0.5, 1), Position = U.new(0.5, 0, 1, -22 * k), Size = U.fromOffset(400 * k, 118 * k), ZIndex = 10 } }, s.root)
+	for i, name in { "HANGAR", "MISSILES", "FRIENDS" } do
+		Bold.button({ text = name, size = 26 * k, props = { AnchorPoint = V2(1, 1), Position = U.new(1, -24, 1, -(20 + (3 - i) * 66) * k), Size = U.fromOffset(220 * k, 52 * k), ZIndex = 10 } }, s.root)
+	end
+	Bold.purse({ AnchorPoint = V2(1, 0), Position = U.new(1, -20, 0, 14), ZIndex = 9 }, s.root)
+	h.push()
+	h.step(1 / 60, 3)
+end)
+scene("posters", "house", function(h)
+	local Posters = h.require("Client/Posters")
+	local UiKit = h.require("Client/UiKit")
+	local s = UiKit.screen("Posters", 60)
+	UiKit.new("Frame", { Size = h.env.UDim2.fromScale(1, 1), BackgroundColor3 = h.env.Color3.fromRGB(20, 22, 28) }, s.root)
+	for i, id in { "toystorm", "rubberduck", "bigbones", "battle" } do
+		Posters.new(id, { Position = h.env.UDim2.fromOffset(20 + (i - 1) * 316, 20), Size = h.env.UDim2.fromOffset(292, 400), ZIndex = 5 }, s.root)
+		if i < 4 then Posters.new(id, { Position = h.env.UDim2.fromOffset(20 + (i - 1) * 216, 440), Size = h.env.UDim2.fromOffset(190, 260), ZIndex = 5 }, s.root, { dark = true }) end
+	end
+	h.step(1 / 60, 3)
 end)
 
 for sizeName, size in SIZES do

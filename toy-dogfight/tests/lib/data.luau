@@ -134,7 +134,10 @@ function D.server(options)
 	S.state:SetAttribute("MatchId", 1)
 	S.state.Parent = h.game:GetService("ReplicatedStorage")
 	S.Layout = h.require("Shared/Layout")
-	S.Layout.Secrets = options.secrets or S.Layout.Secrets or {}
+	if options.secrets then
+		S.Layout.Secrets = options.secrets
+		h.require("Shared/Maps/House").Secrets = options.secrets
+	end
 	S.Config = h.require("Shared/Config/Shop")
 	S.Economy = h.require("Shared/Economy")
 	S.GoalsConfig = h.require("Shared/Config/Goals")

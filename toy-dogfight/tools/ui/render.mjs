@@ -1,4 +1,5 @@
-// node tools/ui/render.mjs <json folder> <png folder> <node_modules with three and the two fonts> [house.jpg fly.jpg]
+// node tools/ui/render.mjs <json folder> <png folder> <node_modules with three and Oswald> [house.jpg fly.jpg]
+// FONTS: a folder with Michroma.ttf, Titillium-SemiBold.ttf and Titillium-Bold.ttf
 // Lays out and draws the dumps of shoot.luau the way Roblox would: UDim2, UIScale, lists, grids, strokes, gradients and
 // real 3D in every ViewportFrame. Prints text that does not fit its box.
 import { createRequire } from "module";
@@ -10,11 +11,12 @@ const [, , IN, OUT, MODS, HOUSE, FLY] = process.argv;
 fs.mkdirSync(OUT, { recursive: true });
 const b64 = (f, t) => `data:${t};base64,${fs.readFileSync(f).toString("base64")}`;
 const face = (family, pkg, w) => `@font-face{font-family:${family};font-weight:${w};src:url(${b64(`${MODS}/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`, "font/woff2")})}`;
+const ttf = (family, file, w) => `@font-face{font-family:${family};font-weight:${w};src:url(${b64(`${process.env.FONTS}/${file}.ttf`, "font/ttf")})}`;
 const three = fs.readFileSync(`${MODS}/three/build/three.module.js`, "utf8").replace(/from '\.\/three\.core\.js'/g, "from 'three-core'");
 const core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
 const mod = (s) => `data:text/javascript;base64,${Buffer.from(s).toString("base64")}`;
 const html = `<!doctype html><style>
-${face("Oswald", "oswald", 600)}${face("Oswald", "oswald", 700)}${face("Montserrat", "montserrat", 600)}${face("Montserrat", "montserrat", 800)}
+${face("Oswald", "oswald", 600)}${face("Oswald", "oswald", 700)}${ttf("Titillium", "Titillium-SemiBold", 600)}${ttf("Titillium", "Titillium-Bold", 700)}${ttf("Michroma", "Michroma", 600)}
 *{box-sizing:border-box;margin:0}body{overflow:hidden;background:#345}#bg{position:absolute;inset:0;background-size:cover;background-position:center}
 .n{position:absolute}.t{position:absolute;inset:0;display:flex;white-space:pre;line-height:1.2}</style>
 <div id=bg></div><div id=root></div>
@@ -27,11 +29,12 @@ function draw(doc) {
 	const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 	const kid = (n, c) => n.kids.find((k) => k.class === c);
 	const isGui = (k) => k.pos !== undefined;
-	const weight = { SemiBold: 600, Bold: 700, ExtraBold: 800, Regular: 600 };
-	const fontOf = (n) => (n.font.includes("Oswald") ? "Oswald" : "Montserrat");
+	const weight = { SemiBold: 600, Bold: 700, ExtraBold: 800, Heavy: 900, Regular: 600 };
+	const fontOf = (n) => (n.font.includes("Oswald") ? "Oswald" : n.font.includes("Michroma") ? "Michroma" : "Titillium");
 	const measure = document.createElement("canvas").getContext("2d");
 	// Roblox TextSize is the line height; both fonts are drawn smaller than their em by it
-	const em = (n, s) => (n.px * s) / (fontOf(n) === "Oswald" ? 1.482 : 1.219) * (fontOf(n) === "Oswald" ? 1.12 : 1.08);
+	const EM = { Oswald: 1.12 / 1.482, Titillium: 1.1 / 1.521, Michroma: 1.05 / 1.422 };
+	const em = (n, s) => n.px * s * EM[fontOf(n)];
 	function width(n, s) {
 		measure.font = `${weight[n.weight]} ${em(n, s)}px ${fontOf(n)}`;
 		return measure.measureText(n.text).width;
@@ -75,6 +78,80 @@ function draw(doc) {
 		out.getContext("2d").drawImage(renderer.domElement, 0, 0);
 		out.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
 		return out;
+	}
+	// The 3D set behind the menu: Roblox's lamps, shadows and glow, roughly
+	function stage(w, W, H) {
+		const dpr = 2, scene = new T.Scene();
+		const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+		r.setSize(W * dpr, H * dpr, false);
+		r.shadowMap.enabled = true;
+		r.shadowMap.type = T.PCFShadowMap;
+		r.toneMapping = T.NoToneMapping;
+		const k = Math.pow(2, w.exposure);
+		scene.add(new T.AmbientLight(new T.Color().setRGB(...w.amb.map((x) => x / 255), T.SRGBColorSpace), 2.4 * k));
+		for (const l of w.lamps) {
+			const c = l.c, color = new T.Color().setRGB(l.k[0] / 255, l.k[1] / 255, l.k[2] / 255, T.SRGBColorSpace);
+			let lamp;
+			if (l.spot) {
+				lamp = new T.SpotLight(color, l.b * 0.75 * k, l.r * 1.5, (l.a / 2) * Math.PI / 180 * 1.15, 0.7, 0);
+				lamp.target.position.set(c[0] - c[5] * 10, c[1] - c[8] * 10, c[2] - c[11] * 10);
+				scene.add(lamp.target);
+			} else lamp = new T.PointLight(color, l.b * 0.8 * k, l.r, 0.4);
+			lamp.position.set(c[0], c[1], c[2]);
+			if (l.shadow && l.spot) { lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.003; lamp.shadow.normalBias = 0.6; lamp.shadow.radius = 5; }
+			scene.add(lamp);
+		}
+		// wood: long streaks, as Roblox's Wood does along the longer side
+		const cv = document.createElement("canvas"); cv.width = 1024; cv.height = 128;
+		const q = cv.getContext("2d"); q.fillStyle = "#c8c8c8"; q.fillRect(0, 0, 1024, 128);
+		let dice = 5; const rnd = () => ((dice = (dice * 16807) % 2147483647) / 2147483647);
+		for (let i = 0; i < 420; i++) { q.fillStyle = rnd() < 0.6 ? `rgba(40,30,26,${rnd() * 0.3})` : `rgba(255,250,240,${rnd() * 0.25})`; q.fillRect(rnd() * 1024 - 200, rnd() * 128, 150 + rnd() * 600, 0.6 + rnd() * 1.8); }
+		const wood = new T.CanvasTexture(cv); wood.wrapS = wood.wrapT = T.RepeatWrapping; wood.repeat.set(3, 1); wood.colorSpace = T.SRGBColorSpace; wood.anisotropy = 8;
+		for (const p of w.parts) {
+			const color = new T.Color().setRGB(p.k[0] / 255, p.k[1] / 255, p.k[2] / 255, T.SRGBColorSpace);
+			const neon = p.m === "Neon";
+			const m = neon ? new T.MeshBasicMaterial({ color }) : new T.MeshPhongMaterial({ color, shininess: 50, specular: new T.Color(0.05 + p.r, 0.05 + p.r, 0.05 + p.r), side: T.DoubleSide });
+			if (p.m === "Wood" && p.s === "Block") m.map = wood;
+			if (p.t > 0) { m.transparent = true; m.opacity = 1 - p.t; m.depthWrite = p.t < 0.3; }
+			const mesh = new T.Mesh(geo[p.s] || geo.Block, m), c = p.c;
+			mesh.castShadow = !neon && !(p.t > 0.3) && p.z[0] < 60 && p.z[2] < 60; mesh.receiveShadow = !neon;
+			mesh.matrixAutoUpdate = false;
+			mesh.matrix.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1).scale(new T.Vector3(...p.z));
+			scene.add(mesh);
+		}
+		const dot = document.createElement("canvas"); dot.width = dot.height = 64;
+		const dg = dot.getContext("2d"), grad = dg.createRadialGradient(32, 32, 0, 32, 32, 32);
+		grad.addColorStop(0, "rgba(255,255,255,1)"); grad.addColorStop(0.5, "rgba(255,255,255,0.55)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+		dg.fillStyle = grad; dg.fillRect(0, 0, 64, 64);
+		const round = new T.CanvasTexture(dot);
+		for (const s of Array.isArray(w.soft) ? w.soft : []) { // particles
+			const color = new T.Color().setRGB(s.k[0] / 255, s.k[1] / 255, s.k[2] / 255, T.SRGBColorSpace);
+			if (!s.glow) color.multiplyScalar(0.3);
+			const m = new T.SpriteMaterial({ map: round, color, transparent: true, opacity: (1 - s.t) * (s.glow ? 1 : 0.6), depthWrite: false, blending: s.glow ? T.AdditiveBlending : T.NormalBlending });
+			const sp = new T.Sprite(m); sp.position.set(...s.p); sp.scale.set(s.z * 1.6, s.z * 1.6, 1); scene.add(sp);
+		}
+		const cam = new T.PerspectiveCamera(w.fov, W / H, 0.5, 900), c = w.cf;
+		cam.matrixAutoUpdate = false;
+		cam.matrix.set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1);
+		cam.updateMatrixWorld(true);
+		const out = document.createElement("canvas");
+		out.width = W * dpr; out.height = H * dpr;
+		const g = out.getContext("2d");
+		if (w.dof) { // far things blurred, the rest sharp over them
+			cam.near = w.dof[0] + w.dof[1]; cam.updateProjectionMatrix(); r.render(scene, cam);
+			g.filter = `blur(${(w.dof[2] * H) / 60}px)`; g.drawImage(r.domElement, 0, 0); g.filter = "none";
+			cam.far = cam.near; cam.near = 0.5; cam.updateProjectionMatrix(); r.setClearColor(0, 0); r.clear(); r.render(scene, cam);
+			g.drawImage(r.domElement, 0, 0);
+			cam.far = 900; cam.updateProjectionMatrix(); r.render(scene, cam);
+		} else { r.render(scene, cam); g.drawImage(r.domElement, 0, 0); }
+		// bloom: only what is nearly white
+		const b = document.createElement("canvas"); b.width = W; b.height = H;
+		const bc = b.getContext("2d");
+		bc.filter = "contrast(3.2) brightness(0.62)"; bc.drawImage(r.domElement, 0, 0, W, H);
+		g.globalCompositeOperation = "screen"; g.globalAlpha = 0.4; g.filter = `blur(${H / 30}px)`; g.drawImage(b, 0, 0, W * dpr, H * dpr);
+		out.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+		document.getElementById("bg").replaceChildren(out);
+		r.dispose();
 	}
 	function gradientCss(g, base, baseAlpha) {
 		const at = (list, t, mix) => {
@@ -180,6 +257,7 @@ function draw(doc) {
 		}
 	}
 	root.innerHTML = "";
+	if (doc.world) stage(doc.world, doc.w, doc.h);
 	for (const g of doc.guis) for (const k of g.kids.filter(isGui)) { const [x, y, w, h] = g.rect || [0, 0, doc.w, doc.h]; place(k, root, rect(k, x, y, w, h, 1), g.name); }
 	if (doc.notch) root.insertAdjacentHTML("beforeend", `<div style="position:absolute;z-index:99;left:-14px;top:${doc.h / 2 - 85}px;width:44px;height:170px;border-radius:20px;background:#000"></div>`);
 	renderer.dispose();
@@ -196,7 +274,7 @@ for (const file of fs.readdirSync(IN).filter((f) => f.endsWith(".json")).sort())
 	await page.waitForFunction(() => window.ready);
 	const bg = doc.bg === "house" ? HOUSE : FLY;
 	if (bg) await page.evaluate((u) => (document.getElementById("bg").style.backgroundImage = `url(${u})`), b64(bg, "image/jpeg"));
-	await page.evaluate(() => Promise.all(["600 20px Oswald", "700 20px Oswald", "600 20px Montserrat", "800 20px Montserrat"].map((f) => document.fonts.load(f))));
+	await page.evaluate(() => Promise.all(["600 20px Oswald", "700 20px Oswald", "600 20px Titillium", "700 20px Titillium", "600 20px Michroma"].map((f) => document.fonts.load(f))));
 	const issues = await page.evaluate(draw, doc);
 	await page.screenshot({ path: path.join(OUT, file.replace(".json", ".png")) });
 	console.log(file, issues.length ? "\n  " + issues.join("\n  ") : "ok");

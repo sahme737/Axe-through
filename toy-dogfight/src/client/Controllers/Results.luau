@@ -1,770 +1,592 @@
 --!strict
--- After the match. First the winner's colors, both forts as they stand and the moment of the match (a fallen base gets the longer beat), then the cards: your best numbers,
--- your title, what you earned, and the next kit piece, which snaps on right here.
--- The next match starts by itself; this page closes when it does.
+-- How it ended, beat by beat (docs/OPS.md 8): mission or battle, the stars, who was best, one true compliment each, the coins,
+-- what you can get now. A tap goes on to the next beat; the big button works from second 3. Nothing starts by itself.
+--   Results.open(data, op)     data: the server's `OpResults` (op = true) or `Results`
+--   Results.close() / Results.isOpen()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
+local MeshKit = require(Shared.MeshKit)
 local Match = require(Shared.Config.Match)
-local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
+local OpRules = require(Shared.OpRules)
+local Ops = require(Shared.Config.Ops)
+local Paints = require(Shared.Paints)
 local PlaneModel = require(Shared.PlaneModel)
 local Ui = require(Shared.Config.Ui)
 local Avatars = require(script.Parent.Parent.Avatars)
+local Bold = require(script.Parent.Parent.Bold)
+local Demo = require(script.Parent.Parent.Demo)
+local HangarSet = require(script.Parent.Parent.HangarSet)
+local Posters = require(script.Parent.Parent.Posters)
+local Progress = require(script.Parent.Parent.Progress)
 local UiKit = require(script.Parent.Parent.UiKit)
-local PickCard = require(script.Parent.Parent.PickCard)
 
-local C = Ui.Color
-local V2 = Vector2.new
+local V2, off = Vector2.new, UDim2.fromOffset
+local BEATS = Ui.Ending.beats -- when each begins
 local Results = {}
 
 local ctx: any
 local screen: UiKit.Screen
-local opened = false
-local ready = false
-local serial = 0 -- one result
-local turning = 0 -- pages turning by themselves
+local page: any -- of this beat
+local left: any -- a dark side for the name of the best
+local veil: any -- darkens the fight behind the first words
+local go: Bold.Button
+local homeButton: Bold.Button
+local opened, small = false, false
 local clock = 0
-local built: { Instance } = {} -- made fresh for every match
+local serial = 0
+local beat = 0
+local pressed = false
 local cancels: { () -> () } = {}
-type FortTag = { fort: UiKit.Fort, label: any }
-local star: { box: any, view: UiKit.View, head: any, name: any, line: any, mark: any, plane: Model? }
-local starReady: ((number) -> ())? = nil -- the best pilot's avatar is still loading
-local banner: { body: any, paint: any, edge: any, title: any, sub: any, [number]: FortTag }
-local tabs: { [string]: UiKit.Button } = {}
-local haul: any
-local table_: any
-local next_: { box: any, view: UiKit.View, title: any, line: any, bar: UiKit.Bar, button: UiKit.Button }
-local again: UiKit.Button
-local shownKit = ""
-local beat: any = nil -- the first three seconds
-local records: { any } = {} -- sent just before the results
-local bench: UiKit.View -- the kit, on the mat where the best pilot stood
-local snapping = false
-local testing: string? = nil -- a test flight just earned
-local badge: { box: any, title: any, line: any, bar: any }
-local extra: UiKit.Button
-local mateName: string? = nil
-local alone, mayInvite = false, false -- nobody you know is in this match, and Roblox lets you invite
 
-local function sweep()
-	for _, cancel in cancels do
-		cancel()
-	end
-	table.clear(cancels)
-	for _, inst in built do
-		inst:Destroy()
-	end
-	table.clear(built)
-end
+-- What both kinds of ending come down to
+type Ending = {
+	op: string?,
+	level: number,
+	won: boolean?, -- nil: a draw
+	title: string,
+	line: string,
+	stars: { boolean }?,
+	mvp: any?, -- a row
+	alone: boolean,
+	mine: any?,
+	rows: { any }, -- people of my side
+	crew: { any }, -- who stands beside the best: up to two, people first, then our robots
+	titles: { [any]: any },
+	coins: number,
+	late: boolean?, -- no coins this time, kind words instead
+	had: number, -- coins before this
+	unlocks: { any },
+	nextId: string?,
+	nextLevel: number?,
+	red: number?,
+	blue: number?,
+	moment: any?,
+}
+local ending: Ending
 
-local function made(inst: any): any
-	table.insert(built, inst)
-	return inst
-end
-
-local function show(tab: string)
-	haul.Visible = tab == "haul"
-	table_.Visible = tab == "all"
-	tabs.haul.set(nil, if tab == "haul" then "brass" else "navy")
-	tabs.all.set(nil, if tab == "all" then "brass" else "navy")
-end
-
-local function countUp(label: any, to: number, delay: number, prefix: string, suffix: string?)
-	local tail = suffix or ""
-	label.Text = prefix .. "0" .. tail
-	local mine = serial
-	task.delay(delay, function()
-		if mine ~= serial or not opened then
-			return
+local function later(time: number, fn: () -> ())
+	local mine, at = serial, beat
+	task.delay(time, function()
+		if opened and mine == serial and at == beat then
+			fn()
 		end
-		local last = 0
-		table.insert(cancels, UiKit.count(0, to, if to > 20 then Ui.Time.count else Ui.Time.count / 2, function(n)
-			local whole = math.floor(n + 0.5)
-			label.Text = prefix .. UiKit.comma(whole) .. tail
-			if whole ~= last and whole % 4 == 0 then
-				UiKit.sound("UiCount")
+	end)
+end
+
+local function countUp(label: any, from: number, to: number, time: number, prefix: string)
+	local last = -1
+	table.insert(cancels, UiKit.count(from, to, time, function(n)
+		local whole = math.floor(n + 0.5)
+		label.Text = prefix .. UiKit.comma(whole)
+		if whole ~= last and whole % 6 == 0 then
+			UiKit.sound("UiCount")
+		end
+		last = whole
+	end))
+end
+
+-- Reading what the server sent ----------------------------------------------------------------------------------------
+
+local function byWho(titles: any, slot: number?): string?
+	local entry = titles and slot and (titles[slot] or titles[tostring(slot)])
+	if type(entry) == "table" then
+		entry = entry.text or entry.id
+	end
+	for _, def in Ops.Titles do
+		if def.id == entry then
+			return def.text
+		end
+	end
+	return entry
+end
+
+local function read(data: any, op: boolean): Ending
+	local me = UiKit.mySlot()
+	local rows: { any } = if type(data.rows) == "table" then data.rows else {}
+	local people: { any } = {}
+	local mine: any, mvp: any = nil, nil
+	for _, row in rows do
+		if row.slot == me then
+			mine = row
+		end
+		if data.mvp ~= nil and row.slot == data.mvp then
+			mvp = row
+		end
+		if not row.bot and (op or row.slot == me or UiKit.isMate(row.slot)) then
+			table.insert(people, row)
+		end
+	end
+	local coins = (data.rewards and data.rewards.parts) or 0
+	local view: any = UiKit.profile
+	local out: Ending = {
+		op = nil,
+		level = 1,
+		won = false,
+		title = "",
+		line = "",
+		stars = nil,
+		mvp = if #people <= 1 then mine or mvp else mvp or mine,
+		alone = #people <= 1,
+		mine = mine,
+		rows = people,
+		crew = {},
+		titles = if type(data.titles) == "table" then data.titles else {},
+		coins = coins,
+		had = math.max(0, (view and view.parts or 0) - coins),
+		unlocks = if type(data.unlocks) == "table" then data.unlocks else {},
+		moment = data.moment,
+	}
+	for _, robots in { false, true } do
+		for _, row in rows do
+			if #out.crew < 2 and (row.bot == true) == robots and row ~= out.mvp and (op or (not robots and table.find(people, row) ~= nil)) then
+				table.insert(out.crew, row)
 			end
-			last = whole
-		end))
-	end)
-end
-
--- What this pilot did, best thing first: a personal best beats any other number
-local function beaten(key: string): number?
-	for _, record in records do
-		if key ~= "" and record.key == key then
-			return record.old or 0
 		end
 	end
-	return nil
-end
-
-local function numbers(row: any?): { any }
-	local out: { any } = {}
-	for i, def in Ui.Stats do
-		local value = (row and row[def.key]) or 0
-		value = math.floor(value + 0.5)
-		local rank = value * def.weight + (if value > 0 and beaten(def.record) then 1e5 else 0) - i * 0.001
-		local label, headline = def.label, def.headline
-		if value == 1 then -- "1 thing smashed"
-			label, headline = (string.gsub(label, "^(%a+)s", "%1")), (string.gsub(headline, "^(%a+)S", "%1"))
+	if op then
+		local def = Ops.Operations[data.id] or Ops.Operations[Ops.Order[1]]
+		out.op, out.level = def.id, data.level or 1
+		out.won = data.success == true
+		out.nextId, out.nextLevel = data.nextId, data.nextLevel
+		if out.won then
+			out.title = "MISSION COMPLETE!"
+			local got: any = data.got or {}
+			out.stars = { true, got.quick == true, got.third == true }
+			-- joined late and did little: saved, but not paid
+			out.late = coins == 0 and (data.newStars or 0) + (data.wasStars or 0) > 0
+			out.line = if out.late then Ui.Mission.late else ""
+		else
+			out.title = "MISSION FAILED"
+			local name: string? = nil
+			for _, step in def.steps do
+				name = if step.boss then step.boss.name else name
+			end
+			if data.bossLeft and data.bossLeft > 0 then
+				out.line = `{name or "It"} had {math.max(1, math.floor(data.bossLeft * 100 + 0.5))}% left!`
+			else
+				out.line = `You got {math.floor((data.closeness or 0) * 100 + 0.5)}% there!`
+			end
 		end
-		table.insert(out, { label = label, headline = headline, record = def.record, suffix = def.suffix or "", value = value, rank = rank })
+		return out
 	end
-	table.sort(out, function(a: any, b: any)
-		return a.rank > b.rank
-	end)
+	local winner, team = data.winner or 0, UiKit.teamOf(me)
+	out.red, out.blue = data.red or 0, data.blue or 0
+	if winner == 0 then
+		out.won, out.title, out.line = nil, "IT'S A DRAW!", "Both bases still stand!"
+	elseif winner == team then
+		out.won, out.title, out.line = true, "YOU WIN!", if data.ko then "You smashed their base!" else "Your base stood stronger!"
+	else
+		out.won, out.title, out.line = false, "SO CLOSE!", `They had {if team == 1 then out.blue else out.red}% left!`
+	end
 	return out
 end
 
--- Your haul ----------------------------------------------------------------------------------------------------
+-- Broken in this mission, by slot and by id: the server only sends sums
+local broken: { [number]: { [string]: number } } = {}
+local function broke(n: any, by: any)
+	local info = if type(n) == "number" then OpRules.info(n) else nil
+	if info and type(by) == "number" then
+		local mine = broken[by] or {}
+		broken[by] = mine
+		local id = string.match(info.def.id, "^%a+") or info.def.id
+		mine[id] = (mine[id] or 0) + 1
+	end
+end
 
-local function drawHaul(row: any?, rewards: any?)
-	local page = made(UiKit.group({ Size = UDim2.fromScale(1, 1) }, haul))
-	-- four numbers, your best one first and biggest; personal bests get their stamp one after another
-	local stats = numbers(row)
-	local list4 = { stats[1], stats[2], stats[3], stats[4] }
-	if beaten("score") then
-		list4[4] = { label = "points", record = "score", suffix = "", value = row and row.score or 0 }
+-- One true line about what they did
+local function why(row: any): string
+	local W = Ui.Why
+	local function say(words: { string }, n: number): string
+		return if n > 1 then string.format(words[2], n) else words[1]
 	end
-	local stamps = 0
-	for i, stat in list4 do
-		local best = i == 1 and stat.value > 0
-		local old = beaten(stat.record)
-		local plate = UiKit.plate({ Position = UDim2.new((i - 1) / 4, 0, 0, 0), Size = UDim2.new(0.25, -8, 0, 74) }, page, 9, 0.05, 0)
-		if best or old then
-			plate.body:FindFirstChildOfClass("UIStroke").Color = C.brassUp
-			plate.body:FindFirstChildOfClass("UIStroke").Transparency = 0
-		end
-		local align = if old then "Left" else "Center"
-		local number = UiKit.text("0", { Position = UDim2.fromOffset(if old then 14 else 0, 4), Size = UDim2.new(1, 0, 0, 42) }, plate.body, "number", 36, if best or old then C.brassUp else C.light, align)
-		countUp(number, stat.value, 0.1 + i * 0.12, "", stat.suffix)
-		UiKit.text(if old and old > 0 then `{stat.label}, was {UiKit.comma(math.floor(old + 0.5))}{stat.suffix}` else stat.label, { Position = UDim2.fromOffset(if old then 14 else 0, 45), Size = UDim2.new(1, if old then -14 else 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, plate.body, "body", 14, C.mute, align)
-		if old then
-			stamps += 1
-			local mine = serial
-			task.delay(0.55 + stamps * 0.38, function()
-				if mine == serial and opened then
-					local stamp = UiKit.stamp("NEW BEST", 15, C.brassUp, { AnchorPoint = V2(1, 0), Position = UDim2.new(1, if screen.width < 1100 then 2 else -5, 0, if screen.width < 1100 then -13 else 9), ZIndex = 6 }, plate.holder, true)
-					UiKit.pop(stamp, 2.1, 0.28)
-					UiKit.sound("NewBest")
-				end
-			end)
-		end
-	end
-
-	local card = UiKit.card({ Position = UDim2.fromOffset(0, 84), Size = UDim2.new(1, -8, 1, -84) }, page, 10, 0.7)
-	local list: { any } = if rewards and type(rewards.rows) == "table" then rewards.rows else {}
-	local most = 4
-	local sheet = UiKit.group({ Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 1, -80) }, card.body)
-	for i, reward in list do
-		if i > most * 2 then
-			break
-		end
-		local col, line = math.floor((i - 1) / most), (i - 1) % most
-		local wide = #list > most
-		local box = UiKit.group({
-			Position = UDim2.new(if wide then col * 0.5 else 0, 18, line / most, 0),
-			Size = UDim2.new(if wide then 0.5 else 1, -36, 1 / most, 0),
-		}, sheet)
-		UiKit.rule({ AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1) }, box, nil, 0.45)
-		UiKit.text(Ui.Reward[reward.reason] or tostring(reward.reason), { Size = UDim2.new(1, -56, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd }, box, "body", 16, C.paperInk)
-		local amount = UiKit.text("", { AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 60, 1, 0) }, box, "number", 20, C.paperInk, "Right")
-		countUp(amount, reward.parts or 0, 0.4 + i * 0.22, "+")
-	end
-	if #list == 0 then
-		UiKit.text("Play a full match to earn parts here", { Position = UDim2.fromOffset(18, 34), Size = UDim2.new(1, -36, 0, 40) }, card.body, "body", 18, C.paperMute, "Center")
-	end
-	local foot = UiKit.group({ AnchorPoint = V2(0, 1), Position = UDim2.new(0, 18, 1, -8), Size = UDim2.new(1, -36, 0, 62) }, card.body)
-	UiKit.rule({ Size = UDim2.new(1, 0, 0, 2) }, foot, C.paperInk, 0.1)
-	local total = (rewards and rewards.parts) or 0
-	local wait = 0.7 + math.min(#list, 8) * 0.22
-	UiKit.text("Parts earned", { Position = UDim2.fromOffset(0, 8), Size = UDim2.fromOffset(130, 48) }, foot, "body", 17, C.paperInk)
-	local price = UiKit.price("+0", 38, C.paperInk, { Position = UDim2.fromOffset(124, 7), Size = UDim2.fromOffset(150, 50) }, foot, "Start")
-	countUp(price.Label, total, wait, "+")
-	-- pilot level
-	local levels = UiKit.group({ Position = UDim2.fromOffset(292, 8), Size = UDim2.new(1, -292, 0, 48) }, foot)
-	local before, afterLevel = rewards and rewards.before, rewards and rewards.after
-	local up = rewards ~= nil and (rewards.levelAfter or 0) > (rewards.levelBefore or 0)
-	local label = UiKit.text(`Pilot level {rewards and rewards.levelBefore or (UiKit.profile and UiKit.profile.level or 1)}`, { Size = UDim2.new(1, 0, 0, 26) }, levels, "body", 16, C.paperInk)
-	local bar = UiKit.bar({ Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 13) }, levels, Color3.fromRGB(126, 176, 255), Ui.Team[2].main, true)
-	if before and afterLevel then
-		bar.set(before.into / math.max(before.need, 1), true)
-		local mine = serial
-		task.delay(wait, function()
-			if mine ~= serial then
-				return
-			end
-			bar.set(if up then 1 else afterLevel.into / math.max(afterLevel.need, 1))
-			if up then
-				task.wait(0.4)
-				if mine == serial then
-					bar.set(0, true)
-					bar.set(afterLevel.into / math.max(afterLevel.need, 1))
-					label.Text = `Level up! Pilot level {rewards.levelAfter}`
-					label.TextColor3 = Ui.Team[2].down
-					UiKit.pop(levels, 1.15)
+	if ending.op then
+		if (row.brought or 0) > 0 then
+			for _, step in Ops.Operations[ending.op].steps do
+				local words = if step.carry then (W.brought :: any)[step.carry.id] else nil
+				if words then
+					return say(words, row.brought)
 				end
 			end
+		end
+		local mine = broken[row.slot] or {}
+		for _, id in W.order do
+			if mine[id] then
+				return say((W.broke :: any)[id], mine[id])
+			end
+		end
+		if (row.golden or 0) > 0 then
+			return W.golden[1]
+		end
+	end
+	if (row.kills or 0) > 0 then
+		return say(W.kills, row.kills)
+	elseif (row.smashed or 0) > 1 then
+		return say(W.smashed, row.smashed)
+	end
+	return byWho(ending.titles, row.slot) or Match.TitleFallback
+end
+
+-- The beats -------------------------------------------------------------------------------------------------------------
+
+local function title(text: string, color: Color3, y: number, size: number, share: number?): any
+	local label = Bold.words(text, size, { Name = "Title", AnchorPoint = V2(0.5, 0), Position = UDim2.new(share or 0.5, 0, 0, y), Size = UDim2.new(1, 0, 0, size), ZIndex = 5 }, page, color, "Center", size * 0.08)
+	UiKit.pop(label, 2.2, 0.4)
+	return label
+end
+
+local BEAT: { [string]: () -> () } = {}
+
+function BEAT.outcome()
+	local size = if small then 92 else 132
+	size = math.min(size, screen.width * 0.9 / (#ending.title * 0.5))
+	local y = if small then 96 else 130
+	title(ending.title, Bold.white, y, size)
+	if ending.won ~= false then
+		local line = UiKit.new("Frame", { Name = "Under", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + size + 4), Size = off(0, 3), BackgroundColor3 = Bold.go, ZIndex = 5 }, page)
+		UiKit.tween(line, 0.5, { Size = off(Bold.width(ending.title, size), 3) })
+	end
+	if ending.line ~= "" then
+		later(0.35, function()
+			local slab = Bold.slab({ Name = "Line", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + size + 14), Size = off(Bold.width(ending.line, if small then 32 else 40) + 70, if small then 54 else 66), ZIndex = 5 }, page, Bold.ink)
+			Bold.words(ending.line, if small then 32 else 40, { Size = UDim2.fromScale(1, 1) }, slab.face, Bold.white, "Center", 0)
+			UiKit.pop(slab.gui, 1.4, 0.3)
+		end)
+	end
+	if ending.won ~= false then
+		UiKit.confetti(page, 60)
+	end
+	if ending.op then
+		UiKit.sound(if ending.op then (if ending.won then "OpWin" else "OpFail") elseif ending.won == false then "Lose" else "Win")
+	end
+end
+
+-- Three stars slam in with why you have them; in a battle, both forts as they stand
+function BEAT.stars()
+	local list = ending.stars
+	local y = if small then 104 else 140
+	if not list then
+		for team = 1, 2 do
+			local x = if team == 1 then -1 else 1
+			local wide, tall = if small then 220 else 300, if small then 170 else 230
+			local fort = UiKit.fort(team, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, x * wide * 0.62, 0, y), Size = off(wide, tall), ZIndex = 4 }, page)
+			local share = (if team == 1 then ending.red else ending.blue) or 0
+			fort.share(share / 100)
+			local slab = Bold.slab({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, x * wide * 0.62, 0, y + tall - 8), Size = off(150, 58), ZIndex = 5 }, page, UiKit.teamColors(team).main)
+			Bold.words(`{share}%`, 40, { Size = UDim2.fromScale(1, 1) }, slab.face, Bold.white, "Center", 0)
+			UiKit.pop(slab.gui, 1.5, 0.35)
+		end
+		return
+	end
+	local why = { Ops.Stars[1].text, Ops.Stars[2].text, if ending.level == 1 then Ops.EasyStar.text else Ops.Stars[3].text }
+	local size = if small then 132 else 190
+	for i = 1, 3 do
+		later((i - 1) * 0.42, function()
+			local on = list[i] == true
+			local big = if i == 2 then size * 1.2 else size
+			local star = Bold.star(big, on, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, (i - 2) * size * 1.25, 0, y + size * 0.55 - (if i == 2 then size * 0.1 else 0)), ZIndex = 5 }, page)
+			UiKit.pop(star.frame, if on then 2.6 else 1.1, 0.35)
+			if on then
+				ctx.Audio.play("StarSlam", { pitch = 1 + (i - 1) * 0.06 })
+			else
+				UiKit.sound("UiTap")
+			end
+			Bold.words(why[i], if small then 22 else 26, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, (i - 2) * size * 1.25, 0, y + size * 1.16), Size = off(size * 1.2, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 }, page, if on then Bold.white else Bold.soft, "Center", 2.5)
 		end)
 	end
 end
 
--- Everyone -------------------------------------------------------------------------------------------------------
+local function userOf(row: any): number?
+	local slot = UiKit.slot(row.slot)
+	return if row.bot then nil else row.userId or (slot and slot:GetAttribute("UserId")) or nil
+end
 
-local COLUMNS: { { any } } = { { "Points", "score", 58 }, { "Base", "base", 52, "%" }, { "Helps", "assists", 48 }, { "Down", "kills", 46 } }
-
-local function drawTable(rows: { any }, me: number?)
-	-- a phone has no room for helps and whole names
-	local columns = table.clone(COLUMNS)
-	if screen.width < 1100 then
-		table.remove(columns, 3)
-	end
-	local page = made(UiKit.group({ Size = UDim2.fromScale(1, 1) }, table_))
-	for team = 1, 2 do
-		local colors = UiKit.teamColors(team)
-		local card = UiKit.card({ Position = UDim2.new((team - 1) * 0.5, 0, 0, 0), Size = UDim2.new(0.5, -8, 1, 0) }, page, 10, 0.7)
-		local head = UiKit.new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = Color3.new(1, 1, 1) }, card.body)
-		UiKit.corner(head, 10)
-		UiKit.gradient(head, colors.main, colors.down)
-		UiKit.mark(team, 14, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 11, 0.5, 0) }, head)
-		UiKit.text(string.upper(colors.name), { Position = UDim2.fromOffset(34, 0), Size = UDim2.new(0, 70, 1, -1) }, head, "head", 20)
-		local x = 10
-		for _, column in columns do
-			UiKit.text(column[1], { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -x, 0, 0), Size = UDim2.new(0, column[3], 1, 0) }, head, "body", 14, C.light, "Right")
-			x += column[3]
+-- The best in front, waving; `all`: the others step in beside them
+local function lineUp(all: boolean)
+	local row = ending.mvp
+	local people: { HangarSet.Person } = if row then { { who = userOf(row), kind = 1, at = "star" } } else {}
+	if all then
+		for i, other in ending.crew do
+			table.insert(people, { who = userOf(other), kind = i + 1, at = if i == 1 then "left" else "right" })
 		end
-		local line = 0
-		for _, row in rows do
-			if row.team == team and line < 6 then
-				local mine = row.slot == me
-				local box = UiKit.new("Frame", {
-					Position = UDim2.new(0, 5, 0, 38 + line * 34),
-					Size = UDim2.new(1, -10, 0, 32),
-					BackgroundColor3 = if mine then C.brassUp else C.creamDown,
-					BackgroundTransparency = if mine then 0 elseif line % 2 == 0 then 1 else 0.45,
-				}, card.body)
-				UiKit.corner(box, 6)
-				UiKit.text(tostring(row.name), { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -(x + (if row.bot then 36 else 46)), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd }, box, if mine then "strong" else "body", 15, C.paperInk)
-				local seat = UiKit.slot(row.slot)
-				local rank = if row.bot or not seat then 0 else seat:GetAttribute("Mastery") or 0
-				if rank > 0 then
-					UiKit.rank(rank, { AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -x, 0.5, 0), Size = UDim2.fromOffset(36, 11) }, box, true)
-				end
-				if row.bot then
-					UiKit.text("BOT", { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -x + 2, 0, 0), Size = UDim2.new(0, 30, 1, 0) }, box, "head", 14, C.paperMute)
-				end
-				local at = 5
-				for _, column in columns do
-					UiKit.text(UiKit.comma(math.floor((row[column[2]] or 0) + 0.5)) .. (column[4] or ""), { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -at, 0, 0), Size = UDim2.new(0, column[3], 1, 0) }, box, "number", 18, C.paperInk, "Right")
-					at += column[3]
-				end
-				line += 1
+	end
+	HangarSet.crew(people)
+end
+
+-- Into the hangar: the best pilot stands there, big, the plane that did it behind
+local function winner(fresh: boolean)
+	local row = ending.mvp
+	if not HangarSet.shown() then
+		HangarSet.shot("winner", true)
+		HangarSet.frame(0.54) -- the plane to the right: nothing behind the head
+		HangarSet.next(nil, "")
+		HangarSet.show(true)
+	end
+	local function pop(gui: any, from: number)
+		if fresh then
+			UiKit.pop(gui, from, 0.35)
+		end
+	end
+	if row then
+		local id, look = UiKit.lookOf(row.slot)
+		if not Kits.Planes[id] then
+			id = if Kits.Planes[row.plane] then row.plane else "sprout"
+		end
+		look.team, look.rider = if ending.op then Paints.Squad else math.max(look.team, 1), userOf(row) ~= nil and not MeshKit.whole(id .. "Menu")
+		HangarSet.plane(PlaneModel.build(id, look, { fine = true, show = true, scale = HangarSet.fit(id) }), `best {row.slot} {serial}`)
+	end
+	lineUp(not fresh)
+	local head = if ending.alone then "YOUR BEST MOMENT" elseif ending.op then "MVP" else "BEST PILOT"
+	local x, y = if small then 26 else 44, if small then 76 else 110
+	local wide = screen.width * 0.36
+	local def = ending.moment and Ui.Moments[ending.moment.kind]
+	local text = if ending.alone then (byWho(ending.titles, row and row.slot) or (if def then def.text else "Brave pilot")) else string.upper(tostring(row and row.name or ""))
+	local size = Bold.fit(text, if small then 66 else 96, wide, "title")
+	-- as big as the name under it
+	local headSize = Bold.fit(head, math.max(size, if small then 56 else 80), wide, "title")
+	y -= if small then 24 else 34
+	pop(Bold.words(head, headSize, { Name = "Head", Position = off(x - 2, y), Size = off(wide, headSize * 1.1), ZIndex = 5 }, page, Bold.go), 1.6)
+	y += headSize * 1.04 - 48
+	pop(Bold.words(text, size, { Name = "Best", Position = off(x - 2, y + 48), Size = off(wide, size * 1.1), ZIndex = 5 }, page, Bold.white), 1.5)
+	if row then
+		local reason = why(row)
+		local letter = Bold.fit(reason, if small then 30 else 38, wide)
+		local under = y + 56 + size * 1.1
+		UiKit.new("Frame", { Name = "Line", Position = off(x, under), Size = off(math.min(Bold.width(reason, letter), wide), 2), BackgroundColor3 = Bold.go, ZIndex = 5 }, page)
+		if reason ~= text then
+			pop(Bold.words(reason, letter, { Name = "Why", Position = off(x, under + 6), Size = off(wide, letter * 1.2), ZIndex = 5 }, page, Bold.white, "Left", 0), 1.3)
+		end
+	end
+end
+
+function BEAT.best()
+	UiKit.sound("Mvp")
+	if ctx.Quality.flash() then
+		local flash = UiKit.new("Frame", { Name = "Flash", Position = off(-200, -200), Size = UDim2.new(1, 400, 1, 400), BackgroundColor3 = Bold.white, ZIndex = 50 }, page)
+		UiKit.tween(flash, 0.4, { BackgroundTransparency = 1 })
+	end
+	winner(true)
+	HangarSet.tap()
+	if ending.mine ~= nil and ending.mvp == ending.mine and not ending.alone then
+		UiKit.confetti(page, 50)
+	end
+end
+
+-- The others beside them, each with a name and something true over their heads
+function BEAT.praise()
+	winner(false)
+	local wide, tall = if small then 144 else 214, if small then 78 else 100
+	for i, row in ending.crew do
+		later((i - 1) * 0.3, function()
+			local fx, fy = HangarSet.face(if i == 1 then "left" else "right")
+			if not fx or not fy then
+				return
 			end
-		end
+			local px, py = HangarSet.within(screen, fx, fy)
+			local slab = Bold.slab({ Name = "Praise" .. i, AnchorPoint = V2(0.5, 1), Position = off(math.min(px, screen.width - wide / 2 - 10), math.max(py, tall + 12)), Size = off(wide, tall), ZIndex = 5 }, page, Bold.night)
+			local name = string.upper(tostring(row.name))
+			Bold.words(name, Bold.fit(name, if small then 19 else 24, wide - 12), { Position = off(0, tall * 0.07), Size = UDim2.new(1, 0, 0, tall * 0.27) }, slab.face, Bold.soft, "Center", 0)
+			local words = if row.bot then why(row) else byWho(ending.titles, row.slot) or why(row)
+			Bold.words(words, if small then 23 else 29, { Position = off(0, tall * 0.33), Size = UDim2.new(1, 0, 0, tall * 0.64), TextWrapped = true }, slab.face, Bold.white, "Center", 0)
+			UiKit.pop(slab.gui, 1.5, 0.35)
+			UiKit.sound("NewBest")
+		end)
 	end
 end
 
--- The kit you are building -------------------------------------------------------------------------------------------
-
-local function drawNext()
-	local view = UiKit.profile
-	if not opened or not view or snapping then
-		return
-	end
-	local picks = PickCard.waiting()
-	local invite = alone and mayInvite and (view.stats.match or 0) >= 2 -- not in anybody's first match
-	extra.gui.Visible = picks > 0 or mateName ~= nil or invite
-	if picks > 0 then
-		extra.set("PICK A LOOK", "brass", true)
-	elseif mateName and (extra.label.Text == "" or extra.label.Text == "PICK A LOOK") then
-		extra.set("TEAM UP", "good", true)
-	elseif invite and mateName == nil then
-		extra.set("INVITE", "navy", true)
-	end
-	badge.box.Size = UDim2.new(1, -(260 + (if extra.gui.Visible then 130 else 0)) - 8, 0, 61)
-	if testing then
-		local ready = UiKit.flyingPlane() == testing
-		next_.title.Text = `Try the {Kits.Planes[testing].name} for free`
-		next_.line.Text = if ready then "You fly it in the next match" else "Half built is good enough for one flight"
-		next_.bar.set(UiKit.pieces(testing) / #Kits.PieceOrder)
-		next_.button.set(if ready then "READY" else "TEST FLIGHT", if ready then "good" else "brass", not ready)
-		return
-	end
-	local id, have = UiKit.nextKit()
-	if not id then
-		next_.title.Text = "Every kit is built. Take a bow!"
-		next_.line.Text = "The paint shop still has a few ideas"
-		next_.bar.set(1)
-		next_.button.set("PAINT SHOP", "brass", true)
-		return
-	end
-	local info = PlaneModel.pieces(id)[have + 1]
-	local price = UiKit.piecePrice(id, have + 1)
-	local can = view.parts >= price
-	next_.title.Text = `{Kits.Planes[id].name}: {info.label}`
-	next_.line.Text = if can then `Ready to snap on. {have} of {#Kits.PieceOrder} built` else `{UiKit.comma(view.parts)} of {UiKit.comma(price)} parts`
-	next_.bar.set(view.parts / math.max(price, 1))
-	next_.button.set(if can then "SNAP IT ON" else "WORKBENCH", if can then "brass" else "navy", true)
-	local key = id .. have
-	if shownKit ~= key then
-		shownKit = key
-		local _, look = UiKit.myLook()
-		next_.view.set(PlaneModel.split(id, look)[info.name])
-	end
-end
-
--- The best pilot makes room on the mat, and the piece flies into place
-local function snapOn()
-	local id, have = UiKit.nextKit()
-	if not id or snapping then
-		return
-	end
-	snapping = true
-	turning += 1 -- the page stays where they are looking
-	local mine = serial
-	next_.button.set("SNAPPING ON", nil, false)
-	local answer = UiKit.action("BuildPiece", { planeId = id })
-	if mine ~= serial then
-		return
-	elseif not answer.ok then
-		snapping = false
-		drawNext()
-		return
-	end
-	star.view.frame.Visible, bench.frame.Visible = false, true
-	star.mark.Visible = false
-	star.name.Position = UDim2.new(0, 16, 1, -28)
-	star.head.Text = "ON YOUR BENCH"
-	star.name.Text = string.upper(Kits.Planes[id].name)
-	star.line.Text = `{have} of {#Kits.PieceOrder} built`
-	bench.set(ctx.Workbench.kitModels(id, have) :: any)
-	bench.aim(180, 6)
-	ctx.Workbench.fit(bench.world, id, have + 1, function()
-		if mine ~= serial or not opened then
-			return
-		end
-		snapping = false
-		UiKit.sound("PieceSnap")
-		UiKit.pop(star.box, 1.06)
-		UiKit.confetti(star.box, 12)
-		star.line.Text = `{have + 1} of {#Kits.PieceOrder} built`
-		testing = if answer.testFlight and have + 1 == Kits.TestFlight.pieces then id else nil
-		drawNext()
-		if answer.finished or have + 1 >= #Kits.PieceOrder then
-			task.wait(0.4)
-			if mine == serial and opened then
-				ctx.Workbench.celebrate(id)
-			end
-		end
-	end)
-end
-
-local function pressNext()
-	local view = UiKit.profile
-	local id, have = UiKit.nextKit()
-	if snapping or not view then
-		return
-	elseif testing then
-		ctx.Workbench.fly(testing)
-		drawNext()
-	elseif not id then
-		ctx.ShopUi.open()
-	elseif view.parts >= UiKit.piecePrice(id, have + 1) then
-		snapOn()
+-- Coins fly into the picture of the plane you are saving for
+function BEAT.coins()
+	local wide, tall = if small then 400 else 540, if small then 224 else 300
+	local card = Bold.slab({ Name = "Saving", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, if small then 88 else 120), Size = off(wide, tall), ZIndex = 4 }, page, Bold.night, 26)
+	local size = if small then 58 else 78
+	local coin = Bold.coin(size * 1.2, { Position = off(6, 12), ZIndex = 6 }, card.face)
+	local label = Bold.words("+0", size, { Name = "Earned", Position = off(size * 1.2 + 18, 12), Size = off(300, size * 1.2), ZIndex = 6 }, card.face, Bold.white, "Left", 0, "button")
+	if ending.late then
+		label.Text = Ui.Mission.noCoins
+		label.TextSize = Bold.fit(label.Text, size, wide - size * 1.2 - 70)
 	else
-		ctx.Workbench.open()
+		countUp(label, 0, ending.coins, 0.9, "+")
 	end
-end
-
--- One press: the same squad from now on. Without that on the server, a code to read out.
-local function teamUp()
-	if PickCard.waiting() > 0 then
-		PickCard.open()
-		return
-	elseif not mateName then
-		UiKit.invite()
+	UiKit.sound("Coins")
+	UiKit.pop(coin.frame, 1.6, 0.4)
+	local id, price = Progress.nextPlane()
+	if not id then
 		return
 	end
-	local answer = UiKit.action("TeamUp", nil, true)
-	if answer.ok then
-		extra.set("TEAMED UP", "navy", false)
-		return
+	local top = 12 + size * 1.2 + 8
+	local high = tall - top - 16
+	UiKit.view({ Name = "Next", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -4, 0, top), Size = off(high * 1.7, high), ZIndex = 5 }, PlaneModel.build(id, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { detail = false }), { yaw = 218, tilt = 16, margin = 1 }, card.face)
+	local left = wide - 60 - high * 1.7
+	Bold.name(string.upper(Kits.Planes[id].name), Bold.fit(string.upper(Kits.Planes[id].name), 30, left, "name"), { Position = off(6, top + 4), Size = off(left, 30), ZIndex = 6 }, card.face)
+	local short = math.max(price - ending.had - ending.coins, 0)
+	Bold.words(if short == 0 then "You can buy it!" else `{UiKit.comma(short)} to go`, 24, { Position = off(6, top + 34), Size = off(left, 28), ZIndex = 6 }, card.face, if short == 0 then Bold.win else Bold.want, "Left", 2)
+	local groove = UiKit.new("Frame", { Position = off(6, top + 74), Size = off(left, 6), BackgroundColor3 = Bold.white, BackgroundTransparency = 0.75, ZIndex = 6 }, card.face)
+	local fill = UiKit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(math.clamp(ending.had / price, 0.02, 1), 1), BackgroundColor3 = Bold.fill, ZIndex = 7 }, groove)
+	for i = 1, math.min(8, math.ceil(ending.coins / 20)) do
+		later(0.5 + i * 0.07, function()
+			local fly = Bold.coin(34, { AnchorPoint = V2(0.5, 0.5), Position = off(size * 0.7, size * 0.7), ZIndex = 9 }, card.face)
+			UiKit.tween(fly.frame, 0.45, { Position = off(6 + left * 0.5, top + 80) }, "Quad", "In")
+			task.delay(0.45, function()
+				fly.frame:Destroy()
+			end)
+		end)
 	end
-	answer = UiKit.action("SquadCreate")
-	if answer.ok and answer.code then
-		extra.set("CODE " .. answer.code, "navy", true)
-		UiKit.toast(`Tell {mateName or "your friend"} to join squad {answer.code}`)
-	end
-end
-
--- Page ------------------------------------------------------------------------------------------------------------------
-
--- A fort with what is left of it on a plate at its foot
-local function fortWith(team: number, parent: any, wide: number, tall: number, letter: number): FortTag
-	local fort = UiKit.fort(team, { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(wide, tall), ZIndex = 5 }, parent, { yaw = if team == 1 then 205 else 155, tilt = 12, margin = 1, fov = 18, ambient = Color3.fromRGB(186, 188, 200) })
-	local colors = Ui.Team[team]
-	local tag = UiKit.new("Frame", { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, letter * 0.3), Size = UDim2.fromOffset(letter * 3.1, letter * 1.35), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6 }, parent)
-	UiKit.corner(tag, 7)
-	UiKit.gradient(tag, colors.main, colors.down)
-	UiKit.stroke(tag, colors.up, 1.25, 0.2)
-	return { fort = fort, label = UiKit.text("", { Size = UDim2.new(1, 0, 1, -1) }, tag, "number", letter, C.light, "Center") }
-end
-
-local function build()
-	screen = UiKit.screen("Results", 20)
-	local root = screen.root
-	UiKit.backdrop(root, 0.14)
-	local page = UiKit.group({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -32, 1, -20) }, root)
-	UiKit.new("UISizeConstraint", { MaxSize = V2(1180, 640) }, page)
-
-	-- the result, on the lid of the box
-	local top = UiKit.group({ AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(1, -330, 0, 86) }, page)
-	UiKit.new("UISizeConstraint", { MaxSize = V2(720, 86) }, top)
-	UiKit.shadow(top, 12, 1)
-	local lid = UiKit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, top)
-	UiKit.corner(lid, 12)
-	local paint = UiKit.gradient(lid, C.brassUp, C.brass)
-	local edge = UiKit.stroke(lid, C.light, 1.5, 0.3)
-	banner = {
-		body = top,
-		paint = paint,
-		edge = edge,
-		title = UiKit.text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(1, -230, 0, 58) }, lid, "display", 44, C.light, "Center"),
-		sub = UiKit.text("", { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 54), Size = UDim2.new(1, -230, 0, 22) }, lid, "body", 16, C.light, "Center"),
-	} :: any
-	-- each fort as it was at the end, on a corner of the lid
-	for team = 1, 2 do
-		local chip = UiKit.new("Frame", { Name = "Fort" .. team, AnchorPoint = V2(team - 1, 0.5), Position = UDim2.new(team - 1, if team == 1 then 9 else -9, 0.5, 0), Size = UDim2.fromOffset(112, 70), BackgroundColor3 = C.ink, BackgroundTransparency = 0.2 }, lid)
-		UiKit.corner(chip, 9)
-		banner[team] = fortWith(team, chip, 100, 66, 21)
-	end
-
-	-- best pilot
-	local left = UiKit.group({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(0, 262, 1, -188) }, page)
-	UiKit.mat(left)
-	local head = UiKit.text("BEST PILOT", { Position = UDim2.fromOffset(16, 8), Size = UDim2.new(1, -32, 0, 26), ZIndex = 3 }, left, "head", 18, C.brassUp)
-	bench = UiKit.view({ Position = UDim2.fromOffset(4, 30), Size = UDim2.new(1, -8, 1, -92), ZIndex = 2, Visible = false }, nil, { yaw = 180, tilt = 6, fov = 22, margin = 1, aspect = 1, ambient = Color3.fromRGB(168, 172, 190) }, left)
-	star = {
-		box = left,
-		head = head,
-		view = UiKit.view({ Position = UDim2.fromOffset(4, 30), Size = UDim2.new(1, -8, 1, -92), ZIndex = 2 }, nil, { spin = true, tilt = 14, margin = 1, aspect = 1.3 }, left),
-		mark = UiKit.mark(1, 16, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 16, 1, -38), ZIndex = 3 }, left),
-		name = UiKit.text("", { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 40, 1, -28), Size = UDim2.new(1, -52, 0, 34), ZIndex = 3, TextTruncate = Enum.TextTruncate.AtEnd }, left, "display", 25),
-		line = UiKit.text("", { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 16, 1, -8), Size = UDim2.new(1, -28, 0, 20), ZIndex = 3 }, left, "body", 14, C.mute),
-	}
-
-	local right = UiKit.group({ Position = UDim2.fromOffset(276, 100), Size = UDim2.new(1, -276, 1, -188) }, page)
-	for i, spec in { { "haul", "YOUR HAUL" }, { "all", "EVERYONE" } } do
-		tabs[spec[1]] = UiKit.button({
-			text = spec[2],
-			size = 18,
-			lip = 3,
-			onClick = function()
-				turning += 1 -- they chose: stop turning pages
-				show(spec[1])
-			end,
-			props = { Position = UDim2.fromOffset((i - 1) * 130, 0), Size = UDim2.fromOffset(122, 61) },
-		}, right)
-	end
-	-- your title, or what you and a friend did together
-	local chip = UiKit.plate({ Name = "Title", Position = UDim2.fromOffset(260, 0), Size = UDim2.new(1, -268, 0, 61) }, right, 10, 0.05, 0)
-	badge = {
-		box = chip.holder,
-		bar = UiKit.stripes({ Position = UDim2.fromOffset(10, 13), Size = UDim2.new(0, 10, 1, -26) }, chip.body, true),
-		title = UiKit.text("", { Position = UDim2.fromOffset(29, 6), Size = UDim2.new(1, -34, 0, 28), TextTruncate = Enum.TextTruncate.AtEnd }, chip.body, "display", 22, C.brassUp),
-		line = UiKit.text("", { Position = UDim2.fromOffset(29, 33), Size = UDim2.new(1, -34, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, chip.body, "body", 14, C.light),
-	}
-	extra = UiKit.button({
-		text = "",
-		kind = "good",
-		size = 19,
-		lip = 3,
-		onClick = teamUp,
-		props = { Name = "Extra", AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(122, 61), Visible = false },
-	}, right)
-	haul = UiKit.group({ Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 8, 1, -68) }, right)
-	table_ = UiKit.group({ Position = UDim2.fromOffset(0, 68), Size = UDim2.new(1, 8, 1, -68), Visible = false }, right)
-
-	-- foot: the kit, home, and the next match
-	local foot = UiKit.group({ AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 74) }, page)
-	local kit = UiKit.plate({ Size = UDim2.new(1, -344, 1, 0) }, foot, 10, 0, 0.7)
-	next_ = {
-		box = kit.holder,
-		view = UiKit.view({ Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(84, 64) }, nil, { yaw = 215, tilt = 26, margin = 1.1 }, kit.body),
-		title = UiKit.text("", { Position = UDim2.fromOffset(98, 6), Size = UDim2.new(1, -244, 0, 26), TextTruncate = Enum.TextTruncate.AtEnd }, kit.body, "head", 21),
-		line = UiKit.text("", { Position = UDim2.fromOffset(98, 31), Size = UDim2.new(1, -244, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd }, kit.body, "body", 14, C.mute),
-		bar = UiKit.bar({ Position = UDim2.fromOffset(98, 56), Size = UDim2.new(1, -250, 0, 9) }, kit.body, C.brassUp, C.brass),
-		button = UiKit.button({
-			text = "",
-			size = 20,
-			onClick = pressNext,
-			props = { Name = "Kit", AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(130, 60) },
-		}, kit.body),
-	}
-	UiKit.button({
-		text = "HOME",
-		kind = "navy",
-		size = 20,
-		onClick = function()
-			ctx.Home.leave()
-		end,
-		props = { Name = "Home", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -230, 0, 4), Size = UDim2.fromOffset(100, 68) },
-	}, foot)
-	again = UiKit.button({
-		text = "FLY AGAIN",
-		kind = "brass",
-		size = 27,
-		font = "display",
-		sound = "UiPlay",
-		onClick = function()
-			if not ready then
-				ready = true
-				Net.event("Again"):FireServer()
-			end
-		end,
-		props = { Name = "Again", AnchorPoint = V2(1, 0), Position = UDim2.new(1, 0, 0, 4), Size = UDim2.fromOffset(220, 68) },
-	}, foot)
-	screen.onLayout(function(s)
-		local shape = 254 / math.max(80, math.min(s.height - 20, 640) - 188 - 92)
-		star.view.shape(shape)
-		bench.shape(shape)
+	later(1, function()
+		UiKit.tween(fill, 0.7, { Size = UDim2.fromScale(math.clamp((ending.had + ending.coins) / price, 0.02, 1), 1) })
+		UiKit.sound("UiBuy")
 	end)
-	screen.show(false)
+end
+
+-- What is new: a mission, a plane from stars, something you can pay for now. One thing, the biggest
+local RANK: { [string]: number } = { op = 5, plane = 4, level = 3, look = 2, afford = 1 }
+local function newest(): any
+	local best: any = nil
+	-- after a defeat nobody wants to be sold something, except after the very first mission: there it says what coins are for
+	local view: any = UiKit.profile
+	local sell = ending.won ~= false or (view and view.stats and (view.stats.op or 0) or 0) <= 1
+	for _, entry in ending.unlocks do
+		if entry.kind == "afford" and not sell then
+			continue
+		elseif (RANK[entry.kind] or 0) > (if best then RANK[best.kind] or 0 else 0) or (best and entry.kind == best.kind and entry.kind == "afford" and (entry.price or 0) > (best.price or 0)) then
+			best = entry
+		end
+	end
+	return best
+end
+
+function BEAT.next()
+	local entry = newest()
+	local view: any = UiKit.profile
+	local flown = view and view.stats and (view.stats.op or 0) or 0
+	local y = if small then 84 else 116
+	local tall = if small then 236 else 330
+	if entry and (entry.kind == "op" or entry.kind == "level") then
+		local poster = Posters.new(entry.id, { Name = "Unlocked", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.36, 0, 0, y), Size = off(tall * 0.74, tall), ZIndex = 5 }, page)
+		for i, word in poster.title do
+			Bold.words(word, tall * 0.17, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -12 - (2 - i) * tall * 0.14), Size = UDim2.new(1, 0, 0, tall * 0.17), ZIndex = 6 }, poster.inner, Bold.white, "Center", 4)
+		end
+		UiKit.pop(poster.gui, 1.6, 0.4)
+		local text = if entry.kind == "op" then "NEW MISSION!" else `{string.upper(Ops.Levels[entry.level or 2].name)} IS OPEN!`
+		title(text, Bold.white, y + tall * 0.3, math.min(if small then 60 else 84, screen.width * 0.42 / (#text * 0.5)), 0.73)
+		UiKit.sound("LevelPick")
+	elseif entry then
+		local plane, missile = Kits.Planes[entry.id], Kits.Missiles[entry.id]
+		local thing: any = plane or missile
+		local model: any
+		if plane then
+			model = PlaneModel.build(entry.id, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { fine = true, gear = true, show = true })
+		elseif missile then
+			model = Demo.model(entry.id)
+		end
+		for _, item in Kits.Cosmetics do
+			if item.id == entry.id then
+				thing = item
+				model = ctx.ShopUi.sample(item)
+			end
+		end
+		if thing then
+			title(if entry.kind == "afford" then "YOU CAN BUY" else "NEW FOR YOU!", Bold.white, y, if small then 40 else 54)
+			title(string.upper(thing.name), Bold.white, y + (if small then 40 else 56), if small then 66 else 92)
+			UiKit.view({ AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + (if small then 104 else 150)), Size = off(tall * 1.2, tall * 0.62), ZIndex = 5 }, model, { yaw = 222, tilt = 16, margin = 1, aspect = 1.93 }, page)
+			if plane or missile then
+				Bold.button({
+					text = "LOOK",
+					kind = "dark",
+					size = 28,
+					onClick = function()
+						Results.leave(function()
+							ctx.Hangar.open(if plane then "planes" else "missiles", entry.id)
+						end)
+					end,
+					props = { Name = "Look", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y + tall * 0.62 + (if small then 104 else 154)), Size = off(150, Ui.Touch), ZIndex = 6 },
+				}, page)
+			end
+		end
+	elseif flown > 0 and flown % 3 == 0 then
+		title("Great flying! All saved.", Bold.white, y + 40, if small then 48 else 66)
+	else
+		title(if ending.won == false then "You are getting closer!" else "What a flight!", Bold.white, y + 40, if small then 48 else 66)
+	end
+end
+
+local ORDER = { "outcome", "stars", "best", "praise", "coins", "next" }
+
+local function show(n: number)
+	beat = n
+	clock = math.max(clock, BEATS[n])
+	page:ClearAllChildren()
+	left.Visible = ORDER[n] == "best" or ORDER[n] == "praise"
+	veil.BackgroundTransparency = if ORDER[n] == "outcome" or ORDER[n] == "stars" then 0.45 elseif ORDER[n] == "best" or ORDER[n] == "praise" then 1 else 0.6
+	if BEATS[n] > BEATS[4] then
+		HangarSet.crew({})
+	end
+	BEAT[ORDER[n]]()
+end
+
+local function advance()
+	if not opened or beat >= #ORDER then
+		return
+	end
+	local n = beat + 1
+	if ORDER[n] == "stars" and ending.won == false and ending.op then
+		n += 1 -- no stars to show: on to the pilots
+	end
+	if ORDER[n] == "praise" and #ending.rows <= 1 and ending.alone then
+		n += 1 -- it was said already
+	end
+	show(n)
+end
+
+-- Leaving -------------------------------------------------------------------------------------------------------------------
+
+function Results.leave(after: (() -> ())?)
+	ctx.Home.leave()
+	if after then
+		after()
+	end
+end
+
+local function press()
+	if pressed or clock < Ui.Ending.press then
+		return
+	end
+	pressed = true
+	go.set("READY!", "good")
+	if not ending.op then
+		Net.event("Again"):FireServer()
+		return
+	end
+	local failed = ending.won == false
+	local id = if failed then ending.op :: string else (ending.nextId or Progress.next())
+	local level = if failed then ending.level else (ending.nextLevel or Progress.level(id))
+	local mine = serial
+	task.spawn(function()
+		local ok = ctx.Home.again(id, level)
+		if not ok and mine == serial then
+			pressed = false
+			go.set(if failed then "TRY AGAIN" else "NEXT MISSION", "go", true)
+		end
+	end)
 end
 
 function Results.isOpen(): boolean
 	return opened
 end
 
--- The end beat: the winner's colors over the house, then the moment of the match
-local function endBeat(data: any, time: number)
-	local winner = data.winner or 0
-	local colors = UiKit.teamColors(winner)
-	local up = if winner == 0 then C.brassUp else colors.up:Lerp(Color3.new(1, 1, 1), 0.35)
-	local low = if winner == 0 then C.brass else colors.main
-	local over = UiKit.screen("Beat", 21, true)
-	beat = over
-	local root = over.root
-	local tall = over.height >= 600
-	-- a cinema frame slides in, with the winning color along its edges
-	for i = 0, 1 do
-		local band = UiKit.new("Frame", { AnchorPoint = V2(0, i), Position = UDim2.fromScale(0, i), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = C.ink, ZIndex = 2 }, root)
-		UiKit.new("Frame", { AnchorPoint = V2(0, 1 - i), Position = UDim2.fromScale(0, 1 - i), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = low }, band)
-		UiKit.tween(band, 0.35, { Size = UDim2.new(1, 0, 0, if tall then 78 else 44) })
-	end
-	local wash = UiKit.new("Frame", { Size = UDim2.fromScale(1, 0.56), BackgroundColor3 = low:Lerp(C.ink, 0.55) }, root)
-	UiKit.fade(wash, 0.12, 1, 90)
-	local size = if tall then 124 else 88
-	local y = if tall then 104 else 54
-	local title = UiKit.prize(if winner == 0 then "IT'S A DRAW" elseif data.ko then "BASE SMASHED!" else `{string.upper(colors.name)} WINS`, size, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), Size = UDim2.new(1, 0, 0, size * 1.2), ZIndex = 4 }, root, up, low)
-	UiKit.pop(title.gui, 2.2, 0.45)
-	-- both forts as they stand now
-	local high = if tall then 150 else 96
-	for team = 1, 2 do
-		local spot = UiKit.group({ Name = "Fort" .. team, AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, (if team == 1 then -1 else 1) * high * 0.98, 0, y + size * 1.2), Size = UDim2.fromOffset(high * 1.5, high), ZIndex = 4 }, root)
-		local left = (if team == 1 then data.red else data.blue) or 0
-		local tag = fortWith(team, spot, high * 1.5, high, if tall then 30 else 23)
-		tag.fort.share(left / 100)
-		tag.label.Text = `{math.floor(left + 0.5)}%`
-	end
-	UiKit.confetti(root, 60, if winner == 0 then nil else { colors.main, colors.up, C.cream })
-
-	task.delay(math.min(Ui.Time.beatMoment, time * 0.4), function()
-		if beat ~= over then
-			return
-		end
-		local moment = data.moment
-		local def = moment and Ui.Moments[moment.kind]
-		local hero = if def then moment.slot else data.mvp
-		local name = UiKit.nameOf(hero)
-		if name == "" then
-			return
-		end
-		local wide = math.clamp(#name * 16 + (if def then #def.text * 15 else 0) + 110, 380, 640)
-		local plate = UiKit.plate({ AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 0, 1, if tall then -104 else -62), Size = UDim2.fromOffset(wide, 86), ZIndex = 4 }, root, 12, 0.04, 1)
-		plate.body:FindFirstChildOfClass("UIStroke").Color = C.brass
-		UiKit.text(if def then "MOMENT OF THE MATCH" else "BEST PILOT", { Position = UDim2.fromOffset(0, 9), Size = UDim2.new(1, 0, 0, 22) }, plate.body, "head", 17, C.mute, "Center")
-		local words = UiKit.group({ Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 48) }, plate.body)
-		UiKit.list(words, true, 12, "Center", "Center")
-		UiKit.mark(UiKit.teamOf(hero), 20, { LayoutOrder = 1 }, words)
-		UiKit.text(name, { LayoutOrder = 2, Size = UDim2.fromOffset(0, 46), AutomaticSize = Enum.AutomaticSize.X }, words, "display", 32, C.light)
-		if def then
-			UiKit.text(def.text, { LayoutOrder = 3, Size = UDim2.fromOffset(0, 46), AutomaticSize = Enum.AutomaticSize.X }, words, "display", 32, C.brassUp)
-		end
-		UiKit.pop(plate.holder, 1.3, 0.3)
-	end)
-end
-
-local function stopBeat()
-	if beat then
-		beat.gui:Destroy()
-		beat = nil
-	end
-end
-
--- A friend here you could team up with, and what you and a friend did together
-local function company(rows: { any }, me: number?, mine: any): string?
-	local view = UiKit.profile
-	local friends: { string } = if view and type(view.friends) == "table" then view.friends else {}
-	mateName = friends[1]
-	local best: any = nil
-	for _, row in rows do
-		if mine and not row.bot and row.slot ~= me and UiKit.isMate(row.slot) and (not best or row.kills > best.kills) then
-			best = row
-		end
-	end
-	alone = mateName == nil and best == nil
-	if not best then
-		return nil
-	end
-	local downs = (mine.kills or 0) + (best.kills or 0)
-	local word = if downs == 1 then "down" else "downs"
-	-- on a phone the number must not be what gets cut off
-	return if screen.width < 1100 then `{downs} {word} with {best.name}` else `You and {best.name}: {downs} {word}`
-end
-
-local function cards(data: any)
-	local me = UiKit.mySlot()
-	local myTeam = UiKit.teamOf(me)
-	local winner = data.winner or 0
-	local colors = UiKit.teamColors(winner)
-	local rows: { any } = if type(data.rows) == "table" then data.rows else {}
-	local mine: any = nil
-	local top: any = nil
-	for _, row in rows do
-		if row.slot == me then
-			mine = row
-		end
-		if row.slot == data.mvp then
-			top = row
-		end
-	end
-	top = top or rows[1]
-
-	-- whoever lost reads their own best number first; the score stands beside it
-	local best = numbers(mine)[1]
-	local how = if data.ko then "smashed the base" else "stood stronger"
-	local ink = C.light
-	if winner == 0 then
-		banner.paint.Color, banner.edge.Color = ColorSequence.new(C.navyUp, C.navy), C.navyLine
-		banner.title.Text, banner.sub.Text = "IT'S A DRAW", "Both bases still stand. Both teams win parts"
-	elseif winner == myTeam then
-		banner.paint.Color, banner.edge.Color = ColorSequence.new(colors.main, colors.down), colors.up
-		banner.title.Text, banner.sub.Text = if data.ko then "YOU SMASHED IT!" else `{string.upper(colors.name)} WINS`, if data.ko then `{Ui.Team[3 - winner].name}'s base is in pieces` else "Your base stood stronger. Well flown!"
-	else
-		banner.paint.Color, banner.edge.Color = ColorSequence.new(C.brassUp, C.brass), Color3.fromRGB(255, 244, 212)
-		ink = Color3.fromRGB(52, 30, 6)
-		banner.title.Text = if best.value > 0 then `{UiKit.comma(best.value)}{best.suffix} {best.headline}` else "GOOD FLYING"
-		local new = best.value > 0 and beaten(best.record) ~= nil
-		banner.sub.Text = if new then `Your best ever. {colors.name} {how}` else `{colors.name} {how}. Next one is yours`
-	end
-	banner.title.TextColor3, banner.sub.TextColor3 = ink, ink
-	for team = 1, 2 do
-		local left = (if team == 1 then data.red else data.blue) or 0
-		banner[team].fort.share(left / 100)
-		countUp(banner[team].label, left, 0.2, "", "%")
-	end
-
-	star.view.frame.Visible, bench.frame.Visible = true, false
-	star.mark.Visible = true
-	star.head.Text = "BEST PILOT"
-	star.name.Position = UDim2.new(0, 40, 1, -28)
-	if top then
-		local id, look = UiKit.lookOf(top.slot)
-		if id == "" then
-			id = top.plane or "sprout"
-		end
-		look.team = top.team
-		local who: number? = if top.bot then nil else top.userId
-		starReady = nil
-		local function pose()
-			local plane = Avatars.build(id, look, who)
-			star.plane = plane
-			star.view.set({ plane, UiKit.stand(-1.4) } :: any)
-		end
-		pose()
-		if who and not Avatars.ready(who) then
-			starReady = function(loaded: number)
-				if loaded == who then
-					starReady = nil
-					pose()
-				end
-			end
-		end
-		star.name.Text = tostring(top.name)
-		star.line.Text = `{UiKit.comma(top.score or 0)} points, {top.kills or 0} down, {math.floor((top.base or 0) + 0.5)}% base`
-		UiKit.setMark(star.mark, top.team)
-	end
-	local together = company(rows, me, mine)
-	local titles: any = data.titles
-	local title: string = (titles and me and (titles[me] or titles[tostring(me)])) or Match.TitleFallback
-	badge.title.Text = string.upper(title)
-	badge.line.Text = together or Ui.Titles[title] or ""
-	extra.set("", nil, true)
-	drawHaul(mine, data.rewards)
-	drawTable(rows, me)
-	show("haul")
-	again.set("FLY AGAIN", "brass", true)
-	screen.show(true)
-	drawNext()
-	UiKit.pop(banner.body, 1.12)
-	UiKit.pop(badge.box, 1.3, 0.5)
-	if winner ~= 0 and winner == myTeam then
-		UiKit.confetti(screen.root, 30)
-	end
-	UiKit.focus(again.gui)
-	mayInvite = false
-	if alone then
-		local result = serial
-		task.spawn(function()
-			local can = UiKit.canInvite()
-			if result == serial and opened then
-				mayInvite = can
-				drawNext()
-			end
-		end)
-	end
-
-	-- turn the page once, then back, unless they pick a tab
-	turning += 1
-	local turn = turning
-	task.delay(Ui.Time.results[1], function()
-		if turn == turning and opened then
-			show("all")
-			task.wait(Ui.Time.results[2])
-			if turn == turning and opened then
-				show("haul")
-			end
-		end
-	end)
-end
-
-function Results.open(data: any)
+function Results.open(data: any, op: boolean?)
 	Results.close()
-	opened, ready, snapping, testing = true, false, false, nil
+	opened, pressed = true, false
 	serial += 1
-	UiKit.open("Results", function() end) -- B does nothing here: it closes by itself, and HOME is on screen
-	-- a knock-out has a longer beat, and the phase is that much longer: the cards always get the same time
-	-- the beat ends for everyone at the same moment; whoever came late goes straight to the cards
-	local length: number = if data.ko then Missions.Match.koBeat else Missions.Match.endBeat
-	local left = (UiKit.get("EndsAt") or 0) - UiKit.now() - (Match.Phases.results - Match.Phases.endBeat)
-	if left < 0.5 then
-		cards(data)
-		return
-	end
-	local time = math.min(left, length)
-	endBeat(data, time)
-	local mine = serial
-	task.delay(time, function()
-		if mine == serial and opened then
-			stopBeat()
-			cards(data)
-		end
-	end)
+	clock = 0
+	ending = read(data, op == true)
+	go.set(if not op then "FLY AGAIN" elseif ending.won == false then "TRY AGAIN" else "NEXT MISSION", "go", true)
+	go.gui.Visible, homeButton.gui.Visible = false, false
+	screen.show(true)
+	UiKit.open("Results", function() end) -- B does nothing: the way out is on screen
+	show(1)
 end
 
 function Results.close()
@@ -773,69 +595,113 @@ function Results.close()
 	end
 	opened = false
 	serial += 1
-	turning += 1
-	stopBeat()
+	for _, cancel in cancels do
+		cancel()
+	end
+	table.clear(cancels)
+	page:ClearAllChildren()
 	screen.show(false)
-	sweep()
-	star.view.set(nil)
-	bench.set(nil)
-	star.plane = nil
+	HangarSet.crew({})
+	HangarSet.show(false)
 	UiKit.closed("Results")
+end
+
+local function build()
+	screen = UiKit.screen("Results", 20)
+	local root = screen.root
+	small = screen.height < 600
+	local foot = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(0, 1), Position = UDim2.new(0, -160, 1, 160), Size = UDim2.new(1, 320, 0, 330), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
+	UiKit.fade(foot, 1, 0.15, 90)
+	local top = UiKit.new("Frame", { Name = "Top", Position = off(-160, -160), Size = UDim2.new(1, 320, 0, 420), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
+	UiKit.fade(top, 0.25, 1, 90)
+	local tap = UiKit.new("TextButton", { Name = "Skip", Text = "", AutoButtonColor = false, Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), Selectable = false, ZIndex = 1 }, root)
+	tap.Activated:Connect(advance)
+	veil = UiKit.new("Frame", { Name = "Veil", Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), BackgroundColor3 = Bold.ink, BackgroundTransparency = 0.45, ZIndex = 0 }, root)
+	left = UiKit.new("Frame", { Name = "Side", Position = off(-160, -160), Size = UDim2.new(0.42, 160, 1, 320), BackgroundColor3 = Bold.ink, Visible = false, ZIndex = 0 }, root)
+	UiKit.fade(left, 0.15, 1, 0)
+	page = UiKit.group({ Name = "Page", Size = UDim2.fromScale(1, 1), ZIndex = 3 }, root)
+	go = Bold.button({
+		text = "NEXT MISSION",
+		kind = "go",
+		size = if small then 46 else 62,
+		lean = if small then 18 else 24,
+		sound = "UiPlay",
+		onClick = press,
+		props = { Name = "Next", AnchorPoint = V2(1, 1), Position = UDim2.new(1, if small then -24 else -40, 1, if small then -22 else -34), Size = off(if small then 370 else 490, if small then 84 else 108), ZIndex = 12, Visible = false },
+	}, root)
+	homeButton = Bold.button({
+		text = "HOME",
+		kind = "dark",
+		size = 28,
+		onClick = function()
+			ctx.Home.leave()
+		end,
+		props = { Name = "Home", AnchorPoint = V2(0, 1), Position = UDim2.new(0, if small then 24 else 40, 1, if small then -28 else -42), Size = off(140, Ui.Touch), ZIndex = 12, Visible = false },
+	}, root)
+	screen.show(false)
 end
 
 function Results.init(context: any)
 	ctx = context
 	UiKit.start(context)
 	build()
-	UiKit.onProfile(drawNext)
 end
 
 function Results.start(_context: any)
-	Avatars.onReady(function(id: number)
-		if starReady then
-			starReady(id)
-		end
-	end)
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
-		if kind == "Record" and type(data) == "table" and type(data.list) == "table" then
-			records = data.list
-		elseif kind == "Results" and type(data) == "table" and ctx.Home.flying() then
+		if type(data) ~= "table" or not ctx.Home.flying() then
+			return
+		elseif kind == "TargetDown" then
+			broke(data.n, data.by)
+		elseif kind == "Results" or kind == "OpResults" then
 			ctx.Home.matchOver()
 			if data.mvp then
 				ctx.CameraRig.mode("watch", data.mvp)
 			end
-			Results.open(data)
+			Results.open(data, kind == "OpResults")
 		end
 	end)
-	local function phase()
-		if UiKit.get("Phase") == "Results" then
-			return
-		end
-		records = {}
-		if opened then
-			ctx.Workbench.stopParty()
+	-- somebody pressed NEXT, or the server went on: everybody in the squad flies along
+	local function follow()
+		if opened and ((ending.op == nil and UiKit.get("Phase") ~= "Results") or ending.op ~= nil) then
 			Results.close()
 			ctx.Home.nextMatch()
 		end
 	end
-	if UiKit.state then
-		UiKit.state:GetAttributeChangedSignal("Phase"):Connect(phase)
-	end
-	RunService.RenderStepped:Connect(function(dt)
+	UiKit.state:GetAttributeChangedSignal("Phase"):Connect(function()
+		if opened and ending.op == nil then
+			follow()
+		end
+	end)
+	UiKit.state:GetAttributeChangedSignal("MatchId"):Connect(function()
+		table.clear(broken)
+		if opened and ending.op ~= nil and clock > 0.5 then
+			follow()
+		end
+	end)
+	Avatars.onReady(function()
+		if opened and HangarSet.shown() and (ORDER[beat] == "best" or ORDER[beat] == "praise") then
+			lineUp(ORDER[beat] == "praise")
+		end
+	end)
+	RunService.RenderStepped:Connect(function(dt: number)
 		if not opened then
 			return
 		end
 		clock += dt
-		star.view.aim(210 + clock * Ui.Time.turn, 14)
-		if star.plane then
-			PlaneModel.spin(star.plane, clock * 24, true)
+		local ready = clock >= Ui.Ending.press
+		if ready and not go.gui.Visible then
+			go.gui.Visible, homeButton.gui.Visible = true, true
+			UiKit.pop(go.gui, 1.4, 0.35)
+			UiKit.focus(go.gui)
 		end
-		local left = math.max(0, math.ceil((UiKit.get("EndsAt") or 0) - UiKit.now()))
-		local need = UiKit.get("AgainNeed") or 1
-		local count = math.min(math.max(UiKit.get("AgainCount") or 0, 1), need)
-		local words = if not ready then `FLY AGAIN  {left}` elseif need > 1 and count < need then `READY {count} OF {need}` else `READY, {left}`
-		if again.label.Text ~= words then
-			again.set(words, if ready then "good" else "brass")
+		if beat < #ORDER and clock >= BEATS[beat + 1] then
+			advance()
+		end
+		if pressed then
+			local need = UiKit.get("AgainNeed") or 1
+			local count = math.min(math.max(UiKit.get("AgainCount") or 0, 1), need)
+			go.set(if need > 1 then `READY {count} OF {need}` else "READY!", "good")
 		end
 	end)
 end

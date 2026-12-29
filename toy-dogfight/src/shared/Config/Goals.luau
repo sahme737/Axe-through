@@ -3,7 +3,22 @@
 
 -- Everything that can be counted. Services report these with ctx.Goals; ProfileView.stats uses the same names.
 export type Event =
-	"match" -- finished a match
+	"match" -- finished a battle
+	| "op" -- finished a mission, won or not
+	| "round" -- finished either
+	| "roundWin" -- won either
+	| "opWin"
+	| "opStar" -- each star at the end of a mission, also ones earned before
+	| "opHard" -- won a mission on Hard or Legend
+	| "opFriend" -- won a mission with a friend flying too
+	| "golden" -- the golden toy was found while they were in the squad
+	| "pilot" -- brought a lost pilot home
+	-- Not counted but read from the saved missions (Economy.opStats): for medals only, never for a goal of the day
+	| "beatToystorm" -- levels of it won, 0 to 3
+	| "beatRubberduck"
+	| "beatBigbones"
+	| "legend" -- operations won on Legend, 0 to 3
+	| "allStars" -- stars they have, 0 to 27
 	| "win"
 	| "down"
 	| "assist"
@@ -23,7 +38,6 @@ export type Event =
 	| "dodge" -- rolled off a homing rocket
 	| "streak3" -- reached a streak of 3
 	| "mvp"
-	| "friendMatch" -- finished a match with a friend or squad mate on the server
 	| "score" -- player score, added at the end of a match
 
 export type GoalDef = {
@@ -37,70 +51,55 @@ export type GoalDef = {
 
 export type MedalDef = { id: string, text: string, event: Event, target: number, reward: number }
 
--- Team jobs (docs/MISSIONS.md section 6) come in stage 2. Until this is true nothing asks for one.
-local JOBS = true
-
+-- Three a day and no more, one of each kind. Everything here can be done in missions, and half of it in battles
+-- too. Not here: hat tricks (battles only), rolling away from rockets (mission robots hardly ever have one), special hits (only planes count)
 local Daily: { [string]: { GoalDef } } = {
-	easy = { -- one or two matches
-		{ id = "e_match", text = "Finish %d matches", event = "match", target = 2, reward = 40, level = 1 },
+	easy = { -- one or two
+		{ id = "e_match", text = "Finish %d missions or battles", event = "round", target = 2, reward = 40, level = 1 },
 		{ id = "e_battery", text = "Collect %d batteries", event = "battery", target = 80, reward = 40, level = 1 },
 		{ id = "e_smash", text = "Smash %d household things", event = "smash", target = 25, reward = 40, level = 1 },
 		{ id = "e_toy", text = "Pop %d enemy toys", event = "toy", target = 5, reward = 40, level = 1 },
 	},
 	medium = { -- two or three
+		{ id = "m_op", text = "Win %d missions", event = "opWin", target = 2, reward = 60, level = 1 },
 		{ id = "m_shot", text = "Shoot down %d planes", event = "down", target = 25, reward = 60, level = 1 },
-		{ id = "m_base", text = "Knock %d%% off their base", event = "basePercent", target = 20, reward = 60, level = 1 },
+		{ id = "m_stars", text = "Earn %d mission stars", event = "opStar", target = 4, reward = 60, level = 1 },
 		{ id = "m_help", text = "Help shoot down %d planes", event = "assist", target = 12, reward = 60, level = 1 },
-		{ id = "m_special", text = "Land %d special hits", event = "special", target = 12, reward = 60, level = 2 },
+		{ id = "m_golden", text = "Find %d golden toys", event = "golden", target = 2, reward = 60, level = 1 },
 	},
 	hard = { -- three or four, or one very good one
-		{ id = "h_win", text = "Win %d matches", event = "win", target = 2, reward = 90, level = 1 },
-		{ id = "h_power", text = "Reach POWER 5, %d times", event = "power5", target = 2, reward = 90, level = 1 },
-		{ id = "h_guard", text = "Shoot down %d planes near your base", event = "guardDown", target = 8, reward = 90, level = 3 },
-		{ id = "h_streak", text = "Get a hat trick %d times", event = "streak3", target = 4, reward = 90, level = 4 },
-		{ id = "h_dodge", text = "Roll away from %d rockets", event = "dodge", target = 4, reward = 90, level = 5 },
-	},
-}
-
-local Weekly: { [string]: { GoalDef } } = {
-	play = {
-		{ id = "w_match", text = "Finish %d matches this week", event = "match", target = 12, reward = 200, level = 1 },
-		{ id = "w_points", text = "Score %d points this week", event = "score", target = 25000, reward = 200, level = 1 },
-	},
-	team = {
-		{ id = "w_win", text = "Win %d matches this week", event = "win", target = 8, reward = 250, level = 1 },
-	},
-	skill = {
-		{ id = "w_shot", text = "Shoot down %d planes this week", event = "down", target = 150, reward = 300, level = 1 },
-		{ id = "w_smash", text = "Smash %d household things this week", event = "smash", target = 180, reward = 300, level = 1 },
-	},
-	friends = {
-		{ id = "w_friends", text = "Finish %d matches with a friend", event = "friendMatch", target = 5, reward = 250, level = 1 },
+		{ id = "h_win", text = "Win %d missions or battles", event = "roundWin", target = 3, reward = 90, level = 1 },
+		{ id = "h_stars", text = "Earn %d mission stars", event = "opStar", target = 7, reward = 90, level = 1 },
+		{ id = "h_op", text = "Win a mission on Hard or Legend", event = "opHard", target = 1, reward = 90, level = 3 },
 	},
 }
 
 local Medals: { MedalDef } = {
+	{ id = "firstOp", text = "Win your first mission", event = "opWin", target = 1, reward = 20 },
+	{ id = "winToystorm", text = "Beat Fort Crumbs", event = "beatToystorm", target = 1, reward = 10 },
+	{ id = "winRubberduck", text = "Sink the Soggy Biscuit", event = "beatRubberduck", target = 1, reward = 10 },
+	{ id = "winBigbones", text = "Calm Rexy down", event = "beatBigbones", target = 1, reward = 10 },
+	{ id = "golden1", text = "Find a golden toy", event = "golden", target = 1, reward = 10 },
+	{ id = "friends1", text = "Win a mission with a friend", event = "opFriend", target = 1, reward = 20 },
+	{ id = "pilots10", text = "Bring 10 pilots to Mother Duck", event = "pilot", target = 10, reward = 50 },
+	{ id = "legend1", text = "Win a mission on Legend", event = "legend", target = 1, reward = 100 },
+	{ id = "stars15", text = "Earn 15 mission stars", event = "allStars", target = 15, reward = 50 },
+	{ id = "stars27", text = "Earn all 27 mission stars", event = "allStars", target = 27, reward = 300 },
 	{ id = "firstDown", text = "Shoot down your first plane", event = "down", target = 1, reward = 10 },
-	{ id = "firstKo", text = "Smash a whole base", event = "ko", target = 1, reward = 20 },
+	{ id = "firstKo", text = "Finish off a base in a battle", event = "ko", target = 1, reward = 20 },
+	{ id = "firstJob", text = "Win a team job in a battle", event = "jobWin", target = 1, reward = 10 },
+	{ id = "firstPrize", text = "Win a battle's train race", event = "prize", target = 1, reward = 20 },
+	{ id = "op25", text = "Win 25 missions", event = "opWin", target = 25, reward = 300 },
+	{ id = "opHard10", text = "Win 10 missions on Hard or Legend", event = "opHard", target = 10, reward = 400 },
 	{ id = "down100", text = "Shoot down 100 planes", event = "down", target = 100, reward = 150 },
 	{ id = "down1000", text = "Shoot down 1,000 planes", event = "down", target = 1000, reward = 1000 },
+	{ id = "job50", text = "Win 50 team jobs in battles", event = "jobWin", target = 50, reward = 150 },
 	{ id = "smash1000", text = "Smash 1,000 household things", event = "smash", target = 1000, reward = 500 },
 	{ id = "toy500", text = "Pop 500 enemy toys", event = "toy", target = 500, reward = 1000 },
 	{ id = "dodge25", text = "Roll away from 25 rockets", event = "dodge", target = 25, reward = 200 },
-	{ id = "win25", text = "Win 25 matches", event = "win", target = 25, reward = 250 },
+	{ id = "win25", text = "Win 25 battles", event = "win", target = 25, reward = 250 },
 	{ id = "mvp10", text = "Be MVP 10 times", event = "mvp", target = 10, reward = 300 },
 }
-
-if JOBS then
-	table.insert(Daily.medium, { id = "m_job", text = "Win %d team jobs", event = "jobWin", target = 3, reward = 60, level = 1 } :: GoalDef)
-	table.insert(
-		Weekly.team,
-		{ id = "w_job", text = "Win %d team jobs this week", event = "jobWin", target = 11, reward = 250, level = 1 } :: GoalDef
-	)
-	table.insert(Medals, { id = "firstJob", text = "Win your first team job", event = "jobWin", target = 1, reward = 10 } :: MedalDef)
-	table.insert(Medals, { id = "job50", text = "Win 50 team jobs", event = "jobWin", target = 50, reward = 150 } :: MedalDef)
-	table.insert(Medals, { id = "firstPrize", text = "Win the train race", event = "prize", target = 1, reward = 20 } :: MedalDef)
-end
 
 return {
 	-- An average match: 45 for playing + 14 downs 28 + 6 assists 12 + 3 toys 6 + 8% base 8 + 2 jobs 12 + moments 6 = 117
@@ -115,8 +114,7 @@ return {
 		jobWin = 6,
 		ko = 6,
 		prize = 0, -- the train is a job
-		mvp = 15,
-		actionCap = 160, -- everything except finish, win and mvp; moments and streaks count. Stops farming, almost never reached
+		actionCap = 160, -- everything except finish and win; moments and streaks count. Stops farming, almost never reached
 	},
 	-- The same match: 219
 	Xp = {
@@ -130,8 +128,7 @@ return {
 		jobWin = 12,
 		ko = 12,
 		prize = 0,
-		mvp = 25,
-		actionCap = 500, -- everything except finish, win and mvp: two friends feeding each other downs can't race up levels
+		actionCap = 500, -- everything except finish and win: two friends feeding each other downs can't race up levels
 	},
 	-- Playing with a friend on the server: on finish + win + actions, parts and XP. Same for everyone in the group.
 	FriendBonus = 0.1,
@@ -147,22 +144,13 @@ return {
 		starParts = 150,
 	},
 
-	FirstWin = 50, -- extra parts for the first win of the UTC day
-	TutorialReward = 40, -- parts; brings the second plane to about the third match
+	TutorialReward = 40, -- parts
 
 	Daily = Daily,
 	DailySlots = { "easy", "medium", "hard" }, -- one of each, the same for the whole UTC day
-	DailyAllBonus = 40, -- parts for claiming all three
-	Weekly = Weekly,
-	WeeklySlots = { "play", "team", "skill", "friends" },
-	WeekResetDay = 1, -- Monday 00:00 UTC. GoalView ids start with "w_"
 
-	-- Claimed on the home screen. Seven days, then it starts again at day 1; streak keeps counting up.
-	Streak = {
-		parts = { 30, 40, 50, 60, 80, 100, 200 },
-		graceDays = 1, -- one missed day never breaks a streak: children do not control their days
-		lossDays = 3, -- after longer, step back this many days instead of to zero
-	},
+	-- The welcome gift: once a UTC day, the same after a day or a month away. Nothing to keep up, nothing to lose.
+	Gift = 60,
 
 	-- Points earned while flying one plane = player score / `divide`. Kept in stats as "mastery_<planeId>".
 	Mastery = {

@@ -1,6 +1,6 @@
 --!strict
 -- Level choices: two looks side by side, live in 3D, and one of them is yours.
---   PickCard.open()             from home, the results or the workbench, never in flight
+--   PickCard.open()             from the LOOKS page, never in flight
 --   PickCard.waiting(): number  choices left to make
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
 local Ui = require(Shared.Config.Ui)
+local Bold = require(script.Parent.Bold)
 local UiKit = require(script.Parent.UiKit)
 
 local C = Ui.Color
@@ -120,7 +121,7 @@ build = function(s: UiKit.Screen)
 	local tall = s.height >= 600
 	local both = view and view.pickOffer and #view.pickOffer > 1
 	UiKit.text(`PILOT LEVEL {if view then view.level else 1}`, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, if tall then 24 else 8), Size = UDim2.fromOffset(300, 24) }, root, "head", 18, C.mute, "Center")
-	UiKit.prize(if both then "PICK ONE, KEEP IT" else "A LOOK FOR YOU", if tall then 52 else 40, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, if tall then 46 else 28), Size = UDim2.fromOffset(700, if tall then 64 else 50) }, root)
+	Bold.words(if both then "PICK ONE, KEEP IT" else "A LOOK FOR YOU", if tall then 52 else 40, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, if tall then 46 else 28), Size = UDim2.fromOffset(700, if tall then 64 else 50) }, root, Bold.white, "Center", nil, "title")
 	local top = if tall then 126 else 86
 	local high = math.min(s.height - top - 100, 440)
 	local wide = math.min((s.width - 76) / 2, 480)

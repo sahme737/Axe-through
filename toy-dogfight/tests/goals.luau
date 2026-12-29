@@ -17,7 +17,7 @@ local function finishDaily(s, p, how)
 	end
 end
 
--- 1. Counting, claiming once, the bonus for all three
+-- 1. Counting, claiming once, three a day
 do
 	local s = D.server({ epoch = monday + 3600 })
 	local ann = s.join("Ann", 1)
@@ -42,10 +42,10 @@ do
 	for _, state in d.daily do
 		local r = s.act(ann, "ClaimGoal", { id = state.id })
 		assert(r.ok and not s.act(ann, "ClaimGoal", { id = state.id }).ok, "claimed twice")
-		total += r.parts + r.bonus
+		total += r.parts
 		s.wait(2)
 	end
-	assert(total == 40 + 60 + 90 + 40 and d.parts == before + total)
+	assert(total == 40 + 60 + 90 and d.parts == before + total)
 	assert(goal(s, ann, d.daily[1].id).claimed and not s.act(ann, "ClaimGoal", { id = "w_shot" }).ok)
 	s.quietCheck()
 end
@@ -59,17 +59,16 @@ do
 	finishDaily(s, ann, 2)
 	assert(s.act(ann, "ClaimGoal", { id = old }).ok)
 	local gift = s.act(ann, "ClaimDaily")
-	assert(gift.ok and gift.parts == 30 and gift.streak == 1 and not s.act(ann, "ClaimDaily").ok)
-	assert(d.parts == 70)
-	d.weekly[1].progress = 5
+	assert(gift.ok and gift.parts == 60 and not s.act(ann, "ClaimDaily").ok)
+	assert(d.parts == 100)
 	s.wait(70)
-	assert(d.parts == 130, "unclaimed finished goal paid once, " .. d.parts)
-	assert(d.daily[1].id ~= old and d.daily[1].progress == 0 and not d.dailyBonus and d.weekly[1].progress == 5)
+	assert(d.parts == 160, "unclaimed finished goal paid once, " .. d.parts)
+	assert(d.daily[1].id ~= old and d.daily[1].progress == 0)
 	assert(s.Profile.view(ann).dailyReady)
 	s.wait(5)
-	assert(d.parts == 130)
+	assert(d.parts == 160)
 	gift = s.act(ann, "ClaimDaily")
-	assert(gift.parts == 40 and gift.streak == 2)
+	assert(gift.parts == 60, "always the same")
 	local parts, today = d.parts, d.daily[1].id
 	s.h.epoch -= 86400
 	s.wait(5)
@@ -77,17 +76,16 @@ do
 	s.quietCheck()
 end
 
--- 3. Sunday midnight: the week turns with the day
+-- 3. A year away: the same gift as after a day
 do
-	local s = D.server({ epoch = monday - 30 })
+	local s = D.server({ epoch = monday })
 	local ann = s.join("Ann", 1)
-	local d = s.Profile.get(ann)
-	for _, w in d.weekly do
-		w.progress = s.Economy.goal(w.id).target
-	end
-	s.wait(40)
-	assert(d.parts == 200 + 250 + 300 + 250 and d.weekly[1].progress == 0)
-	assert(s.Profile.view(ann).weekResetAt == monday + 7 * 86400)
+	assert(s.act(ann, "ClaimDaily").parts == 60)
+	s.h.epoch += 365 * 86400
+	s.wait(3)
+	assert(s.Profile.view(ann).dailyReady and s.Profile.view(ann).dailyParts == 60 and s.act(ann, "ClaimDaily").parts == 60)
+	s.wait(2)
+	assert(not s.Profile.view(ann).dailyReady and not s.act(ann, "ClaimDaily").ok)
 	s.quietCheck()
 end
 
@@ -102,7 +100,7 @@ do
 	for _ = 1, 2 do
 		s = D.server({ cloud = cloud, epoch = monday + 20 * 86400 })
 		ann = s.join("Ann", 1)
-		assert(s.Profile.get(ann).parts == 40 + 60 + 90 + 40)
+		assert(s.Profile.get(ann).parts == 40 + 60 + 90)
 		s.h.removePlayer(ann)
 		s.wait(2)
 	end
@@ -124,17 +122,17 @@ do
 	s.Goals.countFor(ann, "down")
 	s.wait(1)
 	assert(s.badges["1/777"])
-	-- build the Dart
-	s.Profile.grant(ann, "test", 450 - d.parts, 0)
+	-- buy the Dart
+	s.Profile.grant(ann, "test", 450, 0)
+	d.parts = 449
+	assert(
+		not s.act(ann, "BuyPlane", { id = "dart" }).ok and d.parts == 449 and not s.act(ann, "Equip", { slot = "Plane", id = "dart" }).ok
+	)
 	d.parts = 450
-	for i = 1, 8 do
-		assert(not s.act(ann, "Equip", { slot = "Plane", id = "dart" }).ok)
-		local r = s.act(ann, "BuildPiece", { planeId = "dart" })
-		assert(r.ok and r.pieces == i and r.total == 8 and r.finished == (i == 8), r.error)
-		s.wait(1)
-	end
-	assert(d.parts == 0 and d.owned.dart and not s.act(ann, "BuildPiece", { planeId = "dart" }).ok)
-	assert(not s.act(ann, "BuildPiece", { planeId = "loop" }).ok and not s.act(ann, "BuildPiece", { planeId = "sprout" }).ok)
+	assert(s.act(ann, "BuyPlane", { id = "dart" }).parts == 0 and d.owned.dart)
+	d.parts = 5000
+	s.wait(4)
+	assert(not s.act(ann, "BuyPlane", { id = "dart" }).ok and not s.act(ann, "BuyPlane", { id = "sprout" }).ok and d.parts == 5000)
 	local told
 	s.Kits.onChange(function(p)
 		told = p
@@ -163,7 +161,7 @@ do
 	s.Goals.countFor(ann, "capture") -- gone: ignored
 	assert(s.Profile.get(ann).stats.battery == 3 and s.Profile.get(ann).stats.basePercent == 2 and not s.Profile.get(ann).stats.capture)
 	s.Profile.finishMatch(ann, { eligible = true, won = true, mvp = false, score = 500, planeId = "sprout" })
-	assert(s.act(ann, "BuildPiece", { planeId = "dart" }).ok)
+	assert(s.act(ann, "BuyMissile", { id = "duck" }).ok)
 	s.state:SetAttribute("MatchId", 2)
 	s.Profile.reward(ann, "down", 4, 12)
 	local steps = {}
@@ -180,10 +178,10 @@ do
 		end
 	end
 	assert(
-		table.concat(firsts, ",") == "Step - hit/4,Step - smash/4,Step - battery/4,Step - baseHit/4,Step - piece/4",
+		table.concat(firsts, ",") == "Step - hit/4,Step - smash/4,Step - battery/4,Step - baseHit/4,Step - buy/4",
 		table.concat(firsts, ",")
 	)
-	assert(s.count("economy", "sku", "down") == 1 and s.count("economy", "sku", "kit_dart") == 1)
+	assert(s.count("economy", "sku", "down") == 1 and s.count("economy", "sku", "duck") == 1)
 	-- sources minus sinks is exactly the balance, once this match's earnings are flushed
 	s.Profile.flushLog(ann)
 	local net = 0

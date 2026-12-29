@@ -1,8 +1,21 @@
 # Store page, setup and soft launch
 
-Rewritten 2026-12-28 for **"Smash their base!"** (`docs/MISSIONS.md`). Rings and lighting rooms are gone.
+Rewritten 2026-12-29 for the missions (`docs/OPS.md`). Battle, the old "Smash their base!", is now the second mode.
 
-Growth role, 2026-12-28. **[V]** = verified, with a source at the end (Roblox pages were read as copies stored between October and 27 December 2026; look at the live page before acting). **[R]** = our recommendation. **[?]** = could not be checked from here. Nothing here is published, bought or created; each step needs Syed's yes.
+**[V]** = verified, with a source at the end (Roblox pages were read as copies stored between October and 27 December 2026; look at the live page before acting). **[R]** = our recommendation. **[?]** = could not be checked from here. Nothing here is published, bought or created; each step needs Syed's yes.
+
+## Changes we want, in this order
+
+Growth builds nothing. Owners decide; line numbers are from 2026-12-29.
+
+1. **Change the banner on Fort Crumbs.** A tall banner with a black sign in a white circle, on a fort with sandbags, wire and anti-aircraft guns, reads at a glance like a Nazi banner, and the sign is a hat and a moustache. Nobody meant it; a parent or moderator will still see it. Make the sign his orange biscuit face, without a circle. `src/server/Maps/ToyStore/Back.luau:466-471`.
+2. **Take the real numbers off the planes.** A twin-tail jet with "15" on it and a long black twin-engine jet with "71" on it point straight at the F-15 and the SR-71. `src/shared/Jets.luau:321, 376, 394` and `730`. Call the jet "Talon"; the T-38 Talon is a real trainer, so a sillier name is safer still. "Dark Arrow" was a real British rocket. All from general knowledge **[?]**.
+3. **Rename "TOY RAID"** before the posters are uploaded: one letter from Disney's *Toy Story*, on a toy shop poster. "TOY SHOP" says the same. The callout of that name was changed for this reason on 2026-12-28.
+4. **Bring the jet inside 20 minutes.** Replace the two gifts (150 at mission 3, 200 at mission 5) with one of 375 at mission 3. `src/shared/Config/Ops.luau:789`. Section 8 has the sums.
+5. **Pass the mission's id on to the badges** (section 7), one small change, best before launch because old wins are easy to count but golden toys are not.
+6. **Small words:** the gift button says "COME BACK SOON" after opening; "OPENED" pulls less (`src/client/Controllers/Goals.luau:148`). After a failed mission the last card can still say "YOU CAN BUY"; keep that for the very first mission only (`Results.luau:442`).
+7. **The Big Pickle** has the fat green body and boxed tail of the first atom bombs. Give it a stalk instead of the tail box, and keep it out of all store art until then.
+8. **A daily goal nobody can finish in missions:** "Get a hat trick 4 times" counts only in Battle (`Match.luau:170`; `Ops.luau` never sends `streak3`). Count it in missions, or say "in Battle" (`Config/Goals.luau:64`).
 
 ## 1. Know this first
 
@@ -12,188 +25,233 @@ Growth role, 2026-12-28. **[V]** = verified, with a source at the end (Roblox pa
 
 ## 2. Name (Syed decides)
 
-"Checked" means web searches on 2026-12-28 for the exact words, which reach Steam pages, itch.io and trademark sites. Roblox's and Steam's own search could not be opened from here **[?]**. Before choosing, type the name into Roblox search, Steam, and the UK and US trademark registers. This is not legal advice.
+"Checked" means web searches for the exact words (28 and 29 December). Roblox's and Steam's own search could not be opened from here **[?]**. Before choosing, type the name into Roblox search, Steam, and the UK and US trademark registers. This is not legal advice.
 
 | Idea | Clashes found | View |
 |---|---|---|
-| **Breakfast Squadron** | None | **Our pick.** Planes plus flying toast in two words, and it's funny. As the title: "Breakfast Squadron: Smash Their Base" |
-| **Biscuit Tin Bash** | None with these words. Several small games use "Biscuit" with "Battle" or "Brawl" | The fort is a biscuit tin and you bash it. Very British; US children say "cookie" |
-| **Wind-Up Wings** | No game. Results are real wind-up flying birds | Pretty and clear about toy planes, but says nothing about smashing |
+| **Not On My Sofa** | None in one search | **Our pick now.** It is your line at the end of the opening film: indoors, cheeky, and it says who is fighting whom. Add "Toy Plane Missions" after it so searchers know what it is |
+| **Sofa Squadron** | None in one search | Planes and indoors in two words. Safer, less funny |
+| **Breakfast Squadron** | None | Our pick last week. The story now starts on a Sunday evening, so it fits less |
 
 Avoid:
 - **Toy Dogfight** (working title): too close to *Airfix Dogfighter*, and Airfix is a live Hornby trademark. Fine for testing, not for launch. No name with "Dogfighter", no box art in the style of a real kit brand.
-- **Toybox Aces**: a toy plane game with a Steam page. **House Fighters**: a released game about toy planes in a house. **Tiny Planes**: already on Roblox.
-- The older ideas about lights ("Lights On Squadron") no longer fit.
-- Never put another game's, toy's or cereal's name in the title, description or art.
+- **Toy Raid** as the game's name (change 3). **Toybox Aces**, **House Fighters**, **Tiny Planes**: taken.
+- Never put another game's, toy's, film's or real plane's name in the title, description or art.
 
-The final name goes in **two** places: `src/shared/Config/Ui.luau` (`Title`) and `src/first/Loading.client.luau` (the two lines "TOY" and "DOGFIGHT").
+"General Crumbs": no character of that name turned up. An indie game called "Crumbs Goes to War" exists, so don't put "Crumbs" and "war" together in a title.
+
+The final name goes in **two** places: `src/shared/Config/Ui.luau` (`Title`) and `src/first/Loading.client.luau` (the lines "TOY" and "DOGFIGHT").
 
 ## 3. Words for the page [R]
 
 Roblox asks for a first sentence that sums up the game, and no keyword stuffing **[V2]**.
 
 **Short (first line, ads, events):**
-> Fly a toy plane, wreck the breakfast and smash the other team's silly fort!
+> General Crumbs has stolen the whole house. Grab two friends and fly your toy plane to win it back!
 
 **Long:**
-> Fly a toy plane, wreck the breakfast and smash the other team's silly fort!
+> General Crumbs has stolen the whole house. Grab two friends and fly your toy plane to win it back!
 >
-> Two teams live in one giant house. Each has a fort made from a biscuit tin and cotton reels. Smash theirs before they smash yours!
+> ✈ THREE BIG MISSIONS: crack his fort in the toy shop, sink his galleon in the flooded bathroom, and calm down Rexy, the museum's very grumpy dinosaur skeleton
+> ✈ FLY AS THREE: with friends or with robots, always on the same side
+> ✈ EARN NEW PLANES: jets, a flying wing, a flying saucer
+> ✈ PICK A SILLY MISSILE: a rubber duck that never gives up, angry bees, an ice lolly
+> ✈ PAINT IT your way and wear a hat you won with stars
+> ✈ BATTLE: two teams, two forts, one messy house
 >
-> ✈ SMASH EVERYTHING: cereal boxes, teapots, stacks of plates. Out fly batteries
-> ✈ POWER UP: grab batteries, get fatter pop-guns and a big golden wind-up key
-> ✈ POP THE TOYS: wind-up tanks and cork guns guard every fort
-> ✈ DO SILLY JOBS TOGETHER: guard the toaster, steal the plan, save the pilot from the jam jar
-> ✈ BUILD SIX PLANES from parts you earn, then paint them your way
-> ✈ BRING FRIENDS: a squad of four always flies on the same team
->
-> Matches take under five minutes. Play on phone, tablet or computer. Robots fill the empty seats.
-> Every plane is earned by playing. Nothing on sale makes you stronger.
+> A mission takes about four minutes. Play on phone, tablet or computer.
+> Every plane and missile is earned by playing. Nothing on sale makes you stronger.
 
-- Only promise what is live. If jobs are switched off (`JOBS` in `Config/Goals.luau`), cut the jobs line.
-- Add gamepad once somebody has tested one. Until something is on sale, cut the words from "Nothing on sale".
-- Say "smash", "pop" and "silly". Leave out "war", "bomb", "kill", "army" and "tank battle", also in ads and tags.
+- Only promise what is live. Cut the Battle line if Battle opens later, and "Nothing on sale..." until something is on sale. Add gamepad once somebody has tested one.
+- Say "smash", "pop", "silly". Leave out "war", "bomb", "kill", "army", "bomber" and "stealth", also in ads and tags.
 - Don't write "best", "free Robux", "limited" or codes: Roblox lists "leading with giveaways" as a reason for less exposure **[V3]**.
 
 ## 4. Icon and thumbnails
 
-Rules **[V4]**: icon square, at least 512 x 512, and still clear at 150 x 150. Thumbnails 16:9, ideally 1920 x 1080, up to 10. They must show the real game. No firearms pointed at the viewer or another character. Two to five active thumbnails switch on personalization.
+Rules **[V4]**: icon square, at least 512 x 512, clear at 150 x 150. Thumbnails 16:9, ideally 1920 x 1080, up to 10. They must show the real game. No firearms pointed at the viewer or another character. Two to five active thumbnails switch on personalization.
 
-**Look:** our own models, bright, everything with eyes. The reference is `previews/toys/toys_showcase.png` in the project files: the right mood, but it is a studio render, not the game. Take thumbnails in the real kitchen and living room; a posed scene in the game is fine. **[R]**
+**Look:** a real house at night, warm lamp against blue dark, toys that look like toys. The old "everything with eyes" is gone. The night workshop and the film stills set the mood; the posters are fine paintings but darker than the game, so they belong in the menu, not on the store page. **Brighten by about a third:** at 150 px dark blue on dark blue is a black square.
 
-**Icon.** At 150 px only three things survive, so use three: a face, a plane, a mess. No words.
-- **A, first choice:** the red fort's tin fills the frame, its smile turned to a shocked "O", lid popping off, popcorn and cereal flying out. A blue plane banks away in front, big, with the golden wind-up key on its back.
-- **B:** the toaster with its worried toast, mid-jump, a red plane swerving round it.
-- **C:** the wind-up tank with its big eyes, seen from the side, looking up at a plane.
-- Cork guns and tank barrels point sideways or up, never at the viewer or at a pilot.
+**Icon.** Three things, no words.
+- **A, first choice:** General Crumbs from the chest up, huge biscuit hat, monocle, furious; your red and white jet shoots past his nose and lifts his moustache. He is the thing no other plane game has.
+- **B:** Rexy's open jaw from the side, the jet escaping between the teeth, warm light inside.
+- **C:** the jet banking round a rubber duck in a captain's hat.
 
-**Thumbnails, in order**
-1. **The goal:** a fort falling apart on the kitchen table, planes in both colors around it. "SMASH THEIR BASE!"
-2. **The laugh:** a plane bursts through a cereal box, plates sliding off one by one, teapot staring. "WRECK THE BREAKFAST!"
-3. **POWER:** the same plane plain and at POWER 5, fat pop-guns and gold key. "POWER UP!"
-4. **The jobs:** the pilot waving in the jam jar while two planes race for him. "SAVE THE PILOT!"
-5. **The scale:** a tiny plane between chair legs, the fort far above on the table. No words
+**Thumbnails, in order.** All taken in the game, at a real moment.
+1. **Rexy** lunging in the museum hall, three planes breaking away. "DON'T WAKE REXY!"
+2. **The galleon** tilting down the plughole, soap bubbles, the duck watching. "SINK THE SOGGY BISCUIT!"
+3. **The ball pit** net bursting in the toy shop, planes diving through. "CRACK THE FORT!" (after change 1)
+4. **The workshop:** three planes under the lamp, one in new paint. "EARN THEM ALL!"
+5. **Crumbs in the hamster cage.** "WIN BACK THE HOUSE!" Last: it gives the ending away.
 
-Run 1, 2 and 4 first and compare. **Video:** 20 to 30 seconds of real play: something breaks in the first 2 seconds, a base falls in the last 5. No voice-over or music with words **[V4]**; three uploads a month. Every sound in it needs Syed's ear first.
+Start with 1, 2 and 4. **Video:** 20 to 30 seconds of play, not the film: Rexy wakes in the first 2 seconds, he sits and wags at the end. No voice-over or music with words **[V4]**; three uploads a month. Every sound needs Syed's ear first.
 
-**Things to keep clean in the art**
-- The fort badges are plain faces. Keep them white on red or blue, one square, one round, never a yellow circle: the yellow smiley is a trademark used on toys **[V19]**.
-- The blimp carries three red tubes under its basket that can read as dynamite. Leave them out of store art, or turn them into something silly.
-- The duck, blocks, boat and train are generic. Keep letters, logos and brand colors off cereal boxes and blocks.
+**Keep out of the art**
+- Grizzly's nose gun or Crumbs' turrets pointing at the viewer; The Big Pickle; pilots in the jam jar looking scared.
+- Real plane numbers or markings; the old fort banner. The skull on the galleon is a biscuit: keep it that.
+- Duck, blocks and boats are generic. No letters, logos or brand colors on boxes, and no real kit-box style.
 
 ## 5. Genre and content rating
 
-**Genre [V5 for the list, R for the choice]:** Action, no subgenre. The match is now won by smashing a fort, not by shooting people, and both "Deathmatch Shooter" and "Battlegrounds & Fighting" say otherwise. Second choice: Shooter, no subgenre. Not "Vehicle Sim", which people open to fly calmly.
+**Genre [V5 for the list, R for the choice]:** Action, no subgenre. Second choice: Shooter, no subgenre. Not "Vehicle Sim", which people open to fly calmly.
 
 **Questionnaire [V6 for the topics, R for the answers].** Syed answers it himself, truthfully, looking at the finished game:
 
 | Topic | Suggested answer | Why |
 |---|---|---|
 | App type | Game | |
-| Violence | **Yes**: fantastical, animated, unrealistic reaction, **often**, seen directly | Planes shoot pop-guns, corks, marbles and firework rockets. Things burst into parts and come back. Never answer "No" because it's cute |
-| Against humans or not? | Read the live wording. Targets are planes, wind-up tanks, cork guns and a fort. But **peg people with faces** fly the planes, stand on the forts and sit in the jam jar | Nobody is shown hurt: downed planes return in 3 s. If in doubt take the stricter answer |
-| Smashing household things | Not a topic of its own. Mention it under violence if a free text box asks | Plates and cereal, no weapons on people, no real damage shown |
-| Real weapons, armies, war | None | Corks, a wind-up key, googly eyes. No flags, ranks or insignia of any country |
-| Blood, gore, language, alcohol, gambling | None | |
-| Fear | None | The blackout is gone |
-| Crude humor | None | Jam, popcorn and feathers don't count. Keep burps out of the sounds or this answer changes |
+| Violence | **Yes**: fantastical, animated, unrealistic reaction, **often**, seen directly | Planes fire pellets and missiles, forts blow up, a skeleton bites. Never "No" because it's cute |
+| Against humans or not? | Read the live wording, and **take the stricter answer if in doubt** | Targets are planes, turrets, a ship and a skeleton. But pilots are people: in the opening film they parachute out and are carried off in a jam jar, waving |
+| Anybody hurt or killed? | No | Downed planes return in 4 to 5 s. Rexy ends up wagging his tail; Crumbs ends in a hamster cage |
+| Real weapons, armies, war | No real country or army | The guns, turrets, sandbags and jets do **look** military, so say so in a free text box. Changes 1, 2 and 7 make this answer safe |
+| Blood, gore | None | The boss is clean museum bone, never a body |
+| Fear | **Yes, mild and occasional** | Museum lights go out, glowing eyes, a roar, a bite towards the camera. Last week's "None" no longer holds |
+| Language, alcohol, gambling | None | The drink is tea |
+| Crude humor | None | Keep burps out of the sounds or this changes |
 | Purchases with Robux | No until a pass exists, then Yes | |
 | Paid random items, paid item trading | No | The level choice is free and shows both looks |
 | Social hangout, free-form creation, AI, media sharing, sensitive issue | No | |
-| Chat, private servers | Yes, Roblox's own chat and invite-only servers | |
+| Chat, private servers | Yes, Roblox's own chat and invite-only servers | The four picture calls send no text |
 
-**Expected:** Minimal or **Mild** ("repeated mild violence"). Mild still allows Kids and Select; Moderate would lose ages 5-8 **[V1]**. The questionnaire decides, not us. A wrong rating can get game and account moderated, so redo it after adding passes, a weapon or a new kind of job **[V6]**.
+**Expected: Mild** ("repeated mild violence"). Mild still allows Kids and Select; Moderate would lose ages 5-8 **[V1]**. What could tip it: realistic guns and jets, and the dark museum. The questionnaire decides, not us. A wrong rating can get game and account moderated, so redo it after adding passes, a weapon or a boss **[V6]**.
 
-## 6. Policy check
+## 6. Policy and pressure check
 
 | Topic | Result |
 |---|---|
-| Paid random items | **Clean.** Every set lists its contents, no paid currency, parts cannot be bought. The two-look level choice is random but free; odds are only required when Robux are involved **[V7]** |
-| Strength for sale | **Clean.** Passes give looks only, all at id 0 and hidden. POWER comes from batteries picked up in the match, is gone after it, and must never be sold, started higher or doubled for Robux |
-| Ads | **None in the game; keep it so. [R]** Ads may not urge children to buy or to ask a parent, and may not use "only" or "just" about a price **[V8]**. Use those rules for our own shop words too |
-| Social links | **None in the game; keep it so.** Sharing links or invite codes for other sites inside a game is not allowed. Up to three may stand on the store page, where only 16+ see them **[V9]** |
-| Group, like or favorite rewards | **None; keep it so. [R]** Roblox's own post on in-game group prompts warns against large rewards for joining **[V10]**. We found no clear official line on likes **[?]**, so don't pay for them |
-| Player text | **Clean.** Two boxes exist (squad code, promo code). Neither text is ever shown to anyone else. Squad codes have no vowels. Roblox wants all text we don't control filtered before showing it **[V11]**: plane names or paint text would need that |
-| Notifications | Not used. Personal ones go only to 13+ who opted in, and "false time pressure" is banned **[V12]**. Later, for finished things only |
-| Honesty | No countdown offers, fake discounts or "limited" looks found. One missed day never breaks a streak. Both teams see "PILLOWS UP!". **Hidden from players:** robots go easier on someone having a bad match. Fair for a children's game, but never claim every match is even |
-| Armies | **Clean.** Tanks and guns are wind-up toys with eyes, teams are Red and Blue, no country, rank or insignia. Keep it so in store text, looks and codes |
-| Real aircraft | **Fixed 2026-12-28: players see "Puddle"** (the id in the code stays `mallard`). "Mallard" was a twin-engine, high-wing plane with a boat nose; the Grumman Mallard is a real twin-engine, high-wing flying boat of that name. "Comet" is a racer; the de Havilland Comet was a famous racer, though ours looks different |
-| Brands | The callout that sounded like a Disney film is now "HOUSE STORM". No toy or food brand found in the names. Fort faces: see section 4 |
+| Strength for sale | **Clean.** Planes and missiles cost earned coins or stars; no Robux way to either, and coins cannot be bought. Four passes, looks only, all id 0 and hidden. No developer products |
+| **Battle** | **Clean for money, but not equal.** A 3,500-coin plane and a better missile do help against a newcomer. That is earned, not sold. Watch win rates by plane; never sell coins, or it becomes strength for sale at once |
+| Paid random items | **Clean.** Every set lists its contents. The two-look level choice is random but free **[V7]** |
+| **TRY: one mission a day per plane** | **OK.** No clock, no coins, nothing to lose, and the child's own plane comes back by itself. It does end on "TRIED TODAY", a small nudge to return or save up; for earned coins that's fair. **Never put TRY on anything that costs Robux** |
+| Failing | **Clean.** It pays, nothing is lost, "You are getting closer!". One exception in change 6 |
+| Daily things | Three goals and a flat gift, no streak. Unclaimed goals are paid anyway. "COME BACK SOON" is the only pushy line we found (change 6) |
+| Coins needed | "300 to go" under the next plane: information, no urgency. Results wait for a press, and every third mission says "Great flying! All saved." Good |
+| Ads | **None; keep it so. [R]** Ads may not urge children to buy or to ask a parent, and may not use "only" or "just" about a price **[V8]**. Same rules for our own shop words |
+| Social links | **None in the game; keep it so.** Up to three may stand on the store page, where only 16+ see them **[V9]** |
+| Group, like or favorite rewards | **None; keep it so. [R]** Roblox warns against large rewards for joining **[V10]**. No clear official line on likes **[?]** |
+| Player text | **Clean.** Squad code and promo code only, never shown to others **[V11]** |
+| Notifications | Not used. Only 13+ who opted in, and "false time pressure" is banned **[V12]** |
+| Honesty | Robots and help quietly go easier on someone struggling. Fair for a children's game, but never claim every fight is even |
+| Armies, real aircraft, brands | **Not clean yet:** changes 1, 2, 3 and 7 |
 
 ## 7. Setup checklist (Syed, in the Creator Dashboard)
 
-**Before first publish**
-- [ ] Final name in both files (section 2)
-- [ ] Account: age check, 2-Step Verification, Plus/Premium for 2 months or 1,000 Robux **[V1]**
-- [ ] Publish from Studio as **private**. Decide person or group as owner first: group is better if anyone else will ever help **[R]**
+**Two places in one experience.** Labels are partly from general knowledge **[?]**. Teleports between our own places are allowed **[V20]**.
 
-**Place and game settings**
-- [ ] **Maximum players: 12** per server. The game has exactly 12 seats; more would leave people without a plane. Server fill: Roblox optimized **[R]**
-- [ ] **Studio access to API services: on** (Game Settings, Security). Studio needs it to test real saves; live servers save without it
-- [ ] Test saves in a separate test copy, not the live game. Never rename `Save.store`: that wipes everyone
-- [ ] HTTP requests: off. Third-party teleports and sales: off. The game uses neither **[R]**
-- [ ] Devices: phone, tablet, computer; console only after a gamepad test
-- [ ] Genre, content rating, description, icon, thumbnails (sections 3 to 5)
+1. [ ] Account: age check, 2-Step Verification, Plus/Premium for 2 months or 1,000 Robux **[V1]**. Decide person or group as owner first; a group is better if anyone else will ever help **[R]**
+2. [ ] Final name in both files (section 2)
+3. [ ] Publish from Studio as **private**. This first place is the **missions** place and must be the start place: a new child flies straight into the first mission
+4. [ ] Add a second place to the **same** experience, for **Battle**
+5. [ ] **Maximum players: 3** for missions, **12** for Battle. Set it on each place. Server fill: Roblox optimized **[R]**
+6. [ ] Copy both **place ids** (not the experience id) into `src/shared/Config/Places.luau`: `Ops =` and `Battle =`
+7. [ ] Build again and publish the **same build to both places**. From then on every update goes to both, or saves and prices disagree
+8. [ ] **Studio access to API services: on** (Studio needs it for real saves). HTTP requests, third-party teleports and sales: off **[R]**
+9. [ ] Devices: phone, tablet, computer; console only after a gamepad test
+10. [ ] Genre, content rating, description, icon, thumbnails (sections 3 to 5): once for the experience
+11. [ ] Test live and private, because **teleports don't work in Studio**: menu to Battle and back; a second person choosing another mission; coins and planes the same on both sides
 
-**Private servers [V13]:** the game must be public first. Audience, Advanced Settings, Allow private servers. **Leave "Requires Robux" off for the soft launch [R]**: friends playing together help us more than the income. Changing the price later cancels all subscriptions, so set it once.
+- **One id is not enough.** With 0 and 0, one server does both, and whoever starts first decides. Then the limit must be 12. Don't launch like that.
+- **Friends and Battle:** the code sends each player alone (`Match.luau:589`), so three friends who press BATTLE may land on different servers. Test it; until then don't write "squads stay together" for Battle.
+- Use a separate test copy for save tests. Never rename `Save.store`: that wipes everyone.
+- `Shop.Squad.size` is 4 but a mission holds 3. Say "three" in all store text.
 
-**Badges, free, optional [V14]:** 512 x 512 image, cropped to a circle. Five a day are free, then 100 Robux each, so make twelve over three days. Paste each id in `src/shared/Config/Shop.luau`, `Badges`. Medals already earned are awarded on the next visit.
+**Private servers [V13]:** the game must be public first. **Leave "Requires Robux" off for the soft launch [R]**: friends playing together help us more. Changing the price later cancels all subscriptions.
 
-| Id in the code | Badge name [R] | How (must match `Config/Goals.luau`) | Picture |
-|---|---|---|---|
-| `firstDown` | First Pop | Shoot down 1 plane | A plane in pieces |
-| `firstKo` | Fort Flattener | Your hit finishes a base | The tin with its lid flying |
-| `firstJob` | Team Player | Win 1 team job | The pilot in the jam jar |
-| `firstPrize` | Train Catcher | Win the train race | The train and its firework |
-| `smash1000` | House Wrecker | Smash 1,000 household things | Cereal box, mouth open |
-| `toy500` | Toy Popper | Pop 500 enemy toys | The wind-up tank, dizzy |
-| `job50` | Always Helping | Win 50 team jobs | The toaster |
-| `down100` | Sharp Shooter | Shoot down 100 planes | One golden cork |
-| `down1000` | Sky Boss | Shoot down 1,000 planes | Crown of corks |
-| `dodge25` | Barrel Roller | Roll away from 25 rockets | A plane upside down |
-| `win25` | Winning Habit | Win 25 matches | The red and blue flags |
-| `mvp10` | Star Pilot | Be MVP 10 times | Peg pilot with a star |
+### Badges
 
-Make the first four on day one: a new player can earn them all in the first evening.
+Free, optional **[V14]**: 512 x 512 image, cropped to a circle. Five a day are free, then 100 Robux each. Paste each id in `src/shared/Config/Shop.luau`, `Badges` (line 51). Medals already earned are awarded on the next visit.
 
-**Things to sell: not in the first soft launch [R].** An id of 0 stays hidden. The game must be published before products can be created. Prices are starting points, not verified.
+**Works today** (paste an id, nothing to build). Day one: the first five.
+
+| Id in the code | Badge name [R] | Text, and when it fires |
+|---|---|---|
+| `firstOp` | Not On My Sofa | Win your first mission |
+| `firstDown` | First Pop | Shoot down a plane |
+| `opHard10` | Tougher Than Toast | Win 10 missions on Hard or Legend |
+| `op25` | House Hero | Win 25 missions |
+| `mvp10` | Star Pilot | Be MVP 10 times (missions or battles) |
+| `down100` | Sharp Shooter | Shoot down 100 planes |
+| `down1000` | Sky Boss | Shoot down 1,000 planes |
+| `smash1000` | House Wrecker | Smash 1,000 household things |
+| `toy500` | Toy Popper | Pop 500 enemy toys (wind-up tanks and cork guns; Fort Crumbs' turrets and the bath boats don't count) |
+| `dodge25` | Barrel Roller | Roll away from 25 rockets |
+| `firstKo` | Fort Flattener | Battle: your hit finishes a base |
+| `firstJob` | Team Player | Battle: win a team job |
+| `firstPrize` | Train Catcher | Battle: win the train race |
+| `job50` | Always Helping | Battle: win 50 team jobs |
+| `win25` | Winning Habit | Battle: win 25 battles |
+
+**The story badges.** Built, ids still 0. They tell the story better than counts do.
+
+| Id in the code | Badge name [R] | Text, and when it fires |
+|---|---|---|
+| `winToystorm` | Fort Cracker | Beat Fort Crumbs, any level |
+| `winRubberduck` | Down the Drain | Sink the Soggy Biscuit, any level |
+| `winBigbones` | Good Dog, Rexy | Calm Rexy down, any level |
+| `legend1` | Legend | Win a mission on Legend |
+| `golden1` | Sharp Eyes | Your squad finds a golden toy |
+| `pilots10` | Safe Hands | Bring 10 pilots to Mother Duck |
+| `stars15` | Saucer Pilot | Earn 15 mission stars; comes with The Saucer |
+| `stars27` | Every Last Star | Earn all 27 mission stars |
+| `friends1` | Three Amigos | Win a mission with a friend in the squad |
+
+- `pilots10` fires once `Services/Ops.luau` counts the pilots brought home: `ctx.Goals.count(p.n, "pilot")` beside `Ops.count(p.n, "brought")`.
+- Beaten, Legend and star badges are read from the saved missions, so old wins count too. Somebody who helped only a little gets a star, but has beaten nobody. The friend must be flying, not watching.
+
+### Things to sell: not in the first soft launch [R]
+
+An id of 0 stays hidden. Prices are starting points, not verified.
 
 | Name | Make it a | Price [R] | Paste the id in `Config/Shop.luau` |
 |---|---|---|---|
-| VIP | Pass | 249 | `Passes.vip.id` |
+| VIP (six looks and a mark by the name) | Pass | 249 | `Passes.vip.id` |
 | Picnic set | Pass | 79 | `Passes.set_picnic.id` |
 | Sweet shop set | Pass | 79 | `Passes.set_sweets.id` |
 | Kitchen drawer set | Pass | 99 | `Passes.set_kitchen.id` |
 
-- Path: Monetization, then Passes or Developer Products. Use the ⋯ menu, "Copy Asset ID" **[V15]**. Icon at most 512 x 512.
-- Roblox advises **passes, not developer products, for things bought once [V15]**, and a set is bought once. So the three sets are passes in the code too: the looks are there while Roblox says the pass is.
-- Check in a live private test: buy, leave at once, rejoin, the look is there. Then buy again: refused.
+- Path: Monetization, then Passes. Use the ⋯ menu, "Copy Asset ID" **[V15]**. Roblox advises passes for things bought once **[V15]**.
+- **Never sell:** coins, planes, missiles, TRY tickets, a retry, stars, or The Saucer. All of them carry strength or play on failing.
+- Check in a live private test: buy, leave at once, rejoin, the look is there. Buy again: refused.
 - **Promo codes:** `src/server/Services/Shop.luau`, `Shop.Codes`. Free gifts only, with a real end day if we state one.
 
-## 8. The first ten minutes
+## 8. The first session
 
-**Good:** one FLY button, no pop-ups. Launched straight at something breakable. Eight words of teaching in all: "Drag to steer", "Hold FIRE!", "Smash their base!". On a phone the plane shoots by itself while locked. ROLL waits until level 3. Robots leave a newcomer alone for 45 s. The first kit piece is affordable after match one.
+**Computed on 2026-12-29 from `Config/Ops.luau`, `Goals.luau`, `Kits.luau` and `Economy.opPay`, by hand and a small script; nobody has played it.** Average child: Easy, one star a win, watches the films, doesn't open the daily gift, claims no goals. A mission with its screens is 5.25 minutes, the assumption in `docs/OPS.md`; the first has 38 s of film on top.
+
+| After mission | Minute | Earned in all | What it buys |
+|---|---|---|---|
+| 1 Toy Raid | 6 | 295 (200 for the win, 40 first flight, 30 medals, 25 level) | **Quackers, 150** |
+| 2 Rubber Duck | 11 | 515 | saving, or bees |
+| 3 Big Bones | 16 | 930 | **Dart or Bumble, 450** |
+| 4 first on Hard | 22 | 1,245 | **Talon-7, 1,000**, if saved for |
+| 5 second on Hard | 27 | 1,790 | |
+
+| Target | Now | Verdict |
+|---|---|---|
+| One small purchase in the first 5 minutes | about minute 6; about 5 if the film is skipped. Works after a lost mission too (200 coins) | **Just misses.** Accept it: the wait is film and flying, not saving |
+| First bought plane in 15 to 20 minutes | Dart at minute 16 with Quackers bought | **Met** |
+| First jet in 15 to 20 minutes | minute 22 without a fail. **Minute 27 with one or two fails, or if Dart is bought first** | **Too slow** |
+
+- **Why it matters:** the menu and results always show the **cheapest** plane as next, so most children buy Dart and reach the jet, the one from the posters, at minute 27. Many first sessions are over by then.
+- **Fix (change 4):** one gift of 375 at mission 3. Then a child with Quackers has 1,005 after mission 3 and chooses at **minute 16**: jet now, or Dart and save. With a lost mission it is minute 22. It costs 25 coins more in all, so the long run hardly moves. The tests and tables that expect 150 and 200 need changing with it.
+- Opening the gift (60) or one goal (40 to 90) helps, but don't count on a child finding them.
+- Don't raise mission pay instead: it speeds up everything after.
+
+**Good:** no menu on the first visit, something breaks within seconds, few words of teaching, a present after the first mission whether won or not, SKIP from the first second.
 
 **What could make people leave, biggest first [R]**
 
 | Risk | Why | What we would do |
 |---|---|---|
 | **Steering on a phone** | Walls everywhere, small screen | Watch `Crashes`; steering speed, wall help |
-| **Silence** | Every sound is still empty. A smash without a crash isn't funny | No public stage before Syed's sounds are in |
-| **Too much at once** | Two bars, clock, marker, job line, POWER, corks, planes | Hold jobs back in the very first match, or call only one |
-| **Funny once** | The fourth toaster is not a surprise | Six jobs in a shuffled bag. New reactions are cheap: add two smashables a month |
-| **"My shots did nothing"** | A base has thousands of health, one hit barely moves the bar | Pieces fall at 75, 50 and 25%; show "you: 8% of it" on results |
-| **The strong get stronger** | POWER 5 does 1.4 times the damage to planes, and a downed player drops batteries | Never lose a step (already so); pillows; watch `MatchEnd` gaps |
-| **Playing alone wins too easily** | Among Rookies one person nearly always wins | Right for match 1 to 3; the robot mix must stiffen after that |
-| **Joining late** | Under 60 s of play there is no finish or win reward | Seat a first-timer in a match with more time left |
-| **Loading** | The box may stay up to 25 s | Under 8 s on a mid-range phone |
+| **38 seconds before flying** | Lovely the first time, long for a six-year-old | Count SKIP; if over half skip, cut the opening to 15 s |
+| **Three missions, then again** | At minute 16 all three are done | Hard adds health and planes, little new. A new mission every 4 to 6 weeks, or one new thing per level |
+| **Too dark** | Night in the toy shop and museum, small phone in daylight | Test outdoors on a cheap phone |
+| **A stranger leaves** | Two seats turn into robots mid-boss | Already filled by robots; check it feels fair |
+| **Battle for beginners** | Bought planes against Sprout | Keep it the second mode; watch wins by plane |
+| **Loading** | The page may stay up to 25 s | Under 8 s on a mid-range phone |
 
-**Reasons to return:** next piece on the home screen, plane of the day, three daily goals, first win, weekly friend goal, mastery, and secrets from level 4. Enough for the first month. After that a new job or room every 3 to 4 weeks; a new job costs less and changes more.
-
-**Share and invite**
-- The clip is the fort falling: popcorn in the kitchen, feathers in the living room, with the smasher's name on screen. Keep the last hit in view.
-- INVITE shows on results from the second match on, for someone with no friend here. A friend who taps it lands in the squad. Good; never make it a pop-up.
-- No reward for sending invites. Playing together already pays 10%.
+**Share and invite:** the clip is Rexy sitting down and wagging. INVITE never as a pop-up and no reward for sending; playing together already pays 10%.
 
 ## 9. Soft launch
 
@@ -201,8 +259,8 @@ Opt-in and small, in this order. Move on only when the gate is met.
 
 | Stage | Who | Length | Gate |
 |---|---|---|---|
-| 0. Studio and private | Syed, his phone, one PC | until fixed | Steering feels good, sounds in, saves survive a rejoin |
-| 1. Friends | 6 to 12 invited, a phone in at least half the hands | one evening, one full 6v6 | No blocker; phone at 30 fps or more; most press FLY AGAIN unasked |
+| 0. Studio and private | Syed, his phone, one PC | until fixed | Steering feels good, changes 1 to 3 done, saves survive a rejoin |
+| 1. Friends | 6 to 12 invited, a phone in at least half the hands | one evening: squads of three, then one full Battle | Teleports work, phone at 30 fps or more, most press NEXT MISSION unasked |
 | 2. Public, quiet | 16+ only, no ads, nothing for sale | 1 to 2 weeks | 200+ first sessions; the table below out of red |
 | 3. Small push | a small ad budget Syed sets; aim for the 100 qualified plays | 2 weeks | 7-day return known; Kids and Select review passed |
 | 4. Open | all ages allowed by the rating; looks and VIP on after a week | | Numbers hold with younger players |
@@ -211,29 +269,26 @@ Opt-in and small, in this order. Move on only when the gate is met.
 
 ### Numbers and what each would make us change
 
-Targets are **our starting guesses [R]**, not Roblox figures. Roblox compares a game with similar ones once it has 100+ players a day **[V17]**; then use those instead. Under about 200 first sessions, a share can be off by 7 points either way, so don't act on small moves.
+Targets are **our starting guesses [R]**, not Roblox figures. Roblox compares a game with similar ones once it has 100+ players a day **[V17]**; then use those. Under about 200 first sessions a share can be off by 7 points either way.
 
 | Number | Where | Green | Red | If red, change |
 |---|---|---|---|---|
-| Left in the first 60 s | Roblox, first play bounce **[V3]** | < 15% | > 25% | Load time, then the first 10 s of flight |
-| Pressed Fly / joined | first-session funnel | > 92% | < 85% | Loading, home screen on small phones |
-| Hit a plane / pressed Fly | `First`, hit | > 80% | < 65% | Touch aim help, a slower first target |
-| Broke a household thing / pressed Fly | `First`, smash | > 95% | < 85% | The launch direction and FIRE hint. This is the easiest thing in the game |
-| Hit the enemy base / pressed Fly | `First`, baseHit | > 75% | < 55% | The arrow, the way through the house, tutorial step 3 |
-| Matches ended by a fallen base | `MatchEnd` | 40-60% | < 25% or > 75% | Base health (`Base.tune`, `Base.seat`) |
-| Gap at the end over 40% | `MatchEnd` | < 10% | > 25% | Pillows, trailing-team jobs. Matches with one person distort this until gap 3 below is closed |
-| Jobs that end with nobody winning | `Job` | < 25% | > 45% per job | That job's length, health or marker; drop it if it stays red |
-| POWER at the end | `Power` | most at 3 to 5 | half at 1 or 2 | Batteries per wreck (`wreck`), hint |
-| Finished a match / pressed Fly | funnel | > 60% | < 45% | Wall crashes first, then being downed too often |
-| Wall crashes, first match, phone | `Crashes` | < 8 | > 15 | Steering speed, wall help, camera. Flying through a smashable is not a crash |
-| Second match / finished one | funnel | > 65% | < 50% | Results length, bots too strong, the next goal |
-| FLY AGAIN / matches finished | `FlyAgain`, `MatchResult` | > 50% | < 30% | Results screen; check it against people who just wait |
-| Matches in the first session | `SessionMatch` | 3+ on average | < 2 | Pace to the second plane, variety |
-| Next day return | Roblox retention | > 15% | < 8% | Second plane timing, plane of the day |
-| 7-day return | Roblox retention | > 5% | < 2% | Weekly goals, new content sooner |
-| Win and use per plane | `MatchResult` | 45-55% | > 60%, or one plane > 40% of use | That plane's numbers. Loaners skew use |
-| Joined a squad | `SquadJoined` | > 10% | < 4% | Invite place, launch data |
-| Frames, memory, crashes | Roblox performance, low-end phone | 30 fps+ | < 25 fps | Quality steps, house detail, trails |
+| Left in the first 60 s | Roblox, first play bounce **[V3]** | < 15% | > 25% | Load time, then the opening film |
+| Finished one / pressed Fly | funnel | > 70% | < 50% | Steering, then Toy Raid's first two minutes |
+| Second one / finished one | funnel | > 65% | < 50% | Results length, the next goal |
+| Hit a plane, smashed something | `First`, with seconds | > 80% in minute 1 | < 65% | Aim help, a slower first target |
+| First purchase | `First` buy, `Bought` | > 60%, before mission 3 | < 40% | The "YOU CAN BUY" card, prices |
+| Missions won on Easy, first try | `OpEnd` | 75-90% | < 65% | That boss's health and turns |
+| Where they fail | `OpEnd`, failed step | spread out | half at one step | That step |
+| Length of a mission | `OpEnd` seconds | 180 to 260 | > 300 | Phases, not health |
+| People per mission | `OpStart` | 1.5+ on average | nearly all 1 | Server fill, invite place |
+| Missions in the first session | `SessionMatch` | 3+ on average | < 2 | Pace to the jet (section 8) |
+| Wall crashes, first mission, phone | `Crashes` | < 8 | > 15 | Steering, wall help, camera |
+| Battles ended by a fallen base | `MatchEnd` | 40-60% | < 25% or > 75% | Base health |
+| Battles won per plane | `MatchResult` | 45-55% | > 60% | That plane's numbers |
+| Next day return | Roblox retention | > 15% | < 8% | Second plane timing |
+| 7-day return | Roblox retention | > 5% | < 2% | New content sooner |
+| Frames, memory, crashes | Roblox performance, low-end phone | 30 fps+ | < 25 fps | Quality steps, map detail |
 | Likes | store page | > 80% | < 65% | Read comments; fix the top complaint |
 | Buyers (stage 4) | Roblox monetization | 1%+ | - | The looks and previews. Never pressure, never power |
 
@@ -243,26 +298,21 @@ Targets are **our starting guesses [R]**, not Roblox figures. Roblox compares a 
 
 | Day | Look at | Decide |
 |---|---|---|
-| 1 | Errors, lost saves, frame rate on phones, left in the first 60 s | Stay open or go back to private |
-| 2 | `First`: smash and baseHit; `Crashes` on phones | One change to steering or the first launch, not both |
-| 3 | Finished a match, second match, FLY AGAIN | Results screen, match length |
-| 4 | `MatchEnd`: fallen bases, length, gap | Base health |
-| 5 | `Job` by kind: how often nobody wins | Fix or rest the weakest job |
-| 6 | Watch five strangers play without helping. Ask: "What were you trying to do?" and "What was funny?" | Whether the goal is clear and the joke lands. No number shows this |
-| 7 | Next day return, matches in the first session, comments | Go on, or another week |
+| 1 | Errors, lost saves, failed teleports, frame rate, left in the first 60 s | Stay open or go back to private |
+| 2 | `First` and `Crashes` on phones | One change to steering or the first minute, not both |
+| 3 | `OpEnd`: wins and failed steps per mission | The one step that stops most people |
+| 4 | Finished one, second one, `Bought` | Results screen, prices |
+| 5 | `OpStart` people, `SquadJoined` | Whether friends find each other |
+| 6 | Watch five strangers play without helping. Ask: "What were you trying to do?" and "What was funny?" | Whether the goal is clear and the joke lands |
+| 7 | Next day return, missions in the first session, comments | Go on, or another week |
 
 Change one thing at a time and leave it for two days.
 
 ### Is the analytics good enough?
 
-**Yes for stages 1 and 2.** The funnel now holds only steps nobody can skip, first times are their own event, and wall crashes, match ends, jobs and POWER are counted, inside Roblox's limits. Three gaps, one small change each, wanted before stage 2:
-1. **`First` does not say how fast.** Its value is the number of matches finished before. The design tunes "time to first smash" and "base hit in minute one" first, so send seconds since FLY as well. `src/server/Services/Analytics.luau`, `Analytics.step`.
-2. **`Job` does not say whether the owner won.** It sends only "Team" or "Nobody", so an unfair bomber or toaster looks fine. Send owner, other team or nobody. `Analytics.job`, called from `Jobs.luau`.
-3. **`MatchEnd` does not say how many people played.** One person among Rookies gives lopsided results by design, and we can't filter those out. Add the number of people as its third field. `Analytics.matchEnd`.
+**Yes for stages 1 and 2.** The three gaps of 2026-12-28 are closed: `First` sends seconds, `Job` says whose it was, `MatchEnd` counts people. Two would still help: **SKIP pressed, by film**, and **TRY used, and whether the plane was bought later**.
 
-`MatchEnd` and `Job` are sent once per server in one player's name: count them, never split them by device or age. Nice to have: tutorial skipped, seconds left when a first-timer joined, INVITE pressed.
-
-Events arrive only from the published game, not from Studio, so check them in stage 1.
+`MatchEnd`, `Job`, `OpStart` and `OpStep` are sent once per server in one player's name: count them, never split them by device or age. Events arrive only from the published game, so check them in stage 1.
 
 ## Sources
 
@@ -284,7 +334,9 @@ Events arrive only from the published game, not from Studio, so check them in st
 - V16 [Invite prompts](https://create.roblox.com/docs/production/promotion/invite-prompts)
 - V17 [Analytics](https://create.roblox.com/docs/production/analytics.md)
 - V18 [Funnel events](https://create.roblox.com/docs/production/analytics/funnel-events)
+- V20 [Teleport between places](https://create.roblox.com/docs/projects/teleport) (search listing, page not opened)
 - V19 [Smiley Company trademarks](https://trademark.justia.com/owners/the-smiley-company-sprl-2579936) (search listing, page not opened)
 - Names: [Toybox Aces](https://store.steampowered.com/app/3373080), [House Fighters: Total Mess](https://rawg.io/games/house-fighters-total-mess), [Tiny Planes on Roblox](https://www.destructoid.com/tiny-planes-codes/), [Airfix Dogfighter](https://wikiwand.com/en/articles/Airfix_Dogfighter), [Hornby trademarks](https://trademark.justia.com/owners/hornby-hobbies-limited-49141), biscuit-named games such as [Biscuit Battle](https://manpreetdev.itch.io/biscuit-battle)
+- [Crumbs Goes to War](https://lucindagames.itch.io/crumbs-goes-to-war) (search listing)
 - Aircraft: [DH.88 Comet](https://www.wikipedia.com/wiki/DH.88_Comet). The Grumman Mallard is from general knowledge; no page was opened for it **[?]**
 - Dashboard places for maximum players, API services and HTTP requests are from general knowledge **[?]**: labels may have moved

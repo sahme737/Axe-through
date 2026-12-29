@@ -177,6 +177,27 @@ do -- wall help turns a phone player away in time from shallow and head-on appro
 end
 house:ClearAllChildren()
 
+-- The Saucer turns tighter on the brake than anybody else, and only on the brake -------------------------------------------
+do
+	local function turned(stats, brake)
+		local s = Flight.new(CF.new(0, 60, 0), stats.speed)
+		local total, last = 0, s.yaw
+		for _ = 1, 60 do
+			Flight.step(s, input(1, 0, { brake = brake }), stats, 1 / 60)
+			total += math.abs((s.yaw - last + math.pi) % (2 * math.pi) - math.pi)
+			last = s.yaw
+		end
+		return total
+	end
+	local saucer = Config.Planes.saucer
+	local usual = table.clone(saucer)
+	usual.brakeTurn = nil
+	assert(saucer.brakeTurn > Config.Handling.brakeTurn)
+	local ratio = turned(saucer, true) / turned(usual, true)
+	assert(ratio > 1.15 and ratio <= saucer.brakeTurn / Config.Handling.brakeTurn + 0.01, `on the brake it turns {ratio} x as far`)
+	assert(math.abs(turned(saucer, false) - turned(usual, false)) < 1e-6, "off the brake it is like any other")
+end
+
 -- random flying through the real house, boosting: never outside, never through a surface -------------------------------------
 for _, section in h.require("Server/Services/HouseBuilder").build():GetChildren() do
 	section.Parent = house

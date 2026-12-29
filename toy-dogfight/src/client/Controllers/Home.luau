@@ -1,137 +1,311 @@
 --!strict
--- The home screen, and the one place that knows whether you are at home, flying or looking at results.
---   Home.play()            one press: straight into the match
+-- The menu: your plane in the hangar, the next mission as a film poster, and one button that starts it. Also the one place
+-- that knows whether you are at home, flying or looking at results.
+--   Home.play(mode?)       straight into the mission on the poster, or "Battle"
 --   Home.leave()           back home; a bot takes the seat
 --   Home.flying()          true from play() until leave() (results included)
 --   Home.blocking()        a menu is open: Input should not steer or shoot
---   Home.benched()         a page is open while the next match warms up: the seat is kept until it scores
 --   Home.isOpen() / Home.refocus() / Home.matchOver() / Home.nextMatch()
+--   Home.choose(id)        which poster is in front
+--   Home.again(id, level)  from the end screen: asks for the next mission, with the same squad
+--   Home.firstFlight()     this person has never flown: no menu, no briefing
+--   Home.hideButtons()     only the hangar, for filming, until the next touch
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Kits = require(Shared.Config.Kits)
-local Missions = require(Shared.Config.Missions)
 local MeshKit = require(Shared.MeshKit)
 local Net = require(Shared.Net)
+local Ops = require(Shared.Config.Ops)
+local Paints = require(Shared.Paints)
 local PlaneModel = require(Shared.PlaneModel)
 local Shop = require(Shared.Config.Shop)
+local Theme = require(Shared.Config.Theme)
 local Ui = require(Shared.Config.Ui)
 local Avatars = require(script.Parent.Parent.Avatars)
-local UiKit = require(script.Parent.Parent.UiKit)
+local Bold = require(script.Parent.Parent.Bold)
+local HangarSet = require(script.Parent.Parent.HangarSet)
 local PickCard = require(script.Parent.Parent.PickCard)
+local Posters = require(script.Parent.Parent.Posters)
+local Progress = require(script.Parent.Parent.Progress)
+local UiKit = require(script.Parent.Parent.UiKit)
 
-local C = Ui.Color
-local V2, V3 = Vector2.new, Vector3.new
+local V2, off = Vector2.new, UDim2.fromOffset
 local Home = {}
 
 local ctx: any
 local screen: UiKit.Screen
 local open = false
 local flying = false
-local flyingSince = 0
+local seatBy = 0 -- no seat by then: back home
+local asking = false
+local AWAY = 40 -- seconds to wait for a seat on another server, or until the squad has chosen its next mission
 local seated = false
 local seatLost: number? = nil
-local benched = false
-local busySent, busyAt = false, 0 -- what the server last heard about you being at the workbench
-local benchShown = false -- the once-only trip to the workbench after the first match
+local notice: { text: string, at: number }? = nil -- the last thing the server said to us alone
 local clock = 0
-local fly: UiKit.Button
-local stage: UiKit.View
-local plane: Model? = nil
-local shownPlane = ""
-local planeName: any
-local planeRole: any
-local level: { label: any, bar: UiKit.Bar }
-local nextUp: { view: UiKit.View, title: any, line: any, bar: UiKit.Bar, shown: string }
-local badge: { box: any, label: any }
-local goalLine: any
-type Offer = { box: any, view: UiKit.View, top: any, title: any, line: any, button: UiKit.Button, shown: string, act: string }
-local offer: Offer
-local asking = false
-local squadLine: any
+local small = false -- a phone: less room everywhere
+
+type Card = { id: string, box: any, poster: Posters.Poster, stars: any, starKey: string, dark: boolean?, big: any, little: any, lock: any, rim: any, front: boolean? }
+local cards: { [string]: Card } = {}
+local ORDER: { string } = table.clone(Ops.Order)
+table.insert(ORDER, "battle")
+local front = Ops.Order[1]
+local chosen = false -- you picked a poster yourself: the menu no longer turns to the next mission
+local level = 1
+local fan: any
+local frontWide, sideWide, fanTall = 0, 0, 0
+local go: Bold.Button
+local goShift = 0
+local filming = false -- buttons away until the next touch
+local join: { box: any, face: any, of: number }
+local chips: { box: any, list: { Bold.Button } }
+local tag: { box: any, name: any, price: any, bar: any, lead: any }
+local plate: { name: any, line: any } -- which plane it is
+local news: any -- a corner of orange: something to do in the hangar
+local stars: { box: any, label: any }
+local corner: any -- the four other buttons
 local saving: any
-local squad: { screen: UiKit.Screen, open: boolean, code: any, list: any, make: UiKit.Button, leave: UiKit.Button, typed: any }
+local squad: { screen: UiKit.Screen, open: boolean, code: any, list: any, head: any, make: Bold.Button, leave: Bold.Button }
 
--- Small models for the four doors ------------------------------------------------------------------------------
+-- Posters ------------------------------------------------------------------------------------------------------------
 
-local function cup(): Model
-	local list = MeshKit.list("cup")
-	local up = Vector3.yAxis
-	MeshKit.drum(list, "Wood", V3(0, 0.25, 0), up, 2.1, 0.5)
-	MeshKit.drum(list, "Brass", V3(0, 0.6, 0), up, 1.5, 0.2)
-	MeshKit.rod(list, "Brass", V3(0, 0.6, 0), V3(0, 1.5, 0), 0.42)
-	MeshKit.ball(list, "Brass", V3(2.3, 2.3, 2.3), CFrame.new(0, 2.4, 0))
-	MeshKit.drum(list, "Brass", V3(0, 2.75, 0), up, 2.32, 0.9)
-	MeshKit.drum(list, "Brass", V3(0, 3.25, 0), up, 2.6, 0.2)
-	MeshKit.drum(list, "Dark", V3(0, 3.36, 0), up, 2.1, 0.06)
-	for _, s in { -1, 1 } do
-		MeshKit.rod(list, "Brass", V3(s * 1.1, 3, 0), V3(s * 1.75, 2.9, 0), 0.22)
-		MeshKit.rod(list, "Brass", V3(s * 1.75, 2.9, 0), V3(s * 1.7, 2.2, 0), 0.22)
-		MeshKit.rod(list, "Brass", V3(s * 1.7, 2.2, 0), V3(s * 0.9, 1.75, 0), 0.22)
+local function draw() end -- set below
+local function goText(): (string, string, boolean)
+	if asking then
+		return "READY!", "good", true -- the server may take a moment
+	elseif front == "battle" then
+		return "PLAY", "go", true
+	elseif not Progress.open(front, 1) then
+		return "LOCKED", "off", false
 	end
-	return MeshKit.build("Cup", list.specs, { Wood = MeshKit.finish(Color3.fromRGB(84, 46, 30), 0.1) })
+	return "PLAY", "go", true
 end
 
-local function pot(): Model
-	local list = MeshKit.list("pot")
-	local up = Vector3.yAxis
-	for i, spec in { { -1.25, 0.2, "Red" }, { 1.2, 0, "Blue" }, { 0, -1.5, "Yellow" } } do
-		local x, z, slot = spec[1] :: number, spec[2] :: number, spec[3] :: string
-		MeshKit.drum(list, "Steel", V3(x, 0.9, z), up, 2.1, 1.8)
-		MeshKit.drum(list, slot, V3(x, 0.9, z), up, 2.14, 1.0)
-		MeshKit.drum(list, "Steel", V3(x, 1.84, z), up, 2.24, 0.14)
-		MeshKit.drum(list, slot, V3(x, 1.9, z), up, 1.86, 0.1)
-		if i == 3 then
-			MeshKit.rod(list, "Wood", V3(x - 0.1, 1.6, z), V3(x + 0.9, 4.2, z + 0.5), 0.3)
-			MeshKit.rod(list, "Steel", V3(x - 0.02, 1.8, z), V3(x + 0.26, 2.5, z + 0.12), 0.42)
+-- The one you chose stands tall on the right, two others beside it
+local GAP = 10
+local function spread(now: boolean?)
+	local row = 0
+	for _, id in ORDER do
+		local card = cards[id]
+		local on = id == front
+		local place, size
+		if on then
+			place, size = off(sideWide + GAP, 0), off(frontWide, fanTall)
+		else
+			local shown = id ~= "battle" and row < 2
+			card.box.Visible = shown
+			place, size = off(0, row * (fanTall + GAP) / 2), off(sideWide, (fanTall - GAP) / 2)
+			row += if shown then 1 else 0
+		end
+		if on then
+			card.box.Visible = true
+		end
+		card.box.ZIndex = if on then 5 else 4
+		card.big.Visible, card.little.Visible = on, not on
+		card.rim.Visible = on
+		if card.front ~= on then
+			card.front = on
+			card.poster.view.ImageColor3 = if on then Color3.new(1, 1, 1) else Bold.seat
+			card.starKey = ""
+		end
+		if now then
+			card.box.Position, card.box.Size = place, size
+		else
+			UiKit.tween(card.box, 0.28, { Position = place, Size = size }, "Quad")
 		end
 	end
-	return MeshKit.build("Pots", list.specs, {
-		Red = MeshKit.finish(Ui.Team[1].main, 0.14),
-		Blue = MeshKit.finish(Ui.Team[2].main, 0.14),
-		Yellow = MeshKit.finish(C.brassUp, 0.14),
-	})
 end
 
-local function pair(): { Model }
-	local out = {}
-	for i, team in { 1, 1 } do
-		local m = PlaneModel.build(if i == 1 then "sprout" else "dart", { paint = "", decal = "", trail = "", burst = "", propeller = "", team = team }, { detail = false })
-		local at = if i == 1 then CFrame.new(-4.2, 0, 2.5) else CFrame.new(4.4, 1.6, -3)
-		UiKit.place(m, at)
-		table.insert(out, m)
+function Home.choose(id: string, byHand: boolean?)
+	if not cards[id] then
+		return
 	end
-	return out
+	if id ~= front then
+		front = id
+		UiKit.sound("UiTap")
+		spread()
+		level = Progress.level(id)
+	end
+	chosen = chosen or byHand == true
+	draw()
 end
 
--- Squad ------------------------------------------------------------------------------------------------------------
+local function turnPage(by: number)
+	local at = table.find(ORDER, front) :: number
+	Home.choose(ORDER[(at - 1 + by) % #ORDER + 1], true)
+end
+
+local function makeCard(id: string): Card
+	local battle = id == "battle"
+	local hit = UiKit.new("TextButton", { Name = "Poster_" .. id, Text = "", AutoButtonColor = false, Size = off(frontWide, fanTall) }, fan)
+	local poster = Posters.new(id, { Name = "Art", Size = UDim2.fromScale(1, 1) }, hit)
+	local inner = poster.inner
+	-- large: OPERATION and its name on one line; beside it: one word under the other
+	local whole = table.concat(poster.title, " ")
+	local letter = Bold.fit(whole, fanTall * 0.16, frontWide - 24, "title")
+	local big = UiKit.group({ Name = "Title", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -10), Size = UDim2.new(1, 0, 0, letter * 1.3 + 20), ZIndex = 4 }, inner)
+	Bold.name(if battle then "RED OR BLUE" else "OPERATION", if small then 20 else 21, { Size = UDim2.new(1, 0, 0, 22) }, big, Bold.white, "Center")
+	Bold.words(whole, letter, { AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, letter * 1.2) }, big, Bold.white, "Center", nil, "title")
+	local side = if small then 27 else 33
+	local little = UiKit.group({ Name = "Little", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -8), Size = UDim2.new(1, 0, 0, side * 2), ZIndex = 4 }, inner)
+	for i, word in poster.title do
+		Bold.words(word, side, { Position = off(0, (i - 1) * side), Size = UDim2.new(1, 0, 0, side) }, little, Bold.white, "Center", nil, "title")
+	end
+	local row = UiKit.group({ Name = "Stars", Position = off(12, 10), Size = off(110, 28), ZIndex = 5 }, inner)
+	local lock = UiKit.group({ Name = "Lock", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, if small then 30 else 60), Size = UDim2.new(1, 0, 0, 60), ZIndex = 6, Visible = false }, inner)
+	local rim = UiKit.group({ Name = "Rim", Position = off(-5, -5), Size = UDim2.new(1, 10, 1, 10), ZIndex = 7 }, hit)
+	UiKit.stroke(rim, Bold.go, 2, 0)
+	hit.Activated:Connect(function()
+		if id == front then
+			if battle or Progress.open(id, 1) then
+				Home.play()
+			end
+		else
+			Home.choose(id, true)
+		end
+	end)
+	UiKit.ring(hit, 0)
+	return { id = id, box = hit, poster = poster, stars = row, starKey = "", dark = nil, big = big, little = little, lock = lock, rim = rim }
+end
+
+local function drawCard(card: Card)
+	local id = card.id
+	local battle = id == "battle"
+	local dark = not battle and not Progress.open(id, 1)
+	if card.dark ~= dark then
+		if card.dark ~= nil or dark then
+			card.poster.set(dark)
+		end
+		card.dark = dark
+		card.lock:ClearAllChildren()
+		card.lock.Visible = dark
+		if dark then
+			local need = Ops.Operations[id].needs
+			local slab = Bold.slab({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 52) }, card.lock, Bold.ink, 0)
+			Bold.icon("lock", 9, { AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2) }, slab.face, Bold.soft)
+			local text = if need then "WIN " .. string.upper(Ops.Operations[need.op].name) else "SOON"
+			Bold.words(text, Bold.fit(text, 18, sideWide - 4), { Position = off(0, 26), Size = UDim2.new(1, 0, 0, 22) }, slab.face, Bold.white, "Center", 0)
+		end
+	end
+	local have = if battle then 0 else Progress.stars(id, if id == front then level else Progress.level(id))
+	local key = `{have}{dark}{id == front}`
+	if card.starKey ~= key and not battle then
+		card.starKey = key
+		card.stars:ClearAllChildren()
+		card.stars.Visible = not dark
+		local size = if id == front then (if small then 28 else 32) else (if small then 22 else 24)
+		card.stars.AnchorPoint = if id == front then V2(0, 0) else V2(0.5, 0)
+		card.stars.Position = if id == front then off(12, 10) else UDim2.new(0.5, 0, 0, 8)
+		card.stars.Size = off(size * 3.6, size)
+		for i = 1, 3 do
+			Bold.star(size, i <= have, { Position = off((i - 1) * size * 1.3, 0) }, card.stars)
+		end
+	end
+end
+
+-- The plane -----------------------------------------------------------------------------------------------------------
+
+local function drawPlane()
+	if ctx.Hangar.isOpen() then -- something else stands there now
+		return
+	end
+	local id, look = UiKit.myLook(Paints.Squad)
+	local me = Players.LocalPlayer.UserId
+	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{Avatars.ready(me)}{MeshKit.whole(id .. "Menu")}`
+	if key ~= HangarSet.key() then
+		look.rider = not MeshKit.whole(id .. "Menu") -- an empty cockpit: you stand beside it. The uploaded jets have smoked glass
+		HangarSet.plane(PlaneModel.build(id, look, { fine = true, show = true, scale = HangarSet.fit(id) }), key)
+	end
+	HangarSet.crew({ { who = me, kind = 1, at = "owner" } })
+	local text = string.upper(if Kits.Planes[id] then Kits.Planes[id].name else id)
+	plate.name.Text = text
+	plate.line.Size = off(Bold.width(text, plate.name.TextSize / 0.72, "name"), 2)
+	local want = Progress.nextPlane()
+	if want then
+		HangarSet.next(PlaneModel.build(want, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { detail = not small, fine = not small, show = true, scale = HangarSet.fit(want) * 0.9 }), `{want}{MeshKit.whole(want .. "Menu")}`)
+	else
+		HangarSet.next(nil, "")
+	end
+end
+
+-- Somebody here is flying already
+local function drawJoin()
+	local mode, who, count, user = Progress.playing()
+	join.box.gui.Visible = who ~= nil
+	chips.box.Visible = who == nil and front ~= "battle"
+	if who then
+		join.box.set(if mode == "Battle" then `JOIN {string.upper(who)}: BATTLE` else `JOIN {string.upper(who)}  {count}/3`)
+		join.box.label.TextSize = Bold.fit(join.box.label.Text, if small then 24 else 28, join.box.gui.Size.X.Offset * 0.76)
+		if join.of ~= user then
+			join.of = user
+			join.face.Image = `rbxthumb://type=AvatarHeadShot&id={user}&w=150&h=150`
+		end
+	end
+end
+
+local function drawAll()
+	local view: any = UiKit.profile
+	if not open or not view then
+		return
+	end
+	if not chosen then
+		local id = Progress.next()
+		if id ~= front then
+			front = id
+			spread(true)
+		end
+		level = Progress.level(front)
+	end
+	drawPlane()
+	for _, card in cards do
+		drawCard(card)
+	end
+	local text, kind, on = goText()
+	go.set(text, kind, on)
+	go.gui.Mark.Visible = on
+	go.label.Position = off(if on then goShift else 0, 0)
+	for i, chip in chips.list do
+		local can = Progress.open(front, i)
+		chip.set(nil, if i == level then "paper" else "dark", can)
+		chip.gui.Lock.Visible = not can
+	end
+	stars.label.Text = `{Progress.allStars()}`
+	saving.Visible = view.status == "temporary"
+	local want, price = Progress.nextPlane()
+	tag.box.Visible = want ~= nil
+	if want then
+		tag.name.Text = string.upper(Kits.Planes[want].name)
+		tag.price.Text = UiKit.comma(price)
+		tag.bar.Size = UDim2.fromScale(math.clamp(view.parts / math.max(price, 1), 0.03, 1), 1)
+	end
+	news.Visible = PickCard.waiting() > 0 or (want ~= nil and view.parts >= price)
+	drawJoin()
+end
+draw = drawAll
+
+-- Friends ----------------------------------------------------------------------------------------------------------------
 
 local function drawSquad()
 	local view = UiKit.profile
-	if not view then
+	if not view or not squad.open then
 		return
 	end
 	local mine = view.squad
-	squadLine.Text = if mine then `{#mine.members} flying` else "With friends"
-	if not squad.open then
-		return
-	end
 	squad.code.Text = if mine then mine.code else "-----"
 	squad.make.gui.Visible = mine == nil
 	squad.leave.gui.Visible = mine ~= nil
-	local lines: { string } = {}
-	if mine then
-		for _, member in mine.members do
-			table.insert(lines, tostring(member))
-		end
-	elseif type(view.friends) == "table" and #view.friends > 0 then
-		table.insert(lines, "Friends in this house: " .. table.concat(view.friends :: any, ", "))
-	else
-		table.insert(lines, "Start a squad and read the code out, or type a friend's.")
+	squad.list:ClearAllChildren()
+	local names: { any } = if mine then mine.members else (view.friends :: any) or {}
+	squad.head.Text = if mine then "YOUR SQUAD" elseif #names > 0 then "FRIENDS HERE" else "SAY THIS CODE OUT LOUD"
+	for i = 1, math.min(#names, Shop.Squad.size) do
+		local slab = Bold.slab({ Position = off((i - 1) % 2 * 190, (i - 1) // 2 * 46), Size = off(184, 40) }, squad.list, Bold.nightUp, 8)
+		local name = tostring(names[i])
+		Bold.words(name, math.min(21, 150 / (#name * 0.5)), { Size = UDim2.fromScale(1, 1) }, slab.face, Bold.white, "Center", 0)
 	end
-	squad.list.Text = table.concat(lines, if mine then "\n" else " ")
 end
 
 local function closeSquad()
@@ -151,27 +325,26 @@ end
 
 local function buildSquad()
 	local s = UiKit.screen("Squad", 40)
-	UiKit.backdrop(s.root, 0.3)
-	local card = UiKit.card({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(660, 372) }, s.root, 14, 1.4)
-	local body = card.body
-	UiKit.stripes({ Position = UDim2.fromOffset(22, 20), Size = UDim2.fromOffset(16, 42) }, body, true)
-	UiKit.text("SQUAD", { Position = UDim2.fromOffset(50, 14), Size = UDim2.fromOffset(200, 38) }, body, "display", 34, C.paperInk)
-	UiKit.text(`Up to {Shop.Squad.size}, always on the same team`, { Position = UDim2.fromOffset(50, 48), Size = UDim2.fromOffset(360, 20) }, body, "body", 15, C.paperMute)
-	UiKit.button({
-		text = "CLOSE",
-		kind = "navy",
-		size = 19,
+	local shade = UiKit.new("Frame", { Name = "Shade", Position = off(-160, -160), Size = UDim2.new(1, 320, 1, 320), BackgroundColor3 = Bold.ink, BackgroundTransparency = 0.12, Active = true, ZIndex = 0 }, s.root)
+	UiKit.fade(shade, 0.06, 0.2, 20)
+	local page = UiKit.group({ Name = "Page", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = off(860, 440), ZIndex = 2 }, s.root)
+	Bold.words("FRIENDS", 74, { Position = off(0, -6), Size = off(400, 74) }, page)
+	Bold.words("+10% coins together", 25, { Position = off(4, 64), Size = off(400, 28) }, page, Bold.soft, "Left", 2)
+	Bold.button({
+		text = "BACK",
+		kind = "dark",
+		size = 25,
+		lip = 4,
+		lean = 10,
 		sound = "UiClose",
 		onClick = closeSquad,
-		props = { AnchorPoint = V2(1, 0), Position = UDim2.new(1, -16, 0, 14), Size = UDim2.fromOffset(104, Ui.Touch) },
-	}, body)
-	UiKit.rule({ Position = UDim2.fromOffset(22, 88), Size = UDim2.new(1, -44, 0, 2) }, body, C.paperInk, 0.1)
-	UiKit.text("Your code", { Position = UDim2.fromOffset(22, 98), Size = UDim2.fromOffset(200, 24) }, body, "body", 16, C.paperMute)
-	local ticket = UiKit.new("Frame", { Position = UDim2.fromOffset(22, 126), Size = UDim2.fromOffset(290, 78), BackgroundColor3 = Color3.new(1, 1, 1) }, body)
-	UiKit.corner(ticket, 10)
-	UiKit.gradient(ticket, C.navyUp, C.navy)
-	local code = UiKit.text("", { Size = UDim2.new(1, 0, 1, -3) }, ticket, "display", 52, C.brassUp, "Center")
-	local list = UiKit.text("", { Position = UDim2.fromOffset(22, 212), Size = UDim2.fromOffset(290, 84), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top }, body, "body", 16, C.paperInk)
+		props = { Name = "Back", AnchorPoint = V2(1, 0), Position = UDim2.new(1, 0, 0, 6), Size = off(118, Ui.Touch) },
+	}, page)
+	-- left: your code, and who is with you
+	local ticket = Bold.slab({ Name = "Ticket", Position = off(0, 112), Size = off(410, 236) }, page, Bold.night, 24)
+	local head = Bold.words("", 22, { Position = off(0, 10), Size = UDim2.new(1, 0, 0, 26) }, ticket.face, Bold.soft, "Center", 0)
+	local code = Bold.words("", 84, { Name = "Code", Position = off(0, 38), Size = UDim2.new(1, 0, 0, 88) }, ticket.face, Bold.white, "Center", 0)
+	local list = UiKit.group({ Name = "Names", Position = off(-8, 134), Size = off(380, 92) }, ticket.face)
 	local busy = false
 	local function ask(name: string, data: any?): any
 		if busy then
@@ -183,322 +356,264 @@ local function buildSquad()
 		drawSquad()
 		return answer
 	end
-	local make = UiKit.button({
+	local make = Bold.button({
 		text = "START A SQUAD",
-		kind = "brass",
-		size = 22,
+		kind = "good",
+		size = 32,
 		onClick = function()
 			ask("SquadCreate")
 		end,
-		props = { Position = UDim2.fromOffset(22, 296), Size = UDim2.fromOffset(290, Ui.Touch) },
-	}, body)
-	local leave = UiKit.button({
-		text = "LEAVE SQUAD",
-		kind = "card",
-		size = 22,
+		props = { Name = "Make", Position = off(0, 366), Size = off(400, 66) },
+	}, page)
+	local leave = Bold.button({
+		text = "LEAVE",
+		kind = "dark",
+		size = 28,
 		onClick = function()
 			ask("SquadLeave")
 		end,
-		props = { Position = UDim2.fromOffset(22, 296), Size = UDim2.fromOffset(290, Ui.Touch), Visible = false },
-	}, body)
-	UiKit.text("Join with a code", { Position = UDim2.fromOffset(346, 98), Size = UDim2.fromOffset(280, 24) }, body, "body", 16, C.paperMute)
-	local field = UiKit.new("Frame", { Position = UDim2.fromOffset(346, 126), Size = UDim2.fromOffset(180, Ui.Touch), BackgroundColor3 = Color3.fromRGB(255, 253, 246) }, body)
-	UiKit.corner(field, 9)
-	UiKit.stroke(field, C.paperMute, 1.5, 0.4)
+		props = { Name = "Leave", Position = off(0, 366), Size = off(200, 66), Visible = false },
+	}, page)
+	-- right: a friend's code, or call one over
+	Bold.words("Got a code?", 30, { Position = off(450, 116), Size = off(380, 34) }, page, Bold.white, "Left", 2)
+	local field = Bold.slab({ Name = "Field", Position = off(440, 158), Size = off(256, 72) }, page, Bold.paper, 14)
 	local typed = UiKit.new("TextBox", {
+		Name = "Typed",
 		Size = UDim2.fromScale(1, 1),
 		Text = "",
 		PlaceholderText = "CODE",
-		PlaceholderColor3 = C.paperMute,
+		PlaceholderColor3 = Bold.empty,
 		ClearTextOnFocus = false,
-		FontFace = UiKit.font("head"),
-		TextSize = 28,
-		TextColor3 = C.paperInk,
-	}, field)
-	UiKit.button({
+		FontFace = Bold.Heavy,
+		TextSize = 44,
+		TextColor3 = Bold.ink,
+	}, field.face)
+	Bold.button({
 		text = "JOIN",
-		kind = "brass",
-		size = 22,
+		kind = "good",
+		size = 34,
 		onClick = function()
 			local answer = ask("SquadJoin", { code = string.upper((string.gsub(typed.Text, "%s", ""))) })
 			if answer and answer.ok then
 				typed.Text = ""
 			end
 		end,
-		props = { Position = UDim2.fromOffset(536, 126), Size = UDim2.fromOffset(102, Ui.Touch) },
-	}, body)
-	UiKit.text("Codes work only in the same house. An invite brings a friend here, straight into your squad. Together you both earn 10% more parts.", { Position = UDim2.fromOffset(346, 212), Size = UDim2.fromOffset(292, 80), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top }, body, "body", 16, C.paperInk)
-	UiKit.button({
-		text = "INVITE FRIENDS",
-		kind = "navy",
-		size = 22,
+		props = { Name = "JoinCode", Position = off(704, 158), Size = off(156, 72) },
+	}, page)
+	Bold.button({
+		text = "INVITE A FRIEND",
+		kind = "go",
+		size = 40,
 		onClick = function()
 			UiKit.invite()
 		end,
-		props = { Position = UDim2.fromOffset(346, 296), Size = UDim2.fromOffset(292, Ui.Touch) },
-	}, body)
+		props = { Name = "Invite", Position = off(440, 330), Size = off(420, 102) },
+	}, page)
+	Bold.words("They land right in your squad!", 22, { Position = off(452, 294), Size = off(400, 26) }, page, Bold.white, "Left", 2)
 	s.show(false)
-	squad = { screen = s, open = false, code = code, list = list, make = make, leave = leave, typed = typed }
+	squad = { screen = s, open = false, code = code, list = list, head = head, make = make, leave = leave }
 end
 
--- Home --------------------------------------------------------------------------------------------------------------
+-- Building it -----------------------------------------------------------------------------------------------------------
 
-local function drawPlane()
-	local id, look = UiKit.myLook(if flying then nil else 1)
-	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{look.team}{Avatars.ready(Players.LocalPlayer.UserId)}`
-	if key ~= shownPlane then
-		shownPlane = key
-		local model = Avatars.build(id, look, Players.LocalPlayer.UserId)
-		plane = model
-		stage.set({ model, UiKit.stand(-1.4) } :: any)
-		planeName.Text = string.upper(Kits.Planes[id].name)
-		planeRole.Text = Kits.Planes[id].good
+-- One of the four doors: black glass, a line picture, its name
+local function door(i: number, text: string, icon: string, wide: number, tall: number, onClick: () -> ()): any
+	local hit = UiKit.new("TextButton", { Name = text, Text = "", AutoButtonColor = false, Position = off((i - 1) * (wide + 7), 0), Size = off(wide, tall) }, corner)
+	local shape = Bold.shape(UiKit.group({ Name = "Plate", Size = UDim2.fromScale(1, 1) }, hit), tall, "", 0)
+	local function dress(up: boolean)
+		shape.paint(Bold.ink, nil, if up then Theme.Glass.clear * 0.5 else Theme.Glass.clear)
+		shape.line(Theme.Glass.line, if up then Theme.Glass.lineUp else Theme.Glass.lineClear)
 	end
-end
-
--- One card under your level, for the best reason to press FLY today: a choice to make, a free plane, or tomorrow's
-local function drawOffer(view: any, played: boolean)
-	local id = view.loaner
-	local tomorrow = view.tomorrow
-	local picks = PickCard.waiting()
-	local top, title, line, button, show, act = "", "", "", "", "", ""
-	if not played or view.status ~= "ready" then
-		offer.box.Visible = false -- nothing nags a first-timer
-		return
-	elseif picks > 0 then
-		top, title, button, show, act = "LEVEL CHOICE", "A LOOK, FREE", "PICK", (view.pickOffer or {})[1] or "", "pick"
-		line = if picks > 1 then `{picks} choices waiting` else "Pick one of two"
-	elseif id and view.loanerLeft > 0 then
-		local name = Kits.Planes[id].name
-		local on = UiKit.flyingPlane() == id
-		top, title, show = "TODAY", `FLY {string.upper(name)} FREE`, id
-		line = if on then "On your stand now" elseif view.loanerLeft == 1 then "1 match left" else `{view.loanerLeft} matches left`
-		button, act = if on then "" else "TRY", "try"
-	elseif id and view.owned[id] and UiKit.nextKit() == nil then
-		top, title, line, show = "TODAY", `{string.upper(Kits.Planes[id].name)} DAY`, "Double mastery today", id
-	elseif tomorrow and Kits.Planes[tomorrow] and not view.owned[tomorrow] then
-		top, title, line, show = "TOMORROW", `FLY {string.upper(Kits.Planes[tomorrow].name)} FREE`, "Three matches on us", tomorrow
-	end
-	offer.box.Visible = title ~= ""
-	offer.top.Text, offer.title.Text, offer.line.Text = top, title, line
-	offer.button.gui.Visible = button ~= ""
-	offer.button.set(button)
-	local room = if button == "" then -128 else -206
-	offer.title.Size, offer.line.Size = UDim2.new(1, room, 0, 32), UDim2.new(1, room, 0, 22)
-	offer.act = act
-	if offer.shown ~= show then
-		offer.shown = show
-		local kit = Kits.Planes[show]
-		if kit then
-			local _, look = UiKit.myLook(1)
-			look.mastery = 0
-			offer.view.set(PlaneModel.build(show, look, { detail = false }))
-			offer.view.aim(215, 22)
-		else
-			for _, item in Kits.Cosmetics do
-				if item.id == show then
-					ctx.ShopUi.dress(offer.view, item)
-				end
-			end
-		end
-	end
-end
-
-local function takeOffer()
-	if offer.act == "pick" then
-		PickCard.open()
-	elseif offer.act == "try" and not asking then
-		asking = true
-		ctx.Workbench.fly(offer.shown)
-		asking = false
-	end
-end
-
-local function draw()
-	local view = UiKit.profile
-	if not open or not view then
-		return
-	end
-	drawPlane()
-	level.label.Text = if view.stars > 0 then `PILOT LEVEL {view.level}, ACE {view.stars}` else `PILOT LEVEL {view.level}`
-	level.bar.set(UiKit.levelShare(view))
-	saving.Visible = view.status == "temporary"
-
-	local id, have = UiKit.nextKit()
-	if id then
-		local piece = PlaneModel.pieces(id)[have + 1]
-		local price = UiKit.piecePrice(id, have + 1)
-		nextUp.title.Text = `{Kits.Planes[id].name}: {piece.label}`
-		nextUp.line.Text = if view.parts >= price then "Ready to snap on" else `{UiKit.comma(view.parts)} of {UiKit.comma(price)} parts`
-		nextUp.bar.set(view.parts / math.max(price, 1))
-		local key = id .. have
-		if nextUp.shown ~= key then
-			nextUp.shown = key
-			local _, look = UiKit.myLook(1)
-			nextUp.view.set(PlaneModel.split(id, look)[piece.name])
-		end
-	else
-		nextUp.title.Text = "All six kits built"
-		nextUp.line.Text = "Now make them yours"
-		nextUp.bar.set(1)
-	end
-
-	-- nothing nags a first-timer: goals and gifts start after the first match
-	local played = (view.stats.match or 0) >= 1
-	local waiting = if played then ctx.Goals.waiting() else 0
-	drawOffer(view, played)
-	badge.box.Visible = waiting > 0
-	badge.label.Text = tostring(waiting)
-	goalLine.Text = if played and view.dailyReady then "Gift ready" elseif waiting > 0 then "Claim parts" else "Earn parts"
-	drawSquad()
-end
-
-local function door(text: string, x: number, y: number, model: any, view: any, onClick: () -> ()): (any, any)
-	local button = UiKit.button({
-		text = "",
-		kind = "navy",
-		radius = 12,
-		onClick = onClick,
-		props = { Name = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(140, 116) },
-	}, nil)
-	view.aspect = 124 / 66
-	UiKit.view({ Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 64), ZIndex = 3 }, model, view, button.face)
-	UiKit.text(text, { Position = UDim2.fromOffset(0, 67), Size = UDim2.new(1, 0, 0, 24), ZIndex = 3 }, button.face, "head", 19, C.light, "Center")
-	local line = UiKit.text("", { Position = UDim2.fromOffset(0, 89), Size = UDim2.new(1, 0, 0, 18), ZIndex = 3 }, button.face, "body", 14, C.mute, "Center")
-	return button.gui, line
+	dress(false)
+	Bold.icon(icon, tall * 0.2, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.37), ZIndex = 3 }, hit, Bold.white, math.max(1.6, tall * 0.021))
+	Bold.words(text, if small then 20 else 23, { Name = "Label", AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -tall * 0.05), Size = UDim2.new(1, 0, 0, tall * 0.3), ZIndex = 3 }, hit, Bold.white, "Center", 0)
+	hit.MouseEnter:Connect(function()
+		UiKit.sound("UiHover")
+		dress(true)
+	end)
+	hit.MouseLeave:Connect(function()
+		dress(false)
+	end)
+	hit.Activated:Connect(function()
+		UiKit.sound("UiTap")
+		onClick()
+	end)
+	UiKit.ring(hit, 0)
+	return hit
 end
 
 local function build()
 	screen = UiKit.screen("Home", 10)
 	local root = screen.root
-	-- the live house shows through; only the edges darken, so words stay readable
-	local left = UiKit.new("Frame", { Name = "Shade", Position = UDim2.fromOffset(-160, -160), Size = UDim2.new(0.55, 160, 1, 320), BackgroundColor3 = C.ink }, root)
-	UiKit.fade(left, 0.12, 1, 0)
-	local rightShade = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(1, 0), Position = UDim2.new(1, 160, 0, -160), Size = UDim2.new(0.42, 160, 1, 320), BackgroundColor3 = C.ink }, root)
-	UiKit.fade(rightShade, 1, 0.25, 0)
+	small = screen.height < 600
+	-- the hangar is the picture; only behind the letters it darkens
+	local floor = UiKit.new("Frame", { Name = "Shade", AnchorPoint = V2(0, 1), Position = UDim2.new(0, -160, 1, 160), Size = UDim2.new(1, 320, 0, 160 + (if small then 150 else 200)), BackgroundColor3 = Bold.ink, ZIndex = 0 }, root)
+	UiKit.fade(floor, 1, 0.1, 90)
 
-	UiKit.stripes({ Position = UDim2.fromOffset(28, 72), Size = UDim2.fromOffset(22, 94) }, root, true)
-	local a = UiKit.text(Ui.Title[1], { Position = UDim2.fromOffset(64, 62), Size = UDim2.fromOffset(300, 48) }, root, "display", 42, C.cream)
-	local b = UiKit.text(Ui.Title[2], { Position = UDim2.fromOffset(64, 103), Size = UDim2.fromOffset(330, 70) }, root, "display", 62, C.brassUp)
-	for _, label in { a, b } do
-		UiKit.outline(label, 2, C.ink, 0.5)
+	local tap = UiKit.new("TextButton", { Name = "Tap", Text = "", AutoButtonColor = false, Position = UDim2.fromScale(0.14, 0.16), Size = UDim2.new(0.46, 0, 0.6, 0), Selectable = false }, root)
+	tap.Activated:Connect(function()
+		HangarSet.tap()
+		UiKit.sound("PlaneStart")
+	end)
+
+	-- the right side: posters, the levels, then the one big button; as wide as each other
+	local margin, foot = if small then 22 else 46, if small then 18 else 40
+	local wide = if small then 350 else 404
+	local playTall, chipTall = if small then 86 else 110, if small then Ui.Touch else 48
+	local head = if small then 62 else 84
+	fanTall = math.min(screen.height - foot - playTall - 12 - chipTall - 14 - head, if small then 330 else 420)
+	frontWide = math.floor(math.min(wide * 0.665, fanTall * 0.72))
+	sideWide = wide - frontWide - GAP
+	fan = UiKit.group({ Name = "Fan", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -margin, 1, -(foot + playTall + 12 + chipTall + 14)), Size = off(wide, fanTall), ZIndex = 3 }, root)
+	for _, id in ORDER do
+		cards[id] = makeCard(id)
 	end
-
-	-- pilot level
-	level = {
-		label = UiKit.text("", { Position = UDim2.fromOffset(30, 184), Size = UDim2.fromOffset(280, 24) }, root, "head", 18, C.light),
-		bar = UiKit.bar({ Position = UDim2.fromOffset(30, 212), Size = UDim2.fromOffset(250, 11) }, root, Color3.fromRGB(140, 190, 255), Ui.Team[2].main),
-	}
-	saving = UiKit.text("Your save is taking a while. Fly on, we keep trying.", { Position = UDim2.fromOffset(30, 230), Size = UDim2.fromOffset(280, 42), TextWrapped = true, Visible = false }, root, "body", 14, C.warn)
-
-	local ticket = UiKit.plate({ Name = "Offer", Position = UDim2.fromOffset(28, 240), Size = UDim2.fromOffset(330, 100), Visible = false }, root, 12, 0.04, 0.8)
-	ticket.body:FindFirstChildOfClass("UIStroke").Color = C.brass
-	UiKit.new("Frame", { Size = UDim2.new(0, 6, 1, -24), Position = UDim2.fromOffset(0, 12), BackgroundColor3 = C.brass }, ticket.body)
-	offer = {
-		box = ticket.holder,
-		view = UiKit.view({ Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(96, 84) }, nil, { yaw = 215, tilt = 22, margin = 1 }, ticket.body),
-		top = UiKit.text("", { Position = UDim2.fromOffset(116, 12), Size = UDim2.fromOffset(120, 18) }, ticket.body, "strong", 14, C.brassUp),
-		title = UiKit.text("", { Position = UDim2.fromOffset(116, 30), Size = UDim2.new(1, -206, 0, 32) }, ticket.body, "display", 24, C.light),
-		line = UiKit.text("", { Position = UDim2.fromOffset(116, 63), Size = UDim2.new(1, -206, 0, 22) }, ticket.body, "body", 14, C.mute),
-		button = UiKit.button({
-			text = "",
-			kind = "brass",
-			size = 23,
-			onClick = takeOffer,
-			props = { Name = "Offer", AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(78, 66) },
-		}, ticket.body),
-		shown = "",
-		act = "",
-	}
-
-	-- what the next parts buy: an open kit box
-	local card = UiKit.card({ AnchorPoint = V2(0, 1), Position = UDim2.new(0, 28, 1, -24), Size = UDim2.fromOffset(330, 118) }, root, 12, 1)
-	local hit = UiKit.new("TextButton", { Name = "NextPiece", Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), ZIndex = 5 }, card.holder)
-	UiKit.ring(hit, 12)
-	hit.Activated:Connect(function()
-		UiKit.sound("UiTap")
-		ctx.Workbench.open()
+	spread(true)
+	local start: Vector3? = nil
+	fan.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			start = input.Position
+		end
 	end)
-	local tray = UiKit.new("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(110, 98), BackgroundColor3 = Color3.new(1, 1, 1) }, card.body)
-	UiKit.corner(tray, 8)
-	UiKit.gradient(tray, Color3.fromRGB(44, 74, 116), C.navy)
-	nextUp = {
-		view = UiKit.view({ Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(98, 86) }, nil, { yaw = 215, tilt = 26, margin = 1.08 }, tray),
-		title = UiKit.text("", { Position = UDim2.fromOffset(132, 30), Size = UDim2.new(1, -142, 0, 28), TextTruncate = Enum.TextTruncate.AtEnd }, card.body, "head", 21, C.paperInk),
-		line = UiKit.text("", { Position = UDim2.fromOffset(132, 57), Size = UDim2.new(1, -142, 0, 22) }, card.body, "body", 15, C.paperInk),
-		bar = UiKit.bar({ Position = UDim2.fromOffset(132, 86), Size = UDim2.new(1, -150, 0, 13) }, card.body, C.brassUp, C.brass, true),
-		shown = "",
-	}
-	UiKit.text("NEXT PIECE", { Position = UDim2.fromOffset(132, 10), Size = UDim2.new(1, -142, 0, 20) }, card.body, "strong", 14, C.paperMute)
-
-	-- your plane on its stand
-	stage = UiKit.view({ Name = "Plane", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, 10, 0.47, 0), Size = UDim2.new(0.42, 0, 0.62, 0), ZIndex = 2 }, nil, { spin = true, tilt = 13, margin = 1, aspect = 1.2, fov = 22 }, root)
-	planeName = UiKit.text("", { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 10, 1, -58), Size = UDim2.fromOffset(260, 40), ZIndex = 3 }, root, "display", 32, C.light, "Center")
-	planeRole = UiKit.text("", { AnchorPoint = V2(0.5, 1), Position = UDim2.new(0.5, 10, 1, -36), Size = UDim2.fromOffset(280, 22), ZIndex = 3 }, root, "body", 15, C.light, "Center")
-	UiKit.outline(planeName, 2)
-	UiKit.outline(planeRole, 1.5)
-
-	-- top right
-	UiKit.partsPill({ AnchorPoint = V2(1, 0), Position = UDim2.new(1, -150, 0, 17) }, root)
-	UiKit.button({
-		text = "SETTINGS",
-		kind = "navy",
-		size = 19,
-		onClick = function()
-			ctx.Settings.open()
-		end,
-		props = { Name = "Settings", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -24, 0, 10), Size = UDim2.fromOffset(116, Ui.Touch) },
-	}, root)
-
-	-- four doors and the big button
-	local side = UiKit.group({ AnchorPoint = V2(1, 1), Position = UDim2.new(1, -24, 1, -24), Size = UDim2.fromOffset(290, 364) }, root)
-	local bench, benchLine = door("WORKBENCH", 0, 0, PlaneModel.sprue("dart", 0, { paint = "", decal = "", trail = "", burst = "", propeller = "", team = 1 }), { yaw = 196, tilt = 8, margin = 1 }, function()
-		ctx.Workbench.open()
+	UserInputService.InputBegan:Connect(function()
+		filming = false
 	end)
-	benchLine.Text = "Build planes"
-	bench.Parent = side
-	local looks, looksLine = door("PAINT SHOP", 150, 0, pot(), { yaw = 20, tilt = 26, margin = 1.02 }, function()
-		ctx.ShopUi.open()
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if start and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			local dx = input.Position.X - start.X
+			start = nil
+			if open and UiKit.top() == "Home" and math.abs(dx) > 40 then
+				turnPage(if dx < 0 then 1 else -1)
+			end
+		end
 	end)
-	looksLine.Text = "New looks"
-	looks.Parent = side
-	local goals, line = door("GOALS", 0, 126, cup(), { yaw = 16, tilt = 12, margin = 1 }, function()
-		ctx.Goals.open()
-	end)
-	goalLine = line
-	goals.Parent = side
-	local dot = UiKit.new("Frame", { AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(1, -12, 0, 10), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = Ui.Team[1].main, ZIndex = 6, Visible = false }, goals)
-	UiKit.corner(dot)
-	UiKit.stroke(dot, C.cream, 2.5)
-	badge = { box = dot, label = UiKit.text("1", { Size = UDim2.fromScale(1, 0.96) }, dot, "head", 19, C.light, "Center") }
-	local mates, matesLine = door("SQUAD", 150, 126, pair(), { yaw = 200, tilt = 24, margin = 1 }, openSquad)
-	squadLine = matesLine
-	mates.Parent = side
 
-	fly = UiKit.button({
-		text = "FLY",
-		kind = "brass",
-		size = 60,
-		font = "display",
-		radius = 16,
-		lip = 7,
+	local letter = if small then 58 else 70
+	go = Bold.button({
+		text = "PLAY",
+		kind = "go",
+		font = "name",
+		size = letter,
 		sound = "UiPlay",
 		onClick = function()
 			Home.play()
 		end,
-		props = { Name = "Fly", Position = UDim2.fromOffset(0, 256), Size = UDim2.fromOffset(290, 108) },
-	}, side)
-	-- the whole game in three words, on the button that starts it
-	fly.label.Position = UDim2.fromOffset(0, -11)
-	UiKit.text(Missions.Goal, { AnchorPoint = V2(0, 1), Position = UDim2.new(0, 0, 1, -9), Size = UDim2.new(1, 0, 0, 24), ZIndex = 4 }, fly.face, "strong", 18, C.paperInk, "Center")
-	-- a gloss across the top of the switch
-	local gloss = UiKit.new("Frame", { Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 0.36, 0), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 2 }, fly.face)
-	UiKit.corner(gloss, 11)
-	UiKit.fade(gloss, 0.55, 0.95, 90)
+		props = { Name = "Play", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -margin, 1, -foot), Size = off(wide, playTall), ZIndex = 12 },
+	}, root)
+	goShift = letter * 0.42
+	Bold.triangle(letter * 0.44, { Name = "Mark", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0.5, goShift - Bold.width("PLAY", letter, "name") / 2 - letter * 0.52, 0.5, 0), ZIndex = 5 }, go.gui, Bold.onGo)
 
-	screen.onLayout(function(s)
-		stage.shape((s.width * 0.42) / (s.height * 0.62))
+	-- Easy, Hard, Legend
+	local row = UiKit.group({ Name = "Levels", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -margin, 1, -(foot + playTall + 12)), Size = off(wide, chipTall), ZIndex = 14, Visible = false }, root)
+	chips = { box = row, list = {} }
+	for i, def in Ops.Levels do
+		local chip = Bold.button({
+			text = string.upper(def.name),
+			kind = "dark",
+			size = if small then 23 else 25,
+			onClick = function()
+				level = i
+				draw()
+			end,
+			props = { Name = "Level" .. i, Position = UDim2.fromScale((i - 1) / 3, 0), Size = UDim2.new(1 / 3, 0, 0, chipTall) },
+		}, row)
+		Bold.icon("lock", 8, { Name = "Lock", AnchorPoint = V2(0.5, 0.5), Position = UDim2.new(0, 16, 0.5, -3), ZIndex = 5, Visible = false }, chip.gui, Bold.soft)
+		chips.list[i] = chip
+	end
+	local joiner = Bold.button({
+		text = "JOIN",
+		kind = "good",
+		size = if small then 24 else 28,
+		onClick = function()
+			Home.play("Join")
+		end,
+		props = { Name = "Join", AnchorPoint = V2(1, 1), Position = UDim2.new(1, -margin, 1, -(foot + playTall + 12)), Size = off(wide, chipTall), ZIndex = 14, Visible = false },
+	}, root)
+	-- whose plane it is: their own face
+	local photo = UiKit.new("ImageLabel", { Name = "Friend", AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = off(chipTall - 8, chipTall - 8), BackgroundColor3 = Bold.seat, ZIndex = 8 }, joiner.gui)
+	join = { box = joiner, face = photo, of = 0 }
+
+	-- top right: stars, coins, the gear, on one plate
+	local bank = UiKit.group({ Name = "Bank", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -margin, 0, if small then 4 else 26), Size = off(330, 50), ZIndex = 9 }, root)
+	local shape = Bold.shape(UiKit.group({ Name = "Plate", Size = UDim2.fromScale(1, 1) }, bank), 50, "tr bl", 11)
+	shape.paint(Bold.ink, nil, Theme.Glass.clear)
+	shape.line(Theme.Glass.line, Theme.Glass.lineClear)
+	for _, x in { 100, 268 } do
+		UiKit.new("Frame", { Name = "Rule", Position = off(x, 11), Size = off(1, 28), BackgroundColor3 = Theme.Glass.line, BackgroundTransparency = 0.65, ZIndex = 2 }, bank)
+	end
+	local starHit = UiKit.new("TextButton", { Name = "AllStars", Text = "", AutoButtonColor = false, Position = off(0, -4), Size = off(100, Ui.Touch), ZIndex = 9 }, bank)
+	Bold.star(30, true, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0), ZIndex = 5 }, starHit)
+	stars = { box = starHit, label = Bold.words("0", 32, { Position = off(54, 0), Size = UDim2.new(1, -54, 1, 0) }, starHit, Bold.white, "Left", 0) }
+	starHit.Activated:Connect(function()
+		UiKit.sound("UiTap")
+		ctx.Goals.open()
 	end)
+	UiKit.ring(starHit, 0)
+	Bold.coin(32, { AnchorPoint = V2(0, 0.5), Position = UDim2.new(0, 114, 0.5, 0), ZIndex = 5 }, bank)
+	Bold.counting(Bold.words("", 32, { Name = "Coins", Position = off(154, 0), Size = UDim2.new(0, 112, 1, 0), ZIndex = 5 }, bank, Bold.white, "Left", 0))
+	local gear = UiKit.new("TextButton", { Name = "Settings", Text = "", AutoButtonColor = false, Position = off(269, -4), Size = off(61, Ui.Touch), ZIndex = 9 }, bank)
+	Bold.icon("gear", 14, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5) }, gear, Bold.soft, 2)
+	UiKit.ring(gear, 0)
+	gear.Activated:Connect(function()
+		UiKit.sound("UiTap")
+		ctx.Settings.open()
+	end)
+
+	-- what you could fly next: a plate above that plane, and a line down to it
+	local tagWide, tagTall = if small then 190 else 250, if small then 62 else 112
+	local label = UiKit.new("TextButton", { Name = "NextPlane", Text = "", AutoButtonColor = false, AnchorPoint = V2(0.5, 0), Size = off(tagWide, tagTall), ZIndex = 4 }, root)
+	local card = Bold.shape(UiKit.group({ Name = "Plate", Size = UDim2.fromScale(1, 1) }, label), tagTall, "tr bl", 10)
+	card.paint(Bold.ink, nil, Theme.Glass.clear * 0.8)
+	card.line(Theme.Glass.line, Theme.Glass.lineClear)
+	local lead = UiKit.new("Frame", { Name = "Lead", Position = UDim2.fromScale(0.5, 1), Size = off(1, 24), BackgroundColor3 = Bold.white }, label)
+	local spot = UiKit.new("Frame", { Name = "Spot", AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 1), Size = off(6, 6), BackgroundColor3 = Bold.go }, lead)
+	UiKit.corner(spot)
+	local halo = UiKit.group({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = off(13, 13) }, spot)
+	UiKit.corner(halo)
+	UiKit.stroke(halo, Bold.go, 1.5, 0)
+	local info = UiKit.group({ Name = "Info", Position = off(13, 0), Size = UDim2.new(1, -26, 1, 0), ZIndex = 3 }, label)
+	-- a phone has room for two lines: NEXT and the price share the first
+	Bold.words("NEXT", if small then 20 else 22, { Position = off(0, if small then 6 else 8), Size = off(100, 22) }, info, Bold.go, "Left", 0)
+	local second = if small then 5 else 74
+	local price = Bold.words("", if small then 21 else 26, { AnchorPoint = V2(if small then 1 else 0, 0), Position = if small then UDim2.new(1, 0, 0, second) else off(32, second), Size = off(if small then 62 else 80, if small then 24 else 30) }, info, Bold.white, if small then "Right" else "Left", 0)
+	Bold.coin(if small then 20 else 26, { AnchorPoint = V2(if small then 1 else 0, 0), Position = if small then UDim2.new(1, -66, 0, second + 2) else off(0, 76) }, info)
+	local name = Bold.name("", if small then 21 else 27, { Position = off(0, if small then 29 else 32), Size = UDim2.new(1, 0, 0, if small then 22 else 28) }, info)
+	if not small then
+		UiKit.new("Frame", { Name = "Rule", Position = off(0, 67), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Bold.white, BackgroundTransparency = 0.2 }, info)
+	end
+	local groove = UiKit.new("Frame", { Position = if small then off(0, 53) else off(112, 88), Size = UDim2.new(1, if small then 0 else -112, 0, if small then 3 else 4), BackgroundColor3 = Bold.white, BackgroundTransparency = 0.72 }, info)
+	tag = { box = label, name = name, price = price, bar = UiKit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Bold.fill }, groove), lead = lead }
+	label.Activated:Connect(function()
+		UiKit.sound("UiTap")
+		ctx.Hangar.open("planes", (Progress.nextPlane()))
+	end)
+
+	-- bottom left: which plane this is, and four doors
+	local doorWide, doorTall = if small then 112 else 118, if small then 80 else 94
+	corner = UiKit.group({ Name = "Doors", AnchorPoint = V2(0, 1), Position = UDim2.new(0, margin, 1, -foot), Size = off(doorWide * 4 + 21, doorTall), ZIndex = 6 }, root)
+	local size = if small then 31 else 40
+	local mine = UiKit.group({ Name = "Mine", AnchorPoint = V2(0, 1), Position = UDim2.new(0, margin, 1, -(foot + doorTall + 14)), Size = off(420, size * 1.1 + 6), ZIndex = 6 }, root)
+	plate = {
+		name = Bold.name("", size, { Name = "Plane", Size = UDim2.new(1, 0, 1, -6) }, mine),
+		line = UiKit.new("Frame", { Name = "Line", AnchorPoint = V2(0, 1), Position = UDim2.fromScale(0, 1), Size = off(200, 2), BackgroundColor3 = Bold.go }, mine),
+	}
+	local hangar = door(1, "HANGAR", "hangar", doorWide, doorTall, function()
+		ctx.Hangar.open("planes")
+	end)
+	news = UiKit.group({ Name = "News", AnchorPoint = V2(1, 0), Position = UDim2.fromScale(1, 0), Size = off(18, 18), Visible = false, ZIndex = 5 }, hangar)
+	Bold.half(news, "bl", 18).BackgroundColor3 = Bold.go
+	door(2, "MISSILES", "missile", doorWide, doorTall, function()
+		ctx.Hangar.open("missiles")
+	end)
+	door(3, "FRIENDS", "friends", doorWide, doorTall, openSquad)
+	door(4, "BATTLE", "battle", doorWide, doorTall, function()
+		Home.choose("battle", true)
+	end)
+	saving = Bold.words("Saving is slow. Fly on!", 18, { Position = off(Ui.TopLeft, 12), Size = off(300, 24), Visible = false }, root, Bold.want)
+end
+
+function Home.hideButtons()
+	filming = open
 end
 
 function Home.isOpen(): boolean
@@ -509,10 +624,6 @@ function Home.flying(): boolean
 	return flying
 end
 
-function Home.benched(): boolean
-	return benched
-end
-
 function Home.blocking(): boolean
 	return open or UiKit.top() ~= nil
 end
@@ -520,50 +631,106 @@ end
 function Home.refocus()
 	if open and UiKit.top() == "Home" then
 		draw()
-		UiKit.focus(fly.gui)
+		UiKit.focus(go.gui)
 	elseif ctx.Results.isOpen() and UiKit.top() == "Results" then
 		UiKit.focus(nil)
 	end
 end
 
+-- The gauges are there while you fly, not under a film or a briefing
+local flightOn = false
+local function gauges(on: boolean)
+	flightOn = on
+	local up = on and not ctx.Briefing.busy()
+	if ctx.Hud.isVisible() ~= up then
+		ctx.Hud.visible(up)
+		ctx.Feed.visible(up)
+	end
+end
+
 local function showHome()
 	local covered = UiKit.top() ~= nil and UiKit.top() ~= "Home"
-	open = true
+	open, chosen = true, false
 	screen.show(true)
-	ctx.Hud.visible(false)
-	ctx.Feed.visible(false)
+	gauges(false)
 	ctx.CameraRig.mode("menu")
+	HangarSet.shot("home", true)
+	HangarSet.frame(0)
+	HangarSet.show(true)
 	draw()
-	UiKit.open("Home", function() end, fly.gui, covered)
-	local fade = screen.root.Shade
-	fade.BackgroundTransparency = 1
-	UiKit.tween(fade, 0.4, { BackgroundTransparency = 0 })
+	UiKit.open("Home", function() end, go.gui, covered)
 end
 
 local function showFlight()
-	open, benched = false, false
+	open = false
 	screen.show(false)
+	HangarSet.show(false)
 	UiKit.closed("Home")
 	UiKit.focus(nil)
 	ctx.CameraRig.mode("fly")
-	ctx.Hud.visible(true)
-	ctx.Feed.visible(true)
+	gauges(true)
 end
 
-function Home.play()
+-- `mode`: "Join" goes where somebody flies already; nothing: what the poster in front says
+function Home.play(mode: string?)
 	if flying then
 		return
 	end
-	flying, seated, seatLost = true, false, nil
-	flyingSince = clock
-	Net.event("Play"):FireServer()
-	showFlight()
+	local id, at = front, level -- as chosen now: another poster may be in front when the answer comes
+	local what, data = "StartOp", { id = id, level = at } :: any
+	if mode == "Join" then
+		what, data = "JoinMode", nil
+	elseif front == "battle" then
+		what, data = "StartBattle", nil
+	end
+	if asking then
+		return
+	end
+	asking = true
+	draw()
+	task.spawn(function()
+		local answer = UiKit.action(what, data) -- says why not, if not
+		asking = false
+		draw()
+		if not answer.ok or flying then
+			return
+		end
+		flying, seated, seatLost = true, false, nil
+		-- another place takes longer than a seat here
+		seatBy = clock + (if answer.away or answer.waiting then AWAY else 12)
+		if not answer.away and not answer.waiting then
+			Net.event("Play"):FireServer()
+		end
+		showFlight()
+		if answer.waiting then
+			UiKit.toast(Ui.Mission.waiting)
+		elseif what == "StartOp" and not answer.away then
+			ctx.Briefing.launch(id, at)
+		end
+	end)
+end
+
+-- From the end screen: true once the server has taken it. The mission starts for the whole squad at once ("brief")
+function Home.again(id: string, nextLevel: number): boolean
+	if not flying then
+		return false
+	end
+	local answer = UiKit.action("StartOp", { id = id, level = nextLevel })
+	if answer.ok then
+		front, level = id, nextLevel
+	end
+	return answer.ok == true
+end
+
+-- Nobody who has never flown sees a menu, a briefing or a choice
+function Home.firstFlight(): boolean
+	local view: any = UiKit.profile
+	return view ~= nil and view.status ~= "loading" and not view.tutorialDone and Progress.flown() == 0
 end
 
 function Home.leave()
-	benched = false
 	if flying then
-		flying, busySent = false, false
+		flying = false
 		Net.event("Leave"):FireServer()
 	end
 	ctx.Results.close()
@@ -572,33 +739,14 @@ end
 
 function Home.matchOver()
 	ctx.Settings.close()
-	ctx.Hud.visible(false)
-	ctx.Feed.visible(false)
+	gauges(false)
 	ctx.CameraRig.mode("watch")
 end
 
 -- The next match has begun and the results have closed
 function Home.nextMatch()
-	if not flying then
-		return
-	end
-	local view = UiKit.profile
-	local first = view ~= nil and (view.stats.match or 0) == 1 and not benchShown
-	local busy = ctx.Workbench.isOpen() or ctx.ShopUi.isOpen() or PickCard.isOpen()
-	if not first and not busy then
+	if flying then
 		showFlight()
-		return
-	end
-	-- still building: the seat is kept while the match warms up, and closing the page flies
-	benched = true
-	showHome()
-	if first and not busy then
-		-- once, after the very first match: two kits to choose from, one piece already paid for
-		benchShown = true
-		ctx.Workbench.open("dart", true)
-	else
-		ctx.Workbench.after()
-		UiKit.focus(nil)
 	end
 end
 
@@ -607,53 +755,103 @@ function Home.init(context: any)
 	UiKit.start(context)
 	build()
 	buildSquad()
-	UiKit.onProfile(draw)
+	UiKit.onProfile(function()
+		draw()
+		drawSquad()
+	end)
+end
+
+-- News about a journey between our servers
+local function onGame(kind: any, data: any)
+	if type(data) ~= "table" then
+		return
+	elseif kind == "Notice" then
+		if type(data.text) == "string" then
+			notice = { text = data.text, at = clock }
+		end
+	elseif kind == "Travel" then
+		if data.away == true then
+			seatBy = clock + AWAY
+		elseif flying and not seated then
+			Home.leave()
+		end
+		if type(data.text) == "string" then
+			UiKit.toast(data.text)
+		end
+	elseif kind == "Arrived" and not flying then
+		-- they pressed PLAY on another server and are seated here already: no menu
+		flying, seated, seatLost, seatBy = true, false, nil, clock + 12
+		showFlight()
+		local folder = UiKit.state and UiKit.state:FindFirstChild("Op")
+		local id = folder and folder:GetAttribute("Id")
+		if data.mode == "Op" and type(id) == "string" then
+			ctx.Briefing.launch(id, (folder :: Instance):GetAttribute("Level") or 1)
+		end
+	end
 end
 
 function Home.start(_context: any)
+	Net.event("Game").OnClientEvent:Connect(onGame)
 	pcall(function()
 		(Players.LocalPlayer:WaitForChild("PlayerGui") :: any).ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 	end)
 	showHome()
 	drawPlane()
+	MeshKit.onReady(drawPlane) -- the uploaded jets arrived after the menu
 	Avatars.onReady(function(id: number)
 		if id == Players.LocalPlayer.UserId then
 			drawPlane()
 		end
 	end)
-	Players.LocalPlayer:WaitForChild("PlayerGui"):SetAttribute("UiReady", true)
+	task.spawn(function()
+		-- the loading page stays until we know whether this is somebody's first flight
+		for _ = 1, 60 do
+			local view = UiKit.profile
+			if view and view.status ~= "loading" then
+				break
+			end
+			task.wait(0.1)
+		end
+		if Home.firstFlight() and not flying then
+			front, level = Ops.FirstFlight.op, Ops.FirstFlight.level
+			if ctx.Cutscene then
+				ctx.Cutscene.opening(Home.play) -- in this house: the map changes when it is over
+			else
+				Home.play()
+			end
+		end
+		Players.LocalPlayer:WaitForChild("PlayerGui"):SetAttribute("UiReady", true)
+	end)
+	local joinAt = 0
 	RunService.RenderStepped:Connect(function(dt)
 		clock += dt
+		gauges(flightOn)
 		UiKit.flight(ctx.Hud.isVisible() and UiKit.top() == nil)
-		-- a full page covers it: no need to draw the plane behind
+		if HangarSet.jet() then
+			ctx.Audio.loop("hangar", "JetIdle")
+		end
 		local top = UiKit.top()
-		local seen = open and (top == "Home" or top == "Squad")
+		local seen = open and top == "Home" and not filming
 		if screen.gui.Enabled ~= seen then
 			screen.show(seen)
 		end
 		if seen then
-			stage.aim(212 + clock * Ui.Time.turn, 13)
-			if plane then
-				PlaneModel.spin(plane, clock * 9)
+			-- the plate hangs above the plane it means, clear of it and of the posters; a line leads down
+			local x, y = HangarSet.within(screen, HangarSet.spot("next"))
+			local size = tag.box.Size
+			local most = screen.width - (if small then 22 + 350 else 46 + 404) - 14 - size.X.Offset / 2
+			local at, high = math.min(x, most), if small then 6 else 26
+			tag.box.Position = off(at, high)
+			HangarSet.room(screen, screen.width - (if small then 22 + 350 else 46 + 404))
+			tag.lead.Position = UDim2.new(0.5, x - at, 1, 0)
+			tag.lead.Size = off(1, math.max(y - high - size.Y.Offset, 10))
+			if clock - joinAt > 0.5 then
+				joinAt = clock
+				drawJoin()
 			end
 		end
 		if not flying then
 			return
-		end
-		-- the seat waits while you build, and the warmup with it
-		local building = benched or (ctx.Results.isOpen() and (ctx.Workbench.isOpen() or ctx.ShopUi.isOpen() or PickCard.isOpen()))
-		if building ~= busySent and UiKit.mySlot() and clock - busyAt > 0.6 then
-			busySent, busyAt = building, clock
-			Net.event("Busy"):FireServer(building)
-		end
-		if benched then
-			if UiKit.get("Phase") ~= "Warmup" then
-				Home.leave()
-				UiKit.toast("A bot has your seat for now. FLY gets you back in")
-				return
-			elseif top == "Home" then
-				showFlight()
-			end
 		end
 		-- the server can take the seat away (idle too long, server full): go home and say why
 		if UiKit.mySlot() then
@@ -662,9 +860,10 @@ function Home.start(_context: any)
 			seatLost = seatLost or clock
 			if clock - (seatLost :: number) > 1 then
 				Home.leave()
-				UiKit.toast("You were away, so a bot took your seat")
+				-- in the server's words, and long enough to read after looking away
+				UiKit.toast(if notice and clock - notice.at < 4 then notice.text else Ui.SeatKept, 6)
 			end
-		elseif clock - flyingSince > 8 then
+		elseif clock > seatBy then
 			Home.leave()
 			UiKit.toast("No free seat right now. Try again in a moment")
 		end

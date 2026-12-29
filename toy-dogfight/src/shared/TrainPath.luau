@@ -14,20 +14,29 @@ local TrainPath = {}
 TrainPath.Offsets = { coach1 = 13.3, coach2 = 26.7, prize = 38.8 }
 local LAST = TrainPath.Offsets.prize
 
-local points = Layout.Track
-local sums: { number } = table.create(#points) :: any
+local points: { Vector3 } = {}
+local sums: { number } = {}
 local total = 0
-for i, p in points do
-	sums[i] = total
-	local q = points[i % #points + 1]
-	if i < #points or Layout.TrackClosed then
-		total += (q - p).Magnitude
+TrainPath.length = 0 -- 0 on a map without a train: do not ask for points there
+TrainPath.duration = 0 -- seconds of one run
+Layout.onChange(function()
+	points, total = Layout.Track, 0
+	table.clear(sums)
+	for i, p in points do
+		sums[i] = total
+		local q = points[i % #points + 1]
+		if i < #points or Layout.TrackClosed then
+			total += (q - p).Magnitude
+		end
 	end
-end
-TrainPath.length = total
-TrainPath.duration = (total - LAST) / Config.Train.speed -- seconds of one run
+	TrainPath.length = total
+	TrainPath.duration = math.max(0, total - LAST) / Config.Train.speed
+end)
 
 local function position(d: number): Vector3
+	if #points == 0 then
+		return Vector3.zero
+	end
 	d = if Layout.TrackClosed then d % total else math.clamp(d, 0, total - 1e-3)
 	local lo, hi = 1, #points
 	while lo < hi do

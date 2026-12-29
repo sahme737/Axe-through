@@ -12,6 +12,7 @@
 -- Audio.threat(id, distance)                 optional: real distance of a rocket chasing you, for the warning beeps
 -- The beeps follow Controllers/Threat (.missile, .rollNow) when it is there; without it the rockets seen here are guessed at
 -- Audio.music(name?)                         nil = silence. Follows the match by itself; a call holds until the next change
+-- Audio.film(name?)                          a cutscene's track ("FilmQuiet", "FilmAttack"): stays until film(nil), whatever the match does
 -- Audio.setVolume(bus, 0..1)                 "Master", "Music", "Sfx" (all but music), or one bus from Config
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -40,6 +41,8 @@ type Voice = {
 type Loop = {
 	name: string,
 	def: Sounds.SoundDef,
+	id: string,
+	borrowed: number, -- pitch, when the id is another slot's
 	position: Vector3?,
 	volume: number,
 	pitch: number,
@@ -235,7 +238,8 @@ local function begin(
 	sound.Volume = volume
 	voice.volume = volume
 	sound.PlaybackSpeed = pitch
-	local part = if loop then def.loop else nil
+	local lender = if def.id == "" and def.like then Sounds.List[def.like] else def
+	local part = if loop then lender.loop else nil
 	sound.PlaybackRegionsEnabled = part ~= nil
 	if part then
 		sound.PlaybackRegion = NumberRange.new(part[1], part[2])
@@ -339,7 +343,11 @@ end
 
 local function refresh(key: string, name: string, position: Vector3?, volume: number, pitch: number): Loop?
 	local def = definition(name)
-	if not def or def.id == "" then
+	if not def then
+		return nil
+	end
+	local id, borrowed = source(def)
+	if id == "" then
 		return nil
 	end
 	local known: Loop? = loops[key]
@@ -356,6 +364,8 @@ local function refresh(key: string, name: string, position: Vector3?, volume: nu
 		loop = {
 			name = name,
 			def = def :: Sounds.SoundDef,
+			id = id,
+			borrowed = borrowed,
 			position = position,
 			volume = volume,
 			pitch = pitch,
@@ -422,12 +432,12 @@ local function updateLoops(dt: number)
 		local fresh = clock - loop.at <= Sounds.LoopTimeout
 		local wanted = fresh and loop.wanted
 		if wanted and not loop.voice and held < Sounds.LoopVoices then
-			local voice = freeVoice(loop.def.id)
+			local voice = freeVoice(loop.id)
 			if voice then
 				held += 1
 				loop.voice = voice
 				loop.level = 0
-				begin(voice, loop.name, loop.def, loop.def.id, loop.position, 0, loop.pitch, true)
+				begin(voice, loop.name, loop.def, loop.id, loop.position, 0, loop.pitch * loop.borrowed, true)
 			end
 		end
 		local voice = loop.voice
@@ -443,7 +453,7 @@ local function updateLoops(dt: number)
 					voice.mount.Position = loop.position
 				end
 				voice.sound.Volume = loop.def.volume * loop.volume * loop.level
-				voice.sound.PlaybackSpeed = math.clamp(loop.pitch, 0.25, 3)
+				voice.sound.PlaybackSpeed = math.clamp(loop.pitch * loop.borrowed, 0.25, 3)
 			end
 		end
 		if not fresh and not loop.voice then
@@ -483,7 +493,18 @@ end
 local engineKeys: { [number]: string } = {}
 local ownPitch, ownSpeedAt = 0, 0
 local ownBoosting = false
-local OWN, BOOST = "engine-own", "engine-boost"
+local OWN, BOOST, IDLE = "engine-own", "engine-boost", "engine-idle"
+local jets: { [number]: boolean } = {} -- slots that fly one
+
+local function findJets()
+	local slots = state and state:FindFirstChild("Slots")
+	for _, slot in if slots then slots:GetChildren() else {} do
+		local n = tonumber(slot.Name)
+		if n then
+			jets[n] = Sounds.Jets[tostring(slot:GetAttribute("PlaneId"))] == true
+		end
+	end
+end
 
 local function span(range: { number }, t: number): number
 	return range[1] + (range[2] - range[1]) * t
@@ -501,9 +522,15 @@ function Audio.engine(slot: number, position: Vector3, speed01: number, boosting
 		local dt = clock - ownSpeedAt
 		ownSpeedAt = clock
 		ownPitch = if dt > 0.5 then pitch else ownPitch + (pitch - ownPitch) * math.min(1, dt * tune.response)
-		refresh(OWN, "EngineOwn", nil, span(tune.ownVolume, speed), ownPitch)
+		local jet = jets[slot]
+		refresh(OWN, if jet then "JetCruise" else "EngineOwn", nil, span(tune.ownVolume, speed), ownPitch)
+		if jet and speed < Sounds.JetIdleUnder then
+			refresh(IDLE, "JetIdle", nil, 1 - speed / Sounds.JetIdleUnder, 1)
+		else
+			Audio.stopLoop(IDLE)
+		end
 		if boosting then
-			refresh(BOOST, "EngineBoost", nil, 1, 1)
+			refresh(BOOST, if jet then "JetBurner" else "EngineBoost", nil, 1, 1)
 		else
 			Audio.stopLoop(BOOST)
 		end
@@ -516,7 +543,7 @@ function Audio.engine(slot: number, position: Vector3, speed01: number, boosting
 	end
 	local old = loops[key]
 	local dt = if old then clock - old.at else 0
-	local loop = refresh(key, "EngineOther", position, span(tune.otherVolume, speed), 1)
+	local loop = refresh(key, if jets[slot] then "JetOther" else "EngineOther", position, span(tune.otherVolume, speed), 1)
 	local distance = (position - ear).Magnitude
 	if not loop then
 		return
@@ -542,6 +569,7 @@ function Audio.stopEngine(slot: number)
 	if slot == mySlot then
 		Audio.stopLoop(OWN)
 		Audio.stopLoop(BOOST)
+		Audio.stopLoop(IDLE)
 		ownBoosting = false
 	end
 	local key = engineKeys[slot]
@@ -596,6 +624,18 @@ function Audio.music(name: string?)
 	next.level = 0
 	next.goal = 1
 	next.sound:Play()
+end
+
+local filming = false
+local autoTrack: string? = nil
+
+function Audio.film(name: string?)
+	filming = name ~= nil
+	if name then
+		Audio.music(name)
+	else
+		autoTrack = nil -- back to what the match wants, at the next look
+	end
 end
 
 local function updateMusic(dt: number)
@@ -740,8 +780,22 @@ local fanfare, fanfareAt = "", math.huge
 local levelUpAt = math.huge
 local resultsAt = -math.huge
 
+-- Cues of a mission's big moments, each at its time
+local cues: { { at: number, name: string, pitch: number } } = {}
+
+local function cue(row: { any })
+	table.insert(cues, { at = clock + row[1], name = row[2], pitch = row[3] })
+end
+
 local function updateWaiting()
 	updateTicks()
+	for i = #cues, 1, -1 do
+		local c = cues[i]
+		if clock >= c.at then
+			table.remove(cues, i)
+			oneShot(c.name, nil, { pitch = c.pitch })
+		end
+	end
 	if bestMoment > 0 and clock >= momentAt and clock >= (lastPlayed.Takedown or -math.huge) + Sounds.MomentAfterKill then
 		bestMoment = 0
 		oneShot(momentName, nil, { pitch = momentPitch })
@@ -864,6 +918,8 @@ function on.TargetHit(data)
 	if data.n == 101 or data.n == 102 then
 		local soft = state and state:GetAttribute("Pillows") == data.n - 100
 		near(if soft then "PillowHit" else "BaseHit", data.pos)
+	elseif data.shut == true then
+		return -- the ping comes with its bullet (Things.ping)
 	elseif type(data.n) == "number" and (data.n < 140 or data.n > 200) then -- smashables only have their crash
 		near("ToyHit", data.pos)
 	end
@@ -911,9 +967,12 @@ function on.Job(data)
 end
 
 local goldSpots: { [any]: boolean } = {}
-for _, spot in Layout.Pickups :: { any } do
-	goldSpots[spot.id] = spot.bonus and true or nil
-end
+Layout.onChange(function()
+	table.clear(goldSpots)
+	for _, spot in Layout.Pickups :: { any } do
+		goldSpots[spot.id] = spot.bonus and true or nil
+	end
+end)
 
 function on.Pickup(data)
 	if mySlot and data.slot == mySlot then
@@ -980,6 +1039,44 @@ function on.Moment(data)
 	moment(Sounds.Moments[1].sound, 1, 1)
 end
 
+-- Missions. Mission.luau sounds the new sentence, OpProps the attacks and Results the ending
+function on.Op(data)
+	local what = data.state
+	if what == "brief" then
+		table.clear(cues)
+	elseif not mySlot then
+		return
+	elseif what == "stepDone" then
+		oneShot("StepDone", nil, nil)
+		for _, row in Sounds.Payoffs[data.payoff] or {} do
+			cue(row)
+		end
+	elseif what == "boss" then
+		oneShot("BossWarning", nil, nil)
+		local cry = state and Sounds.BossCry[tostring(state:GetAttribute("Map"))]
+		if cry then
+			cue(cry)
+		end
+	elseif what == "item" then
+		if data.what == "brought" then
+			moment("MomentMedal", 1, 1)
+		elseif data.what == "taken" and data.slot == mySlot then
+			oneShot("PickupGold", nil, nil)
+		end
+	elseif what == "triple" then
+		moment("MomentTriple", #Sounds.Moments - 2, 1)
+	elseif what == "golden" then
+		oneShot("SecretFound", nil, nil) -- one finds it, all have it
+	elseif what == "overtime" then
+		oneShot("FinaleStart", nil, nil)
+	end
+end
+
+function on.OpResults(_data) -- over: nothing of the mission rings into the ending
+	table.clear(cues)
+	table.clear(threats)
+end
+
 function on.Streak(data)
 	if mySlot and data.slot == mySlot then
 		local count = if finite(data.count) then data.count else 0
@@ -1013,7 +1110,6 @@ end
 -- Things read from MatchState, ten times a second --------------------------------------------------
 
 local phase: string? = nil
-local autoTrack: string? = nil
 local lastSecond = 0
 local lowHealth = false
 local level: number? = nil
@@ -1135,6 +1231,21 @@ local function watchPilot()
 	rollBefore, boostBefore, stunBefore, brakeBefore = flight.rollTime, flight.boost, flight.stun, braking
 end
 
+local function wantedTrack(match: Instance, now: string?): string
+	if not mySlot then
+		return "Menu"
+	end
+	local wanted = Sounds.PhaseMusic[now or ""] or "Match"
+	if wanted == "Match" then
+		local op = match:FindFirstChild("Op")
+		if match:GetAttribute("Mode") == "Op" and op and (tonumber(op:GetAttribute("Phase")) or 0) > 0 then
+			return "Boss"
+		end
+		return Sounds.MapMusic[tostring(match:GetAttribute("Map"))] or wanted
+	end
+	return wanted
+end
+
 local function poll()
 	if clock >= lookAt then
 		lookAt = clock + 0.5
@@ -1145,6 +1256,7 @@ local function poll()
 		end
 	end
 	findSlot()
+	findJets()
 	local match = state
 	if not match then
 		return
@@ -1178,8 +1290,8 @@ local function poll()
 		pollBatteries(mine, live)
 	end
 
-	local wanted = if mySlot then Sounds.PhaseMusic[now or ""] or "Match" else "Menu"
-	if wanted ~= autoTrack then
+	local wanted = wantedTrack(match, now)
+	if not filming and wanted ~= autoTrack then
 		autoTrack = wanted
 		Audio.music(wanted)
 	end

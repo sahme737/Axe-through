@@ -88,8 +88,8 @@ return {
 		results = 21, -- endBeat, then three result pages of 5 s and a breath
 		again = 3, -- everybody pressed FLY AGAIN: seconds until the next match
 		firstMatchWarmup = 6, -- before somebody's very first match, when they are the only person
-		benchWarmup = 25, -- warmup lasts up to this long while somebody seated is at the workbench
-		benchClosed = 3, -- and at least this long after the last one is done
+		hangarWarmup = 25, -- warmup lasts up to this long while somebody seated is in the hangar
+		hangarClosed = 3, -- and at least this long after the last one is done
 	},
 
 	-- Highest player score of either team; ties: more base damage, more downs, fewer deaths. A person comes before
@@ -181,7 +181,9 @@ return {
 		partySameTeam = true, -- friends first, balance second
 		maxHumanGap = 1, -- humans per team differ by at most this unless a party prevents it
 		swapAtResults = true, -- rebalance only between matches
-		idleTime = 40, -- seconds without input: back to the home screen, bot takes over
+		idleTime = 90, -- seconds without input: back to the home screen, bot takes over
+		idleWarn = 75, -- and told so before
+		filmTime = 240, -- the same for somebody whose screen still shows a film or has no map yet
 		lateJoinShare = 60, -- seconds played needed for win and finish rewards
 	},
 

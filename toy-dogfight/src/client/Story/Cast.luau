@@ -1,0 +1,461 @@
+--!strict
+-- The people of the cutscenes. A mini is a small jointed figure: a real person's own avatar from the hips up with flying trousers and
+-- boots under it, or a tin pilot of the house when there is no avatar. Poses are plain angles, so any moment can be drawn.
+--   Cast.mini(parent, userId?, kind, scale) -> Mini     kind 1..3: which tin pilot stands in
+--   mini.pose(cf, pose)                                  cf = between the feet, -Z is forward
+--   mini.helmet(k)                                       0 none, 1 cap on, 2 goggles down (real avatars; tin pilots only drop their goggles)
+--   Cast.general(parent, scale, robe?) -> Mini                         General Crumbs, with mini.talk(open) for his jaw
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Avatars = require(script.Parent.Parent.Avatars)
+local Pen = require(script.Parent.Pen)
+local GeneralModel = require(ReplicatedStorage.Shared.GeneralModel)
+
+local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
+local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
+local L = Pen.L
+
+-- Degrees. Arms and legs: x + swings forward, z + lifts away from the body, y turns about their own length. Knees and elbows: one bend
+export type Pose = {
+	lean: Vector3?,
+	drop: number?, -- hips lower than standing, studs at scale 1
+	head: Vector3?,
+	armL: Vector3?,
+	armR: Vector3?,
+	elbowL: number?,
+	elbowR: number?,
+	legL: Vector3?,
+	legR: Vector3?,
+	kneeL: number?,
+	kneeR: number?,
+	grabL: Vector3?, -- the hand goes there (world), as far as the arm reaches
+	grabR: Vector3?,
+	swing: number?, -- while grabbing: elbow out to the side, 0..1
+}
+export type Mini = {
+	model: Instance,
+	scale: number,
+	pose: (CFrame, Pose) -> (),
+	place: (CFrame) -> (), -- as the last pose
+	show: (boolean) -> (),
+	helmet: (number) -> (),
+	talk: (number) -> (),
+	hand: (number) -> CFrame, -- -1 left, 1 right: where it is now
+	head: () -> CFrame,
+}
+
+local Cast = {}
+
+type Bit = { part: BasePart, joint: string, own: CFrame, sized: boolean? }
+type Bones = { shoulder: Vector3, upper: number, hip: Vector3, thigh: number, stand: number }
+local BONES: Bones = { shoulder = v3(0.66, -0.24, 0), upper = 0.62, hip = v3(0.3, -1.42, 0), thigh = 0.62, stand = 2.72 }
+
+local ZERO = Vector3.zero
+local function turn(a: Vector3): CFrame
+	return CFrame.fromEulerAnglesXYZ(rad(a.X), rad(a.Y), rad(a.Z))
+end
+
+-- A limb from a to b: it hangs along -Y
+local function hang(a: Vector3, b: Vector3, right: Vector3): CFrame
+	local up = (a - b).Unit
+	local z = right:Cross(up)
+	if z.Magnitude < 0.05 then
+		z = Z
+	end
+	z = z.Unit
+	return CFrame.fromMatrix(a, up:Cross(z), up, z)
+end
+
+-- Something to draw into one joint
+local function brush(model: Instance, bits: { Bit }, joint: string): Pen.Pen
+	local g, pen = Pen.group(model)
+	g.model.Name = joint
+	local real = (pen :: any).keep
+	local out = pen :: any
+	-- every part drawn is noted with its joint
+	local function noting(p: any): any
+		for _, name in { "block", "ball", "rod", "drum", "tri", "wedge" } do
+			local draw = p[name]
+			p[name] = function(...)
+				local part = draw(...)
+				table.insert(bits, { part = part, joint = joint, own = part.CFrame })
+				return part
+			end
+		end
+		local at = p.at
+		p.at = function(cf)
+			return noting(at(cf))
+		end
+		return p
+	end
+	assert(real)
+	return noting(out)
+end
+
+-- Legs, boots and belt: everybody's
+local function legs(model: Instance, bits: { Bit }, b: Bones, cloth: Pen.Look, boot: Pen.Look)
+	local hips = brush(model, bits, "torso")
+	hips.ball(cloth, v3(1.16, 0.7, 0.82), v3(0, b.hip.Y + 0.1, 0))
+	hips.drum(L.leatherDark, v3(0, b.hip.Y + 0.36, 0), Y, 1.02, 0.16)
+	hips.block(L.brass, v3(0.24, 0.2, 0.08), v3(0, b.hip.Y + 0.36, -0.5))
+	for _, side in { "L", "R" } do
+		local thigh = brush(model, bits, "leg" .. side)
+		thigh.rod(cloth, ZERO, v3(0, -b.thigh, 0), 0.52)
+		thigh.ball(cloth, v3(0.54, 0.54, 0.54), v3(0, 0, 0))
+		thigh.ball(cloth, v3(0.48, 0.48, 0.48), v3(0, -b.thigh, 0))
+		local shin = brush(model, bits, "shin" .. side)
+		shin.rod(boot, v3(0, -0.08, 0), v3(0, -0.56, 0), 0.46)
+		shin.drum(L.fleece, v3(0, -0.12, 0), Y, 0.54, 0.14)
+		shin.ball(boot, v3(0.46, 0.36, 0.86), v3(0, -0.54, -0.16))
+		shin.block(L.ink, v3(0.4, 0.09, 0.74), v3(0, -0.665, -0.16))
+	end
+end
+
+local function eyes(p: Pen.Pen, y: number, z: number, apart: number, size: number, skin: Pen.Look, brow: Pen.Look, cross: number)
+	for _, s in { -1, 1 } do
+		p.ball(L.ivory, v3(size, size * 1.1, size * 0.6), v3(s * apart, y, z))
+		p.ball(L.black, v3(size * 0.56, size * 0.62, size * 0.3), v3(s * apart * 0.96, y - size * 0.03, z - size * 0.2))
+		p.ball(
+			{ c = rgb(255, 255, 255), m = Enum.Material.Neon },
+			Vector3.one * size * 0.14,
+			v3(s * apart * 0.96 + size * 0.1, y + size * 0.14, z - size * 0.33)
+		)
+		p.ball(
+			skin,
+			v3(size * 1.16, size * 0.62, size * 0.8),
+			cfn(s * apart, y + size * 0.42, z - size * 0.02) * ang(rad(-14), 0, rad(-s * cross))
+		) -- lid
+		p.block(
+			brow,
+			v3(size * 1.3, size * 0.26, size * 0.3),
+			cfn(s * apart * 1.05, y + size * 0.95, z - size * 0.1) * ang(0, rad(-s * 12), rad(-s * cross))
+		)
+	end
+end
+
+local function goggles(p: Pen.Pen, w: number)
+	for _, s in { -1, 1 } do
+		p.drum(L.brass, v3(s * w * 0.225, 0, 0), Z, w * 0.4, w * 0.16)
+		p.drum(L.leatherDark, v3(s * w * 0.225, 0, w * 0.05), Z, w * 0.45, w * 0.12)
+		p.drum(
+			{ c = rgb(255, 188, 92), m = Enum.Material.Glass, r = 0.4, t = 0.12 },
+			v3(s * w * 0.225, 0, -w * 0.03),
+			Z,
+			w * 0.33,
+			w * 0.13
+		)
+	end
+	p.block(L.brassDark, v3(w * 0.12, w * 0.07, w * 0.1), v3(0, 0, -w * 0.02))
+end
+
+-- A leather flying cap for a head `w` wide, its middle at the pen
+local function cap(p: Pen.Pen, w: number, leather: Pen.Look, back: number?)
+	back = back or 0.07
+	p.ball(leather, v3(w * 1.12, w * 1.06, w * 1.14), v3(0, w * (0.1 + (back :: number) * 0.4), w * (back :: number)))
+	p.block(leather, v3(w * 0.06, w * 0.04, w * 1.0), cfn(0, w * (0.625 + (back :: number) * 0.4), w * (back :: number)))
+	for _, s in { -1, 1 } do
+		p.ball(leather, v3(w * 0.22, w * 0.62, w * 0.5), v3(s * w * 0.5, -w * 0.2, w * 0.1))
+		p.drum(L.brassDark, v3(s * w * 0.6, -w * 0.14, w * 0.08), X, w * 0.17, w * 0.05)
+	end
+	p.rod(leather, v3(-w * 0.5, -w * 0.42, w * 0.02), v3(0, -w * 0.62, -w * 0.12), w * 0.08)
+	p.rod(leather, v3(w * 0.5, -w * 0.42, w * 0.02), v3(0, -w * 0.62, -w * 0.12), w * 0.08)
+end
+
+type Kind = { skin: Pen.Look, jacket: Pen.Look, trousers: Pen.Look, leather: Pen.Look, scarf: Pen.Look, hair: Pen.Look, face: string }
+local KINDS: { Kind } = {
+	{
+		skin = { c = rgb(214, 158, 116), r = 0.02 },
+		jacket = { c = rgb(108, 58, 36), m = Enum.Material.Leather, r = 0.06 },
+		trousers = L.khaki,
+		leather = { c = rgb(92, 52, 34), m = Enum.Material.Leather, r = 0.05 },
+		scarf = { c = rgb(188, 34, 32) },
+		hair = { c = rgb(64, 40, 28) },
+		face = "young",
+	},
+	{
+		skin = { c = rgb(232, 184, 146), r = 0.02 },
+		jacket = { c = rgb(74, 82, 54), r = 0.02 },
+		trousers = { c = rgb(84, 74, 58) },
+		leather = { c = rgb(66, 44, 34), m = Enum.Material.Leather, r = 0.05 },
+		scarf = { c = rgb(226, 206, 160) },
+		hair = { c = rgb(186, 84, 32) },
+		face = "beard",
+	},
+	{
+		skin = { c = rgb(140, 92, 64), r = 0.02 },
+		jacket = { c = rgb(150, 98, 54), m = Enum.Material.Leather, r = 0.05 },
+		trousers = { c = rgb(58, 62, 76) },
+		leather = { c = rgb(120, 74, 44), m = Enum.Material.Leather, r = 0.05 },
+		scarf = { c = rgb(222, 160, 50) },
+		hair = { c = rgb(38, 28, 26) },
+		face = "old",
+	},
+}
+
+local function tin(model: Instance, bits: { Bit }, b: Bones, k: Kind)
+	local t = brush(model, bits, "torso")
+	t.ball(k.jacket, v3(1.44, 1.46, 0.98), v3(0, -0.72, 0))
+	t.ball(k.jacket, v3(1.5, 0.66, 0.9), v3(0, -0.4, 0))
+	t.drum(k.jacket, v3(0, -1.12, 0), Y, 1.1, 0.4)
+	t.block(L.brassDark, v3(0.05, 0.84, 0.05), cfn(0.05, -0.78, -0.5) * ang(rad(3), 0, 0))
+	for _, s in { -1, 1 } do
+		t.block(k.jacket, v3(0.36, 0.3, 0.1), cfn(s * 0.36, -0.92, -0.44) * ang(0, rad(-s * 18), 0))
+		t.block(L.brass, v3(0.07, 0.07, 0.05), cfn(s * 0.36, -0.84, -0.51))
+	end
+	for i = 0, 7 do -- sheepskin collar
+		local a = i / 8 * math.pi * 2
+		t.ball(L.fleece, v3(0.46, 0.36, 0.4), v3(math.sin(a) * 0.44, -0.08 - 0.06 * math.cos(a), -math.cos(a) * 0.36))
+	end
+	t.drum(k.scarf, v3(0, 0.02, 0), Y, 0.78, 0.2)
+	t.block(k.scarf, v3(0.3, 0.72, 0.1), cfn(-0.28, -0.4, -0.52) * ang(rad(8), 0, rad(10)))
+	for _, side in { "L", "R" } do
+		local upper = brush(model, bits, "arm" .. side)
+		upper.ball(k.jacket, v3(0.52, 0.52, 0.52), ZERO)
+		upper.rod(k.jacket, ZERO, v3(0, -b.upper, 0), 0.42)
+		upper.ball(k.jacket, v3(0.42, 0.42, 0.42), v3(0, -b.upper, 0))
+		local fore = brush(model, bits, "fore" .. side)
+		fore.rod(k.jacket, ZERO, v3(0, -0.4, 0), 0.38)
+		fore.drum(L.fleece, v3(0, -0.4, 0), Y, 0.46, 0.14)
+		fore.ball(k.leather, v3(0.34, 0.4, 0.36), v3(0, -0.58, 0))
+		fore.rod(k.leather, v3(if side == "L" then 0.1 else -0.1, -0.5, -0.08), v3(if side == "L" then 0.2 else -0.2, -0.66, -0.2), 0.13)
+	end
+	local h = brush(model, bits, "head")
+	h.drum(k.skin, v3(0, 0.02, 0), Y, 0.5, 0.3)
+	h.ball(k.skin, v3(1.08, 1.2, 1.1), v3(0, 0.66, 0))
+	h.ball(k.skin, v3(0.78, 0.6, 0.78), v3(0, 0.36, -0.12))
+	h.ball({ c = k.skin.c:Lerp(rgb(200, 80, 60), 0.25) }, v3(0.24, 0.26, 0.3), v3(0, 0.6, -0.6))
+	eyes(h, 0.74, -0.47, 0.23, 0.26, k.skin, k.hair, if k.face == "old" then 10 else -4)
+	h.block({ c = rgb(110, 46, 40) }, v3(0.3, 0.05, 0.08), cfn(0.03, 0.36, -0.53) * ang(0, 0, rad(5)))
+	if k.face == "beard" then
+		for i = -3, 3 do
+			h.ball(k.hair, v3(0.3, 0.46, 0.3), v3(i * 0.15, 0.22 + math.abs(i) * 0.075, -0.45 + math.abs(i) * 0.08))
+		end
+		for _, s in { -1, 1 } do
+			h.ball(k.hair, v3(0.36, 0.15, 0.2), cfn(s * 0.17, 0.45, -0.58) * ang(0, 0, rad(-s * 16)))
+		end
+	elseif k.face == "old" then
+		for _, s in { -1, 1 } do
+			h.ball(L.white, v3(0.44, 0.16, 0.2), cfn(s * 0.2, 0.46, -0.58) * ang(0, rad(-s * 14), rad(s * 10)))
+			h.ball(L.white, v3(0.2, 0.12, 0.14), cfn(s * 0.44, 0.52, -0.5) * ang(0, 0, rad(s * 48)))
+		end
+	else
+		h.ball(k.hair, v3(0.62, 0.24, 0.3), cfn(0.1, 1.12, -0.42) * ang(rad(20), 0, rad(-12)))
+	end
+	cap(h.at(v3(0, 0.72, 0)), 1.1, k.leather)
+	goggles(brush(model, bits, "goggles"), 1.12)
+end
+
+local HAT = 1.9 -- times as wide as the head, at most
+
+-- With its mesh, whichever kind that is
+local function shrink(part: BasePart, k: number)
+	local parent, box = part.Parent, Instance.new("Model")
+	part.Parent = box
+	box:ScaleTo(k)
+	part.Parent = parent
+	box:Destroy()
+end
+
+-- The real avatar: its parts keep the shape client/Avatars gave them, and hang on our joints
+local function person(model: Instance, bits: { Bit }, userId: number, scale: number): number?
+	local figure = Avatars.figure(userId, scale)
+	if not figure then
+		return nil
+	end
+	local arms: { [string]: { upper: CFrame, fore: CFrame } } = {}
+	local parts: { BasePart } = {}
+	for _, d in figure:GetDescendants() do
+		if d:IsA("BasePart") and d:GetAttribute("At") then
+			table.insert(parts, d)
+		end
+	end
+	for _, side in { "Left", "Right" } do
+		local upper, lower = figure:FindFirstChild(side .. "UpperArm", true), figure:FindFirstChild(side .. "LowerArm", true)
+		if upper and lower and upper:IsA("BasePart") and lower:IsA("BasePart") then
+			local a, c = upper:GetAttribute("At") :: CFrame, lower:GetAttribute("At") :: CFrame
+			arms[side] = {
+				upper = a * cfn(0, upper.Size.Y * 0.42 / scale, 0),
+				fore = CFrame.new((a * cfn(0, -upper.Size.Y * 0.46 / scale, 0)).Position) * c.Rotation,
+			}
+		end
+	end
+	for _, d in figure:GetDescendants() do
+		if d:IsA("JointInstance") then
+			d:Destroy()
+		end
+	end
+	local head = figure:FindFirstChild("Head", true)
+	local skullWide = if head and head:IsA("BasePart") then math.clamp(math.max(head.Size.X, head.Size.Z) / scale, 0.9, 1.5) else 1 -- big heads, big caps
+	for _, part in parts do
+		local at = part:GetAttribute("At") :: CFrame
+		local joint, base = "torso", CFrame.identity
+		for side, arm in arms do
+			local short = string.sub(side, 1, 1)
+			if part.Name == side .. "UpperArm" then
+				joint, base = "arm" .. short, arm.upper
+			elseif part.Name == side .. "LowerArm" or part.Name == side .. "Hand" then
+				joint, base = "fore" .. short, arm.fore
+			end
+		end
+		if part.Name == "Head" or (joint == "torso" and part.Name ~= "UpperTorso" and part.Name ~= "LowerTorso" and at.Y > 0.1) then
+			joint = if part.Name == "Head" then "head" else "hat"
+		end
+		if joint == "hat" and not part:FindFirstChildWhichIsA("WrapLayer") then
+			-- a huge hat shrinks on the crown of the head: in a film we want to see the face under it
+			local k = skullWide * HAT * scale / math.max(part.Size.X, part.Size.Z)
+			if k < 1 then
+				shrink(part, k)
+				local crown = v3(0, 1, 0)
+				at = cfn(crown + (at.Position - crown) * k) * at.Rotation
+			end
+		end
+		part.Anchored = true
+		part.CastShadow = true
+		table.insert(bits, { part = part, joint = joint, own = base:Inverse() * at, sized = true })
+	end
+	local rider = figure:FindFirstChild("Rider")
+	if rider then
+		rider.Parent = model
+	end
+	figure:Destroy()
+	local helmet = brush(model, bits, "cap")
+	cap(helmet, skullWide * 1.26, KINDS[1].leather, 0.24)
+	goggles(brush(model, bits, "goggles"), skullWide * 1.1)
+	return skullWide / 2 + 0.05
+end
+
+local HIDE = cfn(0, -900, 0)
+
+local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face: number?): Mini
+	local real, front = face ~= nil, face or 0.58
+	local parts: { BasePart }, own: { CFrame } = {}, {}
+	for i, bit in bits do
+		if not bit.sized then
+			bit.part.Size *= scale
+		end
+		parts[i], own[i] = bit.part, cfn(bit.own.Position * scale) * bit.own.Rotation
+	end
+	local cfs: { CFrame } = table.create(#parts, CFrame.identity)
+	local at: { [string]: CFrame } = {}
+	local root, last = CFrame.identity, {} :: Pose
+	local worn = if real then 0 else 1
+	local jaw = 0
+	local mini = { model = model, scale = scale } :: any
+	local function j(base: CFrame, offset: Vector3, r: CFrame): CFrame
+		return base * cfn(offset * scale) * r
+	end
+	local function write()
+		for i, bit in bits do
+			cfs[i] = at[bit.joint] * own[i]
+		end
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	function mini.pose(cf: CFrame, p: Pose)
+		root, last = cf, p
+		local hips = cf * cfn(0, (b.stand + b.hip.Y - (p.drop or 0)) * scale, 0)
+		local torso = hips * turn(p.lean or ZERO) * cfn(0, -b.hip.Y * scale, 0)
+		at.torso = torso
+		local headAt = torso * turn(p.head or ZERO)
+		at.head, at.jaw = headAt, headAt * cfn(0, -jaw * scale, 0)
+		at.hat = if worn > 0 and real then root * HIDE else headAt
+		local middle = headAt * cfn(0, 0.66 * scale, 0)
+		at.cap = if worn > 0 then middle else root * HIDE
+		local up = 1 - math.clamp(worn - 1, 0, 1)
+		at.goggles = if worn > 0 then middle * ang(rad(34 * up + 2), 0, 0) * cfn(0, 0.06 * scale, -front * scale) else root * HIDE
+		for _, side in { "L", "R" } do
+			local s = if side == "L" then -1 else 1
+			local arm = j(torso, v3(b.shoulder.X * s, b.shoulder.Y, b.shoulder.Z), CFrame.identity)
+				* turn(((p :: any)["arm" .. side] or ZERO) * v3(1, s, s))
+			at["arm" .. side] = arm
+			at["fore" .. side] = arm * cfn(0, -b.upper * scale, 0) * ang(rad((p :: any)["elbow" .. side] or 12), 0, 0)
+			local goal: Vector3? = (p :: any)["grab" .. side]
+			if goal then
+				local from = arm.Position
+				local a, c = b.upper * scale, 0.62 * scale
+				local gap = goal - from
+				local d = math.clamp(gap.Magnitude, math.abs(a - c) + 0.05, a + c - 0.01)
+				local dir = gap.Unit
+				local along = (a * a - c * c + d * d) / (2 * d)
+				local out = torso:VectorToWorldSpace(v3(s * (p.swing or 0.45), -1, 0.25))
+				out = (out - dir * out:Dot(dir)).Unit
+				local elbow = from + dir * along + out * math.sqrt(math.max(a * a - along * along, 0))
+				local wrist = from + dir * d
+				at["arm" .. side] = hang(from, elbow, torso.RightVector)
+				at["fore" .. side] = hang(elbow, wrist, torso.RightVector)
+			end
+			local leg = hips * cfn(b.hip.X * s * scale, 0, 0) * turn(((p :: any)["leg" .. side] or ZERO) * v3(1, s, s))
+			at["leg" .. side] = leg
+			at["shin" .. side] = leg * cfn(0, -b.thigh * scale, 0) * ang(rad(-((p :: any)["knee" .. side] or 0)), 0, 0)
+		end
+		write()
+	end
+	function mini.place(cf: CFrame)
+		mini.pose(cf, last)
+	end
+	function mini.show(on: boolean)
+		if not on then
+			mini.pose(Pen.origin * HIDE, last)
+		end
+	end
+	function mini.helmet(k: number)
+		worn = k
+	end
+	function mini.talk(open: number)
+		jaw = open
+	end
+	function mini.hand(side: number): CFrame
+		return (at[if side < 0 then "foreL" else "foreR"] or root) * cfn(0, -0.62 * scale, 0)
+	end
+	function mini.head(): CFrame
+		return (at.head or root) * cfn(0, 0.66 * scale, 0)
+	end
+	return mini
+end
+
+local function holder(parent: Instance, name: string): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	return model
+end
+
+function Cast.mini(parent: Instance, userId: number?, kind: number, scale: number): Mini
+	local model = holder(parent, "Mini")
+	local bits: { Bit } = {}
+	local k = KINDS[(kind - 1) % #KINDS + 1]
+	local face = if userId and userId > 0 and Avatars.ready(userId) then person(model, bits, userId, scale) else nil
+	if not face then
+		tin(model, bits, BONES, k)
+	end
+	legs(model, bits, BONES, k.trousers, L.boot)
+	return rig(model, bits, BONES, scale, face)
+end
+
+-- General Crumbs. His shape and paint: Shared/GeneralModel, the same everywhere in the game
+function Cast.general(parent: Instance, scale: number, robe: boolean?): Mini
+	local model = holder(parent, "Crumbs")
+	local bits: { Bit } = {}
+	for _, joint in { "torso", "key", "head", "jaw", "armL", "armR", "foreL", "foreR", "legL", "legR", "shinL", "shinR" } do
+		local pen = brush(model, bits, if joint == "key" then "torso" else joint)
+		local base = if joint == "key" then cfn(GeneralModel.Key) else CFrame.identity
+		for _, spec in GeneralModel.specs(joint, robe) do
+			local f = GeneralModel.Paint[spec.slot]
+			local look: Pen.Look = { c = f.color, m = f.material, r = f.reflect, t = f.clear }
+			local cf = base * spec.cf
+			if spec.shape == "Ball" then
+				pen.ball(look, spec.size, cf)
+			elseif spec.shape == "Cyl" then
+				local half = cf.XVector * spec.size.X / 2
+				pen.rod(look, cf.Position - half, cf.Position + half, spec.size.Y)
+			elseif spec.shape == "Wedge" then -- right angle at the low back edge
+				local y, z = cf.YVector * spec.size.Y / 2, cf.ZVector * spec.size.Z / 2
+				pen.tri(look, cf.Position - y + z, cf.Position - y - z, cf.Position + y + z, spec.size.X)
+			else
+				pen.block(look, spec.size, cf)
+			end
+		end
+	end
+	return rig(model, bits, GeneralModel.Bones :: any, scale, nil)
+end
+
+return Cast

@@ -1,11 +1,14 @@
 --!nocheck
--- Builds the real house and proves the layout works: every route, shelf, switch, pickup and rail is clear of
+--   lune run tests/house.luau [Map]   -- House when left out; ToyStore, Bathroom, Museum: Shared/Maps/<Map> with server/Maps/<Map>
+-- Builds a map and proves the layout works: every route, shelf, switch, pickup and rail is clear of
 -- solid geometry, the openings are open, and nothing can fly out.
 local H = require("../tools/harness")
 local h = H.new({ side = "server" })
 local V, CF = h.env.Vector3, h.env.CFrame
 local Layout = h.require("Shared/Layout")
-h.require("Server/Services/HouseBuilder").init({})
+local MAP = require("@lune/process").args[1] or "House"
+local isHouse = MAP == "House"
+h.require("Server/Services/HouseBuilder").use(MAP)
 local house = h.workspace:FindFirstChild("House")
 assert(house, "no workspace.House")
 
@@ -15,6 +18,41 @@ local function bad(...)
 end
 local function show(p)
 	return string.format("(%.0f, %.0f, %.0f)", p.X, p.Y, p.Z)
+end
+
+-- The shutter is shut until the key is brought: every way through it must be listed in Op.gated. Then it goes, for the rest.
+local shutter = not isHouse and house:FindFirstChild("Shutter", true)
+if shutter then
+	local gated = {}
+	for _, pair in Layout.Op.gated or {} do
+		local a, b = Layout.NavIds[pair[1]], Layout.NavIds[pair[2]]
+		if not a or not b or not table.find(Layout.Nav[a].links, b) then
+			bad("Op.gated", tostring(pair[1]), tostring(pair[2]), "is no link of Nav")
+		else
+			gated[a * 1000 + b], gated[b * 1000 + a] = true, true
+		end
+	end
+	local hits = 0
+	for _, p in Layout.Nav do
+		for _, id in p.links do
+			local hit = h.workspace:Raycast(p.position, Layout.Nav[id].position - p.position)
+			if hit and hit.Instance:FindFirstAncestor("Shutter") then
+				hits += 1
+				if not gated[p.id * 1000 + id] then
+					bad("nav link", tostring(p.id), tostring(id), "goes through the shutter: list it in Op.gated")
+				end
+			end
+		end
+	end
+	if hits == 0 then
+		bad("no nav link is stopped by the shutter: is it solid (CanQuery), and does Nav go through it?")
+	end
+	for _, d in shutter:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanQuery = false
+		end
+	end
+	h.dirtyWorld()
 end
 
 -- parts ------------------------------------------------------------------------------------------------
@@ -65,13 +103,18 @@ for _, d in house:GetDescendants() do
 		end
 	end
 end
-print(string.format("house: %d parts, %d solid, %d lights (%d with shadows)", total, #solid, lights, shadowLights))
+print(string.format("%s: %d parts, %d solid, %d lights (%d with shadows)", MAP, total, #solid, lights, shadowLights))
 print(string.format("shadows: %d parts of the house cast one", casting))
 if casting > 1100 then
 	bad("too many shadows:", tostring(casting))
 end
 if total > 8400 then
 	bad("too many parts:", tostring(total))
+end
+
+local instances = #house:GetDescendants()
+if instances > 9500 then
+	bad("too many instances:", tostring(instances))
 end
 
 -- distance from a point to a solid (0 inside)
@@ -133,7 +176,7 @@ end
 local function inside(p)
 	for id, r in rooms do
 		local lo, hi = r.info.min, r.info.max
-		if p.X >= lo.X - 4.1 and p.X <= hi.X + 4.1 and p.Y >= 0 and p.Y <= 120 and p.Z >= lo.Z and p.Z <= hi.Z then
+		if p.X >= lo.X - 4.1 and p.X <= hi.X + 4.1 and p.Y >= lo.Y - 0.1 and p.Y <= hi.Y + 0.1 and p.Z >= lo.Z - (if isHouse then 0 else 4.1) and p.Z <= hi.Z + (if isHouse then 0 else 4.1) then
 			return id
 		end
 	end
@@ -156,7 +199,7 @@ local gold = { K1 = true, H1 = true, L1 = true, L2 = true, L3 = true } -- the sh
 local kinds = { rocket = true, band = true, marble = true, glue = true }
 for _, p in Layout.Pickups do
 	rooms[p.room].pickups += 1
-	if (p.bonus == true) ~= (gold[p.id] == true) or (p.id == "L3" and table.concat(p.kinds) ~= "rocket") then
+	if isHouse and (p.bonus == true) ~= (gold[p.id] == true) or (isHouse and p.id == "L3" and table.concat(p.kinds) ~= "rocket") then
 		bad("pickup", p.id, "gold or not?")
 	end
 	local d, s = nearest(p.position, 6)
@@ -207,19 +250,25 @@ for _, p in Layout.Nav do
 end
 for id, r in rooms do
 	print(string.format("%s: %d shelves, %d pickups, %d switch, %d nav points", id, r.shelves, r.pickups, r.switches, r.nav))
-	if r.shelves < 7 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 0 then
+	if isHouse and (r.shelves < 7 or r.pickups < 6 or r.pickups > 8 or r.switches ~= 0) then
 		bad("room counts", id)
 	end
 end
 -- openings: a radius-6 sphere passes through the middle, and a grid of rays gets through -----------------------
 for _, o in Layout.Openings do
-	sweep("opening " .. o.id, o.position - V.new(5, 0, 0), o.position + V.new(5, 0, 0), 6)
+	local alongX = o.size.X < o.size.Z -- its thin axis crosses the wall
+	local out, side, wide = V.new(1, 0, 0), V.new(0, 0, 1), o.size.Z
+	if not alongX then
+		out, side, wide = side, out, o.size.X
+	end
+	local thick = o.size:Dot(out) / 2 + 3
+	sweep("opening " .. o.id, o.position - out * thick, o.position + out * thick, 6)
 	local open, rays = 0, 0
 	for a = -4, 4 do
 		for b = -4, 4 do
 			rays += 1
-			local at = o.position + V.new(-3, b / 4.5 * o.size.Y / 2, a / 4.5 * o.size.Z / 2)
-			if not h.workspace:Raycast(at, V.new(6, 0, 0)) then
+			local at = o.position - out * (thick - 2) + side * (a / 4.5 * wide / 2) + V.new(0, b / 4.5 * o.size.Y / 2, 0)
+			if not h.workspace:Raycast(at, out * (thick * 2 - 4)) then
 				open += 1
 			end
 		end
@@ -247,6 +296,10 @@ for i, a in Layout.Track do
 end
 print(string.format("track: %d points, %.0f studs", n, length))
 -- enclosure: rays from every nav point in 400 directions must stop inside the shell ---------------------------------
+local lo, hi = Layout.Bounds.min - V.new(5, 5, 5), Layout.Bounds.max + V.new(5, 5, 5)
+if isHouse then
+	lo, hi = V.new(-345, -1, -155), V.new(385, 121, 155)
+end
 local leaks, worst = 0, nil
 for i = 1, #Layout.Nav, 3 do
 	local from = Layout.Nav[i].position
@@ -257,7 +310,7 @@ for i = 1, #Layout.Nav, 3 do
 		local dir = V.new(math.cos(a) * r, y, math.sin(a) * r)
 		local hit = h.workspace:Raycast(from, dir * 1000)
 		local p = hit and hit.Position
-		if not p or p.X < -345 or p.X > 385 or math.abs(p.Z) > 155 or p.Y < -1 or p.Y > 121 then
+		if not p or p.X < lo.X or p.X > hi.X or p.Z < lo.Z or p.Z > hi.Z or p.Y < lo.Y or p.Y > hi.Y then
 			leaks += 1
 			worst = worst or (names[i] .. " toward " .. tostring(dir) .. " -> " .. tostring(p))
 		end
@@ -267,12 +320,12 @@ if leaks > 0 then
 	bad(tostring(leaks), "rays escape the house, first:", worst)
 end
 -- names other systems rely on ---------------------------------------------------------------------------------------------
-for _, wanted in { "FanBlades", "FrontDoor", "KettleSpout", "KettleLid", "FireEmbers", "RainOutside", "Pendulum", "CupSteam" } do
+for _, wanted in if not isHouse then {} else { "FanBlades", "FrontDoor", "KettleSpout", "KettleLid", "FireEmbers", "RainOutside", "Pendulum", "CupSteam" } do
 	if not house:FindFirstChild(wanted, true) then
 		bad("missing", wanted)
 	end
 end
-local spout = house:FindFirstChild("KettleSpout", true)
+local spout = isHouse and house:FindFirstChild("KettleSpout", true)
 for _, e in Layout.Events do
 	if e.kind == "steam" and spout and (spout.CFrame.Position - e.position).Magnitude > 1.5 then
 		bad("steam starts at", show(e.position), "but the spout is at", show(spout.CFrame.Position))
@@ -309,7 +362,7 @@ for id in rooms do
 			dim[id .. "Window"] or 0
 		)
 	)
-	if not (dim[id .. "Lamp"] and dim[id .. "Glow"] and dim[id .. "Window"]) then
+	if not (dim[id .. "Lamp"] and dim[id .. "Glow"] and (dim[id .. "Window"] or not isHouse)) then
 		bad("no HouseLight of some kind in", id)
 	end
 end
@@ -327,8 +380,150 @@ if levers ~= 0 then
 	bad("a light switch is still there")
 end
 for id in rooms do
-	if (tinted[id] or 0) < 10 then
+	if isHouse and (tinted[id] or 0) < 10 then
 		bad("few tinted lights in", id)
+	end
+end
+
+-- the operation's places (docs/OPS.md 6, the table): { how many, how many at most, clear radius }
+local WANTED = {
+	all = { start = { 1, 1, 6 }, enemies = { 6, 6, 12 }, crumbs = { 1, 1, 6 }, finish = { 1, 1, 0 }, golden = { 6, 30, 6 } },
+	ToyStore = {
+		lights = { 3, 3, 0 }, key = { 1, 1, 14 }, lock = { 1, 1, 0 }, shutter = { 1, 1, 0 }, turrets = { 3, 3, 0 },
+		gate = { 1, 1, 0 }, core = { 1, 1, 0 }, net = { 1, 1, 0 }, tower = { 1, 1, 0 }, tv = { 1, 1, 0 }, late = { 1, 1, 14 }, crumbsFort = { 1, 1, 6 }, enemiesStock = { 3, 6, 6 },
+	},
+	Bathroom = { boats = { 8, 40, 8 }, bubbles = { 3, 3, 14 }, duck = { 1, 1, 0 }, plug = { 1, 1, 0 } },
+	Museum = {
+		alarms = { 4, 4, 0 }, egg = { 1, 1, 14 }, crane = { 1, 1, 0 }, sleep = { 1, 1, 0 }, sit = { 1, 1, 0 },
+	},
+}
+local MODELS = {
+	ToyStore = {
+		"Searchlight1", "Searchlight2", "Searchlight3", "ShutterLock", "Shutter", "FortTurret1", "FortTurret2", "FortTurret3",
+		"FortGate", "FortCore", "FortShell", "PitNet", "BlockTower", "ShopTv", "ShopSign", "ClawMachine",
+	},
+	Bathroom = { "BathPlug", "BathWater", "FloodWater", "Shower" },
+	Museum = { "Alarm1", "Alarm2", "Alarm3", "Alarm4", "EggGlass", "Crane", "RexyStand" },
+}
+if not isHouse then
+	local Op = Layout.Op
+	local mine = {} -- solids of the operation's own models: they do not count as "in the way"
+	for _, model in Op.models or {} do
+		local m = house:FindFirstChild(model, true)
+		if not m or not m:IsA("Model") or not m.PrimaryPart then
+			bad("Op.models:", tostring(model), "is not a Model with a PrimaryPart in the map")
+		elseif m then
+			mine[m.Name] = true -- by name: the harness hands out a new object each time
+		end
+	end
+	for _, model in MODELS[MAP] or {} do
+		local listed = false
+		for _, m in Op.models or {} do
+			listed = listed or m == model
+		end
+		if not listed then
+			bad("Op.models lacks", model)
+		end
+	end
+	local function clear(label, p, radius)
+		local d, s = nearest(p, radius)
+		if s and not (function()
+			local up = s.inst.Parent
+			while up and up ~= house do
+				if mine[up.Name] then
+					return true
+				end
+				up = up.Parent
+			end
+			return false
+		end)() then
+			bad(label, show(p), string.format("%.1f of %d free, from", d, radius), name(s))
+		end
+	end
+	for _, set in { WANTED.all, WANTED[MAP] or {} } do
+		for key, want in set do
+			local list = Op[key]
+			if type(list) ~= "table" or #list < want[1] or #list > want[2] then
+				bad("Op." .. key, "needs", tostring(want[1]), "points, in a list")
+				continue
+			end
+			for i, p in list do
+				if not inside(p) then
+					bad("Op." .. key, show(p), "is in no room")
+				end
+				if want[3] > 0 then
+					clear("Op." .. key .. " " .. i, p, want[3])
+				end
+			end
+		end
+	end
+	local start = Op.start and Op.start[1]
+	if start then
+		local near = 0
+		for _, s in Layout.Shelves do
+			near += if (s.cf.Position - start).Magnitude <= 60 then 1 else 0
+		end
+		if near < 6 then
+			bad("only", tostring(near), "of 6 shelves within 60 of Op.start")
+		end
+		for i, p in Op.enemies or {} do
+			if (p - start).Magnitude < 120 then
+				bad("Op.enemies", tostring(i), "is less than 120 from the start")
+			end
+		end
+		for _, t in Layout.Toys do
+			if (t.position - start).Magnitude < 100 then
+				bad("guard", t.id, "is less than 100 from the start")
+			end
+		end
+	end
+	local boats = MAP == "Bathroom" and Op.boats or {}
+	for i, p in boats do
+		sweep("boats " .. i, p + V.new(0, 9, 0), boats[i % #boats + 1] + V.new(0, 9, 0), 8)
+	end
+	if MAP ~= "ToyStore" and WANTED[MAP] then
+		local boss = Layout.Boss
+		if not boss then
+			bad("no Boss")
+		else
+			local n, sum = #boss.path, 0
+			if n < 8 or n > 24 then
+				bad("Boss.path has", tostring(n), "points, wanted 8 to 24")
+			end
+			for i, a in boss.path do
+				local b, c = boss.path[i % n + 1], boss.path[(i + 1) % n + 1]
+				local step = (b - a).Magnitude
+				sum += step
+				if step < 15 or step > 50 then
+					bad("Boss.path step", tostring(i), string.format("%.0f", step))
+				end
+				if (b - a):Angle(c - b) > math.rad(60) then
+					bad("Boss.path corner at", show(b))
+				end
+				for up = boss.clear + 2, 58 - boss.clear / 2, 12 do
+					sweep("Boss.path " .. i .. " height " .. up, a + V.new(0, up, 0), b + V.new(0, up, 0), boss.clear)
+				end
+			end
+			print(string.format("boss loop: %d points, %.0f studs", n, sum))
+		end
+	end
+	if #Layout.Toys < 4 or #Layout.Toys > 8 or #Layout.Smash < 15 or #Layout.Smash > 28 or #Layout.Pickups < 4 or #Layout.Pickups > 6 then
+		bad("wanted 4-8 Toys, 15-28 Smash, 4-6 Pickups, have", tostring(#Layout.Toys), tostring(#Layout.Smash), tostring(#Layout.Pickups))
+	end
+end
+-- lanes, guards and household things stay in their room, ids are unique
+local ids = {}
+for _, list in { Layout.Toys, Layout.Smash } do
+	for _, t in list do
+		if ids[t.id] then
+			bad("two things with the id", t.id)
+		end
+		ids[t.id] = true
+		for _, p in { t.position, t.to } do
+			if inside(p) ~= t.room then
+				bad(t.id, "is not in", t.room)
+			end
+		end
 	end
 end
 
@@ -337,5 +532,6 @@ for i, p in problems do
 		print("  " .. p)
 	end
 end
-assert(#problems == 0, #problems .. " problems in the house")
-print("house ok")
+assert(Layout.map == MAP, "checked the wrong map")
+assert(#problems == 0, #problems .. " problems in " .. MAP)
+print(MAP .. " ok")

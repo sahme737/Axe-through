@@ -4,6 +4,7 @@
 --
 -- Quality.level(): "Low" | "Medium" | "High"
 -- Quality.onChange(fn): () -> ()      fn(level); returns a function that stops it
+-- Quality.relight()                   the light of the map we are in, now
 -- Quality.pick(tier)                  tier[level]
 -- Quality.shake(): number             1, or 0 with reduced shake: multiply camera kicks by it
 -- Quality.flash(): boolean            false with reduced shake (or a ReduceFlash setting): no white flashes
@@ -16,6 +17,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Effects = require(ReplicatedStorage.Shared.Config.Effects)
 local Q = Effects.Quality
+local Layout = require(ReplicatedStorage.Shared.Layout)
+local Stage = require(script.Parent.Parent.Stage)
 
 export type Level = Effects.Level
 local ORDER: { Level } = { "Low", "Medium", "High" }
@@ -30,7 +33,6 @@ local shown = 0 -- last level told to everyone
 local listeners: { [number]: (Level) -> () } = {}
 local nextListener = 0
 local lampShadows: { [Light]: boolean } = {} -- house lights that were built to cast shadows
-local sun, exposure, sky = 1, 0, 1
 local fps = 60
 
 local clock, frames, sum = 0, 0, 0
@@ -57,6 +59,13 @@ function Quality.flash(): boolean
 	return not (calm or steady)
 end
 
+-- What the map's Mood says about these, by thing and property
+local MOOD: { [string]: { [string]: string } } = {
+	Lighting = { EnvironmentSpecularScale = "specular" },
+	Atmosphere = { Density = "fog", Haze = "haze" },
+	HouseGrade = { Contrast = "contrast", Saturation = "saturation" },
+	HouseBloom = { Intensity = "bloom" },
+}
 -- The place file's own numbers, read once; Low puts others in their place
 local placed: { [string]: { [string]: number } } = {}
 local function setAir()
@@ -72,8 +81,15 @@ local function setAir()
 				end
 				placed[name] = own
 			end
+			local mood: any = Layout.Mood
 			for key, value in values do
-				thing[key] = if low then value else own[key]
+				local field = MOOD[name] and MOOD[name][key]
+				local wanted = field and mood[field]
+				if type(wanted) == "number" and Layout.map ~= "House" then
+					thing[key] = wanted -- a map with its own air keeps it at every level
+				else
+					thing[key] = if low then value else own[key]
+				end
 			end
 		end
 	end
@@ -81,14 +97,23 @@ end
 
 local function setSun()
 	setAir()
-	Lighting.Brightness = sun * Quality.pick(Q.brightness)
-	Lighting.ExposureCompensation = exposure + Quality.pick(Q.exposure)
-	Lighting.EnvironmentDiffuseScale = sky * Quality.pick(Q.sky)
-	Lighting.OutdoorAmbient = Quality.pick(Q.outdoor) -- Ambient itself belongs to Effects, which tints it by room
+	local mood = Layout.Mood
+	Lighting.Brightness = mood.brightness * Quality.pick(Q.brightness)
+	Lighting.ExposureCompensation = mood.exposure + Quality.pick(Q.exposure)
+	Lighting.EnvironmentDiffuseScale = mood.sky * Quality.pick(Q.sky)
+	Lighting.OutdoorAmbient = Stage.tone(Q.outdoor, Quality.level(), mood.outdoor) -- Ambient itself belongs to Effects, which tints it by room
+	Lighting.ColorShift_Top = mood.sun or Color3.new()
 	local rays = Lighting:FindFirstChild("HouseRays")
 	if rays and rays:IsA("SunRaysEffect") then
 		rays.Enabled = Quality.pick(Q.rays)
 	end
+end
+
+-- All of this map's light, after the menu had its own
+function Quality.relight()
+	Lighting.ClockTime = Layout.Mood.clock
+	Lighting.Ambient = Stage.tone(Q.ambient, Quality.level(), Layout.Mood.ambient)
+	setSun()
 end
 
 function Quality.device(): string
@@ -205,7 +230,6 @@ function Quality.init(c: any)
 	ctx = c
 	device = detect()
 	index = table.find(ORDER, Q.start[device]) or 2
-	sun, exposure, sky = Lighting.Brightness, Lighting.ExposureCompensation, Lighting.EnvironmentDiffuseScale
 end
 
 function Quality.start(c: any)
@@ -213,15 +237,11 @@ function Quality.start(c: any)
 	readSettings()
 	apply()
 	RunService.RenderStepped:Connect(step)
-	task.spawn(function()
-		if not game:IsLoaded() then
-			game.Loaded:Wait() -- models must arrive whole
-		end
-		local house = workspace:WaitForChild("House")
-		house.DescendantAdded:Connect(addLamp)
-		for _, d in house:GetDescendants() do
-			addLamp(d)
-		end
+	Stage.follow(addLamp, function()
+		table.clear(lampShadows)
+	end)
+	Stage.onHouse(function()
+		setSun() -- the server has just set the light of this map, for High
 	end)
 end
 

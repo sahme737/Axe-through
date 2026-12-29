@@ -6,7 +6,8 @@ local lines = {}
 for i = 1, 6 do
 	lines[i] = { id = "line" .. i, name = "Line " .. i, hint = "", gates = {} }
 end
-local ALL = { dart = true, bumble = true, loop = true, comet = true, mallard = true }
+local ALL =
+	{ dart = true, bumble = true, loop = true, comet = true, mallard = true, talon = true, grizzly = true, manta = true, arrow = true }
 
 local function match(s, id)
 	s.state:SetAttribute("MatchId", id)
@@ -20,10 +21,10 @@ local function finish(s, p, plane, extra)
 	return s.Profile.finishMatch(p, info)
 end
 local function put(cloud, data, v)
-	D.put(cloud, 1, { v = v or 3, data = data })
+	D.put(cloud, 1, { v = v or 4, data = data })
 end
 
--- 1. Cheaper kits: pieces stay, the difference comes back once
+-- 1. Kits from long ago: what got cheaper comes back, then every piece of an unfinished one, once. Finished ones are planes
 do
 	local cloud = D.cloud()
 	put(cloud, {
@@ -37,13 +38,13 @@ do
 		local s = D.server({ cloud = cloud, epoch = monday })
 		local ann = s.join("Ann", 1)
 		local d = s.Profile.get(ann)
-		assert(d.parts == 100 + 4 * 13 + 12 * 45 + 16 * 4, "refund " .. d.parts)
-		assert(d.kits.loop == 3 and d.kits.comet == 8 and d.kits.dart == 5 and d.owned.comet and d.medals.firstDown and d.xp == 500)
+		assert(d.parts == 100 + 4 * 13 + 12 * 45 + 16 * 4 + 24 * 13 + 64 * 4 + 10 * 24, "refund " .. d.parts)
+		assert(not d.kits and d.owned.comet and not d.owned.dart and not d.owned.loop and d.medals.firstDown and d.xp == 500)
 		s.h.removePlayer(ann)
 		s.wait(2)
 		s.quietCheck()
 	end
-	assert(D.record(cloud, 1).v == 3)
+	assert(D.record(cloud, 1).v == 4)
 end
 
 -- 1b. The old game's saves: finished goals are paid once under the old rules, the rest swapped, nothing earned is lost
@@ -54,7 +55,7 @@ do
 		parts = 1000,
 		xp = 5000,
 		day = E.day(monday),
-		week = E.week(monday),
+		week = 2921,
 		daily = {
 			{ id = "e_pass", progress = 6 }, -- finished, not claimed: 40
 			{ id = "m_down", progress = 5 }, -- half way
@@ -75,18 +76,12 @@ do
 		local ann = s.join("Ann", 1)
 		local d = s.Profile.get(ann)
 		assert(d.parts == 1290 and d.xp == 5000, "paid once: " .. d.parts)
-		assert(#d.daily == 3 and #d.weekly == 4 and d.daily[1].claimed and s.Economy.goal(d.daily[1].id))
+		assert(#d.daily == 3 and not d.weekly and not d.week and d.daily[1].claimed and s.Economy.goal(d.daily[1].id))
 		assert(d.daily[2].id == "m_shot" and d.daily[2].progress == 12 and s.Economy.goal(d.daily[3].id) and d.daily[3].progress == 0)
-		assert(d.weekly[1].id == "w_points" and d.weekly[1].claimed and d.weekly[2].id == "w_win" and d.weekly[2].claimed)
-		assert(d.weekly[3].id == "w_shot" and d.weekly[3].progress == 30 and d.weekly[4].progress == 3)
-		for i = 1, 4 do
-			assert(not s.act(ann, "ClaimGoal", { id = d.weekly[i].id }).ok, "claimed twice")
-			s.wait(1)
-		end
 		assert(d.medals.firstCapture and d.medals.capture50 and d.medals.firstPrize and d.stats.mastery_sprout == 40)
 		local view = s.Profile.view(ann)
 		assert(
-			#view.goals == 7
+			#view.goals == 3
 				and view.records.score == 9000
 				and view.records.downs == 12
 				and not view.records.captures
@@ -165,146 +160,64 @@ do
 	s.quietCheck()
 end
 
--- 4. Plane of the day: three matches really played, no more, whatever they try
+-- 6. Any plane with a price can be tried for one whole mission, once a day each; the Saucer cannot
 do
 	local cloud = D.cloud()
-	local s = D.server({ cloud = cloud, epoch = monday + 3600 })
+	local s = D.server({ cloud = cloud, epoch = monday })
 	local ann = s.join("Ann", 1)
-	local d, view = s.Profile.get(ann), s.Profile.view(ann)
-	local loan = view.loaner
-	assert(loan ~= "sprout" and view.loanerLeft == 3 and view.tomorrow ~= loan and view.flying == "sprout")
-	local other = loan == "dart" and "bumble" or "dart"
-	assert(not s.act(ann, "TryPlane", { planeId = other }).ok and not s.act(ann, "TryPlane", { planeId = "sprout" }).ok)
-	local told = 0
-	s.Kits.onChange(function()
-		told += 1
-	end)
-	assert(s.act(ann, "TryPlane", { planeId = loan }).left == 3 and told == 1)
-	assert(s.Profile.flyingPlane(ann) == loan and s.Profile.view(ann).flying == loan and d.equipped.Plane == "sprout")
-	s.Kits.refresh(ann) -- VIP ending, for one, tidies the save
-	assert(d.equipped.Plane == "sprout" and s.Profile.flyingPlane(ann) == loan)
-	s.wait(200) -- sitting at the workbench uses nothing
-	assert(d.loanerUsed == 0)
-	s.slots[1], s.plane[1] = ann, "sprout"
-	s.state:SetAttribute("Phase", "Playing")
-	s.wait(100) -- still flying the old plane
-	assert(d.loanerUsed == 0)
-	s.plane[1] = loan
-	s.state:SetAttribute("Phase", "Warmup")
-	s.wait(100)
-	assert(d.loanerUsed == 0, "warmup is not a match")
-	for m = 2, 4 do
-		match(s, m)
-		s.wait(50)
-		assert(d.loanerUsed == m - 2, "too short to count")
-		s.wait(15)
-		assert(d.loanerUsed == m - 1, "counted after a minute")
-		s.wait(100)
-		assert(d.loanerUsed == m - 1 and s.Profile.flyingPlane(ann) == loan, "once a match, and free to the end of it")
-		finish(s, ann, loan)
+	local d = s.Profile.get(ann)
+	local function try(id)
+		s.wait(1)
+		return s.act(ann, "TryPlane", { planeId = id })
 	end
-	assert(s.Profile.view(ann).loanerLeft == 0)
-	match(s, 5)
-	s.wait(2)
-	assert(s.Profile.flyingPlane(ann) == "sprout" and not s.act(ann, "TryPlane", { planeId = loan }).ok)
-	assert(D.record(cloud, 1).data.equipped.Plane == "sprout", "a loan is never saved as equipped")
-	-- leaving and coming back does not refill it; the next day does
+	assert(not try("saucer").ok and not try("sprout").ok and next(s.Profile.view(ann).tried) == nil)
+	assert(try("talon").ok and s.Profile.flyingPlane(ann) == "talon" and d.equipped.Plane == "sprout")
+	s.wait(100) -- in the menu: nothing is used up
+	match(s, 1)
+	s.slots[1], s.plane[1] = ann, "talon"
+	s.wait(6) -- thrown out right away: still has the day
+	assert(not s.Profile.view(ann).tried.talon)
+	s.wait(300)
+	assert(s.Profile.flyingPlane(ann) == "talon" and s.Profile.view(ann).tried.talon, "every launch of the whole mission")
+	s.h.epoch += 86400 -- midnight in the middle of it, and back: neither takes it away nor gives another
+	assert(s.Profile.flyingPlane(ann) == "talon")
+	s.h.epoch -= 86400
+	-- leaving and coming back in the same mission keeps it
 	s.h.removePlayer(ann)
 	s.wait(2)
-	s = D.server({ cloud = cloud, epoch = monday + 7200 })
 	ann = s.join("Ann", 1)
-	assert(s.Profile.view(ann).loaner == loan and s.Profile.view(ann).loanerLeft == 0)
-	local promised = s.Profile.view(ann).tomorrow
-	s.h.epoch += 86400
-	s.wait(3)
-	assert(s.Profile.view(ann).loaner == promised and s.Profile.view(ann).loanerLeft == 3, "tomorrow came true")
-	s.h.epoch -= 2 * 86400
-	s.wait(3)
-	assert(s.Profile.view(ann).loaner == promised)
-	s.quietCheck()
-end
-
--- 5. Leaving early every time does not make a loan endless; equipping your own plane ends it
-do
-	local s = D.server({ epoch = monday })
-	local ann = s.join("Ann", 1)
-	local d = s.Profile.get(ann)
-	s.slots[1], s.plane[1] = ann, d.loaner
-	for m = 1, 3 do
-		match(s, m)
-		assert(s.act(ann, "TryPlane", { planeId = d.loaner }).ok)
-		s.wait(70) -- and gone, without finishMatch
-	end
-	match(s, 4)
-	assert(not s.act(ann, "TryPlane", { planeId = d.loaner }).ok)
-	d.loanerUsed = 0
-	s.wait(3)
-	assert(s.act(ann, "TryPlane", { planeId = d.loaner }).ok and s.act(ann, "Equip", { slot = "Plane", id = "sprout" }).ok)
-	assert(s.Profile.flyingPlane(ann) == "sprout")
-	s.quietCheck()
-end
-
--- 6. SNAP IT ON from the results card, a test flight at piece 4, once
-do
-	local s = D.server({ epoch = monday })
-	local ann = s.join("Ann", 1)
-	local d = s.Profile.get(ann)
-	local id = d.loaner == "loop" and "dart" or "loop"
-	s.Profile.grant(ann, "test", 5000, 0)
-	match(s, 1)
-	finish(s, ann)
+	d = s.Profile.get(ann)
+	s.slots[1] = ann
+	assert(d.tried.talon and try("talon").ok and s.Profile.flyingPlane(ann) == "talon")
 	s.state:SetAttribute("Phase", "Results")
-	for i = 1, 4 do
-		assert(not s.act(ann, "TryPlane", { planeId = id }).ok)
-		local r = s.act(ann, "BuildPiece", { planeId = id })
-		assert(r.ok and r.pieces == i and r.testFlight == (i == 4) and r.nextCost == s.Economy.pieceCost(id, i))
-		s.wait(1)
-	end
-	assert(s.Profile.view(ann).testFlights[1] == id)
-	assert(s.act(ann, "TryPlane", { planeId = id }).left == 1)
-	s.slots[1], s.plane[1] = ann, id
-	match(s, 2)
-	s.wait(70)
-	assert(d.tested[id] and s.Profile.flyingPlane(ann) == id and d.loanerUsed == 0, "the rest of the match is free")
-	match(s, 3)
+	assert(s.Profile.flyingPlane(ann) == "sprout" and s.Profile.view(ann).flying == "sprout", "over by itself")
+	assert(try("talon").error == "You can try it again tomorrow")
+	match(s, 2) -- TRY AGAIN is another mission
+	assert(s.Profile.flyingPlane(ann) == "sprout" and not try("talon").ok)
+	s.plane[1] = "sprout"
+	assert(try("manta").ok, "each plane has its own")
+	s.h.removePlayer(ann)
 	s.wait(2)
-	assert(s.Profile.flyingPlane(ann) == "sprout" and not s.act(ann, "TryPlane", { planeId = id }).ok)
-	for _ = 5, 8 do
-		assert(s.act(ann, "BuildPiece", { planeId = id }).ok)
-		s.wait(1)
-	end
-	assert(d.owned[id] and s.act(ann, "Equip", { slot = "Plane", id = id }).ok and s.Profile.flyingPlane(ann) == id, "FLY IT")
+	s = D.server({ cloud = cloud, epoch = monday + 3600 }) -- another server, the same day
+	ann = s.join("Ann", 1)
+	assert(not try("talon").ok and s.Profile.view(ann).tried.talon)
+	s.h.epoch += 86400
+	assert(try("talon").ok and not s.Profile.view(ann).tried.talon)
 	s.quietCheck()
 end
 
--- 7. Mastery: rank for the slot, twice as fast in the plane of the day only for someone who owns all six
+-- 7. Mastery: points and rank, for the slot too
 do
-	for _, all in { true, false } do
-		local cloud = D.cloud()
-		local owned = table.clone(ALL)
-		owned.comet = all or nil
-		put(cloud, { owned = owned, xp = 10 })
-		local s = D.server({ cloud = cloud, epoch = monday })
-		local ann = s.join("Ann", 1)
-		local d = s.Profile.get(ann)
-		if all then
-			assert(
-				s.Profile.view(ann).loaner and s.Profile.view(ann).loanerLeft == 0 and not s.act(ann, "TryPlane", { planeId = d.loaner }).ok
-			)
-		else
-			assert(d.loaner == "comet" and s.Profile.view(ann).loanerLeft == 3)
-		end
-		finish(s, ann, d.loaner, { score = 2400 })
-		assert(d.stats["mastery_" .. d.loaner] == (all and 32 or 16))
-		assert(s.Profile.mastery(ann, d.loaner) == (all and 1 or 0) and s.Profile.view(ann).mastery[d.loaner] == (all and 1 or 0))
-		match(s, 2)
-		local plain = d.loaner == "sprout" and "dart" or "sprout"
-		finish(s, ann, plain, { score = 2400 })
-		assert(
-			d.stats["mastery_" .. plain] == 16 and s.Profile.view(ann).masteryPoints[plain] == 16 and s.Profile.mastery(ann, "nope") == 0
-		)
-		s.quietCheck()
-	end
+	local s = D.server({ epoch = monday })
+	local ann = s.join("Ann", 1)
+	local d = s.Profile.get(ann)
+	finish(s, ann, "sprout", { score = 2400 })
+	assert(d.stats.mastery_sprout == 16 and s.Profile.view(ann).masteryPoints.sprout == 16)
+	assert(s.Profile.mastery(ann, "sprout") == 0 and s.Profile.mastery(ann, "nope") == 0)
+	match(s, 2)
+	finish(s, ann, "sprout", { score = 2400 })
+	assert(s.Profile.mastery(ann, "sprout") == 1 and s.Profile.view(ann).mastery.sprout == 1)
+	s.quietCheck()
 end
 
 -- 8. Level choices: the offer sits still through rejoining, only the two in it can be taken, one per level choice
@@ -343,36 +256,18 @@ do
 	s.quietCheck()
 end
 
--- 9. The friend goal: added to a week already running, counts squads and friends, not strangers
+-- 9. A medal is announced as it lands
 do
-	local cloud = D.cloud()
-	local s = D.server({ cloud = cloud, epoch = monday })
-	local week = s.Economy.week(monday)
-	put(
-		cloud,
-		{ week = week, weekly = { { id = "w_match", progress = 4 }, { id = "w_win", progress = 1 }, { id = "w_shot", progress = 9 } } }
-	)
-	local ann, bob = s.join("Ann", 1), s.join("Bob", 2)
-	local d = s.Profile.get(ann)
-	assert(#d.weekly == 4 and d.weekly[4].id == "w_friends" and d.weekly[1].progress == 4)
+	local s = D.server({ epoch = monday })
+	local ann = s.join("Ann", 1)
 	local landed
-	s.Goals.onMedal(function(p, medal)
+	s.Goals.onMedal(function(_, medal)
 		landed = medal.id
 	end)
-	s.Goals.countFor(ann, "friendMatch")
-	finish(s, ann)
-	assert(d.weekly[4].progress == 0, "strangers")
-	local code = s.act(ann, "SquadCreate").code
-	assert(s.act(bob, "SquadJoin", { code = code }).ok)
-	match(s, 2)
-	finish(s, ann)
-	finish(s, ann)
-	assert(d.weekly[4].progress == 1 and d.stats.friendMatch == 1)
-	match(s, 3)
-	finish(s, ann, "sprout", { eligible = false })
-	assert(d.weekly[4].progress == 1)
+	s.Goals.countFor(ann, "opWin") -- only the end of a mission counts those
+	assert(landed == nil)
 	s.Goals.countFor(ann, "ko")
-	assert(landed == "firstKo" and d.medals.firstKo)
+	assert(landed == "firstKo" and s.Profile.get(ann).medals.firstKo)
 	s.quietCheck()
 end
 
@@ -471,7 +366,7 @@ do
 		end
 		return nil
 	end
-	s.Analytics.step(ann, "piece")
+	s.Analytics.step(ann, "buy")
 	s.h.fire(ann, "Play")
 	s.wait(2)
 	s.Analytics.step(ann, "hit")
@@ -484,7 +379,7 @@ do
 		waited += 1
 	end
 	s.wait(1)
-	assert(value("hit") == 2 and value("piece") == 0, `{s.Profile.status(ann)} hit {value("hit")} piece {value("piece")}`)
+	assert(value("hit") == 2 and value("buy") == 0, `{s.Profile.status(ann)} hit {value("hit")} buy {value("buy")}`)
 	s.h.fire(ann, "Play")
 	s.wait(5)
 	s.Analytics.step(ann, "smash")

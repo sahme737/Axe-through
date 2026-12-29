@@ -14,7 +14,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Goals = require(Shared.Config.Goals)
-local Layout = require(Shared.Layout)
+local HouseMap = require(Shared.Maps.House)
 local Match = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
@@ -120,7 +120,7 @@ end
 
 -- The place under the bases ---------------------------------------------------------------------------------------
 
-local GOLD_INK = Color3.fromRGB(52, 30, 6)
+local GOLD_INK = C.onBrass
 local nextUp: () -> ()
 
 local function phone(): boolean
@@ -202,7 +202,7 @@ local function plate(title: string, sub: string, team: number, time: number)
 	local ink = if team == 0 then GOLD_INK else C.light
 	prize.box.Visible = false
 	banner.paint.Color = if team == 0 then ColorSequence.new(C.brassUp, C.brass) else ColorSequence.new(colors.main, colors.down)
-	banner.edge.Color = if team == 0 then Color3.fromRGB(255, 244, 212) else colors.up
+	banner.edge.Color = if team == 0 then C.brassUp else colors.up
 	banner.title.Text, banner.title.TextColor3 = title, ink
 	banner.sub.Text, banner.sub.TextColor3 = sub, ink
 	local small = sub == ""
@@ -467,12 +467,12 @@ end
 
 function WAITS.Secret(data, _me)
 	local name = "A secret line"
-	for _, line: any in (Layout :: any).Secrets or {} do
+	for _, line: any in HouseMap.Secrets do
 		if line.id == data.id then
 			name = line.name
 		end
 	end
-	Feed.mine({ title = `SECRET FOUND {data.count}/{data.total}`, sub = name, short = "Secret found", rank = 95, size = 2, parts = Goals.Secrets.parts, up = Color3.fromRGB(222, 255, 226), down = C.good })
+	Feed.mine({ title = `SECRET FOUND {data.count}/{data.total}`, sub = name, short = "Secret found", rank = 95, size = 2, parts = Goals.Secrets.parts, up = C.goodUp, down = C.good })
 end
 
 function WAITS.Streak(data, me)
@@ -522,6 +522,9 @@ function WAITS.PowerUp(data, me)
 end
 
 function WAITS.Phase(data, me)
+	if ctx.Mission.on() then
+		return
+	end
 	if data.phase == "Playing" then
 		local team = UiKit.teamOf(me)
 		Feed.banner(string.upper(Missions.Goal), if team ~= 0 then `You are {Ui.Team[team].name}` else "", team, 6)

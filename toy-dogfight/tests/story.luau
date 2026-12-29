@@ -1,0 +1,375 @@
+--!nocheck
+-- The films as a film editor would look at them: every shot of every film, ten times a second, on a phone with a notch, a tablet and a computer, with
+-- small, tall and big-hatted avatars. Is the person it is about in the picture, big enough, from the front, with nothing before him, and no words on
+-- his face? Does the camera stay out of walls and move like one on rails? tests/cutscene.luau has the rest (skip, light given back, once only).
+--   lune run tests/story.luau [film] [say]        say: also what is only nearly right
+local H = require("../tools/harness")
+local roblox = require("@lune/roblox")
+local process = require("@lune/process")
+roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
+	for i, part in parts do
+		part.CFrame = cfs[i]
+	end
+end)
+local ONLY = process.args[1]
+local rad, deg = math.rad, math.deg
+
+-- safe = the share of the glass a notch takes at each side
+local SCREENS = {
+	{ name = "phone", w = 2340, h = 1080, safe = 0.055 },
+	{ name = "tablet", w = 2048, h = 1536, safe = 0 },
+	{ name = "computer", w = 1920, h = 1080, safe = 0 },
+}
+local PEOPLE = {
+	{ name = "usual", head = 1.2 },
+	{ name = "small", head = 0.9, hat = 0.6 },
+	{ name = "tall", head = 1.5, hat = 1.2 },
+	{ name = "big hat", head = 1.2, hat = 3 },
+}
+local FACE, THING, WIDE = 0.085, 0.05, 0.022 -- of the picture's height, at least
+local FRONT = 78 -- degrees away from the camera, at most
+local SPEED, TURN = 13, 24 -- studs and degrees a second
+
+local NEAR = 1.2 -- studs in front of the lens: in Studio even this much fills a corner
+local SOME = 0.12 -- of a shot: that long it may be wrong, somebody passes by
+
+local wrong: { [string]: number } = {}
+local order = {}
+local function bad(film, shot, what)
+	local key = film .. " / " .. shot .. ": " .. what
+	if not wrong[key] then
+		table.insert(order, key)
+	end
+	wrong[key] = (wrong[key] or 0) + 1
+end
+
+local function settle(from, moved)
+	for _, j in from:GetChildren() do
+		if j:IsA("JointInstance") and j.Part1 and not moved[j.Part1] then
+			moved[j.Part1] = true
+			j.Part1.CFrame = from.CFrame * j.C0 * j.C1:Inverse()
+			settle(j.Part1, moved)
+		end
+	end
+end
+
+-- Everything solid, as boxes
+local function solids(root, out)
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 0.45 and d.Name ~= "Sky" then
+			local round = (d.ClassName == "Part" and d.Shape.Name == "Ball") or d:FindFirstChildWhichIsA("SpecialMesh") ~= nil
+			local z = { d.Size.X, d.Size.Y, d.Size.Z }
+			table.sort(z)
+			table.insert(out, { thin = z[2], part = d, half = d.Size / 2, reach = d.Size.Magnitude / 2, round = round })
+		end
+	end
+	return out
+end
+
+-- How far along the ray a to b the solid begins, nil = not in the way
+local function cut(s, a, b)
+	local cf = s.cf
+	local o, e = cf:PointToObjectSpace(a), cf:PointToObjectSpace(b)
+	local d = e - o
+	if s.round then
+		local h = s.half
+		o, d = roblox.Vector3.new(o.X / h.X, o.Y / h.Y, o.Z / h.Z), roblox.Vector3.new(d.X / h.X, d.Y / h.Y, d.Z / h.Z)
+		local A, B, C = d:Dot(d), o:Dot(d), o:Dot(o) - 1
+		local q = B * B - A * C
+		if q <= 0 then
+			return nil
+		end
+		local k = (-B - math.sqrt(q)) / A
+		return if k > 0 and k < 1 then k elseif C < 0 then 0 else nil
+	end
+	local near, far = 0, 1
+	for _, axis in { "X", "Y", "Z" } do
+		local p, v, h = o[axis], d[axis], s.half[axis]
+		if math.abs(v) < 1e-6 then
+			if math.abs(p) > h then
+				return nil
+			end
+		else
+			local t1, t2 = (-h - p) / v, (h - p) / v
+			near, far = math.max(near, math.min(t1, t2)), math.min(far, math.max(t1, t2))
+			if near > far then
+				return nil
+			end
+		end
+	end
+	return near
+end
+
+local function look(id, who, real)
+	local h = H.new({ side = "server", quiet = true })
+	h.require("Shared/Net")
+	if real then
+		h.require("Server/House/Garden").pretend = false
+		h.require("Shared/Layout").use("House")
+		h.require("Server/Services/HouseBuilder").build().Parent = h.workspace
+	end
+	h.side, h.avatars, h.headSize = "client", true, who.head
+	if who.hat then
+		h.worn = { { AccessoryType = { Name = "Hair" }, size = roblox.Vector3.new(1.4, 0.8, 1.4) * (who.hat or 1) } }
+	end
+	local crew = {}
+	for i = 1, 3 do
+		local p = h.addPlayer("P" .. i, 100 + i)
+		h.localPlayer = h.localPlayer or p
+		crew[i] = 100 + i
+	end
+	local Avatars = h.require("Client/Avatars")
+	for _, one in crew do
+		Avatars.ready(one)
+	end
+	h.step(1 / 30, 8)
+	local Films, Story = h.require("Client/Story/Films"), h.require("Shared/Config/Story")
+	local film = Story.Films[id]
+	local folder = h.env.Instance.new("Folder")
+	folder.Parent = h.workspace
+	local origin = Films.origin(id, real)
+	local scene = Films.build(id, folder, origin, real, crew)
+	local list = solids(folder, {})
+	if real then
+		for _, d in h.workspace.House:GetDescendants() do
+			if d.Name == "Drape" then
+				d.Parent = nil
+			end
+		end
+		for _, s in solids(h.workspace.House, {}) do
+			if (origin:PointToObjectSpace(s.part.CFrame.Position)).Magnitude < 100 + s.reach and s.reach > 0.7 then
+				table.insert(list, s)
+			end
+		end
+	end
+	local rigs = {}
+	for _, m in folder:GetDescendants() do
+		if m:IsA("Model") and m.PrimaryPart then
+			table.insert(rigs, m.PrimaryPart)
+		end
+	end
+
+	local shot, lastEye, lastWay
+	local count, inside = 0, {}
+	local faults, worst = {}, {}
+	-- something that may be wrong for a moment, but not for long
+	local function fault(what, how)
+		faults[what] = (faults[what] or 0) + 1
+		worst[what] = math.min(worst[what] or math.huge, how or math.huge)
+	end
+	local EVERY = if real or who.name ~= "usual" then 3 else 1 -- tenths of a second
+	local before, sides
+	local function close()
+		if shot then
+			for name, n in inside do
+				if n / math.max(count, 1) < (shot.least or 0.8) then
+					bad(id, shot.name, string.format("%s is in the picture only %d%% of the time", name, n / count * 100))
+				end
+			end
+			for what, n in faults do
+				if n / math.max(count, 1) > SOME then
+					bad(
+						id,
+						shot.name,
+						string.format(
+							"%s%s, %d%% of the time",
+							what,
+							if worst[what] < math.huge then string.format(" (%.3f)", worst[what]) else "",
+							n / count * 100
+						)
+					)
+				end
+			end
+		end
+		count, inside, faults, worst = 0, {}, {}, {}
+	end
+	local start = 0
+	for step = 0, math.floor(film.time * 10) - 1, EVERY do
+		local T = step / 10 + 0.05
+		local now, eye, at, fov, roll = Films.camera(film, T)
+		if who.name ~= "usual" and not table.find(now.who, "you") then
+			continue
+		end
+		if now ~= shot then
+			close()
+			before = shot
+			shot, lastEye, start = now, nil, T
+			for _, name in now.who do
+				inside[name] = 0
+				assert(scene.who[name], id .. " / " .. now.name .. ": nobody called " .. name)
+			end
+		end
+		local judged = T - start >= (shot.since or 0) - 1e-6
+		count += if judged then 1 else 0
+		scene.draw(Films.clock(film, T))
+		for _, root in rigs do
+			settle(root, {})
+		end
+		local cam = origin * h.env.CFrame.lookAt(eye, at) * roblox.CFrame.Angles(0, 0, rad(roll))
+		local from = cam.Position
+		if lastEye then
+			if (eye - lastEye).Magnitude * 10 / EVERY > SPEED + (shot.shake or 0) * 90 then
+				bad(id, shot.name, string.format("camera races, %d studs/s", (eye - lastEye).Magnitude * 10 / EVERY))
+			end
+			local turn = deg(math.acos(math.clamp((at - eye).Unit:Dot(lastWay), -1, 1))) * 10 / EVERY
+			if turn > TURN + (shot.shake or 0) * 40 then
+				bad(id, shot.name, string.format("camera whips round, %d degrees/s", turn))
+			end
+		end
+		lastEye, lastWay = eye, (at - eye).Unit
+		-- out of things, and nothing pressed against the glass
+		local close2 = {}
+		for _, s in list do
+			s.cf = s.part.CFrame
+			local d = (s.cf.Position - from).Magnitude
+			if d < s.reach + NEAR + 0.1 then
+				local p = s.cf:PointToObjectSpace(from)
+				local gap = roblox.Vector3.new(
+					math.max(math.abs(p.X) - s.half.X, 0),
+					math.max(math.abs(p.Y) - s.half.Y, 0),
+					math.max(math.abs(p.Z) - s.half.Z, 0)
+				).Magnitude
+				if s.round then
+					gap = (roblox.Vector3.new(p.X / s.half.X, p.Y / s.half.Y, p.Z / s.half.Z).Magnitude - 1)
+						* math.min(s.half.X, s.half.Y, s.half.Z)
+				end
+				if gap < (if shot.name == "go" then 0.5 else NEAR) then -- there a plane takes off over your head
+					bad(id, shot.name, "camera in " .. s.part.Name .. " of " .. s.part.Parent.Name)
+				end
+			end
+		end
+		local line
+		for _, one in film.lines do
+			if T >= one.at and T < one.to then
+				line = one
+			end
+		end
+		for _, name in if judged then shot.who else {} do
+			local cf, size = scene.who[name]()
+			local isFace = shot.face and cf ~= nil and name ~= "egg" and name ~= "goldfish"
+			local p = cam:PointToObjectSpace(cf.Position)
+			local all = true
+			for _, screen in SCREENS do
+				local aspect = screen.w / screen.h
+				local tan = math.tan(rad(Films.lens(fov, aspect) / 2))
+				local x, y = p.X / -p.Z / tan / aspect, p.Y / -p.Z / tan -- -1..1
+				local tall = size / -p.Z / tan / 2 -- share of the height
+				local wide = tall / aspect
+				local margin = if isFace then 0.35 else 0.1 -- this much of it at least
+				local ok = p.Z < -0.5 and math.abs(x) + wide * margin < 1 - screen.safe and math.abs(y) + tall * margin < 1
+				if not ok then
+					all = false
+					if process.args[2] == "say" then
+						bad(id, shot.name, string.format("%s off the %s", name, screen.name))
+					end
+				else
+					if tall < (if shot.wide then WIDE elseif isFace then FACE else THING) then
+						fault(name .. " is small on the " .. screen.name, tall)
+					end
+					-- words: 50 of 720 high, 34 from the bottom, about half their height a letter wide; SKIP in the corner
+					if line and isFace then
+						local half = #line.text * 0.034 / aspect
+						local top = -1 + 2 * 0.175
+						if y - tall * 0.8 < top and math.abs(x) - wide * 0.8 < half * 2 then
+							fault("words on the face of " .. name .. ", " .. screen.name)
+						end
+					end
+					if isFace and x > 0.62 and y > 0.62 then
+						bad(id, shot.name, string.format("SKIP on the face of %s, %s", name, screen.name))
+					end
+				end
+			end
+			if all then
+				inside[name] += 1
+				if isFace then
+					local away = deg(math.acos(math.clamp(cf.LookVector:Dot((from - cf.Position).Unit), -1, 1)))
+					if away > FRONT then
+						fault(name .. " looks away")
+					end
+				end
+				-- nothing before it
+				local seen, spots = 0, 0
+				for _, o in { { 0, 0 }, { 0.3, 0.2 }, { -0.3, 0.2 }, { 0, -0.3 }, { 0, 0.35 } } do
+					local goal = cf.Position + cam.RightVector * o[1] * size + cam.UpVector * o[2] * size
+					local far = (goal - from).Magnitude
+					spots += 1
+					local free = true
+					for _, s in list do
+						local d = goal - from
+						local along = (s.cf.Position - from):Dot(d.Unit)
+						if along > -s.reach and along < far + s.reach and (from + d.Unit * along - s.cf.Position).Magnitude < s.reach then
+							local k = cut(s, from, goal)
+							if k and k * far < far - size * 1.2 and not (s.thin and s.thin < size * 0.2) then
+								free = false
+								if process.args[2] == "say" then
+									bad(id, shot.name, "in front of " .. name .. ": " .. s.part.Parent.Name .. " " .. s.part.Name)
+								end
+								break
+							end
+						end
+					end
+					seen += if free then 1 else 0
+				end
+				if seen / spots < 0.5 then
+					fault(name .. " is hidden")
+				end
+			end
+		end
+		-- two people keep their sides from one shot to the next
+		if
+			#shot.who >= 2
+			and shot.face
+			and T - start < 0.05 + EVERY / 10
+			and before
+			and before.face
+			and before.who[1] == shot.who[1]
+			and before.who[2] == shot.who[2]
+		then
+			local a, b = scene.who[shot.who[1]](), scene.who[shot.who[2]]()
+			local side = cam:PointToObjectSpace(a.Position).X < cam:PointToObjectSpace(b.Position).X
+			if sides ~= nil and sides ~= side then
+				bad(id, shot.name, "the line is crossed")
+			end
+		end
+		if #shot.who >= 2 then
+			sides = cam:PointToObjectSpace(scene.who[shot.who[1]]().Position).X
+				< cam:PointToObjectSpace(scene.who[shot.who[2]]().Position).X
+		end
+	end
+	close()
+end
+
+local Story = H.new({ side = "server", quiet = true }).require("Shared/Config/Story")
+for id, film in Story.Films do
+	if ONLY and ONLY ~= "all" and ONLY ~= id then
+		continue
+	end
+	local last = 0
+	for _, shot in film.shots do
+		assert(shot.to > last and Story.Looks[shot.look], id .. " " .. shot.name)
+		if shot.to - last > 4.2 then
+			bad(id, shot.name, "too long")
+		end
+		last = shot.to
+	end
+	assert(math.abs(last - film.time) < 1e-6 and film.short + Story.Short <= film.time + 0.3, id .. ": times")
+	assert(#film.lines <= 5, id .. ": at most five lines")
+	for _, line in film.lines do
+		local n = select(2, string.gsub(line.text, "%S+", ""))
+		if n > 6 or line.to - line.at < 1.2 + n * 0.12 then
+			bad(id, line.text, "words or time")
+		end
+	end
+	for _, who in PEOPLE do
+		look(id, who, false)
+	end
+	if film.real then
+		look(id, PEOPLE[1], true)
+	end
+end
+table.sort(order)
+for _, key in order do
+	print(string.format("  %s (%d)", key, wrong[key]))
+end
+assert(#order == 0, #order .. " things a film editor would send back")
+print("story: every shot on phone, tablet and computer")

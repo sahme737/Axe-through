@@ -111,15 +111,128 @@ local Weapons: { [string]: Types.WeaponDef } = {
 		homing = 0,
 		arm = 0.25,
 	},
+
+	-- THE MISSILE SLOT (Kits.Missiles; ammo and refill: Missiles.loadout below). Each is best at one thing and worse at another than the bottle rocket.
+	-- Slow and stubborn: turns twice as tightly, but any boost outruns it, and everybody hears it quack.
+	duck = {
+		id = "duck",
+		name = "Quackers",
+		kind = "rocket",
+		damage = 65,
+		speed = 56,
+		life = 6, -- 336 studs
+		radius = 6,
+		rate = 0.8,
+		ammo = 2,
+		count = 1,
+		spread = 0,
+		splash = 7,
+		gravity = 0,
+		homing = 200, -- radius 16
+		arm = 0.2,
+	},
+	-- 5 x 17 = 85 if all sting; usually three do. Best at someone flying straight, or at three things in a row.
+	swarm = {
+		id = "swarm",
+		name = "Angry bees",
+		kind = "rocket",
+		damage = 17,
+		speed = 78,
+		life = 3,
+		radius = 3.5,
+		rate = 0.8,
+		ammo = 2,
+		count = 5,
+		spread = 26,
+		splash = 0,
+		gravity = 0,
+		homing = 100,
+		arm = 0.2,
+	},
+	-- Half the damage; then they are slow for a moment and your gun does the rest.
+	lolly = {
+		id = "lolly",
+		name = "Ice lolly",
+		kind = "rocket",
+		damage = 32,
+		speed = 84,
+		life = 3.6,
+		radius = 5,
+		rate = 0.8,
+		ammo = 2,
+		count = 1,
+		spread = 0,
+		splash = 0,
+		gravity = 0,
+		homing = 120,
+		arm = 0.2,
+		slow = 0.4, -- of its speed gone for Combat.Slow.time
+	},
+	-- Lobbed, bounces twice, bursts into six. No homing: the best at forts and bosses, the hardest at planes.
+	party = {
+		id = "party",
+		name = "Party bomb",
+		kind = "bomb",
+		damage = 45,
+		speed = 55,
+		life = 2.2,
+		radius = 4,
+		rate = 1,
+		ammo = 2,
+		count = 1,
+		spread = 0,
+		splash = 18,
+		gravity = 60,
+		homing = 0,
+		arm = 0.15,
+		split = 6, -- poppers, Combat.Split
+	},
+	-- Slower than every plane's cruise and hardly turns: a plane hit by it was not looking. Never downs a Sprout by itself.
+	pickle = {
+		id = "pickle",
+		name = "The Big Pickle",
+		kind = "rocket",
+		damage = 95,
+		speed = 44,
+		life = 6, -- 264 studs
+		radius = 8,
+		rate = 0.5,
+		ammo = 1,
+		count = 1,
+		spread = 0,
+		splash = 28,
+		gravity = 0,
+		homing = 40, -- radius 63
+		arm = 0.4,
+	},
+	-- Falls out of Night Manta (BombBay). Nobody picks it
+	pudding = {
+		id = "pudding",
+		name = "Pudding bomb",
+		kind = "bomb",
+		damage = 26, -- on things x Missions.Base.special, as all of these
+		speed = 0, -- on top of the plane's own speed
+		life = 3,
+		radius = 4,
+		rate = 1,
+		ammo = 0,
+		count = 1,
+		spread = 0,
+		splash = 14,
+		gravity = 90,
+		homing = 0,
+		arm = 0,
+	},
 }
 
 return {
 	Weapons = Weapons,
 	Primary = "pellet",
-	Specials = { "rocket", "band", "marble", "tack", "firework" },
+	Specials = { "rocket", "band", "marble", "tack", "firework" }, -- from pickups and the train
+	Loadout = { "rocket", "duck", "swarm", "lolly", "party", "pickle" }, -- the Missile slot, in Kits.Missiles order
 
 	-- Share of the plane's velocity added to the shot (all others: 0, they fly at `speed`)
-	Inherit = { marble = 1 } :: { [string]: number },
+	Inherit = { marble = 1, party = 1, pudding = 1 } :: { [string]: number },
 	-- Special ammo multiplier by plane, rounded up. The train firework is never multiplied.
 	AmmoScale = { mallard = 1.5 } :: { [string]: number },
 
@@ -174,11 +287,21 @@ return {
 
 	-- Every person's plane grows a missile back when it carries nothing. Robots do not.
 	Missiles = {
-		id = "rocket",
+		id = "rocket", -- for whoever has nothing else in the slot
 		ammo = 1,
 		first = 2, -- seconds after a launch
 		refill = 8, -- seconds after the last special was used up
+		-- The slot: seconds instead of `refill`. Ammo is always `ammo` x POWER x AmmoScale
+		loadout = { rocket = 8, duck = 8, swarm = 8, lolly = 7, party = 7, pickle = 12 } :: { [string]: number },
+		pickupIsYours = true, -- a rocket pickup gives the missile you have in the slot
 	},
+
+	-- WeaponDef.slow: speed x (1 - slow). Turning stays, so nobody is helpless; a roll shakes the ice off. Hit again: the time starts again, it never adds up
+	Slow = { time = 2.5, rest = 3 }, -- after it no new ice for `rest`
+	-- WeaponDef.split: where it bursts, this many poppers fly out flat, evenly round, and burst at the first touch or after `time`
+	Split = { damage = 0.3, splash = 9, speed = 45, time = 0.45, most = 2 }, -- damage x the bomb's; one target takes at most `most` of them: 45 + 27 = 72, like a rocket
+	-- PlaneStats.bombBay: a `weapon` falls when an enemy thing (never a plane) is in the box below, in sight
+	BombBay = { weapon = "pudding", down = { 10, 110 }, ahead = 45, side = 14, mostAlive = 3 },
 
 	-- Rocket lock
 	Lock = {

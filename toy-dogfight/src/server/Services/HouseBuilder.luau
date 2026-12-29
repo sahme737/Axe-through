@@ -1,11 +1,18 @@
 --!strict
--- Builds the whole house into workspace.House, once, before anything else starts. See docs/TECH.md.
+-- Builds the map that is on into workspace.House: the house itself, or server/Maps/<Id>. See docs/OPS.md 7.
+--   HouseBuilder.onStand(fn) -> now and after every change, once the map can be flown through
+--   HouseBuilder.use(id)   -> clears the old one away, changes Layout, builds the new one, sets the light
+-- MatchState attributes: Map = id; MapReady = the folder is complete; MapParts = how many parts it has.
 -- Names other systems use: "FanBlades" and "FrontDoor" (models, pivot on the axle / hinge), "KettleSpout" and "KettleLid",
 -- "Fort_<room>" (the solid box of a base), "RainOutside", "FireEmbers". Tag HouseLight: see tagLights. Anything with the attribute RoomLight = <room id> may be tinted.
 local Lighting = game:GetService("Lighting")
 
 local House = script.Parent.Parent.House
-local Layout = require(game:GetService("ReplicatedStorage").Shared.Layout)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Layout = require(ReplicatedStorage.Shared.Layout)
+local Collide = require(ReplicatedStorage.Shared.Collide)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Places = require(ReplicatedStorage.Shared.Config.Places)
 local Kit = require(House.Kit)
 local Shell = require(House.Shell)
 local Garden = require(House.Garden)
@@ -29,6 +36,17 @@ end
 -- (blackout, golden room). Attributes: Room = room id; Kind = Lamp (a Light), Fire (a Light), Glow (neon part) or
 -- Window (glass part); BaseColor and, for lights, BaseBrightness = what to go back to when no tint is running.
 -- Left out, because they should stay lit in the dark: the train and the glow stars.
+local function roomAt(p: Vector3): string
+	local best, near = "", math.huge
+	for _, r in Layout.Rooms do
+		local gap = Vector3.new(math.max(r.min.X - p.X, p.X - r.max.X, 0), 0, math.max(r.min.Z - p.Z, p.Z - r.max.Z, 0)).Magnitude
+		if gap < near then
+			best, near = r.id, gap
+		end
+	end
+	return best
+end
+
 local function tagLights(house: Folder)
 	for _, d in house:GetDescendants() do
 		local kind: string? = nil
@@ -49,8 +67,7 @@ local function tagLights(house: Folder)
 			end
 		end
 		if kind and part then
-			local x = part.CFrame.X
-			d:SetAttribute("Room", if x < -62 then "Kitchen" elseif x < 62 then "Hallway" else "Living")
+			d:SetAttribute("Room", roomAt(part.CFrame.Position))
 			d:SetAttribute("Kind", kind)
 			d:AddTag("HouseLight")
 		end
@@ -84,9 +101,8 @@ local function forts(house: Folder)
 	end
 end
 
-function HouseBuilder.build(): Folder
+local function buildHouse(): Folder
 	local house = Instance.new("Folder")
-	house.Name = "House"
 	Shell.build(section(house, "Shell", "None"))
 	Garden.build(section(house, "Outside", "None"))
 	Kitchen.build(section(house, "Kitchen", "Kitchen"))
@@ -101,7 +117,53 @@ function HouseBuilder.build(): Folder
 	return house
 end
 
--- The windows face +Z. Roblox tilts the noon sun by latitude; pick the tilt that shines in through them.
+-- The folder of the map Layout has now, not yet in the world.
+function HouseBuilder.build(): Folder
+	local house: Folder
+	if Layout.map == "House" then
+		house = buildHouse()
+	else
+		local maps = script.Parent.Parent:FindFirstChild("Maps")
+		local module = maps and maps:FindFirstChild(Layout.map)
+		assert(module, "no server/Maps/" .. Layout.map)
+		house = (require :: any)(module).build()
+		forts(house)
+		tagLights(house)
+	end
+	house.Name = "House"
+	house:SetAttribute("Map", Layout.map)
+	return house
+end
+
+local function setMood(m: Types.Mood)
+	local base = require(ReplicatedStorage.Shared.Maps.House).Mood
+	Lighting.ClockTime = m.clock
+	Lighting.GeographicLatitude = m.latitude
+	Lighting.Ambient = m.ambient
+	Lighting.OutdoorAmbient = m.outdoor
+	Lighting.Brightness = m.brightness
+	Lighting.ExposureCompensation = m.exposure
+	Lighting.EnvironmentDiffuseScale = m.sky
+	Lighting.EnvironmentSpecularScale = m.specular or base.specular :: number
+	local air = Lighting:FindFirstChildOfClass("Atmosphere")
+	if air then
+		air.Density = m.fog
+		air.Haze = m.haze or base.haze :: number
+		air.Color = m.fogColor or base.fogColor :: Color3
+	end
+	local grade = Lighting:FindFirstChild("HouseGrade")
+	if grade and grade:IsA("ColorCorrectionEffect") then
+		grade.TintColor = m.tint
+		grade.Contrast = m.contrast or base.contrast :: number
+		grade.Saturation = m.saturation or base.saturation :: number
+	end
+	local bloom = Lighting:FindFirstChild("HouseBloom")
+	if bloom and bloom:IsA("BloomEffect") then
+		bloom.Intensity = m.bloom
+	end
+end
+
+-- The house's windows face +Z. Roblox tilts the noon sun by latitude; pick the tilt that shines in through them.
 local function aimSun()
 	local ok = pcall(function()
 		if Lighting:GetSunDirection().Z < 0.3 then
@@ -113,9 +175,67 @@ local function aimSun()
 	end
 end
 
+local standing: { () -> () } = {}
+
+-- Runs fn when a map is up and can be flown through (Layout.onChange comes earlier, before it is built). At once if one is.
+function HouseBuilder.onStand(fn: () -> ())
+	table.insert(standing, fn)
+	if workspace:FindFirstChild("House") then
+		fn()
+	end
+end
+
+-- Another map in the same server. Nobody may be flying. Does not yield; clients see MapReady when it is complete.
+function HouseBuilder.use(id: string)
+	local state = ReplicatedStorage:FindFirstChild("MatchState")
+	local old = workspace:FindFirstChild("House")
+	if old and old:GetAttribute("Map") == id then
+		return
+	end
+	if state then
+		state:SetAttribute("MapReady", false)
+	end
+	if old then
+		old:Destroy()
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain then
+			terrain:Clear()
+		end
+	end
+	Collide.forget()
+	Layout.use(id)
+	if state then
+		state:SetAttribute("Map", id)
+	end
+	local house = HouseBuilder.build()
+	local parts = 0
+	for _, d in house:GetDescendants() do
+		if d:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	house:SetAttribute("Parts", parts)
+	house.Parent = workspace
+	for _, fn in standing do
+		fn()
+	end
+	setMood(Layout.Mood)
+	if id == "House" then
+		aimSun()
+	end
+	if state then
+		state:SetAttribute("MapParts", parts)
+		state:SetAttribute("MapReady", true)
+	end
+end
+
+-- A server for Battle only (docs/OPS.md 2)
+function HouseBuilder.battle(): boolean
+	return (Places.Battle ~= 0 and game.PlaceId == Places.Battle) or workspace:GetAttribute("StartMode") == "Battle"
+end
+
 function HouseBuilder.init(_ctx: any)
-	HouseBuilder.build().Parent = workspace
-	aimSun()
+	HouseBuilder.use("House") -- also in the hangar: the opening film plays in the real living room
 end
 
 return HouseBuilder

@@ -52,7 +52,7 @@ local function tell(slot: number, kind: string, other: number?, count: number?, 
 		bestRank = rank
 		Moments.best = { slot = slot, kind = kind, other = other, count = count }
 	end
-	local parts = rule.parts + (alsoPaid or 0)
+	local parts = if ctx.Match.mode == "Op" then 0 else rule.parts + (alsoPaid or 0) -- a mission pays at its end
 	Broadcast.all("Moment", { kind = kind, slot = slot, other = other, count = count, parts = if parts > 0 then parts else nil, room = room })
 end
 

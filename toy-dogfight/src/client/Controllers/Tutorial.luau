@@ -1,6 +1,6 @@
 --!strict
--- The first flight: three lines of three words, twenty seconds. Then one hint each, the first time a team job, LOCK, MISSILE, BOOST,
--- batteries, ROLL (a missile comes) and the air brake (somebody behind you) are any use. It never pauses or blocks the game. Done or skipped, both send TutorialDone, once.
+-- The first flight: two prompts of three words while Toy Raid runs (Ops.FirstFlight). Then one hint each, the first time a team job, LOCK, MISSILE, BOOST,
+-- batteries, ROLL (a missile comes) and the air brake (somebody behind you) are any use. It never pauses or blocks the game. When it is over it sends TutorialDone, once.
 --   Tutorial.cover(on)     the line steps aside while something you did is on screen (Feed)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,16 +12,16 @@ local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local TargetRules = require(Shared.TargetRules)
 local Ui = require(Shared.Config.Ui)
+local Bold = require(script.Parent.Parent.Bold)
 local UiKit = require(script.Parent.Parent.UiKit)
 
-local C = Ui.Color
 local V2 = Vector2.new
 local STEPS = Ui.Tutorial.steps
 local Tutorial = {}
 
 local ctx: any
 local screen: UiKit.Screen
-local card: { box: any, words: any, skip: UiKit.Button, bar: UiKit.Bar }
+local card: { box: any, slab: Bold.Slab, words: any }
 local step = 0 -- 0 = not running
 local stepTime = 0
 local effort = 0 -- seconds of doing the thing
@@ -37,6 +37,11 @@ local POINT: { [string]: string } = { steer = "stick", fire = "fire", lock = "lo
 
 local function words(entry: any): string
 	return entry[UiKit.device()] or entry.mouse
+end
+
+local function write(text: string)
+	card.words.Text = text
+	card.slab.gui.Size = UDim2.fromOffset(Bold.width(text, 34, "button") + 64, 60)
 end
 
 local function place(on: boolean)
@@ -70,10 +75,7 @@ end
 local function show(n: number)
 	step, stepTime, effort = n, 0, 0
 	local def = STEPS[n]
-	card.words.Text = words(def)
-	card.skip.gui.Visible = true
-	card.bar.gui.Visible = true
-	card.bar.set((n - 1) / #STEPS, true)
+	write(words(def))
 	place(true)
 	UiKit.pop(card.box, 1.08)
 	UiKit.sound("Notice")
@@ -132,18 +134,52 @@ function Tutorial.hint(id: string)
 		return
 	end
 	task.spawn(UiKit.action, "SetSetting", { key = key, value = true }, true)
-	card.words.Text = words(Ui.Hints[id])
-	card.skip.gui.Visible = false
-	card.bar.gui.Visible = false
+	write(words(Ui.Hints[id]))
 	place(true)
 	UiKit.pop(card.box, 1.08)
 	hintUntil = clock + Ui.HintTime
 	ctx.TouchControls.point(POINT[id])
 end
 
+-- The very first flight is Toy Raid with its own beats: the server says when
+local BEAT_WORDS: { [string]: any } = { steer = STEPS[1], fire = STEPS[2], missile = Ui.Hints.missile }
+
+local function directed(): boolean
+	local op = UiKit.get("Mode") == "Op" and UiKit.state:FindFirstChild("Op")
+	return op and op:GetAttribute("First") == true
+end
+
+-- A prompt that comes under the film waits for the gauges
+local waitingBeat: any = nil
+local function beat(data: any)
+	local text = if BEAT_WORDS[data.id] then words(BEAT_WORDS[data.id]) else data.text
+	if type(text) == "string" and text ~= "" then
+		write(text)
+		place(true)
+		UiKit.pop(card.box, 1.08)
+		UiKit.sound("Notice")
+		hintUntil = clock + Ui.Tutorial.beat
+		ctx.TouchControls.point(POINT[data.id])
+	end
+	if data.id == "missile" then
+		task.delay(Ui.Tutorial.beat, finish)
+	end
+end
+
 local function onGame(kind: string, data: any)
 	local me = UiKit.mySlot()
 	if type(data) ~= "table" or not me then
+		return
+	end
+	if kind == "Op" and data.state == "beat" and directed() then
+		if ctx.Hud.isVisible() then
+			beat(data)
+		else
+			waitingBeat = data
+		end
+		return
+	elseif kind == "OpResults" and not finished and UiKit.profile and not UiKit.profile.tutorialDone then
+		finish()
 		return
 	end
 	if kind == "Drop" and typeof(data.pos) == "Vector3" and (data.batteries or 0) > 0 then
@@ -159,7 +195,7 @@ local function onGame(kind: string, data: any)
 	if
 		(id == "fire" and kind == "TargetDown" and data.by == me)
 		or (id == "fire" and kind == "Down" and data.by == me)
-		or (id == "base" and kind == "TargetHit" and data.n == 100 + 3 - UiKit.teamOf(me))
+		or (id == "fire" and kind == "TargetHit" and data.by == me)
 	then
 		effort = 9
 	end
@@ -227,13 +263,20 @@ local function update(dt: number)
 	if not on or not view then
 		return
 	end
+	if waitingBeat then
+		local data = waitingBeat
+		waitingBeat = nil
+		if directed() then
+			beat(data)
+		end
+	end
 	if step == 0 then
 		if placed and clock > hintUntil then
 			place(false)
 			ctx.TouchControls.point(nil)
 		end
 		-- wait for the real save: a returning player must never see this twice
-		if not finished and not view.tutorialDone and view.status ~= "loading" and ctx.Pilot.alive() then
+		if not finished and not directed() and not view.tutorialDone and view.status ~= "loading" and ctx.Pilot.alive() then
 			show(1)
 		elseif view.tutorialDone then
 			finished = true
@@ -254,8 +297,7 @@ local function update(dt: number)
 	if id == "steer" and ctx.Input.read().steer.Magnitude > 0.35 then
 		effort += dt
 	end
-	local limit = Missions.Tutorial[step].time
-	card.bar.set((step - 1 + math.clamp(if id == "steer" then effort / Ui.Tutorial.steer else stepTime / limit, 0, 1)) / #STEPS, true)
+	local limit = (STEPS[step] :: any).time
 	if effort >= Ui.Tutorial.steer or stepTime > limit then
 		advance()
 	end
@@ -265,22 +307,9 @@ function Tutorial.init(context: any)
 	ctx = context
 	UiKit.start(context)
 	screen = UiKit.screen("Tutorial", 8)
-	local sheet = UiKit.card({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 88), Size = UDim2.fromOffset(420, 66), Visible = false }, screen.root, 12, 1)
-	UiKit.stripes({ Position = UDim2.fromOffset(12, 12), Size = UDim2.new(0, 12, 1, -28) }, sheet.body, true)
-	card = {
-		box = sheet.holder,
-		words = UiKit.text("", { Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -128, 1, -10) }, sheet.body, "display", 29, C.paperInk),
-		skip = UiKit.button({
-			text = "SKIP",
-			kind = "navy",
-			size = 18,
-			onClick = function()
-				finish()
-			end,
-			props = { Name = "Skip", AnchorPoint = V2(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(78, 62) },
-		}, sheet.body),
-		bar = UiKit.bar({ AnchorPoint = V2(0, 1), Position = UDim2.new(0, 38, 1, -7), Size = UDim2.new(1, -132, 0, 6) }, sheet.body, C.brassUp, C.brass, true),
-	}
+	local box = UiKit.group({ Name = "Card", AnchorPoint = V2(0.5, 0), Position = UDim2.new(0.5, 0, 0, 118), Size = UDim2.fromOffset(500, 66), Visible = false }, screen.root)
+	local slab = Bold.slab({ Name = "Prompt", AnchorPoint = V2(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(400, 60) }, box, Bold.ink, 13, 0.15)
+	card = { box = box, slab = slab, words = Bold.words("", 34, { Name = "Words", Size = UDim2.fromScale(1, 1) }, slab.face, Bold.white, "Center", 0, "button") }
 	screen.show(false)
 end
 

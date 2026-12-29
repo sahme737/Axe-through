@@ -8,9 +8,15 @@ export type Cast = (from: Vector3, delta: Vector3, radius: number) -> (Vector3?,
 
 local BACK = 0.15
 local params: RaycastParams? = nil
+local solid: Instance? = nil -- the map `params` is for
+
+-- The map changes: what was solid is gone.
+function Collide.forget()
+	params, solid = nil, nil
+end
 
 local function filter(): RaycastParams?
-	if params then
+	if params and solid and solid.Parent then
 		return params
 	end
 	local house = workspace:FindFirstChild("House")
@@ -20,7 +26,7 @@ local function filter(): RaycastParams?
 	local p = RaycastParams.new()
 	p.FilterType = Enum.RaycastFilterType.Include
 	p.FilterDescendantsInstances = { house }
-	params = p
+	params, solid = p, house
 	return p
 end
 

@@ -21,10 +21,13 @@ local ORDER = {
 	"Hud",
 	"Feed",
 	"Goals",
-	"Workbench",
 	"ShopUi",
+	"Hangar",
 	"Results",
 	"Tutorial",
+	"Cutscene",
+	"Briefing",
+	"Mission",
 	"Home",
 }
 
@@ -33,6 +36,8 @@ local state = ReplicatedStorage:WaitForChild("MatchState")
 while not state:GetAttribute("Ready") do
 	state:GetAttributeChangedSignal("Ready"):Wait()
 end
+
+require(script.Stage).begin() -- the map the server flies in
 
 local ctx: { [string]: any } = {}
 for _, name in ORDER do

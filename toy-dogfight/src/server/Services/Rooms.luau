@@ -20,13 +20,20 @@ end
 function Rooms.init(_: any)
 	local root = Instance.new("Folder")
 	root.Name = "Rooms"
-	for _, room in Layout.Rooms do
-		local folder = Instance.new("Folder")
-		folder.Name = room.id
-		folder.Parent = root
-		folders[room.id] = folder
-	end
-	Rooms.reset("", "")
+	Layout.onChange(function()
+		for _, folder in folders do
+			folder:Destroy()
+		end
+		table.clear(folders)
+		table.clear(Rooms.owners)
+		for _, room in Layout.Rooms do
+			local folder = Instance.new("Folder")
+			folder.Name = room.id
+			folder.Parent = root
+			folders[room.id] = folder
+		end
+		Rooms.reset("", "")
+	end)
 	root.Parent = ReplicatedStorage:WaitForChild("MatchState")
 end
 

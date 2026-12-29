@@ -255,8 +255,9 @@ return {
 		autoFireRange = 170, -- studs, only at what is LOCKED and in sight
 		autoFireCone = 20, -- degrees from the nose to its lead point
 		-- LOCK takes the lowest: studs + 2.5 x degrees + this
-		lockRank = { job = -30, plane = 0, toy = 60, base = 120 } :: { [string]: number },
-		lockLetGo = { job = 0, toy = 25, base = 50 } :: { [string]: number }, -- studs: nearer than this it lets go, so nobody is steered into a wall
+		lockRank = { job = -30, op = -20, plane = 0, toy = 60, base = 120 } :: { [string]: number },
+		lockShut = 90, -- on top, while a boss is shut: planes and turrets first
+		lockLetGo = { job = 0, op = 30, toy = 25, base = 50 } :: { [string]: number }, -- studs: nearer than this it lets go, so nobody is steered into a wall. op: up to 16 wide themselves, 30 = 0.75 s at cruise, a Sprout's turn
 	},
 
 	-- First flight. Ends when done, or after `time`. Then one hint each, the first time it matters

@@ -1,6 +1,6 @@
 --!strict
 -- The look and the shared parts of every screen: a model-kit box and the workshop it is opened in.
--- Navy plates, cream card stock, brass switches, and real models in ViewportFrames instead of icons.
+-- Dark plates, off-white letters, one orange (Config/Theme), and real models in ViewportFrames instead of icons.
 --
 --   local screen = UiKit.screen("Home", 10)      screen.root is laid out in design units (see Config.Ui.Scale)
 --   UiKit.new(class, props, parent)               every instance
@@ -21,6 +21,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Combat = require(Shared.Config.Combat)
+local Demo = require(script.Parent.Demo)
 local Kits = require(Shared.Config.Kits)
 local MeshKit = require(Shared.MeshKit)
 local Missions = require(Shared.Config.Missions)
@@ -29,6 +31,7 @@ local PickupModel = require(Shared.PickupModel)
 local TargetRules = require(Shared.TargetRules)
 local ToyModel = require(Shared.ToyModel)
 local Types = require(Shared.Types)
+local Theme = require(Shared.Config.Theme)
 local Ui = require(Shared.Config.Ui)
 
 local C = Ui.Color
@@ -65,7 +68,7 @@ function UiKit.group(props: { [string]: any }, parent: Instance?): any
 end
 
 function UiKit.corner(parent: Instance, radius: number?): any
-	return new("UICorner", { CornerRadius = if radius then UDim.new(0, radius) else UDim.new(1, 0) }, parent)
+	return new("UICorner", { CornerRadius = if radius then UDim.new(0, radius * Theme.Shape.corner) else UDim.new(1, 0) }, parent)
 end
 
 function UiKit.stroke(parent: Instance, color: Color3, thickness: number?, clear: number?): any
@@ -312,7 +315,7 @@ function UiKit.backdrop(root: Instance, clear: number): any
 		Active = true,
 		ZIndex = 0,
 	}, root)
-	UiKit.gradient(back, Color3.fromRGB(24, 40, 72), C.ink, 78)
+	UiKit.gradient(back, C.page, C.ink, 78)
 	return back
 end
 
@@ -416,7 +419,7 @@ end
 
 -- Cream card stock
 function UiKit.card(props: { [string]: any }, parent: Instance?, radius: number?, shade: number?): Surface
-	return surface(props, parent, C.cream, C.creamDown, Color3.new(1, 1, 1), 0.25, radius, shade, 0)
+	return surface(props, parent, C.navy, C.ink, C.light, 0.8, radius, shade, 0)
 end
 
 -- A CanvasGroup painted with a gradient, for things that fade or clip as one. The paint is a frame behind the content: a
@@ -522,7 +525,7 @@ end
 function UiKit.mat(parent: Instance): any
 	local mat = new("Frame", { Name = "Mat", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true }, parent)
 	UiKit.corner(mat, 14)
-	UiKit.gradient(mat, Color3.fromRGB(44, 74, 116), Color3.fromRGB(14, 25, 46), 100)
+	UiKit.gradient(mat, C.mat, C.matDown, 100)
 	UiKit.stroke(mat, C.navyLine, 1.5, 0.3)
 	for i = 1, 11 do
 		local clear = if i % 3 == 0 then 0.88 else 0.95
@@ -568,11 +571,11 @@ end
 -- Progress bar: a milled groove with a glossy fill
 export type Bar = { gui: any, set: (number, boolean?) -> (), color: (Color3, Color3) -> () }
 function UiKit.bar(props: { [string]: any }, parent: Instance?, a: Color3, b: Color3, onCard: boolean?): Bar
-	props.BackgroundColor3 = if onCard then Color3.fromRGB(196, 180, 148) else Color3.fromRGB(6, 11, 22)
+	props.BackgroundColor3 = if onCard then C.grooveCard else C.groove
 	props.BackgroundTransparency = if onCard then 0 else 0.2
 	local groove = new("Frame", props, parent)
 	UiKit.corner(groove)
-	UiKit.stroke(groove, if onCard then Color3.fromRGB(150, 130, 96) else C.navyLine, 1, 0.5)
+	UiKit.stroke(groove, if onCard then C.grooveCardLine else C.navyLine, 1, 0.5)
 	local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, groove)
 	UiKit.corner(fill)
 	local paint = UiKit.gradient(fill, a, b, 90)
@@ -596,14 +599,7 @@ end
 
 -- Buttons -------------------------------------------------------------------------------------------------
 
-local KINDS: { [string]: { up: Color3, down: Color3, lip: Color3, text: Color3, edge: Color3 } } = {
-	brass = { up = C.brassUp, down = C.brass, lip = C.brassDown, text = Color3.fromRGB(52, 30, 6), edge = Color3.fromRGB(255, 243, 208) },
-	navy = { up = Color3.fromRGB(56, 82, 130), down = Color3.fromRGB(34, 53, 92), lip = Color3.fromRGB(10, 18, 34), text = C.light, edge = Color3.fromRGB(122, 150, 200) },
-	card = { up = Color3.fromRGB(255, 252, 242), down = C.creamDown, lip = Color3.fromRGB(156, 136, 98), text = C.paperInk, edge = Color3.new(1, 1, 1) },
-	red = { up = Ui.Team[1].up, down = Ui.Team[1].main, lip = Ui.Team[1].down, text = C.light, edge = Color3.fromRGB(255, 190, 178) },
-	good = { up = C.goodUp, down = C.good, lip = Color3.fromRGB(28, 86, 48), text = Color3.fromRGB(8, 44, 20), edge = Color3.fromRGB(214, 255, 218) },
-	off = { up = Color3.fromRGB(92, 102, 124), down = Color3.fromRGB(70, 80, 102), lip = Color3.fromRGB(30, 38, 54), text = Color3.fromRGB(186, 194, 210), edge = Color3.fromRGB(130, 140, 160) },
-}
+local KINDS: { [string]: { up: Color3, down: Color3, lip: Color3, text: Color3, edge: Color3 } } = Theme.HudButton :: any
 
 export type Button = {
 	gui: any,
@@ -744,7 +740,7 @@ end
 export type Header = { gui: any, close: Button, extra: any }
 function UiKit.header(root: Instance, title: string, sub: string, onClose: () -> ()): Header
 	local strip = new("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 72), BackgroundTransparency = 1, ZIndex = 3 }, root)
-	UiKit.stripes({ Position = UDim2.fromOffset(Ui.TopLeft, 16), Size = UDim2.fromOffset(16, 42) }, strip, true)
+	new("Frame", { Name = "Accent", Position = UDim2.fromOffset(Ui.TopLeft + 14, 16), Size = UDim2.fromOffset(3, 42), BackgroundColor3 = C.brass }, strip)
 	UiKit.text(title, { Position = UDim2.fromOffset(Ui.TopLeft + 28, 9), Size = UDim2.fromOffset(330, 36) }, strip, "display", 32)
 	UiKit.text(sub, { Position = UDim2.fromOffset(Ui.TopLeft + 29, 43), Size = UDim2.fromOffset(360, 18) }, strip, "body", Ui.Text.tiny, C.mute)
 	local close = UiKit.button({
@@ -755,7 +751,7 @@ function UiKit.header(root: Instance, title: string, sub: string, onClose: () ->
 		onClick = onClose,
 		props = { Name = "Close", AnchorPoint = V2(1, 0), Position = UDim2.new(1, -16, 0, 8), Size = UDim2.fromOffset(104, Ui.Touch) },
 	}, strip)
-	UiKit.partsPill({ AnchorPoint = V2(1, 0), Position = UDim2.new(1, -134, 0, 14) }, strip)
+	UiKit.coinPill({ AnchorPoint = V2(1, 0), Position = UDim2.new(1, -134, 0, 14) }, strip)
 	UiKit.rule({ Position = UDim2.new(0, -160, 0, 76), Size = UDim2.new(1, 320, 0, 1) }, strip, C.navyLine, 0.5)
 	return { gui = strip, close = close, extra = strip }
 end
@@ -794,8 +790,8 @@ end
 -- opts: yaw, tilt (degrees), fov, spin (fit every angle), aspect (width / height), margin, center
 function UiKit.view(props: { [string]: any }, model: any, opts: any?, parent: Instance?): View
 	local o = opts or {}
-	props.Ambient = o.ambient or Color3.fromRGB(150, 156, 176)
-	props.LightColor = Color3.fromRGB(255, 244, 222)
+	props.Ambient = o.ambient or Theme.View.ambient
+	props.LightColor = Theme.View.light
 	local frame = new("ViewportFrame", props, parent)
 	local world = new("WorldModel", {}, frame)
 	local cam = new("Camera", { FieldOfView = o.fov or 24 }, frame)
@@ -912,23 +908,37 @@ local FINISH = {
 	Navy = MeshKit.finish(C.navyUp, 0.1),
 }
 
--- The currency: a chunky brass cog out of the spare-parts tin
-function UiKit.cog(): Model
-	local list = MeshKit.list("cog")
-	MeshKit.drum(list, "Gear", V3(), Vector3.zAxis, 1.7, 0.5)
-	for i = 0, 7 do
-		local turn = CFrame.Angles(0, 0, math.rad(i * 45))
-		MeshKit.block(list, "Gear", V3(0.46, 0.5, 0.5), turn * CFrame.new(0, 0.98, 0))
-	end
-	MeshKit.drum(list, "Paper", V3(), Vector3.zAxis, 1.05, 0.56)
-	MeshKit.drum(list, "Gear", V3(), Vector3.zAxis, 0.78, 0.62)
-	MeshKit.drum(list, "Hub", V3(), Vector3.zAxis, 0.42, 0.68)
-	return MeshKit.build("Cog", list.specs, FINISH)
+-- The currency: a real gold coin with a small plane struck on it
+function UiKit.coin(): Model
+	local l = MeshKit.list("coin")
+	local z = Vector3.zAxis
+	MeshKit.drum(l, "Edge", V3(), z, 5, 0.9)
+	MeshKit.drum(l, "Gold", V3(), z, 4.1, 1)
+	MeshKit.drum(l, "Edge", V3(), z, 3.6, 1.04)
+	MeshKit.ball(l, "Gold", V3(0.7, 3, 1.3), CFrame.new())
+	MeshKit.ball(l, "Gold", V3(3.1, 0.8, 1.3), CFrame.new(0, 0.3, 0))
+	MeshKit.ball(l, "Gold", V3(1.4, 0.5, 1.3), CFrame.new(0, -1.1, 0))
+	return MeshKit.build("Coin", l.specs, {
+		Gold = { color = Theme.Coin.face, reflect = 0.1 },
+		Edge = { color = Theme.Coin.edge, reflect = 0.1 },
+	})
 end
 
-function UiKit.cogView(size: number, props: { [string]: any }, parent: Instance?): any
+-- The settings gear
+function UiKit.gear(): Model
+	local list = MeshKit.list("gear")
+	local z = Vector3.zAxis
+	MeshKit.drum(list, "Paper", V3(), z, 3.6, 0.8)
+	for i = 0, 7 do
+		MeshKit.block(list, "Paper", V3(0.9, 0.9, 0.8), CFrame.Angles(0, 0, math.rad(i * 45)) * CFrame.new(0, 2, 0))
+	end
+	MeshKit.drum(list, "Dark", V3(), z, 1.6, 0.9)
+	return MeshKit.build("Gear", list.specs, FINISH)
+end
+
+function UiKit.coinView(size: number, props: { [string]: any }, parent: Instance?): any
 	props.Size = UDim2.fromOffset(size, size)
-	return UiKit.view(props, UiKit.cog(), { yaw = 24, tilt = 14, fov = 20, aspect = 1, margin = 1.02 }, parent).frame
+	return UiKit.view(props, UiKit.coin(), { yaw = 24, tilt = 8, fov = 20, aspect = 1, margin = 1, ambient = Theme.View.bright }, parent).frame
 end
 
 -- A turned wooden stand with a brass post, for a plane at the origin
@@ -940,20 +950,23 @@ function UiKit.stand(low: number): Model
 	MeshKit.drum(list, "Wood", V3(0, low - 2.06, 0), up, 5.2, 0.3)
 	MeshKit.drum(list, "Brass", V3(0, low - 1.8, 0), up, 1.5, 0.3)
 	MeshKit.rod(list, "Brass", V3(0, low - 1.8, 0), V3(0, low + 0.5, 0), 0.34)
-	return MeshKit.build("Stand", list.specs, { Wood = MeshKit.finish(Color3.fromRGB(104, 58, 34), 0.12) })
+	return MeshKit.build("Stand", list.specs, { Wood = MeshKit.finish(C.wood, 0.12) })
 end
 
 -- The real pickup model for a weapon id, "glue" or "parts"
 function UiKit.pickup(kind: string): Model
+	if table.find(Combat.Loadout, kind) then -- the missile itself, as in the hangar
+		return Demo.model(kind)
+	end
 	return PickupModel.build(kind)
 end
 
--- "120" with a cog in front. Returns the holder and a function to change the text.
+-- "120" with a coin in front. Returns the holder and a function to change the text.
 function UiKit.price(text: string, size: number, color: Color3, props: { [string]: any }, parent: Instance?, align: string?): (any, (string, Color3?) -> ())
 	props.Size = props.Size or UDim2.fromOffset(size * 4, size * 1.3)
 	local box = UiKit.group(props, parent)
 	UiKit.list(box, true, size * 0.25, align or "Center", "Center")
-	UiKit.cogView(math.floor(size * 1.25), { LayoutOrder = 1 }, box)
+	UiKit.coinView(math.floor(size * 1.25), { LayoutOrder = 1 }, box)
 	local label = UiKit.text(text, { Name = "Label", LayoutOrder = 2, Size = UDim2.fromOffset(0, size * 1.3), AutomaticSize = Enum.AutomaticSize.X }, box, "number", size, color)
 	return box, function(next: string, tint: Color3?)
 		label.Text = next
@@ -974,11 +987,11 @@ function UiKit.clock(seconds: number): string
 	return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
--- Your parts, always live
-function UiKit.partsPill(props: { [string]: any }, parent: Instance?): any
+-- Your coins, always live
+function UiKit.coinPill(props: { [string]: any }, parent: Instance?): any
 	props.Size = UDim2.fromOffset(136, 48)
 	local pill = UiKit.plate(props, parent, 24, 0.1, 0)
-	UiKit.cogView(38, { Position = UDim2.fromOffset(6, 5) }, pill.body)
+	UiKit.coinView(38, { Position = UDim2.fromOffset(6, 5) }, pill.body)
 	local label = UiKit.text("0", { Position = UDim2.fromOffset(50, 0), Size = UDim2.new(1, -58, 1, 0) }, pill.body, "number", 25, C.brassUp)
 	local shown: number? = nil
 	UiKit.onProfile(function(view)
@@ -1028,7 +1041,7 @@ local function setProfile(view: any)
 end
 
 local ERRORS: { [string]: string } = {
-	parts = "Not enough parts yet",
+	parts = "Not enough coins yet",
 	level = "Your pilot level is too low",
 	busy = "One moment, then try again",
 }
@@ -1049,7 +1062,7 @@ end
 
 local toasts: Screen?
 local toastSerial = 0
-function UiKit.toast(text: string)
+function UiKit.toast(text: string, time: number?)
 	local screen: Screen = toasts or UiKit.screen("Toast", 90)
 	toasts = screen
 	toastSerial += 1
@@ -1067,7 +1080,7 @@ function UiKit.toast(text: string)
 	UiKit.stripes({ Position = UDim2.fromOffset(14, 12), Size = UDim2.new(0, 11, 1, -24) }, plate.body, true)
 	UiKit.text(text, { Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -50, 1, 0) }, plate.body, "body", Ui.Text.body)
 	UiKit.tween(plate.holder, 0.3, { Position = UDim2.new(0.5, 0, 1, -28) }, "Back")
-	task.delay(2.6, function()
+	task.delay(time or 2.6, function()
 		if mine == toastSerial then
 			plate.holder:Destroy()
 		end
@@ -1184,7 +1197,7 @@ function UiKit.lookOf(slot: number?): (string, Types.Look)
 		return (s and s:GetAttribute(key)) or ""
 	end
 	return read("PlaneId"),
-		{ paint = read("Paint"), decal = read("Decal"), trail = read("Trail"), burst = read("Burst"), propeller = read("Propeller"), team = UiKit.teamOf(slot), mastery = (s and s:GetAttribute("Mastery")) or 0 }
+		{ paint = read("Paint"), decal = read("Decal"), trail = read("Trail"), burst = read("Burst"), propeller = read("Propeller"), hat = read("Hat"), team = UiKit.teamOf(slot), mastery = (s and s:GetAttribute("Mastery")) or 0 }
 end
 
 -- The plane at your next launch: your own, or the one you borrowed
@@ -1201,22 +1214,11 @@ function UiKit.mastery(planeId: string): number
 	return (view and view.mastery and view.mastery[planeId]) or 0
 end
 
--- Is there a free flight waiting in a plane that is not yours? "loaner", "test" or nil
-function UiKit.freeFlight(planeId: string): string?
-	local view = UiKit.profile
-	if not view or view.owned[planeId] then
-		return nil
-	elseif view.loaner == planeId and view.loanerLeft > 0 then
-		return "loaner"
-	end
-	return if view.testFlights and table.find(view.testFlights, planeId) then "test" else nil
-end
-
 -- What you wear, from the profile
 function UiKit.myLook(team: number?): (string, Types.Look)
 	local e: any = (UiKit.profile and UiKit.profile.equipped) or Kits.Defaults
 	local id = UiKit.flyingPlane()
-	return id, { mastery = UiKit.mastery(id), paint = e.Paint, decal = e.Decal, trail = e.Trail, burst = e.Burst, propeller = e.Propeller, team = team or UiKit.myTeam() }
+	return id, { mastery = UiKit.mastery(id), paint = e.Paint, decal = e.Decal, trail = e.Trail, burst = e.Burst, propeller = e.Propeller, hat = e.Hat, team = team or UiKit.myTeam() }
 end
 
 function UiKit.myTeam(): number
@@ -1224,38 +1226,7 @@ function UiKit.myTeam(): number
 	return if team == 0 then 1 else team
 end
 
--- Kits and levels ----------------------------------------------------------------------------------------------
-
-function UiKit.pieces(planeId: string): number
-	local view = UiKit.profile
-	if not view then
-		return 0
-	end
-	local kit = Kits.Planes[planeId]
-	if view.owned[planeId] or (kit and kit.starter) then
-		return #Kits.PieceOrder
-	end
-	return view.kits[planeId] or 0
-end
-
-function UiKit.piecePrice(planeId: string, n: number): number
-	return Kits.Planes[planeId].unit * (Kits.PieceWeight[n] or 0)
-end
-
--- The kit to nudge the player towards: the one furthest along, else the cheapest
-function UiKit.nextKit(): (string?, number)
-	local best: string?, score = nil, -1
-	for id, kit in Kits.Planes do
-		local built = UiKit.pieces(id)
-		if built < #Kits.PieceOrder then
-			local s = built * 100 - kit.order
-			if best == nil or s > score then
-				best, score = id, s
-			end
-		end
-	end
-	return best, if best then UiKit.pieces(best) else 0
-end
+-- Levels ----------------------------------------------------------------------------------------------
 
 -- 0..1 of the way through the current level
 function UiKit.levelShare(view: Types.ProfileView): number

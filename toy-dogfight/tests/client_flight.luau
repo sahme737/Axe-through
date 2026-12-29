@@ -811,6 +811,142 @@ do
 	t.ok()
 end
 
+-- 4b2b. The loadout and the new planes: how each missile flies, what it leaves behind, ice, guns, fire and doors
+do
+	local t = pilot(60)
+	local h, ctx, V = t.h, t.ctx, t.V
+	local S, R = ctx.Shots, ctx.RemotePlanes
+	local Missiles, Combat, Flight = h.require("Client/Missiles"), h.require("Shared/Config/Combat"), h.require("Shared/Flight")
+	local id = 9000
+	local function home()
+		h.receive("Correct", t.CF.lookAt(V.new(-300, 60, 0), V.new(0, 60, 0)), 64)
+		h.step(1 / 60, 3)
+	end
+	local function send(weapon, slot, more)
+		id += 1
+		local data = { slot = slot, weapon = weapon, origin = V.new(-200, 60, 40), dir = V.new(1, 0, 0), id = id, vel = Combat.Weapons[weapon].speed }
+		for k, v in more or {} do
+			data[k] = v
+		end
+		h.receive("Game", "Shot", data)
+		return id
+	end
+	for _, weapon in { "duck", "swarm", "lolly", "party", "pickle", "pudding" } do
+		assert(S.homes(weapon) == (weapon ~= "party" and weapon ~= "pudding"), weapon .. " homes")
+		local model = Missiles.build(weapon)
+		local size = 0
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				size = math.max(size, (d.CFrame.Position - model.PrimaryPart.CFrame.Position).Magnitude + d.Size.Magnitude / 2)
+			end
+		end
+		assert(size > 0.5 and size < 7, `{weapon} reaches {size} studs`)
+		model:Destroy()
+	end
+	assert(not S.homes("") and not S.homes(nil) and not S.homes("pellet"))
+
+	-- from somebody else: seen, homing where it should, ended once
+	for _, weapon in { "duck", "lolly", "pickle", "swarm" } do
+		home()
+		local count = Combat.Weapons[weapon].count or 1
+		local live, first = S.stats().live, id + 1
+		send(weapon, 2, { target = 1 }) -- one event for the whole swarm, its numbers follow on
+		id += count - 1
+		h.step(1 / 60, 6)
+		assert(S.stats().live == live + count and S.homing(1), weapon .. " flies at you")
+		for n = first, id do
+			h.receive("Game", "ShotEnd", { id = n, pos = V.new(-150, 60, 0), normal = V.yAxis, hit = false })
+		end
+		h.step(1 / 60, 2)
+		assert(S.stats().live == live, weapon .. " ends")
+		t.ok()
+	end
+	assert(Missiles.stats().ducks == 1, "one tiny duck sits where the duck missile went off")
+	h.step(1 / 60, 60 * 8)
+	assert(Missiles.stats().ducks == 0, "and leaves")
+
+	-- the party bomb throws six small ones, which are only for the eye
+	table.clear(t.impacts)
+	local party = send("party", 2)
+	h.step(1 / 60, 5)
+	local before = S.stats().live
+	h.receive("Game", "ShotEnd", { id = party, pos = V.new(-150, 40, 0), hit = false })
+	h.step(1 / 60, 1)
+	assert(S.stats().live == before - 1 + Combat.Weapons.party.split, `poppers: {S.stats().live - before + 1}`)
+	h.step(1 / 60, 90)
+	assert(S.stats().live == 0, "and they burst")
+
+	-- the pudding falls and opens Night Manta's doors
+	t.slot(4):SetAttribute("PlaneId", "manta")
+	home()
+	t.spawn(4, t.CF.new(h.camera.CFrame.Position + V.new(50, 0, 8))) -- moving parts are only drawn near you
+	h.step(1 / 60, 30)
+	assert(R.model(4):GetAttribute("Jet"), "a jet")
+	local function ajar() -- radians the bay doors stand open
+		local most, count = 0, 0
+		for _, j in R.model(4).PrimaryPart:GetDescendants() do
+			if j:IsA("JointInstance") and string.find(j.Name, "Door") then
+				count += 1
+				most = math.max(most, select(2, j.C0:ToAxisAngle()))
+			end
+		end
+		assert(count >= 2, "Night Manta has bay doors")
+		return most
+	end
+	assert(ajar() < 0.01, "shut")
+	local pudding = send("pudding", 4)
+	h.step(1 / 60, 20)
+	assert(ajar() > 0.8, "the doors open for a pudding")
+	h.receive("Game", "ShotEnd", { id = pudding, pos = V.new(-180, 1, 40), normal = V.yAxis, hit = false })
+	h.step(1 / 60, 90)
+	assert(S.stats().live == 0)
+	assert(ajar() < 0.01, "and shut again")
+	t.ok()
+
+	-- ice: your own plane slows by its share, thaws, and has a rest before it can freeze again
+	home()
+	local function pace()
+		return ctx.Pilot.state.speed
+	end
+	h.step(1 / 60, 90)
+	local whole, share = pace(), Combat.Weapons.lolly.slow
+	h.receive("Game", "Hit", { slot = 1, by = 2, damage = 20, pos = V.new(-200, 60, 0), weapon = "lolly", health = 80, slow = share })
+	h.step(1 / 60, 2)
+	assert(Missiles.stats().ice == 1, "ice on the plane")
+	home()
+	h.step(1 / 60, 100)
+	assert(pace() < whole * 0.75, `iced at {pace()} of {whole}`)
+	home()
+	h.step(1 / 60, 150)
+	assert(Missiles.stats().ice == 0 and pace() > whole * 0.9, `thawed at {pace()} of {whole}`)
+	local s = { ice = 0, iceRest = 1 }
+	assert(not Flight.freeze(s, 0.4), "a rest between two freezes")
+	t.ok()
+
+	-- a match that ends takes the ducks and the ice with it
+	Missiles.sit(V.new(-100, 10, 0))
+	Missiles.freeze(1, 0.4)
+	h.receive("Game", "Phase", { phase = "Warmup" })
+	h.step(1 / 60, 2)
+	assert(Missiles.stats().ducks == 0 and Missiles.stats().ice == 0, "a clean start")
+
+	-- Grizzly's gun has its own rhythm
+	home()
+	t.slot(1):SetAttribute("PlaneId", "grizzly")
+	t.slot(1):SetAttribute("Alive", false)
+	h.step(1 / 60, 5)
+	t.spawn(1, t.CF.lookAt(V.new(-300, 60, 0), V.new(0, 60, 0)))
+	h.step(1 / 60, 30)
+	local rate = Combat.Weapons.pellet.rate * h.require("Shared/Config/Flight").Planes.grizzly.gunRate
+	local fired = #t.sent("Fire")
+	ctx.Input.setTouch(h.env.Vector2.zero, true, false, false, 0)
+	h.step(1 / 60, 120)
+	ctx.Input.setTouch(h.env.Vector2.zero, false, false, false, 0)
+	fired = #t.sent("Fire") - fired
+	assert(math.abs(fired - rate * 2) <= 1.1, `Grizzly fired {fired} in 2 s, not {rate * 2}`)
+	t.ok()
+end
+
 -- 4b3. The view: 21 on a phone and 24 elsewhere; what you aim at never hides behind your own plane; boost and brake are felt
 do
 	for _, device in { "computer", "phone" } do

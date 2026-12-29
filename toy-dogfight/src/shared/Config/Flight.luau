@@ -77,6 +77,69 @@ local Planes: { [string]: Types.PlaneStats } = {
 		damage = 0.95,
 		radius = 4.4,
 	},
+	-- Twin-tail jet: 6.5 s of afterburner, 416 studs, twice the living room; then 9 s to fill it. Radius 29.
+	talon = {
+		speed = 43,
+		boostSpeed = 64,
+		boostTime = 6.5,
+		boostRefill = 9, -- a share of time boosting like Sprout's: longer runs, not more of them
+		turn = 86,
+		pitch = 68,
+		health = 108, -- 11 pellets
+		damage = 1.05,
+		radius = 4.2,
+	},
+	-- Flying wing. While something of theirs that is not a plane lies below it, a bomb falls by itself. Radius 27.
+	manta = {
+		speed = 37,
+		boostSpeed = 54,
+		boostTime = 3,
+		boostRefill = 5.5,
+		turn = 80,
+		pitch = 62,
+		health = 122,
+		damage = 0.97,
+		radius = 4.8, -- wide: the biggest target
+		bombBay = 1.2, -- seconds from bomb to bomb: one or two in a pass. Combat.BombBay
+	},
+	-- Tank buster. Half the shots, each worth two: 5 thumps down a Sprout. Radius 27.
+	grizzly = {
+		speed = 35,
+		boostSpeed = 49,
+		boostTime = 3,
+		boostRefill = 5.5,
+		turn = 81,
+		pitch = 62,
+		health = 122,
+		damage = 2.15,
+		gunRate = 0.5, -- x the pellet gun's rate
+		radius = 4.4,
+	},
+	-- The fastest thing in the house: 74 is still under a bottle rocket (84). Widest circle: radius 36, two of them still fit the kitchen.
+	arrow = {
+		speed = 47,
+		boostSpeed = 74,
+		boostTime = 3.2,
+		boostRefill = 6,
+		turn = 75,
+		pitch = 58,
+		health = 100,
+		damage = 1.45, -- it passes and is gone
+		radius = 3.8,
+	},
+	-- Air brake in: 11 studs/s and 270 degrees/s, so it faces the other way in 0.7 s. The softest gun pays for it. Radius 24.
+	saucer = {
+		speed = 37,
+		boostSpeed = 53,
+		boostTime = 2.6,
+		boostRefill = 5,
+		turn = 90,
+		pitch = 70,
+		health = 94,
+		damage = 0.86,
+		radius = 4.2,
+		brakeTurn = 3, -- instead of Handling.brakeTurn
+	},
 }
 
 return {

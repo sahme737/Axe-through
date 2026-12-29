@@ -110,9 +110,45 @@ FM = floor_mat()
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); bpy.context.collection.objects.link(cam); sc.camera = cam
 cam.data.lens = a.lens
 
+UP = os.environ.get("UPLOAD", "/mnt/project-files/ToyDogfight/upload"); LOADED = {}; SKINS = {}
+def upload(p):
+    """a mesh of the upload folder in its pictures over the colour of the part, as SurfaceAppearance Overlay draws it"""
+    name = p["key"].split("_")[0]; f = {"stand": "stand"}.get(name, name)
+    if f not in LOADED:
+        had = set(bpy.data.objects); bpy.ops.wm.obj_import(filepath=f"{UP}/meshes/{f}.obj", forward_axis="NEGATIVE_Z", up_axis="Y"); LOADED[f] = {}
+        for o in set(bpy.data.objects) - had: LOADED[f][o.name.split(".")[0]] = (o.data, o.matrix_world.copy()); bpy.data.objects.remove(o)
+    me, mw = LOADED[f][p["key"]]; ob = bpy.data.objects.new(p["key"], me); bpy.context.collection.objects.link(ob)
+    vs = [mw @ v.co for v in me.vertices]; lo = Vector([min(v[i] for v in vs) for i in range(3)]); hi = Vector([max(v[i] for v in vs) for i in range(3)])
+    c = p["cf"]; rot = Matrix(((c[3], c[4], c[5]), (c[6], c[7], c[8]), (c[9], c[10], c[11]))); s = p["size"]
+    fit = Matrix.Diagonal(Vector([a_ / max(b_, 1e-3) for a_, b_ in zip((s[0], s[2], s[1]), hi - lo)])).to_4x4()
+    M = (R @ rot @ R.inverted()).to_4x4(); M.translation = R @ Vector(c[:3])
+    ob.matrix_world = M @ fit @ Matrix.Translation(-(lo + hi) / 2) @ mw
+    kind = {"stand": "workshop"}.get(name, name.replace("Menu", "")); last = p["key"].split("_")[-1]
+    flat = {"workshop_bench_Wood": "bench", "workshop_wall_Peg": "wall", "workshop_window_View": "window", "workshop_plans_PrintA": "blueprint_talon", "workshop_plans_PrintB": "blueprint_manta"}.get(p["key"])
+    if not flat and (last == "Canopy" or name == "workshop" and last != "Baked"): m = mat(p)
+    else:
+        key = (kind, flat, tuple(p["color"]), p["clear"])
+        if key not in SKINS:
+            m = bpy.data.materials.new("skin"); m.use_nodes = True; t = m.node_tree; b = t.nodes["Principled BSDF"]
+            def im(w):
+                n = t.nodes.new("ShaderNodeTexImage"); n.image = bpy.data.images.load(f"{UP}/pictures/workshop_{flat}.png" if flat else f"{UP}/textures/{kind}_{w}.png", check_existing=True)
+                n.image.colorspace_settings.name = "sRGB" if w == "Color" else "Non-Color"; n.image.alpha_mode = "CHANNEL_PACKED"; return n
+            c_ = im("Color"); mix = t.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs[6].default_value = (*[lin(x) for x in p["color"]], 1)
+            t.links.new(c_.outputs[0], mix.inputs[7]); t.links.new(c_.outputs[1], mix.inputs[0]); t.links.new(mix.outputs[2], b.inputs["Base Color"])
+            if not flat:
+                t.links.new(im("Roughness").outputs[0], b.inputs["Roughness"]); t.links.new(im("Metalness").outputs[0], b.inputs["Metallic"])
+                n = t.nodes.new("ShaderNodeNormalMap"); t.links.new(im("Normal").outputs[0], n.inputs["Color"]); t.links.new(n.outputs[0], b.inputs["Normal"])
+            SKINS[key] = m
+        m = SKINS[key]
+    if not me.materials: me.materials.append(None)
+    for sl in ob.material_slots: sl.link = "OBJECT"; sl.material = m
+    return ob, [ob.matrix_world @ v.co for v in me.vertices]
+
 def render(job):
     obs = []; pts = []
     for p in job["parts"]:
+        if p["shape"] == "Upload":
+            ob, vs = upload(p); obs.append(ob); pts.extend(vs); continue
         if p["shape"] == "Mesh":
             me = bpy.data.meshes.new("h"); me.from_pydata([R @ Vector(v) for v in p["verts"]], [], p["faces"])
             for poly in me.polygons: poly.use_smooth = True

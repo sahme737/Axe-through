@@ -59,10 +59,18 @@ local function boot(fake, tweak, more)
 	if not fake then
 		for _, def in Sounds.List do
 			assert(def.id == "" or string.match(def.id, "^rbxassetid://%d+$"), "a broken id")
+			local lender = def.like and Sounds.List[def.like]
+			assert(not def.like or (lender and Sounds.Picks[def.like]), "borrows from a slot that has no sound: " .. tostring(def.like))
+			assert(def.length > 0 or def.id ~= "" or lender.length == 0, "a loop needs a loop to borrow")
+		end
+		for _, def in Sounds.List do
 			def.id = ""
 		end
 		for name, def in Sounds.Music do
-			assert(string.match(def.id, "^rbxassetid://%d+$"), "a broken music id " .. name)
+			local own = string.match(def.id, "^rbxassetid://%d+$")
+			assert(own or (def.id == "" and Sounds.Music[def.fallback].id ~= ""), "a broken music id " .. name)
+		end
+		for _, def in Sounds.Music do
 			def.id = ""
 		end
 		for name, part in Sounds.LoopParts do
@@ -98,7 +106,7 @@ end
 local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 	local V = h.env.Vector3
 	local id = 0
-	local weapons = { "Pellet", "BottleRocket", "RubberBand", "MarbleBomb", "ThumbtackMine", "Firework", "Unknown" }
+	local weapons = { "Pellet", "BottleRocket", "RubberBand", "MarbleBomb", "pickle", "Firework", "sponge" }
 	for frame = 1, seconds * 30 do
 		h.camera.CFrame = h.env.CFrame.new(math.sin(frame / 30) * 100, 40, 0)
 		for slot = 1, 12 do
@@ -132,6 +140,12 @@ local function chaos(h, Audio, Sounds, state, slots, seconds, check)
 			for _, s in { "coming", "start", "taken", "dropped", "back", "slice", "end" } do
 				game(h, "Job", { kind = slot % 2 == 0 and "train" or "jar", state = s, winner = slot % 3 })
 			end
+			for _, payoff in { "drain", "ballpit", "wake" } do
+				game(h, "Op", { state = "stepDone", step = 1, payoff = payoff, time = 8 })
+			end
+			game(h, "Op", { state = "boss", phase = 1 })
+			game(h, "Op", { state = "item", what = "brought", i = 1 })
+			game(h, "Op", { state = "golden", slot = slot })
 			state:SetAttribute("RedBase", 1 - (frame % 100) / 100)
 			state:SetAttribute("BlueBase", 1 - (frame % 80) / 80)
 			state:SetAttribute("Pillows", slot % 3)
@@ -202,7 +216,7 @@ do
 	for name, def in Sounds.List do
 		assert(Sounds.Buses[def.bus] and Sounds.Ranges[def.range], name .. " bus or range")
 		assert(def.duck == nil or Sounds.Ducks[def.duck], name .. " duck")
-		assert(def.like == nil or (Sounds.List[def.like] and not Sounds.List[def.like].like), name .. " like")
+		assert(def.like == nil or (Sounds.Picks[def.like] and Sounds.Picks[def.like][1] > 0), name .. " like")
 		assert(def.pitchMin <= def.pitchMax and def.voices >= 1, name .. " numbers")
 	end
 	for _, w in Sounds.Weapons do
@@ -612,14 +626,20 @@ end
 -- 6. FIGHT.md: a tick for every hit, a missile that beeps faster as it comes, the brake, and a whoosh for getting away
 do
 	local said, braking = {}, false
-	local Threat = { missile = nil, rollNow = false, on = function(kind, fn)
-		said[kind] = fn
-	end }
+	local Threat = {
+		missile = nil,
+		rollNow = false,
+		on = function(kind, fn)
+			said[kind] = fn
+		end,
+	}
 	local h, Audio, Sounds, _, _, pilot = boot(true, nil, {
 		Threat = Threat,
-		RemotePlanes = { braking = function()
-			return braking
-		end },
+		RemotePlanes = {
+			braking = function()
+				return braking
+			end,
+		},
 	})
 	local function heard(name)
 		local n, pitches = 0, {}
@@ -680,5 +700,94 @@ do
 	h.step(1 / 60, 40)
 	assert(heard("BoostEmpty") == 1, "one puff for the brake")
 	assert(#h.errors == 0, h.errors[1])
+end
+
+-- 7. Missions: jets, the big moments, the music of a map, its boss and a film
+do
+	local h, Audio, Sounds, state, slots = boot(true)
+	local function heard(name)
+		local n = 0
+		for _, e in log do
+			n += if e.name == name then 1 else 0
+		end
+		return n
+	end
+	for _, w in Sounds.Weapons do
+		for _, name in { w.fire, w.own, w.boom } do
+			assert(name == "" or Sounds.List[name], "weapon sound " .. name)
+		end
+	end
+	for payoff, rows in Sounds.Payoffs do
+		for _, row in rows do
+			assert(Sounds.List[row[2]], "payoff " .. payoff)
+		end
+	end
+	for _, op in h.require("Shared/Config/Ops").Operations do
+		for _, step in op.steps do
+			assert(Sounds.Payoffs[step.payoff] or step.payoff == "sign", "no sound for " .. step.payoff)
+		end
+	end
+	local op = h.env.Instance.new("Folder")
+	op.Name = "Op"
+	op:SetAttribute("Phase", 0)
+	op.Parent = state
+	state:SetAttribute("Mode", "Op")
+	state:SetAttribute("Map", "Museum")
+	log = {}
+	h.step(1 / 30, 10)
+	assert(heard("music-Museum") == 1, "museum music")
+	log = {}
+	game(h, "Op", { state = "stepDone", step = 2, id = "egg", payoff = "wake", time = 6 })
+	h.step(1 / 30, 60)
+	assert(heard("StepDone") == 1 and heard("BossRoar") == 0, "step done")
+	h.step(1 / 30, 75)
+	assert(heard("BossRoar") == 1, "he wakes")
+	op:SetAttribute("Phase", 1)
+	log = {}
+	game(h, "Op", { state = "boss", phase = 1, id = "stomp", name = "Rexy", text = "" })
+	h.step(1 / 30, 60)
+	assert(heard("BossWarning") == 1 and heard("BossRoar") == 1 and heard("music-Boss") == 1, "boss")
+	log = {}
+	Audio.film("FilmQuiet")
+	state:SetAttribute("Phase", "Briefing")
+	op:SetAttribute("Phase", 0)
+	h.step(1 / 30, 30)
+	assert(heard("music-FilmQuiet") == 1 and heard("music-Museum") == 0, "the match cut into the film")
+	Audio.film(nil)
+	h.step(1 / 30, 10)
+	assert(heard("music-Museum") == 1, "after the film")
+	log = {}
+	game(h, "Op", { state = "stepDone", step = 3, payoff = "drain", time = 8 })
+	game(h, "OpResults", { success = true })
+	h.step(1 / 30, 200)
+	assert(heard("DrainGlug") == 0, "glugs in the ending")
+
+	local V = h.env.Vector3
+	slots["1"]:SetAttribute("PlaneId", "talon")
+	slots["2"]:SetAttribute("PlaneId", "manta")
+	h.step(1 / 30, 10)
+	log = {}
+	for _ = 1, 30 do
+		Audio.engine(1, V.zero, 0.1, true)
+		Audio.engine(2, V.new(30, 0, 0), 0.5, false)
+		Audio.engine(3, V.new(40, 0, 0), 0.5, false)
+		h.step(1 / 30)
+	end
+	assert(heard("JetCruise") == 1 and heard("JetIdle") == 1 and heard("JetBurner") == 1 and heard("JetOther") == 1, "jets")
+	assert(heard("EngineOther") == 1 and heard("EngineOwn") == 0, "and the others")
+	assert(#h.errors == 0, h.errors[1])
+
+	-- a loop with no id of its own borrows one, with its steady part and pitch
+	local h2, Audio2, _, _, slots2 = boot(false, function(c)
+		c.List.EngineBoost.id = "rbxassetid://test-dryer"
+	end)
+	slots2["1"]:SetAttribute("PlaneId", "arrow")
+	h2.step(1 / 30, 10)
+	log = {}
+	for _ = 1, 10 do
+		Audio2.engine(1, h2.env.Vector3.zero, 1, false)
+		h2.step(1 / 30)
+	end
+	assert(heard("dryer") == 1 and #h2.errors == 0, h2.errors[1] or "borrowed loop")
 end
 print("audio ok")

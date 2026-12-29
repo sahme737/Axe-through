@@ -57,6 +57,9 @@ if not table.find(decals, "d_explorer") then
 end
 for id in Kits.Planes do
 	assert(table.find(PlaneModel.Ids, id), "no model for " .. id)
+end
+for _, id in PlaneModel.Ids do
+
 	local function check(paint, decal, propeller, team)
 		local what = `{id}/{paint}/{decal}/{propeller}/{team}`
 		local m = PlaneModel.build(id, { paint = paint, decal = decal, propeller = propeller, trail = "", burst = "", team = team })
@@ -67,7 +70,7 @@ for id in Kits.Planes do
 		end
 		local list = parts(m)
 		most = math.max(most, #list)
-		assert(#list <= 70, what .. ": " .. #list .. " parts")
+		assert(#list <= PlaneModel.MostParts, what .. ": " .. #list .. " parts")
 		local seen, teamParts = {}, 0
 		for _, p in list do
 			if p ~= body then
@@ -110,7 +113,7 @@ for id in Kits.Planes do
 						local what = `{id} rank {rank} {decal} {prop} team {team}`
 						local r = PlaneModel.build(id, { paint = bySlot.Paint[(i + rank) % #bySlot.Paint + 1], decal = decal, propeller = prop, trail = "", burst = "", team = team, mastery = rank }, { detail = detail })
 						most = math.max(most, #parts(r))
-						assert(#parts(r) <= 70, what .. ": " .. #parts(r) .. " parts")
+						assert(#parts(r) <= PlaneModel.MostParts, what .. ": " .. #parts(r) .. " parts")
 						assert((r:FindFirstChild("MasteryStripe") ~= nil) == (rank >= 1), what .. ": stripe")
 						local plate = r:FindFirstChild("MasteryPlate")
 						assert((plate ~= nil) == (rank >= 2), what .. ": plate")
@@ -228,6 +231,9 @@ for key, info in Data.Meshes do
 	if key ~= "sprout_tail_Team" then -- one missing: that piece must stay parts
 		local t = h.env.Instance.new("MeshPart")
 		t.Name = key
+		if info.skin then
+			h.env.Instance.new("SurfaceAppearance").Parent = t
+		end
 		t.Parent = home
 	end
 end
@@ -243,9 +249,12 @@ for _, id in PlaneModel.Ids do
 		decals += if p:GetAttribute("Slot") == "DecalA" then 1 else 0
 	end
 	for _, piece in Kits.PieceOrder do
-		assert(seen[piece], id .. ": mesh version lost " .. piece)
+		-- the baked Manta is one hull: tail, panes and fans are in it
+		assert(seen[piece] or id == "manta", id .. ": mesh version lost " .. piece)
 	end
-	assert(meshes > 20 and decals >= 8 and m:FindFirstChild("Propeller"), id .. ": mesh version incomplete")
+	local toy = Data.Ids[id .. "_fuselage_Trim"] ~= nil
+	assert(if toy then meshes > 20 elseif id == "saucer" then meshes == 0 else meshes >= 5, id .. ": " .. meshes .. " meshes")
+	assert(decals >= 8 and (m:FindFirstChild("Propeller") or id == "manta"), id .. ": mesh version incomplete")
 	assert(m:FindFirstChild("tail_Team") == nil or id ~= "sprout", "half a piece")
 end
 checkJoined(TrainModel.build().engine, "engine meshes")

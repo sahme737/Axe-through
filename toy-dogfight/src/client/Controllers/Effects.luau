@@ -51,11 +51,13 @@ local Paints = require(Shared.Paints)
 local PlaneModel = require(Shared.PlaneModel)
 local TrainModel = require(Shared.TrainModel)
 local TrainPath = require(Shared.TrainPath)
+local OpRules = require(Shared.OpRules)
 local TargetRules = require(Shared.TargetRules)
 local Types = require(Shared.Types)
 
 local Payoffs = require(script.Parent.Parent.Payoffs)
 local Reactions = require(script.Parent.Parent.Reactions)
+local Stage = require(script.Parent.Parent.Stage)
 
 type Colors = { Color3 }
 type ChipState = {
@@ -665,6 +667,9 @@ local function readSlot(i: number)
 	local look = info.look
 	look.paint, look.decal, look.trail = text("Paint"), text("Decal"), text("Trail")
 	look.burst, look.propeller, look.team = text("Burst"), text("Propeller"), info.team
+	if state and state:GetAttribute("Mode") == "Op" then -- its pieces look like the plane that broke (RemotePlanes)
+		look.team = if info.team == 1 then Paints.Squad else Paints.Crumbs
+	end
 	look.mastery = math.clamp(number("Mastery", 0), 0, 5)
 	if f:GetAttribute("Explorer") == true then
 		look.decal = "explorer"
@@ -672,7 +677,7 @@ local function readSlot(i: number)
 	local remote: any = ctx.RemotePlanes
 	local riderOf: ((number) -> number?)? = if remote then remote.rider else nil
 	look.rider = if riderOf then riderOf(i) ~= nil else false -- their avatar takes the parachute
-	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{info.team}|{level() ~= "Low"}|{look.rider}`
+	info.key = `{info.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.team}|{level() ~= "Low"}|{look.rider}`
 end
 
 local function isSlot(n: any): boolean
@@ -1606,7 +1611,7 @@ function Effects.kick(amount: number)
 end
 
 function Effects.muzzle(slot: number, weapon: string, origin: Vector3?, dir: Vector3?)
-	if weapon == "cork" then
+	if weapon == "cork" or OpRules.weapon(weapon) then
 		-- from a toy, not a plane: a fat ring of smoke you can see coming
 		if isVector(origin) then
 			local at = origin :: Vector3
@@ -1657,7 +1662,7 @@ function Effects.blast(weapon: string, position: Vector3, team: number?)
 		glow(position, def.light, colors[1])
 	end
 	local distance = (position - eye).Magnitude
-	if distance < Fx.Kick.blastRange and weapon ~= "rocket" then
+	if distance < Fx.Kick.blastRange and Fx.Blast[weapon].light > 0 then
 		Effects.kick(Fx.Kick.blast * (1 - distance / Fx.Kick.blastRange))
 	end
 end
@@ -1670,7 +1675,7 @@ function Effects.impact(weapon: string, position: Vector3, normal: Vector3?, tea
 	if normal and not isVector(normal) then
 		normal = nil
 	end
-	if weapon == "cork" then
+	if weapon == "cork" or OpRules.weapon(weapon) then
 		-- bonk: stars round your head when it lands on a plane, a hop of dust when it does not
 		if hit then
 			Effects.chips("stars", position, { Fx.Colors.gold, WHITE }, 4, { speed = 0.45, life = 0.7, important = hit == me() })
@@ -1697,7 +1702,18 @@ local DRESS: { [string]: { emitter: string, rate: number, color: Color3?, trail:
 	band = { emitter = "", rate = 0, trail = 0.35 },
 	rocket = { emitter = "puff", rate = 26, color = Fx.Colors.cream, trail = 0.8 },
 	marble = { emitter = "spark", rate = 8, trail = 0.6 },
+	duck = { emitter = "puff", rate = 14, color = Color3.fromRGB(190, 236, 255), trail = 0.9 },
+	swarm = { emitter = "", rate = 0, trail = 0.45 },
+	lolly = { emitter = "glitter", rate = 18, color = Color3.fromRGB(190, 240, 255), trail = 0.9 },
+	party = { emitter = "glitter", rate = 20, color = Color3.fromRGB(255, 110, 170), trail = 0.9 },
+	popper = { emitter = "", rate = 0, trail = 0.6 },
+	pickle = { emitter = "puff", rate = 22, color = Color3.fromRGB(150, 210, 92), trail = 1.8 },
 	cork = { emitter = "", rate = 0, trail = 0.9 },
+	soap = { emitter = "", rate = 0, trail = 1.4 },
+	sponge = { emitter = "", rate = 0, trail = 1.8 },
+	bubbles = { emitter = "glitter", rate = 8, color = Color3.fromRGB(206, 240, 255), trail = 1 },
+	bones = { emitter = "", rate = 0, trail = 1.6 },
+	springs = { emitter = "spark", rate = 6, trail = 1 },
 	firework = { emitter = "glitter", rate = 34, color = Fx.Colors.gold, trail = 1.2 },
 }
 function Effects.dress(part: BasePart, weapon: string, team: number?, on: boolean)
@@ -1756,9 +1772,12 @@ end
 
 local phase = ""
 local homeRooms: { [string]: RoomState } = {}
-for _, room in Layout.Rooms do
-	homeRooms[room.id] = { id = room.id, min = room.min, max = room.max, team = 0, items = {} }
-end
+Layout.onChange(function()
+	table.clear(homeRooms)
+	for _, room in Layout.Rooms do
+		homeRooms[room.id] = { id = room.id, min = room.min, max = room.max, team = 0, items = {} }
+	end
+end)
 
 local function lampOf(room: RoomState, item: RoomItem)
 	local lit = Fx.Colors.lit[room.team]
@@ -1813,7 +1832,7 @@ local function apart(a: Color3, b: Color3): number
 end
 
 local function stepMood(dt: number)
-	local base: Color3 = pick(Fx.Quality.ambient)
+	local base = Stage.tone(Fx.Quality.ambient, level(), Layout.Mood.ambient)
 	local want = base
 	for _, room in homeRooms do
 		if eye.X >= room.min.X and eye.X <= room.max.X and eye.Z >= room.min.Z and eye.Z <= room.max.Z then
@@ -2440,12 +2459,16 @@ end
 
 -- Gold pickups glint in turn while they are there
 local bonusSpots: { { id: string, at: Vector3 } } = {}
-for _, spot in Layout.Pickups do
-	if (spot :: any).bonus then
-		table.insert(bonusSpots, { id = spot.id, at = spot.position })
-	end
-end
 local bonusTimer, bonusTurn = 0, 0
+Layout.onChange(function()
+	table.clear(bonusSpots)
+	bonusTurn = 0
+	for _, spot in Layout.Pickups do
+		if (spot :: any).bonus then
+			table.insert(bonusSpots, { id = spot.id, at = spot.position })
+		end
+	end
+end)
 local function stepBonus(dt: number)
 	bonusTimer -= dt
 	if bonusTimer > 0 or #bonusSpots == 0 then
@@ -2980,20 +3003,16 @@ function Effects.start(c: any)
 	if quality then
 		quality.onChange(resize)
 	end
-	task.spawn(function()
-		if not game:IsLoaded() then
-			game.Loaded:Wait() -- models must arrive whole
-		end
-		local found = workspace:WaitForChild("House")
-		params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterType = Enum.RaycastFilterType.Include
+	Stage.follow(addHouse, function()
+		house = nil
+		table.clear(later)
+		Payoffs.clear()
+	end)
+	Stage.onHouse(function(found)
 		params.FilterDescendantsInstances = { found }
 		house = found
-		found.DescendantAdded:Connect(function(d)
-			task.defer(addHouse, d)
-		end)
-		for _, d in found:GetDescendants() do
-			addHouse(d)
-		end
+		ambient = Lighting.Ambient -- of this map, from the server
 	end)
 	Net.event("Game").OnClientEvent:Connect(function(kind: any, data: any)
 		local fn = ON[kind]

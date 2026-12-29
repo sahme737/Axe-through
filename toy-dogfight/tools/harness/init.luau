@@ -484,7 +484,7 @@ function H.new(options)
 		local signals = {}
 		return setmetatable(overrides or {}, {
 			__index = function(_, k)
-				if type(k) == "string" and (string.find(k, "Changed$") or string.find(k, "Began$") or string.find(k, "Ended$") or string.find(k, "Finished$") or string.find(k, "Connected$") or string.find(k, "Disconnected$") or string.find(k, "Pan$") or string.find(k, "Tap$") or string.find(k, "InWorld$")) then
+				if type(k) == "string" and (string.find(k, "Changed$") or string.find(k, "Failed$") or string.find(k, "Began$") or string.find(k, "Ended$") or string.find(k, "Finished$") or string.find(k, "Connected$") or string.find(k, "Disconnected$") or string.find(k, "Pan$") or string.find(k, "Tap$") or string.find(k, "InWorld$")) then
 					signals[k] = signals[k] or signal()
 					return signals[k]
 				end
@@ -664,7 +664,7 @@ function H.new(options)
 								if p[22] ~= query then
 									p[22] = query
 									local t, axis, sign = boxHit(p, ox, oy, oz, dx, dy, dz, radius)
-									if t and t < bestT then
+									if t and t < bestT and p.inst.CanQuery then -- a mission may open a gate later
 										bestT, bestP, bestA, bestS = t, p, axis, sign
 									end
 								end
@@ -688,7 +688,7 @@ function H.new(options)
 	local function load(inst)
 		local k = keyOf(inst)
 		if loaded[k] then
-			assert(loaded[k].done, "circular require of " .. sources[k].path)
+			assert(loaded[k].done, "circular require of " .. (sources[k] and sources[k].path or inst.Name))
 			return loaded[k].value
 		end
 		local src = assert(sources[k], "no source for " .. inst:GetFullName())
@@ -851,7 +851,8 @@ function H.new(options)
 		end
 	end
 
-	function h.bootServer()
+	function h.bootServer(mode) -- "Battle" unless told otherwise; "Hangar": whoever picks first decides, as in the game
+		h.env.workspace:SetAttribute("StartMode", mode or "Battle")
 		h.spawn(function()
 			load(server)
 		end)

@@ -2,7 +2,10 @@
 -- Every plane in the air: bot flight, checking what players say about theirs, history for fair hits, health, going down, coming back.
 --   Planes.list[n]: alive, state (Flight), prev, stats, health, life ...    Planes.at(n, time): where it was, nil if not flying then
 --   Planes.refuel(n): its client just filled the boost tank up
---   Planes.hurt(n, by, damage, weapon, pos, shotId?), Planes.heal(n, amount), Planes.spawn(n), Planes.unprotect(n), Planes.occupantChanged(n)
+--   Planes.spawn(n, cf?): cf = there instead of from a shelf      Planes.away(n): off the map, and it does not come back by itself
+--   Planes.hurt(n, by, damage, weapon, pos, shotId?, slow?), Planes.heal(n, amount), Planes.spawn(n), Planes.unprotect(n), Planes.occupantChanged(n)
+-- `Hit`.slow = share of its speed the ice took for Combat.Slow.time; nil when it did not take (a roll, or the last ice melted a moment ago).
+--   Robots: Flight.freeze here. People freeze themselves from the message, as their client flies the plane; the server only keeps the rests honest.
 -- `Hit` with weapon "ram" throws the plane: its client applies Flight.push(state, (position - pos).Unit * ramKnock).
 -- Calls out: Match.clock(), Match.phase, Match.downed(n, by, assists, pos), Match.home(team), Bases.underFire(team), Batteries.lost(n, pos),
 --   Bots.input(n, dt), Bots.contact(n, contact), Bots.hurt(n, by), Targets.soft(pos), Weapons.lost(n), Slots.leave(player, text),
@@ -27,6 +30,9 @@ local N = Config.Net
 local HISTORY = 72 -- samples; a full second at 60 steps a second and a bit
 local ZERO = Vector3.zero
 local BOUNCED = 0.4 -- seconds between counted crashes of a player's plane
+local ICE_GRACE = 0.4 -- seconds until a person's client must fly slower after ice: the way there and back
+local ICE_SLACK = 1.02 -- in place of Net.speedSlack meanwhile, or full speed would pass for a slow plane
+local ICE_LEAD = 3 -- studs, in place of Net.positionSlack
 local AHEAD = 0.1 -- seconds a player's plane is carried on between updates; more would poke through walls
 
 export type Plane = {
@@ -41,7 +47,8 @@ export type Plane = {
 	life: number, -- goes up with every launch
 	spawnedAt: number,
 	shelf: Vector3?, -- it took off from here
-	parked: boolean, -- standing on its shelf while its pilot is at the workbench, warmup only
+	launched: CFrame?,
+	parked: boolean, -- standing on its shelf while its pilot is in the hangar, warmup only
 	protectedUntil: number,
 	respawnAt: number?,
 	fell: Vector3?, -- where it went down
@@ -65,8 +72,11 @@ export type Plane = {
 	strikeAt: number,
 	graceUntil: number,
 	activeAt: number,
+	warned: boolean, -- told that the seat is about to go
 	crashAt: number,
 	rolledAt: number,
+	iced: number, -- share of the speed it took
+	icedAt: number, -- people: last ice that took
 	braking: boolean, -- its air brake is out, for the others to see
 	brakedAt: number,
 	gotAt: number, -- people: last time they shot somebody down, or took off
@@ -194,12 +204,9 @@ local function firstShelf(room: string, used: { [number]: number }): number?
 	return best
 end
 
-function Planes.spawn(n: number)
-	local p, slot = Planes.list[n], slotOf(n)
-	if slot.player then
-		ctx.Slots.refreshLook(slot.player, true) -- a newly equipped plane arrives with the next launch
-	end
-	local stats = Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane]
+-- From one of the shelves, by the rules of Battle
+local function shelfFor(p: Plane): CFrame
+	local n = p.n
 	local room, side = launchFrom(p)
 	local enemies = {}
 	for _, other in Planes.list do
@@ -216,7 +223,7 @@ function Planes.spawn(n: number)
 	for i in shelfUsed do
 		used[i] = 1
 	end
-	for i, s in Layout.Shelves do -- somebody at the workbench is still standing there
+	for i, s in Layout.Shelves do -- somebody in the hangar is still standing there
 		for _, q in Planes.list do
 			if q.parked and q.n ~= n and q.shelf == s.cf.Position then
 				used[i] = 1
@@ -227,8 +234,30 @@ function Planes.spawn(n: number)
 	local shelf = if not mate and not p.fell and ctx.Slots.newcomer(n) and ctx.Match.live() then firstShelf(room, used) else nil
 	shelf = shelf or RoomRules.shelf(room, enemies, random:NextNumber(), used, mate, side)
 	shelfUsed[shelf] = now
-	local cf = Layout.Shelves[shelf].cf
-	p.shelf = cf.Position
+	return Layout.Shelves[shelf].cf
+end
+
+function Planes.away(n: number)
+	local p, slot = Planes.list[n], slotOf(n)
+	p.alive, p.respawnAt, p.fell, p.parked = false, nil, nil, false
+	p.tookOff = 0
+	p.activeAt = workspace:GetServerTimeNow()
+	local set = ctx.Slots.set
+	set(slot, "Alive", false)
+	set(slot, "Health", 0)
+	set(slot, "Protected", false)
+	set(slot, "Parked", false)
+	set(slot, "RespawnAt", 0)
+end
+
+function Planes.spawn(n: number, at: CFrame?)
+	local p, slot = Planes.list[n], slotOf(n)
+	if slot.player then
+		ctx.Slots.refreshLook(slot.player, true) -- a newly equipped plane arrives with the next launch
+	end
+	local stats = Config.Planes[slot.attrs.PlaneId] or Config.Planes[Config.DefaultPlane]
+	local cf = at or (if ctx.Match.mode == "Op" then ctx.Ops.launch(n) else shelfFor(p))
+	p.shelf, p.launched = cf.Position, cf
 	p.stats = stats
 	p.state = Flight.new(cf, stats.speed * MatchConfig.Respawn.launchSpeed)
 	p.prev = cf.Position
@@ -274,8 +303,8 @@ function Planes.spawn(n: number)
 	end
 end
 
--- The workbench opened or closed. In warmup the plane waits on a shelf meanwhile; play starts with everybody in the air.
-function Planes.bench(n: number)
+-- The hangar opened or closed. In warmup the plane waits on a shelf meanwhile; play starts with everybody in the air.
+function Planes.waitOnShelf(n: number)
 	local p = Planes.list[n]
 	if ctx.Match.phase == "Warmup" and p.parked ~= ctx.Slots.list[n].busy then
 		Planes.spawn(n)
@@ -345,12 +374,16 @@ local function down(p: Plane, by: number, weapon: string)
 		end
 		dealt = math.round(sum)
 	end
-	p.respawnAt = now + MatchConfig.Respawn.time
+	if ctx.Match.mode == "Op" then
+		p.respawnAt = ctx.Ops.respawn(p.n)
+	else
+		p.respawnAt = now + MatchConfig.Respawn.time
+	end
 	local set = ctx.Slots.set
 	set(slot, "Health", 0)
 	set(slot, "Alive", false)
 	set(slot, "Protected", false)
-	set(slot, "RespawnAt", p.respawnAt)
+	set(slot, "RespawnAt", p.respawnAt or 0)
 	Broadcast.all("Down", {
 		slot = p.n,
 		by = killer,
@@ -365,10 +398,26 @@ local function down(p: Plane, by: number, weapon: string)
 	ctx.Match.downed(p.n, killer, assists, p.state.position)
 end
 
+local function freeze(p: Plane, share: number): boolean
+	if ctx.Slots.isBot(p.n) then
+		return Flight.freeze(p.state, share)
+	end
+	local S = Combat.Slow
+	if p.rolledAt > p.icedAt and p.icedAt + S.time > p.rolledAt then
+		p.icedAt = math.min(p.icedAt, p.rolledAt - S.time) -- the roll shook it off; the rest counts from there
+	end
+	local since = now - p.icedAt
+	if (since > S.time and since < S.time + S.rest) or now - p.rolledAt < Config.Roll.time then
+		return false
+	end
+	p.icedAt, p.iced = now, share
+	return true
+end
+
 -- by 0 = the house did it. Returns true when the hit counted.
-function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos: Vector3, id: number?): boolean
+function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos: Vector3, id: number?, slow: number?): boolean
 	local p = Planes.list[n]
-	if not p.alive or p.protectedUntil > now or amount <= 0 or ctx.Match.phase == "Results" then
+	if not p.alive or p.protectedUntil > now or amount <= 0 or ctx.Match.calm() then
 		return false
 	end
 	local took = math.min(p.health, amount)
@@ -398,10 +447,12 @@ function Planes.hurt(n: number, by: number, amount: number, weapon: string, pos:
 		if shooter then
 			p.marked = p.marked or p.health < p.stats.health * MatchConfig.BotRules.glueBelow
 			ctx.Analytics.step(shooter, "hit")
+			ctx.Ops.acted(by)
 		end
 	end
 	ctx.Slots.set(slotOf(n), "Health", math.round(p.health * 10) / 10)
-	Broadcast.all("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon, id = id })
+	local ice = if slow and p.health > 0.01 and freeze(p, slow) then slow else nil
+	Broadcast.all("Hit", { slot = n, by = by, damage = amount, pos = pos, weapon = weapon, id = id, slow = ice })
 	if p.health <= 0.01 then
 		down(p, by, weapon)
 	elseif not slotOf(n).player and weapon ~= "ram" then -- bumping into somebody starts no fight
@@ -418,6 +469,9 @@ local function crash(p: Plane, speed: number, pos: Vector3)
 	Broadcast.all("Bounce", { slot = p.n, pos = pos })
 	if ctx.Targets.soft(pos) then
 		return -- flying into the family's things is free
+	end
+	if speed >= Config.Bounce.hardSpeed then
+		ctx.Ops.crashed(p.n)
 	end
 	local C, hard = Combat.Crash, Config.Bounce.hardSpeed
 	if speed >= hard then
@@ -530,7 +584,15 @@ local function hear(player: Player, data: any)
 	local dive = 1 + Config.Handling.diveSpeed
 	local fastest = if ctx.Jobs.boostAllowed(n, 2) then stats.boostSpeed else stats.speed * Config.Handling.fast -- a carrier's arms are full
 	local top = fastest * dive * N.speedSlack
-	local tokens = math.min(p.tokens + top * gap, N.positionSlack + top * math.clamp(gap, 0.12, 1.5))
+	local cold, slack = now - p.icedAt, N.positionSlack
+	if cold > ICE_GRACE and cold < Combat.Slow.time and p.rolledAt < p.icedAt then -- their client has heard of it by now
+		local H = Config.Handling
+		local most = if own.boosting then fastest else math.min(fastest, stats.speed * H.fast)
+		local down = 1 + H.diveSpeed * math.clamp((p.base.Y - own.position.Y) / math.max((own.position - p.base).Magnitude, 1), 0, 1)
+		top = math.min(top, most * down * ICE_SLACK * (1 - p.iced * (1 - math.exp(-H.speedResponse * (cold - ICE_GRACE)))))
+		slack = ICE_LEAD
+	end
+	local tokens = math.min(p.tokens + top * gap, slack + top * math.clamp(gap, 0.12, 1.5))
 	local moved = (own.position - p.base).Magnitude
 	-- boost can not last for ever: the long run allows cruise plus what one tank refills
 	local over = math.max(0, stats.boostSpeed - stats.speed * Config.Handling.fast) -- what boost adds to a full lever
@@ -605,12 +667,24 @@ local function stepPerson(p: Plane, dt: number)
 	end
 	local player = slotOf(p.n).player
 	if ctx.Match.phase == "Warmup" or ctx.Match.phase == "Results" then
-		p.activeAt = now -- between matches anyone may be at the workbench: the seat stays theirs
+		p.activeAt = now -- between matches anyone may be in the hangar: the seat stays theirs
 		p.heardAt = math.max(p.heardAt, now - N.staleAfter - dt)
-	elseif silent > N.staleBot then
+	elseif silent > N.staleBot and ctx.Match.mode == "Battle" then
 		ctx.Slots.leave(player, "Lost contact with your plane, so a robot took over.")
-	elseif now - p.activeAt > MatchConfig.Seating.idleTime then
-		ctx.Slots.leave(player, "You were away, so a robot is flying for you.")
+	else -- alone in a mission, leaving ends it: a locked phone or a long look at something else gets time
+		local S = MatchConfig.Seating
+		local idle = now - p.activeAt
+		local least = if ctx.Match.mode == "Op" and ctx.Ops.watching(p.n) then S.filmTime else S.idleTime
+		if idle > least then
+			ctx.Slots.leave(player, "Your seat was kept free. Tap PLAY when ready")
+		elseif idle > least - (S.idleTime - S.idleWarn) then
+			if not p.warned then
+				p.warned = true
+				Broadcast.to(player, "Notice", { text = "Still there? Move your plane to stay in" })
+			end
+		else
+			p.warned = false
+		end
 	end
 end
 
@@ -686,7 +760,7 @@ function Planes.step(dt: number, time: number)
 			local q = s.position -- safety net: should never happen, and never lasts
 			if p.alive and (q.X < box.min.X or q.X > box.max.X or q.Y < box.min.Y or q.Y > box.max.Y or q.Z < box.min.Z or q.Z > box.max.Z) then
 				Planes.escaped += 1
-				Planes.spawn(p.n)
+				Planes.spawn(p.n, if ctx.Match.mode == "Op" and p.team == 2 then p.launched else nil)
 			end
 		end
 		if p.alive then
@@ -777,8 +851,11 @@ function Planes.init(context: { [string]: any })
 			strikeAt = 0,
 			graceUntil = 0,
 			activeAt = 0,
+			warned = false,
 			crashAt = -10,
 			rolledAt = -10,
+			iced = 0,
+			icedAt = -10,
 			braking = false,
 			brakedAt = -math.huge,
 			gotAt = 0,

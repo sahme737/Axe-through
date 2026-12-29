@@ -1,0 +1,215 @@
+--!strict
+-- Draws the small film sets of the cutscenes: anchored parts, nothing solid, real materials. Everything that moves is a Group: a list
+-- of parts that is put somewhere as a whole, so that a scene can be drawn for any moment (Controllers/Cutscene).
+--   local pen = Pen.new(parent, origin)         pen.at(cf) the same in another local space
+--   pen.block / ball / rod / drum / tri (look, ...)  -> the part
+--   local g, pen = Pen.group(parent)            drawn round the origin; g.place(cf); g.show(on)
+--   local g = Pen.wrap(model)                   a finished model (a plane, a toy) as a Group
+local M = Enum.Material
+local v3, rgb = Vector3.new, Color3.fromRGB
+
+export type Look = { c: Color3, m: Enum.Material?, r: number?, t: number? }
+export type Group = {
+	model: Instance,
+	parts: { BasePart },
+	at: { CFrame },
+	cf: CFrame,
+	place: (CFrame) -> (),
+	show: (boolean) -> (),
+}
+export type Pen = {
+	cf: CFrame,
+	at: (CFrame | Vector3) -> Pen,
+	block: (Look, Vector3, CFrame | Vector3) -> BasePart,
+	ball: (Look, Vector3, CFrame | Vector3) -> BasePart,
+	rod: (Look, Vector3, Vector3, number) -> BasePart,
+	drum: (Look, Vector3, Vector3, number, number) -> BasePart, -- middle, axis, diameter, length
+	wedge: (Look, Vector3, CFrame | Vector3) -> BasePart,
+	tri: (Look, Vector3, Vector3, Vector3, number) -> BasePart, -- right angle first
+	keep: (BasePart, CFrame) -> (),
+}
+
+local Pen = {}
+Pen.slowly = nil :: thread? -- this thread builds a set while something else is on screen: a few parts a frame
+local drawn = 0
+
+-- Real things in evening light: deep colours, little plastic
+Pen.L = {
+	oak = { c = rgb(150, 98, 58), m = M.Wood, r = 0.05 },
+	walnut = { c = rgb(98, 60, 40), m = M.Wood, r = 0.08 },
+	mahogany = { c = rgb(112, 52, 36), m = M.Wood, r = 0.1 },
+	ebony = { c = rgb(44, 34, 32), m = M.Wood, r = 0.08 },
+	pine = { c = rgb(196, 150, 98), m = M.Wood, r = 0.02 },
+	leather = { c = rgb(118, 62, 38), m = M.Leather, r = 0.05 },
+	leatherDark = { c = rgb(74, 42, 30), m = M.Leather, r = 0.03 },
+	brass = { c = rgb(214, 164, 74), m = M.Metal, r = 0.3 },
+	brassDark = { c = rgb(142, 100, 44), m = M.Metal, r = 0.18 },
+	steel = { c = rgb(182, 186, 190), m = M.Metal, r = 0.35 },
+	iron = { c = rgb(52, 50, 52), m = M.Metal, r = 0.08 },
+	china = { c = rgb(238, 230, 212), r = 0.16 },
+	chinaBlue = { c = rgb(44, 72, 138), r = 0.14 },
+	tea = { c = rgb(108, 50, 20), m = M.Plaster },
+	teaDrop = { c = rgb(172, 88, 30), r = 0.25, t = 0.12 },
+	glass = { c = rgb(214, 232, 236), m = M.Glass, r = 0.1, t = 0.78 },
+	pane = { c = rgb(214, 232, 236), t = 0.92 },
+	water = { c = rgb(96, 168, 184), r = 0.12, t = 0.68 },
+	paper = { c = rgb(232, 218, 186) },
+	ink = { c = rgb(34, 28, 32), r = 0.04 },
+	black = { c = rgb(24, 22, 26), r = 0.12 },
+	white = { c = rgb(236, 230, 216), r = 0.03 },
+	ivory = { c = rgb(236, 224, 194), r = 0.1 },
+	soot = { c = rgb(30, 26, 26) },
+	brick = { c = rgb(122, 62, 46), m = M.Brick },
+	marble = { c = rgb(206, 198, 186), m = M.Marble, r = 0.14 },
+	marbleDark = { c = rgb(66, 58, 58), m = M.Marble, r = 0.16 },
+	ember = { c = rgb(255, 104, 30), m = M.Neon },
+	flame = { c = rgb(255, 176, 74), m = M.Neon, t = 0.15 },
+	lit = { c = rgb(255, 206, 128), m = M.Neon },
+	gold = { c = rgb(246, 186, 60), m = M.Metal, r = 0.42 },
+	cloth = { c = rgb(168, 96, 52) },
+	red = { c = rgb(176, 34, 32), r = 0.08 },
+	redDark = { c = rgb(112, 22, 28), r = 0.03 },
+	blue = { c = rgb(38, 66, 130), r = 0.06 },
+	navy = { c = rgb(26, 30, 48), r = 0.02 },
+	leaf = { c = rgb(58, 92, 48), m = M.Grass },
+	skin = { c = rgb(222, 168, 124), r = 0.02 },
+	fleece = { c = rgb(224, 208, 176) },
+	khaki = { c = rgb(118, 100, 70) },
+	boot = { c = rgb(46, 32, 28), m = M.Leather, r = 0.08 },
+	cork = { c = rgb(186, 136, 88), m = M.Cardboard },
+} :: { [string]: Look }
+
+local function frame(position: Vector3, x: Vector3): CFrame
+	local dir = x.Unit
+	local up = if math.abs(dir.Y) > 0.999 then Vector3.zAxis else Vector3.yAxis
+	local z = dir:Cross(up).Unit
+	return CFrame.fromMatrix(position, dir, z:Cross(dir), z)
+end
+Pen.frame = frame
+
+local function dress(part: BasePart, look: Look)
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = true, false, false, false, true
+	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	part.Color = look.c
+	part.Material = look.m or M.SmoothPlastic
+	part.Reflectance = look.r or 0
+	part.Transparency = look.t or 0
+	part.CastShadow = (look.t or 0) < 0.3 and look.m ~= M.Neon
+end
+
+local function make(parent: Instance, origin: CFrame, note: ((BasePart, CFrame) -> ())?): Pen
+	local pen = { cf = origin } :: any
+	local function put(part: BasePart, look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
+		if Pen.slowly == coroutine.running() then
+			drawn += 1
+			if drawn % 90 == 0 then
+				task.wait()
+			end
+		end
+		part.Size = v3(math.max(size.X, 0.02), math.max(size.Y, 0.02), math.max(size.Z, 0.02))
+		dress(part, look)
+		local at = origin * (if typeof(cf) == "Vector3" then CFrame.new(cf) else cf :: CFrame)
+		part.CFrame = at
+		part.Parent = parent
+		if note then
+			note(part, at)
+		end
+		return part
+	end
+	function pen.at(cf: CFrame | Vector3): Pen
+		return make(parent, origin * (if typeof(cf) == "Vector3" then CFrame.new(cf) else cf :: CFrame), note)
+	end
+	function pen.block(look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
+		return put(Instance.new("Part"), look, size, cf)
+	end
+	function pen.ball(look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
+		local part = Instance.new("Part")
+		if math.abs(size.X - size.Y) + math.abs(size.Y - size.Z) < 1e-3 then
+			part.Shape = Enum.PartType.Ball
+		else
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = part
+		end
+		return put(part, look, size, cf)
+	end
+	function pen.rod(look: Look, a: Vector3, b: Vector3, wide: number): BasePart
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Cylinder
+		return put(part, look, v3((b - a).Magnitude, wide, wide), frame((a + b) / 2, b - a))
+	end
+	function pen.drum(look: Look, at: Vector3, axis: Vector3, wide: number, long: number): BasePart
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Cylinder
+		return put(part, look, v3(long, wide, wide), frame(at, axis))
+	end
+	function pen.tri(look: Look, c: Vector3, a: Vector3, b: Vector3, thick: number): BasePart
+		local z = (c - a).Unit
+		local up = b - c
+		local y = (up - z * up:Dot(z)).Unit
+		return put(
+			Instance.new("WedgePart"),
+			look,
+			v3(thick, up.Magnitude, (a - c).Magnitude),
+			CFrame.fromMatrix((a + b) / 2, y:Cross(z), y, z)
+		)
+	end
+	function pen.wedge(look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
+		return put(Instance.new("WedgePart"), look, size, cf)
+	end
+	function pen.keep(part: BasePart, cf: CFrame)
+		if note then
+			note(part, cf)
+		end
+	end
+	return pen
+end
+
+function Pen.new(parent: Instance, origin: CFrame): Pen
+	return make(parent, origin, nil)
+end
+
+local FAR = CFrame.new(0, -900, 0) -- hidden: far below, no part is ever taken out while a scene runs
+
+local function group(model: Instance, parts: { BasePart }, at: { CFrame }): Group
+	local g = { model = model, parts = parts, at = at, cf = CFrame.identity } :: any
+	local cfs: { CFrame } = table.create(#parts, CFrame.identity)
+	local put: CFrame? = nil
+	function g.place(cf: CFrame)
+		if put == cf then
+			return
+		end
+		put, g.cf = cf, cf
+		for i, own in at do
+			cfs[i] = cf * own
+		end
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	function g.show(on: boolean)
+		if not on then
+			g.place(Pen.origin * FAR)
+		end
+	end
+	return g
+end
+
+Pen.origin = CFrame.identity -- where the sets stand
+
+function Pen.group(parent: Instance, name: string?): (Group, Pen)
+	local model = Instance.new("Model")
+	model.Name = name or "Prop"
+	model.Parent = parent
+	local parts: { BasePart }, at: { CFrame } = {}, {}
+	return group(model, parts, at), make(model, CFrame.identity, function(part, cf)
+		table.insert(parts, part)
+		table.insert(at, cf)
+	end)
+end
+
+-- Models from MeshKit: one anchored part with the rest welded to it. Only that one is moved
+function Pen.wrap(model: Model, parent: Instance): Group
+	model.Parent = parent
+	return group(model, { model.PrimaryPart :: BasePart }, { CFrame.identity })
+end
+
+return Pen

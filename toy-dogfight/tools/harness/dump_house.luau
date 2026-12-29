@@ -1,9 +1,12 @@
 --!nocheck
--- lune run tools/harness/dump_house.luau build/house.json [toys]
+-- lune run tools/harness/dump_house.luau build/house.json [toys|-] [partsgarden|-] [Map]
+--   Map: House when left out, or ToyStore, Bathroom, Museum
 -- toys: also what clients draw in it: the forts, the guards, the blimp and the household things.
 local process = require("@lune/process")
 local h = require("../harness").new({ side = "server" })
 h.require("Server/House/Garden").pretend = process.args[3] ~= "partsgarden"
+local MAP = process.args[4] or "House"
+h.require("Shared/Layout").use(MAP)
 local house = h.require("Server/Services/HouseBuilder").build()
 for _, room in house:GetChildren() do
 	local n = 0
@@ -67,7 +70,7 @@ if process.args[2] == "toys" then
 	end
 	-- the chase views of house_views.json: a red plane 24 studs ahead of the camera, a blue one beyond it
 	local PlaneModel = h.require("Shared/PlaneModel")
-	for _, v in require("@lune/serde").decode("json", require("@lune/fs").readFile("tools/blender/house_views.json")) do
+	for _, v in if MAP ~= "House" then {} else require("@lune/serde").decode("json", require("@lune/fs").readFile("tools/blender/house_views.json")) do
 		if string.sub(v.name, 1, 6) == "chase_" then
 			local from, to = V.new(table.unpack(v.from)), V.new(table.unpack(v.at))
 			local dir = (to - from).Unit
@@ -87,7 +90,7 @@ if process.args[2] == "toys" then
 end
 -- There is no Terrain here: the garden's lumps go to <out>.terrain.json, and render_dump.py models them. "partsgarden" keeps
 -- the version made of parts instead.
-if process.args[3] ~= "partsgarden" then
+if process.args[3] ~= "partsgarden" and MAP == "House" then
 	local lumps = {}
 	for _, l in h.require("Server/House/Garden").earth() do
 		table.insert(lumps, { m = l.m.Name, at = { l.at.X, l.at.Y, l.at.Z }, r = l.r, size = l.size and { l.size.X, l.size.Y, l.size.Z } })

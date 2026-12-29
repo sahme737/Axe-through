@@ -3,6 +3,8 @@
 --   TargetRules.list, .byNumber[n]: 101 Red base, 102 Blue base, 110+i Layout.Toys, 140+i Layout.Smash,
 --     201 bomber, 202 toaster, 203 jar, 211-216 boats and 217 the duck (kind "boat" too). Job things are always in the list; they are
 --     there to be hit while MatchState.Job.State is "on" and their attribute in MatchState.Targets is above 0
+--     301+ the things of an operation (group "op", see Shared/OpRules): there to be hit while their attribute in MatchState.Targets is above 0
+--   All of it is numbered anew when the map changes (Layout.use): `list` and `byNumber` stay the same tables.
 --   Bases swap rooms every match, so 101 and 102 MOVE: TargetRules.follow(matchState) once at start-up keeps them right on RedHome.
 --     (Or TargetRules.homes(redHome) by hand.) Read `target.position` when you need it, never copy it for the next match.
 --   TargetRules.team(target, redHome) -> 0 nobody's, 1, 2      TargetRules.at(target, serverTime) -> its centre; lanes run there and back
@@ -21,7 +23,9 @@
 local Ballistics = require(script.Parent.Ballistics)
 local Collide = require(script.Parent.Collide)
 local Config = require(script.Parent.Config.Missions)
+local House = require(script.Parent.Maps.House)
 local Layout = require(script.Parent.Layout)
+local OpRules = require(script.Parent.OpRules)
 local Types = require(script.Parent.Types)
 
 type Target = Types.Target
@@ -33,7 +37,7 @@ TargetRules.BASE, TargetRules.TOY, TargetRules.SMASH, TargetRules.JOB = 100, 110
 
 TargetRules.SKIN = 2 -- studs: a shot that ends on a wall this close to a thing has hit the thing
 
-local Bases = Layout.Bases
+local Bases = House.Bases
 local bases: { Target } = {}
 
 local R = Config.JobRules
@@ -78,6 +82,13 @@ function TargetRules.follow(state: Instance)
 	state:GetAttributeChangedSignal("RedHome"):Connect(read)
 	read()
 	local function watch(folder: Instance)
+		if folder.Name == "Op" then
+			folder:GetAttributeChangedSignal("Move"):Connect(function()
+				OpRules.read(folder:GetAttribute("Move"))
+			end)
+			OpRules.read(folder:GetAttribute("Move"))
+			return
+		end
 		if folder.Name ~= "Job" then
 			return
 		end
@@ -95,9 +106,14 @@ function TargetRules.follow(state: Instance)
 	end
 end
 
+local function jobThing(n: number, id: string, kind: string, radius: number, at: Vector3)
+	add({ n = n, id = id, group = "job", kind = kind, room = "Hallway", position = at, radius = radius }, n)
+end
+TargetRules.BOMBER, TargetRules.TOASTER, TargetRules.JAR, TargetRules.BOAT = 201, 202, 203, 210
+
 for team = 1, 2 do
-	local target: Target = {
-		n = 0,
+	bases[team] = {
+		n = TargetRules.BASE + team,
 		id = if team == 1 then "RedBase" else "BlueBase",
 		group = "base",
 		kind = "base",
@@ -105,26 +121,40 @@ for team = 1, 2 do
 		position = Vector3.zero,
 		radius = 0,
 	}
-	bases[team] = target
-	add(target, TargetRules.BASE + team)
-end
-TargetRules.homes(Bases[1].room)
-for i, target in Layout.Toys do
-	add(target, TargetRules.TOY + i)
-end
-for i, target in Layout.Smash do
-	add(target, TargetRules.SMASH + i)
 end
 
-local function jobThing(n: number, id: string, kind: string, radius: number, at: Vector3)
-	add({ n = n, id = id, group = "job", kind = kind, room = "Hallway", position = at, radius = radius }, n)
-end
-TargetRules.BOMBER, TargetRules.TOASTER, TargetRules.JAR, TargetRules.BOAT = 201, 202, 203, 210
-jobThing(TargetRules.BOMBER, "Bomber", "bomber", 10, Layout.Jobs.route[5])
-jobThing(TargetRules.TOASTER, "Toaster", "toaster", 7, Bases[1].toaster)
-jobThing(TargetRules.JAR, "Jar", "jar", 14, Layout.Jobs.hook)
-for i = 1, R.boats do
-	jobThing(TargetRules.BOAT + i, "Boat" .. i, "boat", R.boatRadius, Layout.Jobs.pool)
+-- The numbers of this map. The bases and the job things are only there on a map for Battle; `byNumber` still knows the bases
+-- elsewhere (where the house has them), so nobody trips over an old message.
+local function number()
+	table.clear(TargetRules.list)
+	table.clear(TargetRules.byNumber)
+	local battle = #Layout.Bases == 2
+	Bases = if battle then Layout.Bases else House.Bases
+	TargetRules.homes(Bases[1].room)
+	for team, target in bases do
+		if battle then
+			add(target, TargetRules.BASE + team)
+		else
+			TargetRules.byNumber[target.n] = target
+		end
+	end
+	for i, target in Layout.Toys do
+		add(target, TargetRules.TOY + i)
+	end
+	for i, target in Layout.Smash do
+		add(target, TargetRules.SMASH + i)
+	end
+	for _, target in OpRules.targets() do
+		add(target, target.n)
+	end
+	if battle then
+		jobThing(TargetRules.BOMBER, "Bomber", "bomber", 10, Layout.Jobs.route[5])
+		jobThing(TargetRules.TOASTER, "Toaster", "toaster", 7, Bases[1].toaster)
+		jobThing(TargetRules.JAR, "Jar", "jar", 14, Layout.Jobs.hook)
+		for i = 1, R.boats do
+			jobThing(TargetRules.BOAT + i, "Boat" .. i, "boat", R.boatRadius, Layout.Jobs.pool)
+		end
+	end
 end
 
 function TargetRules.job(owner: number, startsAt: number)
@@ -134,6 +164,8 @@ end
 function TargetRules.team(target: Target, redHome: string): number
 	if target.group == "job" then
 		return if target.kind == "bomber" or target.kind == "toaster" then job.owner else 0
+	elseif target.group == "op" then
+		return 2
 	elseif target.group == "smash" then
 		return 0
 	elseif target.group == "toy" and not Config.Toys[target.kind].guard then
@@ -143,6 +175,9 @@ function TargetRules.team(target: Target, redHome: string): number
 end
 
 function TargetRules.at(target: Target, time: number): Vector3
+	if target.group == "op" then
+		return OpRules.at(target, time)
+	end
 	if target.group == "job" then
 		if target.kind == "boat" then
 			return TargetRules.boat(target.n - TargetRules.BOAT, time - job.startsAt)
@@ -279,7 +314,7 @@ end
 
 local flights: { [string]: Way } = {}
 local toast: { [string]: Way } = {}
-do
+do -- only the house has jobs
 	local route = Layout.Jobs.route
 	local there, back = {}, {}
 	for i = 2, #route do
@@ -327,5 +362,7 @@ function TargetRules.slice(ownerHome: string, k: number, elapsed: number): Vecto
 	local w = toast[ownerHome]
 	return (along(w, share * w.length))
 end
+
+Layout.onChange(number)
 
 return TargetRules

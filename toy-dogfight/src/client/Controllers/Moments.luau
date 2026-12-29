@@ -16,10 +16,12 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Fx = require(Shared.Config.Effects)
+local Layout = require(Shared.Layout)
 local M = require(Shared.Config.Moments)
 local MatchConfig = require(Shared.Config.Match)
 local Missions = require(Shared.Config.Missions)
 local Cartoon = require(script.Parent.Parent.Cartoon)
+local Stage = require(script.Parent.Parent.Stage)
 local SunBeams = require(script.Parent.Parent.SunBeams)
 
 local TAU = math.pi * 2
@@ -35,6 +37,7 @@ local eye = Vector3.zero
 local folder: Folder? = nil
 local planes: { Vector3 } = {}
 local bats, peeks = 0, 0
+local atHome = false -- the house stands: only there are the cat and the sun shafts
 
 local function level(): string
 	return if ctx.Quality then ctx.Quality.level() else "Medium"
@@ -115,6 +118,7 @@ type Cat = {
 	printAt: number,
 }
 local cat: Cat? = nil
+local catModel: Model? = nil
 
 local function buildCat()
 	local module = Shared:FindFirstChild("CatModel")
@@ -129,7 +133,7 @@ local function buildCat()
 			d.CanCollide, d.CanTouch, d.CanQuery = false, false, false
 		end
 	end
-	model.Parent = folder
+	catModel = model -- in the world while the house is
 	local slides = {}
 	local head = model:FindFirstChild("Head")
 	local pupils: { string } = {}
@@ -598,7 +602,7 @@ local function step(dt: number)
 		end
 		readForts()
 	end
-	if cat and (cat.at.Position - eye).Magnitude < range then
+	if cat and atHome and (cat.at.Position - eye).Magnitude < range then
 		stepCat(cat, dt)
 	end
 	if bear and ((bear.at.Position - eye).Magnitude < range or bear.open > 0) then
@@ -618,7 +622,7 @@ local function step(dt: number)
 	if not low and snail and (snail.rest.Position - eye).Magnitude < range then
 		stepSnail(snail)
 	end
-	SunBeams.step(dt, eye, range, not low, (Fx.Ambience.scale :: any)[now] :: number, planes)
+	SunBeams.step(dt, eye, range, not low and atHome, (Fx.Ambience.scale :: any)[now] :: number, planes)
 end
 
 function Moments.stats(): { [string]: any }
@@ -647,17 +651,24 @@ function Moments.start(c: any)
 	folder = f
 	buildCat()
 	SunBeams.start(f, Fx.Textures)
-	task.spawn(function()
-		if not game:IsLoaded() then
-			game.Loaded:Wait() -- models must arrive whole
+	local function show(on: boolean)
+		atHome = on
+		if catModel then
+			catModel.Parent = if on then folder else nil
 		end
-		local house = workspace:WaitForChild("House")
-		house.DescendantAdded:Connect(function(d)
-			task.defer(addHouse, d)
-		end)
-		for _, d in house:GetDescendants() do
-			addHouse(d)
+	end
+	show(Layout.map == "House")
+	Stage.follow(addHouse, function()
+		bear, bowl, snail, tv = nil, nil, nil, nil
+		table.clear(cloths)
+		for _, k in kernels do
+			k.part:Destroy()
 		end
+		table.clear(kernels)
+		show(false)
+	end)
+	Stage.onHouse(function()
+		show(Layout.map == "House")
 	end)
 	RunService.RenderStepped:Connect(step)
 end

@@ -1,5 +1,5 @@
 --!nocheck
--- The polish rules on the real server: moments, mercy, dealt, titles, FLY AGAIN, seats at the workbench, friends, secrets.
+-- The polish rules on the real server: moments, mercy, dealt, titles, FLY AGAIN, seats in the hangar, friends, secrets.
 local Game = require("./lib/game")
 local g = Game.new({ seed = 5 })
 local h, ctx = g.h, g.ctx
@@ -74,7 +74,7 @@ do -- `Busy`: she stands on a shelf, and warmup waits for her, but not for ever
 	run(1)
 	assert(not seat.parked and (seat.state.position - at).Magnitude > 20 and not Slots.list[ann.slot()].attrs.Parked, "off she goes")
 end
--- the workbench: no input and not a word through a whole warmup, and the seat is still theirs ------------------------------------
+-- the hangar: no input and not a word through a whole warmup, and the seat is still theirs ------------------------------------
 Match.endsAt += 60
 bob.silent = true
 run(55)
@@ -434,7 +434,7 @@ local P = Config.Phases
 local function left()
 	return Match.endsAt - (h.epoch + h.now)
 end
-assert(Planes.list[ann.slot()].parked and math.abs(left() - P.benchWarmup) < 0.5, "she is still building: " .. left())
+assert(Planes.list[ann.slot()].parked and math.abs(left() - P.hangarWarmup) < 0.5, "she is still building: " .. left())
 run(4)
 h.fire(ann.player, "Busy", false)
 run(0.1)
@@ -444,7 +444,7 @@ run(15)
 assert(Match.phase == "Warmup")
 h.fire(ann.player, "Busy", false)
 run(0.1)
-assert(math.abs(left() - P.benchClosed) < 0.3, "a moment to get going")
+assert(math.abs(left() - P.hangarClosed) < 0.3, "a moment to get going")
 h.fire(ann.player, "Busy", true)
 run(25)
 assert(Match.phase == "Playing" and not Planes.list[ann.slot()].parked, "play starts with everybody in the air")

@@ -1,0 +1,235 @@
+--!nocheck
+-- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair]
+-- A cutscene at the given moments (left out: three per shot) for tools/blender/render_story.py. "real": the opening in the real house, which
+-- is written to <out>.house.json as well.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local out, id = process.args[1], process.args[2]
+local real = process.args[3] == "real"
+local people = tonumber(process.args[5] or "1")
+local dump = require("./dump")
+
+require("@lune/roblox").implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
+	for i, part in parts do
+		part.CFrame = cfs[i]
+	end
+end)
+local h = require("../harness").new({ side = "server", quiet = true })
+h.require("Shared/Net")
+if real then
+	h.require("Server/House/Garden").pretend = false
+	h.require("Shared/Layout").use("House")
+	local house = h.require("Server/Services/HouseBuilder").build()
+	house.Parent = h.workspace
+end
+h.side = "client"
+h.avatars = true
+local HATS = { hat = { 1.3, 2.6, 1.3, 1.1 }, hair = { 2.4, 2.1, 2.2, 0 } } -- a tall hat; a great deal of hair
+local worn = HATS[process.args[6] or ""]
+if worn then
+	local V, C = h.env.Vector3.new, h.env.CFrame.new
+	h.worn = {
+		{ AccessoryType = { Name = "Hair" }, size = V(worn[1], worn[2], worn[3]), own = C(0, -worn[4], if worn[4] == 0 then -0.5 else 0) },
+	}
+end
+local crew = {}
+for i = 1, people do
+	local p = h.addPlayer("P" .. i, 100 + i)
+	crew[i] = 100 + i
+	h.localPlayer = h.localPlayer or p
+end
+local Avatars = h.require("Client/Avatars")
+for _, one in crew do
+	Avatars.ready(one)
+end
+h.step(1 / 30, 8)
+
+local Story = h.require("Shared/Config/Story")
+local film = Story.Films[id]
+local Films = h.require("Client/Story/Films")
+local folder = h.env.Instance.new("Folder")
+folder.Parent = h.workspace
+local origin = Films.origin(id, real)
+local scene = Films.build(id, folder, origin, real, crew)
+
+if real then
+	local hide = {}
+	for _, name in scene.hide or {} do
+		hide[name] = true
+	end
+	local gone = {}
+	for _, d in h.workspace.House:GetDescendants() do
+		if d:IsA("BasePart") and hide[d.Name] then
+			table.insert(gone, d)
+		end
+	end
+	for _, d in gone do
+		d:Destroy()
+	end
+	print("house:", dump(h.workspace.House, out .. ".house.json"))
+	local lumps = {}
+	for _, l in h.require("Server/House/Garden").earth() do
+		table.insert(lumps, { m = l.m.Name, at = { l.at.X, l.at.Y, l.at.Z }, r = l.r, size = l.size and { l.size.X, l.size.Y, l.size.Z } })
+	end
+	fs.writeFile(out .. ".house.json.terrain.json", serde.encode("json", lumps))
+end
+
+local function settle(from, moved)
+	for _, j in from:GetChildren() do
+		if j:IsA("JointInstance") and j.Part1 and not moved[j.Part1] then
+			moved[j.Part1] = true
+			local ok, turn = pcall(function()
+				return j.Transform
+			end)
+			turn = ok and turn or h.env.CFrame.identity
+			j.Part1.CFrame = from.CFrame * j.C0 * turn * j.C1:Inverse()
+			settle(j.Part1, moved)
+		end
+	end
+end
+-- The harness' avatars are grey blocks: skin, a shirt, a face and hair, so that a picture says something
+local SKIN = { { 226, 172, 130 }, { 128, 84, 60 }, { 244, 204, 170 } }
+local SHIRT = { { 46, 108, 128 }, { 196, 148, 48 }, { 104, 62, 120 } }
+local HAIR = { { 70, 42, 26 }, { 28, 24, 26 }, { 196, 142, 70 } }
+local function people3(root)
+	for _, d in root:GetDescendants() do
+		if d.Name == "FaceMark" then
+			d.Parent = nil
+		end
+	end
+	local n = 0
+	for _, rider in root:GetDescendants() do
+		if rider.Name == "Rider" then
+			n += 1
+			local k = (rider:GetAttribute("Who") or n - 1) % 3 + 1
+			local function c(t)
+				return h.env.Color3.fromRGB(t[k][1], t[k][2], t[k][3])
+			end
+			for _, p in rider:GetDescendants() do
+				if p:IsA("BasePart") then
+					local name = p.Name
+					p.Color = if name == "Head" or name:find("Hand")
+						then c(SKIN)
+						elseif name:find("Torso") or name:find("Arm") then c(SHIRT)
+						else c(HAIR)
+					if name == "Head" then
+						local s = p.Size
+						for _, spot in { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } } do
+							local e = h.env.Instance.new("Part")
+							e.Name = "FaceMark"
+							e.Color = h.env.Color3.fromRGB(38, 26, 28)
+							e.Size = h.env.Vector3.new(spot[3] * s.X, spot[4] * s.Y, 0.03)
+							e.CFrame = p.CFrame * h.env.CFrame.new(spot[1] * s.X, spot[2] * s.Y, -s.Z / 2 - 0.01)
+							e.Parent = p
+						end
+					end
+				end
+			end
+		end
+	end
+end
+local function vec(v)
+	return { v.X, v.Y, v.Z }
+end
+local function rgb(c)
+	return { c.R, c.G, c.B }
+end
+
+local frames = {}
+local times = {}
+if process.args[4] and process.args[4] ~= "-" then
+	for t in string.gmatch(process.args[4], "[^,]+") do
+		table.insert(times, tonumber(t))
+	end
+else
+	local from = 0
+	for _, shot in film.shots do
+		for _, k in { 0.12, 0.5, 0.88 } do
+			table.insert(times, from + (shot.to - from) * k)
+		end
+		from = shot.to
+	end
+end
+for i, T in times do
+	local shot, eye, at, fov, roll = Films.camera(film, T)
+	local look = Story.Looks[shot.look]
+	scene.draw(Films.clock(film, T))
+	for _, model in folder:GetDescendants() do
+		if model:IsA("Model") and model.PrimaryPart then
+			settle(model.PrimaryPart, {})
+		end
+	end
+	for name, lights in scene.lamps do
+		for _, light in lights do
+			light.Brightness = (light:GetAttribute("Now") or light:GetAttribute("Base")) * ((look.lamps and look.lamps[name]) or 1)
+		end
+	end
+	people3(folder)
+	local file = out .. "." .. i .. ".json"
+	local n = dump(folder, file)
+	local beams, skies, signs = {}, {}, {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Beam") then
+			local a, b = d.Attachment0.Parent.CFrame * d.Attachment0.CFrame, d.Attachment1.Parent.CFrame * d.Attachment1.CFrame
+			local ks = {}
+			for _, k in d.Transparency.Keypoints do
+				table.insert(ks, { k.Time, k.Value })
+			end
+			table.insert(beams, {
+				a = vec(a.Position),
+				b = vec(b.Position),
+				w = { d.Width0, d.Width1 },
+				k = rgb(d.Color.Keypoints[1].Value),
+				t = ks,
+				b0 = d.Brightness,
+			})
+		elseif d:IsA("TextLabel") and d.Parent:IsA("SurfaceGui") then
+			local part = d.Parent.Parent
+			table.insert(signs, {
+				c = { part.CFrame:GetComponents() },
+				z = vec(part.Size),
+				s = { d.Size.X.Scale, d.Size.Y.Scale },
+				t = d.Text,
+				k = rgb(d.TextColor3),
+			})
+		elseif d:IsA("UIGradient") and d.Parent.Parent.Parent:IsA("BasePart") then
+			local part = d.Parent.Parent.Parent
+			local ks = {}
+			for _, k in d.Color.Keypoints do
+				table.insert(ks, { k.Time, rgb(k.Value) })
+			end
+			table.insert(skies, { c = { part.CFrame:GetComponents() }, z = vec(part.Size), k = ks })
+		end
+	end
+	local words
+	for _, l in film.lines do
+		if T >= l.at and T < l.to then
+			words = { l.text, l.who }
+		end
+	end
+	table.insert(frames, {
+		name = string.format("%s_%05.2f_%s", id, T, shot.name),
+		file = file,
+		eye = vec(origin * eye),
+		at = vec(origin * at),
+		fov = fov,
+		roll = roll,
+		blur = shot.blur,
+		sun = vec(origin:VectorToWorldSpace(look.sun)),
+		bright = look.bright,
+		ambient = rgb(look.ambient),
+		outdoor = rgb(look.outdoor),
+		exposure = look.exposure,
+		tint = rgb(look.tint),
+		contrast = look.contrast,
+		saturation = look.saturation,
+		bloom = look.bloom,
+		beams = beams,
+		skies = skies,
+		signs = signs,
+		words = words,
+	})
+	print(T, shot.name, n)
+end
+fs.writeFile(out, serde.encode("json", frames))

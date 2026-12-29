@@ -14,7 +14,10 @@
 --                                           ball round that middle (the rules use Config/Missions), pieces that split gives.
 -- "pillows" is a ring of cushions round "base": give it the base's own CFrame and scale. "pool": the water is 5.4 up.
 -- Attachments: "Muzzle" on Barrel; "Smoke" on Body (base, boat, tank); "Flag" on Body (base).
--- Red wears a square, Blue a circle, each with a face: no real army, sign or vehicle anywhere.
+--   ToyModel.aim(model, hot)                the lamps and sight slits of a guard ("Sight"): dull amber, or bright orange while
+--       it has somebody in its sights. Nothing happens on other kinds.
+-- Guards are old tin war toys: gun metal, olive, bare worn edges, slits and lamps, never eyes. Household things have no faces.
+-- Red wears a square with a chevron, Blue a disc with two bars: no real army, sign or vehicle anywhere.
 local Data = require(script.Parent.Config.Models)
 local MeshKit = require(script.Parent.MeshKit)
 local Paints = require(script.Parent.Paints)
@@ -75,16 +78,23 @@ local function onBall(center: Vector3, size: Vector3, out: Vector3): CFrame
 	return face(center + p, v3(p.X / h.X ^ 2, p.Y / h.Y ^ 2, p.Z / h.Z ^ 2))
 end
 
-local function eye(l: List, f: CFrame, s: number, dx: number?, dy: number?)
-	ball(l, "Cream", v3(s, s, s * 0.6), f)
-	ball(l, "Ink", v3(s * 0.52, s * 0.52, s * 0.36), f * at((dx or 0) * s, (dy or 0) * s, s * 0.2))
+-- A headlamp: a steel rim and a lens that ToyModel.aim lights up.
+local function lamp(l: List, f: CFrame, d: number)
+	drum(l, "GunMetal", f.Position, f.ZVector, d, d * 0.7)
+	ball(l, "Sight", v3(d * 0.74, d * 0.74, d * 0.4), f * at(0, 0, d * 0.3), "Sight")
 end
 
--- The team's mark: Red a square, Blue a circle, and it smiles. Always white: a yellow round smiley is somebody's trademark.
--- With `sadAt` the smile turns upside down from that damage stage.
-local function badge(l: List, team: number, f: CFrame, s: number, thick: number?, sadAt: number?)
+-- A sight slit: a dark slot in a steel frame, a glow in the dark. `tilt` slants it, radians.
+local function slit(l: List, f: CFrame, w: number, h: number, tilt: number?)
+	local g = f * CFrame.Angles(0, 0, tilt or 0)
+	block(l, "Ink", v3(w, h, 0.3), g)
+	block(l, "Sight", v3(w * 0.8, math.max(h * 0.36, 0.1), 0.36), g, "Sight")
+end
+
+-- The team's mark, stencilled on a white plate: Red a square with a chevron, Blue a disc with two bars.
+-- From damage stage `cracked` a split runs through it.
+local function badge(l: List, team: number, f: CFrame, s: number, thick: number?, cracked: number?)
 	local t = thick or 0.3
-	local last: number? = if sadAt then sadAt - 1 else nil -- the last stage it still smiles in
 	if team == 2 then
 		drum(l, "Badge", f.Position, f.ZVector, s * 1.1, t)
 	else
@@ -92,23 +102,24 @@ local function badge(l: List, team: number, f: CFrame, s: number, thick: number?
 	end
 	detail(l, function()
 		for _, side in SIDES do
-			drum(l, "Ink", f * v3(side * s * 0.2, s * 0.14, 0), f.ZVector, s * 0.17, t + 0.16)
-			during(l, nil, last, function()
-				block(l, "Ink", v3(s * 0.16, s * 0.1, t + 0.14), f * at(side * s * 0.26, -s * 0.13, 0) * CFrame.Angles(0, 0, side * 0.7))
-			end)
-			if sadAt then
-				during(l, sadAt, nil, function()
-					block(
-						l,
-						"Ink",
-						v3(s * 0.16, s * 0.1, t + 0.14),
-						f * at(side * s * 0.26, -s * 0.27, 0) * CFrame.Angles(0, 0, side * -0.7)
-					)
-				end)
+			if team == 2 then
+				block(l, "Ink", v3(s * 0.62, s * 0.15, t + 0.16), f * at(0, side * s * 0.16, 0))
+			else
+				block(
+					l,
+					"Ink",
+					v3(s * 0.5, s * 0.17, t + 0.13 + side * 0.03),
+					f * at(side * s * 0.16, 0, 0) * CFrame.Angles(0, 0, side * -0.75)
+				)
 			end
 		end
-		block(l, "Ink", v3(s * 0.44, s * 0.1, t + 0.16), f * at(0, -s * 0.2, 0))
 	end)
+	if cracked then
+		during(l, cracked, nil, function()
+			block(l, "Soot", v3(s * 0.1, s * 0.62, t + 0.22), f * at(s * 0.14, s * 0.2, 0) * CFrame.Angles(0, 0, 0.5))
+			block(l, "Soot", v3(s * 0.08, s * 0.5, t + 0.24), f * at(s * 0.02, -s * 0.22, 0) * CFrame.Angles(0, 0, -0.4))
+		end)
+	end
 end
 
 -- A brass wind-up key sticking out along `dir`. Turns about that line.
@@ -158,10 +169,8 @@ local function peg(l: List, cf: CFrame, s: number, coat: string, hat: string)
 	ball(l, coat, v3(s * 0.8, s * 0.6, s * 0.8), cf * at(0, s, 0))
 	ball(l, "Skin", v3(s, s, s) * 0.86, cf * at(0, s * 1.5, 0))
 	drum(l, hat, cf * v3(0, s * 1.84, 0), up, s * 0.92, s * 0.34)
-	detail(l, function()
-		for _, side in SIDES do
-			ball(l, "Ink", v3(1, 1.3, 0.7) * s * 0.15, cf * at(side * s * 0.18, s * 1.52, -s * 0.4))
-		end
+	detail(l, function() -- goggles, one dark band
+		block(l, "Ink", v3(s * 0.7, s * 0.2, s * 0.3), cf * at(0, s * 1.54, -s * 0.31))
 	end)
 end
 
@@ -254,11 +263,6 @@ function BUILD.base(t: Toy)
 	block(l, "Team", v3(10, 6, 0.4), at(5.4, 34.2, 4))
 	block(l, "Gold", v3(10.2, 0.4, 0.5), at(5.4, 31.1, 4))
 	badge(l, t.team, face(v3(5.6, 34.4, 4), -Z), 3.7, 0.8)
-	detail(l, function() -- and the back of the flag smiles too
-		for _, side in SIDES do
-			block(l, "Ink", v3(0.6, 0.6, 0.2), at(5.6 + side * 0.76, 34.9, 4.42))
-		end
-	end)
 
 	l.piece = "reelL"
 	reel(l, "Team", -17.5, TOP, -9, 10.4, 9.6)
@@ -426,95 +430,128 @@ local BASE_POSES: { { [string]: Pose } } = {
 
 -- Wind-up enemies -----------------------------------------------------------------------------------
 
--- A tin tortoise of a tank: big eyes on the turret, and the gun is its nose.
+-- An old tin tank: olive hull, team turret and skirts, bare metal where the paint has worn off, two slits that glow.
 function BUILD.tank(t: Toy)
 	local l = t.list
 	for _, side in SIDES do
 		l.piece = if side < 0 then "trackL" else "trackR"
 		local x = side * 3.1
-		block(l, "Rubber", v3(2, 3.1, 7), at(x, 1.65, 0))
+		block(l, "Tread", v3(2, 3.1, 7), at(x, 1.65, 0))
 		for _, z in SIDES do
-			drum(l, "Rubber", v3(x, 1.65, z * 3.5), X, 3.06, 1.96)
+			drum(l, "Tread", v3(x, 1.65, z * 3.5), X, 3.06, 1.96)
 		end
-		for i, slot in { "Yellow", "Orange", "Yellow" } do
-			drum(l, slot, v3(x, 1.65, (i - 2) * 3.4), X, 2.3, 2.3)
+		for i = 1, 3 do
+			drum(l, "GunMetal", v3(x, 1.5, (i - 2) * 3.4), X, 2.2, 2.2)
 			detail(l, function()
-				drum(l, "Cream", v3(x, 1.65, (i - 2) * 3.4), X, 0.9, 2.5)
+				drum(l, "Worn", v3(x, 1.5, (i - 2) * 3.4), X, 0.8, 2.4)
 			end)
 		end
-		detail(l, function() -- chunky treads
-			for i = 0, 4 do
-				block(l, "Rubber", v3(2.1, 0.5, 0.7), at(x, 3.25, -3.4 + i * 1.7))
+		block(l, "Team", v3(0.3, 1.1, 8.2), at(side * 4.12, 2.95, 0)) -- skirt
+		detail(l, function()
+			block(l, "Worn", v3(0.34, 0.16, 8.24), at(side * 4.12, 2.42, 0))
+			for i = 0, 2 do -- treads
+				block(l, "GunMetal", v3(2.1, 0.4, 0.5), at(x, 0.2, -2.4 + i * 2.4))
 			end
 		end)
 	end
 	l.piece = "body"
-	block(l, "Team", v3(4.4, 2.6, 8), at(0, 2.7, 0))
+	block(l, "Olive", v3(4.4, 2.4, 8), at(0, 2.6, 0))
+	block(l, "Olive", v3(4.36, 2.5, 1.9), turned(0, 2.75, -4.35, 32, 0, 0)) -- sloping bow
 	for _, z in SIDES do
-		rod(l, "Team", v3(-2.18, 2.7, z * 4), v3(2.18, 2.7, z * 4), 2.56)
+		rod(l, "Olive", v3(-2.18, 2.7, z * 4), v3(2.18, 2.7, z * 4), 2.4)
 	end
-	block(l, "TeamDark", v3(7.4, 0.5, 7.4), at(0, 3.75, 0))
+	block(l, "Team", v3(7.8, 0.44, 7.6), at(0, 3.78, 0))
 	for _, side in SIDES do
-		rod(l, "TeamDark", v3(side * 3.7, 3.75, -3.68), v3(side * 3.7, 3.75, 3.68), 0.46)
+		lamp(l, face(v3(side * 2.95, 4.25, -3.7), v3(0, 0.05, -1)), 0.9)
 	end
-	block(l, "Cream", v3(3.4, 0.5, 0.4), at(0, 2.3, -5.2)) -- a big grin
 	detail(l, function()
-		for i = -1, 1 do
-			block(l, "Ink", v3(0.14, 0.52, 0.42), at(i * 0.85, 2.3, -5.22))
+		block(l, "Worn", v3(7.86, 0.16, 7.66), at(0, 3.6, 0)) -- the edge, down to the tin
+		block(l, "Ink", v3(2.2, 0.36, 0.3), turned(0, 3.05, -5.32, 32, 0, 0)) -- driver's slot
+		for _, side in SIDES do -- grille over the engine
+			block(l, "Ink", v3(0.9, 0.1, 1.9), at(side * 1.9, 4.02, 2.6))
 		end
+		rod(l, "Rust", v3(-3.4, 4.1, 3.4), v3(-3.4, 5.3, 3.8), 0.5) -- exhaust
 	end)
 	badge(l, t.team, face(v3(0, 4.0, 2.75), v3(0, 1, 0.01)), 1.7, 0.24)
 	l.piece = "key"
 	key(l, v3(0, 3.0, 5.2), Z, 4)
 	l.piece = "turret"
 	l.spin, l.axis = "Turret", Y
-	drum(l, "TeamDark", v3(0, 4.3, -0.4), Y, 5, 0.8, "Turret")
-	drum(l, "Team", v3(0, 5.2, -0.4), Y, 4.7, 1.4)
-	ball(l, "Team", v3(4.7, 3.2, 4.7), at(0, 5.9, -0.4))
-	drum(l, "Gold", v3(0, 4.8, -0.4), Y, 4.85, 0.3)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.05, 6.95, -1.8), v3(side * 0.12, 0.25, -1)), 1.7, -side * 0.08, -0.04)
+	drum(l, "GunMetal", v3(0, 4.3, -0.4), Y, 4.6, 0.8, "Turret")
+	drum(l, "Team", v3(0, 5.35, -0.4), Y, 4.9, 1.5)
+	ball(l, "Team", v3(4.86, 2.4, 4.86), at(0, 6.05, -0.4))
+	drum(l, "Worn", v3(0, 4.66, -0.4), Y, 4.98, 0.2)
+	block(l, "GunMetal", v3(3.7, 1.7, 0.8), at(0, 5.6, -2.5)) -- mantlet
+	for _, side in SIDES do -- slits that slope down to the gun
+		slit(l, face(v3(side * 1.18, 6.0, -2.86), -Z), 1.15, 0.42, side * -0.24)
 	end
-	drum(l, "Yellow", v3(0, 7.5, 0.7), Y, 1.9, 0.4) -- hatch: a bottle cap
+	block(l, "TeamDark", v3(4, 0.3, 1.5), turned(0, 6.72, -2.35, 14, 0, 0)) -- a peak over them
+	drum(l, "GunMetal", v3(0.9, 7.35, 0.7), Y, 1.8, 0.7) -- hatch
+	detail(l, function()
+		rod(l, "Worn", v3(-1.5, 6.6, 0.9), v3(-1.5, 7.7, 1.1), 0.14) -- aerial, snapped off
+	end)
 	l.piece = "barrel"
 	l.on, l.spin, l.axis = "Turret", "Barrel", X
-	ball(l, "TeamDark", v3(1.9, 1.9, 1.9), at(0, 5.5, -2.5), "Barrel")
-	rod(l, "Silver", v3(0, 5.5, -2.6), v3(0, 5.5, -5.6), 1.1)
-	horn(l, "Orange", v3(0, 5.5, -6.8), v3(0, 5.5, -5.5), 2.1, 1.3, 2)
-	drum(l, "Ink", v3(0, 5.5, -6.76), Z, 1.4, 0.2)
+	ball(l, "GunMetal", v3(1.7, 1.7, 1.7), at(0, 5.5, -2.8), "Barrel")
+	rod(l, "Olive", v3(0, 5.5, -2.8), v3(0, 5.5, -4.4), 1.3)
+	rod(l, "GunMetal", v3(0, 5.5, -4.2), v3(0, 5.5, -5.9), 0.95)
+	rod(l, "GunMetal", v3(0, 5.5, -5.7), v3(0, 5.5, -6.8), 1.6) -- muzzle brake
+	rod(l, "Worn", v3(0, 5.5, -6.1), v3(0, 5.5, -6.3), 1.68)
+	drum(l, "Ink", v3(0, 5.5, -6.76), Z, 1.1, 0.2)
 	l.on, l.spin, l.axis = nil, nil, nil
 	t.marks.Muzzle = { on = "Barrel", at = v3(0, 5.5, -6.9) }
 	t.marks.Smoke = { at = v3(0, 4.5, 4) }
 end
 
--- A pop-gun on a cotton reel. The cork is on a string.
+-- An anti-aircraft gun that shoots corks, on a cotton reel of wire, behind a riveted shield in the team's colour.
 function BUILD.gun(t: Toy)
 	local l = t.list
 	l.piece = "stand"
-	drum(l, "WoodDark", v3(0, 0.45, 0), Y, 8, 0.9)
-	drum(l, "Team", v3(0, 1.2, 0), Y, 7, 0.8)
-	reel(l, "Team", 0, 1.5, 0, 5, 3.2)
+	drum(l, "GunMetal", v3(0, 0.45, 0), Y, 8, 0.9)
+	drum(l, "Team", v3(0, 1.1, 0), Y, 7, 0.6)
+	drum(l, "Worn", v3(0, 0.92, 0), Y, 7.1, 0.12)
+	drum(l, "Olive", v3(0, 1.8, 0), Y, 5, 0.9)
+	drum(l, "Rust", v3(0, 3.1, 0), Y, 3.6, 1.8) -- wire, not thread
+	drum(l, "Olive", v3(0, 4.3, 0), Y, 5, 0.8)
+	detail(l, function()
+		for i = -1, 1 do
+			drum(l, "Rust", v3(0, 3.1 + i * 0.6, 0), Y, 3.8, 0.24)
+		end
+		for i = 0, 3 do -- bolts
+			local a = i * math.pi / 2 + 0.785
+			drum(l, "Worn", v3(math.sin(a) * 3.7, 0.95, math.cos(a) * 3.7), Y, 0.5, 0.3)
+		end
+	end)
 	badge(l, t.team, face(v3(0, 1.9, -3.5), v3(0, 0.55, -1)), 1.7, 0.4)
 	l.piece = "cradle"
 	l.spin, l.axis = "Turret", Y
-	drum(l, "Yellow", v3(0, 5, 0), Y, 4.4, 0.7, "Turret")
+	drum(l, "GunMetal", v3(0, 5, 0), Y, 4.4, 0.7, "Turret")
 	for _, side in SIDES do
-		block(l, "Yellow", v3(0.7, 2.9, 1.8), at(side * 1.75, 6.4, 0))
-		drum(l, "Yellow", v3(side * 1.75, 7.8, 0), X, 1.8, 0.7)
-		drum(l, "Gold", v3(side * 1.95, 7.6, 0), X, 1, 0.7)
+		block(l, "Olive", v3(0.7, 2.9, 1.8), at(side * 1.75, 6.4, 0))
+		drum(l, "GunMetal", v3(side * 1.75, 7.6, 0), X, 1.8, 0.9)
+		block(l, "Team", v3(2, 3.5, 0.34), turned(side * 2.05, 7.55, -1.5, 0, side * -16, 0)) -- the shield, in two halves
+		block(l, "Worn", v3(2.06, 0.18, 0.4), turned(side * 2.05, 9.22, -1.5, 0, side * -16, 0))
+		slit(l, turned(side * 1.95, 8.35, -1.68, 0, 180 + side * -16, side * -13), 1.3, 0.44)
+		detail(l, function()
+			for _, up in SIDES do
+				ball(l, "Worn", v3(0.26, 0.26, 0.2), turned(side * 2.75, 7.2 + up * 1.2, -1.5, 0, side * -16, 0) * at(0, 0, -0.18))
+			end
+		end)
 	end
 	l.piece = "gun"
 	l.on, l.spin, l.axis = "Turret", "Barrel", X
-	ball(l, "TeamDark", v3(2.5, 2.5, 2.5), at(0, 7.6, 0), "Barrel")
-	rod(l, "Team", v3(0, 7.6, -4.4), v3(0, 7.6, 1.6), 2.1)
-	rod(l, "Cream", v3(0, 7.6, -3.2), v3(0, 7.6, -2.5), 2.24)
-	rod(l, "Gold", v3(0, 7.6, -4.7), v3(0, 7.6, -4.2), 2.6)
+	ball(l, "GunMetal", v3(2.3, 2.3, 2.3), at(0, 7.6, 0), "Barrel")
+	rod(l, "GunMetal", v3(0, 7.6, -4.4), v3(0, 7.6, 1.6), 1.7)
+	rod(l, "Olive", v3(0, 7.6, -2.6), v3(0, 7.6, -0.8), 1.9)
+	rod(l, "Worn", v3(0, 7.6, -4.7), v3(0, 7.6, -4.2), 2.3)
 	drum(l, "Ink", v3(0, 7.6, -4.72), Z, 1.8, 0.1)
-	rod(l, "Silver", v3(0, 7.6, 1.6), v3(0, 7.6, 3.2), 0.6) -- the pump and its handle
+	detail(l, function() -- cooling holes
+		for i = 0, 2 do
+			drum(l, "Ink", v3(0, 7.6, -3.9 + i * 0.5), X, 0.26, 1.78)
+		end
+	end)
+	rod(l, "Worn", v3(0, 7.6, 1.6), v3(0, 7.6, 3.2), 0.6) -- the pump and its handle
 	rod(l, "WoodDark", v3(-1.1, 7.6, 3.2), v3(1.1, 7.6, 3.2), 0.8)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 0.62, 8.75, -0.9), v3(side * 0.15, 0.4, -1)), 1.25, -side * 0.08)
-	end
 	l.piece = "cork"
 	horn(l, "Cork", v3(0, 7.6, -6), v3(0, 7.6, -4.5), 2.1, 1.7, 2)
 	local line = { v3(0, 7.0, -5.8), v3(0.5, 5.2, -5.5), v3(0.7, 4.4, -4.3), v3(0.6, 5.2, -3), v3(0.3, 6.6, -2.4) }
@@ -525,7 +562,7 @@ function BUILD.gun(t: Toy)
 	t.marks.Muzzle = { on = "Barrel", at = v3(0, 7.6, -6.2) }
 end
 
--- The pride of the bath. y = 0 is the waterline.
+-- A tin patrol boat: team hull, olive cabin with slits, lamps on the bow. y = 0 is the waterline.
 function BUILD.boat(t: Toy)
 	local l = t.list
 	local function plan(slot: string, y: number, h: number, w: number, long: number, name: string?)
@@ -536,37 +573,38 @@ function BUILD.boat(t: Toy)
 	l.piece = "hull"
 	plan("Team", 0, 2.6, 5.8, 13.4)
 	ball(l, "Team", v3(5.6, 2.6, 13.2), at(0, -1.2, 0))
-	plan("Cream", 1.35, 0.6, 6.2, 13.9)
+	plan("GunMetal", 1.35, 0.6, 6.2, 13.9)
 	l.piece = "deck"
 	plan("Wood", 1.65, 0.3, 5.2, 12.8)
-	for _, side in SIDES do -- eyes on the bow
-		eye(l, face(v3(side * 1.7, 0.2, -5.85), v3(side * 0.62, 0.1, -1)), 1.5, -side * 0.1)
+	for _, side in SIDES do -- lamps on the bow
+		lamp(l, face(v3(side * 1.75, 1.35, -5.75), v3(side * 0.5, 0, -1)), 1.05)
 	end
 	detail(l, function()
 		for _, side in SIDES do
-			for i = 0, 1 do -- lifebelts
-				drum(l, "Cherry", v3(side * 2.92, -0.05, i * 3 - 0.6), X, 1.7, 0.3)
-				drum(l, "Cream", v3(side * 2.96, -0.05, i * 3 - 0.6), X, 0.8, 0.34)
+			for i = 0, 1 do -- old tyres for fenders
+				drum(l, "Tread", v3(side * 2.92, -0.05, i * 3 - 0.6), X, 1.7, 0.3)
+				drum(l, "Team", v3(side * 2.96, -0.05, i * 3 - 0.6), X, 0.8, 0.34)
 			end
 		end
 	end)
 	l.piece = "cabin"
-	block(l, "Cream", v3(3.6, 2.4, 3.6), at(0, 2.9, -0.7))
-	drum(l, "Cream", v3(0, 2.9, -2.5), Y, 3.58, 2.36)
+	block(l, "Olive", v3(3.6, 2.4, 3.6), at(0, 2.9, -0.7))
+	drum(l, "Olive", v3(0, 2.9, -2.5), Y, 3.58, 2.36)
 	block(l, "TeamDark", v3(4.1, 0.5, 3.8), at(0, 4.3, -0.7))
 	drum(l, "TeamDark", v3(0, 4.3, -2.6), Y, 4.08, 0.46)
-	for i = 0, 1 do
-		drum(l, "Gold", v3(0, 3, -1.8 + i * 2), X, 1.4, 3.7)
-		drum(l, "Sky", v3(0, 3, -1.8 + i * 2), X, 1.05, 3.84)
+	block(l, "Ink", v3(3.72, 0.5, 2.6), at(0, 3.35, -0.7)) -- slits down both sides
+	for _, side in SIDES do
+		slit(l, face(v3(side * 0.78, 3.35, -4.12), v3(side * 0.42, 0, -1)), 1.2, 0.46, side * -0.12)
 	end
+	block(l, "Worn", v3(3.7, 0.16, 3.7), at(0, 1.95, -0.7))
 	l.piece = "captain"
-	peg(l, at(0, 4.4, -2.7), 1.4, "Sky", "Cream")
+	peg(l, at(0, 4.4, -2.7), 1.4, "Olive", "GunMetal")
 	l.piece = "funnel"
-	drum(l, "Yellow", v3(0, 6, 0.6), v3(0, 1, 0.12), 2.1, 3.4)
+	drum(l, "GunMetal", v3(0, 6, 0.6), v3(0, 1, 0.12), 2.1, 3.4)
 	drum(l, "Team", v3(0, 6.7, 0.7), v3(0, 1, 0.12), 2.24, 0.9)
 	drum(l, "Ink", v3(0, 7.7, 0.82), v3(0, 1, 0.12), 2.3, 0.5)
 	l.piece = "key"
-	block(l, "TeamDark", v3(2.2, 1.2, 2.2), at(0, 2.3, 4))
+	block(l, "GunMetal", v3(2.2, 1.2, 2.2), at(0, 2.3, 4))
 	key(l, v3(0, 2.8, 4), Y, 2.9)
 	badge(l, t.team, face(v3(0, 1.9, -4.7), v3(0, 1, -0.01)), 1.5, 0.3)
 	t.marks.Smoke = { at = v3(0, 8.1, 0.9) }
@@ -606,7 +644,7 @@ function BUILD.paperboat(t: Toy)
 	end
 end
 
--- A patched-up airship that thinks it is a bomber. Origin in the middle of the balloon.
+-- A patched-up tin airship that bombs. Origin in the middle of the balloon.
 function BUILD.bomber(t: Toy)
 	local l = t.list
 	l.piece = "balloon"
@@ -615,41 +653,40 @@ function BUILD.bomber(t: Toy)
 		local f = (z + 0.4) / 11
 		drum(l, slot, v3(0, 1.6, z), Z, 9.3 * math.sqrt(1 - f * f) + 0.14, w)
 	end
-	hoop("Cream", -3.4, 0.9)
-	hoop("Cream", 3.4, 0.9)
-	ball(l, "Gold", v3(3.2, 3.2, 2), at(0, 1.6, -10.7)) -- button nose
+	hoop("GunMetal", -3.4, 0.7)
+	hoop("GunMetal", 3.4, 0.7)
+	hoop("Olive", -7.4, 2.2)
+	ball(l, "GunMetal", v3(5.6, 5.6, 4.6), at(0, 1.6, -9.4)) -- steel nose
 	for _, side in SIDES do
-		eye(l, face(v3(side * 2.05, 4.1, -8), v3(side * 0.35, 0.35, -1)), 2.6, -side * 0.06, -0.06)
+		slit(l, onBall(v3(0, 1.6, -9.4), v3(5.6, 5.6, 4.6), v3(side * 0.62, 0.5, -1)), 1.7, 0.5, side * -0.2)
 	end
-	rod(l, "Ink", v3(-1.5, -0.5, -9.4), v3(0, -0.9, -9.6), 0.4) -- smile
-	rod(l, "Ink", v3(0, -0.9, -9.6), v3(1.5, -0.5, -9.4), 0.4)
 	local c, size = v3(0, 1.6, -0.4), v3(9.4, 9.2, 22)
 	for _, side in SIDES do
 		badge(l, t.team, onBall(c, size, v3(side, 0.12, 0.02)), 3.2, 0.5)
 	end
 	local cut = onBall(c, size, v3(-0.75, 0.75, -1.15)) * CFrame.Angles(0, 0, 0.5)
-	block(l, "Plaster", v3(3.8, 1.2, 0.4), cut)
-	block(l, "Cream", v3(1.2, 0.95, 0.5), cut)
-	block(l, "Yellow", v3(2.5, 2.5, 0.4), onBall(c, size, v3(-0.7, 0.9, 1.5)) * CFrame.Angles(0, 0, 0.3)) -- a sewn-on patch
+	block(l, "Worn", v3(3.4, 2, 0.4), cut) -- riveted patches
+	block(l, "TeamDark", v3(2.9, 1.5, 0.5), cut)
+	block(l, "Olive", v3(2.5, 2.5, 0.4), onBall(c, size, v3(-0.7, 0.9, 1.5)) * CFrame.Angles(0, 0, 0.3)) -- a sewn-on patch
 	l.piece = "tail"
-	for i = 0, 2 do -- cardboard fins
+	for i = 0, 2 do -- tin fins
 		local a = math.rad(({ 0, 118, -118 })[i + 1])
 		local out = v3(math.sin(a), math.cos(a), 0)
 		local foot = v3(0, 1.6, 9.2) + out * 1.2
 		tri(l, "TeamDark", foot + out * 0.4, foot + out * 0.4 - Z * 3.6, foot + out * 4.2, 0.4)
-		block(l, "Yellow", v3(0.45, 3.9, 1.7), CFrame.fromMatrix(foot + out * 2.2 + Z * 0.8, out:Cross(Z), out, Z))
+		block(l, "GunMetal", v3(0.45, 3.9, 1.7), CFrame.fromMatrix(foot + out * 2.2 + Z * 0.8, out:Cross(Z), out, Z))
 	end
 	l.piece = "key"
 	key(l, v3(0, 1.6, 10.4), Z, 4.2)
-	l.piece = "basket"
-	block(l, "Wood", v3(3.8, 2.2, 6.4), at(0, -5.2, -0.4))
-	rod(l, "WoodDark", v3(-1.95, -4.1, -3.6), v3(-1.95, -4.1, 2.8), 0.6)
-	rod(l, "WoodDark", v3(1.95, -4.1, -3.6), v3(1.95, -4.1, 2.8), 0.6)
-	rod(l, "WoodDark", v3(-1.95, -4.1, -3.6), v3(1.95, -4.1, -3.6), 0.6)
-	rod(l, "WoodDark", v3(-1.95, -4.1, 2.8), v3(1.95, -4.1, 2.8), 0.6)
+	l.piece = "basket" -- a steel gondola
+	block(l, "Olive", v3(3.8, 2.2, 6.4), at(0, -5.2, -0.4))
+	block(l, "GunMetal", v3(4.5, 0.5, 7), at(0, -4.1, -0.4))
+	block(l, "Ink", v3(3.9, 0.5, 5.2), at(0, -4.8, -0.4)) -- slits down both sides
+	block(l, "Worn", v3(3.96, 0.2, 6.5), at(0, -6.1, -0.4))
+	lamp(l, face(v3(0, -5.9, -3.6), v3(0, -0.4, -1)), 1.1)
 	detail(l, function()
-		for i = 0, 2 do
-			block(l, "WoodDark", v3(3.9, 0.2, 6.5), at(0, -4.9 - i * 0.55, -0.4))
+		for i = 0, 3 do
+			block(l, "Olive", v3(4, 0.5, 0.3), at(0, -4.8, -2.2 + i * 1.2))
 		end
 	end)
 	for _, x in SIDES do
@@ -658,12 +695,12 @@ function BUILD.bomber(t: Toy)
 		end
 	end
 	l.piece = "crew"
-	peg(l, at(0, -4.6, -1.9), 1.5, "Sky", "Cream")
-	peg(l, at(0.3, -4.6, 1.1), 1.4, "Orange", "Teal")
+	peg(l, at(0, -4.6, -1.9), 1.5, "Olive", "GunMetal")
+	peg(l, at(0.3, -4.6, 1.1), 1.4, "GunMetal", "Olive")
 	l.piece = "load" -- one enormous marble in a string bag
 	local m = v3(0, -8.5, -0.4)
-	ball(l, "Sky", v3(4.6, 4.6, 4.6), CFrame.new(m))
-	for i, slot in { "Cream", "Pink", "Cream" } do -- swirls
+	ball(l, "Ink", v3(4.6, 4.6, 4.6), CFrame.new(m))
+	for i, slot in { "Rust", "Orange", "Rust" } do -- swirls
 		ball(l, slot, v3(2.6, 4.76, 4.76), CFrame.new(m) * CFrame.Angles(0.5, i * math.pi / 3, 0.35))
 	end
 	for _, side in SIDES do
@@ -700,9 +737,6 @@ function BUILD.cereal(t: Toy)
 		block(l, "Orange", v3(7.6, 12, 2.7), at(0, 6, 0))
 	end
 	block(l, "Yellow", v3(7.7, 1.5, if t.broken then 0.4 else 2.8), at(0, 10.8, if t.broken then -1.2 else 0))
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.3, 8.2, -1.4), -Z), 2.1, -side * 0.08, -0.06)
-	end
 	loop(l, "Cherry", v3(0, 10.8, -1.45), Z, 1.2)
 	loop(l, "Green", v3(-2.2, 10.8, -1.45), Z, 1.2)
 	loop(l, "Purple", v3(2.2, 10.8, -1.45), Z, 1.2)
@@ -710,8 +744,8 @@ function BUILD.cereal(t: Toy)
 	if t.broken then
 		block(l, "Orange", v3(7.6, 6, 0.3), at(0, 3.1, -1.2))
 	end
-	drum(l, "Ink", v3(0, 5.9, -1.35), Z, 2.6, 0.5) -- a very big laugh
-	ball(l, "Pink", v3(1.9, 1.2, 0.5), at(0, 5.3, -1.5))
+	drum(l, "Cherry", v3(0, 7.2, -1.35), Z, 4.6, 0.4) -- one giant loop
+	drum(l, "Cream", v3(0, 7.2, -1.35), Z, 2.1, 0.5)
 	block(l, "Teal", v3(3.4, 2.4, 0.8), at(0, 1.9, -1.35)) -- the bowl
 	for _, side in SIDES do
 		tri(l, "Teal", v3(side * 1.68, 3.1, -1.35), v3(side * 3.2, 3.1, -1.35), v3(side * 1.68, 0.7, -1.35), 0.8)
@@ -794,14 +828,6 @@ function BUILD.toaster(t: Toy)
 			drum(l, "Crust", f * v3(side * 1.55, 2.1, 0), Z, 2.88, 0.96)
 			drum(l, "Toast", f * v3(side * 1.5, 2, 0), Z, 2.18, 1.06)
 		end
-		if i == 1 then
-			detail(l, function() -- the toast is as surprised as you are
-				for _, side in SIDES do
-					ball(l, "Ink", v3(0.5, 0.75, 0.3), f * at(side * 0.95, 1.7, -0.55))
-				end
-				ball(l, "Ink", v3(0.7, 0.8, 0.3), f * at(0, 0.6, -0.55))
-			end)
-		end
 	end
 	for _, side in SIDES do -- the shell comes apart in two halves
 		l.piece = if side < 0 then "shellL" else "shellR"
@@ -851,7 +877,8 @@ function BUILD.jamjar(t: Toy)
 	ball(l, "WoodDark", v3(2.1, 2.1, 2.1), at(0, 3.55, 0.1))
 	ball(l, "Skin", v3(1.75, 1.7, 1.7), at(0, 3.4, -0.32))
 	for _, side in SIDES do
-		eye(l, face(v3(side * 0.42, 3.65, -1.1), -Z), 0.72, 0, 0.12)
+		drum(l, "Brass", v3(side * 0.4, 3.62, -1.1), Z, 0.74, 0.3)
+		drum(l, "Ink", v3(side * 0.4, 3.62, -1.14), Z, 0.54, 0.36)
 	end
 	detail(l, function()
 		ball(l, "Ink", v3(0.4, 0.5, 0.3), at(0, 2.95, -1.1))
@@ -895,7 +922,7 @@ function BUILD.duck(t: Toy)
 	ball(l, "Duck", v3(4, 3.9, 3.9), at(0, 5.7, -1.5))
 	ball(l, "Duck", v3(0.9, 1.7, 1), turned(0, 7.7, -1.1, -28, 0, 0)) -- tuft
 	for _, side in SIDES do
-		eye(l, face(v3(side * 1.05, 6.35, -3.05), v3(side * 0.5, 0.15, -1)), 1.15, -side * 0.06)
+		ball(l, "Ink", v3(0.62, 0.85, 0.3), face(v3(side * 1.08, 6.3, -3.12), v3(side * 0.5, 0.15, -1))) -- painted on
 	end
 	l.piece = "beak"
 	ball(l, "Orange", v3(2.4, 0.75, 2.2), turned(0, 5.55, -3.6, 10, 0, 0))
@@ -952,11 +979,6 @@ function BUILD.books(t: Toy)
 			rod(l, band, f * v3(0, h * 0.28, -3.24), f * v3(0, h * 0.36, -3.24), w + 0.1)
 			rod(l, band, f * v3(0, -h * 0.36, -3.24), f * v3(0, -h * 0.28, -3.24), w + 0.1)
 		end)
-		if i == 3 then
-			for _, side in SIDES do -- a bookworm looks out of the big one
-				eye(l, face(f * v3(side * 0.55, 1.2, -4.5), -Z), 1, 0, 0)
-			end
-		end
 	end
 end
 
@@ -977,10 +999,6 @@ function BUILD.floorlamp(t: Toy)
 	drum(l, "Glow", v3(0, 55.8, 0), Y, 20, 0.3)
 	drum(l, "Cherry", v3(0, 56.6, 0), Y, 22.4, 1.4)
 	drum(l, "Cherry", v3(0, 68.6, 0), Y, 22.4, 1.2)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 2.7, 63.2, -10.4), v3(side * 0.25, 0, -1)), 4, 0, -0.1)
-		ball(l, "Cherry", v3(4.6, 2.8, 3.2), face(v3(side * 2.7, 64.6, -10.5), v3(side * 0.25, 0, -1)))
-	end
 	l.piece = "chain"
 	rod(l, "Brass", v3(6, 55.6, -5), v3(6, 48, -5), 0.3)
 	ball(l, "Brass", v3(1.6, 1.6, 1.6), at(6, 47.6, -5))
@@ -1006,10 +1024,6 @@ function BUILD.lamp(t: Toy)
 	drum(l, "Glow", v3(0, 9.62, 0), Y, 10.6, 0.2)
 	drum(l, "Cherry", v3(0, 10.1, 0), Y, 11.8, 0.8)
 	drum(l, "Cherry", v3(0, 16.8, 0), Y, 11.8, 0.7)
-	for _, side in SIDES do -- half asleep
-		eye(l, face(v3(side * 1.4, 13.9, -5.55), v3(side * 0.24, 0, -1)), 2.1, 0, -0.1)
-		ball(l, "Cherry", v3(2.4, 1.5, 1.7), face(v3(side * 1.4, 14.6, -5.6), v3(side * 0.24, 0, -1)))
-	end
 	l.piece = "chain"
 	rod(l, "Brass", v3(3, 9.6, -2.4), v3(3, 6.8, -2.4), 0.16)
 	ball(l, "Brass", v3(0.8, 0.8, 0.8), at(3, 6.6, -2.4))
@@ -1053,12 +1067,6 @@ function BUILD.teapot(t: Toy)
 	ball(l, "Sky", v3(8, 6.8, 8), at(0, 3.7, 0))
 	drum(l, "Cream", v3(0, 0.4, 0), Y, 5, 0.8)
 	drum(l, "Cream", v3(0, 3.9, 0), Y, 8.12, 0.7)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.15, 4.9, -3.75), v3(side * 0.25, 0.2, -1)), 1.6, 0, 0)
-		detail(l, function()
-			ball(l, "Pink", v3(1.1, 0.8, 0.4), CFrame.new(side * 2.1, 3.2, -3.5) * CFrame.Angles(0, side * -0.55, 0))
-		end)
-	end
 	l.piece = "lid"
 	drum(l, "Cream", v3(0, 6.75, 0), Y, 5, 0.4)
 	ball(l, "Sky", v3(4.6, 2, 4.6), at(0, 6.9, 0))
@@ -1140,13 +1148,10 @@ function BUILD.alarm(t: Toy)
 		block(l, "Ink", v3(0.24, if l.detail then 0.4 else 0.75, 0.2), at(0, 4.1, -1.82) * CFrame.Angles(0, 0, a) * at(0, 2.4, 0))
 		l.detail = false
 	end
-	for _, side in SIDES do -- wide awake
-		eye(l, face(v3(side * 0.95, 4.8, -1.85), -Z), 1.5, 0, 0)
-	end
 	l.piece = "hands"
-	rod(l, "Ink", v3(0, 3.6, -2.15), v3(1.5, 3, -2.15), 0.34)
-	rod(l, "Ink", v3(0, 3.6, -2.15), v3(-1.9, 2.9, -2.15), 0.3)
-	drum(l, "Cherry", v3(0, 3.6, -2.2), Z, 0.8, 0.4)
+	rod(l, "Ink", v3(0, 4.1, -2.15), v3(1.2, 5.1, -2.15), 0.34)
+	rod(l, "Ink", v3(0, 4.1, -2.15), v3(-1.9, 5.2, -2.15), 0.26)
+	drum(l, "Brass", v3(0, 4.1, -2.2), Z, 0.7, 0.4)
 	for _, side in SIDES do
 		l.piece = if side < 0 then "bellL" else "bellR"
 		local up = v3(side * 0.62, 1, 0).Unit
@@ -1198,10 +1203,13 @@ function BUILD.blimp(t: Toy)
 		drum(l, "Cream", v3(0, 1.4, z), Z, 12.16 * math.sqrt(1 - f * f) + 0.14, 1.5 - i * 0.2)
 	end
 	for _, side in SIDES do
-		eye(l, onBall(c, size, v3(side * 0.62, 0.3, -1)), 3.6, -side * 0.06, 0.02)
+		local f = onBall(c, size, v3(side * 0.62, 0.24, -1)) -- portholes where a fish would look out
+		drum(l, "Brass", f.Position, f.ZVector, 2.6, 0.5)
+		drum(l, "Ink", f.Position, f.ZVector, 1.9, 0.64)
 	end
-	rod(l, "Pink", v3(-1.3, 0.7, -9.2), v3(1.3, 0.7, -9.2), 1) -- lips
-	rod(l, "Pink", v3(-1, -0.2, -9.1), v3(1, -0.2, -9.1), 0.9)
+	local lip = onBall(c, size, v3(0, -0.12, -1))
+	rod(l, "Brass", lip * v3(-1.5, 0, 0), lip * v3(1.5, 0, 0), 0.6) -- the seam of its jaw
+	ball(l, "Brass", v3(1, 1, 0.8), onBall(c, size, v3(0, 0.1, -1)))
 	l.piece = "tail"
 	for _, side in SIDES do
 		ball(l, "Yellow", v3(0.7, 6.4, 3.4), turned(0, 1.4 + side * 2.4, 11, side * -36, 0, 0))
@@ -1313,9 +1321,6 @@ function BUILD.slice(t: Toy)
 	end
 	l.piece = "butter"
 	block(l, "Yellow", v3(1.7, 1.5, 0.5), f * at(0.2, -1.6, 0.7) * CFrame.Angles(0, 0, 0.4))
-	for _, side in SIDES do
-		eye(l, f * at(side * 1, 0.7, 0.66), 1.2, 0, 0)
-	end
 end
 
 -- A paddling pool, 52 across; the water is 5.4 up.
@@ -1348,13 +1353,14 @@ end
 function BUILD.pilot(t: Toy)
 	local l = t.list
 	l.piece = "pilot"
-	drum(l, "Orange", v3(0, -3.4, 0), Y, 2.6, 2.8)
-	ball(l, "Orange", v3(2.6, 1.6, 2.6), at(0, -2, 0))
+	drum(l, "Olive", v3(0, -3.4, 0), Y, 2.6, 2.8)
+	ball(l, "Olive", v3(2.6, 1.6, 2.6), at(0, -2, 0))
 	for _, side in SIDES do
 		ball(l, "Ink", v3(1.1, 0.9, 1.7), at(side * 0.7, -5, -0.3))
-		rod(l, "Orange", v3(side * 1.1, -2.4, 0), v3(side * 2.6, -0.6, -0.3), 0.8)
+		rod(l, "Olive", v3(side * 1.1, -2.4, 0), v3(side * 2.6, -0.6, -0.3), 0.8)
 		ball(l, "Skin", v3(1.1, 1.1, 1.1), at(side * 2.7, -0.4, -0.3))
-		eye(l, face(v3(side * 0.7, 0.2, -1.5), -Z), 1.2, 0, 0.1)
+		drum(l, "Brass", v3(side * 0.68, 0.15, -1.75), Z, 1.24, 0.5)
+		drum(l, "Ink", v3(side * 0.68, 0.15, -1.82), Z, 0.9, 0.6)
 	end
 	ball(l, "WoodDark", v3(3.6, 3.5, 3.5), at(0, -0.1, 0.2))
 	ball(l, "Skin", v3(3, 2.9, 2.9), at(0, -0.3, -0.45))
@@ -1387,9 +1393,6 @@ function BUILD.vase(t: Toy)
 	drum(l, "Cream", v3(0, 0.4, 0), Y, 3.8, 0.8)
 	ball(l, "Sky", v3(6.6, 7, 6.6), at(0, 3.8, 0))
 	drum(l, "Cream", v3(0, 3.8, 0), Y, 6.74, 1)
-	for _, side in SIDES do
-		eye(l, onBall(v3(0, 3.8, 0), v3(6.6, 7, 6.6), v3(side * 0.36, 0.42, -1)), 1.3)
-	end
 	l.piece = "neck"
 	drum(l, "Sky", v3(0, 7.6, 0), Y, 3, 1.8)
 	drum(l, "Cream", v3(0, 8.6, 0), Y, 4, 0.6)
@@ -1414,9 +1417,6 @@ function BUILD.can(t: Toy)
 	drum(l, "Yellow", v3(0, 0.4, 0), Y, 7.4, 0.8)
 	drum(l, "Yellow", v3(0, 6.4, 0), Y, 7.3, 0.6)
 	drum(l, "Water", v3(0, 6.7, 0), Y, 6.2, 0.14)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.2, 4.3, -3.3), v3(side * 0.34, 0, -1)), 1.6)
-	end
 	l.piece = "spout"
 	horn(l, "Green", v3(-3, 1.6, 0), v3(-7.2, 6.8, 0), 1.9, 1.1, 3)
 	l.piece = "rose"
@@ -1519,12 +1519,9 @@ function BUILD.cookies(t: Toy)
 	ball(l, "Cream", v3(8, 2.4, 8), at(0, 0.9 + 0.3, 0))
 	drum(l, "Teal", v3(0, 1.6, 0), Y, 8.14, 0.9)
 	drum(l, "Ink", v3(0, 6.5, 0), Y, 7, 0.2)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.3, 5, -3.8), v3(side * 0.33, 0, -1)), 1.7)
-	end
-	ball(l, "Ink", v3(2.8, 1.8, 0.7), at(0, 3, -3.85)) -- mouth full
-	l.piece = "cookie1"
-	cookie(l, v3(0, 2.9, -4.4), v3(0.1, 0.25, -1), 2)
+	drum(l, "Teal", v3(0, 3.9, -3.85), Z, 3.6, 0.5)
+	l.piece = "cookie1" -- the label
+	cookie(l, v3(0, 3.9, -4.3), v3(0, 0, -1), 2.6)
 	l.piece = "cookie2"
 	cookie(l, v3(-1.6, 7.4, -0.6), v3(-0.6, 0.6, -0.3), 4)
 	l.piece = "cookie3"
@@ -1553,7 +1550,7 @@ function BUILD.teddy(t: Toy)
 	ball(l, "FurPale", v3(3.6, 2.8, 2.4), at(0, 10, -3))
 	ball(l, "Ink", v3(1.3, 1, 0.9), at(0, 10.7, -4.1))
 	for _, side in SIDES do
-		eye(l, onBall(v3(0, 10.8, 0), v3(7.4, 6.8, 6.8), v3(side * 0.42, 0.34, -1)), 1.4)
+		ball(l, "Ink", v3(0.8, 0.8, 0.5), onBall(v3(0, 10.8, 0), v3(7.4, 6.8, 6.8), v3(side * 0.42, 0.3, -1))) -- boot buttons
 		ball(l, "Fur", v3(2.8, 2.8, 1.5), at(side * 2.9, 13.6, 0.2))
 		ball(l, "FurPale", v3(1.7, 1.7, 0.8), at(side * 2.9, 13.6, -0.4))
 	end
@@ -1599,9 +1596,6 @@ function BUILD.chess(t: Toy)
 	man("king", "Cream", -1.9, 1.9, 7)
 	ball(l, "Cream", v3(2.4, 2.2, 2.4), at(-1.9, 8.1, 1.9))
 	drum(l, "Gold", v3(-1.9, 9.2, 1.9), Y, 1.9, 0.9)
-	for _, side in SIDES do
-		eye(l, face(v3(-1.9 + side * 0.5, 8.2, 0.85), -Z), 0.8)
-	end
 	man("queen", "Cherry", 1.9, -1.9, 6.4)
 	ball(l, "Cherry", v3(2.2, 2.2, 2.2), at(1.9, 7.4, -1.9))
 	ball(l, "Gold", v3(1, 1, 1), at(1.9, 8.8, -1.9))
@@ -1629,11 +1623,6 @@ function BUILD.candles(t: Toy)
 		rod(l, "Ink", v3(x, h + 0.8, z), v3(x, h + 1.7, z), 0.2)
 		ball(l, "Flame", v3(1.2, 2.2, 1.2), at(x, h + 2.4, z))
 		ball(l, "Glow", v3(0.7, 1.2, 0.8), at(x, h + 2.1, z - 0.3))
-		if i < 3 then
-			for _, side in SIDES do
-				eye(l, face(v3(x + side * 0.6, h * 0.72, z - 1.55), v3(side * 0.3, 0, -1)), 0.95)
-			end
-		end
 	end
 end
 
@@ -1643,10 +1632,10 @@ function BUILD.gramophone(t: Toy)
 	block(l, "WoodDark", v3(10, 0.8, 10), at(0, 0.4, 0))
 	block(l, "Wood", v3(9, 3.6, 9), at(0, 2.5, 0))
 	block(l, "WoodDark", v3(9.6, 0.6, 9.6), at(0, 4.4, 0))
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.4, 2.9, -4.5), -Z), 1.7)
+	for _, side in SIDES do -- knobs
+		drum(l, "Brass", v3(side * 3.2, 2.5, -4.6), Z, 1, 0.5)
 	end
-	block(l, "Ink", v3(2.6, 0.4, 0.3), at(0, 1.4, -4.5))
+	block(l, "Brass", v3(2.8, 1, 0.3), at(0, 2.5, -4.5)) -- the maker's plate
 	l.piece = "record"
 	drum(l, "Ink", v3(0, 4.95, -0.6), Y, 7.6, 0.4)
 	drum(l, "Cherry", v3(0, 5.1, -0.6), Y, 2.8, 0.3)
@@ -1722,11 +1711,9 @@ function BUILD.ball(t: Toy)
 		end
 	end
 	l.piece = "face"
-	for _, side in SIDES do
-		eye(l, onBall(c, v3(12.5, 12.5, 12.5), v3(side * 0.34, 0.24, -1)), 2.6, -side * 0.04)
-	end
 	local up = CFrame.Angles(0.3, 0, 0).YVector
 	drum(l, "Cream", c + up * 6.2, up, 3, 0.4)
+	drum(l, "Ink", c + up * 6.24, up, 0.7, 0.42)
 end
 
 -- Three brollies in a stand; smashed, they open.
@@ -1737,9 +1724,6 @@ function BUILD.umbrella(t: Toy)
 	drum(l, "Cream", v3(0, 0.5, 0), Y, 10.4, 1)
 	drum(l, "Cream", v3(0, 15.2, 0), Y, 11, 1.2)
 	drum(l, "Ink", v3(0, 15.8, 0), Y, 9, 0.1)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.9, 10.4, -4.6), v3(side * 0.38, 0, -1)), 2.4)
-	end
 	for i, slot in { "Cherry", "Yellow", "Purple" } do
 		l.piece = "umbrella" .. i
 		local a = i * 2.1
@@ -1779,14 +1763,8 @@ function BUILD.globe(t: Toy)
 		local a, u = i * 2.4, 0.8 - i * 0.2
 		local r = math.sqrt(1 - u * u)
 		local out = v3(math.cos(a) * r, u, math.sin(a) * r)
-		if out.Z > -0.72 then -- leave room for the face
-			ball(l, if i % 3 == 0 then "Yellow" else "Green", v3(8 + i % 3 * 2, 7, 1.6), onBall(c, size, out) * CFrame.Angles(0, 0, i))
-		end
+		ball(l, if i % 3 == 0 then "Yellow" else "Green", v3(8 + i % 3 * 2, 7, 1.6), onBall(c, size, out) * CFrame.Angles(0, 0, i))
 	end
-	for _, side in SIDES do
-		eye(l, onBall(c, size, v3(side * 0.34, 0.2, -1)), 4.4, -side * 0.05)
-	end
-	block(l, "Ink", v3(4.6, 0.8, 0.7), onBall(c, size, v3(0, -0.3, -1)))
 	l.piece = "ring" -- a brass arc round the back
 	local tilt = CFrame.new(c) * CFrame.Angles(0, 0, math.rad(23))
 	local last: Vector3? = nil
@@ -1809,9 +1787,6 @@ function BUILD.plant(t: Toy)
 	l.piece = "pot"
 	horn(l, "Terracotta", v3(0, 5, 0), v3(0, 0, 0), 6.6, 4.8, 2)
 	drum(l, "Terracotta", v3(0, 5.3, 0), Y, 7.6, 1.3)
-	for _, side in SIDES do
-		eye(l, face(v3(side * 1.2, 3.3, -2.95), v3(side * 0.34, -0.1, -1)), 1.6)
-	end
 	l.piece = "soil"
 	drum(l, "Choc", v3(0, 5.95, 0), Y, 6.4, 0.2)
 	ball(l, "Choc", v3(4, 1.4, 4), at(0, 6, 0))
@@ -1871,12 +1846,9 @@ function BUILD.clock(t: Toy)
 		)
 		l.detail = false
 	end
-	for _, side in SIDES do
-		eye(l, face(v3(side * 2.3, 68, -8.6), -Z), 3.6)
-	end
-	rod(l, "Ink", v3(0, 65, -9.2), v3(3.6, 63.6, -9.2), 0.8) -- hands like a moustache
-	rod(l, "Ink", v3(0, 65, -9.2), v3(-4.4, 63.4, -9.2), 0.7)
-	ball(l, "Cherry", v3(1.6, 1.6, 1), at(0, 65, -9.2))
+	rod(l, "Ink", v3(0, 66.4, -9.2), v3(2.6, 69.2, -9.2), 0.8) -- ten past ten, nearly
+	rod(l, "Ink", v3(0, 66.4, -9.2), v3(-4.9, 69, -9.2), 0.6)
+	ball(l, "Brass", v3(1.6, 1.6, 1), at(0, 66.4, -9.2))
 	if t.broken then
 		l.piece = "cuckoo" -- it was a cuckoo clock all along
 		for i = 0, 5 do
@@ -1885,7 +1857,7 @@ function BUILD.clock(t: Toy)
 		ball(l, "Yellow", v3(4.4, 4.4, 5), at(0, 85, 0))
 		ball(l, "Orange", v3(1.4, 1.2, 2.4), at(0, 85, -3))
 		for _, side in SIDES do
-			eye(l, face(v3(side * 1.1, 86, -1.9), v3(side * 0.4, 0.2, -1)), 1.5)
+			ball(l, "Ink", v3(0.7, 0.7, 0.4), face(v3(side * 1.3, 86, -1.8), v3(side * 0.6, 0.2, -1)))
 		end
 	end
 end
@@ -1939,7 +1911,7 @@ ToyModel.Kinds = {
 	gun = { size = v3(8, 9.3, 10), center = v3(0, 4.7, -1), radius = 5, pieces = 4 },
 	blimp = { size = v3(17.9, 18.9, 23), center = v3(0, 0.5, 1.8), radius = 9, pieces = 7 },
 	battery = { size = v3(4.2, 5.6, 3.4), center = v3(-0, 0.1, 0), radius = 2.4, pieces = 2 },
-	bomber = { size = v3(10.2, 17.8, 26), center = v3(0, -1.9, 1.3), radius = 9.4, pieces = 7 },
+	bomber = { size = v3(10.2, 17.8, 26.2), center = v3(0, -1.9, 1.2), radius = 9.4, pieces = 7 },
 	plan = { size = v3(15.4, 11.4, 1.6), center = v3(0, 0, 0), radius = 3.7, pieces = 4 },
 	jamjar = { size = v3(5, 6.5, 5), center = v3(0, 3.3, 0), radius = 3.1, pieces = 5 },
 	pilot = { size = v3(9, 12.3, 9), center = v3(0, 0.7, 0), radius = 5.6, pieces = 2 },
@@ -1951,25 +1923,25 @@ ToyModel.Kinds = {
 	cork = { size = v3(1.9, 1.9, 3.9), center = v3(0, 0, 0.7), radius = 1.3, pieces = 1 },
 	cereal = { size = v3(7.7, 13.2, 3.9), center = v3(0, 6.6, -0.6), radius = 4.1, pieces = 7 },
 	plates = { size = v3(11.3, 6, 11.1), center = v3(-0, 2.9, -0), radius = 5.1, pieces = 8 },
-	teapot = { size = v3(13.3, 9.1, 8.4), center = v3(-0.1, 4.5, -0.1), radius = 5.6, pieces = 5 },
+	teapot = { size = v3(13.3, 9.1, 8.1), center = v3(-0.1, 4.5, 0), radius = 5.6, pieces = 5 },
 	duck = { size = v3(6.6, 8.5, 9.3), center = v3(0, 4.2, -0.1), radius = 4.5, pieces = 6 },
 	popcorn = { size = v3(10.8, 7.8, 10.8), center = v3(0, 3.9, 0), radius = 5.4, pieces = 5 },
 	fruitbowl = { size = v3(12.1, 9.8, 12), center = v3(0.1, 4.9, 0), radius = 6, pieces = 6 },
-	cookies = { size = v3(11.3, 11.7, 9), center = v3(1.6, 5.8, -0.4), radius = 5.8, pieces = 6 },
-	can = { size = v3(16, 9.6, 7.6), center = v3(-1, 4.8, -0.1), radius = 5.9, pieces = 5 },
+	cookies = { size = v3(11.3, 11.7, 8.8), center = v3(1.6, 5.8, -0.3), radius = 5.8, pieces = 6 },
+	can = { size = v3(16, 9.6, 7.4), center = v3(-1, 4.8, 0), radius = 5.9, pieces = 5 },
 	vase = { size = v3(7.7, 16.4, 6.8), center = v3(0, 8.2, -0), radius = 5.3, pieces = 7 },
 	crate = { size = v3(12.6, 10.8, 9.8), center = v3(0, 5.4, 0), radius = 6.2, pieces = 8 },
 	hats = { size = v3(14, 14.6, 11), center = v3(1.5, 7.3, 0), radius = 7.2, pieces = 4 },
-	lamp = { size = v3(11.8, 19, 12.4), center = v3(0, 9.5, -0.3), radius = 7.9, pieces = 6 },
+	lamp = { size = v3(11.8, 19, 11.8), center = v3(0, 9.5, 0), radius = 7.9, pieces = 6 },
 	umbrella = { size = v3(13.4, 34.8, 11), center = v3(1.2, 17.4, -0), radius = 10, pieces = 5 },
 	parcels = { size = v3(15.4, 14.9, 8.9), center = v3(2.8, 7.4, -0), radius = 7.1, pieces = 6 },
-	clock = { size = v3(22.8, 80, 19), center = v3(0, 40, -0.5), radius = 20, pieces = 7 },
-	ball = { size = v3(12, 12.8, 13), center = v3(0, 6.2, -0.2), radius = 6.4, pieces = 7 },
+	clock = { size = v3(22.8, 80, 18.7), center = v3(0, 40, -0.35), radius = 20, pieces = 7 },
+	ball = { size = v3(12, 12.8, 12.5), center = v3(0, 6.2, 0), radius = 6.4, pieces = 7 },
 	plant = { size = v3(11.4, 13.4, 11), center = v3(0, 6.7, 0.5), radius = 6.7, pieces = 7 },
-	floorlamp = { size = v3(22.4, 71.7, 23.3), center = v3(0, 35.9, -0.5), radius = 12, pieces = 5 },
+	floorlamp = { size = v3(22.4, 71.7, 22.4), center = v3(0, 35.9, 0), radius = 12, pieces = 5 },
 	cushion = { size = v3(18.6, 6.8, 18.6), center = v3(-0, 3.2, 0), radius = 7.4, pieces = 8 },
-	books = { size = v3(14.5, 11, 8.5), center = v3(-0.8, 5.5, -0.6), radius = 6.2, pieces = 6 },
-	globe = { size = v3(23.6, 49.7, 24.4), center = v3(-0.1, 24.8, 0.4), radius = 12, pieces = 5 },
+	books = { size = v3(14.5, 11, 8.3), center = v3(-0.8, 5.5, -0.55), radius = 6.2, pieces = 6 },
+	globe = { size = v3(23.6, 49.7, 25.1), center = v3(-0.1, 24.8, 0), radius = 12, pieces = 5 },
 	blocks = { size = v3(21.7, 18, 11.1), center = v3(-0.4, 9, 1.3), radius = 9.1, pieces = 5 },
 	teddy = { size = v3(12.2, 15, 10), center = v3(0, 7.5, -1.5), radius = 6.9, pieces = 7 },
 	gramophone = { size = v3(13.9, 18.1, 12.9), center = v3(0.5, 9.1, -1.5), radius = 8.3, pieces = 5 },
@@ -2088,6 +2060,20 @@ function ToyModel.turn(model: Model, name: string, angle: number)
 	end
 	if joint and joint:IsA("Motor6D") then
 		joint.C0 = homeOf(joint) * CFrame.fromAxisAngle(joint:GetAttribute("Spin") :: Vector3, angle)
+	end
+end
+
+local CALM, HOT = Color3.fromRGB(176, 104, 38), Color3.fromRGB(255, 112, 20)
+
+function ToyModel.aim(model: Model, hot: boolean)
+	if (model:GetAttribute("Hot") == true) == hot then
+		return
+	end
+	model:SetAttribute("Hot", hot)
+	for _, part in model:GetChildren() do
+		if part.Name == "Sight" and part:IsA("BasePart") then
+			part.Color = if hot then HOT else CALM
+		end
 	end
 end
 

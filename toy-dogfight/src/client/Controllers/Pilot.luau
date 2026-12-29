@@ -148,6 +148,7 @@ local function correct(cf: any, speed: any)
 	local jump = not old or not was or (was.Position - cf.Position).Magnitude > NEAR
 	if old then
 		s.boost, s.rollCooldown = old.boost, old.rollCooldown
+		s.ice, s.iceShare, s.iceRest = old.ice, old.iceShare, old.iceRest
 	end
 	nudge = if jump or not was then Vector3.zero else was.Position - cf.Position
 	Pilot.state = s
@@ -269,8 +270,8 @@ end
 
 -- What you are nearly pointing at: an enemy's lead point, a job thing, a toy, something to smash or their base. Chosen a few
 -- times a second, followed every frame. With the trigger held, planes come first. It stops leaning before you are on top of it.
-local EXTRA: { [string]: number } = { carrier = -6, plane = 0, job = 0, goal = 0, toy = 3, smash = 5, base = 8 } -- degrees it counts as further off the nose
-local STOP: { [string]: number } = { carrier = 8, plane = 8, job = 8, goal = 3, toy = 22, smash = 2, base = 40 } -- studs
+local EXTRA: { [string]: number } = { carrier = -6, plane = 0, job = 0, op = 0, goal = 0, toy = 3, smash = 5, base = 8 } -- degrees it counts as further off the nose
+local STOP: { [string]: number } = { carrier = 8, plane = 8, job = 8, op = 14, goal = 3, toy = 22, smash = 2, base = 40 } -- studs
 local GOAL = 320 -- studs
 local GOING = -1
 local WAY_CONE = 40 -- degrees
@@ -431,7 +432,7 @@ local function step(dt: number)
 		return
 	end
 	if folder and folder:GetAttribute("Parked") == true then
-		left = 0 -- at the workbench in warmup: it waits on its shelf until the server launches it
+		left = 0 -- in the hangar in warmup: it waits on its shelf until the server launches it
 		ctx.Lock.step(nil, dt)
 		return
 	end

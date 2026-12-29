@@ -83,9 +83,12 @@ function RoomRules.event(kind: string, t: number, timetable: number?): (boolean,
 end
 
 local places: { [string]: Vector3 } = {}
-for _, e in Layout.Events do
-	places[e.kind] = e.position
-end
+Layout.onChange(function()
+	table.clear(places)
+	for _, e in Layout.Events do
+		places[e.kind] = e.position
+	end
+end)
 RoomRules.EventPlace = places
 
 function RoomRules.wind(_position: Vector3, _t: number, _timetable: number?): (Vector3, string?)

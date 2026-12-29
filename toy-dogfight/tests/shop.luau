@@ -99,13 +99,15 @@ do
 	local s = D.server()
 	local ann = s.join("Ann", 1)
 	local d = s.Profile.get(ann)
-	assert(s.act(ann, "BuyCosmetic", { id = "p_sky" }).error == "Not enough parts")
+	assert(s.act(ann, "BuyCosmetic", { id = "p_sky" }).error == "Not enough coins yet")
 	s.Profile.grant(ann, "test", 10000, 0)
 	assert(s.act(ann, "BuyCosmetic", { id = "p_sky" }).ok and d.parts == 9850)
-	assert(not s.act(ann, "BuyCosmetic", { id = "p_sky" }).ok and not s.act(ann, "BuyCosmetic", { id = "p_classic" }).ok and d.parts == 9850)
+	assert(
+		not s.act(ann, "BuyCosmetic", { id = "p_sky" }).ok and not s.act(ann, "BuyCosmetic", { id = "p_classic" }).ok and d.parts == 9850
+	)
 	s.wait(3)
 	assert(string.find(s.act(ann, "BuyCosmetic", { id = "p_gold" }).error, "level 40") and d.parts == 9850)
-	assert(not s.act(ann, "BuyCosmetic", { id = "dart" }).ok, "planes are only built")
+	assert(not s.act(ann, "BuyCosmetic", { id = "dart" }).ok, "planes have their own request")
 	assert(s.act(ann, "Equip", { slot = "Paint", id = "p_sky" }).ok)
 	s.quietCheck()
 end
@@ -213,7 +215,10 @@ do
 		changed[who] = (changed[who] or 0) + 1
 	end)
 	r = team(1)
-	assert(r.ok and r.count == 3 and r.code == s.Profile.view(p[1]).squad.code and #s.Profile.view(p[1]).squad.members == 4, "up to the limit")
+	assert(
+		r.ok and r.count == 3 and r.code == s.Profile.view(p[1]).squad.code and #s.Profile.view(p[1]).squad.members == 4,
+		"up to the limit"
+	)
 	assert(s.Social.squadOf(p[2]) == taken and s.Social.squadOf(p[8]) == 0, "nobody is taken out of another squad, no strangers")
 	local inside, told = {}, {}
 	for i = 3, 6 do
@@ -285,7 +290,10 @@ do
 	local view = s.Profile.view(ann)
 	assert(view.owned.p_picnic and view.owned.r_petal and view.owned.b_leaves and not view.owned.p_bubblegum and not view.vip)
 	assert(not d.owned.p_picnic and s.count("custom", "name", "LooksBought") == 1)
-	assert(s.act(ann, "Equip", { slot = "Paint", id = "p_picnic" }).ok and s.act(ann, "BuyCosmetic", { id = "p_picnic" }).error == "You already own that")
+	assert(
+		s.act(ann, "Equip", { slot = "Paint", id = "p_picnic" }).ok
+			and s.act(ann, "BuyCosmetic", { id = "p_picnic" }).error == "You already own that"
+	)
 	assert(not s.act(ann, "Prompt", { product = "set_picnic" }).ok, "never sold twice")
 	-- all the looks of a set earned with parts already
 	s.wait(3)
@@ -322,8 +330,17 @@ do
 	assert(made.ok and #made.data <= 200 and made.code == s.Profile.view(host).squad.code and s.act(host, "InviteData").code == made.code)
 	local now = math.floor(s.h.epoch + s.h.now)
 	local bad = {
-		"squad:ZZZZZ:" .. now, "squad:" .. made.code, "squad:" .. made.code .. ":" .. (now - 7300), "squad:" .. made.code .. ":" .. (now + 9999),
-		"squad:" .. made.code .. ":x", made.code, "{}", string.rep("squad:", 9999), 5, {}, true,
+		"squad:ZZZZZ:" .. now,
+		"squad:" .. made.code,
+		"squad:" .. made.code .. ":" .. (now - 7300),
+		"squad:" .. made.code .. ":" .. (now + 9999),
+		"squad:" .. made.code .. ":x",
+		made.code,
+		"{}",
+		string.rep("squad:", 9999),
+		5,
+		{},
+		true,
 	}
 	for i, text in bad do
 		s.launch[100 + i] = text
