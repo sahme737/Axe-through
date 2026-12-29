@@ -2,7 +2,7 @@
 -- The three moments people film (docs/OPS.md 8, gaming review 10). Everything is worked out from the seconds since the step was won: nothing is
 -- simulated, so whoever joins late sees the end of it. Part of OpProps, which calls it; the sounds are in Sounds.Payoffs.
 --   BigMoments.fort(parts, home, s)    the fort comes down in stages: left tower, right tower, and the keep at half speed. Its boxes stay lying
---   BigMoments.pour(way, s)            the net bursts: balls down the aisle, General Crumbs surfs past on a box lid and ends head first in the heap
+--   BigMoments.pour(way, s, fine, post?)           the net bursts: balls down the aisle, General Rook watches from his post, turns away and is gone
 --   BigMoments.drain(plug, s)          the whirlpool; silence; one glug; his hat
 --   BigMoments.lamp(i, count, s): number   0..1: the lamps of the hall go out one by one, the nearest to him last
 --   BigMoments.relight(i, count, s): number   and come on again when he is a good dog
@@ -12,7 +12,7 @@
 local Lighting = game:GetService("Lighting")
 
 local GeneralModel = require(game:GetService("ReplicatedStorage").Shared.GeneralModel)
-local Cast = require(script.Parent.Story.Cast)
+local OpModels = require(script.Parent.OpModels)
 
 local V3, cfn, angles, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
 local PARK = cfn(0, 4700, 0)
@@ -33,7 +33,7 @@ local BigMoments = {}
 local ctx: { [string]: any } = {}
 local home: Instance? = nil
 local heap: { Part } = {}
-local surfer: { crumbs: Cast.Mini, lid: Part }? = nil
+local watcher: { rig: OpModels.Rig, at: number }? = nil
 local pool: { foam: { Part }, dark: { Part }, bubble: Part, hat: { { part: BasePart, off: CFrame } } }? = nil
 local grade: ColorCorrectionEffect? = nil
 local coals: { BasePart } = {}
@@ -161,16 +161,16 @@ local function along(way: { Vector3 }, d: number): (Vector3, Vector3) -- place a
 	return way[1], Vector3.zAxis
 end
 
-function BigMoments.pour(way: { Vector3 }, s: number, fine: boolean)
+-- `post`: where the General stands meanwhile (as Layout.Op.crumbs, 7 over the floor)
+function BigMoments.pour(way: { Vector3 }, s: number, fine: boolean, post: Vector3?)
 	if s <= 0 then
 		for _, ball in heap do
 			ball:Destroy()
 		end
 		table.clear(heap)
-		if surfer then
-			surfer.crumbs.model:Destroy()
-			surfer.lid:Destroy()
-			surfer = nil
+		if watcher then
+			watcher.rig.remove()
+			watcher = nil
 		end
 		return
 	end
@@ -213,59 +213,34 @@ function BigMoments.pour(way: { Vector3 }, s: number, fine: boolean)
 		ctx.Effects.kick(0.35 * near(way[1], 400))
 	end
 
-	-- the General leaves
-	local rides, ends = SLOW.at + 1.1, SLOW.at + 4.4
-	local ride = surfer
-	if not ride then
-		ride = {
-			crumbs = Cast.general(home :: Instance, 2.6),
-			lid = part(Enum.PartType.Block, V3(15, 1, 20), rgb(196, 150, 96), Enum.Material.Cardboard),
-		}
-		surfer = ride
-	end
-	local r = ride :: { crumbs: Cast.Mini, lid: Part }
-	local u = math.clamp((w - rides) / (ends - rides), 0, 1)
-	r.crumbs.show(w > rides)
-	if w <= rides then
-		r.lid.CFrame = PARK
-	elseif u < 1 then
-		local p, dir = along(way, long * (0.2 + 0.76 * u))
-		local sway = math.sin(u * 15)
-		local deck = CFrame.lookAt(V3(p.X, 9 + math.abs(math.sin(u * 19)) * 3, p.Z), V3(p.X + dir.X, 9, p.Z + dir.Z))
-			* angles(0.12 * math.sin(u * 23), sway * 0.12, sway * 0.16)
-		r.lid.CFrame = deck
-		r.crumbs.talk(0.15)
-		r.crumbs.pose(deck * cfn(0, 0.5, 0) * angles(0, -0.9, 0), {
-			lean = V3(10, 0, sway * 14),
-			head = V3(-6, 40, 0),
-			armL = V3(150 + sway * 24, 0, 24),
-			armR = V3(150 - sway * 24, 0, 24),
-			elbowL = 60, -- he waves them about, bent
-			elbowR = 60,
-			legL = V3(24, 0, 14),
-			legR = V3(-20, 0, 14),
-			kneeL = 30,
-			kneeR = 36,
-		})
-	else -- head first in the heap. The legs say what he thinks
-		local p, dir = along(way, long * 0.96)
-		local rest = w - ends
-		local kick = math.sin(rest * 13) * 34 * math.max(0.25, 1 - rest / 3)
-		local spot = V3(p.X, 0, p.Z)
-		r.crumbs.talk(0)
-		r.crumbs.pose(CFrame.lookAt(spot, spot + dir) * cfn(0, 15, 0) * angles(math.pi * 0.94, 0, 0.12), {
-			armL = V3(10, 0, 30),
-			armR = V3(10, 0, 30),
-			legL = V3(kick, 0, 12),
-			legR = V3(-kick, 0, 12),
-			kneeL = 24 + kick * 0.5,
-			kneeR = 24 - kick * 0.5,
-		})
-		r.lid.CFrame = CFrame.lookAt(spot, spot + dir) * cfn(11, 7, 5) * angles(1.1, 0.4, 0)
-		if cue("plop", s, ends + SLOW.last * SLOW.rate) or cue("plop2", u, 1) then
-			ctx.Effects.chips("marbles", spot + V3(0, 6, 0), COLORS, 20, { dir = Vector3.yAxis, spread = 0.6, important = true })
-			ctx.Audio.at("SmashSqueak", spot)
+	-- the General stands on the edge while it all thunders past under him. Then he turns away, and the smoke has him
+	local comes, turns, ends = SLOW.at + 1.1, SLOW.at + 3, SLOW.at + 4.4
+	if not post or w <= comes or w >= ends then
+		if watcher then
+			watcher.rig.remove()
+			watcher = nil
 		end
+		return
+	end
+	local new = watcher or { rig = OpModels.build("general", fine), at = s }
+	watcher = new
+	local feet = post - V3(0, 7, 0)
+	local lead = along(way, long * math.clamp((w - SLOW.at) / 3.4, 0, 1)) -- the first of them
+	local yaw = math.atan2(feet.X - lead.X, feet.Z - lead.Z)
+	local middle = along(way, long * 0.45) - feet
+	local off = V3(-middle.X, 0, -middle.Z).Unit
+	local round = (math.atan2(-off.X, -off.Z) - yaw + math.pi) % TAU - math.pi
+	local gone = 4.5 * math.max(w - turns - 0.55, 0)
+	new.rig.pose(cfn(feet + off * gone) * angles(0, yaw + round * smooth((w - turns) / 0.65), 0), {
+		clock = s,
+		act = if w > turns then "leave" else "stand",
+		along = gone,
+		fade = 1 - math.min(smooth((w - comes) / 0.35), 1 - smooth((w - ends + 0.45) / 0.45)),
+		dt = math.clamp(s - new.at, 0, 0.1),
+	})
+	new.at = s
+	if cue("rookIn", s, comes + 0.5) or cue("rookOut", s, ends) then
+		ctx.Effects.emit("puff", feet + off * gone + V3(0, 6, 0), nil, rgb(74, 72, 76), 20, true, 2)
 	end
 end
 

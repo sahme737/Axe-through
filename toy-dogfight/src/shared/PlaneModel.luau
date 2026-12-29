@@ -19,6 +19,7 @@
 --   PlaneModel.split(planeId, look): {[piece]: Model}  each piece as its own Model at its place on the plane, for the burst.
 --   PlaneModel.sprue(planeId, built): Model            the kit frame, facing -Z, centred on its PrimaryPart.
 local Avatar = require(script.Parent.Config.Effects).Avatar
+local GeneralModel = require(script.Parent.GeneralModel)
 local Jets = require(script.Parent.Jets)
 local Kits = require(script.Parent.Config.Kits)
 local MeshKit = require(script.Parent.MeshKit)
@@ -1125,16 +1126,19 @@ local HATS: { [string]: (list: List, o: CFrame, bits: (fn: () -> ()) -> ()) -> (
 			ball(list, "HatB", v3(0.28, 0.28, 0.28), o * at(0, 1.2, 0.62))
 		end)
 	end,
-	general = function(list, o, bits) -- a bicorne: a round crown between two drooping points
-		ball(list, "HatA", v3(1.36, 1.16, 0.5), o * at(0, 0.42, 0))
-		ball(list, "HatB", v3(1.52, 1.32, 0.2), o * at(0, 0.44, 0)) -- gold braid over the top
-		for _, side in SIDES do
-			local a, b = o * v3(side * 1.12, -0.12, 0), o * v3(side * 0.1, 0.7, 0)
-			MeshKit.tri(list, "HatA", o * v3(side * 0.1, -0.06, 0), a, b, 0.34)
-			rod(list, "HatB", a, o * v3(side * 0.62, 0.42, 0), 0.13)
+	general = function(list, o, bits) -- his cap: a low tower with battlements, a brim like a blade
+		drum(list, "HatA", o * v3(0, 0.05, 0), o.YVector, 1.2, 0.14)
+		drum(list, "HatA", o * v3(0, 0.26, 0), o.YVector, 1.1, 0.34)
+		drum(list, "HatA", o * v3(0, 0.47, 0), o.YVector, 1.26, 0.12)
+		for i = 0, 5 do
+			local a = (i + 0.5) / 6 * 2 * math.pi
+			block(list, "HatA", v3(0.38, 0.17, 0.18), o * at(math.sin(a) * 0.53, 0.6, -math.cos(a) * 0.53) * CFrame.Angles(0, -a, 0))
 		end
-		bits(function() -- his biscuit, on the side the chase camera sees too
-			drum(list, "HatBiscuit", o * v3(0, 0.48, 0), o.ZVector, 0.42, 0.62)
+		block(list, "Dark", v3(0.86, 0.07, 0.5), o * at(0, 0.0, -0.68) * CFrame.Angles(math.rad(-14), 0, 0))
+		bits(function() -- his tower, on the side the chase camera sees too
+			for _, side in SIDES do
+				GeneralModel.rook(list, "HatRook", o * at(0, 0.29, side * 0.62), 0.34, 0.08)
+			end
 		end)
 	end,
 }

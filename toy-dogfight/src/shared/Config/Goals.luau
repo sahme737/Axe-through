@@ -58,7 +58,7 @@ local Daily: { [string]: { GoalDef } } = {
 		{ id = "e_match", text = "Finish %d missions or battles", event = "round", target = 2, reward = 40, level = 1 },
 		{ id = "e_battery", text = "Collect %d batteries", event = "battery", target = 80, reward = 40, level = 1 },
 		{ id = "e_smash", text = "Smash %d household things", event = "smash", target = 25, reward = 40, level = 1 },
-		{ id = "e_toy", text = "Pop %d enemy toys", event = "toy", target = 5, reward = 40, level = 1 },
+		{ id = "e_toy", text = "Destroy %d enemy toys", event = "toy", target = 5, reward = 40, level = 1 },
 	},
 	medium = { -- two or three
 		{ id = "m_op", text = "Win %d missions", event = "opWin", target = 2, reward = 60, level = 1 },
@@ -76,9 +76,9 @@ local Daily: { [string]: { GoalDef } } = {
 
 local Medals: { MedalDef } = {
 	{ id = "firstOp", text = "Win your first mission", event = "opWin", target = 1, reward = 20 },
-	{ id = "winToystorm", text = "Beat Fort Crumbs", event = "beatToystorm", target = 1, reward = 10 },
-	{ id = "winRubberduck", text = "Sink the Soggy Biscuit", event = "beatRubberduck", target = 1, reward = 10 },
-	{ id = "winBigbones", text = "Calm Rexy down", event = "beatBigbones", target = 1, reward = 10 },
+	{ id = "winToystorm", text = "Destroy The Keep", event = "beatToystorm", target = 1, reward = 10 },
+	{ id = "winRubberduck", text = "Sink The Black Tide", event = "beatRubberduck", target = 1, reward = 10 },
+	{ id = "winBigbones", text = "Beat the T-Rex", event = "beatBigbones", target = 1, reward = 10 },
 	{ id = "golden1", text = "Find a golden toy", event = "golden", target = 1, reward = 10 },
 	{ id = "friends1", text = "Win a mission with a friend", event = "opFriend", target = 1, reward = 20 },
 	{ id = "pilots10", text = "Bring 10 pilots to Mother Duck", event = "pilot", target = 10, reward = 50 },
@@ -95,7 +95,7 @@ local Medals: { MedalDef } = {
 	{ id = "down1000", text = "Shoot down 1,000 planes", event = "down", target = 1000, reward = 1000 },
 	{ id = "job50", text = "Win 50 team jobs in battles", event = "jobWin", target = 50, reward = 150 },
 	{ id = "smash1000", text = "Smash 1,000 household things", event = "smash", target = 1000, reward = 500 },
-	{ id = "toy500", text = "Pop 500 enemy toys", event = "toy", target = 500, reward = 1000 },
+	{ id = "toy500", text = "Destroy 500 enemy toys", event = "toy", target = 500, reward = 1000 },
 	{ id = "dodge25", text = "Roll away from 25 rockets", event = "dodge", target = 25, reward = 200 },
 	{ id = "win25", text = "Win 25 battles", event = "win", target = 25, reward = 250 },
 	{ id = "mvp10", text = "Be MVP 10 times", event = "mvp", target = 10, reward = 300 },

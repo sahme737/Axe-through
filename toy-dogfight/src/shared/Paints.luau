@@ -23,7 +23,7 @@ Paints.Shop = -1 -- "team" of a plane that shows a paint for sale: cream wings, 
 
 Paints.Squad = -2 -- "team" of the players' planes in the menu, the hangar and the missions: worn off-white and graphite, one
 -- orange accent. Battle keeps red and blue. A paint you bought still shows on the body.
-Paints.Crumbs = -3 -- "team" of General Crumbs' planes: near-black with dull red
+Paints.Crumbs = -3 -- "team" of General Rook's planes: near-black with dull red
 
 type Livery = { light: Color3, dark: Color3, accent: Color3 } -- wings and tail, body and undersides, stripes
 local LIVERY: { [number]: Livery } = {
@@ -167,7 +167,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		HatB = { color = hat.accent or cream.color, reflect = 0.08 },
 		HatYolk = { color = hat.accent or cream.color, reflect = 0.04 },
 		HatTea = { color = rgb(134, 74, 34), reflect = 0.2 },
-		HatBiscuit = { color = rgb(206, 134, 66) },
+		HatRook = { color = rgb(216, 132, 36) },
 		FlameA = { color = fire[1], clear = 0.5, material = Enum.Material.Neon },
 		FlameB = { color = fire[2], clear = 0.05, material = Enum.Material.Neon },
 		Lamp = { color = rgb(255, 238, 170), material = Enum.Material.Neon },

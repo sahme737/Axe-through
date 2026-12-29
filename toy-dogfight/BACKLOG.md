@@ -31,7 +31,8 @@
 - [~] Real players fly as their own mini avatar, with a parachute when shot down (`tests/avatars`). Seen in Studio with a real avatar on all six planes and under the parachute. Still to see there: the later fixes (3D jacket sleeves, tall hats, long hair, Loop seat, locked blue ring) and phone frame rate
 - [~] Missions as the main game (Syed, 2026-12-28; `docs/OPS.md`): three missions for up to 3 people on three new maps, bosses, MVP, whole planes and missiles for coins, night workshop menu (Syed picked it), six story films. Built and tested headless; a scripted pilot won all three in Studio. Still to see in Studio with a screen: film shots, map light, menu, frame rate
 - [x] Jets, workshop, posters and icons uploaded (private) and in the game (`assets/ids.json`)
-- [ ] PAUSED by Syed on 2026-12-29: the story films become bold and dramatic. State, open checks and the new script: `docs/RESUME.md`
+- [~] Action-movie version of the story (Syed, 2026-12-29; `docs/SCRIPT.md`): six films, General Rook, mission names and lines, film sounds picked by Syed. Built and tested headless. Still to do: upload the new `general` and `poster_toystorm` pictures (`upload/pictures_v2`), see the films in Studio (flame brightness, moonlight edges, street lamp cone, frame rate of the opening)
+- [ ] Still to see in Studio: bench on a phone and the Looks page, undersides and tail bands of the jets in flight, spectator camera 1 in the bathroom, hints beside the General on small phones, the Grizzly gun from a real button
 - [ ] Friends who press BATTLE together should land on the same server (`Match.luau`, only matters once the two places exist)
 - [ ] Museum sits at its limit of 9,500 instances and has 62 lamps: test on a real phone
 - [ ] Legend difficulty: proven winnable only with a pilot who never runs out of planes; needs a real person who dodges

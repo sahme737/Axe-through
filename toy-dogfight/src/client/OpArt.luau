@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local GeneralModel = require(Shared.GeneralModel)
 local MeshKit = require(Shared.MeshKit)
 local OpRules = require(Shared.OpRules)
 
@@ -32,8 +33,7 @@ OpArt.Paint = {
 	Rope = { color = rgb(150, 124, 84) },
 	Sail = { color = rgb(196, 178, 142), material = M.Fabric },
 	SailDark = { color = rgb(158, 138, 106), material = M.Fabric },
-	Biscuit = { color = rgb(190, 126, 62), material = M.Cardboard },
-	BiscuitDark = { color = rgb(128, 78, 38), material = M.Cardboard },
+	Rook = GeneralModel.Paint.Rook, -- his emblem
 	Ink = { color = rgb(26, 24, 30), reflect = 0.03 },
 	Flag = { color = rgb(30, 28, 34), material = M.Fabric },
 	White = { color = rgb(232, 226, 210), reflect = 0.05 },
@@ -281,8 +281,8 @@ function OpArt.collar(l: List)
 	end)
 end
 
--- The Soggy Biscuit -------------------------------------------------------------------------------------------------------
--- A black old galleon that somebody patched with biscuits. Origin on the water, bow at -Z.
+-- The Black Tide -----------------------------------------------------------------------------------------------------------
+-- A black old galleon that somebody patched with iron. Origin on the water, bow at -Z.
 
 local STATIONS = { -19, -16.5, -13, -7, 0, 8, 14, 18.5 }
 local FULL = { 0.06, 0.4, 0.7, 0.93, 1, 0.98, 0.9, 0.8 } -- how wide she is there
@@ -328,7 +328,7 @@ function OpArt.hull(l: List)
 				local near, far = V3(s * 9.2, 12.6, 0):Lerp(V3(s * 1.4, 34, 2), f), V3(s * 9.2, 12.6, 5.2):Lerp(V3(s * 1.4, 34, 2), f)
 				rod(l, "Rope", near, far, 0.18)
 			end
-			ball(l, "Biscuit", V3(0.8, 3.4, 4), cfn(s * 9.3, 3.8, 3) * angles(0, 0, rad(s * -18))) -- a patch
+			block(l, "Plate", V3(0.6, 3.4, 4), cfn(s * 9.45, 3.8, 3) * angles(0, 0, rad(s * -18))) -- a patch
 			for i = 0, 2 do
 				ball(l, "Iron", V3(0.5, 0.5, 0.5), cfn(s * 9.7, 3 + i * 0.9, 1.8 + i * 1.1))
 			end
@@ -356,17 +356,8 @@ function OpArt.hull(l: List)
 			end)
 		end
 	end
-	drum(l, "Biscuit", V3(0, 7.4, 20), Z, 6, 0.8) -- her name plate: one enormous biscuit
-	fine(l, function()
-		for i = 0, 15 do
-			local a = i / 16 * 2 * pi
-			drum(l, "Biscuit", V3(cos(a) * 3, 7.4 + sin(a) * 3, 20), Z, 0.9, 0.8)
-		end
-		for i = 0, 5 do
-			local a = i / 6 * 2 * pi
-			drum(l, "BiscuitDark", V3(cos(a) * 1.6, 7.4 + sin(a) * 1.6, 20.4), Z, 0.5, 0.2)
-		end
-	end)
+	block(l, "Plate", V3(6.6, 7.6, 0.6), cfn(0, 7.4, 19.7) * angles(rad(9), 0, 0)) -- an iron plate with his tower on it
+	GeneralModel.rook(l, "Rook", cfn(0, 7.4, 20.1) * angles(rad(9), 0, 0), 4.6, 0.5)
 	each(function(s) -- lanterns and corner posts
 		rod(l, "Brass", V3(s * 7.4, 20, 18.6), V3(s * 7.6, 22.6, 19.4), 0.4)
 		drum(l, "Fire", V3(s * 7.6, 23.8, 19.4), Y, 1.5, 2)
@@ -374,7 +365,7 @@ function OpArt.hull(l: List)
 		drum(l, "Iron", V3(s * 7.6, 22.7, 19.4), Y, 1.9, 0.4)
 		ball(l, "Brass", V3(1.4, 11, 1.4), cfn(s * 8.1, 15, 18.7))
 	end)
-	-- bow: a long bowsprit, a ram and a grinning gingerbread skull
+	-- bow: a long bowsprit, a ram and an armoured prow
 	rod(l, "WoodDark", V3(0, 11, -15), V3(0, 19, -31), 1.3)
 	rod(l, "WoodDark", V3(0, 12.6, -18.4), V3(0, -3.4, -15.4), 1.4)
 	fine(l, function()
@@ -383,18 +374,19 @@ function OpArt.hull(l: List)
 			rod(l, "Rope", V3(0, 17, -27), V3(s * 5, 12.6, -14.4), 0.2)
 		end)
 	end)
-	ball(l, "Biscuit", V3(5, 5.2, 4.4), cfn(0, 9.8, -19.2))
-	block(l, "Biscuit", V3(3, 2.4, 2.6), cfn(0, 6.7, -19.8) * angles(rad(8), 0, 0))
-	each(function(s)
-		ball(l, "Ink", V3(1.8, 2, 1.6), cfn(s * 1.15, 9.4, -20.7) * angles(0, rad(s * -14), rad(s * -18)))
-		ball(l, "Eye", V3(0.45, 0.45, 0.5), cfn(s * 1.05, 9.2, -21.3), "Eye")
-		block(l, "BiscuitDark", V3(2.4, 0.8, 1), cfn(s * 1.2, 10.7, -20.9) * angles(0, rad(s * -14), rad(s * 20)))
-		rod(l, "Biscuit", V3(-3.6 * s, 4.4, -18.6), V3(3.6 * s, 7.4, -18.4), 1)
-		tri(l, "Ink", V3(0, 7.5, -21.2), V3(0, 8.3, -21.2), V3(s * 0.45, 7.5, -21.2), 0.4)
+	each(function(s) -- two armour plates that meet in an edge, a slit of light in each
+		block(l, "Plate", V3(4.6, 7.6, 0.8), cfn(s * 1.75, 8.4, -19.9) * angles(0, rad(s * -38), 0))
+		block(l, "PlateEdge", V3(4.8, 0.6, 1.1), cfn(s * 1.75, 12, -19.9) * angles(0, rad(s * -38), 0))
+		block(l, "PlateEdge", V3(4.8, 0.6, 1.1), cfn(s * 1.75, 4.8, -19.9) * angles(0, rad(s * -38), 0))
+		block(l, "Ink", V3(2.9, 1.1, 0.5), cfn(s * 1.9, 9.8, -20.2) * angles(0, rad(s * -38), rad(s * 9)))
+		block(l, "Eye", V3(2.3, 0.45, 0.4), cfn(s * 1.92, 9.8, -20.36) * angles(0, rad(s * -38), rad(s * 9)), "Eye")
+		fine(l, function()
+			for i = 0, 2 do
+				ball(l, "Iron", V3(0.5, 0.5, 0.5), cfn(s * (0.9 + i * 0.95), 6.2, -20.95 + i * 0.75))
+			end
+		end)
 	end)
-	for i = -2, 2 do
-		block(l, "White", V3(0.44, 1.1, 0.4), cfn(i * 0.55, 6.6, -21.2 + math.abs(i) * 0.1))
-	end
+	rod(l, "PlateEdge", V3(0, 3.6, -20.6), V3(0, 12.8, -21.6), 0.9)
 end
 
 -- origin: its foot on the deck
@@ -442,17 +434,7 @@ function OpArt.mast(l: List)
 			)
 		end
 	end
-	drum(l, "Biscuit", V3(0, 14.8, -4.9), Z, 6.4, 0.5) -- his badge: a biscuit with a bite out of it
-	fine(l, function()
-		for i = 2, 13 do
-			local a = i / 14 * 2 * pi
-			drum(l, "Biscuit", V3(cos(a) * 3.2, 14.8 + sin(a) * 3.2, -4.9), Z, 1, 0.5)
-		end
-		each(function(s)
-			ball(l, "BiscuitDark", V3(1.4, 1.7, 0.5), cfn(s * 1.2, 15.4, -5.2))
-		end)
-		block(l, "BiscuitDark", V3(2.4, 0.5, 0.3), cfn(0, 13.4, -5.2))
-	end)
+	GeneralModel.rook(l, "Rook", cfn(0, 14.6, -4.95), 5, 0.4) -- his tower
 	-- a black flag, in three folds
 	for i = 0, 2 do
 		block(
@@ -463,8 +445,7 @@ function OpArt.mast(l: List)
 		)
 	end
 	each(function(s)
-		drum(l, "Biscuit", V3(s * 0.2, 37.8, 3.7), X, 2.8, 0.3) -- the same biscuit
-		drum(l, "Flag", V3(s * 0.22, 38.9, 4.7), X, 1.1, 0.32) -- and the bite
+		GeneralModel.rook(l, "Rook", cfn(s * 0.24, 37.8, 3.4) * angles(0, rad(90), 0), 2.3, 0.2) -- the same tower
 	end)
 end
 
@@ -642,8 +623,8 @@ function OpArt.crown(l: List)
 	drum(l, "Navy", V3(0, 2.6, -10), Y, 23.4, 5)
 	drum(l, "White", V3(0, 6.4, -10), Y, 28, 3)
 	drum(l, "White", V3(0, 8.2, -10), Y, 24, 1.4)
-	drum(l, "Gold", V3(0, 3.4, -21.9), Z, 5.4, 0.8)
-	drum(l, "Biscuit", V3(0, 3.4, -22.3), Z, 4, 0.6)
+	drum(l, "Iron", V3(0, 3.4, -21.9), Z, 5.4, 0.8)
+	GeneralModel.rook(l, "Rook", cfn(0, 3.4, -22.4), 2.9, 0.4)
 	fine(l, function()
 		each(function(s)
 			for i = 0, 3 do

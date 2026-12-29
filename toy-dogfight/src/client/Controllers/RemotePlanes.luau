@@ -23,6 +23,7 @@ local Fx = require(Shared.Config.Effects)
 local Kits = require(Shared.Config.Kits)
 local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
+local MeshKit = require(Shared.MeshKit)
 local Net = require(Shared.Net)
 local PickupModel = require(Shared.PickupModel)
 local Paints = require(Shared.Paints)
@@ -52,6 +53,7 @@ type Plane = {
 	hubs: { Hub },
 	key: string, -- what the model shows
 	want: string, -- what it should show
+	whole: string, -- were the uploaded meshes of its kind there?
 	planeId: string,
 	look: Types.Look,
 	down: boolean,
@@ -108,6 +110,7 @@ for n = 1, MatchConfig.Seats do
 		hubs = {},
 		key = "",
 		want = "",
+		whole = "",
 		planeId = "",
 		look = { paint = "", decal = "", trail = "", burst = "", propeller = "", team = 0 },
 		down = true,
@@ -230,8 +233,12 @@ local function readLook(p: Plane)
 	end
 	local power = f:GetAttribute("Power")
 	look.toys = if type(power) == "number" and power > 1 then math.min(power, 5) else 0 -- nothing at POWER 1
+	-- uploaded meshes that arrived late: taken over between two flights, never in the air
+	if p.cf == nil or p.key == "" or p.whole == "" then
+		p.whole = tostring(MeshKit.whole(p.planeId))
+	end
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{look.team}|{detail}|{finest(p)}|{p.wantRider or 0}`
+	p.want = `{p.planeId}|{p.whole}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{look.team}|{detail}|{finest(p)}|{p.wantRider or 0}`
 end
 
 -- Who gets their avatar in the cockpit: you, then the lowest seats, as many as this device should draw

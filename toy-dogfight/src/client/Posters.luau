@@ -133,7 +133,7 @@ SCENES.toystorm = {
 	light = rgb(255, 150, 84),
 	from = V3(-0.7, -0.4, 0.45), -- from the right, a little behind him
 	ambient = rgb(60, 50, 66),
-	title = { "TOY", "RAID" },
+	title = { "MIDNIGHT" },
 	draw = function(world, dark)
 		local l = MeshKit.list("fort")
 		glow(l, "Ember", V3(9, 2, -74), 46, 54, 18)
@@ -178,7 +178,7 @@ SCENES.rubberduck = {
 	light = rgb(255, 196, 132),
 	from = V3(-0.5, -0.5, -0.7),
 	ambient = rgb(56, 80, 92),
-	title = { "RUBBER", "DUCK" },
+	title = { "DEEP", "WATER" },
 	draw = function(world, dark)
 		local l = MeshKit.list("sea")
 		local moon = V3(4, 8.4, -86)
@@ -210,7 +210,7 @@ SCENES.bigbones = {
 	light = rgb(236, 232, 226),
 	from = V3(0.55, -0.75, -0.35),
 	ambient = rgb(70, 80, 116),
-	title = { "BIG", "BONES" },
+	title = { "BONEYARD" },
 	draw = function(world, dark)
 		local l = MeshKit.list("hall")
 		drum(l, "MoonWarm", V3(1, 9.6, -92), Z, 40, 0.3)

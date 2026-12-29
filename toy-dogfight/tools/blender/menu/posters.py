@@ -12,7 +12,7 @@ def wood(name, col, ring=1.0, chips=.5, scale=(1, 7, 7)):
     m.set(col=m.mix(chip, c, srgb(176, 140, 98)), rough=m.rng(f, .3, .7, .38, .62), coat=.1); m.set(normal=m.bump(n, .25, .01)); return m.m
 
 def storm(samples):
-    """Fortress of toy blocks on the shop floor at night, searchlights, and the tin general behind it."""
+    """Fortress of toy blocks on the shop floor at night, searchlights, and General Rook behind it."""
     random.seed(11); s = bpy.context.scene; world((20, 34, 62), .10)
     cols = [(126, 58, 44), (54, 74, 92), (150, 128, 88), (72, 82, 66), (92, 66, 48), (140, 92, 46)]
     ms = [wood(f"bl{i}", c) for i, c in enumerate(cols)]; dk = painted("iron", (40, 42, 46), chips=.5); brass = steel("brass", (176, 128, 66), .28, (1, 1, 20))
@@ -38,7 +38,7 @@ def storm(samples):
     for x, y, zt in tops[:4]:                                                                                     # cotton-reel guns
         cyl("reel", .5, 1.0, (x, y - .4, zt + .6), (0, 90, 0), .05, 32, brass); lathe("barrel", [(.2, 0), (.28, .1), (.2, .3), (.16, 1.9), (.21, 1.95), (.21, 2.2), (.12, 2.2)], (x, y - .5, zt + .8), (66, 0, 30 if x < 0 else -30), 32, dk)
     x, y, zt = tops[2]; cone = lathe("spire", [(2.3, 0), (2.15, .15), (.1, 4.2), (.0, 4.3)], (x, y, zt), (0, 0, 0), 48, painted("spire", (108, 44, 34), chips=.5)); tube("pole", [(x, y, zt + 4.2), (x, y, zt + 6.6)], .06, brass)
-    fv = [(x + a * 2.6, y + .35 * math.sin(a * 5), zt + 6.4 - .2 * a - b * (1.2 - .3 * a)) for a in np.linspace(0, 1, 16) for b in (0, .5, 1)]; mesh("flag", *rings(np.array(fv).reshape(16, 3, 3), closed=False, caps=(False, False)), True, plain("flag", (170, 70, 26), .8))
+    fv = [(x + a * 2.6, y + .35 * math.sin(a * 5), zt + 6.4 - .2 * a - b * (1.2 - .3 * a)) for a in np.linspace(0, 1, 16) for b in (0, .5, 1)]; mesh("flag", *rings(np.array(fv).reshape(16, 3, 3), closed=False, caps=(False, False)), True, plain("flag", (44, 47, 56), .8))
     warm = glow("win", (255, 158, 62), 14)
     for x, z in ((-7.0, 4.2), (7.8, 6), (-5.0, 11), (-1.6, 8.8), (4.4, 7.4), (.6, 7.0)):                          # lit slits
         yy = {-7.0: -1.72, 7.8: -1.32, -5.0: 2.76, -1.6: 4.95, 4.4: 3.26, .6: 4.95}[x]; box("slit", (.28, .1, .8), (x, yy, z), (0, 0, 0), 0, warm)
@@ -47,9 +47,9 @@ def storm(samples):
         for i in range(7): box("shelf", (1.2 if sx else 1, 70, .8), (sx * 27, 30, i * 9), (0, 0, 0), .1, dk)
         for i in range(34):
             h = random.uniform(3, 7); z = random.randint(0, 5) * 9 + .4; box("toybox", (5, random.uniform(3, 7), h), (sx * 29, random.uniform(0, 60), z + h / 2), (0, 0, random.uniform(-9, 9)), .08, random.choice(ms))
-    # -- the tin general, waist up, behind the walls
-    from general import general; general((1.0, 26, 25.8), 7.0, 16); light("AREA", (3.5, 9, 20), (1.0, 22, 33), 4200, (255, 150, 84), 4)
-    for sx in (-1, 1): light("SPOT", (1.0 + sx * 1.6, 21.4, 32.9), (sx * 10, -34, 2), 26000, (255, 130, 40), .3, 9, .6, vol=1.4)
+    # -- General Rook, waist up, behind the walls
+    from general import general; general((1.0, 26, 25.4), 8.8, 7); light("AREA", (3.5, 9, 20), (1.0, 22, 33), 4200, (255, 150, 84), 4)
+    for sx in (-1, 1): light("SPOT", (1.0 + sx * 1.76, 20.4, 33.2), (sx * 10, -34, 2), 26000, (255, 130, 40), .3, 9, .6, vol=1.4)
     light("AREA", (1.0, 13.5, 19), (1.0, 22, 32), 1500, (255, 150, 70), 6); light("AREA", (-12, 10, 40), (1, 24, 34), 2600, (150, 184, 255), 5)
     # searchlights
     for (x, y, zt), to in zip(tops[:4], ((-24, 8, 50), (25, 10, 50), (-16, 20, 70), (17, 4, 60))):

@@ -148,7 +148,7 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "h_chef", slot = "Hat", name = "Chef's hat", price = 1, stars = 12, level = 99, order = 6, vip = false, earn = "Get 12 stars", design = "chef", main = rgb(255, 255, 255), accent = rgb(226, 230, 236) },
 	{ id = "h_duck", slot = "Hat", name = "Tiny duck", price = 1, stars = 18, level = 99, order = 7, vip = false, earn = "Get 18 stars", design = "duck", main = rgb(255, 214, 50), accent = rgb(255, 140, 40) },
 	{ id = "h_wizard", slot = "Hat", name = "Wizard hat", price = 1, stars = 22, level = 99, order = 8, vip = false, earn = "Get 22 stars", design = "wizard", main = rgb(86, 70, 170), accent = rgb(255, 226, 110) },
-	{ id = "h_crumbs", slot = "Hat", name = "The General's hat", price = 1, stars = 27, level = 99, order = 9, vip = false, earn = "Get all 27 stars", design = "general", main = rgb(44, 45, 52), accent = rgb(244, 190, 74) },
+	{ id = "h_crumbs", slot = "Hat", name = "The General's hat", price = 1, stars = 27, level = 99, order = 9, vip = false, earn = "Get all 27 stars", design = "general", main = rgb(44, 45, 52), accent = rgb(216, 132, 36) },
 }
 
 return {

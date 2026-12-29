@@ -706,7 +706,7 @@ do
 	fly(h)
 	h.sit()
 	h.step(1 / 60, 120)
-	h.C("Feed").banner("FORT CRUMBS!", "", 0, 9)
+	h.C("Feed").banner("THE KEEP!", "", 0, 9)
 	h.step(1 / 60, 10)
 	local banner = h.find("Feed", "Banner")
 	assert(banner.Visible)
@@ -1199,7 +1199,7 @@ for _, size in { { 1280, 720, false }, { 667, 375, true } } do
 	assert(not h.C("Briefing").isOpen(), "the story first")
 	skipFilms(h)
 	h.step(1 / 60, 30)
-	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "RAID") and not shown(h, "Hud") and not shown(h, "Mission"), "the card, and no gauges under it")
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "MIDNIGHT") and not shown(h, "Hud") and not shown(h, "Mission"), "the card, and no gauges under it")
 	for _, step in Ops.Operations.toystorm.steps do
 		assert(says(h.gui.Briefing, step.text), "three steps")
 	end
@@ -1234,10 +1234,10 @@ for _, size in { { 1280, 720, false }, { 667, 375, true } } do
 	assert(not h.find("Mission", "Spare").Visible, "endless planes are not counted")
 	f:SetAttribute("Lives", 4)
 	f:SetAttribute("ShareKind", "boss")
-	f:SetAttribute("Boss", "Soggy Biscuit")
+	f:SetAttribute("Boss", "The Black Tide")
 	f:SetAttribute("Share", 0.4)
 	h.step(1 / 60, 40)
-	assert(h.find("Mission", "Spare").Visible and h.find("Mission", "Boss").Visible and says(h.gui.Mission, "SOGGY BISCUIT"))
+	assert(h.find("Mission", "Spare").Visible and h.find("Mission", "Boss").Visible and says(h.gui.Mission, "THE BLACK TIDE"))
 	-- it opens and shuts: the bar says it. What you guard is green and fills
 	local bar, Mine = h.find("Mission", "Boss"), h.require("Shared/Config/Ui").Mission
 	f:SetAttribute("Open", false)
@@ -1251,9 +1251,9 @@ for _, size in { { 1280, 720, false }, { 667, 375, true } } do
 	h.step(1 / 60, 2)
 	assert(not says(bar, Mine.open) and h.find("Mission", "Fill").BackgroundColor3 == h.require("Shared/Config/Theme").Menu.good, "guarding")
 	f:SetAttribute("ShareKind", "boss")
-	h.receive("Game", "Op", { state = "line", text = "My poor biscuit!", mood = "cross" })
+	h.receive("Game", "Op", { state = "line", text = "You sank my ship. Now it's personal.", mood = "cross" })
 	h.step(1 / 60, 160)
-	assert(h.find("Mission", "General").Visible and says(h.gui.Mission, "My poor biscuit!"), "his line")
+	assert(h.find("Mission", "General").Visible and says(h.gui.Mission, "You sank my ship. Now it's personal."), "his line")
 	h.step(1 / 60, 240)
 	assert(not h.find("Mission", "General").Visible)
 	h.click(h.find("Mission", "Calls"))
@@ -1452,13 +1452,13 @@ do
 	h.step(1 / 60, 3)
 	skipFilms(h)
 	h.step(1 / 60, 10)
-	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "RAID"), "the mission that was asked for")
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "MIDNIGHT"), "the mission that was asked for")
 	h.receive("Game", "Op", { state = "brief", id = "bigbones", level = 1 })
 	h.step(1 / 60, 3)
-	assert(not says(h.gui.Briefing, "RAID"), "the old card is gone")
+	assert(not says(h.gui.Briefing, "MIDNIGHT"), "the old card is gone")
 	skipFilms(h)
 	h.step(1 / 60, 10)
-	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "BONES"), "the card of the new one")
+	assert(h.C("Briefing").isOpen() and says(h.gui.Briefing, "BONEYARD"), "the card of the new one")
 	clean(h, "another card")
 end
 print("ui: the right briefing card")
@@ -1553,7 +1553,7 @@ for _, size in { { 1280, 720 }, { 1180, 820 }, { 844, 390 }, { 568, 320 } } do
 end
 print("ui: what to save for, four posters")
 
--- After Rubber Duck the free try of the jet; after all three the battle, once
+-- After Deep Water the free try of the jet; after all three the battle, once
 do
 	local view = { parts = 500, tried = {}, stats = { op = 3 }, ops = { toystorm = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 }, rubberduck = { stars = 2, best = 1, level = 1, byLevel = { 2, 0, 0 }, fails = 0 } } }
 	local function ending(change, id, win, refuse)

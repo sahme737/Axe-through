@@ -478,7 +478,7 @@ local goers: { { Cell } } = {
 	},
 }
 
--- 5 MAKE A MESS, with one bay that General Crumbs has already tidied ---------------------------------------------------------------
+-- 5 MAKE A MESS, with one bay that General Rook has already emptied ---------------------------------------------------------------
 local function dull(c: Kit, words: string)
 	for i = 0, 3 do
 		Goods.pack(c, v3(-12.6 + i * 8.4, 0, 5), 7.4, 16, 8, P.grey, Kit.shade(P.grey, 1.1), words)
@@ -546,7 +546,7 @@ local mess: { { Cell } } = {
 			dull(c, "BEIGE")
 		end,
 		function(c)
-			dull(c, "TIDY")
+			dull(c, "SEIZED")
 			c:rod(v3(12.6, 16, 9), v3(12.6, 21.6, 9), 0.2, P.tin, FINE)
 		end,
 	},
@@ -841,9 +841,9 @@ function Shelves.build(root: Kit)
 	end
 	pushedOut(root, -148, 1)
 	pushedOut(root, -80, 1)
-	-- the General's work, signed
+	-- the General's order, signed
 	local k = root:group("Notice", CFrame.new(83.2, 0, -44) * CFrame.Angles(0, rad(-90), 0))
-	sign(k, v3(0, 60, 1.4), 24, 8, "THIS SHELF IS TIDY. BE LIKE THIS SHELF.\nGen. Crumbs", P.paper, Goods.BROWN, {
+	sign(k, v3(0, 60, 1.4), 24, 8, "THIS AISLE BELONGS TO ME.\nGENERAL ROOK", P.paper, Goods.BROWN, {
 		font = Enum.Font.SpecialElite,
 		turn = -2,
 	})

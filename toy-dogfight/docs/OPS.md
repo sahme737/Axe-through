@@ -54,16 +54,16 @@ Full overhaul: your plane, big and real, in a real 3D place in the house, with y
 
 ## 6. Three operations, three new maps
 *Step order of 2 and 3: section 8, gaming review 1, and `Config/Ops`.*
-Syed (8:55 PM): "build out 3 different missions and maps. build it very high quality like our current map is." Each map is its own place with its own light, colours and story, as detailed as the house (docs/LOOK.md rules hold: no Fabric, no slop, every shelf has a story). The house stays the Battle map. The villain is **General Crumbs**, a pompous wind-up toy general who wants all toys to be tidy and boring. Bright, funny, bloodless; toys pop and tumble.
+Syed (8:55 PM): "build out 3 different missions and maps. build it very high quality like our current map is." Each map is its own place with its own light, colours and story, as detailed as the house (docs/LOOK.md rules hold: no Fabric, no slop, every shelf has a story). The house stays the Battle map. The villain is **General Rook**: calm, cold, sure of himself (section 10, `SCRIPT.md`). Played straight, like an action film; the only comedy is the place it happens in. Bloodless: planes break, pilots parachute.
 
-**1. OPERATION TOY RAID. Map `toystore`: a toy shop at night.** Aisles as canyons, glowing shop sign and rainy city lights through the front window, model railway shelf, ball pit, claw machine, giant teddy wall, till, stock room behind a half open roller shutter. *Destroy a base.*
- 1. "Smash the 3 searchlights" (toy towers on shelf tops). 2. "Grab the shutter key and bring it to the lock": the shutter rattles up and opens the stock room. 3. "Blow up Fort Crumbs": a cardboard-and-brick fortress of stacked boxes with three weak spots (turrets, gate, core) that open one after another; at the end it collapses and the ball pit net bursts: thousands of colours.
+**1. OPERATION MIDNIGHT. Map `toystore`: a toy shop at night.** Aisles as canyons, glowing shop sign and rainy city lights through the front window, model railway shelf, ball pit, claw machine, giant teddy wall, till, stock room behind a half open roller shutter. *Destroy a base.*
+ 1. "Destroy the 3 searchlights" (toy towers on shelf tops). 2. "Bring the key to the lock": the shutter rattles up and opens the stock room. 3. "Destroy The Keep": a cardboard-and-brick fortress of stacked boxes with three weak spots (turrets, gate, core) that open one after another; at the end it collapses and the ball pit net bursts: thousands of colours.
 
-**2. OPERATION RUBBER DUCK. Map `bathroom`: a flooded bathroom, morning sun, steam and soap bubbles.** Water 20 studs deep over the floor and a full bath like a harbour, towels as mountains, shower as a waterfall, mirror cabinet, laundry basket cave, toilet with a whirlpool (kept funny and clean). *Rescue.*
- 1. "Pop the 4 bath boats". 2. "Free the 3 pilots from the soap bubbles and fly them to the Mother Duck" (a huge calm rubber duck that quacks and opens its hat). 3. Boss "The Soggy Biscuit", a pirate bath galleon that sails round the tub: cannons, then mast, then hull; at the end somebody pulls the plug and it spins down the drain with a glug.
+**2. OPERATION DEEP WATER. Map `bathroom`: a flooded bathroom, morning sun, steam and soap bubbles.** Water 20 studs deep over the floor and a full bath like a harbour, towels as mountains, shower as a waterfall, mirror cabinet, laundry basket cave, toilet with a whirlpool (kept funny and clean). *Rescue.*
+ 1. "Sink the 4 gunboats". 2. "Bring 3 pilots to Mother Duck" (a huge calm rubber duck that quacks and opens its hat). 3. Boss "The Black Tide", a warship that sails round the tub: cannons, then mast, then hull; at the end somebody pulls the plug and it spins down the drain with a glug.
 
-**3. OPERATION BIG BONES. Map `museum`: a natural history museum at night.** Great hall with a T-Rex skeleton under a glass dome and moon, whale hanging from the ceiling, planets room, mummy corner, balconies, gift shop, blue moonlight against warm display lights. *Grab, then defeat a boss.*
- 1. "Smash the 4 alarm boxes". 2. "Grab the Golden Egg and carry it to the crane": the enemy wants it back; dropped, it can be picked up again. 3. The T-Rex skeleton wakes up: boss **Rexy**, stomps round the hall, tries to bite, roars bones, chases whoever has hit it last; hit the glowing collar three times over (three phases), then it sits down like a good dog and wags its tail.
+**3. OPERATION BONEYARD. Map `museum`: a natural history museum at night.** Great hall with a T-Rex skeleton under a glass dome and moon, whale hanging from the ceiling, planets room, mummy corner, balconies, gift shop, blue moonlight against warm display lights. *Grab, then defeat a boss.*
+ 1. "Smash the 4 alarm boxes". 2. "Bring the egg to the crane": the enemy wants it back; dropped, it can be picked up again. 3. The T-Rex skeleton wakes up: boss **Rexy**, stomps round the hall, tries to bite, roars bones, chases whoever has hit it last; hit the glowing collar three times over (three phases), then it calms down and obeys you, not Rook.
 
 Each step ends with something big and visible happening to the map.
 
@@ -74,11 +74,11 @@ In `Shared/Maps/<Id>.luau`. **Every `Op` value is a list `{ Vector3 }`, also whe
 |---|---|---|---|
 | all | `start` | 1 | The middle of the squad's launch place; the 6 or more `Shelves` of that room are within 60 of it, facing the first step |
 | all | `enemies` | 6 | In the air, free 12, where enemy planes appear: spread over the map, out of sight of `start`, at least 120 from it |
-| all | `crumbs` | 1 | Where General Crumbs stands and shouts: high, easy to see, never in the line of fire. Free 6 |
+| all | `crumbs` | 1 | Where General Rook stands: high, easy to see, never in the line of fire. Free 6 |
 | all | `finish` | 1 | Where the closing camera looks: the biggest payoff of the map |
 | all | `golden` | 6 or more | Hiding places of the golden toy (one a mission): free 12, off the direct way, seen from one side at least, half of them within 60 of a step's place |
 | `ToyStore` | `tower` | 1 | First flight: a tower of blocks 3 s straight ahead of `start` (110 to 130), before the first searchlight. It bursts when flown through; its model `BlockTower` is not solid |
-| | `tv` | 1 | Shop television with Crumbs on it, seen from between `tower` and the first light. Part `Screen` in model `ShopTv` |
+| | `tv` | 1 | Shop television with Rook on it, seen from between `tower` and the first light. Part `Screen` in model `ShopTv` |
 | | `lights` | 3 | Searchlight heads on shelf tops, hit radius 8. In order: the first 60 to 100 past `tower`, room to topple like a tree; the second stands beside the claw machine and falls into it; the third is seen together with the shop sign. 100 to 180 apart |
 | | `key` | 1 | Where it hangs, free 14 and 60 clear above (it comes down on a parachute), 120 to 220 from the lock |
 | | `lock` | 1 | The big keyhole beside the shutter: carried within 25 it counts, so free 25 in front |
@@ -104,7 +104,7 @@ In `Shared/Maps/<Id>.luau`. **Every `Op` value is a list `{ Vector3 }`, also whe
 
 | Map | Models the builder makes | Made by graphics, not by the map (leave the place empty) |
 |---|---|---|
-| `ToyStore` | `Searchlight1-3` (part `Head` turns; topples), `ShutterLock`, `Shutter` (goes up; solid until then, and Nav links through it are listed in `Op.gated`), `FortTurret1-3`, `FortGate`, `FortCore`, `FortShell` (everything else of the fort, comes down), `PitNet`, `BlockTower`, `ShopTv`, `ShopSign` (dark until step 1 is done), `ClawMachine` | Key, General Crumbs |
+| `ToyStore` | `Searchlight1-3` (part `Head` turns; topples), `ShutterLock`, `Shutter` (goes up; solid until then, and Nav links through it are listed in `Op.gated`), `FortTurret1-3`, `FortGate`, `FortCore`, `FortShell` (everything else of the fort, comes down), `PitNet`, `BlockTower`, `ShopTv`, `ShopSign` (dark until step 1 is done), `ClawMachine` | Key, General Rook |
 | `Bathroom` | `BathPlug`, `PlugChain`, `BathWater`, `FloodWater`, `Shower` | Mother Duck, boats, bubbles with pilots, the galleon |
 | `Museum` | `Alarm1-4` (part `Lamp` blinks), `EggGlass` (pops when shot), `TailPillar`, `Crane` (part `Hook` lifts), `RexyStand` (rope and sign) | Egg, Rexy asleep and awake |
 
@@ -134,19 +134,19 @@ In `Shared/Maps/<Id>.luau`. **Every `Op` value is a list `{ Vector3 }`, also whe
 12. Rexy leaves a person alone after 8 s and an escape arrow always shows.
 
 ### From the gaming review (decided: these are in)
-1. **Three different openings.** Toy Raid: smash searchlights. **Rubber Duck: 1. free the 3 pilots and bring them to the Mother Duck** (freed pilots hang on a string behind your plane, one trip can bring all; the bath boats shoot soap), **2. pop the 4 bath boats, 3. the galleon.** **Big Bones: 1. grab the Golden Egg and carry it to the crane (taking it sets off the alarm), 2. smash the 4 alarm boxes, 3. Rexy wakes.** This replaces the order in section 6.
+1. **Three different openings.** Midnight: destroy searchlights. **Deep Water: 1. free the 3 pilots and bring them to the Mother Duck** (freed pilots hang on a string behind your plane, one trip can bring all; the bath boats shoot soap), **2. sink the 4 gunboats, 3. the warship.** **Boneyard: 1. grab the Golden Egg and carry it to the crane (taking it sets off the alarm), 2. smash the 4 alarm boxes, 3. Rexy wakes.** This replaces the order in section 6.
 2. Carriers keep guns and boost. A dropped thing waits 15 s where it fell.
 3. **Easy at time zero:** 30 s of overtime with one more wingman, once; then it is a failure like any other.
-4. **First visit: no menu.** A new player flies at once in the toy store, "Drag to steer": 3 s block tower to fly through that bursts; 8 s Crumbs on a shop television "WHO is making that MESS?"; 14 s first searchlight topples like a tree; 25 s two slow robots cross in front; 40 s the second light falls into the claw machine, batteries, POWER UP; 55 s first free missile with the target locked; 70 s third light, the shop sign flickers on, STEP 1 DONE!; 80 s the key comes down on a parachute. The menu is first seen after that mission. The server's first map is therefore `toystore`. The old tutorial goes.
+4. **First visit: no menu.** A new player flies at once in the toy store, "Drag to steer": 3 s block tower to fly through that bursts; 8 s Rook on a shop television "Who is inside my walls?"; 14 s first searchlight topples like a tree; 25 s two slow robots cross in front; 40 s the second light falls into the claw machine, batteries, POWER UP; 55 s first free missile with the target locked; 70 s third light, the shop sign flickers on, STEP 1 DONE!; 80 s the key comes down on a parachute. The menu is first seen after that mission. The server's first map is therefore `toystore`. The old tutorial goes.
 5. Briefing: none on the first flight, 3 s and skippable later (longer only while the map is still coming).
 6. Only Coins and Stars show before 5 missions; weekly goals, mastery and medals wait.
 7. **End screen, 12 s, NEXT works from second 3, a tap skips ahead:** 0-2 the world celebrates, MISSION COMPLETE!; 2-4 stars slam in (finished; quick; nobody lost a plane, on Easy: found the golden toy); 4-6 MVP standing on the wing (alone: YOUR BEST MOMENT); 6-8 one true compliment each; 8-10 coins fly into a picture of the next plane; 10-12 what you can get now, NEXT MISSION. Failed: "Rexy had 12% left!", coins, TRY AGAIN in one press with the same squad.
 8. **Money:** first mission 200 coins, first missile (the duck) 150, later missions 220 to 280, Talon-7 1,000.
-9. **Catchy things:** the duck missile leaves a tiny duck sitting on what it hit; Crumbs comments on what happens (three crashes, boss at 10%, long idle); rescued toys stay in your hangar and wave; TRY any locked plane free for one mission step or 30 s; one golden toy hidden per map, new spot each run, +50 coins; squad finisher TRIPLE POP! (three people or wingmen hit the boss within 2 s); funny hats for planes from stars (teacup, traffic cone, more); a HIDE BUTTONS button for filming; in the menu a WANTED poster of Crumbs you can throw a pie at.
+9. **Catchy things:** the duck missile leaves a tiny duck sitting on what it hit; Rook comments on what happens (three crashes, boss at 10%, long idle); rescued toys stay in your hangar and wave; TRY any locked plane free for one mission step or 30 s; one golden toy hidden per map, new spot each run, +50 coins; squad finisher TRIPLE STRIKE! (three people or wingmen hit the boss within 2 s); funny hats for planes from stars (teacup, traffic cone, more); a HIDE BUTTONS button for filming; in the menu a WANTED poster of Rook.
 10. **The three moments people film**, all drawn by the client, no physics:
-    - Toy Raid: Fort Crumbs falls, half speed for 1 s, the ball pit net bursts, balls pour down the aisle towards you, Crumbs surfs past on a box lid; the balls stay on the floor through the end screen.
-    - Rubber Duck: somebody flies through the ring on the plug chain; the ship spins faster, everyone is tugged round harmlessly, silence, one glug, the hat floats up.
-    - Big Bones: lights die one by one, two eyes glow, the roar shakes the camera. At the end he sits, wags, his tail knocks over a pillar, and you may land on his head.
+    - Midnight: The Keep falls, half speed for 1 s, the ball pit net bursts, balls pour down the aisle towards you, Rook is carried past on a box lid; the balls stay on the floor through the end screen.
+    - Deep Water: somebody flies through the ring on the plug chain; the ship spins faster, everyone is tugged round harmlessly, silence, one glug, the hat floats up.
+    - Boneyard: lights die one by one, two eyes glow, the roar shakes the camera. At the end he sits, wags, his tail knocks over a pillar, and you may land on his head.
 11. Menu: your plane fills 40% of the screen with its engine running, a tap makes it do a trick; the next plane stands half lit behind it with the coins still needed; JOIN shows the friend's face; at most four buttons (Hangar, Missiles, Friends, Battle) and a small gear.
 12. If a map takes over 8 s on a phone, let people fly while its far half is still coming (measure first).
 
@@ -157,9 +157,9 @@ Everything is in `Config/Ops`, `Kits`, `Combat`, `Flight`; this is only the reas
 
 | Easy, one person + 2 wingmen | Perfect aim | Clumsy (9 degrees off, fires 40% of the time, no boost) | Boss, clumsy |
 |---|---|---|---|
-| Toy Raid | 82 to 122 | 114 to 188 | 60 to 122 |
-| Rubber Duck | 102 to 121 | 127 to 234 | 53 to 115 |
-| Big Bones | 85 to 125 | 129 to 182 | 54 to 86 |
+| Midnight | 82 to 122 | 114 to 188 | 60 to 122 |
+| Deep Water | 102 to 121 | 127 to 234 | 53 to 115 |
+| Boneyard | 85 to 125 | 129 to 182 | 54 to 86 |
 
 Neither pilot dodges, rolls or shoots at planes, so these are the slow end. On Hard the perfect one takes 126 to 181 s and loses 2 to 5 planes; the clumsy one mostly fails: Hard is for people who dodge. Limit on Easy 5 minutes, then overtime; "quick" is 175 s, between the two pilots.
 
@@ -171,11 +171,11 @@ Neither pilot dodges, rolls or shoots at planes, so these are the slow end. On H
 
 | `Twist` | Name | Line | What it does |
 |---|---|---|---|
-| `rockets` | ROCKET PARTY | Missiles come back at once! | the next missile after 3 s |
-| `ducks` | QUACK ATTACK | Every missile is a duck! | everybody fires ducks, robots carry one too |
-| `turbo` | TURBO | Your boost never runs out! | the squad's tank stays full |
-| `tiny` | TINY PLANES | Twice the planes, half the size! | up to 6 at once, drawn half as big, hit size 75%, half the health and damage |
-| `gold` | GOLD RUSH | Find 3 golden toys! | `Golden`, `Golden2`, `Golden3`; 20 coins each at the end, in place of the usual 50 for one |
+| `rockets` | MISSILE STORM | Missiles come back at once! | the next missile after 3 s |
+| `ducks` | DUCK SQUADRON | Every missile is a duck! | everybody fires ducks, robots carry one too |
+| `turbo` | FULL THROTTLE | Your boost never runs out! | the squad's tank stays full |
+| `tiny` | SWARM | Twice the planes, half the size! | up to 6 at once, drawn half as big, hit size 75%, half the health and damage |
+| `gold` | GOLD HUNT | Find 3 golden toys! | `Golden`, `Golden2`, `Golden3`; 20 coins each at the end, in place of the usual 50 for one |
 
 **Rexy's attacks reach people where they fly** (his collar is at 38): `tail`, everybody beside and behind him from 14 to 62 above the floor within 66; `bite`, a lunge of 70 studs to where you would be if you just flew on; `bones`, three at a time to 170; the stomp now reaches 30 high. Each is announced 1.1 to 1.4 s before (x 1.3 on Easy). A pilot who never dodges is hit by about one in seven.
 
@@ -214,9 +214,11 @@ Neither pilot dodges, rolls or shoots at planes, so these are the slow end. On H
 | Party bomb | 45 + up to 27, six pops for forts and bosses | does not home |
 | The Big Pickle | 95 and a 28-stud burst | 44 studs/s and hardly turns: only hits who is not looking; back in 12 s |
 
-## 10. The story and its cutscenes (Syed, 9:27 PM)
-Syed: "we add a slight cutscene outlining what the purpose of the mission is and how it came about ... we are all enjoying a quiet evening in the house with our character faces. We get sneak attacked by them. Some of our allies fall. We need to take revenge by destroying their base. Seems like a fun edgy twist with a bit of comedy since its all inside a house."
-- **Opening, "The Quiet Evening" (**30 s**: Syed, 9:28 PM, 10 to 15 s is not enough to lay the groundwork; about 9 s of peace, 12 s of attack, 9 s of Crumbs and take-off; once, before the first flight; replays from settings):** golden evening in the house's living room. The player's real avatar and the squad's avatars (or named robot pilots) as minis on the sofa arm: one stirs a teacup bigger than they are, one fishes in the goldfish bowl, a radio plays. The teacup starts to tremble, rings in the tea. Engines. General Crumbs' squadron bursts through the curtains; a runway of dominoes falls, the tea goes up like a geyser. Two allies scramble, are hit, float down on parachutes and are carried off in a jam jar. Crumbs, on the mantelpiece, with the Golden Egg under his arm: "This house is MINE now." Your avatar puts the helmet on, visor down, engine starts: cut straight into flight. Edgy and funny, nobody is hurt: planes break, people parachute, get caught.
-- **Before each mission (about 20 s, once per mission, then a 3 s version):** Toy Raid: a torn shop receipt in the wreck, the shop at night, searchlights, the fort, "He launches again at dawn". Rubber Duck: the jam jar friends on the galleon's plank, Crumbs in a bathrobe. Big Bones: Crumbs puts the Golden Egg in a museum display, behind him the T-Rex skeleton; an eye socket glints. After the third win: 10 s epilogue, back on the sofa, tea again, Crumbs behind bars of a hamster cage; far away a music box starts to play.
-- Rules: SKIP from the first second (one tap, any person skips only for themselves; from second 3 the button says FLY NOW, and the trail ends by itself once the map is there, after 3 s at the earliest), 6 words per line and at most 5 lines, always understandable without reading, film bars are not used (they cover phones), real film cuts: 8 to 10 shots in the opening, 5 to 7 before a mission, slow push-ins, one shake. It runs on the client while the map loads. In a squad all three real avatars appear. Look: cinematic light, not cartoon (Syed: "very kiddish" about the first menu).
-- Built as data in `Config/Story.luau` (shots, camera, actors, moves, lines), played by `client/Controllers/Cutscene.luau`. `ProfileView.settings.seen` (or a field of the data owner's choice) remembers what was seen. With `Map` = house the opening plays in the real living room.
+## 10. The story and its films
+**The words, names and films are in [`SCRIPT.md`](SCRIPT.md)** (approved by Syed 2026-12-29). It wins over every older line. In short: General Rook ambushes the house on a quiet Sunday night and captures your wingmen Hatch and Maddox. You hit back three times: his fortress (Midnight), your team (Deep Water), him (Boneyard).
+- **Rook's lines in a mission** (`Config/Ops.luau`): calm, cold, sure of himself. Threats, orders, respect that turns into fury. He never begs, jokes or panics; mood is `proud`, `cross` or, rarely, `shocked`. At most 8 words and 41 letters. No death words: finish, take down, destroy are fine.
+- **The player's sentences** stay commands of at most 6 words: what to hit, where to go. They never carry the story.
+- `Operation.name` is the short name ("MIDNIGHT"); every screen writes "OPERATION" above it.
+- Only Rook speaks during a mission; TOWER and the wingmen speak in films only (the mission's `line` event has no speaker).
+- **Films:** the opening is 30 s (Syed: 10 to 15 s is not enough), 20 s before each mission, once, then a 3 s version. SKIP from the first second, one tap, each person for themselves; later the button says FLY NOW, and the trail ends by itself once the map is there, after 3 s at the earliest. Understandable without reading. They run on the client while the map loads; the squad's real avatars act in them. Cinematic light, not cartoon.
+- Built as data in `Config/Story.luau` (shots, camera, actors, moves, lines), played by `client/Controllers/Cutscene.luau`. `ProfileView.settings.seen` remembers what was seen.

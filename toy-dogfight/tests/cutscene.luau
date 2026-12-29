@@ -33,6 +33,7 @@ local function stub(over)
 	})
 end
 local level, tracks, noises, flying, menu, calm = "High", {}, {}, false, false, false
+local looping, hushed = {}, 0
 local c = {
 	Quality = stub({
 		level = function()
@@ -43,8 +44,18 @@ local c = {
 		film = function(name)
 			table.insert(tracks, name or "none")
 		end,
-		play = function(name)
+		play = function(name, how)
+			assert(how.film, "a film marks its sounds, so that SKIP can end them")
 			table.insert(noises, name)
+		end,
+		loop = function(key)
+			looping[key] = true
+		end,
+		stopLoop = function(key)
+			looping[key] = nil
+		end,
+		hush = function()
+			hushed += 1
 		end,
 	}),
 	Home = stub({
@@ -185,8 +196,9 @@ assert(not Cutscene.playing() and card == 1, "then the briefing")
 before.Brightness = 5.5
 same(before, note(), "after the opening")
 local heard = table.concat(tracks, " ")
-assert(heard == "FilmQuiet FilmAttack " .. (Story.Films.trail.music or "FilmQuiet") .. " none", heard)
-assert(table.find(noises, "ToyPop") and table.find(noises, "Launch"))
+assert(heard == "Silence FilmAttack Silence FilmDrone Silence FilmFinale Silence FilmDrone none", heard) -- nothing before the window breaks
+assert(table.find(noises, "SmashGlass") and table.find(noises, "FilmHit") and table.find(noises, "FilmRadio"))
+assert(next(looping) == nil, "no engine goes on after the film")
 local told = films()
 assert(told[1] ~= "film" or true)
 Cutscene.opening(function()
@@ -260,7 +272,7 @@ local function skipSays()
 	return nil
 end
 local shop = h.require("Shared/Config/Ops").Operations.toystorm.map
-for _, case in { { 0.5, 3 }, { 4, 4 }, { 6.8, 7.9 } } do -- the map comes, the trail ends
+for _, case in { { 0.5, 3 }, { 4, 4 }, { 7.6, 7.9 } } do -- the map comes, the trail ends
 	table.clear(UiKit.profile.seen)
 	flying = false
 	h.workspace.House:SetAttribute("Map", "House")
@@ -364,6 +376,45 @@ for _, id in { "toystorm", "rubberduck", "bigbones", "epilogue" } do
 end
 level = "High"
 
+-- the name of the operation: on black, big, and away again -----------------------------------------------------------
+do
+	local Ops = h.require("Shared/Config/Ops")
+	for _, id in { "toystorm", "rubberduck", "bigbones" } do
+		table.clear(noises)
+		h.workspace:SetAttribute("Film", id .. " 18.4")
+		for _ = 1, 200 do -- its set takes a moment
+			if h.workspace:FindFirstChild("Film") then
+				break
+			end
+			run(FPS)
+		end
+		run(0.1)
+		local sheet, black = h.gui.Cutscene:FindFirstChild("Title", true), h.gui.CutsceneCover:FindFirstChild("Black", true)
+		assert(not black.Visible and not sheet.Visible, id .. ": not yet")
+		run(0.5)
+		assert(black.Visible and sheet.Visible, id .. ": the title")
+		local big = sheet:FindFirstChild("Big", true)
+		assert(string.gsub(big.Text, " ", "") == string.gsub(Ops.Operations[id].name, " ", ""), big.Text)
+		assert(table.find(noises, Story.Hit), id .. ": one heavy hit")
+		run(1.6)
+		assert(not Cutscene.playing() and not black.Visible and not sheet.Visible, id .. ": and away")
+	end
+	local was = hushed
+	h.spawn(Cutscene.again, "opening")
+	for _ = 1, 200 do
+		if h.workspace:FindFirstChild("Film") then
+			break
+		end
+		run(FPS)
+	end
+	run(9.5)
+	assert(looping.film1 and looping.film5, "the swarm comes nearer")
+	Cutscene.skip()
+	run(0.2)
+	assert(next(looping) == nil and hushed == was + 1, "SKIP ends what sounds")
+	run(1)
+end
+
 -- the room is taken away under a running film ------------------------------------------------------------------------
 UiKit.profile.seen.epilogue = nil
 local done = 0
@@ -454,7 +505,7 @@ for id, film in Story.Films do
 		local T = from + (shot.to - from) * 0.12
 		local _, eye = Films.camera(film, T)
 		local _, still = Films.camera(film, T, true)
-		assert(((eye - still).Magnitude > 1e-4) == (shot.shake ~= nil), id .. " " .. shot.name .. ": shake")
+		assert(((eye - still).Magnitude > 1e-4) == (shot.shake ~= nil or shot.hand ~= nil), id .. " " .. shot.name .. ": shake")
 		from = shot.to
 	end
 end
@@ -474,7 +525,7 @@ assert(asks > 5)
 Films.camera, calm = camera, false
 
 -- a tester jumps -----------------------------------------------------------------------------------------------------
-h.workspace:SetAttribute("Film", "opening crumbs")
+h.workspace:SetAttribute("Film", "opening rook")
 run(2)
 assert(Cutscene.playing())
 h.workspace:SetAttribute("FilmStop", true)

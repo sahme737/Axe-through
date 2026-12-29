@@ -38,7 +38,7 @@ local SINKS = 6
 local TOPPLE = 1.1
 local WAKES = 1.5 -- the last lamp is out, the eyes are open, and he is up for the roar
 local DANGER, HOT, ANGRY = rgb(255, 176, 40), rgb(255, 255, 255), rgb(255, 64, 56)
-local CREAM, GOLD = rgb(255, 246, 226), rgb(255, 214, 92)
+local CREAM, GOLD, SMOKE = rgb(255, 246, 226), rgb(255, 214, 92), rgb(74, 72, 76)
 local SEGMENTS = 160 -- parts of all rings together
 local MOST = 12 -- attacks at once
 local PARK = cfn(0, 4600, 0)
@@ -105,7 +105,8 @@ type General = {
 	length: number,
 	spoke: number,
 	hurt: number,
-	runs: number?,
+	leaves: number?,
+	beaten: boolean,
 	way: Vector3,
 	far: number,
 	gone: boolean,
@@ -118,7 +119,8 @@ local general: General = {
 	length = 0,
 	spoke = -math.huge,
 	hurt = -math.huge,
-	runs = nil,
+	leaves = nil,
+	beaten = false,
 	way = Vector3.xAxis,
 	far = 40,
 	gone = false,
@@ -521,7 +523,7 @@ local function drawTower(dt: number)
 	end
 end
 
--- The shop television: colour bars, until General Crumbs has something to say ---------------------------------------------
+-- The shop television: colour bars, until General Rook has something to say ---------------------------------------------
 
 local SPEAKS = 6
 local BARS =
@@ -544,7 +546,7 @@ local function findTv(house: Instance)
 		)
 	end
 	UiKit.text(
-		"BACK AFTER MY SPEECH",
+		"STAND BY FOR ORDERS",
 		{ Size = UDim2.fromScale(0.94, 0.2), Position = UDim2.fromScale(0.03, 0.77), TextScaled = true },
 		bars,
 		"display",
@@ -707,7 +709,7 @@ local CHANGE: { [string]: (Change, number) -> () } = {
 		end
 		local pour: any = (Layout.Op :: any).pour
 		if pour then
-			BigMoments.pour(pour, u * c.time, detail)
+			BigMoments.pour(pour, u * c.time, detail, first("crumbs"))
 		end
 	end,
 	drain = function(c, u)
@@ -1342,25 +1344,31 @@ local function drawStars()
 	end
 end
 
--- General Crumbs in person: he stands at Op.Crumbs, watches whoever is nearest, waves his arms when he talks, and is not brave ----
+-- General Rook in person: he stands at Op.Crumbs, watches whoever is nearest, and goes when the mission is over ----
 
-local ACTS: { [string]: string } = { cross = "fist", proud = "point", shocked = "shock", scared = "shock" }
+local ACTS: { [string]: string } = { cross = "fist", proud = "point", shocked = "shock", scared = "fear", relieved = "ease" }
 local GESTURES, HURTS = 4.5, 1.3
-local FREEZES, DASH = 0.8, 34 -- seconds on the spot, then studs a second
+local LEAVES = 2.8 -- seconds, all of it
+local TURNS, WALK = 0.6, 6 -- seconds to turn round, then studs a second
+local GLANCE = { 0.9, 1.75 } -- when it was his fortress, his ship or his dinosaur: once over his shoulder
 local WAYS = { V3(1, 0, 0), V3(-1, 0, 0), V3(0.7, 0, 0.7), V3(-0.7, 0, 0.7), V3(0.7, 0, -0.7), V3(-0.7, 0, -0.7), V3(0, 0, -1) }
 
-local function flees()
+-- Won or lost, he does not hurry: he turns round and walks off, his hands behind his back
+local function leave(beaten: boolean)
 	local g = general
-	if g.runs or not g.place then
+	if g.leaves or not g.place then
 		return
 	end
-	g.runs, g.far = clock, 12
-	for _, way in WAYS do -- where there is most room
-		local from = g.feet + V3(0, 9, 0)
-		local wall = Collide.cast(from, way * 70, 1)
-		local room = if wall then (wall - from).Magnitude - 5 else 70
-		if room > g.far then
-			g.way, g.far = way, room
+	g.leaves, g.beaten, g.far = clock, beaten, 0
+	for _, way in WAYS do -- where the floor goes on longest
+		local wall = Collide.cast(g.feet + V3(0, 9, 0), way * 24, 1)
+		local room = if wall then (wall - g.feet - V3(0, 9, 0)).Magnitude - 4 else 20
+		local far = 0
+		while far + 2 <= room and Collide.cast(g.feet + way * (far + 2) + V3(0, 3, 0), V3(0, -6, 0), 0) do
+			far += 2
+		end
+		if far > g.far then
+			g.way, g.far = way, far
 		end
 	end
 end
@@ -1376,11 +1384,12 @@ local function drawGeneral(dt: number)
 		end
 		local floor = Collide.cast(place, V3(0, -16, 0), 0)
 		g.place, g.feet = place, if floor then floor else place - V3(0, 7, 0)
-		g.runs, g.gone = nil, false
+		g.leaves, g.gone = nil, false
 	end
-	if doneAt[number("Steps")] and not g.runs then -- his fort, his ship or his dinosaur is lost
-		flees()
-		if clock - doneAt[number("Steps")] > 4 then
+	local beatenAt = doneAt[number("Steps")]
+	if (beatenAt or attribute("State") == "over") and not g.leaves then
+		leave(beatenAt ~= nil)
+		if beatenAt and clock - beatenAt > 4 then
 			g.gone = true
 		end
 	end
@@ -1393,18 +1402,31 @@ local function drawGeneral(dt: number)
 		return
 	end
 	local fade = math.clamp((away - near) / (far - near), 0, 1)
-	local runs = g.runs
-	if runs then
-		local since = clock - runs
-		local go = math.max(since - FREEZES, 0)
-		local along = go * DASH
-		if along >= g.far or go > 2 then
+	local leaves = g.leaves
+	if leaves then
+		local since = clock - leaves
+		if since >= LEAVES then
 			g.gone = true
-			ctx.Effects.emit("puff", g.feet + g.way * along + V3(0, 6 - 20 * go * go, 0), nil, CREAM, 14, true)
 			return
 		end
-		local at = g.feet + g.way * along + V3(0, 10 * go - 20 * go * go, 0)
-		show("general", "general", CFrame.lookAt(at, at + g.way), { clock = clock, act = "run", fade = fade, dt = dt })
+		local fort = first("crumbsFort")
+		local out = if fort and fort == place then 1.4 else 2.2 -- the fort comes down under him: there the dust takes him sooner
+		if since >= out - 0.15 and since - dt < out - 0.15 then
+			ctx.Effects.emit("puff", g.feet + g.way * math.min(WALK * (out - TURNS), g.far) + V3(0, 6, 0), nil, SMOKE, 22, true, 2)
+		end
+		local along = math.min(WALK * math.max(since - TURNS, 0), g.far)
+		local turn = (math.atan2(-g.way.X, -g.way.Z) - g.yaw + pi) % (2 * pi) - pi
+		local u = math.clamp(since / TURNS, 0, 1)
+		local glance = if g.beaten then math.clamp((since - GLANCE[1]) / (GLANCE[2] - GLANCE[1]), 0, 1) else 0
+		local side = if g.way:Cross(Vector3.yAxis):Dot(eye - g.feet) > 0 then 1 else -1 -- over the shoulder you are at
+		show("general", "general", cfn(g.feet + g.way * along) * CFrame.Angles(0, g.yaw + turn * u * u * (3 - 2 * u), 0), {
+			clock = clock,
+			act = "leave",
+			along = along,
+			back = math.sin(glance * pi) * side,
+			fade = math.max(fade, math.clamp((since - out) / 0.5, 0, 1)),
+			dt = dt,
+		})
 		return
 	end
 	local nearest, best = nil :: Vector3?, 260
@@ -1440,8 +1462,8 @@ local CHUNKS, CHUNK_TIME, CHUNK_FALL = 3, 1.5, 70
 local LOOKS: { [string]: { Color3 } } = { -- by the id of what it breaks off
 	gate = { rgb(196, 152, 98), rgb(222, 184, 132) }, -- cardboard
 	core = { rgb(92, 84, 84), rgb(255, 150, 72) }, -- metal and glow
-	mast = { rgb(206, 150, 84), rgb(255, 240, 214) }, -- biscuit and icing
-	hull = { rgb(206, 150, 84), rgb(255, 240, 214) },
+	mast = { rgb(112, 76, 50), rgb(96, 94, 92) }, -- wood and iron
+	hull = { rgb(112, 76, 50), rgb(96, 94, 92) },
 	collar = { rgb(240, 228, 200), GOLD }, -- bone and brass
 	light = { rgb(196, 60, 48), rgb(240, 236, 226) }, -- toy towers
 	turret = { rgb(196, 60, 48), rgb(222, 184, 132) },
@@ -1617,7 +1639,7 @@ local function reset()
 		end
 		dress(b.piece, "up")
 	end
-	general.place, general.runs, general.gone = nil, nil, false
+	general.place, general.leaves, general.gone = nil, nil, false
 	general.spoke, general.hurt = -math.huge, -math.huge
 	if hatch then
 		dress(hatch, "up")

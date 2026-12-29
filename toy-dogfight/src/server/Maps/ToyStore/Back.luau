@@ -1,5 +1,5 @@
 --!strict
--- Behind the shop: the Doll Hospital (warm, kind, a little odd) and the stock room with Fort Crumbs (cold, stacked, pompous).
+-- Behind the shop: the Doll Hospital (warm, kind, a little odd) and the stock room with The Keep (cold, stacked, armed).
 local Kit = require(script.Parent.Parent.Parent.House.Kit)
 local Goods = require(script.Parent.Goods)
 type Kit = Kit.Kit
@@ -300,7 +300,7 @@ local function stock(root: Kit)
 	end
 	f:box(v3(13, 9, 10), v3(0, 17, 22), Kit.shade(P.card, 0.95))
 	f:box(v3(14, 24, 26), v3(0, 12, 0), CLEAR, HIDDEN)
-	-- hanging tube lights, one of them tired; red lamps where the General wants to look important
+	-- hanging tube lights, one of them tired; red lamps where the General gives orders
 	for i, q in { { -10, -196 }, { 100, -190 }, { 184, -250 }, { -20, -306 }, { 110, -318 } } do
 		local g = root:group("TubeLight", v3(q[1], 116, q[2]))
 		g:box(v3(44, 2, 7), v3(0, 1.6, 0), P.tin, FINE)
@@ -337,7 +337,7 @@ local function stock(root: Kit)
 	)
 end
 
--- Fort Crumbs, 150 wide: a real little fortress, made of what a toy shop has. Front z = -238.
+-- The Keep, 150 wide: a real little fortress, made of what a toy shop has. Front z = -238.
 -- Read from the door: runway lamps lead to the gate, the wall lies across, the command post stands over its middle; the left
 -- bastion is low and broad, the right one a tall tower with the banner. Floodlights from the floor do the rest.
 local FORT = v3(46, 0, -240)
@@ -346,7 +346,7 @@ local PLATE: Look = { c = rgb(92, 97, 102), m = M.DiamondPlate, r = 0.06 }
 local RUST: Look = { c = rgb(94, 64, 48), m = M.CorrodedMetal }
 local PLANK: Look = { c = rgb(100, 76, 56), m = M.WoodPlanks }
 local SACK: Look = { c = rgb(106, 92, 68), m = M.SmoothPlastic }
-local CLOTH: Look = { c = rgb(58, 40, 30), m = M.SmoothPlastic }
+local CLOTH: Look = Goods.BANNER
 local SLIT: Look = { c = rgb(255, 168, 72), m = M.Neon }
 
 -- wooden shipping crate standing on y = 0 of `at`
@@ -427,7 +427,7 @@ local function fort(root: Kit)
 	local model = shell.parent :: Model
 
 	-- left bastion: crates, armour leaning on them, bean bags round the machine gun
-	crate(shell, CFrame.new(-62, 0, 0) * CFrame.Angles(0, rad(3), 0), 32, 26, 30, 0.86, "PROPERTY OF ME")
+	crate(shell, CFrame.new(-62, 0, 0) * CFrame.Angles(0, rad(3), 0), 32, 26, 30, 0.86, "ENGINES")
 	crate(shell, CFrame.new(-60, 26, -1) * CFrame.Angles(0, rad(-5), 0), 27, 22, 26, 0.72)
 	shell:box(v3(30, 2, 28), v3(-60, 49, -1), PLATE, SOLID)
 	shell:box(v3(15, 21, 1), CFrame.new(-52, 11, 17) * CFrame.Angles(rad(-14), 0, rad(3)), RUST)
@@ -437,7 +437,7 @@ local function fort(root: Kit)
 	crate(shell, CFrame.new(-84, 0, -16) * CFrame.Angles(0, rad(-12), 0), 15, 17, 18, 0.95)
 
 	-- right tower: twice as tall, steel cladding over crates, the banner down its front
-	crate(shell, CFrame.new(60, 0, -3) * CFrame.Angles(0, rad(-3), 0), 34, 27, 32, 0.8, "ALSO MINE")
+	crate(shell, CFrame.new(60, 0, -3) * CFrame.Angles(0, rad(-3), 0), 34, 27, 32, 0.8, "AMMUNITION")
 	shell:box(v3(29, 26, 27), v3(60, 40, -4), Kit.shade(PLATE, 0.86), SOLID)
 	shell:box(v3(26, 27, 24), v3(60, 66, -4), Kit.shade(GUN, 0.92), SOLID)
 	for _, s in { -1, 1 } do -- corner irons, riveted
@@ -454,7 +454,7 @@ local function fort(root: Kit)
 	slit(shell, CFrame.new(45.4, 64, -4) * CFrame.Angles(0, rad(-90), 0), 11)
 	slit(shell, CFrame.new(45, 42, -4) * CFrame.Angles(0, rad(-90), 0), 13)
 	sacks(shell, v3(46, 80.7, 8), v3(74, 80.7, 8), 1)
-	-- his colours: a brown blanket, torn along the foot, with the biscuit off his hat. Nothing else on it
+	-- his colours: graphite cloth, torn along the foot, with the tower off his cap. Nothing else on it
 	local flag = shell:at(CFrame.new(60, 65.5, 10) * CFrame.Angles(rad(-2), 0, rad(-1.2)))
 	flag:rod(v3(-12.4, 6.9, 0), v3(12.4, 6.9, 0), 0.5, L.brass, FINE)
 	for i, drop in { 11.4, 13.4, 12.2, 13.8, 11.8, 13, 10.6 } do
@@ -472,11 +472,11 @@ local function fort(root: Kit)
 			FINE
 		)
 	end
-	Goods.biscuit(flag, CFrame.new(0, 0.6, 0.9), 9.4)
+	Goods.rook(flag, CFrame.new(0, 0.7, 0.6), 7)
 
 	-- the wall: crates behind, plates in front, wire on top; not one bay like the next
 	crate(shell, CFrame.new(-38, 0, -1) * CFrame.Angles(0, rad(2), 0), 18, 30, 13, 0.78)
-	crate(shell, CFrame.new(36, 0, -1) * CFrame.Angles(0, rad(-3), 0), 16, 24, 13, 0.92, "GLUE")
+	crate(shell, CFrame.new(36, 0, -1) * CFrame.Angles(0, rad(-3), 0), 16, 24, 13, 0.92, "FUEL")
 	shell:box(v3(17, 11, 12), v3(35.6, 29.4, -1), Kit.shade(GUN, 1.05), SOLID)
 	shell:box(v3(13, 20, 0.9), CFrame.new(-35, 10, 8.4) * CFrame.Angles(rad(-12), 0, rad(-5)), PLATE)
 	shell:box(v3(11, 15, 0.9), CFrame.new(31, 8, 8.6) * CFrame.Angles(rad(-16), 0, rad(6)), RUST)
@@ -486,7 +486,7 @@ local function fort(root: Kit)
 	wire(shell, v3(-46, 36.6, 0), v3(-26, 36.6, 0), 2.8)
 	wire(shell, v3(28, 35, 1), v3(45, 35, 1), 2.8)
 
-	-- gatehouse: two steel piers and a lintel cut from a biscuit tin
+	-- gatehouse: two steel piers and a lintel cut from a tin
 	for _, s in { -1, 1 } do
 		shell:box(v3(9, 52, 17), v3(s * 19, 26, 0), Kit.shade(GUN, 0.9 + s * 0.06), SOLID)
 		shell:box(v3(10, 3, 18), v3(s * 19, 1.5, 0), RUST, FINE)
@@ -498,7 +498,7 @@ local function fort(root: Kit)
 	end
 	shell:box(v3(49, 14, 19), v3(0, 59, 0), Kit.shade(GUN, 0.84), SOLID)
 	shell:box(v3(51, 2, 21), v3(0, 66, 0), PLATE, FINE)
-	sign(shell, v3(0, 59, 9.6), 36, 8, "FORT CRUMBS", Kit.shade(GUN, 0.84), rgb(214, 200, 168), { font = STAMP, thick = 0.3 })
+	sign(shell, v3(0, 59, 9.6), 36, 8, "THE KEEP", Kit.shade(GUN, 0.84), rgb(214, 200, 168), { font = STAMP, thick = 0.3 })
 
 	-- command post over the gun: steel cabin, one long lit window, aerials
 	shell:box(v3(30, 27, 13), v3(0, 79, -17), Kit.shade(GUN, 0.8), SOLID)
@@ -522,7 +522,7 @@ local function fort(root: Kit)
 
 	-- side walls run back
 	crate(shell, CFrame.new(-61, 0, -27) * CFrame.Angles(0, rad(4), 0), 19, 25, 18, 0.9)
-	crate(shell, CFrame.new(-59, 0, -47) * CFrame.Angles(0, rad(-6), 0), 21, 20, 17, 0.76, "SPARE NO")
+	crate(shell, CFrame.new(-59, 0, -47) * CFrame.Angles(0, rad(-6), 0), 21, 20, 17, 0.76, "ROTORS")
 	crate(shell, CFrame.new(61, 0, -30) * CFrame.Angles(0, rad(-3), 0), 21, 30, 19, 0.84)
 	crate(shell, CFrame.new(59, 0, -50) * CFrame.Angles(0, rad(7), 0), 19, 19, 17, 0.98)
 
@@ -629,9 +629,9 @@ local function fort(root: Kit)
 		local t0 = i * math.pi / 4
 		g:ball(v3(math.cos(t0) * 7.1, 4 + math.sin(t0) * 7.1, 4.4), 0.8, L.brass, FINE)
 	end
-	sign(g, v3(0, 16.6, 3.8), 15, 3.4, "KNOCK. THEN GO AWAY.", P.paper, P.ink.c, { font = STAMP, turn = -3 })
+	sign(g, v3(0, 16.6, 3.8), 15, 3.4, "NO ONE LEAVES.", P.paper, P.ink.c, { font = STAMP, turn = -3 })
 
-	-- core: the Tidying Machine. It sorts toys by how sad they make it
+	-- core: the machine that builds his squadrons
 	local c = root:group("FortCore", v3(46, 28, -276))
 	local heart = c:ball(v3(0, 0, 0), 10, { c = rgb(255, 150, 72), m = M.Neon }, { q = true, shadow = false, light = true, name = "Heart" });
 	(c.parent :: Model).PrimaryPart = heart
@@ -661,7 +661,7 @@ local function fort(root: Kit)
 	for _, s in { -1, 1 } do
 		c:egg(v3(2.8, 6, 2.8), CFrame.new(12 + s * 1.6, 23.6, 0) * CFrame.Angles(0, 0, rad(s * -14)), P.honey, FINE)
 	end
-	sign(c, v3(0, -18, 9.6), 15, 6, "TIDYING MACHINE", P.paper, Goods.BROWN, { font = STAMP, turn = 2 })
+	sign(c, v3(0, -18, 9.6), 15, 6, "WAR MACHINE", P.paper, Goods.BROWN, { font = STAMP, turn = 2 })
 end
 
 function Back.build(ward: Kit, store: Kit)

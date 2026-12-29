@@ -820,9 +820,13 @@ function Home.start(_context: any)
 	end)
 	showHome()
 	drawPlane()
-	MeshKit.onReady(drawPlane) -- the uploaded jets arrived after the menu
+	MeshKit.onReady(function() -- the uploaded jets arrived after the menu
+		if open then
+			drawPlane()
+		end
+	end)
 	Avatars.onReady(function(id: number)
-		if id == Players.LocalPlayer.UserId then
+		if open and id == Players.LocalPlayer.UserId then
 			drawPlane()
 		end
 	end)

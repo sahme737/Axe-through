@@ -8,9 +8,9 @@ Rewritten 2026-12-29 for the missions (`docs/OPS.md`). Battle, the old "Smash th
 
 Growth builds nothing. Owners decide; line numbers are from 2026-12-29.
 
-1. **Change the banner on Fort Crumbs.** A tall banner with a black sign in a white circle, on a fort with sandbags, wire and anti-aircraft guns, reads at a glance like a Nazi banner, and the sign is a hat and a moustache. Nobody meant it; a parent or moderator will still see it. Make the sign his orange biscuit face, without a circle. `src/server/Maps/ToyStore/Back.luau:466-471`.
+1. **Change the banner on the fortress (now The Keep).** A tall banner with a black sign in a white circle, on a fort with sandbags, wire and anti-aircraft guns, reads at a glance like a Nazi banner, and the sign is a hat and a moustache. Nobody meant it; a parent or moderator will still see it. Make the sign Rook's plain chess tower in one flat colour (`docs/SCRIPT.md`): no circle, never red, black and white together. `src/server/Maps/ToyStore/Back.luau:466-471`.
 2. **Take the real numbers off the planes.** A twin-tail jet with "15" on it and a long black twin-engine jet with "71" on it point straight at the F-15 and the SR-71. `src/shared/Jets.luau:321, 376, 394` and `730`. Call the jet "Talon"; the T-38 Talon is a real trainer, so a sillier name is safer still. "Dark Arrow" was a real British rocket. All from general knowledge **[?]**.
-3. **Rename "TOY RAID"** before the posters are uploaded: one letter from Disney's *Toy Story*, on a toy shop poster. "TOY SHOP" says the same. The callout of that name was changed for this reason on 2026-12-28.
+3. **Done: "TOY RAID" is now "OPERATION MIDNIGHT"** (approved script, 2026-12-29). The other two are OPERATION DEEP WATER and OPERATION BONEYARD. Posters with the old names painted in must not be uploaded. The new names have not been searched for clashes yet **[?]**.
 4. **Bring the jet inside 20 minutes.** Replace the two gifts (150 at mission 3, 200 at mission 5) with one of 375 at mission 3. `src/shared/Config/Ops.luau:789`. Section 8 has the sums.
 5. **Pass the mission's id on to the badges** (section 7), one small change, best before launch because old wins are easy to count but golden toys are not.
 6. **Small words:** the gift button says "COME BACK SOON" after opening; "OPENED" pulls less (`src/client/Controllers/Goals.luau:148`). After a failed mission the last card can still say "YOU CAN BUY"; keep that for the very first mission only (`Results.luau:442`).
@@ -29,16 +29,16 @@ Growth builds nothing. Owners decide; line numbers are from 2026-12-29.
 
 | Idea | Clashes found | View |
 |---|---|---|
-| **Not On My Sofa** | None in one search | **Our pick now.** It is your line at the end of the opening film: indoors, cheeky, and it says who is fighting whom. Add "Toy Plane Missions" after it so searchers know what it is |
+| **Not On My Sofa** | None in one search | **Our pick now.** Indoors, cheeky, and it says who is fighting whom. The new script no longer has this line, and its tone is darker than this name: look at it again. Add "Toy Plane Missions" after it so searchers know what it is |
 | **Sofa Squadron** | None in one search | Planes and indoors in two words. Safer, less funny |
 | **Breakfast Squadron** | None | Our pick last week. The story now starts on a Sunday evening, so it fits less |
 
 Avoid:
 - **Toy Dogfight** (working title): too close to *Airfix Dogfighter*, and Airfix is a live Hornby trademark. Fine for testing, not for launch. No name with "Dogfighter", no box art in the style of a real kit brand.
-- **Toy Raid** as the game's name (change 3). **Toybox Aces**, **House Fighters**, **Tiny Planes**: taken.
+- **Toybox Aces**, **House Fighters**, **Tiny Planes**: taken.
 - Never put another game's, toy's, film's or real plane's name in the title, description or art.
 
-"General Crumbs": no character of that name turned up. An indie game called "Crumbs Goes to War" exists, so don't put "Crumbs" and "war" together in a title.
+"General Rook": not searched yet **[?]**. "Rook" is a common name for game characters, so keep it out of the title and the first line of ads until somebody has looked.
 
 The final name goes in **two** places: `src/shared/Config/Ui.luau` (`Title`) and `src/first/Loading.client.luau` (the lines "TOY" and "DOGFIGHT").
 
@@ -47,48 +47,52 @@ The final name goes in **two** places: `src/shared/Config/Ui.luau` (`Title`) and
 Roblox asks for a first sentence that sums up the game, and no keyword stuffing **[V2]**.
 
 **Short (first line, ads, events):**
-> General Crumbs has stolen the whole house. Grab two friends and fly your toy plane to win it back!
+> They shot down your team. Grab two friends, get in your plane and take the house back!
 
 **Long:**
-> General Crumbs has stolen the whole house. Grab two friends and fly your toy plane to win it back!
+> They shot down your team. Grab two friends, get in your plane and take the house back!
 >
-> ✈ THREE BIG MISSIONS: crack his fort in the toy shop, sink his galleon in the flooded bathroom, and calm down Rexy, the museum's very grumpy dinosaur skeleton
+> On a quiet Sunday night General Rook ambushed your squadron. Your wingmen are his prisoners. He thinks you are finished. He is wrong.
+>
+> ✈ OPERATION MIDNIGHT: destroy his fortress in a dark toy store before dawn
+> ✈ OPERATION DEEP WATER: free your team and sink his warship in a flooded bathroom
+> ✈ OPERATION BONEYARD: chase him into the museum and face the T-Rex
+> ✈ YOU ARE THE HERO: your own avatar stars in every film
 > ✈ FLY AS THREE: with friends or with robots, always on the same side
 > ✈ EARN NEW PLANES: jets, a flying wing, a flying saucer
-> ✈ PICK A SILLY MISSILE: a rubber duck that never gives up, angry bees, an ice lolly
-> ✈ PAINT IT your way and wear a hat you won with stars
-> ✈ BATTLE: two teams, two forts, one messy house
+> ✈ PICK YOUR MISSILE: homing ducks, angry bees, ice
+> ✈ BATTLE: two teams, two bases, one giant house
 >
-> A mission takes about four minutes. Play on phone, tablet or computer.
+> A mission takes about five minutes. Play on phone, tablet or computer.
 > Every plane and missile is earned by playing. Nothing on sale makes you stronger.
 
 - Only promise what is live. Cut the Battle line if Battle opens later, and "Nothing on sale..." until something is on sale. Add gamepad once somebody has tested one.
-- Say "smash", "pop", "silly". Leave out "war", "bomb", "kill", "army", "bomber" and "stealth", also in ads and tags.
+- Say "destroy", "take back", "team". Sound like an action film, not like a baby's toy. Leave out "war", "bomb", "kill", "army", "bomber" and "stealth", also in ads and tags.
 - Don't write "best", "free Robux", "limited" or codes: Roblox lists "leading with giveaways" as a reason for less exposure **[V3]**.
 
 ## 4. Icon and thumbnails
 
 Rules **[V4]**: icon square, at least 512 x 512, clear at 150 x 150. Thumbnails 16:9, ideally 1920 x 1080, up to 10. They must show the real game. No firearms pointed at the viewer or another character. Two to five active thumbnails switch on personalization.
 
-**Look:** a real house at night, warm lamp against blue dark, toys that look like toys. The old "everything with eyes" is gone. The night workshop and the film stills set the mood; the posters are fine paintings but darker than the game, so they belong in the menu, not on the store page. **Brighten by about a third:** at 150 px dark blue on dark blue is a black square.
+**Look:** an action film in a real house at night: warm lamp against blue dark, sparks, smoke. The old "everything with eyes" is gone. The night workshop and the film stills set the mood; the posters are fine paintings but darker than the game, so they belong in the menu, not on the store page. **Brighten by about a third:** at 150 px dark blue on dark blue is a black square.
 
 **Icon.** Three things, no words.
-- **A, first choice:** General Crumbs from the chest up, huge biscuit hat, monocle, furious; your red and white jet shoots past his nose and lifts his moustache. He is the thing no other plane game has.
+- **A, first choice:** General Rook from the chest up, dark coat, high collar, lit from behind; your red and white jet comes straight past him at the viewer, engine glowing.
 - **B:** Rexy's open jaw from the side, the jet escaping between the teeth, warm light inside.
-- **C:** the jet banking round a rubber duck in a captain's hat.
+- **C:** the jet low over the water, The Black Tide burning behind it.
 
 **Thumbnails, in order.** All taken in the game, at a real moment.
-1. **Rexy** lunging in the museum hall, three planes breaking away. "DON'T WAKE REXY!"
-2. **The galleon** tilting down the plughole, soap bubbles, the duck watching. "SINK THE SOGGY BISCUIT!"
-3. **The ball pit** net bursting in the toy shop, planes diving through. "CRACK THE FORT!" (after change 1)
+1. **Rexy** lunging in the museum hall, three planes breaking away. "IT'S AWAKE!"
+2. **The Black Tide** listing in the whirlpool, guns still firing, a jet low over the water. "SINK HIS WARSHIP!"
+3. **The Keep** coming down, searchlights falling, planes diving out of it. "DESTROY THE KEEP!" (after change 1)
 4. **The workshop:** three planes under the lamp, one in new paint. "EARN THEM ALL!"
-5. **Crumbs in the hamster cage.** "WIN BACK THE HOUSE!" Last: it gives the ending away.
+5. **Rook on the mantelpiece**, a dark shape against the fire. "HE TOOK YOUR TEAM."
 
-Start with 1, 2 and 4. **Video:** 20 to 30 seconds of play, not the film: Rexy wakes in the first 2 seconds, he sits and wags at the end. No voice-over or music with words **[V4]**; three uploads a month. Every sound needs Syed's ear first.
+Start with 1, 2 and 4. **Video:** 20 to 30 seconds of play, not the film: Rexy wakes in the first 2 seconds, the collar breaks at the end. No voice-over or music with words **[V4]**; three uploads a month. Every sound needs Syed's ear first.
 
 **Keep out of the art**
-- Grizzly's nose gun or Crumbs' turrets pointing at the viewer; The Big Pickle; pilots in the jam jar looking scared.
-- Real plane numbers or markings; the old fort banner. The skull on the galleon is a biscuit: keep it that.
+- Grizzly's nose gun or The Keep's turrets pointing at the viewer; The Big Pickle; pilots in the jam jar looking scared.
+- Real plane numbers or markings; the old fort banner. No skull on the ship: Rook's plain chess tower.
 - Duck, blocks and boats are generic. No letters, logos or brand colors on boxes, and no real kit-box style.
 
 ## 5. Genre and content rating
@@ -101,11 +105,11 @@ Start with 1, 2 and 4. **Video:** 20 to 30 seconds of play, not the film: Rexy w
 |---|---|---|
 | App type | Game | |
 | Violence | **Yes**: fantastical, animated, unrealistic reaction, **often**, seen directly | Planes fire pellets and missiles, forts blow up, a skeleton bites. Never "No" because it's cute |
-| Against humans or not? | Read the live wording, and **take the stricter answer if in doubt** | Targets are planes, turrets, a ship and a skeleton. But pilots are people: in the opening film they parachute out and are carried off in a jam jar, waving |
-| Anybody hurt or killed? | No | Downed planes return in 4 to 5 s. Rexy ends up wagging his tail; Crumbs ends in a hamster cage |
+| Against humans or not? | Read the live wording, and **take the stricter answer if in doubt** | Targets are planes, turrets, a ship and a skeleton. But pilots are people: in the opening film they parachute out and are shut in a jam jar. The new script (2026-12-29) is more serious: captured wingmen, revenge, threats. Nobody dies and nobody bleeds |
+| Anybody hurt or killed? | No | Downed planes return in 4 to 5 s. Rexy ends up calm; Rook ends behind bars |
 | Real weapons, armies, war | No real country or army | The guns, turrets, sandbags and jets do **look** military, so say so in a free text box. Changes 1, 2 and 7 make this answer safe |
 | Blood, gore | None | The boss is clean museum bone, never a body |
-| Fear | **Yes, mild and occasional** | Museum lights go out, glowing eyes, a roar, a bite towards the camera. Last week's "None" no longer holds |
+| Fear | **Yes, mild and occasional** | An ambush in the dark, a calm threatening villain, museum lights go out, glowing eyes, a roar, a bite towards the camera. Last week's "None" no longer holds |
 | Language, alcohol, gambling | None | The drink is tea |
 | Crude humor | None | Keep burps out of the sounds or this changes |
 | Purchases with Robux | No until a pass exists, then Yes | |
@@ -165,15 +169,15 @@ Free, optional **[V14]**: 512 x 512 image, cropped to a circle. Five a day are f
 
 | Id in the code | Badge name [R] | Text, and when it fires |
 |---|---|---|
-| `firstOp` | Not On My Sofa | Win your first mission |
-| `firstDown` | First Pop | Shoot down a plane |
-| `opHard10` | Tougher Than Toast | Win 10 missions on Hard or Legend |
+| `firstOp` | He Picked the Wrong House | Win your first mission |
+| `firstDown` | First Strike | Shoot down a plane |
+| `opHard10` | Unbreakable | Win 10 missions on Hard or Legend |
 | `op25` | House Hero | Win 25 missions |
 | `mvp10` | Star Pilot | Be MVP 10 times (missions or battles) |
 | `down100` | Sharp Shooter | Shoot down 100 planes |
 | `down1000` | Sky Boss | Shoot down 1,000 planes |
 | `smash1000` | House Wrecker | Smash 1,000 household things |
-| `toy500` | Toy Popper | Pop 500 enemy toys (wind-up tanks and cork guns; Fort Crumbs' turrets and the bath boats don't count) |
+| `toy500` | Tank Hunter | Destroy 500 enemy toys (wind-up tanks and cork guns; The Keep's turrets and the gunboats don't count) |
 | `dodge25` | Barrel Roller | Roll away from 25 rockets |
 | `firstKo` | Fort Flattener | Battle: your hit finishes a base |
 | `firstJob` | Team Player | Battle: win a team job |
@@ -185,9 +189,9 @@ Free, optional **[V14]**: 512 x 512 image, cropped to a circle. Five a day are f
 
 | Id in the code | Badge name [R] | Text, and when it fires |
 |---|---|---|
-| `winToystorm` | Fort Cracker | Beat Fort Crumbs, any level |
-| `winRubberduck` | Down the Drain | Sink the Soggy Biscuit, any level |
-| `winBigbones` | Good Dog, Rexy | Calm Rexy down, any level |
+| `winToystorm` | Before Dawn | Destroy The Keep, any level |
+| `winRubberduck` | No One Left Behind | Sink The Black Tide, any level |
+| `winBigbones` | It Ends Tonight | Beat the T-Rex, any level |
 | `legend1` | Legend | Win a mission on Legend |
 | `golden1` | Sharp Eyes | Your squad finds a golden toy |
 | `pilots10` | Safe Hands | Bring 10 pilots to Mother Duck |
@@ -220,9 +224,9 @@ An id of 0 stays hidden. Prices are starting points, not verified.
 
 | After mission | Minute | Earned in all | What it buys |
 |---|---|---|---|
-| 1 Toy Raid | 6 | 295 (200 for the win, 40 first flight, 30 medals, 25 level) | **Quackers, 150** |
-| 2 Rubber Duck | 11 | 515 | saving, or bees |
-| 3 Big Bones | 16 | 930 | **Dart or Bumble, 450** |
+| 1 Midnight | 6 | 295 (200 for the win, 40 first flight, 30 medals, 25 level) | **Quackers, 150** |
+| 2 Deep Water | 11 | 515 | saving, or bees |
+| 3 Boneyard | 16 | 930 | **Dart or Bumble, 450** |
 | 4 first on Hard | 22 | 1,245 | **Talon-7, 1,000**, if saved for |
 | 5 second on Hard | 27 | 1,790 | |
 
@@ -251,7 +255,7 @@ An id of 0 stays hidden. Prices are starting points, not verified.
 | **Battle for beginners** | Bought planes against Sprout | Keep it the second mode; watch wins by plane |
 | **Loading** | The page may stay up to 25 s | Under 8 s on a mid-range phone |
 
-**Share and invite:** the clip is Rexy sitting down and wagging. INVITE never as a pop-up and no reward for sending; playing together already pays 10%.
+**Share and invite:** the clip is Rexy waking up. INVITE never as a pop-up and no reward for sending; playing together already pays 10%.
 
 ## 9. Soft launch
 
@@ -274,7 +278,7 @@ Targets are **our starting guesses [R]**, not Roblox figures. Roblox compares a 
 | Number | Where | Green | Red | If red, change |
 |---|---|---|---|---|
 | Left in the first 60 s | Roblox, first play bounce **[V3]** | < 15% | > 25% | Load time, then the opening film |
-| Finished one / pressed Fly | funnel | > 70% | < 50% | Steering, then Toy Raid's first two minutes |
+| Finished one / pressed Fly | funnel | > 70% | < 50% | Steering, then Midnight's first two minutes |
 | Second one / finished one | funnel | > 65% | < 50% | Results length, the next goal |
 | Hit a plane, smashed something | `First`, with seconds | > 80% in minute 1 | < 65% | Aim help, a slower first target |
 | First purchase | `First` buy, `Bought` | > 60%, before mission 3 | < 40% | The "YOU CAN BUY" card, prices |
@@ -337,6 +341,5 @@ Change one thing at a time and leave it for two days.
 - V20 [Teleport between places](https://create.roblox.com/docs/projects/teleport) (search listing, page not opened)
 - V19 [Smiley Company trademarks](https://trademark.justia.com/owners/the-smiley-company-sprl-2579936) (search listing, page not opened)
 - Names: [Toybox Aces](https://store.steampowered.com/app/3373080), [House Fighters: Total Mess](https://rawg.io/games/house-fighters-total-mess), [Tiny Planes on Roblox](https://www.destructoid.com/tiny-planes-codes/), [Airfix Dogfighter](https://wikiwand.com/en/articles/Airfix_Dogfighter), [Hornby trademarks](https://trademark.justia.com/owners/hornby-hobbies-limited-49141), biscuit-named games such as [Biscuit Battle](https://manpreetdev.itch.io/biscuit-battle)
-- [Crumbs Goes to War](https://lucindagames.itch.io/crumbs-goes-to-war) (search listing)
 - Aircraft: [DH.88 Comet](https://www.wikipedia.com/wiki/DH.88_Comet). The Grumman Mallard is from general knowledge; no page was opened for it **[?]**
 - Dashboard places for maximum players, API services and HTTP requests are from general knowledge **[?]**: labels may have moved

@@ -26,7 +26,8 @@ export type Look = {
 	asleep: number?, -- 0 awake .. 1 asleep
 	open: number?, -- the hat of Mother Duck
 	work: number?, -- 0 .. 1: she is busy
-	act: string?, -- General Crumbs: a pose of GeneralModel, or "run"
+	act: string?, -- General Rook: a pose of GeneralModel, or "leave": he walks, hands behind his back (`along`)
+	back: number?, -- he looks back over his shoulder: -1 left .. 1 right
 	talk: number?, -- his jaw, 0..1
 	shake: number?, -- 0..1
 	fade: number?, -- 0 there .. 1 not to be seen
@@ -114,7 +115,7 @@ local function eased(open: number?): number
 	return u * u * (3 - 2 * u)
 end
 
--- The Soggy Biscuit ------------------------------------------------------------------------------------------------
+-- The Black Tide ----------------------------------------------------------------------------------------------------
 
 local function galleon(detail: boolean): Rig
 	local body, pole = make("Galleon", detail, OpArt.hull), make("GalleonMast", detail, OpArt.mast)
@@ -279,8 +280,9 @@ local function toy(kind: string, scale: number, detail: boolean): Model
 	return model
 end
 
--- General Crumbs in person: his soles at the origin. Shared/GeneralModel draws and poses him, here he changes smoothly and learns to run
+-- General Rook in person: his soles at the origin. Shared/GeneralModel draws and poses him, here he changes smoothly, walks, and his coat swings
 local GENERAL = 2.6
+local STRIDE = 6.5 -- studs for two steps
 local function general(_: boolean): Rig
 	local model = GeneralModel.build({ scale = GENERAL })
 	model.Parent = home()
@@ -295,6 +297,7 @@ local function general(_: boolean): Rig
 		end
 	end
 	local faded = 0
+	local facing: number?, swing = nil, 0 -- where he looked last frame, and how far his coat is behind
 	return rig({ model }, function(cf, look)
 		local t, act, shake = look.clock, look.act or "stand", look.shake or 0
 		local fade = math.floor((look.fade or 0) * 8 + 0.5) / 8
@@ -309,30 +312,44 @@ local function general(_: boolean): Rig
 		if fade >= 1 then
 			return
 		end
-		local runs = act == "run"
-		GeneralModel.pose(model, if runs then "shock" else act, t, look.talk)
-		local k = 1 - math.exp(-14 * (look.dt or 1))
+		local dt = look.dt or 1
+		local walks = act == "leave"
+		GeneralModel.pose(model, if walks then "stand" else act, t, look.talk)
+		local _, yaw = cf:ToOrientation()
+		local turned = if facing then (yaw - facing + pi) % (2 * pi) - pi else 0
+		facing = yaw
+		swing = math.clamp(swing * math.exp(-4.5 * dt) - turned * 0.8, -0.75, 0.75)
+		local step = (look.along or 0) / STRIDE * 2 * pi
+		local k = 1 - math.exp(-14 * dt)
 		for i, joint in joints do
 			local name = joint.Name
 			local to = joint.C0
 			local leg, shin = string.sub(name, 1, 3) == "leg", string.sub(name, 1, 4) == "shin"
 			if leg or shin then
-				local swing = if runs then sin(t * 26 + (if string.sub(name, -1) == "L" then 0 else pi)) else 0
-				to = rest[name] * angles(if leg then swing * 0.9 else -math.max(0, -swing) * 1.3 - (if runs then 0.2 else 0), 0, 0)
+				local s = if walks then sin(step + (if string.sub(name, -1) == "L" then 0 else pi)) else 0
+				local c = if walks then cos(step + (if string.sub(name, -1) == "L" then 0 else pi)) else 0
+				to = rest[name] * angles(if leg then s * 0.42 else -math.max(0, c) * 0.55, 0, 0)
+			elseif name == "coat" then -- late on every turn, and the hem lifts with it
+				local wave = if walks then sin(step * 2) * 0.03 else 0
+				to = rest[name] * angles(-math.abs(swing) * 0.2 + wave, swing, swing * 0.16)
+			elseif walks and name == "head" then
+				to = rest[name] * angles(rad(-3), -rad(78) * (look.back or 0), 0)
+			elseif walks and name == "torso" then
+				to = rest[name] * angles(0, -rad(16) * (look.back or 0), 0)
 			end
-			if name ~= "key" and not runs then
+			if name ~= "key" and name ~= "coat" then
 				to = was[i]:Lerp(to, k)
 			end
 			was[i] = to
 			joint.C0 = to
 		end
-		local hop = if runs then math.abs(sin(t * 26)) * 0.9 else 0
+		local hop = if walks then math.abs(cos(step)) * 0.12 else 0
 		local jolt = V3(sin(t * 71), 0, cos(t * 59)) * 0.22 * shake
 		MeshKit.place(model, cf * cfn(jolt + V3(0, GeneralModel.Stand * GENERAL + hop, 0)))
 	end)
 end
 
--- Armour in front of things of the map: the gate and the heart of Fort Crumbs
+-- Armour in front of things of the map: the gate and the heart of The Keep
 local function gateArmour(detail: boolean): Rig
 	local back = make("GateFurnace", detail, OpArt.furnace)
 	local leaves = { make("GateLeaf", detail, OpArt.leaf(-1)), make("GateLeaf", detail, OpArt.leaf(1)) }

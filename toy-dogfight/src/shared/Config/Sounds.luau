@@ -17,6 +17,7 @@ export type SoundDef = {
 	cooldown: number, -- seconds before the same sound may start again
 	range: string, -- a key of Ranges, used when played at a position
 	duck: string?, -- a key of Ducks: what gets quieter while this plays
+	fade: number?, -- seconds it takes to die away when its time is up; else at once
 	like: string?, -- while this id is empty, borrow that slot's approved sound...
 	likePitch: number?, -- ...at this pitch
 }
@@ -368,7 +369,13 @@ Sounds.List = {
 	BossRoar = sound("Alerts", 95, 0.85, 3, { pitchMin = 0.62, pitchMax = 0.68, voices = 1, cooldown = 1, duck = "Cue" }),
 	Stomp = sound("World", 82, 0.95, 1.1, { pitchMin = 0.6, pitchMax = 0.68, cooldown = 0.2, range = "House" }),
 	Clank = sound("World", 74, 0.7, 0.8, { cooldown = 0.2, range = "House", like = "PlaneHit", likePitch = 0.72 }), -- a boss opens or shuts
-	ShutHit = sound("World", 60, 0.5, 0.4, { pitchMin = 0.94, pitchMax = 1.04, voices = 2, cooldown = 0.08, like = "ToyHit", likePitch = 0.55 }),
+	ShutHit = sound(
+		"World",
+		60,
+		0.5,
+		0.4,
+		{ pitchMin = 0.94, pitchMax = 1.04, voices = 2, cooldown = 0.08, like = "ToyHit", likePitch = 0.55 }
+	),
 	TailSweep = sound("World", 82, 0.95, 0.8, { cooldown = 0.2, range = "House", like = "Roll", likePitch = 0.55 }),
 	Bite = sound("World", 80, 0.8, 0.5, { cooldown = 0.2, like = "SmashCardboard", likePitch = 0.6 }),
 	Cannon = sound(
@@ -393,6 +400,9 @@ Sounds.List = {
 	SecretFound = sound("Alerts", 92, 0.7, 1.6, { voices = 1, cooldown = 0.5, duck = "Cue" }),
 	MatchStart = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
 	FinaleStart = sound("Alerts", 97, 0.85, 2, { voices = 1, cooldown = 2, duck = "Big" }),
+	-- Films (Config/Story). Music for them: Sounds.Music
+	FilmHit = sound("Key", 99, 0.9, 4, { voices = 1, cooldown = 0.3, fade = 2.4 }), -- the title, the window: it rumbles on into what follows
+	FilmRadio = sound("Alerts", 90, 0.4, 0.25, { voices = 1, cooldown = 0.2 }), -- before a voice on the radio
 	Win = sound("Alerts", 97, 0.8, 4, { voices = 1, cooldown = 3, duck = "Big" }),
 	Lose = sound("Alerts", 97, 0.65, 3, { voices = 1, cooldown = 3, duck = "Big" }),
 	Draw = sound("Alerts", 97, 0.65, 2.5, { voices = 1, cooldown = 3, duck = "Big" }),
@@ -428,7 +438,7 @@ Sounds.List = {
 	LevelUp = sound("Ui", 88, 0.6, 1.3, { voices = 1, cooldown = 1, duck = "Cue" }),
 } :: { [string]: SoundDef }
 
--- Looping tracks. With no id, the fallback plays instead. ToyStore to FilmAttack still wait for their own.
+-- Looping tracks. With no id, the fallback plays instead. ToyStore to Boss still wait for their own.
 Sounds.Music = {
 	Menu = { id = "rbxassetid://1839048285", volume = 0.5 }, -- Happy Adventure (was Tinker Belles a, 1841545466: too cute)
 	Match = { id = "rbxassetid://1844611874", volume = 0.4 }, -- Comedy Chase
@@ -438,8 +448,10 @@ Sounds.Music = {
 	Bathroom = { id = "", volume = 0.4, fallback = "Match" },
 	Museum = { id = "", volume = 0.4, fallback = "Match" },
 	Boss = { id = "", volume = 0.55, fallback = "Finale" },
-	FilmQuiet = { id = "", volume = 0.35, fallback = "Results" },
-	FilmAttack = { id = "", volume = 0.55, fallback = "Finale" },
+	FilmAttack = { id = "rbxassetid://1843530144", volume = 0.7, fallback = "Finale" }, -- Syed picked: Dark Omen. The raid
+	FilmFinale = { id = "rbxassetid://1837823187", volume = 0.7, fallback = "FilmAttack" }, -- Syed picked: This Is the Hour. You strike back
+	FilmDrone = { id = "rbxassetid://9044041042", volume = 0.6 }, -- Syed picked: Menacing Shadows A (2:06). Under Rook; never with FilmAttack
+	FilmBox = { id = "rbxassetid://1840269204", volume = 0.6, fallback = "Results" }, -- Syed picked: The Music Box. Last shot of the ending
 } :: { [string]: MusicDef }
 Sounds.PhaseMusic = {
 	Hangar = "Menu",
@@ -554,6 +566,8 @@ Sounds.Picks = {
 	OpWin = { 1844584698, 5, "Winner" },
 	StarSlam = { 9117969687, 1.8, "Punch Kit Beefy Hit 2" },
 	Coins = { 127645268874265, 2, "CoinTransfer_01" },
+	FilmHit = { 9114224800, 4, "Earthquake Explosion 2 (goes on longer: faded)" }, -- Syed picked
+	FilmRadio = { 9119588836, 0.3, "provisional, film shortlist: radio static" },
 } :: { [string]: { any } }
 Sounds.LoopParts = { -- without the switching on and off
 	EngineOwn = { 1.5, 7.5 },

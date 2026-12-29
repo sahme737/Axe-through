@@ -365,14 +365,14 @@ assert(lid.CFrame.Position.Y < 70, "inwards")
 for _, tube in tubes do
 	assert(tube.Material == Enum.Material.Neon, "PUDDLE ICK TOYS")
 end
--- General Crumbs in person
+-- General Rook in person
 stands(Layout.Op.crumbs[1], "command post")
 local calm = joint("armL")
 game({ state = "line", text = "WHO is making that MESS?", mood = "cross" })
 h.step(1 / 60, 40)
-assert(joint("armL") > 66 and calm < 60, "a fist in the air")
+assert(joint("armL") < 80 and calm > 100, "a fist in front of him")
 h.step(1 / 60, 400)
-assert(joint("armL") < 60, "hands on his hips again")
+assert(joint("armL") > 100, "his hands behind his back again")
 OpProps.gone(numberOf("turret1"))
 h.step(1 / 60, 15)
 local a1 = neck().Position
@@ -631,23 +631,30 @@ local balcony = neck().Position
 breaks("core")
 game({ state = "stepDone", step = 3, id = "fort", payoff = "ballpit", time = 7 })
 h.step(1 / 60, 85)
-assert(joint("legL") > 5 or joint("legR") > 5, "he runs")
-assert(((neck().Position - balcony) * V.new(1, 0, 1)).Magnitude > 5, "away")
-h.step(1 / 60, 365)
+local went = ((neck().Position - balcony) * V.new(1, 0, 1)).Magnitude
+assert(went > 2 and went < 6, "he walks away, no faster than that")
+assert(joint("armL") > 100 and joint("armR") > 100, "his hands behind his back")
+assert(joint("head") > 40, "one look over his shoulder: it was his fort")
+h.step(1 / 60, 86)
 assert(not general(), "and is gone")
+h.step(1 / 60, 59)
+local post = Layout.Op.crumbs[1]
+assert(((neck().Position - post) * V.new(1, 0, 1)).Magnitude < 1, "he watches the balls from his post")
+assert(joint("legL") < 3 and joint("armL") > 100, "and does not move")
+h.step(1 / 60, 220)
+assert(not general(), "then the smoke has him")
 local wall = h.workspace.House:FindFirstChild("FortShell", true):FindFirstChildWhichIsA("BasePart", true)
 local shell, tallest = h.workspace.House:FindFirstChild("FortShell", true), 0
 for _, d in shell:GetDescendants() do
 	tallest = if d:IsA("BasePart") then math.max(tallest, d.CFrame.Position.Y) else tallest
 end
-local balls, lid2 = 0, nil
+local balls = 0
 for _, d in h.workspace:GetDescendants() do
 	if d:IsA("Part") and d.Shape.Name == "Ball" and d.Parent.Name ~= "PitNet" and d.Size.X > 5 and d.CFrame.Position.Y < 14 and d.CFrame.Position.Z > -60 then
 		balls += 1
 	end
-	lid2 = if d.Name == "Crumbs" then d else lid2
 end
-assert(tallest < 30 and balls > 60 and lid2, "its boxes lie about, the balls lie in the aisle, the General sticks in them")
+assert(tallest < 30 and balls > 60, "its boxes lie about, the balls lie in the aisle")
 assert(h.workspace.House:FindFirstChild("PitNet", true):FindFirstChildWhichIsA("BasePart", true).Transparency == 1, "the fort is down, the net has burst")
 ok()
 
@@ -788,6 +795,12 @@ op:SetAttribute("Step", 3)
 op:SetAttribute("Phase", 1)
 up("collar1")
 stands(Layout.Op.crumbs[1], "pulpit")
+op:SetAttribute("State", "over") -- we lost: he turns round and goes, and has no reason to look back
+h.step(1 / 60, 82)
+assert(joint("armL") > 100 and joint("head") < 15 and (joint("legL") > 2 or joint("legR") > 2), "a slow walk")
+h.step(1 / 60, 100)
+assert(not general(), "gone")
+op:SetAttribute("State", "fly")
 local worstCollar = 0
 for _ = 1, 40 do
 	h.step(1 / 60, 7)

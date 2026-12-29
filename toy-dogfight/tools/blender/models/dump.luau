@@ -4,7 +4,7 @@
 -- Builds the real models headlessly and writes their parts for render.py. Jobs:
 --   plane:<id>:<team>:<paint>:<decal>:<propeller>:<mastery>:<toys>:<jet power 0-100>:<letters d doors, f fine, g gear, s on show, r empty cockpit>   sprue:<id>:<built>:<team>   split:<id>:<team>
 --   toy:<kind>:<team>:<stage>[:low]   burst:<kind>:<team>:<spread>   scene:toys (scene.luau)
---   general:<pose>:<bust|robe|>:<clock>   missile:<id>   op:<galleon|rexy|motherduck|key|egg|bubble>:<phase>:<bite or hat 0-1>:<stomp 0-1>   hero:<name in House/Heroes>   hero:garden:<group>   cat:<head yaw>:<paw degrees>   wagon:[open]  train                                             pickup:<kind>[:bonus]
+--   general:<pose>:<bust|robe|>:<clock>   leave:<studs>:<back -1..1>:<degrees turned>   missile:<id>   op:<galleon|rexy|motherduck|key|egg|bubble>:<phase>:<bite or hat 0-1>:<stomp 0-1>   hero:<name in House/Heroes>   hero:garden:<group>   cat:<head yaw>:<paw degrees>   wagon:[open]  train                                             pickup:<kind>[:bonus]
 local H = require("../../harness")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
@@ -81,6 +81,15 @@ for i = 2, #process.args do
 		local G = h.require("Shared/GeneralModel")
 		local m = G.build({ bust = a[3] == "bust", robe = a[3] == "robe" })
 		G.pose(m, a[2], tonumber(a[4]) or 1.27, 0)
+		settle(m)
+		parts = dump(m)
+	elseif a[1] == "leave" then -- leave:<studs walked>:<back -1..1>:<degrees he has just turned>: as OpModels moves him
+		local rig = h.require("Client/OpModels").build("general", true)
+		for i = 0, 40 do
+			local yaw = math.rad((tonumber(a[4]) or 0) * (i / 40 - 1))
+			rig.pose(CFrame.Angles(0, yaw, 0), { clock = 1, act = "leave", along = tonumber(a[2]) or 0, back = tonumber(a[3]) or 0, dt = 1 / 60 })
+		end
+		local m = rig.root().Parent
 		settle(m)
 		parts = dump(m)
 	elseif a[1] == "bench" then -- bench:<your plane>:<next plane>: the set behind the menu

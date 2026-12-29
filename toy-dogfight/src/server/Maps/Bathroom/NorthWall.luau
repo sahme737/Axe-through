@@ -181,7 +181,7 @@ local function cabinet(k: Kit)
 	-- sliding mirrors: the middle one stands behind the right one, so the middle is open. Posts at the open ends
 	mirror(g, x0, -19, y0 + 2.6, y1 - 3, 33.4, white)
 	mirror(g, 27, x1, y0 + 2.6, y1 - 3, 33.4, white)
-	-- steam at the foot of the glass, and what a finger drew in it: a plane chasing a biscuit
+	-- steam at the foot of the glass, and what a finger drew in it: a plane chasing a ring
 	local steam: Look = { c = rgb(214, 230, 232), m = M.SmoothPlastic, r = 0.05 }
 	for i = 0, 4 do
 		g:egg(v3(13 + i % 2 * 4, 7 + i % 3 * 3, 0.5), v3(-57 + i * 8, y0 + 8, 35), steam, FINE)
@@ -300,13 +300,13 @@ local function throne(k: Kit)
 		c:ball(v3(23, 115 - i * 3, 9), 0.6, C.brass, FINE)
 	end
 	c:egg(v3(4, 7.4, 4), v3(23, 78, 9), C.porcelain, FINE)
-	-- General Crumbs has made himself at home up there: a cushion, a flag, a biscuit tin
-	P.sponge(c, CFrame.new(-1, 120, 11), v3(13, 2, 10), L.red)
+	-- General Rook has a post up there: a flag, a box
+	P.sponge(c, CFrame.new(-1, 120, 11), v3(13, 2, 10), L.oakDark)
 	c:rod(v3(-15, 119, 6), v3(-15.6, 137, 6), 0.4, C.brass, FINE)
-	-- his colours: plain brown cloth, wider than tall, and the biscuit off his hat (the same everywhere)
+	-- his colours: graphite cloth, wider than tall, and the tower off his cap (the same everywhere)
 	local flag = c:at(CFrame.new(-9.2, 132.6, 6) * CFrame.Angles(0, 0.15, 0.04))
-	flag:box(v3(12, 7, 0.3), Vector3.zero, { c = rgb(58, 40, 30), m = M.SmoothPlastic }, FINE)
-	Goods.biscuit(flag, CFrame.new(0, 0, 0.15), 4.6)
+	flag:box(v3(12, 7, 0.3), Vector3.zero, Goods.BANNER, FINE)
+	Goods.rook(flag, CFrame.new(0, 0.1, 0.15), 3.8)
 	c:cyl(v3(13, 119, 7), 3.6, 5, C.towelBlue, FINE)
 	c:cyl(v3(13, 124, 7), 3.9, 1, C.brass, FINE)
 	-- the paper roll has gone boating

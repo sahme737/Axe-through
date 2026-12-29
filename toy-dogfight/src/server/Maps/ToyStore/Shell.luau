@@ -506,21 +506,12 @@ local function shutter(root: Kit)
 	end
 	(k.parent :: Model).PrimaryPart = first
 	k:box(v3(78, 2.4, 3.4), v3(0, 1.2, 0), P.ink, FINE)
-	sign(
-		k,
-		v3(-6, 38, 1.3),
-		40,
-		11,
-		"NO FUN BEYOND THIS POINT",
-		slat,
-		rgb(30, 24, 22),
-		{ thick = 0.2, font = Enum.Font.SpecialElite, turn = -1.5 }
-	)
-	-- the General's notice: brown card, his biscuit, a request
+	sign(k, v3(-6, 38, 1.3), 40, 11, "NO ONE PASSES", slat, rgb(30, 24, 22), { thick = 0.2, font = Enum.Font.SpecialElite, turn = -1.5 })
+	-- the General's notice: dark card, his tower, an order
 	local g = k:group("Poster", CFrame.new(25, 23, 1.5) * CFrame.Angles(0, 0, rad(3)))
-	g:box(v3(24, 17, 0.3), Vector3.zero, { c = rgb(58, 40, 30), m = M.SmoothPlastic }, FINE)
-	Goods.biscuit(g, CFrame.new(0, 2.4, 0.4), 9)
-	sign(g, v3(0, -5.6, 0.3), 20, 4, "EVERY CRUMB COUNTS", P.card, Goods.BROWN, { thick = 0.1, font = Enum.Font.SpecialElite })
+	g:box(v3(24, 17, 0.3), Vector3.zero, Goods.BANNER, FINE)
+	Goods.rook(g, CFrame.new(0, 2.2, 0.15), 6.6)
+	sign(g, v3(0, -5.6, 0.3), 20, 4, "HOLD THE KEEP", P.card, Goods.BROWN, { thick = 0.1, font = Enum.Font.SpecialElite })
 	-- the hatch's flap, between the skins of the side wall
 	local side = k:at(CFrame.new(-46, 0, 144) * CFrame.new(-60, 0, -178) * CFrame.Angles(0, rad(90), 0))
 	for i = 0, 4 do

@@ -95,7 +95,7 @@ do
 	end
 	assert(E.opOpen(ops, "toystorm", 1) and not E.opOpen(ops, "toystorm", 2) and next_() == "toystorm1")
 	assert(
-		select(2, E.opOpen(ops, "rubberduck", 1)) == "Win TOY RAID first"
+		select(2, E.opOpen(ops, "rubberduck", 1)) == "Win MIDNIGHT first"
 			and select(2, E.opOpen(ops, "toystorm", 2)) == "Win it on Easy first"
 	)
 	for _, bad in { "nope", 5, {}, false } do

@@ -1,7 +1,7 @@
 --!strict
 -- The three operations as data: services/Ops runs them step by step. Rules and maths: docs/OPS.md 6, 8 and 9.
 -- Distances in studs, times in seconds, `PerLevel` = { Easy, Hard, Legend }. Places are the keys of `Op` in Shared/Maps/<map>.luau.
--- Words: a sentence for the player has at most 6, a line of General Crumbs at most 8.
+-- Words: a sentence for the player has at most 6, a line of General Rook at most 8. Rook is calm, cold and sure: threats, orders, respect; docs/SCRIPT.md.
 
 export type PerLevel = { number }
 
@@ -136,15 +136,15 @@ local EASY_HUNT = { "rookie", "regular", "sharp" }
 
 local SOAP: Attack = { id = "soap", kind = "aimed", every = 4, warn = 1, damage = 8, speed = 60, radius = 3, count = 1, range = 120 }
 
--- 1. TOY RAID -------------------------------------------------------------------------------------------------
+-- 1. MIDNIGHT -------------------------------------------------------------------------------------------------
 -- Health 3 x 75 + 3 x 70 + 160 + 200 = 795; the gate gives in in one opening or two, the core in two. docs/OPS.md 9
 local ToyStorm: Operation = {
 	id = "toystorm",
-	name = "TOY RAID",
+	name = "MIDNIGHT",
 	order = 1,
 	map = "ToyStore",
 	verb = "smash",
-	pitch = "Wreck the General's fort!",
+	pitch = "Destroy his fortress before dawn!",
 	time = { 300, 330, 330 },
 	quick = { 175, 215, 240 },
 	pay = 1,
@@ -152,7 +152,7 @@ local ToyStorm: Operation = {
 		{
 			id = "lights",
 			verb = "smash",
-			text = "Smash the 3 searchlights",
+			text = "Destroy the 3 searchlights",
 			count = 3,
 			arrow = "lights",
 			goal = 45,
@@ -171,8 +171,8 @@ local ToyStorm: Operation = {
 				{ at = 18, count = { 2, 2, 3 }, plane = "sprout", role = "bait", tier = EASY_HUNT },
 				{ at = 35, count = { 0, 1, 2 }, plane = "dart", role = "hunt", tier = EASY_HUNT },
 			},
-			line = line("WHO is making that MESS?", "cross"),
-			done = line("My lights! Now I can't see dust!", "shocked"),
+			line = line("Who is inside my walls?", "cross"),
+			done = line("Lights out? My gunners still see you.", "proud"),
 			payoff = "sign", -- the shop sign flickers on
 			payoffTime = 3,
 		},
@@ -188,10 +188,10 @@ local ToyStorm: Operation = {
 			hold = {
 				at = "shutter",
 				name = "The shutter",
-				text = "Guard the rusty shutter",
+				text = "Guard the shutter",
 				time = 18,
 				quicker = 4,
-				line = line("Stop that shutter! I paid extra!", "shocked"),
+				line = line("Nobody opens that shutter. Close in!", "cross"),
 			},
 			waves = {
 				{ at = 4, count = { 1, 2, 3 }, plane = "dart", role = "carrier", tier = EASY_HUNT },
@@ -199,15 +199,15 @@ local ToyStorm: Operation = {
 				{ at = 0, count = { 2, 2, 4 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, hold = true },
 				{ at = 8, count = { 1, 1, 2 }, plane = "dart", role = "hunt", tier = EASY_HUNT, hold = true },
 			},
-			line = line("That key is MINE! I labelled it!", "cross"),
-			done = line("Nobody ever reads my labels!", "shocked"),
+			line = line("That key opens my Keep. Stop them!", "cross"),
+			done = line("They're inside. Gunners, to your posts!", "cross"),
 			payoff = "shutter",
 			payoffTime = 4,
 		},
 		{
 			id = "fort",
 			verb = "boss",
-			text = "Blow up Fort Crumbs",
+			text = "Destroy The Keep",
 			count = 5,
 			arrow = "turrets",
 			goal = 110,
@@ -254,15 +254,15 @@ local ToyStorm: Operation = {
 				},
 			},
 			boss = {
-				name = "Fort Crumbs",
+				name = "The Keep",
 				phases = {
 					{
 						id = "turrets",
-						text = "Pop the 3 turrets",
+						text = "Destroy the 3 turrets",
 						targets = "turret",
 						speed = 0,
 						attacks = {},
-						line = line("My fort is perfectly tidy. Go away!", "proud"),
+						line = line("Turrets, fire! Leave nothing in the air!", "proud"),
 					},
 					{
 						id = "gate",
@@ -283,11 +283,11 @@ local ToyStorm: Operation = {
 								range = 140,
 							},
 						},
-						line = line("Not the gate! I just painted it!", "shocked"),
+						line = line("Hold that gate! Not one step back!", "cross"),
 					},
 					{
 						id = "core",
-						text = "Smash the glowing core",
+						text = "Hit the glowing core",
 						targets = "core",
 						speed = 0,
 						rhythm = { shut = 4, open = 9, most = 0.5 },
@@ -315,10 +315,10 @@ local ToyStorm: Operation = {
 								range = 140,
 							},
 						},
-						line = line("Don't touch the big glowing thing!", "scared"),
+						line = line("The core? You wouldn't dare.", "proud"),
 					},
 				},
-				low = line("Wobble? My fort does NOT wobble!", "scared"),
+				low = line("My walls have never fallen. Never!", "cross"),
 			},
 			waves = {
 				{ at = 8, count = { 1, 1, 3 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, phase = 1 },
@@ -327,29 +327,29 @@ local ToyStorm: Operation = {
 				{ at = 1, count = { 2, 2, 4 }, plane = "dart", role = "hunt", tier = EASY_HUNT, phase = 3 },
 				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
-			line = line("Stand up straight, boxes! They're coming!", "cross"),
-			done = line("Not the ball pit! NOT THE BALL PIT!", "shocked"),
+			line = line("This is The Keep. Nobody breaks it.", "proud"),
+			done = line("My fortress! You will answer for this!", "shocked"),
 			payoff = "ballpit",
 			payoffTime = 7,
 		},
 	},
-	brief = { line("Toys belong in boxes. In a LINE!", "proud"), line("My fort is very neat. Don't look!", "proud") },
+	brief = { line("One pilot against my fortress? Come.", "proud"), line("You should have kept running, pilot.", "proud") },
 	win = {
-		line("Balls everywhere! Who will sort them?", "shocked"),
-		line("I'm not surfing. I'm retreating!", "scared"),
+		line("You broke my Keep. I'll break you.", "cross"),
+		line("Enjoy tonight. My warship is waiting.", "proud"),
 	},
-	fail = { line("Phew! You nearly had my fort!", "relieved"), line("My knees are still shaking!", "relieved") },
+	fail = { line("My Keep still stands. Try again.", "proud"), line("At dawn, I finish what I started.", "proud") },
 }
 
--- 2. RUBBER DUCK ----------------------------------------------------------------------------------------------
+-- 2. DEEP WATER ----------------------------------------------------------------------------------------------
 -- Health 3 x 25 + 4 x 95 + 3 x 95 + 200 + 300 = 1,240; foam opens twice on the mast, three times on the hull
 local RubberDuck: Operation = {
 	id = "rubberduck",
-	name = "RUBBER DUCK",
+	name = "DEEP WATER",
 	order = 2,
 	map = "Bathroom",
 	verb = "rescue",
-	pitch = "Save the pilots from the soap!",
+	pitch = "Free your team. Sink his warship!",
 	needs = { op = "toystorm", level = 1 },
 	time = { 300, 330, 330 },
 	quick = { 175, 215, 240 },
@@ -373,7 +373,7 @@ local RubberDuck: Operation = {
 				text = "Guard Mother Duck",
 				time = 15,
 				quicker = 4,
-				line = line("Everybody get that oversized duck!", "cross"),
+				line = line("Surround that duck! Nobody gets away!", "cross"),
 			},
 			waves = {
 				{ at = 20, count = { 1, 2, 3 }, plane = "sprout", role = "carrier", tier = EASY_HUNT },
@@ -381,15 +381,15 @@ local RubberDuck: Operation = {
 				{ at = 0, count = { 2, 2, 4 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, hold = true },
 				{ at = 8, count = { 1, 1, 2 }, plane = "mallard", role = "hunt", tier = EASY_HUNT, hold = true },
 			},
-			line = line("They were dirty! I'm WASHING them!", "proud"),
-			done = line("That duck never fills in my forms!", "cross"),
+			line = line("Nobody frees my prisoners. Stop them!", "cross"),
+			done = line("You have your team. Not your escape.", "proud"),
 			payoff = "duckhat", -- quack, hat open, three pilots wave
 			payoffTime = 4,
 		},
 		{
 			id = "boats",
 			verb = "smash",
-			text = "Pop the 4 bath boats",
+			text = "Sink the 4 gunboats",
 			count = 4,
 			arrow = "boats",
 			goal = 45,
@@ -409,15 +409,15 @@ local RubberDuck: Operation = {
 				{ at = 12, count = { 1, 2, 3 }, plane = "sprout", role = "bait", tier = EASY_HUNT },
 				{ at = 35, count = { 1, 2, 3 }, plane = "mallard", role = "hunt", tier = EASY_HUNT },
 			},
-			line = line("Boats! Scrub those planes at once!", "cross"),
-			done = line("Fine. Wake up the big biscuit!", "cross"),
+			line = line("Gunboats, surround them! No way out!", "cross"),
+			done = line("Enough. I'll finish this myself.", "cross"),
 			payoff = "galleon", -- the curtain opens, the ship sails out
 			payoffTime = 4,
 		},
 		{
 			id = "galleon",
 			verb = "boss",
-			text = "Sink the Soggy Biscuit",
+			text = "Sink The Black Tide",
 			count = 5,
 			arrow = "boss",
 			goal = 95,
@@ -427,11 +427,11 @@ local RubberDuck: Operation = {
 				{ id = "hull", part = "Hull", count = 1, health = 300, radius = 16, easy = { health = 230, radius = 18 }, after = "mast" },
 			},
 			boss = {
-				name = "The Soggy Biscuit",
+				name = "The Black Tide",
 				phases = {
 					{
 						id = "cannons",
-						text = "Pop the 3 cannons",
+						text = "Destroy the 3 cannons",
 						targets = "cannon",
 						speed = 8,
 						attacks = {
@@ -447,7 +447,7 @@ local RubberDuck: Operation = {
 								range = 140,
 							},
 						},
-						line = line("Behold! My ship is mostly biscuit!", "proud"),
+						line = line("All cannons, fire at my command!", "proud"),
 					},
 					{
 						id = "mast",
@@ -468,11 +468,11 @@ local RubberDuck: Operation = {
 								range = 90,
 							},
 						},
-						line = line("Faster! No! Slower! Which one is left?", "scared"),
+						line = line("Hold course! Keep those guns firing!", "cross"),
 					},
 					{
 						id = "hull",
-						text = "Hit the crumbly hull",
+						text = "Hit the broken hull",
 						targets = "hull",
 						speed = 14,
 						rhythm = { shut = 4, open = 9, most = 0.4 },
@@ -500,10 +500,10 @@ local RubberDuck: Operation = {
 								range = 90,
 							},
 						},
-						line = line("We are getting soggy, crew!", "scared"),
+						line = line("She's taking water. Hold your posts!", "cross"),
 					},
 				},
-				low = line("Who put a PLUG in this sea?", "shocked"),
+				low = line("This ship does not sink. Fight on!", "cross"),
 			},
 			waves = {
 				{ at = 10, count = { 1, 1, 3 }, plane = "dart", role = "hunt", tier = EASY_HUNT, phase = 1 },
@@ -512,18 +512,18 @@ local RubberDuck: Operation = {
 				{ at = 1, count = { 2, 2, 4 }, plane = "mallard", role = "hunt", tier = EASY_HUNT, phase = 3 },
 				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
-			line = line("Hoist the towels! Fire the sponges!", "proud"),
-			done = line("Don't fly through that ring! DON'T!", "scared"),
+			line = line("The Black Tide has never lost.", "proud"),
+			done = line("Keep them away from that ring!", "cross"),
 			payoff = "drain", -- waits up to Rules.finisher for somebody to fly through `chain`, then goes by itself
 			payoffTime = 8,
 		},
 	},
-	brief = { line("Bath time, toys! Behind the ears too!", "proud"), line("Bubbles are very clean prisons!", "proud") },
-	win = { line("Glug. I meant to do that. Glug.", "shocked"), line("My hat is floating without me!", "shocked") },
-	fail = { line("Phew! My biscuit is still crunchy!", "relieved"), line("I need a towel and a nap!", "relieved") },
+	brief = { line("I knew you would come for them.", "proud"), line("I have your team. Come and try.", "proud") },
+	win = { line("You sank my ship. Now it's personal.", "cross"), line("You took my ship. Not me.", "proud") },
+	fail = { line("Nobody leaves my ocean, pilot.", "proud"), line("Your team stays with me. For now.", "proud") },
 }
 
--- 3. BIG BONES ------------------------------------------------------------------------------------------------
+-- 3. BONEYARD ------------------------------------------------------------------------------------------------
 -- Health 25 + 4 x 110 + 3 x 230 = 1,155; the collar opens 2, 2 and 3 times
 local BONES: Attack = {
 	id = "bones",
@@ -555,11 +555,11 @@ local TAIL: Attack = {
 
 local BigBones: Operation = {
 	id = "bigbones",
-	name = "BIG BONES",
+	name = "BONEYARD",
 	order = 3,
 	map = "Museum",
 	verb = "boss",
-	pitch = "Take the egg. Tame the dinosaur!",
+	pitch = "Take the egg. Stop the T-Rex!",
 	needs = { op = "rubberduck", level = 1 },
 	time = { 300, 330, 330 },
 	quick = { 175, 215, 240 },
@@ -582,7 +582,7 @@ local BigBones: Operation = {
 				text = "Guard the crane",
 				time = 25,
 				quicker = 4,
-				line = line("Stop that crane! Snip the rope!", "cross"),
+				line = line("Bring that crane down! Now!", "cross"),
 			},
 			waves = {
 				{ at = 12, count = { 2, 3, 3 }, plane = "sprout", role = "carrier", tier = EASY_HUNT },
@@ -590,8 +590,8 @@ local BigBones: Operation = {
 				{ at = 0, count = { 2, 2, 4 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, hold = true },
 				{ at = 8, count = { 1, 1, 2 }, plane = "loop", role = "hunt", tier = EASY_HUNT, hold = true },
 			},
-			line = line("Do NOT touch the shiny egg!", "cross"),
-			done = line("He touched it! ALARM! Wee-oo! Wee-oo!", "shocked"),
+			line = line("Step away from that egg.", "cross"),
+			done = line("You took it. Sound every alarm!", "cross"),
 			payoff = "crane", -- the crane swings the egg up through the dome; all alarm lamps start turning
 			payoffTime = 4,
 		},
@@ -617,15 +617,15 @@ local BigBones: Operation = {
 				{ at = 10, count = { 1, 2, 3 }, plane = "sprout", role = "bait", tier = EASY_HUNT },
 				{ at = 34, count = { 1, 2, 3 }, plane = "comet", role = "hunt", tier = EASY_HUNT },
 			},
-			line = line("Shh! You will wake the big one!", "scared"),
-			done = line("Oh dear. Two eyes just opened.", "scared"),
+			line = line("Quiet! Something in here is listening.", "shocked"),
+			done = line("Too late. It's awake.", "shocked"),
 			payoff = "wake", -- lights die one by one, two eyes glow, the roar
 			payoffTime = 6,
 		},
 		{
 			id = "rexy",
 			verb = "boss",
-			text = "Hit Rexy's glowing collar",
+			text = "Break the T-Rex's glowing collar",
 			count = 3,
 			arrow = "boss",
 			goal = 85,
@@ -644,7 +644,7 @@ local BigBones: Operation = {
 				{ id = "collar3", part = "Collar", count = 1, health = 230, radius = 13, easy = { health = 210, radius = 15 }, after = "collar2" },
 			},
 			boss = {
-				name = "Rexy",
+				name = "T-Rex",
 				phases = {
 					{
 						id = "stomp",
@@ -667,7 +667,7 @@ local BigBones: Operation = {
 								high = 30,
 							},
 						},
-						line = line("Sit! SIT! Why won't he sit?", "scared"),
+						line = line("That collar holds its rage. Keep away!", "cross"),
 					},
 					{
 						id = "bones",
@@ -676,20 +676,20 @@ local BigBones: Operation = {
 						speed = 14,
 						rhythm = { shut = 4, open = 9, most = 0.5 },
 						attacks = { BONES, TAIL },
-						line = line("He burps BONES? Nobody told me!", "shocked"),
+						line = line("It throws bones like missiles. Good.", "proud"),
 					},
 					{
 						id = "bite",
-						text = "One more! Dodge his bite",
+						text = "One more hit! Dodge the bite",
 						targets = "collar3",
 						speed = 17,
 						rhythm = { shut = 4, open = 8, most = 0.34 },
 						attacks = { BITE, TAIL, BONES },
-						line = line("Bad dog! Very, very bad dog!", "cross"),
+						line = line("One of us leaves here. Not you.", "proud"),
 					},
 				},
 				chase = { time = 8, rest = 10 },
-				low = line("Is his tail... wagging?", "shocked"),
+				low = line("It should have beaten you by now!", "cross"),
 			},
 			waves = {
 				{ at = 1, count = { 1, 1, 3 }, plane = "sprout", role = "hunt", tier = EASY_HUNT, phase = 2 },
@@ -697,15 +697,15 @@ local BigBones: Operation = {
 				{ at = 1, count = { 2, 2, 4 }, plane = "bumble", role = "hunt", tier = EASY_HUNT, phase = 3 },
 				{ at = 2, count = { 2, 2, 2 }, plane = "sprout", role = "bait", tier = EASY_HUNT, phase = 3 },
 			},
-			line = line("Nice skeleton. Good skeleton. HELP!", "scared"),
-			done = line("He sits! He never sits for me!", "shocked"),
+			line = line("Face it, pilot. I'll face the winner.", "proud"),
+			done = line("It obeys you. Not me. Impossible.", "shocked"),
 			payoff = "gooddog",
 			payoffTime = 7,
 		},
 	},
-	brief = { line("Bones go in ORDER. Small to big!", "proud"), line("Nobody plays in MY museum!", "proud") },
-	win = { line("Not my hat! Drop it! Drop!", "scared"), line("Who will sweep up this pillar?", "shocked") },
-	fail = { line("Phew! He went back to sleep!", "relieved"), line("Tiptoe out, please. Thank you!", "relieved") },
+	brief = { line("No army tonight. Just you and me.", "proud"), line("This egg buys my next army.", "proud") },
+	win = { line("You beat me. Remember this night, pilot.", "proud"), line("No more running. Well flown, pilot.", "proud") },
+	fail = { line("You were close, pilot. I felt it.", "proud"), line("The egg is mine. So is tonight.", "proud") },
 }
 
 return {
@@ -757,7 +757,7 @@ return {
 		attackGap = 1.9, -- seconds between two different attacks of one turn
 		linesGap = 9, -- seconds at least between two lines of the General; never while a step's sentence is new (3 s)
 		lowAt = 0.1, -- share of boss health for `low`
-		triple = { window = 2, count = 3, damage = 0.06, text = "TRIPLE POP!" }, -- people or wingmen that hit the boss within `window`: takes this share of the phase. Then not for 12 s
+		triple = { window = 2, count = 3, damage = 0.06, text = "TRIPLE STRIKE!" }, -- people or wingmen that hit the boss within `window`: takes this share of the phase. Then not for 12 s
 		tripleRest = 12,
 	},
 
@@ -770,13 +770,13 @@ return {
 		weaken = 40, -- what is left of the nearest target's health x `by`
 		by = 0.5,
 		again = 15, -- and once more after each of these
-		text = "Help is here!",
+		text = "Backup is here!",
 		-- After fails in a row of the same operation on Easy
 		retryTime = 30, -- after one: seconds more
 		retryStep = 2, -- after this many: starts at the last step reached; stars count as always
 	},
 	-- Easy, time at zero, once
-	Overtime = { seconds = 30, wingmen = 1, text = "Overtime! Help is here!" },
+	Overtime = { seconds = 30, wingmen = 1, text = "Overtime! Backup is here!" },
 
 	-- One star each. 3 levels x 3 operations x 3 stars = 27
 	Stars = {
@@ -792,11 +792,11 @@ return {
 	-- A mission its starter has won before on this level comes with one of these, from a shuffled bag. Pay, stars and time stay the same.
 	-- MatchState.Op.Twist = id. `text` is the one line of the briefing. What they do to planes: Shared/Twist
 	Twists = {
-		{ id = "rockets", name = "ROCKET PARTY", text = "Missiles come back at once!" },
-		{ id = "ducks", name = "QUACK ATTACK", text = "Every missile is a duck!" },
-		{ id = "turbo", name = "TURBO", text = "Your boost never runs out!" },
-		{ id = "tiny", name = "TINY PLANES", text = "Twice the planes, half the size!" },
-		{ id = "gold", name = "GOLD RUSH", text = "Find 3 golden toys!" },
+		{ id = "rockets", name = "MISSILE STORM", text = "Missiles come back at once!" },
+		{ id = "ducks", name = "DUCK SQUADRON", text = "Every missile is a duck!" },
+		{ id = "turbo", name = "FULL THROTTLE", text = "Your boost never runs out!" },
+		{ id = "tiny", name = "SWARM", text = "Twice the planes, half the size!" },
+		{ id = "gold", name = "GOLD HUNT", text = "Find 3 golden toys!" },
 	},
 	TwistRules = {
 		rockets = 3, -- seconds until the next missile
@@ -842,27 +842,27 @@ return {
 	-- One true compliment each: the first in this list whose number is the squad's best and at least `least`; nobody gets the same twice. The last fits everyone
 	Titles = {
 		{ id = "carrier", stat = "brought", least = 1, text = "Safe hands" },
-		{ id = "escort", stat = "escort", least = 1, text = "Best bodyguard" },
+		{ id = "escort", stat = "escort", least = 1, text = "Bodyguard" },
 		{ id = "golden", stat = "golden", least = 1, text = "Sharpest eyes" },
-		{ id = "breaker", stat = "damage", least = 20, text = "Biggest boom" },
-		{ id = "ace", stat = "down", least = 2, text = "Sky boss" },
-		{ id = "smasher", stat = "smash", least = 4, text = "Champion mess maker" },
-		{ id = "helper", stat = "assist", least = 1, text = "Great team player" },
+		{ id = "breaker", stat = "damage", least = 20, text = "Heaviest hitter" },
+		{ id = "ace", stat = "down", least = 2, text = "Ace pilot" },
+		{ id = "smasher", stat = "smash", least = 4, text = "Wrecking crew" },
+		{ id = "helper", stat = "assist", least = 1, text = "Best wingman" },
 		{ id = "flyer", stat = "", least = 0, text = "Brave pilot" },
 	},
 
 	-- What he shouts about. At most one every Rules.linesGap seconds, each once per mission
 	Events = {
-		crashes = { need = 3, line = line("The walls are winning today!", "proud") }, -- hard crashes of one person
-		idle = { need = 25, line = line("Hello? Are you having a snack?", "proud") }, -- seconds without a shot
-		downed = { need = 2, line = line("Pop! Please pick up your pieces!", "proud") },
-		spree = { need = 5, line = line("Stop breaking my alphabetical shelf!", "cross") }, -- smashables within 15 s
-		golden = { need = 1, line = line("My golden toy! That was HIDDEN!", "shocked") },
-		dropped = { need = 1, line = line("Butterfingers! Quick, grab it, crew!", "proud") },
-		overtime = { need = 1, line = line("Not MORE of them! Unfair!", "cross") },
+		crashes = { need = 3, line = line("The walls fight for me tonight.", "proud") }, -- hard crashes of one person
+		idle = { need = 25, line = line("Why so quiet, pilot? Fight me.", "proud") }, -- seconds without a shot
+		downed = { need = 2, line = line("Get up, pilot. I'm not finished.", "proud") },
+		spree = { need = 5, line = line("You would wreck everything to reach me.", "cross") }, -- smashables within 15 s
+		golden = { need = 1, line = line("That gold was mine. I'll remember this.", "cross") },
+		dropped = { need = 1, line = line("They dropped it. Take it, now!", "proud") },
+		overtime = { need = 1, line = line("More of you? Good. Come closer.", "proud") },
 	} :: { [string]: { need: number, line: Line } },
 
-	-- The first visit: no menu, no briefing. Toy Raid on Easy; seconds after the plane flies. What `at` shows waits up to 8 s more for the player
+	-- The first visit: no menu, no briefing. Midnight on Easy; seconds after the plane flies. What `at` shows waits up to 8 s more for the player
 	FirstFlight = {
 		op = "toystorm",
 		level = 1,

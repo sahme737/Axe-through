@@ -1,7 +1,8 @@
 --!strict
--- After the third win: the same table, the same tea, everybody back. General Crumbs has a cage, a wheel and a view. And at the edge of the
--- light a music box that nobody has wound up begins to turn.
+-- After the third win: the same table, everybody back, nobody celebrating. Rook behind bars, and not worried. And far away in the dark a music
+-- box that nobody has wound up begins to turn.
 local Cast = require(script.Parent.Cast)
+local Fx = require(script.Parent.Fx)
 local Living = require(script.Parent.Living)
 local Opening = require(script.Parent.Opening)
 local Pen = require(script.Parent.Pen)
@@ -12,7 +13,7 @@ local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad,
 local Y, Z, ZERO = Vector3.yAxis, Vector3.zAxis, Vector3.zero
 local M = Enum.Material
 local L = Pen.L
-local ease = Tl.ease
+local ease, breath = Tl.ease, Tl.breath
 
 local Epilogue = {}
 local CAGE = v3(-17, 0, 11)
@@ -25,46 +26,37 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	model.Name = "EpilogueSet"
 	model.Parent = parent
 	local p = Pen.new(model, origin)
-	-- the cage: brass wire, a wheel, a water bottle, his biscuit
+	-- the cage: a dark floor, straight bars, nothing else
 	local c = p.at(CAGE)
-	c.drum(L.redDark, v3(0, 0.6, 0), Y, 13, 1.2)
-	c.drum(L.brass, v3(0, 1.25, 0), Y, 13.2, 0.2)
-	c.drum({ c = rgb(206, 168, 108), m = M.Sand }, v3(0, 1.4, 0), Y, 12.4, 0.2)
-	local n = 22
+	local iron: Pen.Look = { c = rgb(58, 56, 60), m = M.Metal, r = 0.12 }
+	c.drum(iron, v3(0, 0.6, 0), Y, 13, 1.2)
+	c.drum(L.brassDark, v3(0, 1.25, 0), Y, 13.2, 0.2)
+	c.drum({ c = rgb(40, 38, 42), m = M.Slate }, v3(0, 1.4, 0), Y, 12.4, 0.2)
+	local n = 20
 	for i = 0, n - 1 do
 		local a = i / n * math.pi * 2
 		local foot, top = v3(math.cos(a) * 6.1, 1.2, math.sin(a) * 6.1), v3(math.cos(a) * 6.1, 9.6, math.sin(a) * 6.1)
-		if i == 3 or i == 5 then -- he has bent two of them apart. He still does not fit through
-			local b = a + rad(if i == 3 then -11 else 11)
-			local bow = v3(math.cos(b) * 6.4, 6.9, math.sin(b) * 6.4)
-			local low = v3(math.cos(a) * 6.1, 4, math.sin(a) * 6.1)
-			c.rod(L.brass, foot, low, 0.2)
-			c.rod(L.brass, low, bow, 0.2)
-			c.rod(L.brass, bow, top, 0.2)
-		elseif i == 4 then -- and one has gone
-			c.rod(L.brass, foot, v3(math.cos(a) * 6.1, 5, math.sin(a) * 6.1), 0.2)
-		else
-			c.rod(L.brass, foot, top, 0.2)
-		end
-		c.rod(L.brass, top, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), 0.2)
-		c.rod(L.brass, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), v3(0, 13.6, 0), 0.2)
+		c.rod(iron, foot, top, 0.24)
+		c.rod(iron, top, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), 0.2)
+		c.rod(iron, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), v3(0, 13.6, 0), 0.2)
 	end
-	for _, y in { 5, 9.6 } do
+	for _, y in { 3, 9.6 } do
 		for i = 0, n - 1 do
 			local a, b = i / n * math.pi * 2, (i + 1) / n * math.pi * 2
-			c.rod(L.brass, v3(math.cos(a) * 6.1, y, math.sin(a) * 6.1), v3(math.cos(b) * 6.1, y, math.sin(b) * 6.1), 0.22)
+			c.rod(iron, v3(math.cos(a) * 6.1, y, math.sin(a) * 6.1), v3(math.cos(b) * 6.1, y, math.sin(b) * 6.1), 0.22)
 		end
 	end
-	c.ball(L.brass, Vector3.one * 1, v3(0, 14, 0))
-	local wheel, wq = Pen.group(model, "Wheel")
-	for i = 0, 15 do
-		local a, b = i / 16 * math.pi * 2, (i + 1) / 16 * math.pi * 2
-		for _, x in { -1, 1 } do
-			wq.rod(L.steel, v3(x, math.cos(a) * 2.8, math.sin(a) * 2.8), v3(x, math.cos(b) * 2.8, math.sin(b) * 2.8), 0.16)
-		end
-		wq.rod(L.steel, v3(-1, math.cos(a) * 2.8, math.sin(a) * 2.8), v3(1, math.cos(a) * 2.8, math.sin(a) * 2.8), 0.14)
+	c.ball(iron, Vector3.one * 1, v3(0, 14, 0))
+	local rook = Cast.general(model, 1.5)
+	rook.face("proud")
+	local smile, sq = Pen.group(model, "Smile") -- only the corners of his mouth
+	for _, s in { -1, 1 } do
+		sq.block(
+			{ c = rgb(20, 16, 18) },
+			v3(if s < 0 then 0.2 else 0.13, 0.045, 0.06) * 1.5,
+			cfn(s * 0.21 * 1.5, (if s < 0 then -0.1 else -0.125) * 1.5, -0.47 * 1.5) * ang(0, 0, rad(s * (if s < 0 then 42 else 24)))
+		)
 	end
-	local crumbs = Cast.general(model, 1.35)
 	local you = Cast.mini(model, crew[1], 1, 1.25)
 	local egg = Props.egg(model, 3)
 	egg.place(origin * cfn(-2.6, 1.7, 4.2) * ang(0, 0, rad(6)))
@@ -84,7 +76,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	end
 	local lid, lq = Pen.group(model, "Lid")
 	lq.block(wood, v3(5.4, 0.5, 4), v3(0, 0.25, 2))
-	lq.block({ c = rgb(150, 176, 206), r = 0.6 }, v3(4.4, 0.06, 3), v3(0, -0.02, 2))
+	lq.block({ c = rgb(26, 34, 52), r = 0.35 }, v3(4.4, 0.06, 3), v3(0, -0.02, 2))
 	local crank, kq = Pen.group(model, "Crank")
 	kq.rod(L.brass, ZERO, v3(0.9, 0, 0), 0.24)
 	kq.rod(L.brass, v3(0.9, 0, 0), v3(0.9, 1.1, 0), 0.24)
@@ -109,76 +101,80 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		Living.lamp(model, m.cf * cfn(0, 4, 0), "PointLight", { Range = 12, Brightness = 0, Color = rgb(150, 190, 255), Shadows = false })
 	local cageLamp = Living.lamp(
 		model,
-		origin * CFrame.lookAt(CAGE + v3(9, 10, 13), CAGE + v3(0, 5, 0)),
+		origin * CFrame.lookAt(CAGE + v3(12, 8, 6), CAGE + v3(1, 7, 2)),
 		"SpotLight",
-		{ Range = 34, Brightness = 2.4, Angle = 60, Color = rgb(255, 206, 150), Shadows = true }
+		{ Range = 34, Brightness = 3, Angle = 50, Color = rgb(255, 168, 96), Shadows = true }
 	)
 	local lamps = table.clone(evening.lamps)
-	lamps.box, lamps.cage = { glow }, { cageLamp }
+	local corner = Living.lamp( -- a last bit of light on one corner of his mouth
+		model,
+		origin * CFrame.lookAt(CAGE + v3(6.4, 7.4, 9), CAGE + v3(1.5, 6.4, 1.8)),
+		"SpotLight",
+		{ Range = 16, Brightness = 0, Angle = 12, Color = rgb(255, 214, 168), Shadows = false }
+	)
+	lamps.box, lamps.cage = { glow }, { cageLamp, corner }
 	lamps.again = {
 		Living.lamp(
 			model,
 			origin * CFrame.lookAt(PLACE + v3(-3, 7, 11), PLACE + v3(0, 3.6, 0)),
 			"SpotLight",
-			{ Range = 24, Brightness = 1.2, Angle = 34, Color = rgb(255, 214, 164), Shadows = false }
+			{ Range = 24, Brightness = 0.8, Angle = 34, Color = rgb(255, 206, 150), Shadows = false }
 		),
 	}
 
-	local function hold(i: number, turn: number): Vector3 -- a bent bar, where it is widest
-		local a = i / n * math.pi * 2 + rad(turn)
-		return origin * (CAGE + v3(math.cos(a) * 6.3, 6.4, math.sin(a) * 6.3))
-	end
+	local dust = Fx.air(model, 40, 15, false)
 	local function draw(T: number)
-		evening.draw(1 + T * 0.92)
-		-- and you, on a box that somebody left here. You are gone before it opens
-		if T >= 3.8 then
+		evening.draw(T)
+		-- you, on a box that somebody left here: elbows on your knees
+		if T >= 5 then
 			you.show(false)
 		else
 			you.helmet(0)
 			you.pose(origin * cfn(PLACE) * ang(0, rad(196), 0), {
-				lean = v3(10 + math.sin(T * 1.1), 0, 0),
-				head = v3(4, -12 + math.sin(T * 0.8) * 8, math.sin(T * 1.7) * 3),
-				legL = v3(86, 0, 6),
-				legR = v3(80, 0, 6),
-				kneeL = 70 + math.sin(T * 2.2) * 10,
-				kneeR = 60 - math.sin(T * 2.2) * 10,
-				armL = v3(-22, 0, 18),
-				armR = v3(-22, 0, 18),
-				elbowL = 6,
-				elbowR = 6,
+				lean = v3(-20 + breath(T, 0), 0, 0),
+				head = v3(-13 + breath(T, 3) * 1.4, -8, 0),
+				legL = v3(84, 0, 9),
+				legR = v3(84, 0, 9),
+				kneeL = 82,
+				kneeR = 82,
+				armL = v3(48, -34, 0),
+				armR = v3(48, -34, 0),
+				elbowL = 58,
+				elbowR = 58,
 			})
 		end
-		local stamp = math.abs(math.sin(T * 5))
-		wheel.place(origin * cfn(CAGE + v3(-1.6, 4.6, -3.2)) * ang(0, rad(30), 0) * ang(T * 0.7, 0, 0))
-		local base = origin * cfn(CAGE + v3(0.9, 1.5, 3.3)) * ang(0, rad(208), 0)
-		crumbs.talk(if T > 4.3 and T < 6.2 then math.max(0, math.sin(T * 15)) * 0.16 else 0)
-		crumbs.pose(base, {
-			lean = v3(-8, 0, 0),
-			head = v3(4 + stamp * 3, math.sin(T * 1.3) * 10, 0),
-			grabL = hold(5, 11),
-			grabR = hold(3, -11),
-			armL = v3(84, 0, 16),
-			armR = v3(84, 0, 16),
-			elbowL = 34,
-			elbowR = 34,
-			legL = v3(4, 0, 6),
-			legR = v3(-4 + stamp * 16, 0, 6),
-			kneeR = stamp * 26,
+		-- he has not moved since they locked him up. Now he lifts his head
+		local up = ease(T, 5.2, 6.2)
+		rook.talk(if T > 6 and T < 7.6 then math.max(0, math.sin(T * 13)) * 0.12 else 0)
+		rook.pose(origin * cfn(CAGE + v3(1.6, 1.5, 2.4)) * ang(0, rad(201), 0), {
+			lean = v3(3 - up * 4, 0, 0),
+			head = v3(-16 * (1 - up) + 2, -6 * (1 - up), up * 3),
+			armL = v3(-20, 122, 14),
+			armR = v3(-20, 122, 14),
+			elbowL = 70,
+			elbowR = 70,
+			legL = v3(2, 0, 7),
+			legR = v3(-2, 0, 7),
 		})
-		local open = ease(T, 7.7, 8.7)
+		local smiles = ease(T, 7.5, 7.8)
+		smile.place(if smiles > 0 then rook.head() * cfn(0, -0.03 * (1 - smiles), 0.06 * (1 - smiles)) else origin * cfn(0, -900, 0))
+		corner:SetAttribute("Now", smiles * 1.6)
+		-- the music box
+		dust(origin * (BOX + v3(0, 4, 0)), T, if T >= 8.4 then 0.8 else 0)
+		local open = ease(T, 8.9, 10.4)
 		lid.place(m.cf * cfn(0, 2.72, -2) * ang(rad(-105 * open), 0, 0))
-		crank.place(m.cf * cfn(2.7, 1.4, 0) * ang(math.max(T - 7.1, 0) * 3.4, 0, 0))
-		local rise = ease(T, 8.2, 9)
-		local turn = math.max(T - 7.1, 0) * 2.6 * (1 - ease(T, 9.3, 9.6)) -- and stops, looking at you
-		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + turn * (1 - ease(T, 9, 9.5)), 0))
-		glow:SetAttribute("Now", open * (1.2 + math.sin(T * 7) * 0.2))
+		crank.place(m.cf * cfn(2.7, 1.4, 0) * ang(math.max(T - 8, 0) * 2.6, 0, 0))
+		local rise = ease(T, 9.6, 10.6)
+		local turn = (T - 11.2) * 2.2
+		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + (if turn < 0 then turn else 0), 0)) -- and stops, looking at you
+		glow:SetAttribute("Now", open * (1.1 + math.sin(T * 7) * 0.12))
 	end
 	local who = table.clone(evening.who)
 	who.you = function()
 		return you.head(), 1.2 * 1.25
 	end
-	who.crumbs = function()
-		return crumbs.head(), 1.2 * 1.35
+	who.rook = function()
+		return rook.head(), 1.2 * 1.5
 	end
 	who.box = function()
 		return m.cf * cfn(0, 3, 0), 5

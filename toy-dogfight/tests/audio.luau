@@ -748,11 +748,11 @@ do
 	h.step(1 / 30, 60)
 	assert(heard("BossWarning") == 1 and heard("BossRoar") == 1 and heard("music-Boss") == 1, "boss")
 	log = {}
-	Audio.film("FilmQuiet")
+	Audio.film("FilmAttack")
 	state:SetAttribute("Phase", "Briefing")
 	op:SetAttribute("Phase", 0)
 	h.step(1 / 30, 30)
-	assert(heard("music-FilmQuiet") == 1 and heard("music-Museum") == 0, "the match cut into the film")
+	assert(heard("music-FilmAttack") == 1 and heard("music-Museum") == 0, "the match cut into the film")
 	Audio.film(nil)
 	h.step(1 / 30, 10)
 	assert(heard("music-Museum") == 1, "after the film")

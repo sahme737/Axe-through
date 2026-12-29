@@ -78,7 +78,7 @@ function Props.wreck(parent: Instance, id: string, look: any): (CFrame, Vector3,
 	end
 end
 
--- A burst of cotton-wool smoke with a hot heart. Plain balls: the same on every phone
+-- A burst of spray or foam. Plain balls: the same on every phone
 function Props.puffs(parent: Instance, count: number, colors: { Color3 }, seed: number): (Vector3, number, number) -> ()
 	local model = Instance.new("Model")
 	model.Name = "Puffs"
@@ -89,7 +89,7 @@ function Props.puffs(parent: Instance, count: number, colors: { Color3 }, seed: 
 	for i = 1, count do
 		local hot = i <= math.ceil(count / 4)
 		all[i] = {
-			part = p.ball({ c = colors[(i - 1) % #colors + 1], m = if hot then M.Neon else M.SmoothPlastic, t = 1 }, Vector3.one, ZERO),
+			part = p.ball({ c = colors[(i - 1) % #colors + 1], m = M.SmoothPlastic, t = 1 }, Vector3.one, ZERO),
 			dir = rng:NextUnitVector() * v3(1, 0.8, 1) * rng:NextNumber(0.35, 1),
 			size = if hot then rng:NextNumber(0.8, 1.2) else rng:NextNumber(0.6, 1.25),
 			wait = if hot then 0 else rng:NextNumber(0, 0.12),
@@ -139,6 +139,13 @@ function Props.jar(parent: Instance): Pen.Group
 	p.drum({ c = rgb(206, 230, 228), m = M.Glass, r = 0.16, t = 0.91 }, v3(0, high / 2, 0), Y, wide, high)
 	for i = 0, 1 do
 		p.drum({ c = rgb(224, 240, 238), m = M.Glass, r = 0.2, t = 0.5 }, v3(0, 0.35 + i * (high - 0.7), 0), Y, wide + 0.4, 0.7)
+	end
+	for i, d in { { -52, 0.9, 0.62 }, { -40, 0.3, 0.7 }, { 44, 0.5, 0.7 }, { 128, 0.9, 0.62 }, { 140, 0.3, 0.7 }, { 226, 0.5, 0.7 } } do -- the light runs down it: so one sees that it is glass
+		p.block(
+			{ c = rgb(226, 240, 244), r = 0.2, t = d[3] },
+			v3(d[2], high - 2.4 - i % 2, 0.06),
+			ang(0, rad(d[1]), 0) * cfn(0, high / 2, wide / 2)
+		)
 	end
 	p.drum(L.brass, v3(0, high + 0.7, 0), Y, wide - 0.6, 1.5)
 	for i = 0, 23 do

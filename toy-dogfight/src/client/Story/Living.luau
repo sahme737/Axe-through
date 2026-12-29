@@ -1,9 +1,9 @@
 --!strict
--- The set of "The Quiet Evening" and of the epilogue: a little table pushed over the arm of the sofa, with everything the pilots like.
+-- The set of "The Ambush" and of the ending: a little table pushed over the arm of the sofa, with what a squadron needs for a quiet evening.
 -- Its top is y = 0; -z is the window, +x the sofa, -x the mantelpiece. It stands in the real living room when the house is there; when
 -- another map stands, the same corner is built round it, far away, with the window, the sofa and the mantel in the same places.
 --   Living.AT             where the table's middle is in the house
---   Living.build(parent, origin, real) -> Set
+--   Living.build(parent, origin, real, chipped?) -> Set    chipped: the cup, after the attack
 local Pen = require(script.Parent.Pen)
 
 local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
@@ -17,7 +17,6 @@ export type Set = {
 	acts: { [string]: (number, any, number) -> () }, -- (seconds since it began, below 0 before, its data, the scene's clock)
 	groups: { [string]: Pen.Group },
 	hide: { string }?, -- parts of the real room that would be in the way
-	walls: { BasePart }, -- of the goldfish bowl: glass, water, its surface
 }
 
 local Living = {}
@@ -73,11 +72,6 @@ local function sky(parent: Instance, cf: CFrame, size: Vector3, colors: { Color3
 	return part
 end
 Living.sky = sky
-
--- Where the spoon is in its round, in radians: this slow and from there it never passes before Bram's face in his close-up
-function Living.stir(clock: number, stop: number): number
-	return math.min(clock, stop) * 1.5 + 0.9
-end
 
 -- Sky all the way round and above: wherever a shot looks, and however wide the screen is, it never sees the day of the real world outside
 function Living.around(parent: Instance, middle: CFrame, size: Vector3, colors: { Color3 })
@@ -194,33 +188,61 @@ local function corner(p: Pen.Pen)
 end
 
 -- Evening behind the glass: it hides the garden's blue noon
-local function evening(parent: Instance, p: Pen.Pen, real: boolean)
-	local far = if real then -640 else -420
-	sky(parent, p.cf * cfn(-30, 150, far), v3(1700, 900, 2), {
-		rgb(70, 78, 124),
-		rgb(142, 112, 142),
-		rgb(228, 142, 110),
-		rgb(255, 184, 100),
-		rgb(255, 214, 136),
-		rgb(226, 156, 104),
-	})
+-- { how far down the sheet, before, when they come, while they are here }: at last all that is left of the day is a line of ember behind the houses
+type Tone = { any }
+local TONES: { Tone } = {
+	{ 0, rgb(70, 78, 124), rgb(7, 10, 16), rgb(5, 7, 12) },
+	{ 0.2, rgb(142, 112, 142), rgb(9, 13, 20), rgb(7, 10, 16) },
+	{ 0.38, rgb(222, 138, 112), rgb(18, 22, 32), rgb(9, 13, 20) },
+	{ 0.47, rgb(240, 160, 104), rgb(66, 36, 40), rgb(13, 16, 24) },
+	{ 0.53, rgb(250, 174, 100), rgb(140, 58, 38), rgb(24, 20, 27) },
+	{ 0.578, rgb(255, 188, 104), rgb(226, 102, 42), rgb(56, 26, 27) },
+	{ 0.6, rgb(255, 196, 110), rgb(250, 146, 64), rgb(226, 92, 34) },
+	{ 0.63, rgb(255, 202, 118), rgb(255, 158, 70), rgb(160, 56, 28) },
+	{ 1, rgb(226, 156, 104), rgb(30, 20, 22), rgb(20, 14, 18) },
+}
+local function evening(parent: Instance, p: Pen.Pen, real: boolean): (number) -> ()
+	-- in the real garden just before its far wall: the same sky and the same roofs, a little smaller
+	local k0 = if real then 0.774 else 1
+	local far = -420 * k0
+	local sheet = sky(parent, p.cf * cfn(-30, 150 * k0, far), v3(1700, 900, 2 / k0) * k0, { TONES[1][2], TONES[3][2], TONES[9][2] })
 	local dir = v3(-0.158, 0.394, -0.905)
-	p.drum({ c = rgb(255, 242, 206), m = M.Neon }, dir * ((-far - 14) / 0.905), Z, if real then 84 else 58, 1).CastShadow = false
-	if real then
-		return
+	local sun = p.drum({ c = rgb(255, 242, 206), m = M.Neon }, dir * ((-far - 14) / 0.905), Z, 58 * k0, 1)
+	sun.CastShadow = false
+	local shade2 = sheet:FindFirstChildWhichIsA("UIGradient", true) :: UIGradient
+	local high = sun.CFrame
+	local shown = -1
+	local function dark(k: number)
+		if math.abs(k - shown) < 0.004 then
+			return
+		end
+		shown = k
+		local keys = {}
+		for i, tone in TONES do
+			local c: Color3 = if k <= 1 then (tone[2] :: Color3):Lerp(tone[3], k) else (tone[3] :: Color3):Lerp(tone[4], k - 1)
+			keys[i] = ColorSequenceKeypoint.new(tone[1], c)
+		end
+		shade2.Color = ColorSequence.new(keys)
+		sheet.Color = (TONES[4][2] :: Color3):Lerp(TONES[4][3], math.min(k, 1))
+		-- it goes down behind the houses while nobody looks
+		sun.Color = rgb(255, 242, 206):Lerp(rgb(226, 74, 26), math.min(k * 2, 1))
+		sun.CFrame = p.cf * cfn(0, -k * 300 * k0, 0) * p.cf:Inverse() * high
+		sun.Transparency = if k > 0.75 then 1 else 0
 	end
+	dark(0)
 	local shade: Pen.Look = { c = rgb(112, 74, 74) }
 	local near: Pen.Look = { c = rgb(62, 46, 48) }
 	for i = -6, 6 do
 		local h, x = 40 + (i * 31 % 23), i * 52 - 20
-		p.block(shade, v3(52, h * 2, 4), v3(x, -50, -390 + i % 3 * 4)).CastShadow = false
+		p.block(shade, v3(52, h * 2, 4) * k0, v3(x, -50, -390 + i % 3 * 4) * k0).CastShadow = false
 		for _, s in { -1, 1 } do
-			p.tri(shade, v3(x, h - 50, -390), v3(x + s * 30, h - 50, -390), v3(x, h - 26, -390), 4).CastShadow = false
+			p.tri(shade, v3(x, h - 50, -390) * k0, v3(x + s * 30, h - 50, -390) * k0, v3(x, h - 26, -390) * k0, 4).CastShadow = false
 		end
 	end
-	for i, spot in { v3(-120, -10, -240), v3(-92, 8, -252), v3(-146, 16, -246), v3(70, -16, -230), v3(98, 4, -240) } do
-		p.ball(near, v3(48, 60 - i * 3, 30), spot).CastShadow = false
+	for i, spot in if real then {} else { v3(-120, -10, -240), v3(-92, 8, -252), v3(-146, 16, -246), v3(70, -16, -230), v3(98, 4, -240) } do
+		p.ball(near, v3(48, 60 - i * 3, 30) * k0, spot * k0).CastShadow = false
 	end
+	return dark
 end
 
 -- Things on the table -----------------------------------------------------------------------------------------------
@@ -247,7 +269,7 @@ local function radio(p: Pen.Pen): Pen.Pen
 end
 
 local CUP = v3(3, 0, -3.4)
-local BOWL = v3(-13.4, 0, -7.6)
+local CANDLE = v3(-17, 0, -11.6)
 local BOOKS = v3(-22, 0, 4)
 
 local function clutter(p: Pen.Pen)
@@ -275,7 +297,7 @@ local function clutter(p: Pen.Pen)
 	for i = 0, 50 do
 		p.block(L.ink, v3(0.14, 0.04, if i % 5 == 0 then 1.1 else 0.6), v3(-25 + i, 0.27, 5.8))
 	end
-	-- the pile of books the fisherman sits on
+	-- a pile of books
 	local tall = 0
 	for i, spec in
 		{
@@ -298,15 +320,10 @@ local function clutter(p: Pen.Pen)
 		b.block(L.brassDark, v3(w * 0.36, h * 0.3, 0.6), v3(0, h * 0.5, d / 2))
 		tall += h
 	end
-	-- sugar, a biscuit, a pencil, the evening paper
+	-- sugar, a pencil, the evening paper
 	local sugar: Pen.Look = { c = rgb(242, 236, 224), m = M.Sand }
-	for _, s in { v3(8.8, 1.1, -7), v3(8.4, 3.3, -6.4), v3(11.4, 1.1, -5.4), v3(9.4, 1.1, -10), v3(12.4, 1.1, -8.4) } do
+	for _, s in { v3(8.8, 1.1, -7), v3(8.4, 3.3, -6.4), v3(11.4, 1.1, -5.4), v3(9.4, 1.1, -10), v3(12.4, 1.1, -8.4), v3(-2.4, 1.1, 4.2) } do
 		p.block(sugar, v3(2.2, 2.2, 2.2), cfn(s) * ang(0, rad(s.X * 37), 0))
-	end
-	p.drum({ c = rgb(200, 142, 76), m = M.Cardboard }, v3(-8.4, 0.45, 2.4), Y, 6, 0.9)
-	for i = 0, 8 do
-		local a = i * 2.4
-		p.drum({ c = rgb(132, 82, 40) }, v3(-8.4 + math.cos(a) * i * 0.28, 0.92, 2.4 + math.sin(a) * i * 0.28), Y, 0.34, 0.04)
 	end
 	local pencil = p.at(cfn(2, 0.6, -14) * ang(0, rad(4), 0))
 	pencil.rod({ c = rgb(206, 158, 40), r = 0.1 }, v3(-9, 0, 0), v3(8, 0, 0), 1.1)
@@ -339,7 +356,7 @@ local function clutter(p: Pen.Pen)
 	d.drum(L.steel, v3(-3.4, 2.3, -1.2), Y, 1.1, 1)
 end
 
-local function cup(parent: Instance, origin: CFrame): Pen.Group
+local function cup(parent: Instance, origin: CFrame, chipped: boolean?): Pen.Group
 	local body, q = Pen.group(parent, "Cup")
 	local rim: Pen.Look = { c = rgb(176, 124, 48), r = 0.05 } -- paint, not metal: the sun stands right behind it
 	q.drum(L.china, v3(0, 0.3, 0), Y, 13, 0.4)
@@ -351,13 +368,29 @@ local function cup(parent: Instance, origin: CFrame): Pen.Group
 	local n = 24
 	for i = 0, n - 1 do -- the wall: staves, so that it is really hollow
 		local turned = ang(0, i / n * math.pi * 2, 0)
-		q.block(L.china, v3(1.3, 3.7, 0.34), turned * cfn(0, 4.8, 4.72) * ang(rad(3), 0, 0))
-		q.block(L.chinaBlue, v3(1.33, 0.46, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
+		local gone = if not chipped then 0 elseif i == 1 then 1.7 elseif i == 0 or i == 2 then 1.1 elseif i == 3 then 0.5 else 0
+		q.block(L.china, v3(1.3, 3.7 - gone, 0.34), turned * cfn(0, 4.8 - gone / 2, 4.72) * ang(rad(3), 0, 0))
+		if gone == 0 then
+			q.block(L.chinaBlue, v3(1.33, 0.46, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
+			q.block(rim, v3(1.34, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
+		else -- a piece is out of the rim: bare clay
+			q.block(
+				{ c = rgb(150, 124, 98), m = M.Slate },
+				v3(1.3, 0.14, 0.36),
+				turned * cfn(0, 6.66 - gone, 4.8) * ang(0, 0, rad(i * 14 - 18))
+			)
+		end
+		q.block(L.chinaBlue, v3(1.33, 0.14, 0.4), turned * cfn(0, 5.1, 4.75) * ang(rad(3), 0, 0))
 		q.block(L.china, v3(1.18, 2.7, 0.34), turned * cfn(0, 2.15, 3.72) * ang(rad(42), 0, 0))
-		q.block(rim, v3(1.34, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
-		if i % 3 == 0 then
-			q.ball(L.chinaBlue, v3(1.1, 1.1, 0.16), turned * cfn(0, 4.3, 4.88) * ang(rad(3), 0, 0))
-			q.ball(L.gold, v3(0.4, 0.4, 0.2), turned * cfn(0, 4.3, 4.92) * ang(rad(3), 0, 0))
+	end
+	if chipped then -- and a crack runs down from there
+		local down = ang(0, rad(15), 0)
+		for i, x in { 0, 0.22, 0.02, 0.3, 0.16 } do
+			q.block(
+				L.ink,
+				v3(0.07, 0.62, 0.08),
+				down * cfn(x, 5 - i * 0.5, 4.88 - i * 0.03) * ang(rad(3), 0, rad(if i % 2 == 0 then -24 else 24))
+			)
 		end
 	end
 	for i = 0, 6 do
@@ -370,94 +403,40 @@ local function cup(parent: Instance, origin: CFrame): Pen.Group
 	return body
 end
 
-local function bowl(p: Pen.Pen): { BasePart }
-	local q = p.at(BOWL)
-	-- no Glass: it blurs what is behind it. The first two are out of the way while the camera looks in
-	local walls = {
-		q.ball({ c = rgb(214, 232, 236), r = 0.06, t = 0.9 }, v3(16.6, 15, 16.6), v3(0, 7.3, 0)),
-		q.ball(L.water, v3(15.6, 11.6, 15.6), v3(0, 6.2, 0)),
-		q.drum({ c = rgb(176, 216, 218), t = 0.7, r = 0.06 }, v3(0, 10.6, 0), Y, 13.8, 0.1),
-	}
-	for i = 0, 17 do
-		local a, c = i / 18 * math.pi * 2, (i + 1) / 18 * math.pi * 2
+-- A stump in a brass dish. It burns until they come
+local function candle(parent: Instance, p: Pen.Pen): Pen.Group
+	local q = p.at(CANDLE)
+	q.drum(L.brass, v3(0, 0.3, 0), Y, 7, 0.5)
+	q.drum(L.brassDark, v3(0, 0.6, 0), Y, 6.2, 0.3)
+	q.drum(L.brass, v3(0, 1.3, 0), Y, 3.6, 1.4)
+	local wax: Pen.Look = { c = rgb(214, 196, 158), r = 0.05 }
+	q.drum(wax, v3(0, 3.6, 0), Y, 3, 5.2)
+	for i, d in { { 0.2, 3 }, { 1.7, 5 }, { 2.9, 2.2 }, { 4.4, 4 } } do
 		q.rod(
-			{ c = rgb(224, 238, 240), m = M.Glass, r = 0.2, t = 0.35 },
-			v3(math.cos(a) * 5.2, 14.2, math.sin(a) * 5.2),
-			v3(math.cos(c) * 5.2, 14.2, math.sin(c) * 5.2),
-			0.56
+			wax,
+			v3(math.cos(d[1]) * 1.4, 6.2, math.sin(d[1]) * 1.4),
+			v3(math.cos(d[1]) * 1.6, 6.2 - d[2] * 0.8, math.sin(d[1]) * 1.6),
+			0.5 + i % 2 * 0.14
 		)
 	end
-	local rng = Random.new(5)
-	for _ = 1, 34 do
-		local a, r = rng:NextNumber(0, 6.28), math.sqrt(rng:NextNumber()) * 4.8
-		q.ball(
-			{ c = ({ rgb(196, 172, 132), rgb(140, 118, 96), rgb(92, 116, 122) })[rng:NextInteger(1, 3)], r = 0.04 },
-			Vector3.one * rng:NextNumber(0.8, 1.5),
-			v3(math.cos(a) * r, 1.2, math.sin(a) * r)
-		)
-	end
-	local stone: Pen.Look = { c = rgb(166, 140, 112), m = M.Slate }
-	for _, t in { { -2.4, -1.8, 2.2, 4.4 }, { 0.2, -2.8, 1.8, 3.2 } } do
-		q.drum(stone, v3(t[1], 1.2 + t[4] / 2, t[2]), Y, t[3], t[4])
-		q.drum(stone, v3(t[1], 1.2 + t[4], t[2]), Y, t[3] + 0.5, 0.6)
-	end
-	for i = 0, 4 do
-		q.ball(
-			{ c = rgb(62, 106, 62) },
-			v3(0.5, 5 - i * 0.5, 0.9),
-			cfn(2.8 + i * 0.55, 3.4, -2.4 + i * 0.7) * ang(rad(i * 6 - 12), 0, rad(10 - i * 5))
-		)
-	end
-	return walls
+	q.rod(L.soot, v3(0, 6, 0), v3(0.1, 7, 0), 0.16)
+	local flame, f = Pen.group(parent, "Flame")
+	f.ball({ c = rgb(255, 150, 52), m = M.Neon, t = 0.2 }, v3(1.1, 2.6, 1.1), v3(0, 1.1, 0))
+	f.ball({ c = rgb(255, 224, 150), m = M.Neon }, v3(0.6, 1.5, 0.6), v3(0, 0.8, 0))
+	return flame
 end
 
-local function fish(parent: Instance): (Pen.Group, Pen.Group)
-	local g, q = Pen.group(parent, "Fish")
-	local gold: Pen.Look = { c = rgb(232, 104, 26), r = 0.18 }
-	local pale: Pen.Look = { c = rgb(250, 176, 92), r = 0.1 }
-	q.ball(gold, v3(2.2, 2.7, 4.2), ZERO)
-	q.ball(pale, v3(1.9, 1.7, 3.6), v3(0, -0.55, -0.1))
-	for _, s in { -1, 1 } do
-		q.ball(L.ivory, v3(0.7, 0.95, 0.95), v3(s * 0.86, 0.5, -1.2))
-		q.ball(L.black, v3(0.3, 0.5, 0.5), v3(s * 1.14, 0.5, -1.36))
-		q.tri(pale, v3(s * 1, -0.4, 0), v3(s * 1.2, -0.5, 1.5), v3(s * 2.2, -1.1, 0.7), 0.1)
-	end
-	q.ball({ c = rgb(186, 74, 34) }, v3(0.8, 0.5, 0.4), v3(0, -0.12, -2.03))
-	q.tri(pale, v3(0, 1.1, 0.4), v3(0, 1.1, -0.8), v3(0, 2.3, 0.6), 0.12)
-	q.tri(pale, v3(0, 1.1, 0.4), v3(0, 1.1, 1.5), v3(0, 2.3, 0.6), 0.12)
-	local tail, t = Pen.group(parent, "Tail")
-	t.tri(pale, ZERO, v3(0, 0, 2.4), v3(0, 2, 0.3), 0.1)
-	t.tri(pale, ZERO, v3(0, 0, 2.4), v3(0, -2, 0.3), 0.1)
-	return g, tail
-end
-
-local function domino(parent: Instance, i: number): Pen.Group
-	local g, q = Pen.group(parent, "Domino")
-	q.block({ c = rgb(26, 22, 26), r = 0.16 }, v3(0.6, 4.4, 2.2), v3(0, 2.2, 0))
-	q.block(L.brass, v3(0.64, 0.1, 1.8), v3(0, 2.2, 0))
-	for half = 0, 1 do
-		local pips = (i * 3 + half * 2) % 4 + 1
-		for k = 1, pips do
-			local a = k / pips * math.pi * 2 + 0.78
-			local r = if pips == 1 then 0 else 0.55
-			q.drum(L.ivory, v3(0.3, 1.15 + half * 2.1 + math.sin(a) * r, math.cos(a) * r), X, 0.38, 0.08)
-			q.drum(L.ivory, v3(-0.3, 1.15 + half * 2.1 + math.sin(a) * r, math.cos(a) * r), X, 0.38, 0.08)
-		end
-	end
-	return g
-end
-
-function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
+function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: boolean?): Set
 	local model = Instance.new("Model")
 	model.Name = "LivingSet"
 	model.Parent = parent
 	local p = Pen.new(model, origin)
-	evening(model, p, real)
+	local dark = evening(model, p, real)
 	if not real then
 		corner(p)
 	end
 	clutter(p)
-	local walls = bowl(p)
+	local flame = candle(model, p)
 	local r = radio(p)
 	local lamps: { [string]: { Light } } = {}
 	lamps.dial = {
@@ -471,6 +450,14 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 			{ Range = 44, Brightness = 2.4, Angle = 80, Color = rgb(255, 122, 48), Shadows = true }
 		),
 		lamp(model, origin * cfn(-50, 14, -8), "PointLight", { Range = 22, Brightness = 1.2, Color = rgb(255, 176, 96), Shadows = false }),
+	}
+	lamps.candle = {
+		lamp(
+			model,
+			origin * cfn(CANDLE + v3(0, 8, 0)),
+			"PointLight",
+			{ Range = 24, Brightness = 1.3, Color = rgb(255, 172, 88), Shadows = false }
+		),
 	}
 	lamps.sky = {
 		lamp(
@@ -508,7 +495,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 		shaft(model, origin * cfn(-5, 46, WIN.z + 9), origin * cfn(17, 0, 14), 11, 1.5, rgb(255, 190, 110), 0.91),
 	}
 
-	local tea = cup(model, origin)
+	local tea = cup(model, origin, chipped)
 	local spoon, sp = Pen.group(model, "Spoon")
 	sp.rod(L.steel, v3(0, 0.6, 0), v3(0, 12.4, 0), 0.4)
 	sp.ball(L.steel, v3(2, 3.2, 0.6), v3(0, -0.6, 0))
@@ -520,12 +507,6 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 			p.drum({ c = L.tea.c, m = M.Plaster, t = 1 }, CUP, Y, 1, 0.05),
 		}
 	end
-	local gold, tail = fish(model)
-	local bubbles = {}
-	for i = 1, 3 do
-		bubbles[i] = p.ball({ c = rgb(226, 244, 248), m = M.Glass, r = 0.3, t = 1 }, Vector3.one * 0.6, BOWL)
-	end
-
 	-- curtains, half drawn: loose folds on rings, with a gap for the last of the sun
 	type Fold = { part: BasePart, hem: BasePart, k: number }
 	local folds: { [number]: { Fold } } = { [-1] = {}, [1] = {} }
@@ -539,10 +520,10 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 		end
 	end
 	local middle, rail = -15, WIN.y1 + 5
-	local function curtains(open: number, fly: number, clock: number)
+	local function curtains(open: number, fly: number, clock: number, gap: number)
 		for _, s in { -1, 1 } do
 			local outer = if s < 0 then WIN.x0 - 6 else WIN.x1 + 6
-			local inner = middle + s * 15 -- 30 of window left open between them
+			local inner = middle + s * gap -- what of the window is left open between them
 			local to = outer - s * 14
 			for i, f in folds[s] do
 				local x = outer + (inner + (to - inner) * open - outer) * f.k
@@ -557,20 +538,16 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 		end
 	end
 
-	local dominoes = {}
-	for i = 1, 30 do
-		dominoes[i] = domino(model, i)
-	end
 	local drops: { { part: BasePart, vel: Vector3, size: number, wait: number, from: Vector3 } } = {}
 	local spray = Random.new(11)
 	for i = 1, 66 do
 		local up = i <= 30
-		local size = if up then 4.8 - i * 0.12 else spray:NextNumber(0.4, 1.5)
+		local size = if up then 2.4 - i * 0.05 else spray:NextNumber(0.3, 1.1)
 		local a = spray:NextNumber(0, 6.28)
-		local out = if up then spray:NextNumber(0, 3) else spray:NextNumber(5, 20)
+		local out = if up then spray:NextNumber(1, 8) else spray:NextNumber(5, 20)
 		drops[i] = {
 			part = p.ball({ c = L.teaDrop.c, r = 0.25, t = 1 }, Vector3.one * size, ZERO),
-			vel = v3(math.cos(a) * out, if up then 74 - i * 1.6 else spray:NextNumber(30, 64), math.sin(a) * out),
+			vel = v3(math.cos(a) * out, if up then 58 - i * 1.3 else spray:NextNumber(30, 64), math.sin(a) * out),
 			size = size,
 			wait = if up then i * 0.016 else spray:NextNumber(0, 0.16),
 			from = CUP + v3(math.cos(a) * 1.5, 5, math.sin(a) * 1.5),
@@ -579,18 +556,13 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 	local G = 96
 
 	local acts: { [string]: (number, any, number) -> () } = {}
-	function acts.curtains(t: number, _data: any, clock: number)
+	function acts.curtains(t: number, gap: any, clock: number)
 		curtains(
 			smooth(t / 0.4),
 			if t <= 0 then 0 else math.exp(-t * 0.75) * math.min(t / 0.16, 1) * (0.74 + 0.26 * math.sin(t * 7)),
-			clock
+			clock,
+			gap or 15
 		)
-	end
-	function acts.dominoes(t: number, data: any, _clock: number)
-		for i, g in dominoes do
-			local fall = math.clamp((t - (i - 1) * (data.gap or 0.05)) / 0.34, 0, 1) ^ 2
-			g.place(origin * cfn(24.6 - (i - 1) * 1.7, 0.1, 19.4) * ang(0, 0, rad((if i == #dominoes then 90 else 62) * fall)))
-		end
 	end
 	function acts.rings(t: number, data: any, clock: number)
 		local shake = if t < 0 or t > data.time then 0 else math.min(t / 0.8, 1)
@@ -611,11 +583,9 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 				* ang(0, 0, math.sin(clock * 57) * j * 0.12)
 		)
 	end
-	function acts.spoon(t: number, data: any, clock: number)
-		-- it is stirred until `stop`; then it leans on the rim and rattles, then it flies
-		local a = Living.stir(clock, data.stop)
-		local low = CUP + v3(math.cos(a) * 2.4, 2.4, math.sin(a) * 2.4)
-		local top = CUP + v3(5.4 + math.cos(a) * 0.7, 12.4, -2.6 + math.sin(a) * 0.9)
+	function acts.spoon(t: number, _data: any, _clock: number)
+		-- it leans on the rim; then it flies
+		local low, top = CUP + v3(-1.6, 2.4, 1.4), CUP + v3(5, 12.2, -3)
 		local up = (top - low).Unit
 		local cf = CFrame.fromMatrix(low, up:Cross(Z).Unit, up)
 		if t > 0 then
@@ -628,7 +598,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 	function acts.geyser(t: number, _data: any, _clock: number)
 		for _, d in drops do
 			local s = t - d.wait
-			if s <= 0 or s > 2.6 then
+			if s <= 0 or s > 1.15 then
 				d.part.Transparency = 1
 				continue
 			end
@@ -642,23 +612,6 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 			d.part.CFrame = origin * cfn(at)
 		end
 	end
-	function acts.fish(_t: number, data: any, clock: number)
-		-- round the castle; for the length of its shot nose to nose with the fisherman
-		local a = clock * 0.9
-		local swim = v3(math.cos(a) * 3.2, 6 + math.sin(clock * 0.7) * 1.1, math.sin(a) * 2.8)
-		local look = v3(-math.sin(a), 0, math.cos(a))
-		local k = smooth((clock - data.from) / 0.7) * (1 - smooth((clock - data.to) / 0.5))
-		local spot = swim:Lerp(v3(-2.3, 8.4 + math.sin(clock * 5) * 0.12, 3), k)
-		local dir = look:Lerp(v3(-0.6, 0.4, 0.7), k).Unit
-		local cf = origin * CFrame.lookAt(BOWL + spot, BOWL + spot + dir)
-		gold.place(cf)
-		tail.place(cf * cfn(0, 0, 1.7) * ang(0, math.sin(clock * 9) * 0.5, 0))
-		for i, b in bubbles do
-			local s = clock - data.from - 1.1 - i * 0.28
-			b.Transparency = if s > 0 and s < 0.8 then 0.4 else 1
-			b.CFrame = origin * cfn(BOWL + v3(-3.3 + math.sin(s * 9 + i) * 0.2, 8.8 + math.max(s, 0) * 2.6, 4.2))
-		end
-	end
 	function acts.radio(t: number, data: any, clock: number)
 		local on = 1
 		if t > 0 then -- the station goes
@@ -667,8 +620,18 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 		dial.Color = rgb(96, 60, 34):Lerp(rgb(255, 206, 128), on)
 		lamps.dial[1].Brightness = 1.6 * on
 	end
+	function acts.dark(k: number, _data: any, clock: number) -- 0 evening, 1 they come, 2 night
+		dark(k)
+		local burns = if k > 0.7 then 0 else 1 - k * 0.8 * math.abs(math.sin(clock * 23))
+		flame.place(
+			origin
+				* cfn(CANDLE + v3(0, if burns > 0 then 6.6 else -900, 0))
+				* ang(math.sin(clock * 5) * 0.08, 0, math.sin(clock * 3.7) * 0.1 + k * 0.7)
+		)
+		lamps.candle[1]:SetAttribute("Now", burns * (1.3 + math.sin(clock * 13) * 0.1))
+	end
 	function acts.sunlight(_t: number, data: any, clock: number)
-		local k = 1 -- wings cross the sun: the shafts blink
+		local k = 1 - (data.dark or 0) -- wings cross the sun: the shafts blink
 		for _, at in data.cross do
 			k *= 1 - 0.75 * math.clamp(1 - math.abs(clock - at) / 0.12, 0, 1)
 		end
@@ -676,7 +639,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean): Set
 			beam.Brightness = k * (0.92 + 0.08 * math.sin(clock * 0.6 + i))
 		end
 	end
-	return { model = model, lamps = lamps, acts = acts, groups = { goldfish = gold, tea = tea }, walls = walls, hide = { "Drape" } }
+	return { model = model, lamps = lamps, acts = acts, groups = { tea = tea }, hide = { "Drape" } }
 end
 
 return Living

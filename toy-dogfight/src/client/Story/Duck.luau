@@ -1,13 +1,14 @@
 --!strict
--- "Bath time, gentlemen.": the galleon on the bath, two friends in a jam jar at the end of a plank, and something yellow going round below.
+-- "Operation Deep Water": the warship at sunrise, two pilots in a jar at the end of a plank, a fin below them, and three planes low over the water.
 local Cast = require(script.Parent.Cast)
+local Fx = require(script.Parent.Fx)
 local Living = require(script.Parent.Living)
 local Pen = require(script.Parent.Pen)
 local Props = require(script.Parent.Props)
 local Tl = require(script.Parent.Tl)
 
 local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
-local X, Y, Z, ZERO = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis, Vector3.zero
+local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
 local M = Enum.Material
 local L = Pen.L
 local ease, mix, breath = Tl.ease, Tl.mix, Tl.breath
@@ -15,11 +16,13 @@ local S = 1.25
 
 local Duck = {}
 local DECK = 9.2
-local GONE = { Cannon2 = 9 } -- one gun is in the paint shop: it would stand before two faces and a bathrobe
 local JAR = v3(-19, DECK + 0.4, -3)
 local TAP = -24
 local SEAT = v3(0, 2.6, 0.5) -- your head, in the plane
-local PUSH = 14.2 -- the plank gives a creak, and a little more
+local SLIP = 11.9 -- the ship rolls, the jar slides
+local SEEN = 13.15 -- he sees your planes
+local RAID = 15.4 -- and here you come
+local COCKPIT = 30 -- the scene's clock from here on: close to you
 
 local function tub(parent: Instance, p: Pen.Pen)
 	-- as in the bathroom of the mission (server/Maps/Bathroom): a beaten copper bath with a cream rim, deep turquoise water, dark green
@@ -171,10 +174,10 @@ local function tub(parent: Instance, p: Pen.Pen)
 		end
 	end
 	drift(v3(-88, 0, -40), 24, 40, 13)
-	drift(v3(-50, 0, -30), 24, 60, 5.5) -- they come through this one
+	drift(v3(-50, 0, -52), 24, 44, 4) -- they come through this one
 	drift(v3(30, 0, -52), 26, 44, 9)
 	drift(v3(86, 0, 26), 24, 40, 10)
-	drift(v3(-78, 0, 66), 22, 34, 8)
+	drift(v3(-96, 0, 66), 18, 30, 8)
 	drift(v3(24, 0, 28), 11, 16, 3)
 	drift(v3(-62, 0, 132), 30, 50, 12)
 	drift(v3(14, 0, 134), 34, 46, 9)
@@ -193,34 +196,30 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		p.ball(L.iron, v3(0.5, 0.4, 0.5), v3(-9 - i * 2.6, DECK + 0.4, -3 + (i % 2 * 2 - 1) * 1.5))
 	end
 	local jar = Props.jar(model)
-	local rope, rq = Pen.group(model, "Rope")
-	rq.rod(L.pine, ZERO, v3(0, 0.1, 11), 0.3)
-	local shark, sq = Pen.group(model, "Fin") -- cardboard, held on by a belt. it works anyway
-	local card: Pen.Look = { c = rgb(94, 102, 116), m = M.Cardboard }
-	sq.tri(card, v3(0, 0, 1.8), v3(0, 0, -2.6), v3(0, 5.6, 1.8), 0.4)
-	sq.tri(card, v3(0, 0, 1.8), v3(0, 0, 2.6), v3(0, 5.6, 1.8), 0.4)
-	sq.block({ c = rgb(176, 120, 72), m = M.Cardboard }, v3(0.44, 0.5, 5), v3(0, 0.1, 0))
-	local duck = Props.toy(model, "duck", 1, 1.35, origin)
-	local bram, pip = Cast.mini(model, nil, 2, S), Cast.mini(model, nil, 3, S)
-	local crumbs = Cast.general(model, 1.45, true)
-	local china: Pen.Look = { c = rgb(158, 146, 126) } -- in the full dawn: any lighter and it burns out
-	local cupg, cq = Pen.group(model, "HisCup")
-	cq.drum(china, v3(0, 0.36, 0), Y, 1, 0.72)
-	cq.drum(L.tea, v3(0, 0.7, 0), Y, 0.86, 0.1)
-	cq.drum(china, v3(0, 0, 0), Y, 1.7, 0.12)
-	local ring, rr = Pen.group(model, "SwimRing") -- in case he falls in. nobody may laugh
-	for i = 0, 15 do
-		local a = i / 16 * math.pi * 2
-		rr.ball(
-			{ c = if i // 2 % 2 == 0 then rgb(206, 70, 64) else rgb(236, 230, 214), r = 0.12 },
-			v3(1.05, 0.95, 1.05),
-			v3(math.cos(a) * 1.55, 0, math.sin(a) * 1.55)
-		)
+	-- what goes round below: one never sees more of it
+	local fin, fq = Pen.group(model, "Fin")
+	local hide: Pen.Look = { c = rgb(22, 27, 34), r = 0.16 }
+	local swept = fq.at(ang(rad(24), 0, 0))
+	swept.tri(hide, v3(0, -1, 2), v3(0, -1, -2.8), v3(0, 6, 2), 0.5)
+	swept.tri(hide, v3(0, -1, 1.9), v3(0, -1, 3.2), v3(0, 0.8, 1.9), 0.42)
+	fq.ball(hide, v3(1.7, 0.9, 7.4), v3(0, -0.1, 0.6))
+	local foamy: Pen.Look = { c = rgb(206, 222, 224), t = 0.35, r = 0.1 }
+	for _, s in { -1, 1 } do
+		for i = 1, 6 do -- the wave it pushes, open behind it
+			fq.block(
+				{ c = foamy.c, t = 0.2 + i * 0.12, r = 0.1 },
+				v3(0.5 + i * 0.1, 0.1, 3.4),
+				cfn(s * (0.5 + i * 1.05), 0.12, -3.4 + i * 2.9) * ang(0, rad(s * 20), 0)
+			)
+		end
 	end
-	local open = Props.look(Props.OURS) -- you sit in the first one, large as in the room before
+	local spray = Fx.sparks(model, 26, 81, rgb(214, 226, 228))
+	local hatch, maddox = Cast.mini(model, nil, 3, S), Cast.mini(model, nil, 2, S)
+	local rook = Cast.general(model, 1.6)
+	local open = Props.look(Props.OURS)
 	open.rider = true
 	local you = Cast.mini(model, crew[1], 1, 0.95)
-	local flyers, wakes, bursts = {}, {}, {}
+	local flyers, mist, drops = {}, {}, {}
 	for i = 1, 3 do
 		flyers[i] = Props.plane(
 			model,
@@ -228,46 +227,54 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			if i == 1 then open else Props.look(Props.OURS),
 			if i == 1 then nil else crew[i]
 		)
-		wakes[i] = Props.puffs(model, 12, { rgb(244, 240, 228), rgb(214, 226, 222) }, 30 + i)
-		bursts[i] = Props.puffs(model, 22, { rgb(222, 212, 192), rgb(214, 216, 206), rgb(226, 220, 204) }, 40 + i)
+		mist[i] = Fx.spray(model, rgb(206, 214, 212))
+		drops[i] = Fx.sparks(model, 24, 60 + i, rgb(222, 230, 228))
 	end
-	local ripples = {}
-	for i = 1, 3 do
-		ripples[i] = p.drum({ c = rgb(150, 206, 204), r = 0.2, t = 0.5 }, v3(0, 0.05, 0), Y, 1, 0.06)
+	local rush: { BasePart } = {} -- the water that races by under you
+	for i = 1, 22 do
+		rush[i] = p.block({ c = rgb(196, 206, 200), t = 1, r = 0.2 }, v3(0.5, 0.1, 9), v3(0, -20, 0))
 	end
+	local dust = Fx.air(model, 46, 9, false)
 	local lamps: { [string]: { Light } } = {
-		ship = {
-			Living.lamp( -- the dawn on a bathrobe
+		-- from the deck lantern: warm from below left
+		rook = {
+			Living.lamp(
 				model,
-				origin * CFrame.lookAt(v3(-15, 21, -23), v3(-3.2, 15, -7.4)),
+				origin * CFrame.lookAt(v3(-15, 11, 4), v3(-5, 15, -7)),
 				"SpotLight",
-				{ Range = 34, Brightness = 1.4, Angle = 60, Color = rgb(255, 204, 140), Shadows = false }
+				{ Range = 30, Brightness = 1, Angle = 50, Color = rgb(255, 168, 96), Shadows = false }
 			),
-			Living.lamp( -- and what comes back from the wall behind us
+		},
+		-- on the jar, from the side of the dawn
+		jar = {
+			Living.lamp(
 				model,
-				origin * CFrame.lookAt(v3(-34, 20, 12), v3(-19, 13, -3)),
+				origin * CFrame.lookAt(v3(-13, 17, -18), v3(-19, 13, -3)),
 				"SpotLight",
-				{ Range = 44, Brightness = 2, Angle = 60, Color = rgb(255, 214, 164), Shadows = false }
-			),
-			Living.lamp( -- on the ship, from where we first see her
-				model,
-				origin * CFrame.lookAt(v3(-34, 26, 40), v3(-2, 10, 4)),
-				"SpotLight",
-				{ Range = 60, Brightness = 3, Angle = 70, Color = rgb(255, 206, 150), Shadows = false }
+				{ Range = 34, Brightness = 1.4, Angle = 50, Color = rgb(255, 186, 120), Shadows = false }
 			),
 			Living.lamp(
 				model,
-				origin * cfn(-20, 3, -3),
-				"PointLight",
-				{ Range = 20, Brightness = 0.7, Color = rgb(70, 206, 206), Shadows = false }
+				origin * CFrame.lookAt(v3(-6, 12, 9), v3(-19, 13, -3)),
+				"SpotLight",
+				{ Range = 30, Brightness = 0.5, Angle = 50, Color = rgb(150, 190, 214), Shadows = false }
+			),
+		},
+		-- her side, from where we first see her
+		ship = {
+			Living.lamp(
+				model,
+				origin * CFrame.lookAt(v3(-42, 5, 40), v3(0, 23, 4)), -- never on the water: it would lie there like snow
+				"SpotLight",
+				{ Range = 60, Brightness = 3.4, Angle = 40, Color = rgb(120, 170, 200), Shadows = false }
 			),
 		},
 	}
-	local fill = Living.lamp( -- flies in front of the lead plane: a face, not a shadow
+	local fill = Living.lamp( -- flies in front of the lead plane
 		model,
 		origin,
 		"SpotLight",
-		{ Range = 26, Brightness = 0, Angle = 70, Color = rgb(255, 214, 168), Shadows = false }
+		{ Range = 26, Brightness = 0, Angle = 70, Color = rgb(255, 196, 140), Shadows = false }
 	)
 	lamps.fill = { fill }
 	-- close to the jar its glass would lie like a veil over two faces: then only its edges are there
@@ -283,112 +290,137 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			origin * cfn(-24 + i * 30, 2, -34 + i * 4),
 			14,
 			1.5,
-			rgb(255, 204, 136),
-			0.95
+			rgb(255, 178, 110),
+			0.93
 		)
 	end
 
 	local function draw(T: number)
-		ship.pose(origin * cfn(3, -1, 0) * ang(0, rad(8), 0), { clock = T, down = GONE })
-		-- she goes round and round: you see her back, then her face
-		local a = T * 0.8 + 0.7
-		local circle = v3(-20 + math.cos(a) * 13, -1, -3 + math.sin(a) * 13)
-		local near = ease(T, 10.6, 12.4)
-		local at = circle:Lerp(v3(-21, -0.6, -6), near)
-		local way = v3(-math.sin(a), 0, math.cos(a)):Lerp(v3(-0.7, 0, 0.7), near)
-		local seat = origin * CFrame.lookAt(at, at + way) * ang(rad(math.sin(T * 2) * 2 + 8 * near), 0, 0)
-		duck.place(seat)
-		shark.place(seat * cfn(0, 7.6, 3.4) * ang(rad(-14), 0, math.sin(T * 5) * 0.04))
-		for i, one in ripples do
-			local k = (T * 0.5 + i / 3) % 1
-			one.Size = v3(0.06, 8 + k * 22, 8 + k * 22)
-			one.Transparency = 0.45 + k * 0.55
-			one.CFrame = origin * CFrame.fromMatrix(v3(at.X, 0.08 + i * 0.02, at.Z), Y, -X, Z)
-		end
-		-- the jar at the very end
-		local slip = ease(T, PUSH, PUSH + 0.25) * 1.2 + ease(T, 15.7, 15.9) * 0.6
-		local rock = math.sin(T * 2.2) * 2 + (if T > PUSH then math.exp(-(T - PUSH) * 1.6) * math.sin((T - PUSH) * 16) * 7 else 0)
+		ship.pose(origin * cfn(3, -1, 0) * ang(0, rad(8), 0), { clock = T })
+		dust(origin * v3(-18, 13, -2), T, if T < COCKPIT then 0.6 else 0)
+		-- the fin: round and round, then past us
+		local a = T * 0.62 - 4.75
+		local at = v3(-25 + math.cos(a) * 9, 0, 4 + math.sin(a) * 8)
+		local seat = origin * CFrame.lookAt(at, at + v3(-math.sin(a), 0, math.cos(a)))
+		fin.place(seat * ang(0, 0, math.sin(T * 2.6) * 0.05))
+		local beat = T % 0.7
+		spray((seat * cfn(0, 0.2, -2.4)).Position, beat + 0.02, v3(0, 0.5, 0), 6)
+		-- the jar at the very end of the plank
+		local rolled = T - SLIP
+		local slip = ease(T, SLIP, SLIP + 0.7) * 3
+		local hit = T - SEEN - 0.55 -- his fists on the glass
+		local rock = math.sin(T * 1.9) * 1.4
+			+ (if rolled > 0 then math.exp(-rolled * 2) * math.sin(rolled * 11) * 9 else 0)
+			+ (if hit > 0 then math.exp(-(hit % 0.62) * 9) * math.sin(hit % 0.62 * 30) * 1.6 else 0)
 		local stand = origin * cfn(JAR - v3(slip, 0, 0)) * ang(0, 0, rad(rock))
 		jar.place(stand * ang(0, rad(-64), 0))
 		edge.place(stand)
-		local close = T > 3.6 and T < 7.2 or T > 13.6 and T < 16.6
+		local close = T > 7.4 and T < 10.4 or T > 13 and T < RAID
 		for i, clear in { 0.91, 0.5, 0.5 } do
 			jar.parts[i].Transparency = if close then 1 elseif i == 2 then 0.8 else clear
 		end
-		rope.place(stand * cfn(0, 13, 0))
-		for i, mini in { bram, pip } do
-			local side = i * 2 - 3
-			local fear = math.sin(T * 9 + i * 2) * 5
-			local calm = i == 2 and T > 13.6 -- he has more important things to ask
-			local how: any = {
-				lean = v3(if calm then -6 else -10, 0, 0),
-				head = if calm then v3(6, 0, math.sin(T * 1.6) * 5) else v3(-26 * (1 - ease(T, 7.2, 7.6)), breath(T, i) * 16, 0),
-				armL = v3(if calm then 30 else 96 + fear, 0, 14),
-				armR = v3(if calm then 100 + fear else 96 - fear, 0, 12),
-				elbowL = 40,
-				elbowR = 40,
-				legL = v3(7, 0, 6),
-				legR = v3(-7, 0, 6),
-			}
-			mini.pose(stand * cfn(side * 1.05, 0.4, side * 1.25) * ang(0, rad(if i == 1 then 112 else 146), 0), how)
-		end
-		-- the General in his bathrobe
-		local base = origin * cfn(-3.2, DECK + 0.2, -7.4) * ang(0, rad(52), 0)
-		local loud = T > 7.6 and T < 9.4
-		local sip = ease(T, 9.5, 9.9) * (1 - ease(T, 10.4, 10.8))
-		crumbs.talk(if loud then math.max(0, math.sin(T * 14)) * 0.15 else 0)
-		local pose: Cast.Pose = {
-			lean = v3(4, 0, 0),
-			head = v3(mix(-6, 8, sip), breath(T, 1) * 5, 0),
-			armR = v3(mix(44, 62, sip), 0, 4),
-			elbowR = mix(56, 84, sip),
-			armL = v3(-16, 0, 30),
+		-- Hatch: arms crossed low, his eyes on Rook. He does not move
+		local jolt = if rolled > 0 then math.exp(-rolled * 2) * math.sin(rolled * 11) else 0
+		hatch.pose(stand * cfn(0.6, 0.4, 1.2) * ang(0, rad(-122), 0), {
+			lean = v3(-5, 0, jolt * 12),
+			head = v3(7 + breath(T, 2), breath(T, 1) * 2, 0),
+			armL = v3(24, 34, 6),
+			armR = v3(24, 34, 6),
+			elbowL = 88,
+			elbowR = 88,
+			legL = v3(4, 0, 9),
+			legR = v3(-4, 0, 9),
+		})
+		-- Maddox: behind him, hurt; then at the glass
+		local up = ease(T, SEEN, SEEN + 0.4)
+		local bang = if hit > 0 then math.exp(-(hit % 0.62) * 6) else 0
+		local spot = v3(mix(-2.4, -1.5, up), 0.4, mix(-0.4, 2.6, up))
+		maddox.pose(stand * cfn(spot) * ang(0, rad(mix(-140, 143, up)), 0), {
+			lean = v3(mix(-14, -9, up), 0, jolt * -14),
+			head = v3(mix(-10, 5, up), breath(T, 4) * 3, 0),
+			armL = v3(mix(12, 122 - bang * 12, up), 0, mix(10, 16, up)),
+			armR = v3(mix(20, 134 - (1 - bang) * 14, up), 0, mix(10, 14, up)),
+			elbowL = mix(60, 26 + bang * 16, up),
+			elbowR = mix(70, 26 + (1 - bang) * 16, up),
+			legL = v3(8, 0, 7),
+			legR = v3(-6, 0, 7),
+		})
+		-- Rook on his own deck, the dawn behind him
+		local turned = ease(T, 4.7, 6)
+		rook.talk(if T > 5.1 and T < 7.2 then math.max(0, math.sin(T * 13)) * 0.12 else 0)
+		rook.pose(origin * cfn(-5, DECK + 0.2, -8) * ang(0, rad(mix(96, 152, turned)), 0), {
+			lean = v3(3, 0, 0),
+			head = v3(mix(-2, 5, turned), mix(-24, 0, turned), 0),
+			armL = v3(-20, 122, 14),
+			armR = v3(-20, 122, 14),
 			elbowL = 70,
-			legL = v3(3, 0, 6),
-			legR = v3(-3, 0, 6),
-		}
-		crumbs.pose(base, pose)
-		cupg.place(cfn(crumbs.hand(1).Position + v3(0, 0.3, 0)) * base.Rotation * ang(rad(-20 * sip), 0, 0))
-		ring.place(base * cfn(0, 2.5, 0) * ang(rad(4), 0, rad(3)))
-		-- here you come, wheels in the water
+			elbowR = 70,
+			legL = v3(2, 0, 7),
+			legR = v3(-2, 0, 7),
+		})
+		-- three planes, wheels in the water
 		for i, plane in flyers do
-			local s = T - 16.4 - ({ 0, 0.15, 0.3 })[i]
-			if s < 0 then
+			local lane = ({ 0, -15, 14 })[i]
+			local cf: CFrame
+			local s = T - RAID - ({ 0, 0.16, 0.3 })[i]
+			if T >= COCKPIT then
+				s = T - COCKPIT
+				cf = origin
+					* cfn(-48 + lane, 7 + math.sin(T * 2.4 + i * 2) * 0.35 - math.abs(lane) * 0.08, -34 - math.abs(lane) * 0.7 + s * 2)
+					* ang(0, math.pi, 0)
+					* ang(rad(-3), 0, rad(math.sin(T * 1.8 + i) * 5))
+			elseif s >= 0 then
+				cf = origin
+					* cfn(-41 + lane, 4.6 + i % 2 + math.sin(T * 5 + i) * 0.4 + ease(s, 1, 1.5) * 2.4, -60 + s * 50)
+					* ang(0, math.pi, 0)
+					* ang(rad(-3 + ease(s, 0.9, 1.4) * 10), 0, rad(math.sin(T * 3 + i) * 7))
+			else
 				plane.group.show(false)
-				wakes[i](origin * v3(0, -40, 0), -1, 1)
-				bursts[i](origin * v3(0, -40, 0), -1, 1)
+				mist[i](origin * v3(0, -40, 0), false, 1)
+				drops[i](origin * v3(0, -40, 0), -1, Y, 1)
 				if i == 1 then
 					you.pose(origin * cfn(0, -900, 0), {})
 					fill:SetAttribute("Now", 0)
 				end
-			else
-				local lane = ({ 0, -14, 11 })[i]
-				local spot = v3(-49 + lane + s * 2.9, 6 + i % 2 * 1 + math.sin(T * 2.4 + i) * 0.4, -32 - math.abs(lane) * 0.6 + s * 7.6)
-				local cf = origin * cfn(spot) * ang(0, rad(200), 0) * ang(rad(-4), 0, rad(math.sin(T * 1.8 + i) * 8))
-				plane.place(cf)
-				plane.spin(T + i)
-				if i == 1 then
-					local go = ease(T, 17.3, 17.7) * (1 - ease(T, 19, 19.4))
-					local how: Cast.Pose = {
-						lean = v3(-4, 0, 0),
-						head = v3(2, -34, 0), -- he looks at us
-						armL = v3(40, 0, 4),
-						elbowL = 30,
-						armR = v3(mix(40, 84, go), 0, mix(10, 20, go)), -- a fist in the air, elbow bent
-						elbowR = mix(30, 88, go),
-						legL = v3(100, 0, 0),
-						legR = v3(100, 0, 0),
-					}
-					you.helmet(1)
-					you.pose(cf, how)
-					you.pose(cf * cfn(SEAT - cf:PointToObjectSpace(you.head().Position)), how)
-					fill:SetAttribute("Now", 2);
-					(fill.Parent :: BasePart).CFrame = CFrame.lookAt((cf * cfn(6, 5, -12)).Position, cf.Position)
-				end
-				bursts[i](origin * v3(spot.X, 4, spot.Z + 4 - math.max(s - 0.3, 0) * 7), s - 0.3, 3.4)
-				local k = (s + i * 0.2) % 0.6
-				wakes[i](origin * v3(spot.X, 0.4, spot.Z - 5 - k * 14), k + 0.05, 2.8)
+				continue
 			end
+			plane.place(cf)
+			plane.spin(T + i)
+			local under = origin:PointToObjectSpace(cf.Position)
+			local k = (s + i * 0.13) % 0.4
+			drops[i](
+				origin * v3(under.X, 0.4, under.Z - k * (if T >= COCKPIT then 30 else 0)),
+				if under.Z > -6 then -1 else k + 0.02,
+				v3(0, 0.8, if T >= COCKPIT then -1 else 0.4),
+				15
+			)
+			mist[i](origin * v3(under.X, 0.8, under.Z - 3), T < COCKPIT, 1.8)
+			if i == 1 then
+				local how: Cast.Pose = {
+					lean = v3(-10, 0, 0),
+					head = v3(9, -20 * (1 - ease(T, COCKPIT + 0.1, COCKPIT + 0.5)) - 6, 0),
+					armL = v3(44, 0, 4),
+					elbowL = 34,
+					armR = v3(44, 0, 6),
+					elbowR = 34,
+					legL = v3(100, 0, 0),
+					legR = v3(100, 0, 0),
+				}
+				you.helmet(2)
+				you.pose(cf, how)
+				you.pose(cf * cfn(SEAT - cf:PointToObjectSpace(you.head().Position)), how)
+				fill:SetAttribute("Now", if T >= COCKPIT then 1.8 else 0);
+				(fill.Parent :: BasePart).CFrame = CFrame.lookAt((cf * cfn(9, 3, -12)).Position, cf.Position)
+			end
+		end
+		for i, one in rush do
+			if T < COCKPIT then
+				one.Transparency = 1
+				continue
+			end
+			local k = ((T - COCKPIT) * 0.9 + i * 0.618) % 1
+			one.Transparency = 0.5
+			one.CFrame = origin * cfn(-48 + (i * 7.3 % 60) - 30, 0.1, 20 - k * 100)
 		end
 	end
 	local function face(m: Cast.Mini): () -> (CFrame, number)
@@ -400,17 +432,21 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		draw = draw,
 		lamps = lamps,
 		who = {
-			bram = face(bram),
-			pip = face(pip),
-			crumbs = face(crumbs),
+			hatch = face(hatch),
+			maddox = face(maddox),
+			rook = face(rook),
+			you = face(you),
 			ship = function()
 				return origin * cfn(0, 20, 0), 30
 			end,
-			duck = function()
-				return duck.cf * cfn(0, 6, 0), 12
+			gun = function()
+				return origin * cfn(-8.5, 11.4, 6), 4
+			end,
+			fin = function()
+				return fin.cf * cfn(0, 2.6, 0), 5
 			end,
 			plane = function()
-				return you.head(), 1.2 * you.scale
+				return flyers[1].group.cf * cfn(0, 1, 0), 6
 			end,
 		},
 	}

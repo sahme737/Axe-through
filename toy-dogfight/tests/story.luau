@@ -247,9 +247,9 @@ local function look(id, who, real)
 		count, inside, faults, worst = 0, {}, {}, {}
 	end
 	local start = 0
-	for step = 0, math.floor(film.time * 10) - 1, EVERY do
+	for step = 0, math.floor((film.title or film.black or film.time) * 10) - 1, EVERY do -- after that it is black, with words on it
 		local T = step / 10 + 0.05
-		local now, eye, at, fov, roll = Films.camera(film, T)
+		local now, eye, at, fov, roll = Films.camera(film, T, true) -- as it is with "less shake": the hand is added to this
 		if who.name ~= "usual" and not table.find(now.who, "you") then
 			continue
 		end
@@ -278,7 +278,7 @@ local function look(id, who, real)
 				bad(id, shot.name, string.format("camera races, %d studs/s", (eye - lastEye).Magnitude * 10 / EVERY))
 			end
 			local turn = deg(math.acos(math.clamp((at - eye).Unit:Dot(lastWay), -1, 1))) * 10 / EVERY
-			if turn > TURN + (shot.shake or 0) * 40 then
+			if turn > TURN + (shot.shake or 0) * 40 + (shot.hand or 0) * 15 then -- somebody runs with it
 				bad(id, shot.name, string.format("camera whips round, %d degrees/s", turn))
 			end
 		end
@@ -299,8 +299,20 @@ local function look(id, who, real)
 					gap = (roblox.Vector3.new(p.X / s.half.X, p.Y / s.half.Y, p.Z / s.half.Z).Magnitude - 1)
 						* math.min(s.half.X, s.half.Y, s.half.Z)
 				end
-				if gap < (if shot.name == "go" then 0.5 else NEAR) then -- there a plane takes off over your head
-					bad(id, shot.name, "camera in " .. s.part.Name .. " of " .. s.part.Parent.Name)
+				if gap < (if shot.name == "go" or shot.name == "dive" then 0.5 else NEAR) then -- there a plane flies right at you
+					bad(
+						id,
+						shot.name,
+						"camera in "
+							.. s.part.Name
+							.. " of "
+							.. s.part.Parent.Name
+							.. (
+								if process.args[2] == "say"
+									then " " .. tostring(origin:PointToObjectSpace(s.cf.Position)) .. " size " .. tostring(s.part.Size)
+									else ""
+							)
+					)
 				end
 			end
 		end
@@ -335,7 +347,7 @@ local function look(id, who, real)
 		end
 		for _, name in if judged then shot.who else {} do
 			local cf, size = scene.who[name]()
-			local isFace = shot.face and cf ~= nil and name ~= "egg" and name ~= "goldfish"
+			local isFace = shot.face and cf ~= nil and name ~= "egg"
 			local p = cam:PointToObjectSpace(cf.Position)
 			local all = true
 			for _, screen in SCREENS do
@@ -436,18 +448,36 @@ for id, film in Story.Films do
 	local last = 0
 	for _, shot in film.shots do
 		assert(shot.to > last and Story.Looks[shot.look], id .. " " .. shot.name)
-		if shot.to - last > 4.2 then
+		if math.min(shot.to, film.title or math.huge) - last > 4.2 then
 			bad(id, shot.name, "too long")
 		end
 		last = shot.to
 	end
 	assert(math.abs(last - film.time) < 1e-6 and film.short + Story.Short <= film.time + 0.3, id .. ": times")
-	assert(#film.lines <= 5, id .. ": at most five lines")
+	assert(#film.lines <= (if id == "opening" then 9 else 6), id .. ": too many lines")
+	local quiet = 0
 	for _, line in film.lines do
 		local n = select(2, string.gsub(line.text, "%S+", ""))
-		if n > 6 or line.to - line.at < 1.2 + n * 0.12 then
+		if n > 8 or line.to - line.at < math.max(1.4, n * 0.23) - 1e-6 then
 			bad(id, line.text, "words or time")
 		end
+		if line.at < quiet or line.to > (film.title or film.time) then
+			bad(id, line.text, "two at once, or over the title")
+		end
+		quiet = line.to
+	end
+	assert(not film.title or film.time - film.title >= 1.1, id .. ": time for the title")
+	for i, track in film.tracks or {} do -- one score at a time: the drone is gone before the attack
+		local before = (film.tracks :: any)[i - 1]
+		assert(not before or track.at > before.at, id .. ": tracks in order")
+		assert(track.name ~= "FilmDrone" or not before or before.name == "Silence", id .. ": the drone comes out of silence")
+		assert(not before or before.name ~= "FilmDrone" or track.name == "Silence", id .. ": the drone goes into silence")
+		if before and before.name == "Silence" and i > 2 and track.name ~= "Silence" then
+			assert(track.at - before.at >= 1.2 - 1e-6, id .. ": time to fade before " .. track.name)
+		end
+	end
+	for i, sound in film.sounds do
+		assert(i == 1 or sound.at >= film.sounds[i - 1].at, id .. ": sounds in order")
 	end
 	for _, who in PEOPLE do
 		look(id, who, false)

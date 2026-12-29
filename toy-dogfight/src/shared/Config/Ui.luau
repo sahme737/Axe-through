@@ -152,7 +152,7 @@ return {
 		open = "OPEN!", -- at the end of the boss's bar
 		shut = "CRACK IT!", -- as the sign on the boss
 		shutColor = Color3.fromRGB(112, 120, 126),
-		speaker = "GENERAL CRUMBS",
+		speaker = "GENERAL ROOK",
 		waiting = "They are choosing. You fly next!", -- sat down while the squad looks at its results
 		late = "You came late. It still counts!", -- and at the coins:
 		noCoins = "COINS NEXT TIME!",
@@ -184,16 +184,16 @@ return {
 		brought = { key = { "Brought the key home", "Brought the key home" }, pilot = { "Saved a pilot", "Saved %d pilots" }, egg = { "Saved the egg", "Saved the egg" } },
 		order = { "core", "collar", "hull", "mast", "gate", "cannon", "turret", "alarm", "light", "boat" },
 		broke = {
-			core = { "Blew up the core", "Blew up the core" },
-			collar = { "Broke Rexy's collar", "Broke %d collars" },
-			hull = { "Sank the pirate ship", "Sank the pirate ship" },
+			core = { "Destroyed the core", "Destroyed the core" },
+			collar = { "Broke the T-Rex's collar", "Broke %d collars" },
+			hull = { "Sank The Black Tide", "Sank The Black Tide" },
 			mast = { "Knocked down the mast", "Knocked down the mast" },
 			gate = { "Broke the gate", "Broke the gate" },
-			cannon = { "Popped a cannon", "Popped %d cannons" },
-			turret = { "Popped a turret", "Popped %d turrets" },
+			cannon = { "Destroyed a cannon", "Destroyed %d cannons" },
+			turret = { "Destroyed a turret", "Destroyed %d turrets" },
 			alarm = { "Broke an alarm", "Broke %d alarms" },
 			light = { "Broke a searchlight", "Broke %d searchlights" },
-			boat = { "Popped a boat", "Popped %d boats" },
+			boat = { "Sank a gunboat", "Sank %d gunboats" },
 		},
 		golden = { "Found the golden toy", "Found the golden toy" },
 		kills = { "Shot down a plane", "Shot down %d planes" },
@@ -204,7 +204,7 @@ return {
 		{ key = "kills", record = "downs", label = "shot down", headline = "SHOT DOWN", weight = 100 },
 		{ key = "base", record = "base", label = "off their base", headline = "BASE DAMAGE", suffix = "%", weight = 30 },
 		{ key = "smashed", record = "", label = "things smashed", headline = "SMASHED", weight = 18 },
-		{ key = "toys", record = "", label = "toys popped", headline = "TOYS POPPED", weight = 60 },
+		{ key = "toys", record = "", label = "toys destroyed", headline = "TOYS DESTROYED", weight = 60 },
 		{ key = "jobs", record = "", label = "jobs helped", headline = "JOBS HELPED", weight = 110 },
 	} :: { { key: string, record: string, label: string, headline: string, suffix: string?, weight: number } },
 	Titles = { -- why you got it
@@ -273,7 +273,7 @@ return {
 		draw = "A draw",
 		down = "Shoot-downs",
 		assist = "Assists",
-		toy = "Toys popped",
+		toy = "Toys destroyed",
 		basePercent = "Base damage",
 		jobWin = "Team jobs won",
 		ko = "Base smashed",

@@ -15,7 +15,7 @@ local FLAT, SOLID, QUIET = Bits.FLAT, Bits.SOLID, Bits.QUIET
 local flat = Bits.flat
 local CARPET: Look = { c = rgb(44, 78, 66), m = Enum.Material.Carpet }
 
-local CLOTH = flat(58, 40, 30)
+local CLOTH = flat(40, 42, 48)
 
 local Hall = {}
 
@@ -157,7 +157,7 @@ local function sphere(root: Kit)
 	Bits.spot(root, v3(20, 88, -92), v3(0, 56, -108), 3, 62)
 end
 
--- Where General Crumbs makes his speeches: a stone pulpit in front of the great window.
+-- Where General Rook gives his orders: a stone pulpit in front of the great window.
 local function pulpit(root: Kit)
 	local k = root:group("Pulpit", v3(0, 0, -109))
 	k:lathe(v3(0, 70, 0), { { 2, 2 }, { 4, 2 }, { 6.6, 2 }, { 9, 2.4 } }, P.stone, FLAT)
@@ -168,7 +168,7 @@ local function pulpit(root: Kit)
 		local a = rad(i * 40)
 		k:egg(v3(2, 3.4, 1), CFrame.new(math.sin(a) * 10, 80.8, math.cos(a) * 10) * CFrame.Angles(0, a, 0), P.band, FLAT)
 	end
-	-- his colours: a brown blanket, wider than tall, torn along the foot, with the biscuit off his hat. Same as on Fort Crumbs
+	-- his colours: graphite cloth, wider than tall, torn along the foot, with the tower off his cap. Same as on The Keep
 	local f = k:at(v3(0, 74.4, 11.2))
 	f:rod(v3(-10.4, 5.6, 0), v3(10.4, 5.6, 0), 0.45, P.brass, FLAT)
 	for i, drop in { 9.6, 11.4, 10.2, 11.8, 10 } do
@@ -184,16 +184,20 @@ local function pulpit(root: Kit)
 			f:box(v3(2.4, 2.4, 0.3), CFrame.new((i - 3) * 3.8 + 0.5, 5.4 - drop, 0) * CFrame.Angles(0, 0, rad(40 + i * 5)), cloth, FLAT)
 		end
 	end
-	local dough = flat(196, 122, 52)
-	f:rod(v3(-0.1, 0, 0.4), v3(-0.1, 0, 0.9), 3.1, dough, FLAT)
-	for q = 1, 5 do -- a wavy edge, open top right: the bite
-		local a = rad(42 + q * 54)
-		f:rod(v3(math.cos(a) * 3, math.sin(a) * 3, 0.4), v3(math.cos(a) * 3, math.sin(a) * 3, 0.84), 1.5, dough, FLAT)
+	local tower = flat(216, 132, 36)
+	for _, b in
+		{
+			{ 0, -2.6, 5, 1 },
+			{ 0, -1.8, 3.8, 0.7 },
+			{ 0, -0.2, 2.5, 2.6 },
+			{ 0, 1.55, 4.2, 1.1 },
+			{ -1.67, 2.65, 0.85, 1.2 },
+			{ 0, 2.65, 0.85, 1.2 },
+			{ 1.67, 2.65, 0.85, 1.2 },
+		}
+	do
+		f:box(v3(b[3], b[4], 0.4), v3(b[1], b[2], 0.65), tower, FLAT)
 	end
-	for _, e in { -1, 1 } do
-		f:box(v3(1.3, 1.7, 0.4), CFrame.new(e * 1.2 - 0.3, 0.7, 0.9) * CFrame.Angles(0, 0, rad(e * 16)), flat(104, 60, 30), FLAT)
-	end
-	f:box(v3(2.4, 0.5, 0.4), v3(-0.3, -1.5, 0.9), flat(104, 60, 30), FLAT)
 end
 
 local function lamps(root: Kit)

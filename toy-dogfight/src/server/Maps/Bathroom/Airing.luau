@@ -140,7 +140,7 @@ local function ironing(k: Kit)
 end
 
 local function pulley(k: Kit)
-	-- the clothes airer under the ceiling: long johns, a bathing suit and General Crumbs's sash
+	-- the clothes airer under the ceiling: long johns, a bathing suit, odd socks
 	local g = k:group("Pulley", v3(276, 0, -14))
 	for _, x in { -14, 0, 14 } do
 		g:rod(v3(x, 126, -46), v3(x, 126, 44), 0.9, C.pine, FINE)

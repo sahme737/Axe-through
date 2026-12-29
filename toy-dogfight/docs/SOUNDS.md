@@ -114,7 +114,7 @@ Menu hover and press stay `UiHover` and `UiTap` (Roblox's own). The mission also
 
 What plays at a step's big moment, and when: `Sounds.Payoffs`. The fort coming down is `KnockOut`; the shop sign has no sound of its own.
 
-**Films** (`Config/Story.luau`): cue any slot by name. Music: `Audio.film("FilmQuiet")` for the evening, `Audio.film("FilmAttack")` when the raid begins (11.4 s in the opening), `Audio.film(nil)` at the end or on skip.
+**Films** (`Config/Story.luau`): cue any slot by name. Syed picked them by ear, all but `FilmRadio` (0.3 s before every TOWER and ROOK line, by itself), which is provisional. `FilmHit` (title, window) rumbles on for about 4 s and dies away. Music: `FilmDrone` under Rook, from its beginning, faded in and out and never together with `FilmAttack` (tests/story.luau checks); `FilmAttack` from the moment the window breaks, `FilmFinale` when you strike back, `FilmBox` for the last shot of the ending; a track name that does not exist is silence. `Audio.film(nil)` and `Audio.hush()` at the end or on skip.
 
 ## Smashing things
 Everything that breaks uses one of these. The game changes the pitch per thing, so one good sound serves a whole group. Always funny, never a real accident. When many break at once, at most four play and each extra one is softer; what **you** broke comes first.
@@ -261,8 +261,10 @@ Loops, no vocals, instrumental, light enough to hear a fight over. An empty trac
 | `Bathroom` | Rubber Duck | Bath-time sea shanty, accordion and stomps. Until chosen: `Match` | 2-3 min | `sea shanty instrumental`, `pirate jig` (try 1845164089 The Song of the Pirate a, 1841610146 Pirate a) |
 | `Museum` | Big Bones | Museum at night: tiptoe pizzicato, a heist. Until chosen: `Match` | 2-3 min | `night heist`, `mystery pizzicato` (try 1839041963 Suspicious) |
 | `Boss` | Any boss phase | The biggest and fastest, brass and timpani. Until chosen: `Finale` | 1.5-2 min | `boss battle comedy`, `epic chase brass` |
-| `FilmQuiet` | Opening film, the evening | Old radio by the fire. Until chosen: `Results` | 0.5-1 min | `vintage radio waltz`, `cosy evening` |
-| `FilmAttack` | Opening film, the raid | Sudden panic, drums, mock-heroic. Until chosen: `Finale` | 0.5-1 min | `air raid comedy`, `heroic march fast` |
+| `FilmAttack` | Films, the raid | Heavy, driving action score, on its first beat. Syed picked: 1843530144, Dark Omen | 0.5-1 min | `epic action drums` |
+| `FilmFinale` | Films, you strike back | Rising, relentless. Syed picked: 1837823187, This Is the Hour | 0.5-1 min | `epic finale` |
+| `FilmDrone` | Films, under Rook | Low and menacing, no beat. Syed picked: 9044041042, Menacing Shadows A | 2:06 | `dark drone` |
+| `FilmBox` | Ending, last shot | A music box in the dark. Syed picked: 1840269204, The Music Box | 10 s | `dark music box` |
 
 ## The mix
 - **Buses:** Music, Engines, World, Smash (everything that breaks), Ui, Alerts, and Key (your downs, POWER UP, Moments, the knock-out, the rocket warning), which nothing ducks. Settings has two sliders: `Music` and `Sfx` (everything but music).

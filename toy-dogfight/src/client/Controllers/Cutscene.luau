@@ -1,6 +1,6 @@
 --!strict
--- Plays the films of Config/Story: camera, light, words, sounds, SKIP. Who acts in them: client/Story. Rules: docs/OPS.md 10.
---   Cutscene.opening(done)        before the very first flight: "The Quiet Evening", straight on into the trail to the toy shop. Yields until the
+-- Plays the films of Config/Story: camera, light, words, sounds, SKIP, the title on black. Who acts in them: client/Story. Rules: docs/SCRIPT.md.
+--   Cutscene.opening(done)        before the very first flight: "The Ambush", straight on into the trail to the toy shop. Yields until the
 --                                 first picture stands. `done` runs when the opening is over: only then may the map change
 --   Cutscene.play(id, done)       before mission `id`, or "epilogue": the whole film once, then its 3 seconds. `done` runs when it is over.
 --                                 While the trail runs its last picture stays until the new map is there; it ends early if that is sooner
@@ -10,7 +10,7 @@
 --   Cutscene.hasSeen(id)          to its end, or skipped
 -- When the map under a film in the real living room goes (somebody else starts a mission), it goes on in a room of its own.
 --   Cutscene.playing(), Cutscene.skip()
--- For testers, in Studio only: workspace attribute "Film" = "opening", "opening 26" (seconds) or "opening crumbs" (a shot) goes there;
+-- For testers, in Studio only: workspace attribute "Film" = "opening", "opening 26" (seconds) or "opening rook" (a shot) goes there;
 -- "FilmStop" = true holds the picture.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -42,13 +42,17 @@ type Run = {
 	cue: number,
 	hold: number,
 	over: () -> (),
-	alarm: boolean,
+	track: number, -- the next change of music
 	menu: boolean, -- it plays in the menu: a mission that begins goes first
 }
 
 local ctx: any
 local screen: UiKit.Screen
+local whole: UiKit.Screen -- the glass, notch and all
 local cover: any
+local black: any -- behind the title
+local bars: { any } = {} -- a cinema's picture is wide: what is above and below it on a squarer screen stays black
+local title: { box: any, small: any, big: any, grow: any, of: string? }
 local words: { box: any, plate: any, text: any, who: any }
 local skipButton: any
 local skipWords: Bold.Button
@@ -140,7 +144,7 @@ local function lens(on: boolean)
 end
 
 local function light(r: Run, shot: Story.Shot)
-	local look = Story.Looks[shot.look]
+	local look = Films.look(r.film, r.T)
 	local plain = ctx.Quality.level() == "Low" -- no shadows: the sun would shine through the walls
 	local dir = r.set.origin:VectorToWorldSpace(look.sun).Unit
 	lend(Lighting, "Brightness", look.bright * (if plain then 0.4 else 1))
@@ -245,7 +249,7 @@ local function build(id: string, slowly: boolean, atOnce: boolean?): Set
 		end
 	end
 	local ok, scene = pcall(function(): any
-		return Films.build(id, model, set.origin, real, people, slowly)
+		return Films.build(id, model, set.origin, real, people, slowly, ctx.Quality.level())
 	end)
 	if ok then
 		set.scene = scene
@@ -302,9 +306,40 @@ local function say(line: Story.Line?)
 	if line then
 		words.text.Text = line.text
 		words.who.Text = line.who or ""
+		words.who.TextColor3 = Story.Voices[line.who or ""] or Bold.go
 		local high = if line.who then 108 else 70
 		words.plate.Size = off(math.max(Bold.width(line.text, 50), if line.who then Bold.width(line.who, 34) else 0) + 44, high)
-		UiKit.pop(words.box, 1.08, 0.18)
+	end
+end
+
+-- M I D N I G H T
+local function apart(word: string): string
+	return (string.gsub(word, "(.)", "%1 "):sub(1, -2))
+end
+
+-- On black, and with one blow; then it comes nearer, very slowly
+local function name(id: string?, s: number)
+	black.Visible, title.box.Visible = id ~= nil, id ~= nil
+	if not id then
+		title.of = nil
+		return
+	end
+	if title.of ~= id then
+		title.of = id
+		local op = Ops.Operations[id]
+		title.small.Text = apart("OPERATION")
+		local big = apart(if op then op.name else id)
+		title.big.Text = big
+		title.big.TextSize = Bold.fit(big, 118, screen.width - 90)
+	end
+	title.grow.Scale = 1 + 0.3 * math.exp(-s * 22) + s * 0.02
+end
+
+local function frameUp()
+	local size = whole.glass
+	local bar = math.max(0, (size.Y - size.X / Story.Wide) / 2) / math.max(size.Y, 1)
+	for _, one in bars do
+		one.Size = UDim2.fromScale(1, bar)
 	end
 end
 
@@ -351,14 +386,24 @@ local function finish()
 	end
 	run = nil
 	RunService:UnbindFromRenderStep("Cutscene")
+	for i in r.film.loops or {} do
+		ctx.Audio.stopLoop("film" .. i)
+	end
+	if r.T < r.stop - 0.1 then -- skipped
+		ctx.Audio.hush()
+	end
 	r.set.model:Destroy()
 	giveBack()
 	lens(false)
 	say(nil)
+	name(nil, 0)
 	curtain(true) -- nobody sees the change
 	r.over()
 	if not run and not coming then -- nothing followed at once
 		skipButton.Visible = false
+		for _, one in bars do
+			one.Visible = false
+		end
 		shownFor = 0
 		UiKit.closed("Cutscene")
 		ctx.Audio.film(nil)
@@ -430,7 +475,13 @@ local function frame(dt: number)
 	end
 	local T = r.T
 	local size = UiKit.viewport()
-	scene.draw(Films.clock(r.film, T) + r.hold) -- what moves goes on moving while the picture stays
+	local named = r.film.title
+	black.Visible = r.film.black ~= nil and T >= r.film.black
+	if named and T >= named then
+		name(r.id, T - named)
+	else
+		scene.draw(Films.clock(r.film, T) + r.hold) -- what moves goes on moving while the picture stays
+	end
 	local shot, eye, at, fov, roll = Films.camera(r.film, T, ctx.Settings.get("ReduceShake") == true)
 	lend(cam, "CameraType", Enum.CameraType.Scriptable)
 	lend(cam, "FieldOfView", Films.lens(fov, size.X / math.max(size.Y, 1)))
@@ -454,12 +505,21 @@ local function frame(dt: number)
 		local sound = r.film.sounds[r.cue]
 		r.cue += 1
 		if T - sound.at < 0.3 then
-			ctx.Audio.play(sound.name, { volume = sound.volume or 1 })
+			ctx.Audio.play(sound.name, { volume = sound.volume or 1, pitch = sound.pitch, film = true })
 		end
 	end
-	if r.film.alarm and T >= r.film.alarm and not r.alarm then
-		r.alarm = true
-		ctx.Audio.film("FilmAttack")
+	local tracks = r.film.tracks
+	while tracks and tracks[r.track] and T >= tracks[r.track].at do
+		ctx.Audio.film(tracks[r.track].name, not tracks[r.track].soft)
+		r.track += 1
+	end
+	for i, one in r.film.loops or {} do -- each frame anew: a loop nobody asks for fades out
+		if T >= one.from and T < one.to then
+			local much = one.volume[1] + (one.volume[2] - one.volume[1]) * (T - one.from) / (one.to - one.from)
+			ctx.Audio.loop("film" .. i, one.name, nil, { volume = much, pitch = one.pitch })
+		else
+			ctx.Audio.stopLoop("film" .. i)
+		end
 	end
 end
 
@@ -491,12 +551,16 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 		cue = cue,
 		hold = 0,
 		over = over,
-		alarm = false,
+		track = 1,
 		menu = menu == true,
 	}
 	lookedAt = 0
 	lens(true)
-	ctx.Audio.film(film.music or "FilmQuiet")
+	frameUp()
+	for _, one in bars do
+		one.Visible = true
+	end
+	ctx.Audio.film(film.music or "Silence")
 	RunService:BindToRenderStep("Cutscene", Enum.RenderPriority.Last.Value, frame)
 	if set.real and not inHouse(id) then -- it went while we were building
 		move()
@@ -589,7 +653,7 @@ function Cutscene.again(id: string)
 	end
 end
 
--- "opening 26", "opening crumbs"
+-- "opening 26", "opening rook"
 local function jump(where: any)
 	local id, spot = string.match(if type(where) == "string" then where else "", "^(%a+)%s*(.*)$")
 	local film = id and Story.Films[id]
@@ -614,7 +678,7 @@ end
 function Cutscene.init(context: any)
 	ctx = context
 	UiKit.start(context)
-	local whole = UiKit.screen("CutsceneCover", 58, true)
+	whole = UiKit.screen("CutsceneCover", 58, true)
 	cover = UiKit.new("Frame", {
 		Name = "Cover",
 		Size = UDim2.fromScale(1, 1),
@@ -625,6 +689,41 @@ function Cutscene.init(context: any)
 	}, whole.gui)
 	screen = UiKit.screen("Cutscene", 59)
 	local root = screen.root
+	black = UiKit.new("Frame", {
+		Name = "Black",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 2,
+	}, whole.gui)
+	cover.ZIndex = 3
+	for i = 0, 1 do
+		bars[i + 1] = UiKit.new("Frame", {
+			Name = "Bar",
+			AnchorPoint = Vector2.new(0, i),
+			Position = UDim2.fromScale(0, i),
+			Size = UDim2.fromScale(1, 0),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BorderSizePixel = 0,
+			Visible = false,
+		}, whole.gui)
+	end
+	local sheet = UiKit.group({
+		Name = "Title",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 0, 0, 190),
+		Visible = false,
+		ZIndex = 3,
+	}, root)
+	title = {
+		box = sheet,
+		small = Bold.words("", 34, { Name = "Small", Size = UDim2.new(1, 0, 0, 44) }, sheet, Bold.go, "Center", 0),
+		big = Bold.words("", 118, { Name = "Big", Position = off(0, 48), Size = UDim2.new(1, 0, 0, 136) }, sheet, Bold.white, "Center", 0),
+		grow = UiKit.new("UIScale", { Name = "Grow" }, sheet),
+		of = nil,
+	}
 	-- a tap anywhere does nothing, a tap on SKIP does
 	UiKit.new("TextButton", {
 		Name = "Hush",

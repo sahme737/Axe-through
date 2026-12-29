@@ -4,7 +4,7 @@
 --   Cast.mini(parent, userId?, kind, scale) -> Mini     kind 1..3: which tin pilot stands in
 --   mini.pose(cf, pose)                                  cf = between the feet, -Z is forward
 --   mini.helmet(k)                                       0 none, 1 cap on, 2 goggles down (real avatars; tin pilots only drop their goggles)
---   Cast.general(parent, scale, robe?) -> Mini                         General Crumbs, with mini.talk(open) for his jaw
+--   Cast.general(parent, scale) -> Mini                  General Rook, with mini.talk(open) for his jaw and mini.face(name) for his brows
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Avatars = require(script.Parent.Parent.Avatars)
@@ -40,6 +40,7 @@ export type Mini = {
 	show: (boolean) -> (),
 	helmet: (number) -> (),
 	talk: (number) -> (),
+	face: (string) -> (), -- Rook: one of GeneralModel.Faces
 	hand: (number) -> CFrame, -- -1 left, 1 right: where it is now
 	head: () -> CFrame,
 }
@@ -122,13 +123,13 @@ local function eyes(p: Pen.Pen, y: number, z: number, apart: number, size: numbe
 		)
 		p.ball(
 			skin,
-			v3(size * 1.16, size * 0.62, size * 0.8),
-			cfn(s * apart, y + size * 0.42, z - size * 0.02) * ang(rad(-14), 0, rad(-s * cross))
+			v3(size * 1.16, size * 0.78, size * 0.84),
+			cfn(s * apart, y + size * 0.4, z - size * 0.02) * ang(rad(-14), 0, rad(-s * cross))
 		) -- lid
 		p.block(
 			brow,
-			v3(size * 1.3, size * 0.26, size * 0.3),
-			cfn(s * apart * 1.05, y + size * 0.95, z - size * 0.1) * ang(0, rad(-s * 12), rad(-s * cross))
+			v3(size * 1.36, size * 0.3, size * 0.34),
+			cfn(s * apart * 1.05, y + size * 0.84, z - size * 0.12) * ang(0, rad(-s * 12), rad(-s * cross))
 		)
 	end
 end
@@ -192,6 +193,8 @@ local KINDS: { Kind } = {
 	},
 }
 
+local GREY: Pen.Look = { c = rgb(92, 86, 84), r = 0.02 }
+
 local function tin(model: Instance, bits: { Bit }, b: Bones, k: Kind)
 	local t = brush(model, bits, "torso")
 	t.ball(k.jacket, v3(1.44, 1.46, 0.98), v3(0, -0.72, 0))
@@ -224,8 +227,8 @@ local function tin(model: Instance, bits: { Bit }, b: Bones, k: Kind)
 	h.ball(k.skin, v3(1.08, 1.2, 1.1), v3(0, 0.66, 0))
 	h.ball(k.skin, v3(0.78, 0.6, 0.78), v3(0, 0.36, -0.12))
 	h.ball({ c = k.skin.c:Lerp(rgb(200, 80, 60), 0.25) }, v3(0.24, 0.26, 0.3), v3(0, 0.6, -0.6))
-	eyes(h, 0.74, -0.47, 0.23, 0.26, k.skin, k.hair, if k.face == "old" then 10 else -4)
-	h.block({ c = rgb(110, 46, 40) }, v3(0.3, 0.05, 0.08), cfn(0.03, 0.36, -0.53) * ang(0, 0, rad(5)))
+	eyes(h, 0.74, -0.47, 0.23, 0.26, k.skin, k.hair, 15)
+	h.block({ c = rgb(110, 46, 40) }, v3(0.3, 0.045, 0.08), cfn(0, 0.36, -0.53))
 	if k.face == "beard" then
 		for i = -3, 3 do
 			h.ball(k.hair, v3(0.3, 0.46, 0.3), v3(i * 0.15, 0.22 + math.abs(i) * 0.075, -0.45 + math.abs(i) * 0.08))
@@ -235,8 +238,8 @@ local function tin(model: Instance, bits: { Bit }, b: Bones, k: Kind)
 		end
 	elseif k.face == "old" then
 		for _, s in { -1, 1 } do
-			h.ball(L.white, v3(0.44, 0.16, 0.2), cfn(s * 0.2, 0.46, -0.58) * ang(0, rad(-s * 14), rad(s * 10)))
-			h.ball(L.white, v3(0.2, 0.12, 0.14), cfn(s * 0.44, 0.52, -0.5) * ang(0, 0, rad(s * 48)))
+			h.ball(GREY, v3(0.38, 0.14, 0.2), cfn(s * 0.17, 0.45, -0.57) * ang(0, rad(-s * 14), rad(-s * 12)))
+			h.ball(GREY, v3(0.14, 0.26, 0.16), cfn(s * 0.34, 0.34, -0.5) * ang(0, 0, rad(s * 8)))
 		end
 	else
 		h.ball(k.hair, v3(0.62, 0.24, 0.3), cfn(0.1, 1.12, -0.42) * ang(rad(20), 0, rad(-12)))
@@ -339,7 +342,7 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 	local at: { [string]: CFrame } = {}
 	local root, last = CFrame.identity, {} :: Pose
 	local worn = if real then 0 else 1
-	local jaw = 0
+	local jaw, brows = 0, GeneralModel.Faces.calm
 	local mini = { model = model, scale = scale } :: any
 	local function j(base: CFrame, offset: Vector3, r: CFrame): CFrame
 		return base * cfn(offset * scale) * r
@@ -357,6 +360,10 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 		at.torso = torso
 		local headAt = torso * turn(p.head or ZERO)
 		at.head, at.jaw = headAt, headAt * cfn(0, -jaw * scale, 0)
+		for i, side in { "browL", "browR" } do
+			local s, brow = i * 2 - 3, GeneralModel.Brow
+			at[side] = headAt * cfn(v3(brow.X * s, brow.Y + brows[1], brow.Z) * scale) * ang(0, 0, rad(s * brows[2]))
+		end
 		at.hat = if worn > 0 and real then root * HIDE else headAt
 		local middle = headAt * cfn(0, 0.66 * scale, 0)
 		at.cap = if worn > 0 then middle else root * HIDE
@@ -400,6 +407,9 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 	function mini.helmet(k: number)
 		worn = k
 	end
+	function mini.face(name: string)
+		brows = GeneralModel.Faces[name]
+	end
 	function mini.talk(open: number)
 		jaw = open
 	end
@@ -431,14 +441,14 @@ function Cast.mini(parent: Instance, userId: number?, kind: number, scale: numbe
 	return rig(model, bits, BONES, scale, face)
 end
 
--- General Crumbs. His shape and paint: Shared/GeneralModel, the same everywhere in the game
-function Cast.general(parent: Instance, scale: number, robe: boolean?): Mini
+-- General Rook. His shape and paint: Shared/GeneralModel, the same everywhere in the game
+function Cast.general(parent: Instance, scale: number): Mini
 	local model = holder(parent, "Crumbs")
 	local bits: { Bit } = {}
-	for _, joint in { "torso", "key", "head", "jaw", "armL", "armR", "foreL", "foreR", "legL", "legR", "shinL", "shinR" } do
+	for _, joint in { "torso", "key", "head", "browL", "browR", "jaw", "armL", "armR", "foreL", "foreR", "legL", "legR", "shinL", "shinR" } do
 		local pen = brush(model, bits, if joint == "key" then "torso" else joint)
 		local base = if joint == "key" then cfn(GeneralModel.Key) else CFrame.identity
-		for _, spec in GeneralModel.specs(joint, robe) do
+		for _, spec in GeneralModel.specs(if joint == "head" then "skull" else joint) do
 			local f = GeneralModel.Paint[spec.slot]
 			local look: Pen.Look = { c = f.color, m = f.material, r = f.reflect, t = f.clear }
 			local cf = base * spec.cf

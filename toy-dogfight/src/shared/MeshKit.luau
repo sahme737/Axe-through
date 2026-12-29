@@ -343,6 +343,7 @@ end
 
 export type Entry = { slot: string, template: MeshPart, size: Vector3, center: Vector3, spin: Vector3?, axis: Vector3?, skinned: boolean }
 local FOLDER = "ToyMeshes"
+local TRIES, PATIENCE = 3, 40 -- per mesh; seconds
 local folder: Instance? = nil
 
 function MeshKit.loadServer()
@@ -368,12 +369,13 @@ function MeshKit.loadServer()
 		end
 		done(1)
 		total += 1
-		task.spawn(function()
-			local ok, result = pcall(function(): any
-				return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
-			end)
-			if ok and result then
-				local part = result :: MeshPart
+		local settled = false
+		local function settle(part: MeshPart?, why: string)
+			if settled then
+				return
+			end
+			settled = true
+			if part then
 				part.Name = key
 				part.Anchored = true
 				if skin then
@@ -381,14 +383,32 @@ function MeshKit.loadServer()
 				end
 				part.Parent = home
 			else
-				warn(`[MeshKit] {key} failed to load, using parts: {tostring(result)}`)
+				warn(`[MeshKit] {key} failed to load, using parts: {why}`)
 				total -= 1
 				if home:GetAttribute("Total") ~= -1 then
 					home:SetAttribute("Total", total)
 				end
 			end
 			done(-1)
+		end
+		task.spawn(function()
+			local why = ""
+			for try = 1, TRIES do
+				local ok, result = pcall(function(): any
+					return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
+				end)
+				if ok and result then
+					settle(result :: MeshPart, "")
+					return
+				end
+				why = tostring(result)
+				if try < TRIES then
+					task.wait(try * 2)
+				end
+			end
+			settle(nil, why)
 		end)
+		task.delay(PATIENCE, settle, nil, "no answer") -- one that never answers must not keep the others waiting
 	end
 	home:SetAttribute("Total", total)
 end

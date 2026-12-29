@@ -30,7 +30,7 @@
 -- `Game` "Op" {state = ...}:
 --   "brief"    {id, level, twist?}                      "step"     {step, id, verb, text}
 --   "stepDone" {step, id, payoff, time, slot?}          "finisher" {payoff, at, seconds}   then stepDone, `slot` = who flew through (nil = by itself)
---   "boss"     {phase, id, name, text}                  "line"     {text, mood}    General Crumbs, never within 3 s of a new sentence
+--   "boss"     {phase, id, name, text}                  "line"     {text, mood}    General Rook, never within 3 s of a new sentence
 --   "item"     {what = "out" | "taken" | "dropped" | "back" | "brought", i, slot?, pos}. dropped: pos = where it fell from, Place<i> = where it hangs
 --   "chunk"    {n, pos, small = true}   half the health of target n is gone: a small piece flies off, once for each target
 --              {n, pos, left}   a boss has lost all it can in one opening: a big piece flies off target n, batteries fall, it snaps shut.

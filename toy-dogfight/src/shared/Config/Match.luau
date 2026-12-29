@@ -209,7 +209,7 @@ return {
 	-- Shown with a small robot icon: we never pretend a bot is a person.
 	BotNames = {
 		"Biscuit",
-		"Captain Crumb",
+		"Captain Spoon",
 		"Pickles",
 		"Waffles",
 		"Sprocket",

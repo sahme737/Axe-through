@@ -12,7 +12,9 @@
 -- Audio.threat(id, distance)                 optional: real distance of a rocket chasing you, for the warning beeps
 -- The beeps follow Controllers/Threat (.missile, .rollNow) when it is there; without it the rockets seen here are guessed at
 -- Audio.music(name?)                         nil = silence. Follows the match by itself; a call holds until the next change
--- Audio.film(name?)                          a cutscene's track ("FilmQuiet", "FilmAttack"): stays until film(nil), whatever the match does
+-- Audio.film(name?, atOnce?)                 a cutscene's track ("FilmAttack"; a name that is none: silence): stays until film(nil), whatever the
+--                                            match does. atOnce: at full volume from its first beat
+-- Audio.hush()                               a film is skipped: what was played with { film = true } fades out now
 -- Audio.setVolume(bus, 0..1)                 "Master", "Music", "Sfx" (all but music), or one bus from Config
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -25,7 +27,7 @@ local Missions = require(ReplicatedStorage.Shared.Config.Missions)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 
-export type Options = { volume: number?, pitch: number?, priority: number? }
+export type Options = { volume: number?, pitch: number?, priority: number?, film: boolean? }
 type Voice = {
 	mount: Attachment,
 	sound: Sound,
@@ -36,7 +38,9 @@ type Voice = {
 	priority: number,
 	startedAt: number,
 	endsAt: number,
+	fade: number, -- seconds, at the end
 	volume: number,
+	film: boolean?,
 }
 type Loop = {
 	name: string,
@@ -198,8 +202,19 @@ local function freeVoice(id: string): Voice?
 	local sound = Instance.new("Sound")
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.Parent = mount
-	local voice: Voice =
-		{ mount = mount, sound = sound, id = "", name = "", bus = "", loop = false, priority = 0, startedAt = 0, endsAt = 0, volume = 0 }
+	local voice: Voice = {
+		mount = mount,
+		sound = sound,
+		id = "",
+		name = "",
+		bus = "",
+		loop = false,
+		priority = 0,
+		startedAt = 0,
+		endsAt = 0,
+		fade = CUT,
+		volume = 0,
+	}
 	table.insert(voices, voice)
 	return voice
 end
@@ -320,6 +335,8 @@ local function oneShot(name: string, position: Vector3?, opts: Options?): boolea
 	voice.priority = priority
 	local crowd = (Sounds.Crowd[def.bus] or 1) ^ onBus
 	voice.endsAt = clock + length + 0.1
+	voice.fade = def.fade or CUT
+	voice.film = opts ~= nil and opts.film == true
 	begin(voice, name, def, id, position, def.volume * ((opts and opts.volume) or 1) * crowd, pitch, false)
 	lastPlayed[name] = clock
 	if def.duck then
@@ -620,6 +637,7 @@ function Audio.music(name: string?)
 	next.sound:Stop()
 	next.sound.SoundId = tracks[name].id
 	next.sound.Volume = 0
+	next.sound.TimePosition = 0
 	next.volume = tracks[name].volume
 	next.level = 0
 	next.goal = 1
@@ -629,12 +647,24 @@ end
 local filming = false
 local autoTrack: string? = nil
 
-function Audio.film(name: string?)
+function Audio.film(name: string?, atOnce: boolean?)
 	filming = name ~= nil
 	if name then
 		Audio.music(name)
+		if atOnce and track then
+			local d = decks[deck]
+			d.level, d.sound.Volume = 1, d.volume
+		end
 	else
 		autoTrack = nil -- back to what the match wants, at the next look
+	end
+end
+
+function Audio.hush()
+	for _, voice in voices do
+		if voice.name ~= "" and not voice.loop and voice.film then
+			voice.endsAt, voice.fade = math.min(voice.endsAt, clock + CUT), CUT
+		end
 	end
 end
 
@@ -1336,8 +1366,8 @@ local function update(dt: number)
 			local left = voice.endsAt - clock
 			if left <= 0 then
 				release(voice)
-			elseif left < CUT then -- a recording that goes on is faded, not chopped
-				voice.sound.Volume = voice.volume * left / CUT
+			elseif left < voice.fade then -- a recording that goes on is faded, not chopped
+				voice.sound.Volume = voice.volume * left / voice.fade
 			end
 		end
 	end

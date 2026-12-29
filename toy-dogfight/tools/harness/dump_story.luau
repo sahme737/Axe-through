@@ -136,6 +136,89 @@ local function rgb(c)
 	return { c.R, c.G, c.B }
 end
 
+-- The engine's particles do not exist here: the scene runs for the last seconds before the picture, and what its emitters would have made is worked out
+local STEP, BEFORE = 1 / 24, 2.9
+local function along(seq, k) -- a NumberSequence or ColorSequence at k
+	local keys = seq.Keypoints
+	for i = 2, #keys do
+		if k <= keys[i].Time or i == #keys then
+			local a, b = keys[i - 1], keys[i]
+			local f = math.clamp((k - a.Time) / math.max(b.Time - a.Time, 1e-6), 0, 1)
+			return if type(a.Value) == "number" then a.Value + (b.Value - a.Value) * f else a.Value:Lerp(b.Value, f)
+		end
+	end
+	return keys[1].Value
+end
+local function particles(T)
+	local emitters, made = {}, {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("ParticleEmitter") then
+			table.insert(emitters, { e = d, on = d.Parent, owed = 0, rng = h.env.Random.new(#emitters + 5) })
+		end
+	end
+	for i = math.max(0, math.ceil((T - BEFORE) / STEP)), math.floor(T / STEP) do
+		local t = i * STEP
+		scene.draw(Films.clock(film, t))
+		for _, one in emitters do
+			local e, r = one.e, one.rng
+			if e.Enabled then
+				one.owed += e.Rate * STEP
+			end
+			while e.Enabled and one.owed >= 1 do
+				one.owed -= 1
+				local away, turn = math.rad(e.SpreadAngle.X) * math.sqrt(r:NextNumber()), r:NextNumber(0, 6.2832)
+				if e.SpreadAngle.X > 90 then
+					away = math.acos(1 - 2 * r:NextNumber())
+				end
+				local size = one.on.Size
+				table.insert(made, {
+					e = e,
+					born = t + r:NextNumber() * STEP,
+					life = r:NextNumber(e.Lifetime.Min, e.Lifetime.Max),
+					dir = h.env.Vector3.new(math.sin(away) * math.cos(turn), math.cos(away), math.sin(away) * math.sin(turn))
+						* r:NextNumber(e.Speed.Min, e.Speed.Max),
+					from = h.env.Vector3.new(r:NextNumber() - 0.5, r:NextNumber() - 0.5, r:NextNumber() - 0.5) * size,
+					cf = one.on.CFrame,
+					turn = r:NextNumber(e.Rotation.Min, e.Rotation.Max),
+					spin = r:NextNumber(e.RotSpeed.Min, e.RotSpeed.Max),
+				})
+			end
+		end
+	end
+	scene.draw(Films.clock(film, T))
+	local out = {}
+	for _, p in made do
+		local s, e = T - p.born, p.e
+		local k = s / p.life
+		if s < 0 or k >= 1 then
+			continue
+		end
+		local cf = if e.LockedToPart then e.Parent.CFrame else p.cf
+		local far = if e.Drag > 0 then (1 - math.exp(-e.Drag * 0.6931 * s)) / (e.Drag * 0.6931) else s
+		local at = cf * (p.from + p.dir * far) + e.Acceleration * (s * s / 2)
+		local size, clear, q = along(e.Size, k), along(e.Transparency, k), along(e.Squash, k)
+		if clear < 0.995 and size > 0.01 then
+			local c = along(e.Color, k)
+			table.insert(out, {
+				at.X,
+				at.Y,
+				at.Z,
+				if q > 0 then size / (1 + q) else size,
+				if q > 0 then size * (1 + q) else size,
+				math.rad(p.turn + p.spin * s),
+				c.R,
+				c.G,
+				c.B,
+				1 - clear,
+				e.LightEmission,
+				if string.find(e.Texture, "spark") then 1 else 0,
+				p.turn * 7 % 10,
+			})
+		end
+	end
+	return out
+end
+
 local frames = {}
 local times = {}
 if process.args[4] and process.args[4] ~= "-" then
@@ -153,8 +236,8 @@ else
 end
 for i, T in times do
 	local shot, eye, at, fov, roll = Films.camera(film, T)
-	local look = Story.Looks[shot.look]
-	scene.draw(Films.clock(film, T))
+	local look = Films.look(film, T)
+	local mist = particles(T)
 	for _, model in folder:GetDescendants() do
 		if model:IsA("Model") and model.PrimaryPart then
 			settle(model.PrimaryPart, {})
@@ -175,7 +258,7 @@ for i, T in times do
 	local n = dump(folder, file)
 	local beams, skies, signs = {}, {}, {}
 	for _, d in folder:GetDescendants() do
-		if d:IsA("Beam") then
+		if d:IsA("Beam") and d.Enabled ~= false then
 			local a, b = d.Attachment0.Parent.CFrame * d.Attachment0.CFrame, d.Attachment1.Parent.CFrame * d.Attachment1.CFrame
 			local ks = {}
 			for _, k in d.Transparency.Keypoints do
@@ -233,7 +316,12 @@ for i, T in times do
 		beams = beams,
 		skies = skies,
 		signs = signs,
+		mist = mist,
 		words = words,
+		title = if film.title and T >= film.title
+			then { "OPERATION", h.require("Shared/Config/Ops").Operations[id].name }
+			elseif film.black and T >= film.black then { "" }
+			else nil,
 	})
 	print(T, shot.name, n)
 end

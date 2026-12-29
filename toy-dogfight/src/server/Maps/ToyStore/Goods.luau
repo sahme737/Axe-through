@@ -51,7 +51,7 @@ end
 Goods.tinned = tinned
 Goods.look = p
 
--- General Crumbs prints in brown: never red on white
+-- General Rook prints in dark brown on plain card: never red on white
 Goods.BROWN = rgb(70, 42, 26)
 
 local SIDES = { -1, 1 }
@@ -848,22 +848,22 @@ function Goods.heart(k: Kit, at: CFrame, w: number, look: Look)
 	end
 end
 
--- The General's badge, as on his hat (GeneralModel): a biscuit with a bite out of it. `w` = studs across, faces +Z.
-function Goods.biscuit(k: Kit, at: CFrame, w: number)
+-- General Rook's emblem, as on his cap (GeneralModel.rook): a plain tower with three battlements. `w` = studs across the foot, faces +Z.
+function Goods.rook(k: Kit, at: CFrame, w: number)
 	local b = k:at(at)
-	local s = w / 0.86
-	local dough: Look = { c = rgb(196, 122, 52), m = M.SmoothPlastic }
-	local dark: Look = { c = rgb(104, 60, 30), m = M.SmoothPlastic }
-	for i = 2, 11 do
-		local a = i / 12 * 2 * math.pi + 0.3
-		local x, y = math.cos(a) * 0.34 * s, math.sin(a) * 0.34 * s
-		b:rod(v3(x, y, 0), v3(x, y, 0.07 * s), 0.09 * s, dough, FINE)
+	local look: Look = { c = rgb(216, 132, 36), m = M.SmoothPlastic }
+	local function bar(x: number, y: number, wide: number, high: number)
+		b:box(v3(wide * w, high * w, 0.07 * w), v3(x * w, y * w, 0.035 * w), look, FINE)
 	end
-	b:rod(v3(-0.02 * s, -0.02 * s, 0), v3(-0.02 * s, -0.02 * s, 0.09 * s), 0.33 * s, Kit.shade(dough, 1.06), FINE)
-	for _, e in SIDES do
-		b:egg(v3(0.17, 0.2, 0.06) * s, CFrame.new((e * 0.13 - 0.02) * s, 0.04 * s, 0.09 * s) * CFrame.Angles(0, 0, rad(e * 16)), dark, FINE)
+	bar(0, -0.525, 1, 0.2)
+	bar(0, -0.36, 0.76, 0.14)
+	bar(0, -0.04, 0.5, 0.52)
+	bar(0, 0.31, 0.84, 0.22)
+	for i = -1, 1 do
+		bar(i * 0.335, 0.53, 0.17, 0.24)
 	end
-	b:box(v3(0.26, 0.05, 0.05) * s, v3(-0.02, -0.17, 0.09) * s, dark, FINE)
 end
+-- his colours: graphite cloth, nothing on it but the tower
+Goods.BANNER = { c = rgb(40, 42, 48), m = M.SmoothPlastic } :: Look
 
 return Goods

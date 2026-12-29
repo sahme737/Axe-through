@@ -115,12 +115,27 @@ function shoot([f, parts, lights, house, W, H, plain]) {
 		for (let j = 0; j <= 12; j++) { const k = j / 12; let i = 1; while (i < b.t.length - 1 && b.t[i][0] < k) i++; const [t0, v0] = b.t[i - 1], [t1, v1] = b.t[i], v = v0 + (v1 - v0) * (k - t0) / (t1 - t0), w = (b.w[0] + (b.w[1] - b.w[0]) * k) / 2, m = a.clone().lerp(e, k); for (const s of [-w, w]) { const q = m.clone().addScaledVector(side, s), z = (1 - v) * b.b0; P.push(q.x, q.y, q.z); C.push(col.r * z, col.g * z, col.b * z); } if (j) { const n = j * 2 - 2; I.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); } }
 		const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I); const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: 2, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); m.renderOrder = 3; scene.add(m);
 	}
+	if (f.mist.length) { // particles: soft puffs that face the lens; glow 1 adds its light, 0 covers
+		const n = new T.Vector3(...f.eye), list = f.mist.map((p) => [p, n.distanceTo(new T.Vector3(p[0], p[1], p[2]))]).sort((a, b) => b[1] - a[1]), P = [], U = [], C = [], K = [];
+		const fw = at.clone().sub(eye).normalize(), rt = fw.clone().cross(new T.Vector3(0, 1, 0)).normalize(), up = rt.clone().cross(fw);
+		for (const [p] of list) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+			const a = x * p[3] / 2, b = y * p[4] / 2, c = Math.cos(p[5]), s = Math.sin(p[5]), X = a * c - b * s, Y = a * s + b * c, l = lin([p[6], p[7], p[8]]);
+			P.push(p[0] + rt.x * X + up.x * Y, p[1] + rt.y * X + up.y * Y, p[2] + rt.z * X + up.z * Y); U.push(x, y, p[12]); C.push(l.r, l.g, l.b, p[9]); K.push(p[10], p[11]);
+		}
+		const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("q", new T.Float32BufferAttribute(U, 3)); g.setAttribute("c", new T.Float32BufferAttribute(C, 4)); g.setAttribute("k", new T.Float32BufferAttribute(K, 2));
+		const amb = lin(f.ambient), m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { amb: { value: new T.Vector3(amb.r, amb.g, amb.b).multiplyScalar(1.6).addScalar(.25) } },
+			vertexShader: "attribute vec3 q;attribute vec4 c;attribute vec2 k;varying vec3 u;varying vec4 v;varying vec2 w;void main(){u=q;v=c;w=k;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+			fragmentShader: `varying vec3 u;varying vec4 v;varying vec2 w;uniform vec3 amb;float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){float r=length(u.xy),a;if(w.y>.5)a=exp(-r*r*9.);else{float q=n(u.xy*1.7+u.z*9.)*.6+n(u.xy*3.9+u.z*5.)*.4;a=smoothstep(1.,.15,r+(q-.5)*.7)*(.55+.45*q);}a*=v.a;vec3 c=v.rgb*mix(amb,vec3(1.5),w.x);gl_FragColor=vec4(c*a,a*(1.-w.x));}` }));
+		m.renderOrder = 4; m.frustumCulled = false; scene.add(m);
+	}
 	const cam = new T.PerspectiveCamera(f.fov, W / H, .3, 2500); cam.position.copy(eye); cam.lookAt(at); if (f.roll) cam.rotateZ(f.roll * Math.PI / 180); cam.updateMatrixWorld();
 	r.setRenderTarget(S.rt); r.clear(); r.render(scene, cam);
 	const U = S.dof.uniforms; U.t.value = S.rt.texture; U.d.value = S.rt.depthTexture; U.n.value = cam.near; U.f.value = cam.far; U.focus.value = f.blur ? f.blur[0] : 10; U.soft.value = f.blur ? f.blur[1] : 1e9; S.pass(S.dof, S.a);
 	const B = S.blur.uniforms; B.t.value = S.a.texture; B.cut.value = .9; B.dir.value.set(1.4 / W, 0); S.pass(S.blur, S.b); B.t.value = S.b.texture; B.cut.value = 0; B.dir.value.set(0, 1.4 / H); S.pass(S.blur, S.c);
 	const G = S.grade.uniforms; G.t.value = S.a.texture; G.g.value = S.c.texture; G.ex.value = 2 ** f.exposure; G.tint.value.setRGB(...f.tint); G.con.value = f.contrast; G.sat.value = f.saturation; G.bl.value = f.bloom * 1.4; S.pass(S.grade, null);
 	const w = document.getElementById("w"); w.innerHTML = ""; if (f.words && !plain) { const b = document.createElement("span"); if (f.words[1]) { const s = document.createElement("small"); s.textContent = f.words[1]; b.append(s); } b.append(f.words[0]); w.append(b); }
+	w.style.cssText = ""; if (f.title) { w.innerHTML = f.title.map((q, i) => `<div style="font-size:${i ? 210 : 90}%;-webkit-text-stroke:0;letter-spacing:.42em;margin-right:-.42em;color:${i ? "#fff" : "#ff8a3c"}">${q}</div>`).join(""); w.style.cssText = "background:#000;bottom:0;top:0;display:flex;flex-direction:column;justify-content:center;gap:.3em"; }
 	if (S.house) scene.remove(S.house);
 	scene.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); o.material.dispose(); } else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } if (o.isLight && o.shadow) o.shadow.dispose?.(); });
 }
@@ -133,7 +148,7 @@ for (const [i, f] of frames.entries()) {
 	if (only.length && !only.includes(i + 1)) continue;
 	const png = path.join(OUT, f.name + ".png");
 	if (fs.existsSync(png) && fs.statSync(png).mtimeMs > fs.statSync(IN).mtimeMs) continue; // it broke off half way: go on from there
-	for (const key of ['beams', 'skies', 'signs']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
+	for (const key of ['beams', 'skies', 'signs', 'mist']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
 	const { parts, lights } = JSON.parse(fs.readFileSync(f.file));
 	const near = house && !sent && house.parts.filter((p) => Math.max(...p.z) > .5);
 	sent = true;

@@ -432,7 +432,7 @@ local function workshop(home: Instance)
 end
 
 -- Judged in Studio, where lamps are much stronger close by than in our own pictures
-local LIGHT = { lamp = 0.8, lampBack = 5, lampAngle = 78, winner = 1.6 }
+local LIGHT = { lamp = 0.45, lampBack = 7, lampAngle = 78, winner = 1.6 }
 
 local function build(): Folder
 	local home = Instance.new("Folder")

@@ -22,7 +22,7 @@ def strokes(im, seed=1):
     acc -= acc.mean(); return acc / acc.std()
 def grade(a, lift, gain, sat, con, fade=1):
     l = a.mean(2, keepdims=True); a = l + (a - l) * sat; a = np.clip(a, 0, 1); a = a ** 1.0; a = .5 + (a - .5) * con; return np.clip(a * np.array(gain) + np.array(lift), 0, 1)
-SET = dict(storm=("TOY RAID", (.0, .005, .02), (1.05, 1.0, .96), 1.12, 1.12), duck=("RUBBER DUCK", (.0, .01, .018), (1.0, 1.02, 1.03), 1.1, 1.14), bones=("BIG BONES", (.0, .004, .02), (1.0, 1.0, 1.04), 1.1, 1.12), battle=("BATTLE 6 V 6", (.0, .004, .016), (1.02, 1.01, .97), 1.0, 1.17))
+SET = dict(storm=("MIDNIGHT", (.0, .005, .02), (1.05, 1.0, .96), 1.12, 1.12), duck=("DEEP WATER", (.0, .01, .018), (1.0, 1.02, 1.03), 1.1, 1.14), bones=("BONEYARD", (.0, .004, .02), (1.0, 1.0, 1.04), 1.1, 1.12), battle=("BATTLE 6 V 6", (.0, .004, .016), (1.02, 1.01, .97), 1.0, 1.17))
 def lettering(im, name, title):
     W, H = im.size; lay = Image.new("L", im.size, 0); d = ImageDraw.Draw(lay); words = [title]; size = 10
     while True:

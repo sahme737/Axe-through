@@ -211,6 +211,8 @@ local function judge(seconds: number)
 		end
 		index -= 1
 		slowFor, fastFor = 0, 0
+	elseif film and index <= least then
+		slowFor = 0 -- as low as a film may go: what it costs says nothing about flying
 	elseif fastFor >= Q.raiseFor and index < #ORDER and clock >= (blockedUntil[index + 1] or 0) then
 		index += 1
 		slowFor, fastFor = 0, 0
