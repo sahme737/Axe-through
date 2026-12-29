@@ -173,14 +173,14 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 	end
 	local flyers = {}
 	for i = 1, 3 do
-		flyers[i] = Props.plane(model, ({ "sprout", "bumble", "loop" })[i], Props.look(Props.OURS), nil)
+		flyers[i] = Props.plane(model, ({ "sprout", "bumble", "loop" })[i], Props.look(Props.OURS), nil, 1.2)
 	end
-	local panes = Fx.shards(model, 60, 23, function(rng: Random): (Vector3, Vector3)
+	local panes = Fx.shards(model, 48, 23, function(rng: Random): (Vector3, Vector3)
 		local a, r = rng:NextNumber(0, 6.28), math.sqrt(rng:NextNumber()) * 13
 		return v3(math.cos(a) * r, 97, math.sin(a) * r), v3(math.cos(a) * r * 0.9, -rng:NextNumber(14, 44), math.sin(a) * r * 0.9)
 	end)
-	local dust = Fx.air(model, 70, 12, false)
-	local snow = Fx.fall(model, 110, 31, true, rgb(214, 226, 238))
+	local dust = Fx.air(model, 44, 12, false)
+	local snow = Fx.fall(model, 90, 31, true, rgb(214, 226, 238))
 	local lamps: { [string]: { Light } } = {
 		hall = {
 			Living.lamp(
@@ -193,7 +193,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 				model,
 				origin * CFrame.lookAt(v3(12, 26, 16), v3(1, 10, 0)),
 				"SpotLight",
-				{ Range = 44, Brightness = 2, Angle = 44, Color = rgb(255, 214, 160), Shadows = true }
+				{ Range = 44, Brightness = 2, Angle = 44, Color = rgb(255, 214, 160), Shadows = false }
 			),
 			Living.lamp(
 				model,
@@ -278,31 +278,53 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		model,
 		origin * CFrame.lookAt(v3(9, 16, -20), STOOD + v3(0, 7, 0)),
 		"SpotLight",
-		{ Range = 40, Brightness = 0, Angle = 50, Color = rgb(255, 84, 44), Shadows = true }
+		{ Range = 40, Brightness = 0, Angle = 50, Color = rgb(255, 84, 44), Shadows = false }
 	)
 	lamps.eyes = { ember, glare }
 	local moonbeam = Living.shaft(model, origin * cfn(1, 88, 8), origin * cfn(2, 0, 2), 16, 1.4, rgb(168, 196, 255), 0.93)
 
 	local function draw(T: number)
+		-- the lamps of this place only: eight at the most
+		local up, dive = T >= 14 and T < 16.6, T >= 16.6
+		for i, one in lamps.hall do
+			local on = if up
+				then i <= 1
+				elseif dive then i <= 5 and i ~= 2
+				elseif T < 3.4 then i ~= 6
+				elseif T < 7 then i ~= 3 and i ~= 6
+				elseif T < 11.4 then i <= 5
+				else i <= 3
+			Living.only({ one }, on)
+		end
+		Living.only(lamps.roof, up)
+		Living.only({ lamps.gold[1] }, T >= 3.4 and T < 10 or T >= 11.4 and T < 14)
+		Living.only({ lamps.gold[2] }, T < 10 or T >= 11.4 and T < 14)
 		-- asleep, then not
 		local awake = ease(T, WAKE + 1.7, WAKE + 3)
 		rexy.pose(origin * STAND * ang(0, math.pi, 0), {
-			clock = if T < WAKE then 0 else T,
+			clock = math.max(T - WAKE, 0), -- nothing jumps when he wakes
 			asleep = 0,
 			ajar = awake, -- his collar glows with his eyes
 			bite = awake * 0.5 * (0.6 + 0.4 * math.sin(T * 2.2)),
 			wag = 0,
 		})
 		for _, one in collar do
-			one.Brightness *= 0.3 -- made for a fight far away: here the camera is at his neck
+			one.Brightness = awake * 0.6 -- steady and small: made for a fight far away, and here the camera is at his neck
+			one.Enabled = T >= 10 and T < 14
 		end
-		local spark = if T < WAKE then 0 else ease(T, WAKE, WAKE + 0.16) * (if T < WAKE + 0.5 then 0.6 + 0.4 * math.sin(T * 50) else 1)
+		-- one slow breath of ember, it sinks, and then they are there and stay
+		local spark = if Fx.calm
+			then ease(T, WAKE, WAKE + 0.8)
+			else math.max(
+				0.55 * ease(T, WAKE, WAKE + 0.3) * (1 - 0.75 * ease(T, WAKE + 0.3, WAKE + 0.6)),
+				ease(T, WAKE + 0.55, WAKE + 0.95)
+			)
 		for _, coal in coals do
 			coal.Color = rgb(26, 18, 16):Lerp(rgb(255, 72, 26), spark)
 			coal.Material = if spark > 0 then M.Neon else M.SmoothPlastic
 		end
-		ember:SetAttribute("Now", spark * 3)
-		glare:SetAttribute("Now", if T > 10 and T < 14 then spark * (1.5 + 0.2 * math.sin(T * 9)) else 0)
+		ember:SetAttribute("Now", if T < 14 then spark * 3 else 0)
+		glare:SetAttribute("Now", if T >= 10 and T < 14 then spark * 1.5 else 0)
 		moonbeam.Enabled = T < 14
 		dust(origin * v3(2, 8, 2), T, if T < 14 then 0.9 else 0)
 		snow(origin * (if T < 16.6 then v3(1, 99, 21) else v3(3, 84, 1)), T, if T < 14 then 0 elseif T < 16.6 then 0.9 else 0.5)
@@ -330,10 +352,11 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			kneeL = math.max(0, step) * 24,
 			kneeR = math.max(0, -step) * 24,
 			armR = v3(-20, 122, 14),
-			armL = if press > 0 then v3(60, 0, 8) else v3(-20, 122, 14):Lerp(v3(4, 0, 12), froze),
+			armL = v3(-20, 122, 14):Lerp(v3(4, 0, 12), froze):Lerp(v3(60, 0, 8), press),
 			elbowR = 70,
-			elbowL = if press > 0 then 40 else mix(70, 24, froze),
-			grabL = if press > 0.05 then edge else nil, -- the arm away from the lens: nothing goes over his face
+			elbowL = mix(mix(70, 24, froze), 40, press),
+			grabL = if press > 0 then edge else nil,
+			reach = press, -- the arm away from the lens: nothing goes over his face
 		})
 		-- up at the skylight, on the edge
 		for i, mini in minis do

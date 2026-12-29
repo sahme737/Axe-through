@@ -592,7 +592,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	rook.face("angry")
 	local planes = {}
 	for i = 1, 8 do
-		planes[i] = Props.plane(model, ({ "comet", "dart", "dart", "comet" })[(i - 1) % 4 + 1], Props.look(Props.THEIRS))
+		planes[i] = Props.plane(model, ({ "comet", "dart", "dart", "comet" })[(i - 1) % 4 + 1], Props.look(Props.THEIRS), nil, 1.4)
 	end
 	-- alone in the rain: only a black shape, and one red light on its wing
 	local flyer = Props.plane(model, "sprout", Props.look(Props.OURS), nil)
@@ -609,7 +609,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local nav, nq = Pen.group(model, "Nav")
 	nq.ball({ c = rgb(255, 36, 24), m = M.Neon }, Vector3.one * 0.8, ZERO)
 	nq.ball({ c = rgb(255, 60, 40), m = M.Neon, t = 0.8 }, Vector3.one * 2, ZERO)
-	local rain = Fx.fall(model, 130, 17, false, rgb(170, 190, 212))
+	local rain = Fx.fall(model, 100, 17, false, rgb(170, 190, 212))
 	-- a grating between the searchlight and you, over your head: its bars go across your face
 	local grating, gq = Pen.group(model, "Grating")
 	local bars = gq.at(CFrame.lookAt(v3(11.85, 8.65, 33.85), v3(17.4, 5, 45.4)))
@@ -635,10 +635,16 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 
 	local function draw(T: number)
 		local shop, squad, dark = T >= 20, T >= 30, T >= 40
+		Living.only(lamps.wreck, T < 10)
+		Living.only(lamps.street, T >= 10 and not shop)
+		Living.only(lamps.fort, shop)
+		Living.only(lamps.squad, shop)
+		Living.only(lamps.shelves, shop and not squad or T >= 35 and not dark)
+		Living.only(lamps.speech, squad and T < 35)
 		-- the wreck still burns
 		fires[1](origin * v3(-4.4, 1.4, -3), T, if T < 10 then 2.5 else 0)
 		fires[2](origin * v3(-8.4, 0.2, 1.8), T + 3, if T < 10 then 1.4 else 0)
-		lamps.wreck[2]:SetAttribute("Now", 2 + math.sin(T * 17) * 0.4 + math.sin(T * 29) * 0.25)
+		lamps.wreck[2]:SetAttribute("Now", if T < 10 then 2 * Fx.flicker(T, 1) else 0)
 		if T < 10 then
 			local near = ease(T, -0.6, 0.8)
 			local up = ease(T, 1.7, 2.2)
@@ -704,7 +710,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			)
 			plane.spin(if squad then T * ease(T, 29, 31) + i else i)
 		end
-		lamps.engines[1]:SetAttribute("Now", if T >= 35 and not dark then 2.4 + math.sin(T * 31) * 0.5 else 0)
+		lamps.engines[1]:SetAttribute("Now", if T >= 35 and not dark then 2.4 * Fx.flicker(T, 2) else 0)
 		-- searchlights, up through the dust. One of them finds the lens
 		for i, beam in beams do
 			local a = T * (0.5 + i * 0.13) + i * 1.9

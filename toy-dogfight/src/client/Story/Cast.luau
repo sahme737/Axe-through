@@ -30,6 +30,7 @@ export type Pose = {
 	kneeR: number?,
 	grabL: Vector3?, -- the hand goes there (world), as far as the arm reaches
 	grabR: Vector3?,
+	reach: number?, -- how far it is on its way there, 0..1; left out: there
 	swing: number?, -- while grabbing: elbow out to the side, 0..1
 }
 export type Mini = {
@@ -387,8 +388,11 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 				out = (out - dir * out:Dot(dir)).Unit
 				local elbow = from + dir * along + out * math.sqrt(math.max(a * a - along * along, 0))
 				local wrist = from + dir * d
-				at["arm" .. side] = hang(from, elbow, torso.RightVector)
-				at["fore" .. side] = hang(elbow, wrist, torso.RightVector)
+				local k = p.reach or 1
+				local upper = arm:Lerp(hang(from, elbow, torso.RightVector), k)
+				local lower = at["fore" .. side]:Lerp(hang(elbow, wrist, torso.RightVector), k)
+				at["arm" .. side] = upper
+				at["fore" .. side] = lower.Rotation + upper * v3(0, -b.upper * scale, 0) -- they stay joined on the way
 			end
 			local leg = hips * cfn(b.hip.X * s * scale, 0, 0) * turn(((p :: any)["leg" .. side] or ZERO) * v3(1, s, s))
 			at["leg" .. side] = leg

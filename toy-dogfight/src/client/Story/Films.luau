@@ -1,7 +1,8 @@
 --!strict
 -- From the data of a film (Config/Story) to a scene and a camera. No clock, no screen: Controllers/Cutscene has those.
 --   Films.origin(id, real) -> CFrame         where its set stands
---   Films.build(id, parent, origin, real, crew, slowly?, quality?) -> Scene { draw(T), lamps, hide }
+--   Films.build(id, parent, origin, real, crew, how?) -> Scene { draw(T), lamps, hide }     how: Films.How
+--   Films.light(scene, look)                 its lamps as bright as this look and moment want them; the others are off
 --   Films.clock(film, T)                     what time it is in the scene: a film may be cut from another one's scene, or run slowly for a moment
 --   Films.look(film, T) -> look              its light: one of Story.Looks, or on the way to another
 --   Films.lens(fov, width / height) -> fov   for this screen
@@ -20,6 +21,11 @@ local Shop = require(script.Parent.Shop)
 local Tl = require(script.Parent.Tl)
 
 export type Scene = Opening.Scene
+export type How = {
+	level: string?, -- "Low", "Medium": less smoke, ash and glass
+	calm: boolean?, -- no flashes (Quality.flash)
+	pace: number?, -- so many parts a frame; not given: at once
+}
 type Build = (Instance, CFrame, boolean, { number }) -> Scene
 
 local Films = {}
@@ -31,11 +37,29 @@ function Films.origin(_id: string, real: boolean): CFrame
 	return if real then Living.AT else AWAY
 end
 
-function Films.build(id: string, parent: Instance, origin: CFrame, real: boolean, crew: { number }, slowly: boolean?, level: string?): Scene
+function Films.build(id: string, parent: Instance, origin: CFrame, real: boolean, crew: { number }, how: How?): Scene
+	local level = how and how.level
 	Fx.share = if level == "Low" then 0.45 elseif level == "Medium" then 0.7 else 1 -- of sparks, smoke, ash and glass: never of the light
+	Fx.calm = how ~= nil and how.calm == true
 	Pen.origin = origin
-	Pen.slowly = if slowly then coroutine.running() else Pen.slowly
-	return SETS[Story.Films[id].set](parent, origin, real, crew)
+	local me = coroutine.running()
+	Pen.pace[me] = if how and how.pace then { how.pace, 0 } else nil
+	local scene = SETS[Story.Films[id].set](parent, origin, real, crew)
+	Pen.pace[me] = nil
+	return scene
+end
+
+-- A lamp that is not needed is switched off, not only dark: each one that is on costs its share of every surface near it
+function Films.light(scene: Scene, look: Story.Look)
+	for name, lights in scene.lamps do
+		local k = (look.lamps and look.lamps[name]) or 1
+		for _, one in lights do
+			local bright = if one:GetAttribute("On") == false
+				then 0
+				else ((one:GetAttribute("Now") or one:GetAttribute("Base") or 1) :: number) * k
+			one.Brightness, one.Enabled = bright, bright > 0.02
+		end
+	end
 end
 
 function Films.clock(film: Story.Film, T: number): number

@@ -125,6 +125,8 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	local dust = Fx.air(model, 40, 15, false)
 	local function draw(T: number)
 		evening.draw(T)
+		Living.only(lamps.cage, T >= 5)
+		Living.only(lamps.again, T < 5)
 		-- you, on a box that somebody left here: elbows on your knees
 		if T >= 5 then
 			you.show(false)
@@ -167,7 +169,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		local rise = ease(T, 9.6, 10.6)
 		local turn = (T - 11.2) * 2.2
 		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + (if turn < 0 then turn else 0), 0)) -- and stops, looking at you
-		glow:SetAttribute("Now", open * (1.1 + math.sin(T * 7) * 0.12))
+		glow:SetAttribute("Now", open * 1.1 * Fx.flicker(T, 3))
 	end
 	local who = table.clone(evening.who)
 	who.you = function()

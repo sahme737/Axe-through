@@ -440,6 +440,90 @@ local function look(id, who, real)
 	close()
 end
 
+-- What it costs, and what it does to eyes. A pulse: a lamp gets brighter by more than a fifth and within a second darker again by as much.
+-- Lamps that do so in the same tenth of a second are one pulse. More than two in any second are too many, for anyone
+local PULSES, SWING = 2, 0.2
+local LAMPS = { opening = 10 } -- lit at the same time; other films 8
+local PARTS, MIST = { High = 1900, Low = 1800 }, { High = 450, Low = 200 }
+local function weigh(id, level, calm)
+	local h = H.new({ side = "server", quiet = true })
+	h.require("Shared/Net")
+	h.side = "client"
+	h.avatars = true
+	h.localPlayer = h.addPlayer("P1", 101)
+	h.require("Client/Avatars").ready(101)
+	h.step(1 / 30, 8)
+	local Films, Story = h.require("Client/Story/Films"), h.require("Shared/Config/Story")
+	local film = Story.Films[id]
+	local folder = h.env.Instance.new("Folder")
+	folder.Parent = h.workspace
+	local scene = Films.build(id, folder, Films.origin(id, false), false, { 101 }, { level = level, calm = calm })
+	local parts, lamps, mists = 0, {}, {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") then
+			parts += 1
+		elseif d:IsA("Light") then
+			table.insert(lamps, { light = d, low = 0, high = 0, up = false })
+		elseif d:IsA("ParticleEmitter") then
+			table.insert(mists, d)
+		end
+	end
+	local most, pulses, peak = 0, {}, 0
+	for step = 1, math.floor((film.title or film.black or film.time) * 30) - 1 do
+		local T = step / 30
+		scene.draw(Films.clock(film, T))
+		Films.light(scene, Films.look(film, T))
+		local on, shadows, air, name = 0, 0, 0, film.shots[1].name
+		for i, shot in film.shots do
+			if i > 1 and T >= film.shots[i - 1].to then
+				name = shot.name
+			end
+		end
+		for _, one in lamps do
+			local b = if one.light.Enabled then one.light.Brightness else 0
+			on += if b > 0.001 then 1 else 0
+			shadows += if b > 0.001 and one.light.Shadows then 1 else 0
+			peak = math.max(peak, b)
+			local step2 = math.max(0.15, SWING * math.max(one.high, b))
+			if one.up then
+				one.high = math.max(one.high, b)
+				if b < one.high - step2 then
+					one.up, one.low = false, b
+					if T - one.since < 1 and (#pulses == 0 or T - pulses[#pulses] > 0.1) then
+						table.insert(pulses, T)
+						if #pulses > PULSES and T - pulses[#pulses - PULSES] < 1 then
+							bad(
+								id,
+								name,
+								string.format("%d pulses of light in a second at %.1f%s", PULSES + 1, T, if calm then ", calm" else "")
+							)
+						end
+					end
+				end
+			else
+				one.low = math.min(one.low, b)
+				if b > one.low + step2 then
+					one.up, one.high, one.since = true, b, T
+				end
+			end
+		end
+		for _, m in mists do
+			air += if m.Enabled then m.Rate * (m.Lifetime.Min + m.Lifetime.Max) / 2 else 0
+		end
+		if on > (LAMPS[id] or 8) or shadows > 1 then
+			bad(id, name, string.format("%d lamps, %d with shadows", on, shadows))
+		end
+		if air > MIST[level] then
+			bad(id, name, string.format("%d particles on %s", air, level))
+		end
+		most = math.max(most, on)
+	end
+	if parts > PARTS[level] then
+		bad(id, level, parts .. " parts")
+	end
+	return parts, most, #pulses, peak
+end
+
 local Story = H.new({ side = "server", quiet = true }).require("Shared/Config/Story")
 for id, film in Story.Films do
 	if ONLY and ONLY ~= "all" and ONLY ~= id then
@@ -479,6 +563,10 @@ for id, film in Story.Films do
 	for i, sound in film.sounds do
 		assert(i == 1 or sound.at >= film.sounds[i - 1].at, id .. ": sounds in order")
 	end
+	local parts, most, pulses, peak = weigh(id, "High", false)
+	local _, _, soft, dim = weigh(id, "Low", true)
+	print(string.format("  %s: %d parts, %d lamps at once, %d pulses of light, %d with reduced flashes", id, parts, most, pulses, soft))
+	assert(dim <= peak and soft <= pulses, id .. ": calmer with reduced flashes")
 	for _, who in PEOPLE do
 		look(id, who, false)
 	end

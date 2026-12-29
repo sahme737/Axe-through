@@ -114,6 +114,9 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	if calm then -- for the ending: the table and the two pilots
 		return {
 			draw = function(T: number)
+				Living.only(lamps.fire, false)
+				Living.only(lamps.key, T < 5)
+				Living.only(lamps.jar, T < 5)
 				acts.dark(0.55, nil, 0)
 				acts.curtains(-1, nil, T)
 				acts.rings(-1, NONE, T)
@@ -157,7 +160,7 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	rook.face("angry")
 
 	local ours = Props.look(Props.OURS)
-	local fleet = { [2] = Props.plane(model, "bumble", ours), [3] = Props.plane(model, "loop", ours) }
+	local fleet = { [2] = Props.plane(model, "bumble", ours, nil, 1.3), [3] = Props.plane(model, "loop", ours, nil, 1.3) }
 	local bare = Props.look(Props.OURS)
 	bare.rider = true
 	local waits = Props.plane(model, "sprout", bare) -- yours, with an empty seat: you take it yourself, goggles down
@@ -165,33 +168,29 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	local WEST = ang(0, rad(90), 0)
 	local wrecks = { Props.wreck(model, "bumble", ours), Props.wreck(model, "loop", ours) }
 	local blasts = {}
-	for i = 1, 5 do
+	for i = 1, 4 do
 		blasts[i] = Fx.blast(model, i * 4)
 	end
 	local chute = Props.chute(model, rgb(226, 102, 34), rgb(200, 188, 166))
-	local jar = Props.jar(model)
+	local jar = Props.jar(model, true)
 
 	-- far out, before the last light: many. Only their shapes; the first five come through the window
 	local swarm = {}
-	for i = 1, 16 do
+	for i = 1, 14 do
 		local g, q = Pen.group(model, "Swarm")
 		local black: Pen.Look = { c = rgb(10, 11, 15), m = M.Slate }
 		q.block(black, v3(1.9, 1.9, 11), ZERO)
 		q.block(black, v3(19, 0.5, 3), v3(0, 0.2, -1.4))
 		q.block(black, v3(7, 0.4, 1.8), v3(0, 0.4, 5))
 		q.block(black, v3(0.4, 3, 2), v3(0, 1.6, 5))
-		q.drum(black, v3(0, 0, -5.6), Z, 2.5, 1)
-		q.block(black, v3(0.4, 5.4, 0.3), v3(0, 0, -6.3))
-		for _, s in { -1, 1 } do
-			q.rod(black, v3(s * 2.6, -2.4, -1.6), v3(s * 1, -0.6, -1.4), 0.4)
-		end
+		q.drum(black, v3(0, 0, -5), Z, 2.5, 2)
 		local rank = math.floor((math.sqrt(8 * i - 7) - 1) / 2) -- one, two, three, ...
 		local file = i - rank * (rank + 1) / 2 - 1 - rank / 2
 		swarm[i] = { g = g, at = v3(file * 21 + (i * 7 % 5 - 2) * 1.6, rank * 3 + (i * 5 % 7 - 3) * 2.6, -rank * 24 - i * 5 % 9) }
 	end
 	local raiders = {}
 	for i = 1, 5 do
-		raiders[i] = Props.plane(model, ({ "comet", "dart", "dart", "comet", "dart" })[i], Props.look(Props.THEIRS))
+		raiders[i] = Props.plane(model, ({ "comet", "dart", "dart", "comet", "dart" })[i], Props.look(Props.THEIRS), nil, 1.8)
 	end
 	-- what a film needs of a battle
 	local fires = {}
@@ -200,39 +199,47 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	end
 	local RED = rgb(255, 120, 56)
 	local bullets = { Fx.tracers(model, 9, RED), Fx.tracers(model, 9, RED) }
-	local sparks = { Fx.sparks(model, 26, 3), Fx.sparks(model, 26, 8), Fx.sparks(model, 22, 12) }
-	local splinters = { Fx.sparks(model, 16, 21, rgb(126, 78, 46)), Fx.sparks(model, 16, 25, rgb(214, 206, 190)) }
+	local sparks = { Fx.sparks(model, 16, 3), Fx.sparks(model, 16, 8), Fx.sparks(model, 14, 12) }
+	local splinters = { Fx.sparks(model, 11, 21, rgb(126, 78, 46)), Fx.sparks(model, 11, 25, rgb(214, 206, 190)) }
 	local smoke = Fx.trail(model, true)
-	local glass = Fx.shards(model, 84, 17, function(rng: Random): (Vector3, Vector3)
+	local glass = Fx.shards(model, 60, 17, function(rng: Random): (Vector3, Vector3)
 		local x, y = rng:NextNumber(-34, 14), rng:NextNumber(2, 50)
 		local near = rng:NextNumber() ^ 2 -- a few come very close
 		return v3(x, y, -97), v3((-4 - x) * near * 1.2 + rng:NextNumber(-12, 12), (8 - y) * near + rng:NextNumber(-8, 22), 62 + near * 84)
 	end)
 
-	local ash, dust = Fx.air(model, 44, 6, true), Fx.air(model, 26, 9, false)
+	local ash, dust = Fx.air(model, 30, 6, true), Fx.air(model, 20, 9, false)
 	-- what stays: holes in the table along the line they shot, soot on the wall over the mantel, a wing that will not fly again, your own paint
 	local scars, sp = Pen.group(model, "Scars")
+	local marks: { { g: Pen.Group, at: number } } = {} -- each comes when it is made, not before
+	local function mark(when: number): Pen.Pen
+		local g, pen = Pen.group(model, "Scars")
+		table.insert(marks, { g = g, at = when })
+		return pen
+	end
 	local rng = Random.new(41)
 	local burnt: Pen.Look, hole: Pen.Look, torn: Pen.Look =
 		{ c = rgb(26, 20, 20), m = M.Slate }, { c = rgb(10, 8, 8) }, { c = rgb(150, 108, 72), m = M.Wood }
-	for i = 0, 25 do
-		local k = i / 25
+	for i = 0, 17 do
+		local k = i / 17
 		local p = v3(mix(17, -9, k) + rng:NextNumber(-1.4, 1.4), 0.14, mix(-3, 9, k) + rng:NextNumber(-1.2, 1.2))
-		local wide = rng:NextNumber(0.5, 1)
-		sp.drum(hole, p, Y, wide, 0.06)
-		for _ = 1, 2 do
-			sp.block(
-				torn,
-				v3(0.14, 0.1, wide * 1.3),
-				cfn(p + v3(0, 0.06, 0)) * ang(rad(rng:NextNumber(10, 34)), rng:NextNumber(0, 6.2), 0) * cfn(0, 0, wide * 0.6)
-			)
-		end
+		local wide = rng:NextNumber(0.6, 1.15)
+		local q = mark(STRAFE + 1.5 * k + 0.04)
+		q.drum(hole, p, Y, wide, 0.06)
+		q.block(
+			torn,
+			v3(0.18, 0.1, wide * 1.6),
+			cfn(p + v3(0, 0.06, 0)) * ang(rad(rng:NextNumber(10, 34)), rng:NextNumber(0, 6.2), 0) * cfn(0, 0, wide * 0.6)
+		)
 	end
-	for _, one in { { CUP, 13 }, { PLANES[3], 9 }, { v3(14.6, 0, 18.4), 5 }, { v3(-13, 0, 5.4), 5 } } do
-		for i = 1, 5 do -- scorched, and never quite round
-			local a = i * 1.26
+	for _, one in
+		{ { CUP, 13, BOMB + 0.1 }, { PLANES[3], 9, LOST + 0.1 }, { v3(14.6, 0, 18.4), 5, LOST + 0.1 }, { v3(-13, 0, 5.4), 5, 17.6 } }
+	do
+		local q = mark(one[3] :: number)
+		for i = 1, 4 do -- scorched, and never quite round
+			local a = i * 1.57
 			local r = (one[2] :: number) * 0.22
-			sp.drum(
+			q.drum(
 				burnt,
 				(one[1] :: Vector3) * v3(1, 0, 1) + v3(math.cos(a) * r, 0.13 + i * 0.004, math.sin(a) * r),
 				Y,
@@ -241,10 +248,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			)
 		end
 	end
-	for i = 1, 16 do -- soot over the fireplace: many thin breaths of it, no edge
-		local k = i / 16
+	for i = 1, 9 do -- soot over the fireplace: thin breaths of it, no edge
+		local k = i / 9
 		local spot = v3(-56.7 + i * 0.01, 5 + k * 15, 1.5 + math.sin(i * 2.4) * (2 + k * 5))
-		sp.ball({ c = rgb(16, 14, 14), m = M.Slate, t = 0.84 }, v3(0.1, 9 + k * 4, 6 + k * 6), spot)
+		sp.ball({ c = rgb(16, 14, 14), m = M.Slate, t = 0.86 }, v3(0.1, 9 + k * 4, 6 + k * 6), spot)
 	end
 	Props.heap(scars.model, "loop", ours, origin * cfn(3, 0.1, 19.6) * ang(0, rad(70), 0))
 	local heap: { { part: BasePart, at: CFrame } } = {}
@@ -255,14 +262,14 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		end
 	end
 	local scratches, wp = Pen.group(model, "Scratches") -- on your nose and wings
-	for i = 1, 16 do
+	for i = 1, 12 do
 		local s = i % 2 * 2 - 1
-		local on = if i <= 10
+		local on = if i <= 8
 			then v3(s * rng:NextNumber(1.6, 4.4), 0.62, rng:NextNumber(-1.3, 0.5))
 			else v3(s * 0.98, rng:NextNumber(0.7, 1.6), rng:NextNumber(-2.4, 0))
 		wp.block(
 			if i % 3 == 0 then { c = rgb(168, 172, 176), m = M.Metal, r = 0.2 } else burnt,
-			if i <= 10 then v3(0.12, 0.05, rng:NextNumber(0.4, 1.3)) else v3(0.05, 0.1, rng:NextNumber(0.5, 1.2)),
+			if i <= 8 then v3(0.12, 0.05, rng:NextNumber(0.4, 1.3)) else v3(0.05, 0.1, rng:NextNumber(0.5, 1.2)),
 			cfn(on) * ang(0, rad(rng:NextNumber(-24, 24)), 0)
 		)
 	end
@@ -283,11 +290,11 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		for i, plane in raiders do
 			local o = WEDGE[i]
 			local cf: CFrame? = nil
-			if T >= 10.3 and T < STRAFE then
+			if T >= 9.4 and T < STRAFE then
 				local z = -99 + (T - BURST) * 128 + o.Z
 				local near = ease(z, -80, 10)
 				local x = mix(-9, -3.6, near) + o.X * mix(1, 0.7, near)
-				local y = mix(24 + o.Y, 9.4 + o.Y * 0.9, near) + math.max(z - 14, 0) * 0.2
+				local y = mix(24 + o.Y + 20 * (1 - ease(z, -250, -110)), 9.4 + o.Y * 0.9, near) + math.max(z - 14, 0) * 0.2
 				cf = at(v3(x, y, z)) * ang(0, math.pi, 0) * ang(rad(4 - near * 8), 0, rad(math.sin(T * 3 + i) * 7 - o.X * 1.1))
 			elseif T >= STRAFE and T < 14.6 and i <= 3 then
 				-- straight over the table, and over your head
@@ -297,14 +304,15 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 				cf = origin
 					* CFrame.lookAt(from + dir * u, from + dir * (u + 1))
 					* ang(rad(math.clamp(u * 0.08 - 3, 0, 8)), 0, rad(({ -14, 20, -8 })[i]))
-			elseif T >= 14.4 and T < 17.6 and i == 4 then -- he is the one who gets Hatch
+			elseif T >= 14.6 and T < 17.6 and i == 4 then -- he is the one who gets Hatch
 				local s = math.max(T - HIT - 0.05, 0)
 				local function chase(t: number): Vector3
-					return flight(math.min(t, HIT) - 0.12) + v3(15 - 44 * math.max(t - HIT, 0), 3.4 + 7 * s * s, 1 + 7 * s * s)
+					return flight(math.min(t, HIT) - 0.12)
+						+ v3(15 - 40 * math.max(t - HIT, 0), 3.4 + 11 * s + 5 * s * s, 1 + 2 * s + 6 * s * s) -- he flies on as he came
 				end
 				local p, q = chase(T), chase(T + 0.05)
 				cf = origin * CFrame.lookAt(p, q + v3(-0.01, 0, 0)) * ang(0, 0, rad(-6 - 40 * math.min(s, 1)))
-			elseif T >= GO and i <= 3 then -- after you
+			elseif T >= 26.9 and i <= 3 then -- after you
 				cf = at(v3(66 - (T - GO) * 24 + i * 7, 17 + i * 3 - (T - GO) * 1.4, 12 + (i - 2) * 13))
 					* WEST
 					* ang(rad(-3), 0, rad(math.sin(T * 3 + i * 2) * 9))
@@ -383,19 +391,12 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		{ v3(-13, 0.2, 5.4), GO + 0.3, 1.8 },
 	}
 	local glows: { Light } = {}
-	for i, one in FIRES do
-		glows[i] = Living.lamp(
-			model,
-			at((one[1] :: Vector3) + v3(0, 3, 0)),
-			"PointLight",
-			{ Range = 34, Brightness = 0, Color = rgb(255, 122, 48), Shadows = false }
-		)
+	for i, spot in { v3(3, 3.4, -3.4), v3(17.4, 12, -12), v3(14.6, 3.2, 18.4), v3(-19, 9, 5) } do -- the two on the left share one
+		glows[i] = Living.lamp(model, at(spot), "PointLight", { Range = 34, Brightness = 0, Color = rgb(255, 122, 48), Shadows = false })
 	end
 	local flash = Living.lamp(model, at(CUP), "PointLight", { Range = 56, Brightness = 0, Color = rgb(255, 150, 66), Shadows = false })
-	local boom = Living.lamp(model, at(CUP), "PointLight", { Range = 44, Brightness = 0, Color = rgb(255, 160, 84), Shadows = false })
 	lamps.burn = table.clone(glows)
 	table.insert(lamps.burn, flash)
-	table.insert(lamps.burn, boom)
 	local function burning(T: number)
 		for i, one in FIRES do
 			local where, since, big = one[1] :: Vector3, one[2] :: number, one[3] :: number
@@ -405,45 +406,35 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 				k, big = 1, ({ 2.6, 2.8, 2, 2.4, 2.2 })[i]
 			end
 			fires[i](origin * where, T, if k > 0 then big * k else 0)
-			glows[i]:SetAttribute(
-				"Now",
-				if T >= ROOK and T < STAND then 0 else k * (1.5 + math.sin(T * 17 + i * 2) * 0.24 + math.sin(T * 29 + i) * 0.16)
-			)
+			if glows[i] then
+				glows[i]:SetAttribute("Now", if T >= ROOK and T < STAND then 0 else k * 1.5 * Fx.flicker(T, i))
+			end
 		end
 		local hits: { { any } } = {
-			{ BOMB, CUP + v3(0, 6, 0), 8 },
-			{ LOST, PLANES[3] + v3(0, 1.4, 0), 5.4 },
-			{ HIT, flight(HIT), 4 },
-			{ FALL, flight(FALL), 9 },
-			{ 28.2, v3(6, 1, 18.4), 5 },
-			{ 28.75, v3(-3, 1, 5.2), 5 },
-			{ 29.2, v3(-9, 1, 19), 5 },
+			{ BOMB, CUP + v3(0, 6, 0), 8, 6 },
+			{ LOST, PLANES[3] + v3(0, 1.4, 0), 5.4, 6 },
+			{ HIT, flight(HIT), 4, 5 },
+			{ FALL, flight(FALL), 9, 6 },
+			{ 28.2, v3(6, 1, 18.4), 5, 6 },
+			{ 28.75, v3(-3, 1, 5.2), 5, 0 }, -- fire and smoke only: three flashes in a second would be too many for some eyes
+			{ 29.2, v3(-9, 1, 19), 5, 6 },
 		}
-		local light, spot, second, spot2 = 0, CUP, 0, CUP
+		local light, spot = 0, CUP
 		for i, one in hits do
 			local s = T - (one[1] :: number)
-			if i <= 5 or T >= GO then
-				local n = if i > 5 then i - 5 else i
-				if i <= 5 and not (n <= 2 and T >= GO) then
-					blasts[i](origin * (one[2] :: Vector3), s, one[3] :: number)
-				elseif i > 5 then
-					blasts[n](origin * (one[2] :: Vector3), s, one[3] :: number)
-				end
+			if (i > 4) == (T >= GO) then -- the last three use the first three again
+				blasts[if i > 4 then i - 4 else i](origin * (one[2] :: Vector3), s, one[3] :: number)
 			end
-			if s > 0 and s < 0.7 then
-				local b = 6 * (1 - s / 0.7) ^ 2
-				if i % 2 == 0 then
-					second, spot2 = b, one[2]
-				else
-					light, spot = b, one[2]
-				end
+			local bright = Fx.pulse(s, one[4] :: number)
+			if bright > 0 then
+				light, spot = bright, one[2]
 			end
 		end
 		flash:SetAttribute("Now", light);
 		(flash.Parent :: BasePart).CFrame = at(spot + v3(0, 3, 3))
-		boom:SetAttribute("Now", second);
-		(boom.Parent :: BasePart).CFrame = at(spot2 + v3(0, 3, 3))
-		if T >= BOMB then
+		-- the blast threw it aside: Hatch comes down where it was
+		set.groups.seat.place(origin * (if T < 14.6 then cfn(-2.4, 1.1, 4.2) else cfn(-20, 1.1, -3) * ang(0, 1, 0)))
+		if T >= BOMB + 0.08 then -- the fire hides how it goes
 			set.groups.tea.show(false)
 		end
 	end
@@ -481,7 +472,7 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			if k > 0.95 then
 				hatch.show(false)
 			end
-		elseif T >= 17.5 and T < ROOK then
+		elseif T >= 17.6 and T < ROOK then
 			-- he turns round to you. Then the jar
 			local spun = ease(T, 17.9, 18.25)
 			local lens = v3(-15.4, 0, 13.4)
@@ -509,41 +500,39 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			else
 				local late = T >= 17.6
 				local s = T - BAIL
-				local land = ease(T, 17.95, 18.05)
 				local p = if late
-					then v3(-2.6, 0.05 + 9 * (1 - span(T, 17.5, 18)), 4.4)
+					then v3(-2.6, 0.05 + 7 * (1 - span(T, 17.6, 18)), 4.4)
 					else flight(BAIL) + v3(-6 * s, 12 * s - 7 * s * s, 7 * s)
-				local tumble = if late then 0 else math.max(0, 1 - s * 1.4)
+				local tumble = if late then 0 else math.max(0, 1 - s * 1.2) ^ 2
 				local cf = at(p) * ang(0, rad(if late then 118 else 150), 0) * ang(tumble * 3, 0, tumble * 2)
 				local kick = math.sin(T * 14)
-				if land < 1 then
-					hatch.pose(cf, {
-						lean = v3(-6, 0, kick * 4),
-						head = v3(-8, 14, 0),
-						armL = v3(160, 0, 14),
-						armR = v3(160, 0, 14),
-						elbowL = 10,
-						elbowR = 10,
-						legL = v3(14 + kick * 26, 0, 8),
-						legR = v3(14 - kick * 26, 0, 8),
-						kneeL = 34,
-						kneeR = 34,
-					})
-				else -- on one knee, holding his arm
-					hatch.pose(cf, {
-						drop = 0.75,
-						lean = v3(-24, 0, -8),
-						head = v3(4 + breath(T, 1) * 2, 18, 0),
-						armL = v3(20, 0, 4),
-						elbowL = 70,
-						armR = v3(52, -50, 0),
-						elbowR = 84,
-						legL = v3(96, 0, 10),
-						kneeL = 100,
-						legR = v3(0, 0, 8),
-						kneeR = 92,
-					})
-				end
+				local hangs: Cast.Pose = {
+					drop = 0,
+					lean = v3(-6, 0, kick * 4),
+					head = v3(-8, 14, 0),
+					armL = v3(160, 0, 14),
+					armR = v3(160, 0, 14),
+					elbowL = 10,
+					elbowR = 10,
+					legL = v3(14 + kick * 26, 0, 8),
+					legR = v3(14 - kick * 26, 0, 8),
+					kneeL = 34,
+					kneeR = 34,
+				}
+				local kneels: Cast.Pose = { -- on one knee, holding his arm
+					drop = 0.75,
+					lean = v3(-24, 0, -8),
+					head = v3(4 + breath(T, 1) * 2, 18, 0),
+					armL = v3(20, 0, 4),
+					elbowL = 70,
+					armR = v3(52, -50, 0),
+					elbowR = 84,
+					legL = v3(96, 0, 10),
+					kneeL = 100,
+					legR = v3(0, 0, 8),
+					kneeR = 92,
+				}
+				hatch.pose(cf, Tl.pose(T, { { 17.96, hangs }, { 18.4, kneels } }, 0.44))
 				local size = math.min(s / 0.35, 1)
 				if s < 0.1 or T > 18.5 then
 					chute.show(false)
@@ -661,11 +650,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 				swing = 1.1,
 			}
 			you.pose(cf, how)
-			if reach > 0.02 then
+			if reach > 0 then
 				local head = you.head()
 				local l, r = (head * cfn(-0.75, 0.25, -0.66)).Position, (head * cfn(0.75, 0.25, -0.66)).Position
-				how.grabL = (cf * cfn(-1, 1.7, -0.4)).Position:Lerp(l, reach)
-				how.grabR = (cf * cfn(1, 1.7, -0.4)).Position:Lerp(r, reach)
+				how.grabL, how.grabR, how.reach = l, r, reach
 				you.pose(cf, how)
 			end
 		else
@@ -764,12 +752,18 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 
 	local rings = { time = 1.7 }
 	local tea = { time = 1.6 }
-	local cross = { cross = { 7.6, 7.9 }, dark = 0 }
+	local cross = { cross = { 7.2, 7.8 }, dark = 0 }
 	local function draw(T: number)
 		for _, one in own do
 			one(T)
 		end
 		his:SetAttribute("Now", ease(T, SPEAKS - 0.5, SPEAKS + 0.1) * (if T < STAND then 0.95 else 0))
+		-- at most ten at once, and one that throws shadows
+		local hearth = T >= ROOK and T < STAND
+		Living.only(lamps.fire, T < UP or hearth)
+		lamps.fire[1].Shadows = hearth
+		Living.only(lamps.key, not hearth)
+		Living.only(lamps.dial, T < STRAFE)
 		local gloom = ease(T, 6.4, DARK)
 		cross.dark = gloom * 0.94
 		acts.dark(gloom + ease(T, 12.1, 12.6), nil, T)
@@ -782,7 +776,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		raid(T)
 		guns(T)
 		local after = T >= LOST + 0.2
-		scars.place(if T > 13.5 then origin else origin * cfn(0, -900, 0))
+		scars.place(if T >= 17.6 then origin else origin * cfn(0, -900, 0))
+		for _, one in marks do
+			one.g.place(if T >= one.at then origin else origin * cfn(0, -900, 0))
+		end
 		for _, one in heap do
 			one.part.CFrame = if after then one.at else one.at + v3(0, -900, 0)
 		end

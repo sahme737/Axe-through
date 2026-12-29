@@ -4,6 +4,7 @@
 -- another map stands, the same corner is built round it, far away, with the window, the sofa and the mantel in the same places.
 --   Living.AT             where the table's middle is in the house
 --   Living.build(parent, origin, real, chipped?) -> Set    chipped: the cup, after the attack
+local Fx = require(script.Parent.Fx)
 local Pen = require(script.Parent.Pen)
 
 local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
@@ -40,6 +41,15 @@ local function lamp(parent: Instance, cf: CFrame, class: string, props: { [strin
 	return light
 end
 Living.lamp = lamp
+
+-- These lamps only now: in other shots nobody sees what they light (Films.light)
+function Living.only(lamps: { Light }, on: boolean)
+	for _, one in lamps do
+		if one:GetAttribute("On") ~= on then
+			one:SetAttribute("On", on)
+		end
+	end
+end
 
 -- A sheet of sky: one smooth gradient, `colors` from the top down
 local function sky(parent: Instance, cf: CFrame, size: Vector3, colors: { Color3 }): BasePart
@@ -294,8 +304,8 @@ local function clutter(p: Pen.Pen)
 		p.block(L.white, v3(3.6, 0.05, 0.5), v3(22 - i * 7.4, 0.12, 12.2))
 	end
 	p.block(L.pine, v3(52, 0.26, 1.7), v3(0, 0.13, 6.2))
-	for i = 0, 50 do
-		p.block(L.ink, v3(0.14, 0.04, if i % 5 == 0 then 1.1 else 0.6), v3(-25 + i, 0.27, 5.8))
+	for i = 0, 17 do
+		p.block(L.ink, v3(0.14, 0.04, if i % 3 == 0 then 1.1 else 0.6), v3(-25.5 + i * 3, 0.27, 5.8))
 	end
 	-- a pile of books
 	local tall = 0
@@ -322,7 +332,7 @@ local function clutter(p: Pen.Pen)
 	end
 	-- sugar, a pencil, the evening paper
 	local sugar: Pen.Look = { c = rgb(242, 236, 224), m = M.Sand }
-	for _, s in { v3(8.8, 1.1, -7), v3(8.4, 3.3, -6.4), v3(11.4, 1.1, -5.4), v3(9.4, 1.1, -10), v3(12.4, 1.1, -8.4), v3(-2.4, 1.1, 4.2) } do
+	for _, s in { v3(8.8, 1.1, -7), v3(8.4, 3.3, -6.4), v3(11.4, 1.1, -5.4), v3(9.4, 1.1, -10), v3(12.4, 1.1, -8.4) } do
 		p.block(sugar, v3(2.2, 2.2, 2.2), cfn(s) * ang(0, rad(s.X * 37), 0))
 	end
 	local pencil = p.at(cfn(2, 0.6, -14) * ang(0, rad(4), 0))
@@ -365,23 +375,22 @@ local function cup(parent: Instance, origin: CFrame, chipped: boolean?): Pen.Gro
 	q.drum(L.chinaBlue, v3(0, 0.56, 0), Y, 10.6, 0.06)
 	q.drum(L.china, v3(0, 0.6, 0), Y, 9.8, 0.08)
 	q.drum(L.china, v3(0, 0.9, 0), Y, 5.6, 0.8)
-	local n = 24
+	local n = 20
 	for i = 0, n - 1 do -- the wall: staves, so that it is really hollow
 		local turned = ang(0, i / n * math.pi * 2, 0)
 		local gone = if not chipped then 0 elseif i == 1 then 1.7 elseif i == 0 or i == 2 then 1.1 elseif i == 3 then 0.5 else 0
-		q.block(L.china, v3(1.3, 3.7 - gone, 0.34), turned * cfn(0, 4.8 - gone / 2, 4.72) * ang(rad(3), 0, 0))
+		q.block(L.china, v3(1.56, 3.7 - gone, 0.34), turned * cfn(0, 4.8 - gone / 2, 4.72) * ang(rad(3), 0, 0))
 		if gone == 0 then
-			q.block(L.chinaBlue, v3(1.33, 0.46, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
-			q.block(rim, v3(1.34, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
+			q.block(L.chinaBlue, v3(1.60, 0.62, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
+			q.block(rim, v3(1.61, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
 		else -- a piece is out of the rim: bare clay
 			q.block(
 				{ c = rgb(150, 124, 98), m = M.Slate },
-				v3(1.3, 0.14, 0.36),
+				v3(1.56, 0.14, 0.36),
 				turned * cfn(0, 6.66 - gone, 4.8) * ang(0, 0, rad(i * 14 - 18))
 			)
 		end
-		q.block(L.chinaBlue, v3(1.33, 0.14, 0.4), turned * cfn(0, 5.1, 4.75) * ang(rad(3), 0, 0))
-		q.block(L.china, v3(1.18, 2.7, 0.34), turned * cfn(0, 2.15, 3.72) * ang(rad(42), 0, 0))
+		q.block(L.china, v3(1.42, 2.7, 0.34), turned * cfn(0, 2.15, 3.72) * ang(rad(42), 0, 0))
 	end
 	if chipped then -- and a crack runs down from there
 		local down = ang(0, rad(15), 0)
@@ -496,6 +505,9 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 	}
 
 	local tea = cup(model, origin, chipped)
+	local seat, sq = Pen.group(model, "Sugar") -- the lump Hatch sits on
+	sq.block({ c = rgb(242, 236, 224), m = M.Sand }, v3(2.2, 2.2, 2.2), ang(0, rad(-89), 0))
+	seat.place(origin * cfn(-2.4, 1.1, 4.2))
 	local spoon, sp = Pen.group(model, "Spoon")
 	sp.rod(L.steel, v3(0, 0.6, 0), v3(0, 12.4, 0), 0.4)
 	sp.ball(L.steel, v3(2, 3.2, 0.6), v3(0, -0.6, 0))
@@ -508,15 +520,14 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 		}
 	end
 	-- curtains, half drawn: loose folds on rings, with a gap for the last of the sun
-	type Fold = { part: BasePart, hem: BasePart, k: number }
+	type Fold = { part: BasePart, k: number }
 	local folds: { [number]: { Fold } } = { [-1] = {}, [1] = {} }
 	local long = 76
 	for _, s in { -1, 1 } do
 		for i = 0, 9 do
 			local c = if i % 2 == 0 then rgb(172, 122, 70) else rgb(138, 92, 54)
 			local wide = if i % 2 == 0 then 6 else 5
-			folds[s][i + 1] =
-				{ part = p.drum({ c = c }, ZERO, Y, wide, long), hem = p.drum({ c = rgb(112, 66, 40) }, ZERO, Y, wide + 0.3, 3), k = i / 9 }
+			folds[s][i + 1] = { part = p.drum({ c = c }, ZERO, Y, wide, long), k = i / 9 }
 		end
 	end
 	local middle, rail = -15, WIN.y1 + 5
@@ -533,23 +544,22 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 					* ang(rad(-sway), 0, rad(s * fly * 20 * f.k))
 					* ang(0, 0, rad(90))
 				f.part.CFrame = cf * cfn(-long / 2, 0, 0)
-				f.hem.CFrame = cf * cfn(-long + 2, 0, 0)
 			end
 		end
 	end
 
 	local drops: { { part: BasePart, vel: Vector3, size: number, wait: number, from: Vector3 } } = {}
 	local spray = Random.new(11)
-	for i = 1, 66 do
-		local up = i <= 30
-		local size = if up then 2.4 - i * 0.05 else spray:NextNumber(0.3, 1.1)
+	for i = 1, 44 do
+		local up = i <= 22
+		local size = if up then 2.5 - i * 0.065 else spray:NextNumber(0.4, 1.2)
 		local a = spray:NextNumber(0, 6.28)
 		local out = if up then spray:NextNumber(1, 8) else spray:NextNumber(5, 20)
 		drops[i] = {
 			part = p.ball({ c = L.teaDrop.c, r = 0.25, t = 1 }, Vector3.one * size, ZERO),
-			vel = v3(math.cos(a) * out, if up then 58 - i * 1.3 else spray:NextNumber(30, 64), math.sin(a) * out),
+			vel = v3(math.cos(a) * out, if up then 58 - i * 1.8 else spray:NextNumber(30, 64), math.sin(a) * out),
 			size = size,
-			wait = if up then i * 0.016 else spray:NextNumber(0, 0.16),
+			wait = if up then i * 0.022 else spray:NextNumber(0, 0.16),
 			from = CUP + v3(math.cos(a) * 1.5, 5, math.sin(a) * 1.5),
 		}
 	end
@@ -615,31 +625,31 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 	function acts.radio(t: number, data: any, clock: number)
 		local on = 1
 		if t > 0 then -- the station goes
-			on = if t > data.time then 0.12 else 0.35 + 0.65 * math.abs(math.sin(clock * 31) * math.sin(clock * 13))
+			on = if t > data.time then 0.12 else if Fx.calm then 1 - 0.88 * t / data.time else 0.55 + 0.45 * math.cos(t * 7.5)
 		end
 		dial.Color = rgb(96, 60, 34):Lerp(rgb(255, 206, 128), on)
-		lamps.dial[1].Brightness = 1.6 * on
+		lamps.dial[1]:SetAttribute("Now", 1.6 * on)
 	end
 	function acts.dark(k: number, _data: any, clock: number) -- 0 evening, 1 they come, 2 night
 		dark(k)
-		local burns = if k > 0.7 then 0 else 1 - k * 0.8 * math.abs(math.sin(clock * 23))
+		local burns = math.max(0, 1 - k / 0.7) ^ 0.5 -- it sinks into its wick
 		flame.place(
 			origin
-				* cfn(CANDLE + v3(0, if burns > 0 then 6.6 else -900, 0))
+				* cfn(CANDLE + v3(0, if burns > 0 then 6.6 - 1.6 * (1 - burns) else -900, 0))
 				* ang(math.sin(clock * 5) * 0.08, 0, math.sin(clock * 3.7) * 0.1 + k * 0.7)
 		)
-		lamps.candle[1]:SetAttribute("Now", burns * (1.3 + math.sin(clock * 13) * 0.1))
+		lamps.candle[1]:SetAttribute("Now", burns * 1.3 * Fx.flicker(clock, 4))
 	end
 	function acts.sunlight(_t: number, data: any, clock: number)
 		local k = 1 - (data.dark or 0) -- wings cross the sun: the shafts blink
 		for _, at in data.cross do
-			k *= 1 - 0.75 * math.clamp(1 - math.abs(clock - at) / 0.12, 0, 1)
+			k *= 1 - (if Fx.calm then 0.3 else 0.6) * math.clamp(1 - math.abs(clock - at) / 0.22, 0, 1)
 		end
 		for i, beam in shafts do
 			beam.Brightness = k * (0.92 + 0.08 * math.sin(clock * 0.6 + i))
 		end
 	end
-	return { model = model, lamps = lamps, acts = acts, groups = { tea = tea }, hide = { "Drape" } }
+	return { model = model, lamps = lamps, acts = acts, groups = { tea = tea, seat = seat }, hide = { "Drape" } }
 end
 
 return Living

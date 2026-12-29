@@ -204,7 +204,7 @@ return {
 		{ key = "kills", record = "downs", label = "shot down", headline = "SHOT DOWN", weight = 100 },
 		{ key = "base", record = "base", label = "off their base", headline = "BASE DAMAGE", suffix = "%", weight = 30 },
 		{ key = "smashed", record = "", label = "things smashed", headline = "SMASHED", weight = 18 },
-		{ key = "toys", record = "", label = "toys destroyed", headline = "TOYS DESTROYED", weight = 60 },
+		{ key = "toys", record = "", label = "targets destroyed", headline = "TARGETS DESTROYED", weight = 60 },
 		{ key = "jobs", record = "", label = "jobs helped", headline = "JOBS HELPED", weight = 110 },
 	} :: { { key: string, record: string, label: string, headline: string, suffix: string?, weight: number } },
 	Titles = { -- why you got it
@@ -273,7 +273,7 @@ return {
 		draw = "A draw",
 		down = "Shoot-downs",
 		assist = "Assists",
-		toy = "Toys destroyed",
+		toy = "Targets destroyed",
 		basePercent = "Base damage",
 		jobWin = "Team jobs won",
 		ko = "Base smashed",

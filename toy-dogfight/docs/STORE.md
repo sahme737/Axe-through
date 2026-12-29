@@ -177,7 +177,7 @@ Free, optional **[V14]**: 512 x 512 image, cropped to a circle. Five a day are f
 | `down100` | Sharp Shooter | Shoot down 100 planes |
 | `down1000` | Sky Boss | Shoot down 1,000 planes |
 | `smash1000` | House Wrecker | Smash 1,000 household things |
-| `toy500` | Tank Hunter | Destroy 500 enemy toys (wind-up tanks and cork guns; The Keep's turrets and the gunboats don't count) |
+| `toy500` | Tank Hunter | Destroy 500 enemy targets (wind-up tanks and cork guns; The Keep's turrets and the gunboats don't count) |
 | `dodge25` | Barrel Roller | Roll away from 25 rockets |
 | `firstKo` | Fort Flattener | Battle: your hit finishes a base |
 | `firstJob` | Team Player | Battle: win a team job |

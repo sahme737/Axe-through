@@ -15,8 +15,8 @@ const core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
 const html = `<!doctype html><style>*{margin:0}body{overflow:hidden;background:#000}canvas{position:absolute;inset:0}#w{position:absolute;left:0;right:0;bottom:2.8%;text-align:center;font:700 ${H * 0.075}px "DejaVu Sans Condensed",sans-serif;color:#fff;-webkit-text-stroke:${H * 0.014}px #140e12;paint-order:stroke fill}#w span{display:inline-block;padding:.05em .45em .12em;border-radius:.2em;background:#140e12b3}#w small{display:block;font-size:68%;color:#ffc45a}</style><div id=c></div><div id=w></div>
 <script type=importmap>{"imports":{"three":"${mod(three)}","three-core":"${mod(core)}"}}</script><script type=module>import * as THREE from "three";window.THREE=THREE;window.ready=true</script>`;
 
-function setup([W, H]) {
-	const T = window.THREE, S = (window.S = {});
+function setup([W, H, fast]) {
+	const T = window.THREE, S = (window.S = { fast }), taps = fast ? 40 : 72; // fast: for videos
 	const r = (S.r = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }));
 	r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.NoToneMapping; r.outputColorSpace = T.LinearSRGBColorSpace;
 	document.getElementById("c").appendChild(r.domElement);
@@ -79,7 +79,7 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h
 	const V = "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}";
 	S.dof = new T.ShaderMaterial({ uniforms: { t: { value: null }, d: { value: null }, n: { value: 0 }, f: { value: 0 }, focus: { value: 10 }, soft: { value: 1e6 }, px: { value: new T.Vector2(1 / W, 1 / H) }, big: { value: H / 46 } }, vertexShader: V, fragmentShader: `varying vec2 u;uniform sampler2D t,d;uniform float n,f,focus,soft,big;uniform vec2 px;
 float z(vec2 p){float k=texture2D(d,p).x*2.-1.;return 2.*n*f/(f+n-k*(f-n));}float coc(float q){return clamp((abs(q-focus)-focus*.18)/soft,0.,1.)*big;}
-void main(){float me=z(u),mc=coc(me);vec3 s=texture2D(t,u).rgb;float w=1.;for(int i=1;i<72;i++){float r=sqrt(float(i)/72.)*big,a=float(i)*2.39996;vec2 p=u+vec2(cos(a),sin(a))*r*px;float q=z(p),c=coc(q);if(q>me)c=min(c,mc);float k=smoothstep(r-1.,r+1.,c);s+=min(texture2D(t,p).rgb,vec3(4.))*k;w+=k;}gl_FragColor=vec4(s/w,1.);}` });
+void main(){float me=z(u),mc=coc(me);vec3 s=texture2D(t,u).rgb;float w=1.;for(int i=1;i<${taps};i++){float r=sqrt(float(i)/${taps}.)*big,a=float(i)*2.39996;vec2 p=u+vec2(cos(a),sin(a))*r*px;float q=z(p),c=coc(q);if(q>me)c=min(c,mc);float k=smoothstep(r-1.,r+1.,c);s+=min(texture2D(t,p).rgb,vec3(4.))*k;w+=k;}gl_FragColor=vec4(s/w,1.);}` });
 	S.blur = new T.ShaderMaterial({ uniforms: { t: { value: null }, dir: { value: new T.Vector2() }, cut: { value: 0 } }, vertexShader: V, fragmentShader: `varying vec2 u;uniform sampler2D t;uniform vec2 dir;uniform float cut;void main(){vec3 s=vec3(0.);float w=0.;for(int i=-14;i<=14;i++){float k=exp(-float(i*i)/70.);s+=max(texture2D(t,u+dir*float(i)).rgb-cut,0.)*k;w+=k;}gl_FragColor=vec4(s/w,1.);}` });
 	S.grade = new T.ShaderMaterial({ uniforms: { t: { value: null }, g: { value: null }, ex: { value: 1 }, tint: { value: new T.Color() }, con: { value: 0 }, sat: { value: 0 }, bl: { value: 0 } }, vertexShader: V, fragmentShader: `varying vec2 u;uniform sampler2D t,g;uniform float ex,con,sat,bl;uniform vec3 tint;void main(){vec3 x=(texture2D(t,u).rgb+texture2D(g,u).rgb*bl)*ex;
 x=mix(x,.7+.3*(1.-exp(-(x-.7)/.45)),step(.7,x));x=pow(clamp(x,0.,1.),vec3(1./2.2))*tint;x=(x-.5)*(1.+con)+.5;float l=dot(x,vec3(.3,.59,.11));x=l+(x-l)*(1.+sat);vec2 q=u*2.-1.;x*=1.-.32*clamp((dot(q,q)-.6)/1.4,0.,1.);gl_FragColor=vec4(x,1.);}` });
@@ -94,7 +94,7 @@ function shoot([f, parts, lights, house, W, H, plain]) {
 	const amb = new T.AmbientLight(lin(f.ambient), Math.PI); scene.add(amb);
 	const eye = new T.Vector3(...f.eye), at = new T.Vector3(...f.at);
 	const sun = new T.DirectionalLight(f.sun[1] < .6 ? new T.Color(1, .82, .62) : new T.Color(1, .95, .88), f.bright), mid = eye.clone().lerp(at, Math.min(1, 22 / eye.distanceTo(at)));
-	sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(new T.Vector3(...f.sun), 260); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04;
+	sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(new T.Vector3(...f.sun), 260); sun.castShadow = true; sun.shadow.mapSize.set(S.fast ? 2048 : 4096, S.fast ? 2048 : 4096); sun.shadow.bias = -.0008; sun.shadow.normalBias = .04;
 	Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 420 }); scene.add(sun, sun.target);
 	for (const s of f.skies) {
 		const c = s.c, hw = s.z[0] / 2, hh = s.z[1] / 2, hd = s.z[2] / 2 + .3, P = [], C = [], I = [];
@@ -141,18 +141,18 @@ void main(){float r=length(u.xy),a;if(w.y>.5)a=exp(-r*r*9.);else{float q=n(u.xy*
 }
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: W, height: H } }); page.on("console", (m) => m.type() === "error" && console.log(m.text().slice(0, 400))); page.on("pageerror", (e) => console.log(e.message));
-await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H]);
+await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H, !!process.env.JPG]);
 const frames = JSON.parse(fs.readFileSync(IN)), only = ONLY.split(",").filter((x) => x && x !== "-").map(Number), hf = IN + ".house.json", house = fs.existsSync(hf) ? JSON.parse(fs.readFileSync(hf)) : null;
 let sent = false;
 for (const [i, f] of frames.entries()) {
 	if (only.length && !only.includes(i + 1)) continue;
-	const png = path.join(OUT, f.name + ".png");
+	const png = path.join(OUT, f.name + (process.env.JPG ? ".jpg" : ".png"));
 	if (fs.existsSync(png) && fs.statSync(png).mtimeMs > fs.statSync(IN).mtimeMs) continue; // it broke off half way: go on from there
 	for (const key of ['beams', 'skies', 'signs', 'mist']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
 	const { parts, lights } = JSON.parse(fs.readFileSync(f.file));
 	const near = house && !sent && house.parts.filter((p) => Math.max(...p.z) > .5);
 	sent = true;
 	await page.evaluate(shoot, [f, parts, lights, near, W, H, PLAIN === "plain"]);
-	await page.screenshot({ path: png });
+	await page.screenshot(process.env.JPG ? { path: png, type: "jpeg", quality: 95 } : { path: png });
 }
 await browser.close();

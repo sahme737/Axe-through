@@ -2,6 +2,7 @@
 -- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair]
 -- A cutscene at the given moments (left out: three per shot) for tools/blender/render_story.py. "real": the opening in the real house, which
 -- is written to <out>.house.json as well.
+-- Moments as "every 24 0 71": the frames 0 to 71 of a video at 24 a second. The particles then live on from one frame to the next.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -102,7 +103,7 @@ local function people3(root)
 	for _, rider in root:GetDescendants() do
 		if rider.Name == "Rider" then
 			n += 1
-			local k = (rider:GetAttribute("Who") or n - 1) % 3 + 1
+			local k = if people == 1 then 1 else (rider:GetAttribute("Who") or n - 1) % 3 + 1 -- alone: every one of them is you
 			local function c(t)
 				return h.env.Color3.fromRGB(t[k][1], t[k][2], t[k][3])
 			end
@@ -149,14 +150,19 @@ local function along(seq, k) -- a NumberSequence or ColorSequence at k
 	end
 	return keys[1].Value
 end
-local function particles(T)
-	local emitters, made = {}, {}
-	for _, d in folder:GetDescendants() do
-		if d:IsA("ParticleEmitter") then
-			table.insert(emitters, { e = d, on = d.Parent, owed = 0, rng = h.env.Random.new(#emitters + 5) })
+local emitters, made, reached = {}, {}, nil
+local function particles(T, video)
+	if not video or not reached then
+		emitters, made = {}, {}
+		for _, d in folder:GetDescendants() do
+			if d:IsA("ParticleEmitter") then
+				table.insert(emitters, { e = d, on = d.Parent, owed = 0, rng = h.env.Random.new(#emitters + 5) })
+			end
 		end
+		reached = if video then -1 else math.max(0, math.ceil((T - BEFORE) / STEP)) - 1
 	end
-	for i = math.max(0, math.ceil((T - BEFORE) / STEP)), math.floor(T / STEP) do
+	for i = reached + 1, math.floor(T / STEP + 1e-6) do
+		reached = i
 		local t = i * STEP
 		scene.draw(Films.clock(film, t))
 		for _, one in emitters do
@@ -221,7 +227,13 @@ end
 
 local frames = {}
 local times = {}
-if process.args[4] and process.args[4] ~= "-" then
+local rate, first, last = string.match(process.args[4] or "", "^every (%d+) (%d+) (%d+)$")
+if rate then
+	STEP = 1 / tonumber(rate)
+	for i = tonumber(first), tonumber(last) do
+		table.insert(times, i * STEP)
+	end
+elseif process.args[4] and process.args[4] ~= "-" then
 	for t in string.gmatch(process.args[4], "[^,]+") do
 		table.insert(times, tonumber(t))
 	end
@@ -237,7 +249,8 @@ end
 for i, T in times do
 	local shot, eye, at, fov, roll = Films.camera(film, T)
 	local look = Films.look(film, T)
-	local mist = particles(T)
+	h.now = if rate then 100 + T else h.now
+	local mist = particles(T, rate ~= nil)
 	for _, model in folder:GetDescendants() do
 		if model:IsA("Model") and model.PrimaryPart then
 			settle(model.PrimaryPart, {})
@@ -248,11 +261,7 @@ for i, T in times do
 			w.Part1.CFrame = w.Part0.CFrame * w.C0
 		end
 	end
-	for name, lights in scene.lamps do
-		for _, light in lights do
-			light.Brightness = (light:GetAttribute("Now") or light:GetAttribute("Base")) * ((look.lamps and look.lamps[name]) or 1)
-		end
-	end
+	Films.light(scene, look)
 	people3(folder)
 	local file = out .. "." .. i .. ".json"
 	local n = dump(folder, file)
@@ -297,7 +306,7 @@ for i, T in times do
 		end
 	end
 	table.insert(frames, {
-		name = string.format("%s_%05.2f_%s", id, T, shot.name),
+		name = if rate then string.format("%05d", tonumber(first) + i - 1) else string.format("%s_%05.2f_%s", id, T, shot.name),
 		file = file,
 		eye = vec(origin * eye),
 		at = vec(origin * at),

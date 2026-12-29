@@ -83,11 +83,11 @@ local function tub(parent: Instance, p: Pen.Pen)
 	strip(104, 150)
 	p.block(wall, v3(200, 44, 4), v3(10, 113, -94))
 	for _, x in { -58, 10, 78 } do -- the windows
-		for i = 0, 9 do -- the arch, in steps behind its moulding
-			local dx = (i + 0.5) / 10 * HALF
+		for i = 0, 6 do -- the arch, in steps behind its moulding
+			local dx = (i + 0.5) / 7 * HALF
 			local y = SPRING + math.sqrt(HALF * HALF - dx * dx)
 			for _, s in { -1, 1 } do
-				p.block(wall, v3(HALF / 10 + 0.1, 94 - y, 4), v3(x + s * dx, (94 + y) / 2, -94))
+				p.block(wall, v3(HALF / 7 + 0.1, 94 - y, 4), v3(x + s * dx, (94 + y) / 2, -94))
 			end
 		end
 		for i = 0, 11 do
@@ -165,7 +165,7 @@ local function tub(parent: Instance, p: Pen.Pen)
 	local function drift(at: Vector3, wide: number, count: number, high: number)
 		for i = 1, count do
 			local a, d = rng:NextNumber(0, 6.28), math.sqrt(rng:NextNumber())
-			local r = rng:NextNumber(2.4, 6) * (1.15 - d * 0.6)
+			local r = rng:NextNumber(2.8, 6.8) * (1.15 - d * 0.6)
 			p.ball(
 				if i % 7 == 0 then film else foam,
 				Vector3.one * r,
@@ -173,14 +173,14 @@ local function tub(parent: Instance, p: Pen.Pen)
 			)
 		end
 	end
-	drift(v3(-88, 0, -40), 24, 40, 13)
-	drift(v3(-50, 0, -52), 24, 44, 4) -- they come through this one
-	drift(v3(30, 0, -52), 26, 44, 9)
-	drift(v3(86, 0, 26), 24, 40, 10)
-	drift(v3(-96, 0, 66), 18, 30, 8)
+	drift(v3(-88, 0, -40), 24, 30, 13)
+	drift(v3(-50, 0, -52), 24, 32, 4) -- they come through this one
+	drift(v3(30, 0, -52), 26, 32, 9)
+	drift(v3(86, 0, 26), 24, 30, 10)
+	drift(v3(-96, 0, 66), 18, 22, 8)
 	drift(v3(24, 0, 28), 11, 16, 3)
-	drift(v3(-62, 0, 132), 30, 50, 12)
-	drift(v3(14, 0, 134), 34, 46, 9)
+	drift(v3(-62, 0, 132), 30, 34, 12)
+	drift(v3(14, 0, 134), 34, 32, 9)
 end
 
 function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { number }): any
@@ -225,7 +225,8 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			model,
 			({ "sprout", "bumble", "loop" })[i],
 			if i == 1 then open else Props.look(Props.OURS),
-			if i == 1 then nil else crew[i]
+			if i == 1 then nil else crew[i],
+			1.2
 		)
 		mist[i] = Fx.spray(model, rgb(206, 214, 212))
 		drops[i] = Fx.sparks(model, 24, 60 + i, rgb(222, 230, 228))
@@ -234,7 +235,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	for i = 1, 22 do
 		rush[i] = p.block({ c = rgb(196, 206, 200), t = 1, r = 0.2 }, v3(0.5, 0.1, 9), v3(0, -20, 0))
 	end
-	local dust = Fx.air(model, 46, 9, false)
+	local dust = Fx.air(model, 32, 9, false)
 	local lamps: { [string]: { Light } } = {
 		-- from the deck lantern: warm from below left
 		rook = {
@@ -315,7 +316,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		local stand = origin * cfn(JAR - v3(slip, 0, 0)) * ang(0, 0, rad(rock))
 		jar.place(stand * ang(0, rad(-64), 0))
 		edge.place(stand)
-		local close = T > 7.4 and T < 10.4 or T > 13 and T < RAID
+		local close = T >= 7.6 and T < 10.4 or T >= 13 and T < RAID
 		for i, clear in { 0.91, 0.5, 0.5 } do
 			jar.parts[i].Transparency = if close then 1 elseif i == 2 then 0.8 else clear
 		end
@@ -335,7 +336,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		local up = ease(T, SEEN, SEEN + 0.4)
 		local bang = if hit > 0 then math.exp(-(hit % 0.62) * 6) else 0
 		local spot = v3(mix(-2.4, -1.5, up), 0.4, mix(-0.4, 2.6, up))
-		maddox.pose(stand * cfn(spot) * ang(0, rad(mix(-140, 143, up)), 0), {
+		maddox.pose(stand * cfn(spot) * ang(0, rad(mix(-140, -217, up)), 0), {
 			lean = v3(mix(-14, -9, up), 0, jolt * -14),
 			head = v3(mix(-10, 5, up), breath(T, 4) * 3, 0),
 			armL = v3(mix(12, 122 - bang * 12, up), 0, mix(10, 16, up)),
@@ -369,7 +370,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 					* cfn(-48 + lane, 7 + math.sin(T * 2.4 + i * 2) * 0.35 - math.abs(lane) * 0.08, -34 - math.abs(lane) * 0.7 + s * 2)
 					* ang(0, math.pi, 0)
 					* ang(rad(-3), 0, rad(math.sin(T * 1.8 + i) * 5))
-			elseif s >= 0 then
+			elseif T >= RAID then -- the other two start a little further back
 				cf = origin
 					* cfn(-41 + lane, 4.6 + i % 2 + math.sin(T * 5 + i) * 0.4 + ease(s, 1, 1.5) * 2.4, -60 + s * 50)
 					* ang(0, math.pi, 0)

@@ -28,14 +28,40 @@ function Props.look(team: number, paint: string?): any
 	return look
 end
 
+-- Without what nobody sees on a plane that flies by: rivets, spats, the smallest struts. Never what something else hangs on, never what turns
+local KEEP = { "Propeller", "Blur", "Body", "Root", "Flame", "Hub", "Seat" }
+function Props.thin(model: Model, least: number)
+	local holds: { [Instance]: boolean } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("JointInstance") and d.Part0 then
+			holds[d.Part0 :: Instance] = true
+		end
+	end
+	for _, d in model:GetChildren() do
+		if d:IsA("BasePart") and not d:IsA("MeshPart") and d ~= model.PrimaryPart and not holds[d] and d.Size.Magnitude < least then
+			local keeps = false
+			for _, name in KEEP do
+				keeps = keeps or string.sub(string.lower(d.Name), 1, #name) == string.lower(name)
+			end
+			if not keeps then
+				d:Destroy()
+			end
+		end
+	end
+end
+
 export type Plane = { model: Model, group: Pen.Group, place: (CFrame) -> (), spin: (number) -> () }
 
-function Props.plane(parent: Instance, id: string, look: any, userId: number?): Plane
+function Props.plane(parent: Instance, id: string, look: any, userId: number?, least: number?): Plane -- least: Props.thin
 	-- look.rider and nobody: an empty seat, not the peg
 	local model = if look.rider and not userId
 		then PlaneModel.build(id, look, { show = true })
 		else Avatars.build(id, look, userId, { show = true })
+	if least then
+		Props.thin(model, least)
+	end
 	local g = Pen.wrap(model, parent)
+	Pen.rest(#model:GetChildren())
 	return {
 		model = model,
 		group = g,
@@ -57,6 +83,8 @@ function Props.wreck(parent: Instance, id: string, look: any): (CFrame, Vector3,
 		local root = model.PrimaryPart :: BasePart
 		local own = root.CFrame
 		local out = own.Position
+		Props.thin(model, 1.65)
+		Pen.rest(#model:GetChildren())
 		out = if out.Magnitude > 0.1 then out.Unit else Y
 		table.insert(pieces, {
 			g = Pen.wrap(model, parent),
@@ -119,13 +147,13 @@ end
 
 function Props.chute(parent: Instance, a: Color3, b: Color3): Pen.Group
 	local g, p = Pen.group(parent, "Chute")
-	local n = 12
+	local n = 10
 	for i = 0, n - 1 do
 		local gore = p.at(ang(0, i / n * math.pi * 2, 0))
 		local cloth: Pen.Look = { c = if i % 2 == 0 then a else b }
-		gore.ball(cloth, v3(2.05, 0.34, 2.1), cfn(0, 6.9, 0.95) * ang(rad(12), 0, 0))
-		gore.ball(cloth, v3(2.2, 0.32, 2.0), cfn(0, 6.25, 2.35) * ang(rad(36), 0, 0))
-		gore.ball(cloth, v3(2.3, 0.3, 1.7), cfn(0, 5.15, 3.35) * ang(rad(60), 0, 0))
+		gore.ball(cloth, v3(2.46, 0.34, 2.1), cfn(0, 6.9, 0.95) * ang(rad(12), 0, 0))
+		gore.ball(cloth, v3(2.64, 0.32, 2.0), cfn(0, 6.25, 2.35) * ang(rad(36), 0, 0))
+		gore.ball(cloth, v3(2.76, 0.3, 1.7), cfn(0, 5.15, 3.35) * ang(rad(60), 0, 0))
 		if i % 2 == 0 then
 			gore.rod(L.ivory, v3(0, 4.5, 3.62), v3(0, 0.3, 0.1), 0.05)
 		end
@@ -133,7 +161,7 @@ function Props.chute(parent: Instance, a: Color3, b: Color3): Pen.Group
 	return g
 end
 
-function Props.jar(parent: Instance): Pen.Group
+function Props.jar(parent: Instance, near: boolean?): Pen.Group -- near: we look through its glass and never see the lid from above
 	local g, p = Pen.group(parent, "Jar")
 	local wide, high = 11, 11.5
 	p.drum({ c = rgb(206, 230, 228), m = M.Glass, r = 0.16, t = 0.91 }, v3(0, high / 2, 0), Y, wide, high)
@@ -148,20 +176,20 @@ function Props.jar(parent: Instance): Pen.Group
 		)
 	end
 	p.drum(L.brass, v3(0, high + 0.7, 0), Y, wide - 0.6, 1.5)
-	for i = 0, 23 do
-		p.block(L.brassDark, v3(0.24, 1.3, 0.2), ang(0, i / 24 * math.pi * 2, 0) * cfn(0, high + 0.7, wide / 2 - 0.24))
+	for i = 0, if near then -1 else 11 do
+		p.block(L.brassDark, v3(0.3, 1.3, 0.2), ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 0.7, wide / 2 - 0.24))
 	end
 	-- the gingham and its string
 	local red: Pen.Look, white: Pen.Look = { c = rgb(160, 36, 36) }, { c = rgb(232, 222, 204) }
 	p.drum(white, v3(0, high + 1.6, 0), Y, wide - 0.2, 0.3)
-	for i = 0, 15 do
+	for i = 0, 11 do
 		p.ball(
 			if i % 2 == 0 then red else white,
-			v3(2.2, 1.5, 0.9),
-			ang(0, i / 16 * math.pi * 2, 0) * cfn(0, high + 1.1, wide / 2 - 0.1) * ang(rad(-22), 0, 0)
+			v3(2.9, 1.5, 0.9),
+			ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 1.1, wide / 2 - 0.1) * ang(rad(-22), 0, 0)
 		)
 	end
-	for i = -2, 2 do
+	for i = -2, if near then -3 else 2 do
 		p.block(red, v3(0.9, 0.06, math.sqrt(27 - i * i * 4) * 2), v3(i * 2, high + 1.77, 0))
 		p.block(red, v3(math.sqrt(27 - i * i * 4) * 2, 0.06, 0.9), v3(0, high + 1.79, i * 2))
 	end
@@ -195,6 +223,8 @@ function Props.heap(parent: Instance, id: string, look: any, cf: CFrame)
 	for _, model in PlaneModel.split(id, look) do
 		local own = (model.PrimaryPart :: BasePart).CFrame
 		local far = v3(own.Position.X, 0, own.Position.Z)
+		Props.thin(model, 1.65)
+		Pen.rest(#model:GetChildren())
 		local flat = far.Magnitude > 1.2
 		local at = far * (if flat then 1.45 else 1) + v3(0, if flat then 0.7 else 2, 0)
 		Pen.wrap(model, parent).place(

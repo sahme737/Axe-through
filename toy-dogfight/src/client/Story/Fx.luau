@@ -24,6 +24,20 @@ local AWAY = v3(0, -900, 0)
 
 local Fx = {}
 Fx.share = 1 -- of the small things: fewer on weak devices. Films.build sets it
+Fx.calm = false -- "reduced flashes" or "reduced shake": steady lamps, dim blasts, nothing white. Films.build sets it
+
+-- Eyes first: no lamp of a film goes up and down more than twice a second (tests/story.luau counts). This is how a flame flickers:
+-- slowly and a little, about 1; it stands still for those who asked for calm
+function Fx.flicker(t: number, seed: number): number
+	return if Fx.calm then 1 else 1 + math.sin(t * 3.1 + seed * 1.7) * 0.05 + math.sin(t * 4.7 + seed * 2.9) * 0.03
+end
+-- The light of a blast: up in a moment, gone in 0.7 seconds
+function Fx.pulse(s: number, bright: number): number
+	if s <= 0 or s >= 0.7 then
+		return 0
+	end
+	return bright * (if Fx.calm then 0.3 * math.min(s / 0.15, 1) else math.min(s / 0.04, 1)) * (1 - s / 0.7) ^ 2
+end
 
 local function bits(parent: Instance, name: string, count: number, draw: (Pen.Pen, number) -> BasePart): { BasePart }
 	local model = Instance.new("Model")
@@ -115,16 +129,16 @@ local SOOT = { rgb(62, 50, 46), rgb(44, 41, 44), rgb(56, 54, 60) }
 -- A fire: a few charred pieces with coals between them, two layers of flame, sparks, and its smoke
 function Fx.fire(parent: Instance, seed: number): (Vector3, number, number) -> ()
 	local rng = Random.new(seed)
-	local char, coals = 6, 4
+	local char, coals = 4, 3
 	local own = {}
 	for i = 1, char + coals do
 		own[i] = {
 			at = v3(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0.02, 0.12), rng:NextNumber(-0.36, 0.36)),
 			turn = CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 6.2), rng:NextNumber(-0.5, 0.5)),
 			size = if i <= char
-				then v3(rng:NextNumber(0.3, 0.6), rng:NextNumber(0.08, 0.16), rng:NextNumber(0.1, 0.2))
+				then v3(rng:NextNumber(0.4, 0.7), rng:NextNumber(0.1, 0.18), rng:NextNumber(0.12, 0.24))
 				else v3(rng:NextNumber(0.1, 0.2), 0.05, rng:NextNumber(0.05, 0.1)),
-			f = rng:NextNumber(3, 7),
+			f = rng:NextNumber(2, 5),
 		}
 	end
 	local parts = bits(parent, "Charred", char + coals, function(p, i)
@@ -138,11 +152,11 @@ function Fx.fire(parent: Instance, seed: number): (Vector3, number, number) -> (
 	local outer = emitter(on, {
 		texture = PUFF,
 		colors = { rgb(255, 150, 48), rgb(255, 96, 24), rgb(190, 40, 12), rgb(60, 14, 8) },
-		size = { 0.5, 0.95, 0.6, 0.12 },
+		size = { 0.55, 1.05, 0.66, 0.12 },
 		clear = { 0.7, 0.2, 0.45, 1 },
 		life = { 0.45, 0.95 },
 		speed = { 1.5, 2.9 },
-		rate = 34,
+		rate = 24,
 		spread = 9,
 		rise = 0.8,
 		glow = 1,
@@ -151,11 +165,11 @@ function Fx.fire(parent: Instance, seed: number): (Vector3, number, number) -> (
 	local inner = emitter(on, {
 		texture = PUFF,
 		colors = { rgb(255, 232, 160), rgb(255, 186, 78), rgb(255, 110, 28) },
-		size = { 0.36, 0.5, 0.1 },
+		size = { 0.4, 0.58, 0.1 },
 		clear = { 0.4, 0.05, 1 },
 		life = { 0.25, 0.55 },
 		speed = { 1.2, 2.4 },
-		rate = 30,
+		rate = 17,
 		spread = 5,
 		glow = 1,
 		tall = 0.7,
@@ -165,9 +179,9 @@ function Fx.fire(parent: Instance, seed: number): (Vector3, number, number) -> (
 		colors = { rgb(255, 210, 120), rgb(255, 110, 30) },
 		size = { 0.07, 0.05, 0 },
 		clear = { 0, 0, 0.6 },
-		life = { 0.8, 1.9 },
+		life = { 0.8, 1.7 },
 		speed = { 1.4, 3.4 },
-		rate = 9,
+		rate = 6,
 		spread = 26,
 		rise = 0.5,
 		glow = 1,
@@ -177,9 +191,9 @@ function Fx.fire(parent: Instance, seed: number): (Vector3, number, number) -> (
 		colors = SOOT,
 		size = { 0.5, 1.2, 2 },
 		clear = { 1, 0.62, 0.8, 1 },
-		life = { 1.6, 2.8 },
+		life = { 1.4, 2.4 },
 		speed = { 1.9, 2.7 },
-		rate = 7,
+		rate = 5,
 		spread = 7,
 		rise = 0.2,
 	})
@@ -213,25 +227,27 @@ function Fx.blast(parent: Instance, seed: number): (Vector3, number, number) -> 
 	local on = mount(parent, "Blast")
 	local heart = emitter(on, {
 		texture = PUFF,
-		colors = { rgb(255, 240, 196), rgb(255, 176, 74), rgb(255, 92, 22), rgb(120, 26, 10) },
-		size = { 0.3, 0.75, 0.8, 0.4 },
+		colors = if Fx.calm
+			then { rgb(226, 112, 40), rgb(214, 88, 26), rgb(170, 52, 16), rgb(96, 24, 10) }
+			else { rgb(255, 240, 196), rgb(255, 176, 74), rgb(255, 92, 22), rgb(120, 26, 10) },
+		size = { 0.34, 0.85, 0.9, 0.44 },
 		clear = { 0.35, 0.4, 0.65, 1 },
-		life = { 0.28, 0.62 },
+		life = { 0.28, 0.6 },
 		speed = { 0.6, 4.2 },
-		rate = 330,
+		rate = 190,
 		spread = 180,
 		drag = 4,
-		glow = 1,
+		glow = if Fx.calm then 0.4 else 1,
 		stays = true,
 	})
 	local cloud = emitter(on, {
 		texture = PUFF,
 		colors = { rgb(104, 58, 34), rgb(46, 42, 44), rgb(58, 56, 62) },
-		size = { 0.4, 0.95, 1.4 },
-		clear = { 0.75, 0.25, 0.5, 1 },
-		life = { 0.9, 2.2 },
+		size = { 0.46, 1.1, 1.6 },
+		clear = { 0.75, 0.22, 0.48, 1 },
+		life = { 0.9, 1.9 },
 		speed = { 0.4, 3 },
-		rate = 200,
+		rate = 95,
 		spread = 180,
 		drag = 4,
 		rise = 0.35,
@@ -239,20 +255,20 @@ function Fx.blast(parent: Instance, seed: number): (Vector3, number, number) -> 
 	})
 	-- bits of what it was
 	local own = {}
-	for i = 1, 14 do
+	for i = 1, 9 do
 		own[i] =
-			{ dir = rng:NextUnitVector(), fast = rng:NextNumber(1.6, 3.4), size = rng:NextNumber(0.03, 0.08), turn = rng:NextNumber(4, 14) }
+			{ dir = rng:NextUnitVector(), fast = rng:NextNumber(1.6, 3.4), size = rng:NextNumber(0.04, 0.09), turn = rng:NextNumber(4, 14) }
 	end
-	local parts = bits(parent, "Debris", 14, function(p)
+	local parts = bits(parent, "Debris", 9, function(p)
 		return p.block({ c = rgb(26, 22, 22), m = M.Slate, t = 1 }, ONE, AWAY)
 	end)
 	return function(at: Vector3, s: number, size: number)
-		local first = s > 0 and s < 0.13
+		local first = s > 0 and s < 0.15
 		if first then
 			on.Size, on.CFrame = ONE * size * 0.22, cfn(at)
 		end
 		heart(first, size)
-		cloud(s > 0.03 and s < 0.17, size)
+		cloud(s > 0.03 and s < 0.24, size)
 		for i, part in parts do
 			local o = own[i]
 			if s <= 0 or s > 0.9 then
@@ -372,7 +388,7 @@ function Fx.trail(parent: Instance, burning: boolean): ((number) -> Vector3, num
 		clear = { 0.7, 0.2, 0.45, 1 },
 		life = { 1, 1.7 },
 		speed = { 0.2, 0.7 },
-		rate = 42,
+		rate = 34,
 		spread = 180,
 		rise = 0.7,
 		stays = true,
@@ -384,7 +400,7 @@ function Fx.trail(parent: Instance, burning: boolean): ((number) -> Vector3, num
 		clear = { 0.3, 0.3, 1 },
 		life = { 0.18, 0.4 },
 		speed = { 0.2, 1 },
-		rate = 46,
+		rate = 34,
 		spread = 180,
 		glow = 1,
 		stays = true,

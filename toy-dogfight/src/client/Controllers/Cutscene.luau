@@ -175,12 +175,7 @@ local function light(r: Run, shot: Story.Shot)
 	end
 	local scene = r.set.scene
 	if scene then
-		for name, lights in scene.lamps do
-			local k = (look.lamps and look.lamps[name]) or 1
-			for _, one in lights do
-				one.Brightness = ((one:GetAttribute("Now") or one:GetAttribute("Base") or 1) :: number) * k
-			end
-		end
+		Films.light(scene, look)
 	end
 end
 
@@ -249,7 +244,11 @@ local function build(id: string, slowly: boolean, atOnce: boolean?): Set
 		end
 	end
 	local ok, scene = pcall(function(): any
-		return Films.build(id, model, set.origin, real, people, slowly, ctx.Quality.level())
+		return Films.build(id, model, set.origin, real, people, {
+			level = ctx.Quality.level(),
+			calm = not ctx.Quality.flash(),
+			pace = if atOnce then nil elseif slowly then 60 else 200, -- behind the cover it may take a bigger bite
+		})
 	end)
 	if ok then
 		set.scene = scene

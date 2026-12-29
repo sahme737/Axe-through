@@ -30,8 +30,18 @@ export type Pen = {
 }
 
 local Pen = {}
-Pen.slowly = nil :: thread? -- this thread builds a set while something else is on screen: a few parts a frame
-local drawn = 0
+-- No set is ever built in one frame: a thread that is named here gets a rest after so many parts. Films.build says how many
+Pen.pace = setmetatable({}, { __mode = "k" }) :: any -- thread -> { parts a frame, parts since the last rest }
+function Pen.rest(parts: number)
+	local pace = Pen.pace[coroutine.running()]
+	if pace then
+		pace[2] += parts
+		if pace[2] >= pace[1] then
+			pace[2] = 0
+			task.wait()
+		end
+	end
+end
 
 -- Real things in evening light: deep colours, little plastic
 Pen.L = {
@@ -100,12 +110,7 @@ end
 local function make(parent: Instance, origin: CFrame, note: ((BasePart, CFrame) -> ())?): Pen
 	local pen = { cf = origin } :: any
 	local function put(part: BasePart, look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
-		if Pen.slowly == coroutine.running() then
-			drawn += 1
-			if drawn % 90 == 0 then
-				task.wait()
-			end
-		end
+		Pen.rest(1)
 		part.Size = v3(math.max(size.X, 0.02), math.max(size.Y, 0.02), math.max(size.Z, 0.02))
 		dress(part, look)
 		local at = origin * (if typeof(cf) == "Vector3" then CFrame.new(cf) else cf :: CFrame)
