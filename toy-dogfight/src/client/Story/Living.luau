@@ -622,7 +622,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 			d.part.CFrame = origin * cfn(at)
 		end
 	end
-	function acts.radio(t: number, data: any, clock: number)
+	function acts.radio(t: number, data: any)
 		local on = 1
 		if t > 0 then -- the station goes
 			on = if t > data.time then 0.12 else if Fx.calm then 1 - 0.88 * t / data.time else 0.55 + 0.45 * math.cos(t * 7.5)
