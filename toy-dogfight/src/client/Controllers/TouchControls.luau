@@ -253,9 +253,11 @@ local function brake(touch: Touch)
 		press(touch.wait, false)
 	end
 	for name in touch.held do
-		press(name, false)
+		if name ~= "fire" then -- a thumb that was firing goes on firing: they are about to fly into your sights
+			press(name, false)
+			touch.held[name] = nil
+		end
 	end
-	table.clear(touch.held)
 	touch.wait, touch.flicked = nil, true
 	ctx.Input.airBrake()
 end

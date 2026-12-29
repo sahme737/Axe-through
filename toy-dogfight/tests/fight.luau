@@ -444,7 +444,9 @@ if not part or part == "threat" then
 		h.step(1 / 60)
 		if Threat.missile then
 			seen = true
-			assert(Threat.rollNow == (Threat.missile <= g.F.Roll.shake))
+			-- early enough for the trip to the server, but not so early that a quick thumb wastes it
+			assert(Threat.rollNow or Threat.missile > g.F.Roll.shake * 0.92)
+			assert(not Threat.rollNow or Threat.missile <= g.F.Roll.shake + 40, `ROLL! at {Threat.missile}`)
 			if Threat.rollNow and not near then
 				near = true
 				P.state.boost = 0.1

@@ -162,6 +162,8 @@ local function tooFast(s: Types.FlightState, look: Vector3): boolean
 	return d.Magnitude < T.closeRange and (look * s.speed - ctx.RemotePlanes.velocity(n)):Dot(d) > 0
 end
 
+local closing = 0 -- studs a second the missile gains on you
+
 local function step(dt: number)
 	clock += dt
 	local s: Flight.State? = ctx.Pilot.state
@@ -169,8 +171,15 @@ local function step(dt: number)
 		clear()
 		return
 	end
+	local was = Threat.missile
 	Threat.missile = ctx.Shots.homing(ctx.Pilot.slot)
-	Threat.rollNow = Threat.missile ~= nil and Threat.missile <= Config.Roll.shake
+	if Threat.missile and was and dt > 0 then
+		closing += (math.clamp((was - Threat.missile) / dt, 0, 160) - closing) * math.min(1, dt * 8)
+	else
+		closing = 0
+	end
+	-- the server's missile is nearer than the one on screen, the more so on a slow connection: say ROLL! in time
+	Threat.rollNow = Threat.missile ~= nil and Threat.missile - math.min(closing * ctx.RemotePlanes.delay(), 70) <= Config.Roll.shake * 0.92
 	local look = Flight.look(s)
 	local braking = ctx.Input.braking()
 	if braking and not wasBraking then

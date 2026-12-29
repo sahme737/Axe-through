@@ -68,6 +68,7 @@ export type Plane = {
 	crashAt: number,
 	rolledAt: number,
 	braking: boolean, -- its air brake is out, for the others to see
+	brakedAt: number,
 	gotAt: number, -- people: last time they shot somebody down, or took off
 	marked: boolean, -- robots: a person shot it below BotRules.glueBelow, no more healing in this life
 	foughtAt: number, -- last damage dealt to or taken from another plane
@@ -571,7 +572,12 @@ local function hear(player: Player, data: any)
 	s.yaw, s.pitch, p.lean = own.yaw, math.clamp(own.pitch, -1.2, 1.2), own.lean
 	s.speed = math.min(own.speed, fastest * dive * 1.1)
 	s.boosting = own.boosting and ctx.Jobs.boostAllowed(n)
-	p.braking = own.braking == true and not s.boosting
+	-- one press lasts `time`, then it cools down, whatever the client says
+	local air = Config.AirBrake
+	if own.braking == true and not s.boosting and now - p.brakedAt >= air.time + air.cooldown * 0.8 then
+		p.brakedAt = now
+	end
+	p.braking = own.braking == true and not s.boosting and now - p.brakedAt <= air.time + 0.3
 	if own.rolling and now - p.rolledAt >= Config.Roll.cooldown * 0.9 then
 		p.rolledAt = now
 	end
@@ -774,6 +780,7 @@ function Planes.init(context: { [string]: any })
 			crashAt = -10,
 			rolledAt = -10,
 			braking = false,
+			brakedAt = -math.huge,
 			gotAt = 0,
 			marked = false,
 			foughtAt = -10,

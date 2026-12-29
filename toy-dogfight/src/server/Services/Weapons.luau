@@ -41,6 +41,7 @@ type Live = Ballistics.Shot & {
 	target: number?,
 	targetLife: number,
 	rollSeen: number, -- its target's last roll that has been dealt with
+	shook: number, -- the plane that rolled it off: this shot cannot touch it any more
 	blind: number, -- seconds without sight of its target
 	press: Press,
 }
@@ -108,7 +109,7 @@ local function burst(shot: Live, pos: Vector3, normal: Vector3?, direct: number?
 	local w = shot.weapon
 	local eye = if normal then pos + normal * 0.5 else pos
 	for _, p in ctx.Planes.list do
-		if p.alive and p.team ~= shot.team and p.n ~= direct then
+		if p.alive and p.team ~= shot.team and p.n ~= direct and p.n ~= shot.shook then
 			local gap = math.max(0, (p.state.position - pos).Magnitude - p.stats.radius)
 			local amount = Ballistics.splash(w, gap)
 			if amount > 0 and not (Config.Splash.needsSight and Collide.blocked(eye, p.state.position)) then
@@ -157,6 +158,7 @@ local function targetPosition(shot: Live, time: number, dt: number): Vector3?
 		shot.rollSeen = p.rolledAt
 		if at and (at - shot.position).Magnitude <= Flying.Roll.shake then
 			shot.target = nil
+			shot.shook = n -- told "SLIPPED IT!", so it must be true
 			if ctx.Match.live() then
 				ctx.Goals.count(n, "dodge")
 				ctx.Slots.list[n].tally.dodges += 1
@@ -207,7 +209,7 @@ local function advance(shot: Live, to: number)
 	local live = to >= now - 1e-6 and dt <= CATCH_UP * 1.5
 	if armed then
 		for _, p in ctx.Planes.list do
-			if p.alive and p.team ~= shot.team and p.protectedUntil <= now then
+			if p.alive and p.team ~= shot.team and p.n ~= shot.shook and p.protectedUntil <= now then
 				local q0: Vector3?, q1: Vector3? = p.prev, p.state.position
 				if not live then
 					q0, q1 = ctx.Planes.at(p.n, from), ctx.Planes.at(p.n, to)
@@ -292,6 +294,7 @@ local function make(n: number, w: Types.WeaponDef, origin: Vector3, dir: Vector3
 	end
 	shot.targetLife = 0
 	shot.rollSeen = 0
+	shot.shook = 0
 	shot.blind = 0
 	shot.press = press
 	shot.wallAt = math.huge

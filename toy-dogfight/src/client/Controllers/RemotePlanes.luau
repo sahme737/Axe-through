@@ -7,6 +7,7 @@
 --   RemotePlanes.velocity(slot): Vector3, .boosting(slot), .rolling(slot), .braking(slot): boolean
 --     braking: your own air brake; others only if their snapshot pose says `braking`
 --   RemotePlanes.sees(slot): boolean              no wall between the camera and that plane (a few checks a second)
+--   RemotePlanes.delay(): number                  seconds from the server showing you something to your answer arriving
 --   RemotePlanes.time(): number                   server time of the picture on screen: what a shot is aimed at
 --   RemotePlanes.stats(): counts, for tests
 -- Not here: names and arrows (Hud), trails, bursts, wrecks, lamps and levers (Effects).
@@ -173,6 +174,11 @@ end
 
 function RemotePlanes.sees(slot: number): boolean
 	return planes[slot] ~= nil and planes[slot].cf ~= nil and planes[slot].seen
+end
+
+-- Seconds between something happening on the server and your answer to it getting there
+function RemotePlanes.delay(): number
+	return 2 * (lag or 0)
 end
 
 function RemotePlanes.time(): number
