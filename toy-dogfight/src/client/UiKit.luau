@@ -1177,7 +1177,7 @@ function UiKit.has(control: string): boolean
 	if veteran or flown > 0 or given[control] or control == "fire" then
 		return true
 	elseif control == "lock" or control == "speed" then
-		return false
+		return UiKit.get("Mode") == "Battle" -- lessons are for missions; in a battle nobody waits
 	end
 	local op = UiKit.get("Mode") == "Op" and UiKit.state:FindFirstChild("Op")
 	return not (op and op:GetAttribute("First") == true) -- flying along with friends: no lessons, so no waiting for them

@@ -23,7 +23,7 @@ IDS, MODELS, THEME, SKINS = (os.path.join(root, p) for p in ("assets/ids.json", 
 MAPS = ("Color", "Normal", "Roughness", "Metalness")
 FLAT = {"workshop_bench_Wood": "workshop_bench", "workshop_wall_Peg": "workshop_wall", "workshop_window_View": "workshop_window",  # one picture on one mesh
         "workshop_plans_PrintA": "workshop_blueprint_talon", "workshop_plans_PrintB": "workshop_blueprint_manta"}
-THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")]
+THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")]
 
 PLACE = {"workshop_window": "window"}  # stands in Theme too: it has to shine by itself, a mesh in a dark room does not
 

@@ -95,6 +95,7 @@ export type OpResult = {
 	airtime: number?,
 	eligible: boolean?,
 	golden: boolean?,
+	toys: number?, -- how many: Gold Rush hides three
 	gold: number?,
 	story: boolean?,
 	friend: boolean?, -- filled in here: a friend flew too

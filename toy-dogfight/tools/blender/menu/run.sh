@@ -1,6 +1,6 @@
 #!/bin/bash
 # MENU_WORK=/some/dir bash tools/blender/menu/run.sh script.py [args]      (pip: bpy numpy scipy scikit-image opencv-python-headless pillow)
-# Order: textures.py, posters.py storm|duck|bones 28 .7, paint.py, scene_a.py 26 100, scene_b.py 26 100, compose.py a|b.
+# Order: textures.py, posters.py storm|duck|bones|battle 28 .7, paint.py, scene_a.py 26 100, scene_b.py 26 100, compose.py a|b.
 # Extra: honest.py parts|mesh 14 50 (what Roblox could show), budget.py (triangle counts). *.blend in MENU_WORK is a cache: delete it after changing jet.py or nightmanta.py.
 export PYTHONDONTWRITEBYTECODE=1 MENU_WORK=${MENU_WORK:-/tmp/menu3}; D=$MENU_WORK/fonts; mkdir -p "$D"
 font() { [ -f "$D/$2" ] || curl -sfL -o "$D/$2" "https://raw.githubusercontent.com/google/fonts/main/ofl/$1"; }

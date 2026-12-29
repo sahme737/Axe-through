@@ -311,7 +311,7 @@ function Targets.hurt(n: number, by: number, amount: number, weapon: string, pos
 		end
 		amount, shut = ctx.Ops.takes(n, amount)
 		if by ~= 0 and ctx.Slots.isBot(by) then
-			amount = ctx.Ops.robotHit(e.health, amount)
+			amount = ctx.Ops.robotHit(n, e.health, amount)
 			if amount <= 0 then
 				return false
 			end

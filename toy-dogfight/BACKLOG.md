@@ -33,6 +33,7 @@
 - [ ] Upload the jet, workshop and poster files (approved by Syed, private), then paste the ids (`tools/studio/STEPS.md`)
 - [ ] Friends who press BATTLE together should land on the same server (`Match.luau`, only matters once the two places exist)
 - [ ] Museum sits at its limit of 9,500 instances and has 62 lamps: test on a real phone
+- [ ] Legend difficulty: proven winnable only with a pilot who never runs out of planes; needs a real person who dodges
 - [ ] Syed's playtest of the new game (`docs/PLAN.md`, playtest list)
 
 ## Before launch (each needs Syed's yes)

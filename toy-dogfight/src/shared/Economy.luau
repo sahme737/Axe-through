@@ -308,7 +308,7 @@ function Economy.opEvents(result: any): { { event: string, amount: number } }
 	count("roundWin", won)
 	count("mvp", result.mvp)
 	count("op", true)
-	count("golden", result.golden)
+	count("golden", result.golden, result.toys)
 	count("opWin", won)
 	count("opStar", won, result.stars)
 	count("opHard", won and result.level >= 2)

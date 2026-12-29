@@ -1,7 +1,8 @@
-"""Three film posters, painted from Blender scenes: python3 posters.py storm|duck|bones [samples] ; then paint.py for brush and lettering."""
+"""Three film posters, painted from Blender scenes: python3 posters.py storm|duck|bones|battle [samples] ; then paint.py for brush and lettering."""
 from common import *
 import random
 from jet import jet
+from battle import battle
 W, H = 960, 1440
 flyer = lambda b=1.0: stock("jet_fly", lambda: jet(gear=False, burn=1.0))
 
@@ -204,4 +205,4 @@ def bones(samples):
 if __name__ == "__main__":
     n = sys.argv[1]; k = int(sys.argv[2]) if len(sys.argv) > 2 else 24
     if len(sys.argv) > 3: W, H = int(W * float(sys.argv[3])), int(H * float(sys.argv[3]))
-    reset(); dict(storm=storm, duck=duck, bones=bones)[n](k)
+    reset(); dict(storm=storm, duck=duck, bones=bones, battle=battle)[n](k)

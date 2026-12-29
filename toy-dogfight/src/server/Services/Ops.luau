@@ -121,7 +121,7 @@ type Mission = {
 	waits: boolean, -- a new phase: its open time runs from the first hit
 	hitAt: number, -- a person last hit a target of this step, or there was nothing to hit
 	mercy: number,
-	tried: boolean, -- a person has hit something in this step
+	worked: { [number]: number }, -- target -> health that people took off it
 	pieces: { [number]: boolean }, -- targets that have lost one
 	budget: number, -- health it may still lose before it snaps shut
 	hold: number?, -- seconds flown when guarding began
@@ -471,7 +471,8 @@ function Ops.hit(n: number, by: number, took: number)
 	local m, info = Ops.active, OpRules.info(n)
 	local person = by ~= 0 and ctx.Slots.player(by) ~= nil
 	if m and info and person and info.step == m.step then
-		m.hitAt, m.tried = now, true
+		m.hitAt = now
+		m.worked[n] = (m.worked[n] or 0) + took
 		mercy(m, 1)
 	end
 	if m and info and rhythmic(m, info) then
@@ -511,11 +512,30 @@ function Ops.hit(n: number, by: number, took: number)
 	end
 end
 
--- What a robot's hit takes: company, not a replacement, and never the last bit. Only when somebody has hit things in this step and then
--- nothing for a while (mercy) do they finish it for them
-function Ops.robotHit(health: number, amount: number): number
+-- Did people do their share: of target n, or of all that fell in this step and n?
+local function fair(m: Mission, n: number): boolean
+	local e = ctx.Targets.byNumber[n]
+	if not e then
+		return false
+	elseif (m.worked[n] or 0) >= e.full * Config.Mercy.share then
+		return true
+	end
+	local did, due = 0, e.full
+	for other, took in m.worked do
+		local o = ctx.Targets.byNumber[other]
+		did += took
+		if other ~= n and o and not o.alive then
+			due += o.full
+		end
+	end
+	return did >= due * Config.Mercy.share
+end
+
+-- What a robot's hit takes: company, not a replacement, and never the last bit. Only when people did a fair share and then hit nothing
+-- for a while (mercy) do they finish it for them. One hit and hands off wins nothing
+function Ops.robotHit(n: number, health: number, amount: number): number
 	local m = Ops.active
-	local last = if m and m.mercy > 1 and m.tried then 0 else 1
+	local last = if m and m.mercy > 1 and fair(m, n) then 0 else 1
 	return math.min(amount * Config.Wingmen.things, math.max(0, health - last))
 end
 
@@ -1310,7 +1330,8 @@ local function begin(m: Mission, k: number)
 	table.clear(m.waves)
 	table.clear(m.fallen)
 	table.clear(m.items)
-	m.hitAt, m.mercy, m.tried = now, 1, false
+	m.hitAt, m.mercy = now, 1
+	table.clear(m.worked)
 	OpRules.grow(m.level, 1)
 	set("Mercy", nil)
 	progress(m)
@@ -1752,6 +1773,7 @@ local function finish(m: Mission, success: boolean, reason: string)
 			eligible = worked and whole,
 			story = story,
 			golden = mine.toy > 0,
+			toys = mine.toy,
 			gold = mine.toy * (if m.twist == "gold" then Config.TwistRules.gold.coins else Config.Golden.coins),
 		})
 		if not ok then
@@ -1874,7 +1896,7 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		waits = false,
 		hitAt = now,
 		mercy = 1,
-		tried = false,
+		worked = {},
 		pieces = {},
 		budget = 0,
 		hold = nil,

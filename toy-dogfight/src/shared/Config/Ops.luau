@@ -762,7 +762,7 @@ return {
 	},
 
 	-- Easy, quiet: nobody has hit what there is to hit for `after` seconds. Until the next hit it is hit in a wider ring, with more aim help. Attribute Mercy
-	Mercy = { level = 1, after = 12, grow = 1.4 },
+	Mercy = { level = 1, after = 12, grow = 1.4, share = 0.3 }, -- share that people must have done before wingmen finish a target
 
 	-- 1: seconds without progress (nothing hit, brought or carried). Counts again after every progress
 	Help = {

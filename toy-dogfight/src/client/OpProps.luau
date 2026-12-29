@@ -544,7 +544,7 @@ local function findTv(house: Instance)
 		)
 	end
 	UiKit.text(
-		"BACK AFTER THE EVIL",
+		"BACK AFTER MY SPEECH",
 		{ Size = UDim2.fromScale(0.94, 0.2), Position = UDim2.fromScale(0.03, 0.77), TextScaled = true },
 		bars,
 		"display",
