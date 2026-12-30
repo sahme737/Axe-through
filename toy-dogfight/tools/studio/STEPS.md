@@ -1,11 +1,28 @@
+## Upload order: what is still to do
+
+The jets, workshop, posters and icons are up already. First run `python3 tools/studio/check_upload.py`: it must end with `OK`. Then one row after the other, from `ToyDogfight/upload`:
+
+| # | Folder | .glb | Meshes in them | Pictures | What to look at before going on |
+|---|---|---|---|---|---|
+| 1 | `soft_test` | 1 | 4 | - | Four white shapes appear under their names (`soft_box_MMM` ...), 4 studs big, standing upright. The wedge rises to the same side as a Wedge part. Then delete them from the place |
+| 2 | `soft` | 1 | 37 | - | 37 MeshParts, names kept. In the game: edges in every map are round |
+| 3 | `furniture` | 32 | 228 | 43 | The sofa and the shelf goods wear the right part of their pictures |
+| 4 | `smooth` | 21 | 210 | 81 | One plane and General Rook: nothing back to front, joints in place |
+| 5 | `pictures_v3` | - | - | 3 | The new posters and portrait in the menu |
+| 6 | `jets_small` | - | - | 12 | A Talon in the hangar looks as before |
+
+Together 55 .glb files (479 meshes) and 139 pictures. `.glb`: Import 3D, one file at a time (`smooth/models/*.glb`). Pictures: as **Images**, names unchanged (`smooth/textures/*.png`). After each row: read the ids, `paste_ids.py --from ids.txt`, build, look. How each step goes is below. Rows 5 and 6 replace ids that are in the game now; which ones is in `LIST.md`. They stay until the new ones are pasted.
+
+Stop after row 1 if a shape lies on its side, is mirrored or has lost its name: then every later file would be wrong too.
+
 ## The work on the PC, step by step
 
-The code is ready: only ids are missing. Without ids the game looks as before. Do one block, look at it, then the next. Nobody has tried these steps in Studio yet; menu names may differ a little.
+How the first block (jets, workshop, posters: done) went, and how every other block goes. The code is ready: only ids are missing. Without ids the game looks as before. Menu names may differ a little.
 
 **Before:** Studio signed in as `Robloxiany4r3c6y6x`. Open an **empty new place** for the imports, never the game. Upload only, publish nothing. Everything stays private (no "Distribute on Creator Store").
 
 1. **Pictures.** create.roblox.com > Creations > Development Items > Images (or Decals): upload `pictures/*.png` (without `icon_star`, `icon_coin`: the menu draws those) and `textures/*.png`. Keep the file names as asset names: they say where a picture belongs. Note the ids; the order does not matter.
-2. **Meshes.** In the empty place: Home (or Avatar) > Import 3D, one `.obj` after the other from `meshes/`: `talon`, `talonMenu`, `manta`, `mantaMenu`, `workshop`, `stand`, `arrow`, `arrowMenu`, `grizzly`, `grizzlyMenu`. Settings:
+2. **Meshes.** In the empty place: Home (or Avatar) > Import 3D, one file after the other (the first block: from `meshes/`: `talon`, `talonMenu`, `manta`, `mantaMenu`, `workshop`, `stand`, `arrow`, `arrowMenu`, `grizzly`, `grizzlyMenu`). Settings:
    - Upload to Roblox **on**, Insert into Workspace **on**, Creator: me
    - Merge meshes **off** (one MeshPart per object; the names must stay `talon_wingL_Team` and so on)
    - File units **Studs**, scale 1; World forward **Front**, world up **Top** (the defaults: our nose looks to -Z, up is +Y)

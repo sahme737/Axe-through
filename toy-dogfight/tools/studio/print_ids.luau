@@ -1,6 +1,6 @@
 -- For the command bar of Roblox Studio (View > Command Bar), after the uploads. Changes nothing in the place.
 -- Prints "name = id" lines. Copy them from the Output window into a file; tools/paste_ids.py --from <file> does the rest.
--- Meshes: import the .obj files first; every MeshPart in Workspace with one of our names is listed.
+-- Meshes: import the .glb files first; every MeshPart in Workspace with one of our names is listed.
 -- Pictures: put their asset ids between the brackets, in any order, with commas or on lines; Roblox tells the names.
 local PICTURES = [[
 ]]
@@ -8,7 +8,7 @@ local out = {}
 local seen = {}
 for _, part in workspace:GetDescendants() do
 	if part:IsA("MeshPart") then
-		local name = string.match(part.Name, "^%a+_%a+_%a+$") or string.match(part.Name, "^(%a+_%a+_%a+)[%._]%d+$")
+		local name = string.match(part.Name, "^%a%w*_%w+_%a+$") or string.match(part.Name, "^(%a%w*_%w+_%a+)[%._]%d+$")
 		local id = string.match(part.MeshId, "%d+")
 		if name and id and not seen[name] then
 			seen[name] = true

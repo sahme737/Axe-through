@@ -35,6 +35,14 @@ local ok, said = paste("--check")
 assert(ok, "ids.json and the game differ, run python3 tools/paste_ids.py:\n" .. said)
 
 local ids = serde.decode("json", fs.readFile("assets/ids.json"))
+for pattern in string.gmatch(fs.readFile("tools/studio/print_ids.luau"), 'match%(part%.Name, "([^"]+)"%)') do -- it finds all our names in Studio
+	for _, set in ids.meshes do
+		for key in set do
+			local name = if string.sub(pattern, 2, 2) == "(" then key .. ".001" else key
+			assert(string.match(name, pattern) == key, `print_ids.luau does not see {name}`)
+		end
+	end
+end
 local function names(change)
 	local lines, n = {}, 0
 	local function put(name)
