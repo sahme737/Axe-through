@@ -17,8 +17,8 @@ for _, d in { "build", dir, dir .. "/assets", dir .. "/src", dir .. "/src/shared
 		fs.writeDir(d)
 	end
 end
-local MODELS, THEME, CASTS = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Config/Casts.luau"
-for _, f in { MODELS, THEME, CASTS, "assets/ids.json" } do
+local MODELS, THEME = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau"
+for _, f in { MODELS, THEME, "assets/ids.json" } do
 	fs.writeFile(`{dir}/{f}`, fs.readFile(f))
 end
 if fs.isDir("src/shared/Skins") then -- the real ids are in
@@ -82,11 +82,7 @@ local all = names(function()
 end)
 ok, said = paste("--from", dir .. "/out.txt")
 assert(ok and string.find(said, all .. " ids read"), said)
-local NO_METAL = { seats = true, library = true, garden = true } -- all wood, cloth, leaves
-local casts = {} -- which pictures the sets of Config/Casts have
-for set, letters in string.gmatch(read(CASTS), '\n\t(%w+) = "([CNRM]+)",') do
-	casts[set] = letters
-end
+local plan = serde.decode("json", fs.readFile("assets/skins.json")) -- which maps a skin has
 local skins, maps = 0, 0
 for _, f in fs.readDir(dir .. "/src/shared/Skins") do
 	local s = serde.decode("json", read("src/shared/Skins/" .. f))
@@ -97,19 +93,10 @@ for _, f in fs.readDir(dir .. "/src/shared/Skins") do
 		f
 	)
 	local flat = string.find(f, "^workshop_") ~= nil
-	local letters = casts[string.split(f, ".")[1]]
-	assert(
-		if letters
-			then (s.properties.NormalMap ~= nil) == (string.find(letters, "N") ~= nil) and (s.properties.MetalnessMap ~= nil) == (string.find(
-				letters,
-				"M"
-			) ~= nil) and s.properties.RoughnessMap ~= nil
-			else (s.properties.NormalMap ~= nil) ~= flat and (s.properties.MetalnessMap ~= nil) == (not flat and not NO_METAL[string.split(
-				f,
-				"."
-			)[1]]) and (s.properties.RoughnessMap ~= nil) ~= flat,
-		f .. ": maps"
-	)
+	local letters = (plan[string.split(f, ".")[1]] or { maps = "CNRM" }).maps
+	for letter, map in { N = "NormalMap", R = "RoughnessMap", M = "MetalnessMap" } do
+		assert((s.properties[map] ~= nil) == (not flat and string.find(letters, letter) ~= nil), f .. ": " .. map)
+	end
 	for name in s.properties do
 		maps += if string.sub(name, -3) == "Map" and not flat then 1 else 0
 	end
@@ -268,9 +255,14 @@ do -- none
 	assert(#h.errors == 0, h.errors[1])
 end
 
--- the harness does not notice attributes that change
+-- 20 at a time: until the last one is in. The harness does not notice attributes that change
 local function arrived(h)
 	local home = h.game:GetService("ReplicatedStorage").ToyMeshes
+	for _ = 1, 100 do
+		if home:GetAttribute("Loading") > 0 then
+			h.step(1 / 60, 60)
+		end
+	end
 	assert(home:GetAttribute("Loading") == 0, "still loading")
 	H.sigFor(home, "AttributeChanged"):Fire("Loading")
 	h.step(1 / 60, 2)
@@ -314,7 +306,6 @@ do -- they arrive while you are in the menu
 		came += 1
 	end)
 	assert(count(PM.build("talon", look(), { show = true })) == 0 and not MeshKit.whole("talonMenu"))
-	h.step(1 / 60, 180)
 	arrived(h)
 	assert(
 		came == 1 and MeshKit.whole("talonMenu") and count(PM.build("talon", look(), { show = true })) == need(Data, "talonMenu", "Rubber"),
@@ -384,7 +375,6 @@ n, stands, set = inSet(h)
 assert(n == 0 and stands == 0 and not set:FindFirstChild("Night", true), "meshes without ids")
 h = bench({ wait = 1 })
 assert(inSet(h) == 0)
-h.step(1 / 60, 120)
 arrived(h)
 n, stands = inSet(h)
 assert(n == 21 and stands >= 1, `late: {n} things, {stands} stands`)

@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = require(script.Parent.Config.Models)
+local MeshOrder = require(script.Parent.Config.MeshOrder)
 local Soft = require(script.Parent.Soft)
 
 local MeshKit = {}
@@ -474,23 +475,102 @@ end
 
 export type Entry = { slot: string, template: MeshPart, size: Vector3, center: Vector3, spin: Vector3?, axis: Vector3?, skinned: boolean }
 local FOLDER = "ToyMeshes"
-local TRIES, PATIENCE = 3, 40 -- per mesh; seconds
 local folder: Instance? = nil
+local keysOf: { [string]: { string } } = {} -- set -> its meshes
+for key, info in Data.Meshes do
+	keysOf[info.set] = keysOf[info.set] or {}
+	table.insert(keysOf[info.set], key)
+end
+
+-- The queue: MeshOrder.Parallel calls at a time, what the first map needs first (Config/MeshOrder). One that fails goes back into the
+-- queue; nobody waits for it any more, it serves whatever is built after it has come.
+type Job = { key: string, set: string, id: string, skin: Instance?, rank: number, tries: number }
+local queue: { Job } = {} -- the next one is the last
+local open: { [string]: Job } = {} -- all that are neither here nor given up
+local fresh: { [string]: string } = {} -- key -> set: no answer yet, not even a bad one
+local working = 0
+
+local function sortQueue()
+	table.sort(queue, function(a: Job, b: Job): boolean
+		if a.rank ~= b.rank then
+			return a.rank > b.rank
+		end
+		return a.key > b.key
+	end)
+end
+
+local function fetch(id: string): any
+	return game:GetService("AssetService"):CreateMeshPartAsync(Content.fromUri(id), {
+		CollisionFidelity = Enum.CollisionFidelity.Box,
+		RenderFidelity = Enum.RenderFidelity.Automatic, -- lighter from 250 studs away, lightest from 500
+	})
+end
+
+local pump: () -> ()
+
+local function settle(job: Job, part: MeshPart?, why: string)
+	local home = folder :: Instance
+	open[job.key], fresh[job.key] = nil, nil
+	if part then
+		part.Name = job.key
+		part.Anchored = true
+		if job.skin then
+			job.skin:Clone().Parent = part
+		end
+		part.Parent = home
+	else
+		warn(`[MeshKit] {job.key} failed to load, using parts: {why}`)
+		home:SetAttribute("Total", (home:GetAttribute("Total") :: number) - 1)
+	end
+	home:SetAttribute("Loading", (home:GetAttribute("Loading") :: number) - 1)
+end
+
+local function work()
+	while #queue > 0 do
+		local job = table.remove(queue) :: Job
+		job.tries += 1
+		local over = false
+		task.delay(MeshOrder.Patience, function()
+			if not over then -- one that never answers must not keep the others waiting: somebody else takes this place
+				over = true
+				working -= 1
+				settle(job, nil, "no answer")
+				pump()
+			end
+		end)
+		local ok, result = pcall(fetch, job.id)
+		if over then
+			return
+		end
+		over = true
+		fresh[job.key] = nil
+		if ok and result then
+			settle(job, result :: MeshPart, "")
+		elseif job.tries < MeshOrder.Tries then
+			task.delay(MeshOrder.Again * job.tries, function()
+				table.insert(queue, job)
+				sortQueue()
+				pump()
+			end)
+		else
+			settle(job, nil, tostring(result))
+		end
+	end
+	working -= 1
+end
+
+function pump()
+	while working < MeshOrder.Parallel and #queue > 0 do
+		working += 1
+		task.spawn(work)
+	end
+end
 
 function MeshKit.loadServer()
-	local AssetService = game:GetService("AssetService")
 	local skins = script.Parent:FindFirstChild("Skins")
 	local home = Instance.new("Folder")
 	home.Name = FOLDER
 	folder = home
-	local left, total = 0, 0
-	home:SetAttribute("Total", -1) -- how many a client has to wait for: they may arrive after the news that all are loaded
-	local function done(n: number)
-		left += n
-		home:SetAttribute("Loading", left)
-	end
-	done(0)
-	home.Parent = ReplicatedStorage
 	for key, id in Data.Ids do
 		local info = Data.Meshes[key]
 		local skin = if info and info.skin and skins then skins:FindFirstChild(info.skin) else nil
@@ -498,53 +578,52 @@ function MeshKit.loadServer()
 		if id == "" or (info and info.skin and not skin) then
 			continue
 		end
-		done(1)
-		total += 1
-		local settled = false
-		local function settle(part: MeshPart?, why: string)
-			if settled then
-				return
-			end
-			settled = true
-			if part then
-				part.Name = key
-				part.Anchored = true
-				if skin then
-					skin:Clone().Parent = part
-				end
-				part.Parent = home
-			else
-				warn(`[MeshKit] {key} failed to load, using parts: {why}`)
-				total -= 1
-				if home:GetAttribute("Total") ~= -1 then
-					home:SetAttribute("Total", total)
-				end
-			end
-			done(-1)
-		end
-		task.spawn(function()
-			local why = ""
-			for try = 1, TRIES do
-				local ok, result = pcall(function(): any
-					return AssetService:CreateMeshPartAsync(Content.fromUri(id), {
-						CollisionFidelity = Enum.CollisionFidelity.Box,
-						RenderFidelity = Enum.RenderFidelity.Automatic, -- lighter from 250 studs away, lightest from 500
-					})
-				end)
-				if ok and result then
-					settle(result :: MeshPart, "")
-					return
-				end
-				why = tostring(result)
-				if try < TRIES then
-					task.wait(try * 2)
-				end
-			end
-			settle(nil, why)
-		end)
-		task.delay(PATIENCE, settle, nil, "no answer") -- one that never answers must not keep the others waiting
+		local set = if info then info.set else ""
+		local job: Job = { key = key, set = set, id = id, skin = skin, rank = MeshOrder.Rank[set] or math.huge, tries = 0 }
+		open[key], fresh[key] = job, set
+		table.insert(queue, job)
 	end
-	home:SetAttribute("Total", total)
+	sortQueue()
+	home:SetAttribute("Total", #queue) -- how many a client has to wait for: they may arrive after the news that all are loaded
+	home:SetAttribute("Loading", #queue)
+	home.Parent = ReplicatedStorage
+	pump()
+end
+
+-- These sets come next, whatever else is waiting (a mission was picked): ranks below 1 go before all of Config/MeshOrder. Server.
+function MeshKit.prefer(sets: { string }, rank: number)
+	for _, job in open do
+		if table.find(sets, job.set) then
+			job.rank = math.min(job.rank, rank)
+		end
+	end
+	sortQueue()
+end
+
+-- A mesh of these sets that has not been answered for even once, nil = none: building now is as good as it gets. Server.
+function MeshKit.waiting(sets: { string }): string?
+	for key, set in fresh do
+		if table.find(sets, set) then
+			return key
+		end
+	end
+	return nil
+end
+
+-- How many meshes of these sets have come, and whether that is all there will be. Server.
+function MeshKit.progress(sets: { string }): (number, boolean)
+	local home = folder
+	local n, final = 0, true
+	for _, set in sets do
+		for _, key in keysOf[set] or {} do
+			if home and home:FindFirstChild(key) then
+				n += 1
+			elseif open[key] then
+				final = false
+			end
+		end
+	end
+	return n, final
 end
 
 local function find(): Instance?
@@ -567,15 +646,50 @@ local function complete(home: Instance): boolean
 	return true
 end
 
--- fn() once, when the last mesh has arrived. Never when they are all there already, or when there are none.
-function MeshKit.onReady(fn: () -> ())
+-- Is all of these sets here, with its pictures? Also when no more will come: what is missing then stays parts.
+function MeshKit.ready(sets: { string }): boolean
 	local home = find()
 	if not home or complete(home) then
+		return true
+	end
+	for _, set in sets do
+		for _, key in keysOf[set] or {} do
+			if (Data.Ids[key] or "") ~= "" then
+				local template = home:FindFirstChild(key)
+				if not template or (Data.Meshes[key].skin and not template:FindFirstChildOfClass("SurfaceAppearance")) then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Has this device fetch the shapes and pictures of these sets now, so that what is swapped to them is not unseen for a moment. Yields.
+function MeshKit.preload(sets: { string })
+	local home, list = find(), {}
+	for _, set in if home then sets else {} do
+		for _, key in keysOf[set] or {} do
+			table.insert(list, (home :: Instance):FindFirstChild(key))
+		end
+	end
+	pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync(list)
+	end)
+end
+
+-- fn() once, when the last mesh has arrived, or the last of `sets`. Never when they are all there already, or when there are none.
+function MeshKit.onReady(fn: () -> (), sets: { string }?)
+	local home = find()
+	local function arrived(): boolean
+		return if sets then MeshKit.ready(sets) else complete(home :: Instance)
+	end
+	if not home or arrived() then
 		return
 	end
 	local links: { RBXScriptConnection } = {}
 	local function look()
-		if #links > 0 and complete(home) then
+		if #links > 0 and arrived() then
 			for _, link in links do
 				link:Disconnect()
 			end
@@ -600,47 +714,51 @@ function MeshKit.meshesFor(set: string): { [string]: { Entry } }
 	end
 	local all = complete(home) -- read before looking: what comes later is seen next time
 	local broken: { [string]: boolean } = {}
-	for key, info in Data.Meshes do
-		if info.set == set then
-			local template = home:FindFirstChild(key)
-			local skinned = template ~= nil and template:FindFirstChildOfClass("SurfaceAppearance") ~= nil
-			if template and template:IsA("MeshPart") and (skinned or not info.skin) then
-				out[info.piece] = out[info.piece] or {}
-				table.insert(out[info.piece], {
-					slot = info.slot,
-					template = template,
-					size = info.size,
-					center = info.center,
-					spin = info.spin,
-					axis = info.axis,
-					skinned = skinned,
-				})
-			else
-				broken[info.piece] = true
-			end
+	for _, key in keysOf[set] or {} do
+		local info = Data.Meshes[key]
+		local template = home:FindFirstChild(key)
+		local skinned = template ~= nil and template:FindFirstChildOfClass("SurfaceAppearance") ~= nil
+		if template and template:IsA("MeshPart") and (skinned or not info.skin) then
+			out[info.piece] = out[info.piece] or {}
+			table.insert(out[info.piece], {
+				slot = info.slot,
+				template = template,
+				size = info.size,
+				center = info.center,
+				spin = info.spin,
+				axis = info.axis,
+				skinned = skinned,
+			})
+		else
+			broken[info.piece] = true
 		end
 	end
 	for piece in broken do
 		out[piece] = nil
 	end
-	if all then
+	if all or (next(broken) == nil and next(out) ~= nil) then
 		cached[set] = out
 	end
 	return out
 end
 
+function MeshKit.known(set: string): boolean
+	return keysOf[set] ~= nil
+end
+
 -- Is there such a set, and is all of it here? For things that would look odd half and half, like a jet.
 function MeshKit.whole(set: string): boolean
-	local pieces, any = MeshKit.meshesFor(set), false
-	for _, info in Data.Meshes do
-		if info.set == set then
-			any = true
-			if not pieces[info.piece] then
-				return false
-			end
+	local keys = keysOf[set]
+	if not keys then
+		return false
+	end
+	local pieces = MeshKit.meshesFor(set)
+	for _, key in keys do
+		if not pieces[Data.Meshes[key].piece] then
+			return false
 		end
 	end
-	return any
+	return true
 end
 
 -- The two corners of the upright box round one spec.

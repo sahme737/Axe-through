@@ -1,6 +1,7 @@
 --!strict
 -- Builds the map that is on into workspace.House: the house itself, or server/Maps/<Id>. See docs/OPS.md 7.
 --   HouseBuilder.onStand(fn) -> now and after every change, once the map can be flown through
+--   HouseBuilder.stale()   -> the house stands with plain parts whose meshes have come since; HouseBuilder.again() builds it once more
 --   HouseBuilder.use(id)   -> clears the old one away, changes Layout, builds the new one, sets the light
 -- MatchState attributes: Map = id; MapReady = the folder is complete; MapParts = how many parts it has.
 -- Names other systems use: "FanBlades" and "FrontDoor" (models, pivot on the axle / hinge), "KettleSpout" and "KettleLid",
@@ -13,7 +14,9 @@ local Layout = require(ReplicatedStorage.Shared.Layout)
 local Collide = require(ReplicatedStorage.Shared.Collide)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Soft = require(ReplicatedStorage.Shared.Soft)
+local MeshKit = require(ReplicatedStorage.Shared.MeshKit)
 local Sculpt = require(ReplicatedStorage.Shared.Sculpt)
+local MeshOrder = require(ReplicatedStorage.Shared.Config.MeshOrder)
 local Places = require(ReplicatedStorage.Shared.Config.Places)
 local Kit = require(House.Kit)
 local Shell = require(House.Shell)
@@ -194,11 +197,14 @@ function HouseBuilder.onStand(fn: () -> ())
 	end
 end
 
+local built = 0 -- how many meshes of its own it could be built with
+local settled = false -- nothing more will come for it
+
 -- Another map in the same server. Nobody may be flying. Does not yield; clients see MapReady when it is complete.
-function HouseBuilder.use(id: string)
+function HouseBuilder.use(id: string, afresh: boolean?)
 	local state = ReplicatedStorage:FindFirstChild("MatchState")
 	local old = workspace:FindFirstChild("House")
-	if old and old:GetAttribute("Map") == id then
+	if old and old:GetAttribute("Map") == id and not afresh then
 		return
 	end
 	if state then
@@ -216,6 +222,7 @@ function HouseBuilder.use(id: string)
 	if state then
 		state:SetAttribute("Map", id)
 	end
+	built, settled = MeshKit.progress(MeshOrder.map(id))
 	local house = HouseBuilder.build()
 	local parts = 0
 	for _, d in house:GetDescendants() do
@@ -238,14 +245,27 @@ function HouseBuilder.use(id: string)
 	end
 end
 
+-- Mission maps are built for every flight; only the house may stand for hours.
+function HouseBuilder.stale(): boolean
+	if settled or Layout.map ~= "House" then
+		return false
+	end
+	local n, final = MeshKit.progress(MeshOrder.map("House"))
+	settled = final and n <= built
+	return final and n > built
+end
+
+function HouseBuilder.again()
+	HouseBuilder.use("House", true)
+end
+
 -- A server for Battle only (docs/OPS.md 2)
 function HouseBuilder.battle(): boolean
 	return (Places.Battle ~= 0 and game.PlaceId == Places.Battle) or workspace:GetAttribute("StartMode") == "Battle"
 end
 
 function HouseBuilder.init(_ctx: any)
-	Soft.wait(12) -- before the first map: later ones find the meshes ready
-	Sculpt.wait(8)
+	Sculpt.wait("House", MeshOrder.Start) -- all other services start after this one
 	HouseBuilder.use("House") -- also in the hangar: the opening film plays in the real living room
 end
 

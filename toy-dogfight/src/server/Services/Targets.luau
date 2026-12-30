@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Broadcast = require(script.Parent.Parent.Broadcast)
+local HouseBuilder = require(script.Parent.HouseBuilder)
 local Ballistics = require(Shared.Ballistics)
 local Combat = require(Shared.Config.Combat)
 local Economy = require(Shared.Economy)
@@ -468,6 +469,9 @@ end
 
 function Targets.init(context: { [string]: any })
 	ctx = context
+	HouseBuilder.onStand(function()
+		solids = nil -- the same map built once more is new furniture too
+	end)
 	local state = ReplicatedStorage:WaitForChild("MatchState")
 	TargetRules.follow(state)
 	folder = Instance.new("Folder")

@@ -130,7 +130,9 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		lq.block(L.brass, v3(4.9, 0.18, 0.18), v3(0, 0, 2.4 + s * 2.4))
 	end
 	lq.block({ c = rgb(190, 214, 230), r = 0.3, t = 0.85 }, v3(4.7, 0.05, 4.7), v3(0, 0, 2.4))
-	lq.block(L.iron, v3(0.9, 0.9, 0.3), v3(1.2, -0.35, 4.95)) -- the lock
+	lq.drum(L.iron, v3(1.2, -0.35, 4.95), Z, 0.9, 0.3) -- the lock
+	lq.drum(L.brass, v3(1.2, -0.35, 5.02), Z, 0.62, 0.22)
+	lq.drum(L.iron, v3(1.2, -0.35, 5.05), Z, 0.44, 0.22)
 	lq.ball({ c = rgb(255, 120, 50), m = M.Neon }, Vector3.one * 0.2, v3(1.2, -0.35, 5.12))
 	local coals: { BasePart } = {} -- his eyes: cold, until something wakes them
 	for _, d in model:GetDescendants() do
@@ -343,7 +345,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		local hood = ease(T, SHUT - 0.6, SHUT)
 		local hinge = origin * cfn(SPOT + v3(2.4, TOP + 3.12, 0)) * ang(0, rad(-90), 0) * ang(rad(-96 * (1 - hood ^ 2)), 0, 0)
 		lid.place(hinge)
-		local edge = (hinge * cfn(-1.8, 0.1, 4)).Position
+		local edge = (hinge * cfn(-1.8, 0.1, 2.5)).Position -- far enough in: his fist stays off his mouth
 		rook.pose(base, {
 			lean = v3(mix(3, -9, press) - froze * 2, turned * 6, 0),
 			head = v3(mix(2, -6, press) + froze * 3 + turned * 14, mix(0, 14, froze) * (1 - turned), 0),

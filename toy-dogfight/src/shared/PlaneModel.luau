@@ -1607,14 +1607,6 @@ function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOpti
 			meshes = if smooth then planeId else nil,
 			parts = others,
 		})
-		local root = model.PrimaryPart :: BasePart
-		for _, d in model:GetChildren() do -- meshes know their place on the plane, here they stand about their own middle
-			local joint = if d:IsA("MeshPart") then root:FindFirstChild(d.Name) else nil
-			if joint and joint:IsA("JointInstance") then
-				joint.C0 = CFrame.new(-center * scale) * joint.C0;
-				(d :: BasePart).CFrame = joint.C0
-			end
-		end
 		model:SetAttribute("Piece", piece)
 		local offset = CFrame.new(center * scale)
 		for _, d in model:GetChildren() do

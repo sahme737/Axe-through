@@ -287,6 +287,8 @@ local train: TrainModel.Train? = nil
 local trainShown = false
 local trainPrize: boolean? = nil
 local trainFolder: Instance? = nil
+local trainMeshes = 0 -- how many of its uploaded pieces it was built with
+local trainStale = false
 
 local function parkTrain()
 	local t = train
@@ -297,9 +299,24 @@ local function parkTrain()
 	end
 end
 
+local function meshesOfTrain(): number
+	local n = if MeshKit.meshesFor("pickups").firework then 1 else 0 -- the prize on the wagon
+	for _ in MeshKit.meshesFor("train") do
+		n += 1
+	end
+	return n
+end
+
 local function buildTrain()
+	local old = train
+	if old then
+		for _, name in TrainModel.Order do
+			(old :: any)[name]:Destroy()
+		end
+	end
+	trainMeshes, trainStale = meshesOfTrain(), false
 	local t = TrainModel.build({ detail = detail })
-	train = t
+	train, trainPrize = t, nil
 	parkTrain()
 	for _, name in TrainModel.Order do
 		(t :: any)[name].Parent = home
@@ -357,7 +374,8 @@ local function buildOne()
 			return
 		end
 	end
-	if not train and #Layout.Track > 0 then
+	-- meshes that arrived late: taken over while it is parked out of sight, never on the rails
+	if #Layout.Track > 0 and (not train or (trainStale and not trainShown)) then
 		buildTrain()
 	end
 end
@@ -431,6 +449,7 @@ end
 local function poll()
 	local slots, pickups = match:FindFirstChild("Slots"), match:FindFirstChild("Pickups")
 	trainFolder = trainFolder or match:FindFirstChild("Train")
+	trainStale = train ~= nil and trainMeshes ~= meshesOfTrain()
 	chooseRiders()
 	for n, p in planes do
 		p.folder = p.folder or (slots and slots:FindFirstChild(tostring(n)))

@@ -1,7 +1,8 @@
 --!nocheck
 -- Pretends that our jets and the workshop are uploaded: gives every slot of Config/Models a made-up id, and Roblox hands
 -- out empty meshes for them. Call before anything is built.
---   Uploads.load(h, { only = fn(key) -> boolean?, skins = fn(name) -> boolean?, fail = fn(key) -> boolean?, wait = seconds? })
+--   Uploads.load(h, { only = fn(key) -> boolean?, skins = fn(name) -> boolean?, fail = fn(key, try) -> boolean?, wait = seconds or fn(key, try) -> seconds?,
+--     every = true: also the sets without pictures, asked = fn(key, try), answered = fn(key, try) })
 local Uploads = {}
 
 local function yes()
@@ -37,7 +38,7 @@ function Uploads.load(h, options)
 			s.Name, s.Parent = info.skin, folder
 		end
 		n += 1
-		Data.Ids[key] = if ours[info.set] and only(key) then "rbxassetid://" .. n else ""
+		Data.Ids[key] = if (o.every or ours[info.set]) and only(key) then "rbxassetid://" .. n else ""
 		byId["rbxassetid://" .. n] = key
 	end
 	folder.Parent = shared
@@ -46,18 +47,30 @@ function Uploads.load(h, options)
 			return uri
 		end,
 	}
+	local tries = {}
 	h.services.AssetService = {
 		CreateMeshPartAsync = function(_, uri)
-			if o.wait then
-				h.env.task.wait(o.wait)
+			local key = byId[uri]
+			tries[key] = (tries[key] or 0) + 1
+			local try = tries[key]
+			if o.asked then
+				o.asked(key, try)
 			end
-			assert(not fail(byId[uri]), "HTTP 403")
+			if o.wait then
+				h.env.task.wait(if type(o.wait) == "function" then o.wait(key, try) else o.wait)
+			end
+			if o.answered then
+				o.answered(key, try)
+			end
+			assert(not fail(key, try), "HTTP 403")
 			local part = new("MeshPart")
 			part:SetAttribute("Key", byId[uri]) -- for the pictures of tools/blender/models
 			return part
 		end,
 	}
-	MeshKit.loadServer()
+	if not o.boot then -- boot: the server's own start does it
+		MeshKit.loadServer()
+	end
 end
 
 return Uploads

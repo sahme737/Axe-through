@@ -4,7 +4,6 @@
 --   Soft.folder(root)               -> swaps every part under root that gains by it; call it once, when all of it is built
 --   Soft.swap(part, scale?)         -> the soft one in its place with everything it had, or the part itself
 --   Soft.joints(boxes)              -> which boxes lie flush against each other and must stay sharp, or a groove would show
---   Soft.wait(seconds)              -> the server waits for the meshes before it builds
 -- Stretching a rounded box stretches its corners, so there is one mesh per class of proportions: for x, y and z one letter, the
 -- share of that side which is round. Shapes: tools/blender/soft/kit.py. Ids: assets/ids.json (soft_*). Without them all stays plain.
 -- Opt out: attribute Sharp = true on a part or on any folder or model above it.
@@ -137,25 +136,6 @@ local function template(key: string): MeshPart?
 	return if found and found:IsA("MeshPart") then found else nil
 end
 
-function Soft.wait(seconds: number)
-	local till = os.clock() + seconds
-	while os.clock() < till do
-		local folder = ReplicatedStorage:FindFirstChild("ToyMeshes")
-		local open = false
-		for key, id in Data.Ids do
-			if id ~= "" and string.sub(key, 1, 5) == "soft_" and not template(key) then
-				open = true
-				break
-			end
-		end
-		if not open or not folder or folder:GetAttribute("Loading") == 0 then
-			return
-		end
-		task.wait(0.1)
-	end
-	warn("[Soft] the rounded meshes are late: this map keeps its sharp parts")
-end
-
 function Soft.make(shape: Shape, size: Vector3, scale: Scale?): MeshPart?
 	local key = Soft.class(shape, size, scale)
 	local from = if key then template(key) else nil
@@ -229,8 +209,12 @@ local function replace(part: BasePart, shape: Shape, scale: Scale): BasePart
 	end
 	local parent = part.Parent
 	new.Parent = parent
-	if parent and parent:IsA("Model") and parent.PrimaryPart == part then
-		parent.PrimaryPart = new
+	local above: Instance? = parent
+	while above do -- a part can also hold a model further up: the block tower by its first block
+		if above:IsA("Model") and above.PrimaryPart == part then
+			above.PrimaryPart = new
+		end
+		above = above.Parent
 	end
 	part:Destroy()
 	return new

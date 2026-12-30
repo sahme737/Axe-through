@@ -1,5 +1,5 @@
 """Furniture and still props: one mesh each, one set of pictures (Color, Normal, Roughness, Metalness) for each group of things.
-  python3 bake.py <group> [--size 1024] [--work build/furniture] [--out <upload>/furniture] [--quick]
+  python3 bake.py <group> [--size 1024] [--work build/furniture] [--out DIR]   (then tools/blender/pictures.py brings it to the upload folder) [--quick]
 A group is a module with THINGS = {piece: function -> [Prim, ...]} in the frame the builder in the game uses, SIZE, REACH (how far shade
 reaches, studs). Writes <work>/<group>.json (for tools/story/shots.mjs), <group>_<map>.png, <out>/<group>.glb (turned half round, as Studio
 wants it), and <work>/<group>.txt with the lines for Config/Models (tools/paste_ids.py --slots)."""
@@ -93,7 +93,7 @@ def job(k):
 
 def main():
     global JOBS
-    ap = argparse.ArgumentParser(); ap.add_argument("group"); ap.add_argument("--size", type=int); ap.add_argument("--work", default=ROOT + "/build/furniture"); ap.add_argument("--out", default="/mnt/project-files/ToyDogfight/upload/furniture"); ap.add_argument("--quick", action="store_true"); ap.add_argument("--only", default="")
+    ap = argparse.ArgumentParser(); ap.add_argument("group"); ap.add_argument("--size", type=int); ap.add_argument("--work", default=ROOT + "/build/furniture"); ap.add_argument("--out", default=ROOT + "/build/furniture"); ap.add_argument("--quick", action="store_true"); ap.add_argument("--only", default="")
     A = ap.parse_args(); G = importlib.import_module(A.group) if os.path.exists(f'{HERE}/{A.group}.py') else importlib.import_module('cast').module(A.group); size = A.size or G.SIZE; size = size // 2 if A.quick else size; over = 1 if A.quick else 2; os.makedirs(A.work, exist_ok=True); t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     things, prims, shade_only = {}, [], {}
@@ -188,6 +188,6 @@ def glb(A, whole, slot="Baked", slots={}):
     for name, (V, T, N, U, mid) in whole.items():
         o = bpy.data.objects[f"{A.group}_{name}_{slots.get(name, slot)}"]; s = np.ptp(V, axis=0); d = o.dimensions; assert abs(d.x - s[0]) + abs(d.y - s[2]) + abs(d.z - s[1]) < .02, (name, d[:], s); assert len(o.data.polygons) == len(T), (name, len(o.data.polygons), len(T))
     for k in ("Color", "Normal", "Roughness", "Metalness"):
-        if os.path.exists(f"{A.work}/{A.group}_{k}.png"): shutil.copy(f"{A.work}/{A.group}_{k}.png", A.out)
+        if A.out != A.work and os.path.exists(f"{A.work}/{A.group}_{k}.png"): shutil.copy(f"{A.work}/{A.group}_{k}.png", A.out)
 
 if __name__ == "__main__": main()

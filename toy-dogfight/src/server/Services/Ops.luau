@@ -73,6 +73,9 @@ local Config = require(Shared.Config.Ops)
 local Economy = require(Shared.Economy)
 local Flight = require(Shared.Flight)
 local HouseBuilder = require(script.Parent.HouseBuilder)
+local MeshKit = require(ReplicatedStorage.Shared.MeshKit)
+local MeshOrder = require(ReplicatedStorage.Shared.Config.MeshOrder)
+local Sculpt = require(ReplicatedStorage.Shared.Sculpt)
 local Layout = require(Shared.Layout)
 local MatchConfig = require(Shared.Config.Match)
 local Net = require(Shared.Net)
@@ -1201,6 +1204,10 @@ local function takeOff(n: number)
 	end
 end
 
+function Ops.at(player: Player): string? -- the map their client has complete, "film" for a cutscene or the card, nil = still loading
+	return here[player]
+end
+
 function Ops.watching(n: number): boolean -- a film, or their client has not all of the map yet
 	local player = ctx.Slots.player(n)
 	return player ~= nil and here[player] ~= Layout.map
@@ -1931,6 +1938,8 @@ function Ops.start(id: string, level: number, by: Player?, squad: { Player })
 		m.shares[i] = 1
 	end
 	Ops.active = m
+	MeshKit.prefer(MeshOrder.Bosses[def.map] or {}, 0)
+	MeshKit.prefer(MeshOrder.map(def.map), -1) -- a young server may still be fetching: this map is next
 	for _, list in { stats, spare, crashes, spree, waiting, broken, pressed, wishes, flew } :: { any } do
 		table.clear(list)
 	end
@@ -2141,7 +2150,8 @@ function Ops.step(dt: number, time: number)
 		return
 	end
 	if m.state == "loading" then
-		if now - m.since > 0.1 then
+		local waited = now - m.since
+		if waited > 0.1 and (waited > MeshOrder.Mission or not Sculpt.waiting(m.def.map)) then
 			HouseBuilder.use(m.def.map)
 			now = workspace:GetServerTimeNow()
 			state(m, "brief")

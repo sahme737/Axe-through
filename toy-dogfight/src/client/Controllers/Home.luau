@@ -207,16 +207,38 @@ end
 
 -- The plane -----------------------------------------------------------------------------------------------------------
 
-local function drawPlane()
+-- Are the uploaded meshes of this plane here and fetched? The first time they are not, the menu draws it again as soon as they are
+local fetched: { [string]: boolean } = {}
+local drawPlane: () -> ()
+local function meshes(id: string): boolean
+	if fetched[id] == nil then
+		local sets = { "soft", if MeshKit.known(id .. "Menu") then id .. "Menu" else id, "stand" }
+		fetched[id] = MeshKit.ready(sets)
+		MeshKit.onReady(function()
+			task.spawn(function()
+				MeshKit.preload(sets)
+				fetched[id] = true
+				if open then
+					drawPlane()
+				end
+			end)
+		end, sets)
+	end
+	return fetched[id]
+end
+
+function drawPlane()
 	if ctx.Hangar.isOpen() then -- something else stands there now
 		return
 	end
 	local id, look = UiKit.myLook(Paints.Squad)
 	local me = Players.LocalPlayer.UserId
-	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{Avatars.ready(me)}{MeshKit.whole(id .. "Menu")}`
+	local key = `{id}{look.mastery}{look.paint}{look.decal}{look.propeller}{Avatars.ready(me)}|`
+	local inPlace = HangarSet.key() == key .. "false"
+	key ..= tostring(meshes(id))
 	if key ~= HangarSet.key() then
 		look.rider = not MeshKit.whole(id .. "Menu") -- an empty cockpit: you stand beside it. The uploaded jets have smoked glass
-		HangarSet.plane(PlaneModel.build(id, look, { fine = true, show = true, scale = HangarSet.fit(id) }), key)
+		HangarSet.plane(PlaneModel.build(id, look, { fine = true, show = true, scale = HangarSet.fit(id) }), key, inPlace)
 	end
 	HangarSet.crew({ { who = me, kind = 1, at = "owner" } })
 	local text = string.upper(if Kits.Planes[id] then Kits.Planes[id].name else id)
@@ -224,7 +246,7 @@ local function drawPlane()
 	plate.line.Size = off(Bold.width(text, plate.name.TextSize / 0.72, "name"), 2)
 	local want = Progress.nextPlane()
 	if want then
-		HangarSet.next(PlaneModel.build(want, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { detail = not small, fine = not small, show = true, scale = HangarSet.fit(want) * 0.9 }), `{want}{MeshKit.whole(want .. "Menu")}`)
+		HangarSet.next(PlaneModel.build(want, { paint = "p_classic", decal = "", trail = "", burst = "", propeller = "", team = Paints.Squad } :: any, { detail = not small, fine = not small, show = true, scale = HangarSet.fit(want) * 0.9 }), `{want}{meshes(want)}`)
 	else
 		HangarSet.next(nil, "")
 	end
@@ -820,11 +842,6 @@ function Home.start(_context: any)
 	end)
 	showHome()
 	drawPlane()
-	MeshKit.onReady(function() -- the uploaded jets arrived after the menu
-		if open then
-			drawPlane()
-		end
-	end)
 	Avatars.onReady(function(id: number)
 		if open and id == Players.LocalPlayer.UserId then
 			drawPlane()

@@ -7,12 +7,12 @@
 --   Sculpt.over(parent, "seats", "sofa", cf, { from = from }) -> the mesh, or nil
 --   Sculpt.make("table", "radio", cf, size?)                 -> a mesh that nobody has put anywhere yet, or nil
 --   Sculpt.has("table", "radio")                             is it there?
---   Sculpt.waiting()                                         the first one that is still on its way (Sculpt.wait: HouseBuilder waits a little)
+--   Sculpt.waiting(map)                                      a mesh of that map that is on its way for the first time (one that failed is not waited for)
+--   Sculpt.wait(map, seconds)                                the server waits for them before it builds
 -- cf: where the thing's own origin stands, turned like the builder's group. The names of sets and pieces: Config/Models.
 local MeshKit = require(script.Parent.MeshKit)
-local Data = require(script.Parent.Config.Models)
+local MeshOrder = require(script.Parent.Config.MeshOrder)
 local Casts = require(script.Parent.Config.Casts)
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Sculpt = {}
 Sculpt.Sets = { "table", "keepsake", "seats", "living", "library", "cloth", "kitchen", "garden", "store", "halls", "mission" }
@@ -40,33 +40,21 @@ function Sculpt.has(set: string, piece: string): boolean
 	return entry(set, piece) ~= nil
 end
 
-function Sculpt.waiting(): string?
-	local home = ReplicatedStorage:FindFirstChild("ToyMeshes")
-	if not home or home:GetAttribute("Loading") == 0 then
-		return nil
-	end
-	for key, id in Data.Ids do
-		local info = Data.Meshes[key]
-		if
-			id ~= ""
-			and info
-			and (table.find(Sculpt.Sets, info.set) or table.find(Sculpt.CastSets, info.set))
-			and not home:FindFirstChild(key)
-		then
-			return key
-		end
-	end
-	return nil
+function Sculpt.waiting(map: string): string?
+	return MeshKit.waiting(MeshOrder.map(map))
 end
 
-function Sculpt.wait(seconds: number)
+function Sculpt.wait(map: string, seconds: number)
+	local sets = MeshOrder.map(map)
 	local till = os.clock() + seconds
-	while Sculpt.waiting() do
-		if os.clock() > till then
-			warn(`[Sculpt] {Sculpt.waiting()} is late: this map keeps its parts`)
+	local late = MeshKit.waiting(sets)
+	while late do
+		if os.clock() >= till then
+			warn(`[Sculpt] {late} is late: {map} keeps the parts of whatever is not here yet`)
 			return
 		end
 		task.wait(0.1)
+		late = MeshKit.waiting(sets)
 	end
 end
 
@@ -198,9 +186,9 @@ function Sculpt.cast(house: Instance, map: string)
 	if not entries or #entries == 0 then
 		return
 	end
-	-- the casts were made with the hand-made meshes in place: without those their parts are still there and would go missing
+	-- the casts were made with this map's hand-made meshes in place: without those their parts are still there and would go missing
 	if not Sculpt.trace then
-		for _, set in Sculpt.Sets do
+		for _, set in MeshOrder.Furniture[map] or {} do
 			if set ~= "mission" and not MeshKit.whole(set) then -- (no cast touches those)
 				return
 			end

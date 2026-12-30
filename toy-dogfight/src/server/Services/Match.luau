@@ -34,6 +34,7 @@ local Config = require(Shared.Config.Match)
 local Economy = require(Shared.Economy)
 local Goals = require(Shared.Config.Goals)
 local HouseBuilder = require(script.Parent.HouseBuilder)
+local Layout = require(Shared.Layout)
 local Missions = require(Shared.Config.Missions)
 local Net = require(Shared.Net)
 local OpsConfig = require(Shared.Config.Ops)
@@ -67,6 +68,8 @@ local known: { [number]: boolean } = {} -- UserIds that have flown in this match
 local faultAt: { [string]: number } = {}
 local again: { [Player]: boolean } = {} -- pressed FLY AGAIN
 local beatEnds = 0
+local RENEW = { covered = 5, left = 3, look = 0.5 } -- seconds: the results hide the house after so long (Ui.Ending.beats: best), clients need so long for a new one
+local renewAt, renewFrom, renewBy = 0, 0, 0 -- the next look; not before; FLY AGAIN not before
 local battleOnly = false -- a server for Battle: never goes to the Hangar
 local refused: { [Player]: number } = {} -- their last wish could not be granted: Play alone must not send them somewhere else
 local trips: { [Player]: Trip } = {} -- on the way to another server
@@ -254,7 +257,7 @@ function Match.recount()
 	state:SetAttribute("AgainNeed", need)
 	state:SetAttribute("AgainCount", count)
 	if Match.mode == "Battle" and need > 0 and count == need then
-		local soon = math.max(now(), beatEnds) + Config.Phases.again
+		local soon = math.max(now(), beatEnds, renewBy) + Config.Phases.again
 		if soon < Match.endsAt then
 			Match.setEnd(soon)
 		end
@@ -432,6 +435,8 @@ local function results()
 	beatEnds = now() + beat
 	partying = if ko then won else 0
 	table.clear(again)
+	renewFrom = now() + RENEW.covered
+	renewBy = if HouseBuilder.stale() then renewFrom + 1 else 0 -- FLY AGAIN waits for the new house
 	setPhase("Results", Config.Phases.results + beat - Config.Phases.endBeat)
 	Match.recount()
 	ctx.Jobs.reset()
@@ -807,8 +812,38 @@ local function listen()
 	end)
 end
 
+-- The house was built before its meshes came: once more, while nobody flies in it and nobody watches a film in it. In a battle behind
+-- the results, when every screen shows the hangar and the next match leaves the clients time to take it in.
+local function renew(time: number)
+	if time < renewAt or Match.mode == "Op" then
+		return
+	end
+	renewAt = time + RENEW.look
+	if not HouseBuilder.stale() then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		if ctx.Ops.at(player) ~= Layout.map then -- a film, or still loading: one may be about to begin
+			return
+		end
+	end
+	if Match.mode == "Hangar" then
+		HouseBuilder.again()
+	elseif ctx.Slots.humans() == 0 then -- robots among themselves: from the start
+		grounded()
+		HouseBuilder.again()
+		warmup()
+	elseif Match.phase == "Results" and time >= math.max(beatEnds, renewFrom) and Match.endsAt - time >= RENEW.left then
+		for _, slot in ctx.Slots.list do
+			ctx.Planes.away(slot.n) -- the next match puts them on their shelves
+		end
+		HouseBuilder.again()
+	end
+end
+
 local function step(dt: number)
 	local time = now()
+	renew(time)
 	if Match.mode ~= "Battle" or not battleOnly then
 		if Match.mode ~= "Hangar" and ctx.Slots.humans() == 0 then
 			if battleOnly then

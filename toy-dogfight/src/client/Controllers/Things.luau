@@ -967,9 +967,13 @@ end
 local function watch(house: Instance)
 	for _, t in things do
 		t.looked, t.placed = false, false -- there is something to stand on now
+		t.house, t.clear, t.lights = nil, nil, nil -- the same map may have been built once more
 	end
 	for _, d in house:GetDescendants() do
 		furnish(d)
+	end
+	for _, t in things do
+		show(t)
 	end
 	OpProps.house(house)
 	house.DescendantAdded:Connect(function(d)

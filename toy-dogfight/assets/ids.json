@@ -713,25 +713,21 @@
   }
  },
  "textures": {
-  "airing": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
   "arrow": {
    "Color": "rbxassetid://106553907134301",
    "Normal": "rbxassetid://115740038742164",
    "Roughness": "rbxassetid://85961455950567",
    "Metalness": "rbxassetid://107541698508923"
   },
-  "bathwalls": {
+  "bathing": {
    "Color": "",
    "Roughness": "",
    "Metalness": ""
   },
-  "bones": {
+  "bathrooms": {
    "Color": "",
-   "Roughness": ""
+   "Roughness": "",
+   "Metalness": ""
   },
   "bumble": {
    "Color": "",
@@ -751,19 +747,6 @@
    "Roughness": "",
    "Metalness": ""
   },
-  "dressing": {
-   "Color": "",
-   "Roughness": ""
-  },
-  "egyptthings": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "egyptwall": {
-   "Color": "",
-   "Roughness": ""
-  },
   "fort": {
    "Color": "",
    "Normal": "",
@@ -772,8 +755,12 @@
   },
   "garden": {
    "Color": "",
-   "Normal": "",
    "Roughness": ""
+  },
+  "goods": {
+   "Color": "",
+   "Roughness": "",
+   "Metalness": ""
   },
   "grizzly": {
    "Color": "rbxassetid://128009187948525",
@@ -784,26 +771,9 @@
   "guards": {
    "Color": "",
    "Normal": "",
-   "Roughness": "",
-   "Metalness": ""
+   "Roughness": ""
   },
   "halls": {
-   "Color": "",
-   "Normal": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "halls2": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "hallway": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "harbour": {
    "Color": "",
    "Roughness": "",
    "Metalness": ""
@@ -811,6 +781,11 @@
   "hatch": {
    "Color": "",
    "Normal": "",
+   "Roughness": "",
+   "Metalness": ""
+  },
+  "housethings": {
+   "Color": "",
    "Roughness": "",
    "Metalness": ""
   },
@@ -826,20 +801,8 @@
    "Roughness": "",
    "Metalness": ""
   },
-  "kitchen": {
+  "livingkitchen": {
    "Color": "",
-   "Normal": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "library": {
-   "Color": "",
-   "Normal": "",
-   "Roughness": ""
-  },
-  "living": {
-   "Color": "",
-   "Normal": "",
    "Roughness": "",
    "Metalness": ""
   },
@@ -891,25 +854,19 @@
    "Roughness": "",
    "Metalness": ""
   },
-  "museumshell": {
-   "Color": "",
-   "Roughness": ""
-  },
-  "northwall": {
+  "museumthings": {
    "Color": "",
    "Roughness": "",
    "Metalness": ""
+  },
+  "museumwalls": {
+   "Color": "",
+   "Roughness": ""
   },
   "pickups": {
    "Color": "",
    "Normal": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "planets": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
+   "Roughness": ""
   },
   "rexy": {
    "Color": "",
@@ -923,36 +880,15 @@
    "Roughness": "",
    "Metalness": ""
   },
-  "rooms": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
   "saucer": {
    "Color": "",
    "Normal": "",
    "Roughness": "",
    "Metalness": ""
   },
-  "seats": {
+  "sofabooks": {
    "Color": "",
-   "Normal": "",
    "Roughness": ""
-  },
-  "shelfA": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "shelfB": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "shelfC": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
   },
   "sprout": {
    "Color": "",
@@ -962,26 +898,15 @@
   },
   "store": {
    "Color": "",
-   "Normal": "",
    "Roughness": "",
    "Metalness": ""
   },
-  "storeback": {
+  "storeends": {
    "Color": "",
    "Roughness": ""
-  },
-  "storeedge": {
-   "Color": "",
-   "Roughness": ""
-  },
-  "storeplaza": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
   },
   "table": {
    "Color": "",
-   "Normal": "",
    "Roughness": "",
    "Metalness": ""
   },
@@ -997,21 +922,10 @@
    "Roughness": "",
    "Metalness": ""
   },
-  "tracks": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
   "train": {
    "Color": "",
    "Normal": "",
-   "Roughness": "",
-   "Metalness": ""
-  },
-  "tubs": {
-   "Color": "",
-   "Roughness": "",
-   "Metalness": ""
+   "Roughness": ""
   },
   "workshop": {
    "Color": "rbxassetid://131542716969008",

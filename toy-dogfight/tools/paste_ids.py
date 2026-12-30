@@ -21,8 +21,8 @@ check = "--check" in args
 if [a for a in args if a != "--check"]: sys.exit(__doc__)
 IDS, MODELS, THEME, SKINS = (os.path.join(root, p) for p in ("assets/ids.json", "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Skins"))
 MAPS = ("Color", "Normal", "Roughness", "Metalness")
-NO_METAL = ("seats", "library", "garden")  # all wood, cloth, leaves: three pictures
-CASTS = "src/shared/Config/Casts.luau"  # whole groups baked as they stand: each set says there which pictures it has
+PLAN = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/skins.json"))).items() if k != "//"}  # which maps, and which sets share a picture
+SHARED = {q: skin for skin, s in PLAN.items() for q in s.get("cells", ())}
 FLAT = {"workshop_bench_Wood": "workshop_bench", "workshop_wall_Peg": "workshop_wall", "workshop_window_View": "workshop_window",  # one picture on one mesh
         "workshop_plans_PrintA": "workshop_blueprint_talon", "workshop_plans_PrintB": "workshop_blueprint_manta"}
 THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")]
@@ -34,7 +34,7 @@ def skin_of(key):
     kind, _, slot = key.split("_")
     if key in FLAT: return FLAT[key]
     if kind in ("workshop", "stand"): return "workshop" if slot == "Baked" else None
-    return None if slot in ("Canopy", "Eye", "Plain") else kind.replace("Menu", "")
+    return None if slot in ("Canopy", "Eye", "Plain") else SHARED.get(kind, kind.replace("Menu", ""))
 
 def read(path): return open(path, encoding="utf-8").read()
 out = {}  # path -> new text, None = delete
@@ -53,6 +53,7 @@ if slots:
     models = models[:a] + "".join(f'\t{k} = "{old_ids.get(k, "")}",\n' for k, _ in lines) + models[a:]
     a = models.index("\n}\n", models.index("local Meshes:")) + 1
     models = models[:a] + "".join(f"\t{k} = {{ {rest}" + (f', skin = "{skin_of(k)}"' if skin_of(k) else "") + " },\n" for k, rest in lines) + models[a:]
+models = re.sub(r'^(\t(\w+) = \{ set = .*skin = ")\w+"', lambda m: f'{m[1]}{skin_of(m[2])}"', models, flags=re.M)  # assets/skins.json may have changed
 have = dict(re.findall(r'^\t(\w+) = "([^"]*)",$', models[:models.index("local Meshes:")], re.M))
 skins = dict(re.findall(r'^\t(\w+) = \{ set = .*skin = "(\w+)"', models, re.M))
 sets_of = sorted({s for k, s in skins.items() if k not in FLAT})
@@ -66,8 +67,7 @@ for k in baked: mesh.setdefault(k.split("_")[0], {})[k] = old.pop(k, have[k])
 for k, v in old.items():  # any other mesh of Config/Models may stand here too
     if k in have: mesh.setdefault(k.split("_")[0], {})[k] = v
     elif v: sys.exit(f"assets/ids.json: there is no mesh called {k}")
-casts = dict(re.findall(r'^\t(\w+) = "([CNRM]+)",$', read(os.path.join(root, CASTS)), re.M))
-tex = {s: {m: ids.get("textures", {}).get(s, {}).get(m, "") for m in MAPS if (m[0] in casts[s] if s in casts else not (m == "Metalness" and s in NO_METAL))} for s in sets_of}
+tex = {s: {m: ids.get("textures", {}).get(s, {}).get(m, "") for m in MAPS if m[0] in PLAN.get(s, {}).get("maps", "CNRM")} for s in sets_of}
 pics = {p: ids.get("pictures", {}).get(p, "") for p in THEMED + sorted(set(FLAT.values()))}
 
 def clean(v, where):

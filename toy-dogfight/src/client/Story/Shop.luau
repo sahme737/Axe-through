@@ -533,7 +533,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		speech = { -- behind him the cold light of his searchlights; from below, only when he speaks, the fires in the yard
 			Living.lamp(
 				model,
-				inside.cf * CFrame.lookAt(v3(7, ROOF + 13, -12), v3(0, ROOF + 6, -5.6)),
+				inside.cf * CFrame.lookAt(v3(3, ROOF + 13.5, -13), v3(0, ROOF + 6, -5.6)),
 				"SpotLight",
 				{ Range = 24, Brightness = 3.4, Angle = 70, Color = rgb(160, 210, 240), Shadows = false }
 			),

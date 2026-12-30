@@ -469,9 +469,18 @@ local function park() -- your plane and its stand, if they are to be seen
 	end
 end
 
-function HangarSet.plane(model: Model, key: string)
+-- inPlace: the same plane, better drawn: takes the old one's place in the same frame instead of flying in
+function HangarSet.plane(model: Model, key: string, inPlace: boolean?)
 	if current and current.key == key then
 		model:Destroy()
+		return
+	end
+	if current and inPlace then
+		local old = current.model
+		MeshKit.place(model, (old.PrimaryPart :: BasePart).CFrame)
+		current = { model = model, key = key, spin = current.spin }
+		park()
+		old:Destroy()
 		return
 	end
 	if leaving then
@@ -518,7 +527,9 @@ function HangarSet.next(model: Model?, key: string)
 	end
 end
 
--- The uploaded meshes came while the bench was standing
+-- The uploaded meshes came while the bench was standing. All in one go: no frame without a bench. The camera knows nothing of it
+local SETS = { "soft", "workshop", "stand" }
+local plain, came = false, false -- built without them; they are here now
 local function rebuild(home: Folder)
 	local old = home:FindFirstChild("Workshop")
 	if old then
@@ -529,6 +540,13 @@ local function rebuild(home: Folder)
 	end
 	workshop(home)
 	park()
+end
+
+local function freshen()
+	if folder and plain and came and shown and shot ~= SHOTS.winner then -- in flight and on the results it waits for the menu
+		plain = false
+		rebuild(folder)
+	end
 end
 
 -- The pilots ----------------------------------------------------------------------------------------------------------------
@@ -844,11 +862,17 @@ function HangarSet.show(on: boolean)
 		end
 		local home = folder or build()
 		if not folder then
+			plain = not MeshKit.ready(SETS)
 			MeshKit.onReady(function()
-				rebuild(home)
-			end)
+				task.spawn(function()
+					MeshKit.preload(SETS)
+					came = true
+					freshen()
+				end)
+			end, SETS)
 		end
 		folder = home
+		freshen()
 		home.Parent = workspace
 		park()
 		if waiting then

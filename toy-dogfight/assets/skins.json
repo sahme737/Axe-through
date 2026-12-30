@@ -1,0 +1,21 @@
+{
+ "//": "Which pictures the meshes wear, kept small for phones. maps: C colour, N normal, R roughness, M metalness (not listed here: all four). size: of the colour picture; the other maps are half of it, except those in full. cells: sets that share one picture, x y width height in it. Made by tools/blender/pictures.py, read by tools/paste_ids.py and tests/uploads.luau.",
+ "goods": { "maps": "CRM", "size": [2048, 1024], "cells": { "shelfA": [0, 0, 512, 1024], "shelfB": [512, 0, 512, 1024], "shelfC": [1024, 0, 512, 1024], "storeplaza": [1536, 0, 512, 1024] } },
+ "storeends": { "maps": "CR", "size": [1024, 1024], "cells": { "storeedge": [0, 0, 512, 1024], "storeback": [512, 0, 512, 1024] } },
+ "store": { "maps": "CRM", "size": [1024, 1024] },
+ "museumwalls": { "maps": "CR", "size": [1024, 1024], "cells": { "egyptwall": [0, 0, 512, 1024], "museumshell": [512, 0, 512, 1024] } },
+ "museumthings": { "maps": "CRM", "size": [2048, 1024], "cells": { "planets": [0, 0, 512, 1024], "bones": [512, 0, 512, 1024], "egyptthings": [1024, 0, 512, 1024], "halls2": [1536, 0, 512, 1024] } },
+ "halls": { "maps": "CRM", "size": [1024, 1024] },
+ "bathing": { "maps": "CRM", "size": [2048, 1024], "cells": { "tubs": [0, 0, 512, 1024], "harbour": [512, 0, 512, 1024], "dressing": [1024, 0, 512, 1024], "northwall": [1536, 0, 512, 1024] } },
+ "bathrooms": { "maps": "CRM", "size": [1024, 1024], "cells": { "bathwalls": [0, 0, 512, 1024], "airing": [512, 0, 512, 1024] } },
+ "housethings": { "maps": "CRM", "size": [1024, 1024], "cells": { "rooms": [0, 0, 512, 1024], "hallway": [512, 0, 512, 512], "tracks": [512, 512, 512, 512] } },
+ "livingkitchen": { "maps": "CRM", "size": [2048, 1024], "cells": { "living": [0, 0, 1024, 1024], "kitchen": [1024, 0, 1024, 1024] } },
+ "sofabooks": { "maps": "CR", "size": [2048, 1024], "cells": { "seats": [0, 0, 1024, 1024], "library": [1024, 0, 1024, 1024] } },
+ "garden": { "maps": "CR", "size": [1024, 1024] },
+ "table": { "maps": "CRM", "size": [1024, 1024] },
+ "keepsake": { "maps": "CNRM", "full": "N", "size": [1024, 1024] },
+ "fort": { "maps": "CNRM", "full": "N", "size": [1024, 1024] },
+ "train": { "maps": "CNR" },
+ "guards": { "maps": "CNR" },
+ "pickups": { "maps": "CNR" }
+}
