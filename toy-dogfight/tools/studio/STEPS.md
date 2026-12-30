@@ -5,13 +5,15 @@ The jets, workshop, posters and icons are up already. First run `python3 tools/s
 | # | Folder | .glb | Meshes in them | Pictures | What to look at before going on |
 |---|---|---|---|---|---|
 | 1 | `soft_test` | 1 | 4 | - | Four white shapes appear under their names (`soft_box_MMM` ...), 4 studs big, standing upright. The wedge rises to the same side as a Wedge part. Then delete them from the place |
-| 2 | `soft` | 1 | 37 | - | 37 MeshParts, names kept. In the game: edges in every map are round |
+| 2 | `soft` | 2 | 98 | - | 98 MeshParts, names kept (`soft.glb` 37, `round.glb` the rest). In the game: edges in every map are round |
 | 3 | `furniture` | 32 | 228 | 43 | The sofa and the shelf goods wear the right part of their pictures |
 | 4 | `smooth` | 21 | 210 | 81 | One plane and General Rook: nothing back to front, joints in place |
 | 5 | `pictures_v3` | - | - | 3 | The new posters and portrait in the menu |
 | 6 | `jets_small` | - | - | 12 | A Talon in the hangar looks as before |
+| 7 | `fixes_1` | 23 | 193 | 19 | The second batch, everything of rows 2 and 3 that changed. Museum pyramid without dark holes, round lampshades in the toy store, bath rim without joints |
+| 7 | `logo` | - | - | 2 | The name on the loading page (`logo`) and in the menu (`logo_letters`); plain letters stand there until then |
 
-Together 55 .glb files (479 meshes) and 139 pictures. `.glb`: Import 3D, one file at a time (`smooth/models/*.glb`). Pictures: as **Images**, names unchanged (`smooth/textures/*.png`). After each row: read the ids, `paste_ids.py --from ids.txt`, build, look. How each step goes is below. Rows 5 and 6 replace ids that are in the game now; which ones is in `LIST.md`. They stay until the new ones are pasted.
+Rows 1 to 6 are up since 30 December, except `soft/round.glb`; row 7 is still to do and holds it too. Which id each of its files replaces: `LIST.md`. Upload all of row 7 before building the game again. Rows 1 to 6 together 56 .glb files (540 meshes) and 141 pictures. `.glb`: Import 3D, one file at a time (`smooth/models/*.glb`). Pictures: as **Images**, names unchanged (`smooth/textures/*.png`). After each row: read the ids, `paste_ids.py --from ids.txt`, build, look. How each step goes is below. Rows 5 and 6 replace ids that are in the game now; which ones is in `LIST.md`. They stay until the new ones are pasted.
 
 Stop after row 1 if a shape lies on its side, is mirrored or has lost its name: then every later file would be wrong too.
 

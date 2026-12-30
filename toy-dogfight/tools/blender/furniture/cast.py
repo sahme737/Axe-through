@@ -4,7 +4,7 @@ shade, as few triangles as its size needs. What nobody sees is left out. bake.py
 MORE says what is special about one. All of them:  for s in $(python3 cast.py); do python3 bake.py $s; done"""
 import json, math, os, re, sys, types
 import numpy as np
-from geo import Prim, lathe, ghost, F
+from geo import Prim, lathe, ghost, sweep, F
 from paint import Paint, cells, fbm, noise, step, mix, col, wood, leather, cloth, china, metal, enamel, painted, paper, stone, leaves
 ROOT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../../..")
 
@@ -18,7 +18,7 @@ def plush(rgb, s=1):
 
 def foam():
     """soap: light goes through it, so it is never dark"""
-    def f(c): k = cells(c.l * 1.3, 4); t = fbm(c.l * .5, 3, 2); C = mix((214, 218, 214), (244, 242, 234), t * .5 + .6 + .2 * c.n[:, 1]); return mix(C, (190, 204, 206), step(k, .12, 0) * .3), .45, 0, .02 * step(k, 0, .2)
+    def f(c): k = cells(c.l * 1.3, 4); t = fbm(c.l * .5, 3, 2); C = mix((182, 188, 186), (212, 211, 204), t * .5 + .6 + .2 * c.n[:, 1]); return mix(C, (190, 204, 206), step(k, .12, 0) * .3), .6, 0, .02 * step(k, 0, .2)
     q = Paint(f); q.ao = .3; return q
 def leaf(rgb):
     a = np.asarray(rgb, float)
@@ -45,7 +45,7 @@ SOFT = {"Plush", "Penguin", "Octopus", "Sheep", "Mouse", "Elephant", "Giraffe", 
 GREEN = {"Plant", "Palm", "Ivy", "Flowers", "Sill", "Terrace", "WindowLedge"}
 WOODEN = {"LetterBlocks", "Skittle", "RockingHorse", "BlockCastle", "Rings", "NestingDoll", "Xylophone"}
 def by_material(p):
-    m, k, r, s = p["m"], p["k"], p["r"], p["s"]; big = max(p["z"]); own = set(p["g"].split("."))
+    m, k, r, s = p["m"], p["k"], p["r"], p["s"]; k = [v * min(1, 208 / max(max(k), 1)) for v in k]; big = max(p["z"]); own = set(p["g"].split("."))
     if m == "SmoothPlastic" and r < .06 and own & SOFT:
         if big < 1.4 and max(k) < 70: return china(k)                       # eyes and noses shine
         if s in ("Egg", "Ball", "Cylinder"): return plush(k)
@@ -56,7 +56,7 @@ def by_material(p):
     if m in ("Wood", "WoodPlanks"): return wood(k, .5 if big < 12 else 1, .5, wear=.7)
     if m in ("Metal", "DiamondPlate", "Foil", "CorrodedMetal"):
         lo, hi = min(k), max(k); bare = r >= .13 or hi - lo < 18
-        return metal(k, .3, .6, .5) if bare else tin(k, .8, .3, 1, (168, 164, 156), 1)
+        return metal(k, .42, .6, .5) if bare else tin(k, .8, .3, 1, (168, 164, 156), 1)
     if m in ("Fabric", "Carpet"): return cloth(k, .5)
     if m == "Leather": return leather(k, .6)
     if m == "Marble": return stone(k, .7, .28, veins=np.asarray(k) * .62)
@@ -110,7 +110,7 @@ def pick(x, table):
 
 def tube(z, fine=1, met=False):
     """cylinder along x"""
-    L, r = z[0], min(z[1], z[2]) / 2; n = pick(r * fine, ((.22, 5), (.5, 6), (1, 8), (1.8, 10), (3.2, 14), (6, 18), (12, 24), (1e9, 32))); b = min(.12 * r + .05, L * .25, .4) if r > .85 and L > .7 and not met else 0
+    L, r = z[0], min(z[1], z[2]) / 2; n = pick(r * fine, ((.22, 5), (.5, 7), (1, 9), (1.8, 12), (3.2, 15), (6, 18), (12, 24), (1e9, 32))); b = min(.12 * r + .05, L * .25, .4) if r > .85 and L > .7 and not met else 0
     a = (np.arange(n) + .5) * 2 * math.pi / n; ring = np.column_stack([np.zeros(n), np.cos(a), np.sin(a)]); R = [(-L / 2, r - b), (-L / 2 + b, r), (L / 2 - b, r), (L / 2, r - b)] if b else [(-L / 2, r), (L / 2, r)]
     V = np.concatenate([ring * q + [x, 0, 0] for x, q in R]); T = []
     for i in range(len(R) - 1):
@@ -119,7 +119,7 @@ def tube(z, fine=1, met=False):
     flip = np.einsum("ij,ij->i", np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), m) < 0; T[flip] = T[flip][:, ::-1]; return V, T
 
 def round_(z, fine=1):
-    r = max(z) / 2 * fine; n, m = pick(r, ((.45, (6, 4)), (1, (8, 5)), (2, (10, 7)), (2.5, (12, 7)), (3.4, (14, 8)), (6, (18, 11)), (12, (24, 14)), (1e9, (32, 18)))); a = np.linspace(-math.pi / 2, math.pi / 2, m); p = lathe(np.column_stack([np.cos(a).clip(0), np.sin(a)]), None, n); return p.v * (np.asarray(z, F) / 2), p.f
+    r = max(z) / 2 * fine; n, m = pick(r, ((.45, (6, 4)), (1, (9, 6)), (2, (12, 7)), (2.5, (13, 8)), (3.4, (14, 8)), (6, (18, 11)), (12, (24, 14)), (1e9, (32, 18)))); a = np.linspace(-math.pi / 2, math.pi / 2, m); p = lathe(np.column_stack([np.cos(a).clip(0), np.sin(a)]), None, n); return p.v * (np.asarray(z, F) / 2), p.f
 
 def wedge(z, corner=False):
     x, y, w = np.asarray(z, F) / 2; V = np.array([(-x, -y, -w), (x, -y, -w), (x, -y, w), (-x, -y, w), (x, y, w), (-x, y, w)], F); T = [(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5), (0, 5, 4), (0, 4, 1), (1, 4, 2), (0, 3, 5)]
@@ -156,6 +156,52 @@ def solid(p, paint, fine=1, met=()):
 def place(q, c, R0=None):
     R = np.array(c[3:], F).reshape(3, 3); q.v = q.v @ R.T + np.array(c[:3], F); return q
 
+def bent(P, loop, step=10, most=14):
+    """a path with its corners made round, as wide as the halves of its sides allow; a point about every `step` degrees"""
+    Q = [np.array(x, F) for x in P]; m = len(Q); out = [] if loop else [Q[0]]
+    for i in range(m) if loop else range(1, m - 1):
+        a, b, c = Q[i - 1], Q[i], Q[(i + 1) % m]; la, lc = np.linalg.norm(a - b), np.linalg.norm(c - b); cut = min(la, lc) * .499; A, D = b + (a - b) / la * cut, b + (c - b) / lc * cut
+        w = math.degrees(math.acos(np.clip((b - a) @ (c - b) / la / lc, -1, 1))); n = int(np.clip(math.ceil(w / step), 1, most))
+        for f in np.linspace(0, 1, n + 1):
+            x = (1 - f) ** 2 * A + 2 * f * (1 - f) * b + f * f * D
+            if not out or np.linalg.norm(x - out[-1]) > .02: out.append(x)
+    if not loop: out.append(Q[-1])
+    elif np.linalg.norm(out[0] - out[-1]) < .02: out.pop()
+    return np.array(out)
+
+def curved(g, paint, fine=1):
+    """what Shared/Round found: a tube, a turned thing, a rim of boards"""
+    P = np.array(g["path"], F); loop = g["loop"]; long = np.ptp(P, axis=0).max()
+    if g["s"] == "tube":
+        r = g["rad"]; n = pick(r * fine, ((.12, 4), (.3, 5), (.7, 6), (1.5, 8), (3, 11), (6, 14), (1e9, 18))); C = bent(P, loop, (4 if long > 70 else 6 if long > 30 else 11 if long > 10 else 18) / min(1, fine) ** .7); up = (0, 1, 0)
+        if abs((C[1] - C[0])[1]) > .8 * np.linalg.norm(C[1] - C[0]): up = (1, 0, 0)
+        q = sweep(C, r, paint, n, up=up, closed=loop, caps="flat"); q.crease = 60
+    elif g["s"] == "band":
+        a, b = np.array(g["shape"][0], F) / 2; b_ = min(.12 * min(a, b) + .04, .4) if min(a, b) > .3 else 0; S = [(a, -b), (a, b), (-a, b), (-a, -b)] if not b_ else [(a, b_ - b), (a, b - b_), (a - b_, b), (b_ - a, b), (-a, b - b_), (-a, b_ - b), (b_ - a, -b), (a - b_, -b)]
+        q = sweep(bent(P, loop, 6 if long > 60 else 9), 1, paint, up=g["up"], closed=loop, section=S); q.crease = 40
+    else:
+        prof, y = [], 0; S = g["shape"]; tall = sum(h for _, h in S)
+        for r, h in S: prof.append((r, y + h / 2)); y += h
+        a = np.clip(S[0][0] + (S[0][0] - S[1][0]) * .5, .6 * S[0][0], 1.3 * S[0][0]); b = np.clip(S[-1][0] + (S[-1][0] - S[-2][0]) * .5, .3 * S[-1][0], 1.3 * S[-1][0]); wide = max(r for r, _ in S); n = pick(wide * fine, ((.5, 6), (1, 8), (1.8, 10), (3.2, 14), (6, 18), (1e9, 24)))
+        from scipy.interpolate import PchipInterpolator
+        Y = np.array([0] + [y for _, y in prof] + [tall]); R = np.array([a] + [r for r, _ in prof] + [b]); keep = np.r_[True, np.diff(Y) > 1e-3]; f = PchipInterpolator(Y[keep], R[keep]); ys = Y[keep] if wide < 1.6 else np.unique(np.r_[Y[keep], (Y[keep][1:] + Y[keep][:-1]) / 2]); e = min(.1 * wide, .2, tall * .05)
+        q = lathe([(0, 0), (max(a - e, .02), 0), (a, e), *[(float(f(v)), v) for v in ys if e * 1.5 < v < tall - e * 1.5], (b, tall - e), (max(b - e, .02), tall), (0, tall)], paint, n); q.crease = 50; d = (P[1] - P[0]) / np.linalg.norm(P[1] - P[0]); x = np.cross((1, 0, 0) if abs(d[0]) < .9 else (0, 0, 1), d); x /= np.linalg.norm(x); q.at(R=np.column_stack([x, d, np.cross(x, d)])); q.v = q.v + P[0]
+    q.ao = .75; q.big = max(long, 2 * g["rad"]); return q
+
+def zones(parts):
+    """slices that pretend to be a ball: the cloud belts of a planet. {index: (radius, from, to)} in the slice's own axis"""
+    out = {}; balls = [p for p in parts if p["s"] == "Ball" and p["z"][0] > 5]
+    for i, p in enumerate(parts):
+        if p["s"] != "Cylinder": continue
+        axis = np.array(p["c"][3:], F).reshape(3, 3)[:, 0]
+        for b in balls:
+            d = np.array(p["c"][:3], F) - np.array(b["c"][:3], F); y = d @ axis; R = b["z"][0] / 2
+            if p["g"] == b["g"] and np.linalg.norm(d - axis * y) < .05 and abs(y) < R and .85 * R < math.hypot(p["z"][1] / 2, abs(y) - p["z"][0] / 2) < 1.1 * R:
+                out[i] = (R, y - p["z"][0] / 2, y + p["z"][0] / 2); out[parts.index(b)] = (R * .998, -R * .9975, R * .9975); b["c"] = b["c"][:3] + p["c"][3:]; break  # the ball itself as fine, and turned like its belts
+    return out
+def zone(R, y0, y1, paint, fine=1):
+    ys = np.linspace(y0, y1, max(2, int((y1 - y0) / R / .12) + 1)); r = R * 1.006; n = pick(R * fine, ((3, 18), (6, 26), (9, 32), (1e9, 40))); q = lathe([(math.sqrt(max(r * r - y * y, 1e-4)), y - (y0 + y1) / 2) for y in ys], paint, n); q.v = np.column_stack([q.v[:, 1], -q.v[:, 0], q.v[:, 2]]); q.l = q.v.copy(); q.crease = 180; q.solid = False; q.ao = .75; return q
+
 _M = {}
 def mesh(key):
     """a finished piece of furniture, as something that hides and shades"""
@@ -186,7 +232,7 @@ def behind(turn, lim=-.5):
 def things(name, dress=None, fine=1, room=5, small=2.4, extra=()):
     path = f"{ROOT}/build/cast/{name}.json"; D = json.load(open(path)) if os.path.exists(path) else {}; first = {}
     def make(piece):
-        parts = D[piece]["parts"]; L = []; joined = meets(parts)
+        parts = D[piece]["parts"]; L = []; joined = meets(parts); round_ = zones(parts)
         for i, p in enumerate(parts):
             if min(p["z"]) <= 0: continue
             paint, den = (dress and dress(p)) or (by_material(p), 1); q = solid(p, paint, fine, joined[i]); big = max(p["z"]); q.den = den * (1.25 if big < 4 else 1 if big < 12 else .8 if big < 25 else .6); key = (p["s"], tuple(np.round(p["z"], 1)), tuple(p["k"]), p["m"], p["r"], tuple(joined[i]))
@@ -194,14 +240,16 @@ def things(name, dress=None, fine=1, room=5, small=2.4, extra=()):
             if big < small:                                                 # the tenth button is the first one again
                 if key in first and len(first[key].f0) == len(q.f): q.src = first[key]
                 else: first[key] = q; q.f0 = q.f
+            if i in round_: q = zone(*round_[i], paint, fine); q.den = 1.0; q.f0 = q.f
             q.seed = 1 + (i * 37 + len(piece) * 11) % 97; L.append(place(q, p["c"]))
+        for i, g in enumerate(D[piece].get("curves", ())): paint, den = (dress and dress(g)) or (by_material(g), 1); q = curved(g, paint, fine); q.den = den * (1.1 if q.big < 6 else .8 if q.big < 25 else .6); q.seed = 5 + i * 31 % 89; q.ao = getattr(paint, "ao", .75); L.append(q)
         if not L: return L
         lo, hi = np.min([q.v.min(0) for q in L], 0), np.max([q.v.max(0) for q in L], 0); G = [ghosts(g, lo, hi, room) for g in D[piece]["ghosts"]]; return L + [g for g in G if g is not None and len(g.f)] + [g for e in extra for g in e(lo, hi)]
     return {n: (lambda n=n: make(n)) for n in sorted(D)}
 
 # HIDE: see behind(). fine: how round its round things are; small: up to this size, equal parts share a picture
-MORE = {**{f"shelf{n}": dict(HIDE=behind(lambda piece: (-1 if piece[:4] == "west" else 1, 0, 0)), fine=.66) for n in "ABC"},
-        "storeedge": dict(fine=.5), "storeback": dict(fine=.65), "tubs": dict(fine=.7), "harbour": dict(fine=.75), "planets": dict(fine=.8), "bones": dict(fine=.8), "storeplaza": dict(fine=.62), "halls2": dict(fine=.85), "airing": dict(fine=.85), "dressing": dict(fine=.85)}
+MORE = {**{f"shelf{n}": dict(HIDE=behind(lambda piece: (-1 if piece[:4] == "west" else 1, 0, 0)), fine=.56) for n in "ABC"},
+        "storeedge": dict(fine=.44), "storeback": dict(fine=.55), "tubs": dict(fine=.64), "harbour": dict(fine=.7), "northwall": dict(fine=.85), "planets": dict(fine=.8), "bones": dict(fine=.8), "storeplaza": dict(fine=.5), "halls2": dict(fine=.85), "airing": dict(fine=.72), "dressing": dict(fine=.85)}
 def names(): return dict(re.findall(r'^\t(\w+) = "([CNRM]+)",$', open(ROOT + "/src/shared/Config/Casts.luau").read(), re.M))
 def module(name):
     maps = names()[name]; more = dict(MORE.get(name, {})); opts = {k: more.pop(k) for k in ("dress", "fine", "room", "small", "extra") if k in more}

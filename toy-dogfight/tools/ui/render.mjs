@@ -199,6 +199,7 @@ function draw(doc) {
 		if (stroke && n.text === undefined) style += `box-shadow:0 0 0 ${stroke.w * S}px ${css(stroke.color, 1 - stroke.t)};`;
 		el.style.cssText = style;
 		parent.appendChild(el);
+		if (n.image) { const im = document.createElement("img"); im.src = n.image; im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:${1 - n.it}`; el.appendChild(im); }
 		if (n.view && r.w > 2 && r.h > 2) el.appendChild(view(n.view, r.w, r.h));
 		if (n.text) {
 			const t = document.createElement("div");
@@ -267,7 +268,7 @@ function draw(doc) {
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 for (const file of fs.readdirSync(IN).filter((f) => f.endsWith(".json")).sort()) {
 	// an empty Lua table is written as {}
-	const doc = JSON.parse(fs.readFileSync(path.join(IN, file)), (k, v) => ((k === "kids" || k === "parts" || k === "guis") && !Array.isArray(v) ? [] : v));
+	const doc = JSON.parse(fs.readFileSync(path.join(IN, file)), (k, v) => ((k === "kids" || k === "parts" || k === "guis") && !Array.isArray(v) ? [] : k === "image" ? b64(v, "image/png") : v));
 	const page = await browser.newPage({ viewport: { width: doc.w, height: doc.h }, deviceScaleFactor: doc.h < 500 ? 2 : 1 });
 	page.on("pageerror", (e) => console.log("page error", e.message));
 	await page.setContent(html);
@@ -276,6 +277,7 @@ for (const file of fs.readdirSync(IN).filter((f) => f.endsWith(".json")).sort())
 	if (bg) await page.evaluate((u) => (document.getElementById("bg").style.backgroundImage = `url(${u})`), b64(bg, "image/jpeg"));
 	await page.evaluate(() => Promise.all(["600 20px Oswald", "700 20px Oswald", "600 20px Titillium", "700 20px Titillium", "600 20px Michroma"].map((f) => document.fonts.load(f))));
 	const issues = await page.evaluate(draw, doc);
+	await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
 	await page.screenshot({ path: path.join(OUT, file.replace(".json", ".png")) });
 	console.log(file, issues.length ? "\n  " + issues.join("\n  ") : "ok");
 	await page.close();

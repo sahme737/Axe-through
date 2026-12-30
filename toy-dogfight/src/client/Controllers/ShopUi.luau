@@ -130,13 +130,16 @@ local function burstBits(item: Kits.Cosmetic, count: number): { Bit }
 			part.Reflectance = 0.2
 		elseif style == "paint" then
 			part = shaped("ball", V3(1.2, 1.2, 1.2) * k, color)
-		elseif style == "confetti" or style == "leaves" then
+		elseif style == "confetti" then
 			part = shaped("block", V3(0.95, 0.08, 0.6) * k, color)
 		elseif style == "stars" or style == "sparks" then
 			part = shaped("block", if style == "stars" then V3(0.7, 0.7, 0.7) * k else V3(0.18, 0.18, 1.5) * k, color, 1)
 		else
-			part = shaped("block", V3(1.1, 0.7, 0.7) * k, color)
-			part.Reflectance = 0.08
+			-- as in the game: torn panels, or leaves, both with round edges
+			part = shaped("block", (if style == "leaves" then V3(1.3, 0.12, 0.8) else V3(1.3, 0.32, 1)) * k, color)
+			local round = Instance.new("SpecialMesh")
+			round.MeshType = Enum.MeshType.Sphere
+			round.Parent = part
 		end
 		table.insert(out, { part = part, dir = dir * (0.75 + (i * 5 % 4) * 0.12), spin = V3(i * 1.7, i * 2.3, i * 0.9), at = i / count })
 	end
@@ -180,7 +183,7 @@ local function sample(item: Kits.Cosmetic): (any, any)
 		return PlaneModel.build(UiKit.myLook(), { paint = "p_classic", team = Paints.Squad } :: any, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }
 	elseif item.slot == "Decal" then
 		local id = UiKit.myLook()
-		return PlaneModel.build(id, { paint = "p_classic", decal = item.id, trail = "", burst = "", propeller = "", team = Paints.Squad }), { yaw = 214, tilt = 42, margin = 1 }
+		return PlaneModel.build(id, { paint = "p_classic", decal = item.id, trail = "", burst = "", propeller = "", team = Paints.Squad }, { front = true }), { yaw = 214, tilt = 42, margin = 1 }
 	end
 	local id = UiKit.myLook()
 	return PlaneModel.build(id, { paint = item.id, decal = "", trail = "", burst = "", propeller = "", team = -1 }, { detail = false }), { yaw = 214, tilt = 34, margin = 1 }

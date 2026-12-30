@@ -1,7 +1,7 @@
 --!nocheck
 -- lune run tools/harness/dump_smooth.luau out.json <row> [parts]
 -- A row of models as the game builds them, with the sculpted meshes of tools/blender/smooth as if they were uploaded ("parts": without),
--- for tools/blender/smooth/scene.py. Rows: planes, rook, looks, missiles, pickups, guards, train, or kinds of OpModels: rexy, egg+key
+-- for tools/blender/smooth/scene.py. "wear:sprout/p_sky/d_smile/h_duck/-2/show,...": any planes, what they wear, team, "show" or "rider". Rows: planes, rook, looks, missiles, pickups, guards, train, or kinds of OpModels: rexy, egg+key
 local process = require("@lune/process")
 local dump = require("./dump")
 local h = require("../harness").new({ side = "server", quiet = true })
@@ -9,6 +9,12 @@ h.require("Shared/Net")
 local out, row, parts = process.args[1], process.args[2], process.args[3] == "parts"
 if not parts then
 	require("./soft")(h, nil, "smooth")
+	local jets = {} -- as jets.py lays them down
+	for _, id in { "talon", "manta", "grizzly", "arrow" } do
+		table.insert(jets, id)
+		table.insert(jets, id .. "Menu")
+	end
+	require("./soft")(h, nil, jets)
 end
 h.side = "client"
 h.addPlayer("P1", 101)
@@ -46,7 +52,21 @@ local function look(over)
 	end
 	return l
 end
-if row == "planes" then
+if string.sub(row, 1, 5) == "wear:" then
+	for _, one in string.split(string.sub(row, 6), ",") do
+		local w = string.split(one, "/")
+		local how = w[6] or ""
+		put(
+			Plane.build(w[1], look({ paint = w[2], decal = w[3], hat = w[4], team = tonumber(w[5]) or Paints.Squad, rider = how == "rider" }), {
+				show = how == "show",
+				fine = how == "show",
+				front = if how == "front" then true else nil,
+				detail = how ~= "low",
+			}),
+			if w[1] == "manta" or w[1] == "saucer" then 12 else 9.8
+		)
+	end
+elseif row == "planes" then
 	for i, id in PLANES do
 		put(Plane.build(id, look({ team = i % 2 + 1 })), 9.6)
 	end
@@ -111,8 +131,13 @@ elseif row == "train" then
 else
 	local Op = h.require("Client/OpModels") -- any other row is a list of its kinds: rexy, egg+key
 	for i, kind in string.split(row, "+") do
-		local rig = Op.build(kind, true)
-		rig.pose(C.new((i - 1) * 11, 0, 0), { clock = 0, bite = 0.3 })
+		local w = string.split(kind, ":") -- rexy:asleep:1, motherduck:open:1
+		local how = { clock = 0, bite = 0.3 }
+		if w[2] then
+			how[w[2]] = tonumber(w[3])
+		end
+		local rig = Op.build(w[1], true)
+		rig.pose(C.new((i - 1) * 11, 0, 0), how)
 	end
 	h.workspace:FindFirstChild("OpModels").Parent = folder
 end

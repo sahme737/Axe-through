@@ -63,7 +63,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	end
 	local you = Cast.mini(model, crew[1], 1, 1.25)
 	local egg = Props.egg(model, 3)
-	egg.place(origin * cfn(-2.6, 1.7, 4.2) * ang(0, 0, rad(6)))
+	egg.place(origin * cfn(1.6, 1.62, 5.2) * ang(0, 0, rad(6)))
 	-- the music box
 	local m = p.at(cfn(BOX) * ang(0, rad(26), 0))
 	local wood: Pen.Look = { c = rgb(72, 34, 46), m = M.Wood, r = 0.16 }
@@ -112,8 +112,27 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		end
 		dq.ball({ c = rgb(255, 60, 60), m = M.Neon }, Vector3.one * 0.1, v3(s * 0.09, 2.12, -0.22))
 	end
-	local glow =
-		Living.lamp(model, m.cf * cfn(0, 4, 0), "PointLight", { Range = 12, Brightness = 0, Color = rgb(150, 190, 255), Shadows = false })
+	local glow = Living.lamp(
+		model,
+		m.cf * cfn(-1.4, 3.3, 1.2),
+		"PointLight",
+		{ Range = 12, Brightness = 0, Color = rgb(150, 190, 255), Shadows = false }
+	)
+	-- she is what the last shot is about: a small footlight before the box and an edge from behind find her when she rises
+	local stage = {
+		Living.lamp(
+			model,
+			CFrame.lookAt(m.cf * v3(2.6, 6.4, 7.5), m.cf * v3(0, 4.3, 0)),
+			"SpotLight",
+			{ Range = 18, Brightness = 0, Angle = 30, Color = rgb(255, 226, 206), Shadows = false }
+		),
+		Living.lamp(
+			model,
+			CFrame.lookAt(m.cf * v3(-5, 7.4, 0.6), m.cf * v3(0, 4.6, 0)),
+			"SpotLight",
+			{ Range = 14, Brightness = 0, Angle = 34, Color = rgb(140, 190, 255), Shadows = false }
+		),
+	}
 	local cageLamp = Living.lamp(
 		model,
 		origin * CFrame.lookAt(CAGE + v3(12, 8, 6), CAGE + v3(1, 7, 2)),
@@ -127,7 +146,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		"SpotLight",
 		{ Range = 16, Brightness = 0, Angle = 12, Color = rgb(255, 214, 168), Shadows = false }
 	)
-	lamps.box, lamps.cage = { glow }, { cageLamp, corner }
+	lamps.box, lamps.cage = { glow, stage[1], stage[2] }, { cageLamp, corner }
 	lamps.again = {
 		Living.lamp(
 			model,
@@ -140,7 +159,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	local dust = Fx.air(model, 40, 15, false)
 	local function draw(T: number)
 		evening.draw(T)
-		Living.only(lamps.cage, T >= 5)
+		Living.only(lamps.cage, T >= 5 and T < 8.4) -- he is not in the last picture
 		Living.only(lamps.again, T < 5)
 		-- you, on a box that somebody left here: elbows on your knees
 		if T >= 5 then
@@ -184,7 +203,9 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		local rise = ease(T, 9.6, 10.6)
 		local turn = (T - 11.2) * 2.2
 		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + (if turn < 0 then turn else 0), 0)) -- and stops, looking at you
-		glow:SetAttribute("Now", open * 1.1 * Fx.flicker(T, 3))
+		glow:SetAttribute("Now", open * 0.3 * Fx.flicker(T, 3))
+		stage[1]:SetAttribute("Now", rise * 0.32)
+		stage[2]:SetAttribute("Now", rise * 0.26)
 	end
 	local who = table.clone(evening.who)
 	who.you = function()

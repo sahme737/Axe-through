@@ -84,7 +84,7 @@ local Cosmetics: { Cosmetic } = {
 	-- PAINTS -------------------------------------------------------------------------------------------------
 	{ id = "p_classic", slot = "Paint", name = "Classic plastic", price = 0, level = 1, order = 1, vip = false, main = rgb(244, 240, 228), accent = rgb(70, 78, 92), material = M.SmoothPlastic, reflectance = 0.06, pattern = "plain" },
 	{ id = "p_sky", slot = "Paint", name = "Summer sky", price = 150, level = 1, order = 2, vip = false, main = rgb(116, 196, 240), accent = rgb(250, 250, 250), material = M.SmoothPlastic, reflectance = 0.06, pattern = "twoTone" },
-	{ id = "p_lemon", slot = "Paint", name = "Lemon drop", price = 150, level = 1, order = 3, vip = false, main = rgb(255, 214, 64), accent = rgb(255, 250, 220), material = M.SmoothPlastic, reflectance = 0.08, pattern = "plain" },
+	{ id = "p_lemon", slot = "Paint", name = "Lemon drop", price = 150, level = 1, order = 3, vip = false, main = rgb(252, 238, 122), accent = rgb(255, 255, 250), material = M.SmoothPlastic, reflectance = 0.08, pattern = "plain" },
 	{ id = "p_mint", slot = "Paint", name = "Mint chip", price = 250, level = 1, order = 4, vip = false, main = rgb(150, 226, 194), accent = rgb(84, 56, 44), material = M.SmoothPlastic, reflectance = 0.06, pattern = "dots" },
 	{ id = "p_tangerine", slot = "Paint", name = "Tangerine", price = 250, level = 3, order = 5, vip = false, main = rgb(255, 142, 48), accent = rgb(255, 236, 200), material = M.SmoothPlastic, reflectance = 0.08, pattern = "stripes" },
 	{ id = "p_bubblegum", slot = "Paint", name = "Bubblegum", price = 400, level = 4, order = 6, vip = false, main = rgb(255, 150, 196), accent = rgb(255, 236, 246), material = M.SmoothPlastic, reflectance = 0.1, pattern = "splash" },
@@ -94,7 +94,7 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "p_midnight", slot = "Paint", name = "Midnight", price = 1200, level = 12, order = 10, vip = false, main = rgb(38, 46, 84), accent = rgb(255, 226, 130), material = M.SmoothPlastic, reflectance = 0.14, pattern = "dots" },
 	{ id = "p_tin", slot = "Paint", name = "Tin toy", price = 1800, level = 15, order = 11, vip = false, main = rgb(196, 204, 212), accent = rgb(58, 150, 160), material = M.Metal, reflectance = 0.22, pattern = "panels" },
 	{ id = "p_glass", slot = "Paint", name = "Jelly see-through", price = 2500, level = 20, order = 12, vip = true, main = rgb(150, 236, 220), accent = rgb(255, 255, 255), material = M.Glass, reflectance = 0.12, pattern = "plain" },
-	{ id = "p_copper", slot = "Paint", name = "Copper kettle", price = 3200, level = 26, order = 13, vip = true, main = rgb(206, 124, 84), accent = rgb(72, 60, 56), material = M.Metal, reflectance = 0.28, pattern = "twoTone" },
+	{ id = "p_copper", slot = "Paint", name = "Copper kettle", price = 3200, level = 26, order = 13, vip = true, main = rgb(204, 96, 60), accent = rgb(66, 50, 48), material = M.Metal, reflectance = 0.38, pattern = "twoTone" },
 	{ id = "p_gold", slot = "Paint", name = "Trophy gold", price = 6000, level = 40, order = 14, vip = false, main = rgb(244, 190, 74), accent = rgb(255, 240, 190), material = M.Metal, reflectance = 0.32, pattern = "panels" }, -- the long goal: proof of play, never sold
 
 	-- DECALS -------------------------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ local Cosmetics: { Cosmetic } = {
 	{ id = "d_checks", slot = "Decal", name = "Finish line", price = 500, level = 9, order = 7, vip = false, design = "checks", main = rgb(250, 250, 250), accent = rgb(34, 36, 42) },
 	{ id = "d_teeth", slot = "Decal", name = "Shark grin", price = 900, level = 13, order = 8, vip = false, design = "teeth", main = rgb(255, 255, 255), accent = rgb(216, 72, 86) },
 	{ id = "d_flames", slot = "Decal", name = "Hot nose", price = 1200, level = 17, order = 9, vip = true, design = "flames", main = rgb(255, 146, 40), accent = rgb(255, 224, 90) },
-	{ id = "d_crown", slot = "Decal", name = "House crown", price = 3000, level = 30, order = 10, vip = false, design = "crown", main = rgb(250, 200, 80), accent = rgb(130, 80, 190) },
+	{ id = "d_crown", slot = "Decal", name = "House crown", price = 3000, level = 30, order = 10, vip = false, design = "crown", main = rgb(255, 204, 56), accent = rgb(130, 60, 190) },
 	{ id = "d_explorer", slot = "Decal", name = "House explorer", price = 1, level = 99, order = 11, vip = false, earn = "Find all six house secrets", design = "explorer", main = rgb(28, 140, 132), accent = rgb(52, 44, 58) },
 
 	-- TRAILS (at most 0.9 s long) -----------------------------------------------------------------------------

@@ -66,8 +66,20 @@ function Props.plane(parent: Instance, id: string, look: any, userId: number?, l
 	if least then
 		Props.thin(model, least)
 	end
+	-- the lens stands close: a turning propeller is a soft round breath of its colour, thicker where the tips go round, not a disc with an edge
+	for i = 1, 2 do
+		local disc = model:FindFirstChild("Blur" .. i)
+		if disc and disc:IsA("BasePart") then
+			for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
+				local sheet = Pen.sheet(disc, face, 0.5)
+				sheet.Enabled = false
+				Pen.soft(sheet, 0.5, 0.5, 1, rgb(170, 166, 170), 0.8, 12, 4)
+			end
+		end
+	end
 	local g = Pen.wrap(model, parent)
 	Pen.rest(#model:GetChildren())
+	local turning = false
 	return {
 		model = model,
 		group = g,
@@ -76,7 +88,15 @@ function Props.plane(parent: Instance, id: string, look: any, userId: number?, l
 			if model:GetAttribute("Jet") then
 				PlaneModel.animate(model, t, 0.8)
 			else
-				PlaneModel.spin(model, t * 34, true)
+				PlaneModel.spin(model, t * 34, false) -- its own disc stays unseen
+				if turning ~= (t ~= 0) then
+					turning = t ~= 0
+					for _, d in model:GetDescendants() do
+						if d:IsA("SurfaceGui") and d.Name == "Sheet" then
+							d.Enabled = turning
+						end
+					end
+				end
 			end
 		end,
 	}
@@ -245,7 +265,9 @@ function Props.heap(parent: Instance, id: string, look: any, cf: CFrame)
 	end
 end
 
--- Light you can see, and move: from a to b, `wide` at each end
+-- Light you can see, and move: from a to b, `wide` at each end, `clear` in its middle. Many thin sheets, each a little narrower than the last, so that
+-- it has no edge; bent in many places, so that it does not fold where it comes towards the lens
+local SHEETS = 12
 function Props.beam(parent: Instance, color: Color3, wide: number, grow: number, clear: number): (Vector3, Vector3, number) -> ()
 	local mount = Instance.new("Part")
 	mount.Name = "Shaft"
@@ -253,23 +275,35 @@ function Props.beam(parent: Instance, color: Color3, wide: number, grow: number,
 	mount.Size, mount.Transparency = v3(0.2, 0.2, 0.2), 1
 	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
 	from.Parent, to.Parent = mount, mount
-	local beam = Instance.new("Beam")
-	beam.Attachment0, beam.Attachment1 = from, to
-	beam.FaceCamera, beam.Segments = true, 1
-	beam.Width0, beam.Width1 = wide, grow
-	beam.Color = ColorSequence.new(color)
-	beam.LightEmission, beam.LightInfluence = 1, 0
-	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, clear),
-		NumberSequenceKeypoint.new(0.5, clear + (1 - clear) * 0.5),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	beam.Parent = mount
+	local sheets: { Beam } = {}
+	local function light(x: number): number -- across it, 0 in the middle, 1 at the rim
+		return if x >= 1 then 0 else (1 - x * x) ^ 2
+	end
+	for i = 1, SHEETS do
+		local beam = Instance.new("Beam")
+		beam.Attachment0, beam.Attachment1 = from, to
+		beam.FaceCamera, beam.Segments = true, 14
+		local k = i / SHEETS * 1.5
+		beam.Width0, beam.Width1 = wide * k, grow * k
+		beam.Color = ColorSequence.new(color)
+		beam.LightEmission, beam.LightInfluence = 1, 0
+		local own = (1 - clear) * (light((i - 0.5) / SHEETS) - light((i + 0.5) / SHEETS))
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1 - own),
+			NumberSequenceKeypoint.new(0.35, 1 - own * 0.68),
+			NumberSequenceKeypoint.new(0.7, 1 - own * 0.26),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		beam.Parent = mount
+		sheets[i] = beam
+	end
 	mount.Parent = parent
 	return function(a: Vector3, b: Vector3, bright: number)
 		mount.CFrame = cfn(a)
 		to.CFrame = cfn(b - a)
-		beam.Brightness = bright
+		for _, beam in sheets do
+			beam.Brightness, beam.Enabled = bright, bright > 0
+		end
 	end
 end
 

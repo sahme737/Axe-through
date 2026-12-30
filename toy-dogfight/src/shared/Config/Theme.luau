@@ -152,6 +152,8 @@ return {
 		window = "rbxassetid://139345847217533", -- the night behind the window of the workshop
 		general = "rbxassetid://127078619086394", -- his portrait, for briefing and mission line
 		poster = { toystorm = "rbxassetid://136596012568266", rubberduck = "rbxassetid://99237442858215", bigbones = "rbxassetid://127752229382621", battle = "rbxassetid://113889093109891" } :: { [string]: string },
+		logo = "rbxassetid://88429614053685", -- the name of the game with the jet; src/first/Loading has the same id
+		letters = "rbxassetid://71212666479230", -- the name without the jet, for the menu; both show plain words until then
 		step = {} :: { [string]: string }, -- [step id]: the three pictures of a briefing
 	},
 }

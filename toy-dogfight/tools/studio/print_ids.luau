@@ -8,7 +8,7 @@ local out = {}
 local seen = {}
 for _, part in workspace:GetDescendants() do
 	if part:IsA("MeshPart") then
-		local name = string.match(part.Name, "^%a%w*_%w+_%a+$") or string.match(part.Name, "^(%a%w*_%w+_%a+)[%._]%d+$")
+		local name = string.match(part.Name, "^%a%w*_%w+_%a%w*$") or string.match(part.Name, "^(%a%w*_%w+_%a%w*)[%._]%d+$")
 		local id = string.match(part.MeshId, "%d+")
 		if name and id and not seen[name] then
 			seen[name] = true

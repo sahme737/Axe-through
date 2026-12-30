@@ -19,6 +19,7 @@ local Effects = require(ReplicatedStorage.Shared.Config.Effects)
 local Q = Effects.Quality
 local House = require(ReplicatedStorage.Shared.Maps.House)
 local Layout = require(ReplicatedStorage.Shared.Layout)
+local Lighten = require(script.Parent.Parent.Lighten)
 local Stage = require(script.Parent.Parent.Stage)
 
 export type Level = Effects.Level
@@ -41,6 +42,13 @@ local slowFor, fastFor = 0, 0
 local blockedUntil: { [number]: number } = {}
 local blockTime: { [number]: number } = {}
 local settingTimer = 0
+local before: number? = nil -- frames a second before the last step down; nil once we know what it was worth
+local floor = 0 -- a device that is held at 30, whatever we draw, is not slow; forgotten after a while, on another map and after a film
+local floorUntil, floorFor = 0, 0
+local filmed = false
+local droppedAt = 0
+local lookIn = 0
+local lighter = false -- parts of the map may be out of sight now
 local calm = false
 local steady = false
 local owed, owedAll = false, false -- light of the map that a film kept us from setting
@@ -188,10 +196,34 @@ local function readSettings()
 	steady = settings.get(Effects.Settings.reducedFlash) == true
 end
 
+local function held(at: number): boolean
+	return math.abs(at - Q.cap) <= Q.near
+end
+
+local function forget()
+	floor, before = 0, nil
+	slowFor, fastFor = 0, 0
+end
+
 local function judge(seconds: number)
+	if clock >= floorUntil then
+		floor = 0
+	end
 	local film = Stage.filming()
 	local least = if film then table.find(ORDER, Q.filmLeast) or 1 else 1
-	if fps < (if film then Q.dropSoon else Q.drop[device]) then
+	if before and clock >= droppedAt + Q.settle then
+		if held(before) and held(fps) and index < #ORDER then -- as fast as before, and just what a limit allows
+			floor = fps * 0.9
+			floorFor = math.max(floorFor * 2, Q.floorFor) -- the next look whether that is still so comes later each time
+			floorUntil = clock + floorFor
+			index += 1
+			blockedUntil[index] = nil
+		else
+			floorFor = 0
+		end
+		before = nil
+	end
+	if fps < math.min(if film then Q.dropSoon else Q.drop[device], if floor > 0 then floor else math.huge) then
 		slowFor += seconds
 		fastFor = 0
 	elseif fps >= Q.raise[device] then
@@ -210,6 +242,7 @@ local function judge(seconds: number)
 			blockedUntil[index] = clock + blockTime[index]
 		end
 		index -= 1
+		before, droppedAt = fps, clock
 		slowFor, fastFor = 0, 0
 	elseif film and index <= least then
 		slowFor = 0 -- as low as a film may go: what it costs says nothing about flying
@@ -233,6 +266,25 @@ local function step(dt: number)
 		settingTimer = 0.5
 		readSettings()
 		apply()
+	end
+	lookIn -= dt
+	local film = Stage.filming()
+	if filmed and not film then
+		forget()
+	end
+	filmed = film
+	if film then
+		if lighter then -- a film looks at the house from everywhere, and hides things in it itself
+			lighter = false
+			Lighten.pause()
+		end
+	elseif lookIn <= 0 and Stage.house() then
+		lookIn = Q.lighten.every
+		local camera = workspace.CurrentCamera
+		if camera and camera.CFrame.Position.Y < Q.lighten.high then -- (the hangar is far above every map)
+			lighter = true
+			Lighten.look(camera.CFrame.Position, Quality.level())
+		end
 	end
 	if clock < Q.grace or dt > Q.hitch then
 		return
@@ -271,7 +323,13 @@ function Quality.start(c: any)
 	Stage.follow(addLamp, function()
 		table.clear(lampShadows)
 	end)
-	Stage.onHouse(function()
+	Stage.onGone(function()
+		Lighten.set(nil)
+		forget()
+	end)
+	Stage.onHouse(function(house)
+		Lighten.set(house)
+		lookIn = 0
 		setSun() -- the server has just set the light of this map, for High
 	end)
 end

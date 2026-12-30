@@ -27,14 +27,14 @@ local function steam(folder: Folder)
 			local e = Instance.new("ParticleEmitter")
 			e.Name = "Steam"
 			e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-			e.Rate = 1.4
+			e.Rate = 0.9
 			e.Lifetime = NumberRange.new(7, 11)
 			e.Speed = NumberRange.new(2, 4)
 			e.SpreadAngle = Vector2.new(50, 50)
 			e.Rotation = NumberRange.new(0, 360)
 			e.RotSpeed = NumberRange.new(-6, 6)
 			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 10), NumberSequenceKeypoint.new(1, 30) })
-			e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.9), NumberSequenceKeypoint.new(1, 1) })
+			e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.86), NumberSequenceKeypoint.new(1, 1) })
 			e.Color = ColorSequence.new(Color3.fromRGB(255, 226, 190))
 			e.LightInfluence = 0.6
 			e.Parent = d

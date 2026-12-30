@@ -469,12 +469,7 @@ function Fx.fall(parent: Instance, count: number, seed: number, snow: boolean, c
 end
 
 function Fx.search(parent: Instance, wide: number, grow: number, color: Color3): (Vector3, Vector3, number) -> ()
-	local beam = Props.beam(parent, color, wide, grow, 0.72)
-	local core = Props.beam(parent, color, wide * 0.6, grow * 0.35, 0.74)
-	return function(a: Vector3, b: Vector3, bright: number)
-		beam(a, b, bright)
-		core(a, b, bright)
-	end
+	return Props.beam(parent, color, wide, grow, 0.62)
 end
 
 -- What hangs in the air: glowing ash, or dust in the light. Fx.air(parent, count, seed, hot) -> (middle, clock, how much)

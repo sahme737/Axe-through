@@ -40,7 +40,8 @@ for m = 2, #process.args do
 	local map = process.args[m]
 	local h = require("../harness").new({ side = "server", quiet = true })
 	h.require("Server/House/Garden").pretend = true
-	local Sculpt = h.require("Shared/Sculpt")
+	local Sculpt, Round = h.require("Shared/Sculpt"), h.require("Shared/Round")
+	local V = h.env.Vector3.new
 	require("../harness/soft")(h, function()
 		return false
 	end, Sculpt.Sets)
@@ -78,13 +79,47 @@ for m = 2, #process.args do
 				end
 			end
 		end
-		local list = {}
-		for _, p in parts do
-			table.insert(list, write(p))
+		-- rings, hoses, shades, rims (Shared/Round): written as what they are meant to be, not as their pieces
+		local list, items, curves, gone = {}, {}, {}, {}
+		for i, p in parts do
+			local s = shape(p)
+			items[i] = { cf = p.CFrame, size = p.Size, color = p.Color, material = p.Material, ball = s == "Ball", box = s ~= "Ball" and s ~= "Cylinder" }
+			if s ~= "Ball" and s ~= "Cylinder" and s ~= "Block" then
+				items[i].cf, items[i].size = p.CFrame + V(0, 1e5 + i * 50, 0), V(1, 1, 1) -- eggs and wedges never join
+			end
+		end
+		for i, p in parts do -- the cloud belts of a planet: slices of its ball (zones() in cast.py), no cones
+			for _, b in if items[i].box or items[i].ball then {} else parts do
+				if shape(b) == "Ball" and b.Size.X > 5 and b.Parent == p.Parent then
+					local d, axis = p.CFrame.Position - b.CFrame.Position, p.CFrame.XVector
+					local y = d:Dot(axis)
+					if (d - axis * y).Magnitude < 0.05 and math.abs(y) < b.Size.X / 2 then
+						items[i].cf, items[i].size = p.CFrame + V(0, 1e5 + i * 50, 0), V(1, 1, 1)
+					end
+				end
+			end
+		end
+		for _, g in Round.find(items) do
+			local one = write(parts[g.parts[1]])
+			local path = {}
+			for _, q in g.path do
+				table.insert(path, { round(q.X, 1000), round(q.Y, 1000), round(q.Z, 1000) })
+			end
+			one.s, one.path, one.loop, one.rad, one.shape = g.kind, path, g.loop, round(g.radius, 1000), g.shape
+			one.up = if g.up then { g.up.X, g.up.Y, g.up.Z } else nil
+			table.insert(curves, one)
+			for _, i in g.parts do
+				gone[i] = true
+			end
+		end
+		for i, p in parts do
+			if not gone[i] then
+				table.insert(list, write(p))
+			end
 		end
 		sets[entry.set] = sets[entry.set] or {}
-		sets[entry.set][entry.piece] = { parts = list, ghosts = ghosts }
-		print(entry.set, entry.piece, #list, "ghosts", #ghosts)
+		sets[entry.set][entry.piece] = { parts = list, ghosts = ghosts, curves = curves }
+		print(entry.set, entry.piece, #list, "curves", #curves, "ghosts", #ghosts)
 	end
 	h.require("Server/Services/HouseBuilder").build()
 	for set, pieces in sets do

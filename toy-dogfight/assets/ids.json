@@ -128,52 +128,6 @@
   "stand": {
    "stand_stand_Baked": "rbxassetid://101625432122091"
   },
-  "airing": {
-   "airing_boiler_Baked": "rbxassetid://125538258133284",
-   "airing_corner_Baked": "rbxassetid://91099152919917",
-   "airing_linen_Baked": "rbxassetid://94322634376244",
-   "airing_quilt_Baked": "rbxassetid://122682207638936",
-   "airing_rest_Baked": "rbxassetid://97880793434678",
-   "airing_rose_Baked": "rbxassetid://115167389751732"
-  },
-  "bathwalls": {
-   "bathwalls_air_Baked": "rbxassetid://138814828439483",
-   "bathwalls_dress_Baked": "rbxassetid://104117105289394",
-   "bathwalls_east_Baked": "rbxassetid://96140503691307",
-   "bathwalls_north_Baked": "rbxassetid://99523448349395",
-   "bathwalls_west_Baked": "rbxassetid://91190435709630"
-  },
-  "bones": {
-   "bones_ammonite_Baked": "rbxassetid://112247666000978",
-   "bones_bird1_Baked": "rbxassetid://133991628555568",
-   "bones_bird2_Baked": "rbxassetid://134138159810257",
-   "bones_dodo_Baked": "rbxassetid://101089135593556",
-   "bones_whale1_Baked": "rbxassetid://97768278958811",
-   "bones_whale2_Baked": "rbxassetid://103828969441837"
-  },
-  "dressing": {
-   "dressing_basket_Baked": "rbxassetid://112155232394981",
-   "dressing_dam_Baked": "rbxassetid://136207292187264",
-   "dressing_lid_Baked": "rbxassetid://108039648848453",
-   "dressing_table_Baked": "rbxassetid://133850850890090",
-   "dressing_wardrobe_Baked": "rbxassetid://103892298623251"
-  },
-  "egyptthings": {
-   "egyptthings_boat_Baked": "rbxassetid://121841737819499",
-   "egyptthings_coffin1_Baked": "rbxassetid://121526684983587",
-   "egyptthings_coffin2_Baked": "rbxassetid://103445529468240",
-   "egyptthings_coffin3_Baked": "rbxassetid://74648862038977",
-   "egyptthings_gate_Baked": "rbxassetid://91726671042240",
-   "egyptthings_palms1_Baked": "rbxassetid://139934402813514",
-   "egyptthings_palms2_Baked": "rbxassetid://95974669197714",
-   "egyptthings_sphinx_Baked": "rbxassetid://140480681813523",
-   "egyptthings_treasure_Baked": "rbxassetid://87306923010967"
-  },
-  "egyptwall": {
-   "egyptwall_east_Baked": "rbxassetid://78985434034757",
-   "egyptwall_north_Baked": "rbxassetid://102635394134074",
-   "egyptwall_west_Baked": "rbxassetid://118709035455756"
-  },
   "fort": {
    "fort_book_TeamDark": "rbxassetid://85085932580132",
    "fort_tin_Team": "rbxassetid://109422215224878",
@@ -209,37 +163,10 @@
    "halls_stair_Baked": "rbxassetid://96705650271772",
    "halls_column_Baked": "rbxassetid://86308705047891",
    "halls_rail_Baked": "rbxassetid://72536677535602",
-   "halls_pyramid_Baked": "rbxassetid://72457207297474",
+   "halls_pyramid_Baked": "rbxassetid://121713015268883",
    "halls_mammoth_Baked": "rbxassetid://112884493070951",
    "halls_vanity_Baked": "rbxassetid://105449752736225",
    "halls_mirrorcab_Baked": "rbxassetid://88996067569996"
-  },
-  "halls2": {
-   "halls2_counter_Baked": "rbxassetid://110156831525852",
-   "halls2_eastside_Baked": "rbxassetid://125165597995824",
-   "halls2_extras_Baked": "rbxassetid://103631319401740",
-   "halls2_pictures_Baked": "rbxassetid://78081020812786",
-   "halls2_shirts_Baked": "rbxassetid://122546400562683",
-   "halls2_sphere_Baked": "rbxassetid://80826568944192",
-   "halls2_toys_Baked": "rbxassetid://92510675330899",
-   "halls2_westside_Baked": "rbxassetid://136189389862727"
-  },
-  "hallway": {
-   "hallway_coats_Baked": "rbxassetid://82566959434967",
-   "hallway_pictures_Baked": "rbxassetid://86091578808562",
-   "hallway_post_Baked": "rbxassetid://135907103182590",
-   "hallway_stairs_Baked": "rbxassetid://88699284261000"
-  },
-  "harbour": {
-   "harbour_lighthouse_Baked": "rbxassetid://73657230899744",
-   "harbour_mount_Baked": "rbxassetid://105599922010409",
-   "harbour_rack_Baked": "rbxassetid://118005440037243",
-   "harbour_rest1_Baked": "rbxassetid://122024694310877",
-   "harbour_rest2_Baked": "rbxassetid://134910019053988",
-   "harbour_rest3_Baked": "rbxassetid://72642175238382",
-   "harbour_rest4_Baked": "rbxassetid://80053190558500",
-   "harbour_sill1_Baked": "rbxassetid://75787458645401",
-   "harbour_sill2_Baked": "rbxassetid://115627953701193"
   },
   "keepsake": {
    "keepsake_jar_Baked": "rbxassetid://103366234877209",
@@ -293,66 +220,9 @@
    "living_piano_Baked": "rbxassetid://97083045754664",
    "living_console_Baked": "rbxassetid://92663169331092"
   },
-  "museumshell": {
-   "museumshell_east_Baked": "rbxassetid://117946650156912",
-   "museumshell_hall_Baked": "rbxassetid://77166289286087",
-   "museumshell_roof_Baked": "rbxassetid://88830193477699",
-   "museumshell_west_Baked": "rbxassetid://123881718080816"
-  },
-  "northwall": {
-   "northwall_east_Baked": "rbxassetid://122316394707468",
-   "northwall_west_Baked": "rbxassetid://110346900729689"
-  },
-  "planets": {
-   "planets_hole_Baked": "rbxassetid://119097772984507",
-   "planets_moon_Baked": "rbxassetid://131803359870845",
-   "planets_orrery1_Baked": "rbxassetid://79685649522582",
-   "planets_orrery2_Baked": "rbxassetid://120856885009311",
-   "planets_rocket_Baked": "rbxassetid://125707205745820",
-   "planets_small_Baked": "rbxassetid://136797630706268",
-   "planets_telescope_Baked": "rbxassetid://79745808194001"
-  },
-  "rooms": {
-   "rooms_fire_Baked": "rbxassetid://94939411381742",
-   "rooms_kit_Baked": "rbxassetid://121092539990018",
-   "rooms_ledge_Baked": "rbxassetid://93636650303367",
-   "rooms_north_Baked": "rbxassetid://73269081913843",
-   "rooms_sill_Baked": "rbxassetid://113399541395743",
-   "rooms_table_Baked": "rbxassetid://100048186137040"
-  },
   "seats": {
    "seats_sofa_Baked": "rbxassetid://121463102181147",
    "seats_armchair_Baked": "rbxassetid://90718534447935"
-  },
-  "shelfA": {
-   "shelfA_east1_Baked": "rbxassetid://136771469071707",
-   "shelfA_east2_Baked": "rbxassetid://95840380410045",
-   "shelfA_east3_Baked": "rbxassetid://113307250888346",
-   "shelfA_east4_Baked": "rbxassetid://92928844884427",
-   "shelfA_west1_Baked": "rbxassetid://139164687146545",
-   "shelfA_west2_Baked": "rbxassetid://104005430359331",
-   "shelfA_west3_Baked": "rbxassetid://73538100614452",
-   "shelfA_west4_Baked": "rbxassetid://124280079569716"
-  },
-  "shelfB": {
-   "shelfB_east1_Baked": "rbxassetid://71175746542301",
-   "shelfB_east2_Baked": "rbxassetid://139229932793321",
-   "shelfB_east3_Baked": "rbxassetid://91496769724971",
-   "shelfB_east4_Baked": "rbxassetid://113649914915198",
-   "shelfB_west1_Baked": "rbxassetid://108154321413441",
-   "shelfB_west2_Baked": "rbxassetid://76083073462279",
-   "shelfB_west3_Baked": "rbxassetid://87489825581356",
-   "shelfB_west4_Baked": "rbxassetid://81791584434814"
-  },
-  "shelfC": {
-   "shelfC_east1_Baked": "rbxassetid://115048656855170",
-   "shelfC_east2_Baked": "rbxassetid://140543423887508",
-   "shelfC_east3_Baked": "rbxassetid://129915481983369",
-   "shelfC_east4_Baked": "rbxassetid://126207335692449",
-   "shelfC_west1_Baked": "rbxassetid://95579747127463",
-   "shelfC_west2_Baked": "rbxassetid://81137807035577",
-   "shelfC_west3_Baked": "rbxassetid://117857944931755",
-   "shelfC_west4_Baked": "rbxassetid://76161283893836"
   },
   "store": {
    "store_bay_Baked": "rbxassetid://137293455648107",
@@ -364,37 +234,6 @@
    "store_keep_Baked": "rbxassetid://73421730725393",
    "store_post_Baked": "rbxassetid://95549378355934"
   },
-  "storeback": {
-   "storeback_fort1_Baked": "rbxassetid://130868411379311",
-   "storeback_fort2_Baked": "rbxassetid://114878592326547",
-   "storeback_fort3_Baked": "rbxassetid://120325860572585",
-   "storeback_fort4_Baked": "rbxassetid://120727851377139",
-   "storeback_fort5_Baked": "rbxassetid://106448375662716",
-   "storeback_fort6_Baked": "rbxassetid://86812801156172",
-   "storeback_queue_Baked": "rbxassetid://130354705050602",
-   "storeback_sea_Baked": "rbxassetid://102391100991017",
-   "storeback_stock_Baked": "rbxassetid://107555063446275",
-   "storeback_terrace_Baked": "rbxassetid://123621081974123",
-   "storeback_ward_Baked": "rbxassetid://138886914414180"
-  },
-  "storeedge": {
-   "storeedge_lost_Baked": "rbxassetid://113654372312672",
-   "storeedge_teddies1_Baked": "rbxassetid://90009691670598",
-   "storeedge_teddies2_Baked": "rbxassetid://125294875446985",
-   "storeedge_trains1_Baked": "rbxassetid://70416128164950",
-   "storeedge_trains2_Baked": "rbxassetid://138298788877037"
-  },
-  "storeplaza": {
-   "storeplaza_air_Baked": "rbxassetid://128632447379194",
-   "storeplaza_ballpit_Baked": "rbxassetid://131011046646141",
-   "storeplaza_claw_Baked": "rbxassetid://129331566191446",
-   "storeplaza_floor1_Baked": "rbxassetid://110997808942718",
-   "storeplaza_floor2_Baked": "rbxassetid://74123223808392",
-   "storeplaza_lamps_Baked": "rbxassetid://82187082176000",
-   "storeplaza_net_Baked": "rbxassetid://137470322344764",
-   "storeplaza_till_Baked": "rbxassetid://118473164913308",
-   "storeplaza_week_Baked": "rbxassetid://89851149021581"
-  },
   "table": {
    "table_cup_Baked": "rbxassetid://116675823271470",
    "table_chipped_Baked": "rbxassetid://138616246468203",
@@ -404,18 +243,6 @@
    "table_sugar_Baked": "rbxassetid://133199935162896",
    "table_news_Baked": "rbxassetid://84910726565506",
    "table_pencil_Baked": "rbxassetid://82362877206675"
-  },
-  "tracks": {
-   "tracks_east_Baked": "rbxassetid://106781745370741",
-   "tracks_middle_Baked": "rbxassetid://104091932238811",
-   "tracks_west_Baked": "rbxassetid://85317320120179"
-  },
-  "tubs": {
-   "tubs_above_Baked": "rbxassetid://97415253762375",
-   "tubs_tub1_Baked": "rbxassetid://93686636434421",
-   "tubs_tub2_Baked": "rbxassetid://99416955516753",
-   "tubs_tub3_Baked": "rbxassetid://110177382399673",
-   "tubs_tub4_Baked": "rbxassetid://113895989993371"
   },
   "rook": {
    "rook_chest_Baked": "rbxassetid://78272056767116",
@@ -669,6 +496,179 @@
    "mission_lighthead_Baked": "rbxassetid://119825157552762",
    "mission_lighttower_Baked": "rbxassetid://138306372602860"
   },
+  "bathwalls": {
+   "bathwalls_air_Baked": "rbxassetid://95447529776094",
+   "bathwalls_dress_Baked": "rbxassetid://132456013022039",
+   "bathwalls_east_Baked": "rbxassetid://105289369485730",
+   "bathwalls_north_Baked": "rbxassetid://136691936243367",
+   "bathwalls_west_Baked": "rbxassetid://107344697981578"
+  },
+  "dressing": {
+   "dressing_basket_Baked": "rbxassetid://93022224569538",
+   "dressing_dam_Baked": "rbxassetid://127186777720520",
+   "dressing_lid_Baked": "rbxassetid://77378925376543",
+   "dressing_table_Baked": "rbxassetid://130752580357087",
+   "dressing_wardrobe_Baked": "rbxassetid://102509832619372"
+  },
+  "halls2": {
+   "halls2_counter_Baked": "rbxassetid://87874612662467",
+   "halls2_eastside_Baked": "rbxassetid://71338929759686",
+   "halls2_extras_Baked": "rbxassetid://136687596412913",
+   "halls2_pictures_Baked": "rbxassetid://92726113571800",
+   "halls2_shirts_Baked": "rbxassetid://122554886849580",
+   "halls2_sphere_Baked": "rbxassetid://132994151698063",
+   "halls2_toys_Baked": "rbxassetid://86568825415841",
+   "halls2_westside_Baked": "rbxassetid://134588454887066"
+  },
+  "bones": {
+   "bones_ammonite_Baked": "rbxassetid://127573482230058",
+   "bones_bird1_Baked": "rbxassetid://102509965274078",
+   "bones_bird2_Baked": "rbxassetid://129153179286341",
+   "bones_dodo_Baked": "rbxassetid://71027687000130",
+   "bones_whale1_Baked": "rbxassetid://82919230711244",
+   "bones_whale2_Baked": "rbxassetid://80919074729876"
+  },
+  "egyptwall": {
+   "egyptwall_east_Baked": "rbxassetid://75093637676007",
+   "egyptwall_north_Baked": "rbxassetid://85494821894663",
+   "egyptwall_west_Baked": "rbxassetid://75176339351942"
+  },
+  "egyptthings": {
+   "egyptthings_boat_Baked": "rbxassetid://90523155722593",
+   "egyptthings_coffin1_Baked": "rbxassetid://127907286893351",
+   "egyptthings_coffin2_Baked": "rbxassetid://115719038240883",
+   "egyptthings_coffin3_Baked": "rbxassetid://98682442403077",
+   "egyptthings_gate_Baked": "rbxassetid://125100172787935",
+   "egyptthings_palms1_Baked": "rbxassetid://108707195890676",
+   "egyptthings_palms2_Baked": "rbxassetid://86194015383772",
+   "egyptthings_sphinx_Baked": "rbxassetid://98857416384556",
+   "egyptthings_treasure_Baked": "rbxassetid://109340769805641"
+  },
+  "hallway": {
+   "hallway_coats_Baked": "rbxassetid://109921552334295",
+   "hallway_pictures_Baked": "rbxassetid://103546131740705",
+   "hallway_post_Baked": "rbxassetid://94731721329010",
+   "hallway_stairs_Baked": "rbxassetid://134242821323768"
+  },
+  "rooms": {
+   "rooms_fire_Baked": "rbxassetid://81914436214084",
+   "rooms_kit_Baked": "rbxassetid://127082388845750",
+   "rooms_ledge_Baked": "rbxassetid://72521015497526",
+   "rooms_north_Baked": "rbxassetid://84860063489217",
+   "rooms_sill_Baked": "rbxassetid://89032483584959",
+   "rooms_table_Baked": "rbxassetid://104380615496997"
+  },
+  "museumshell": {
+   "museumshell_east_Baked": "rbxassetid://137475692307559",
+   "museumshell_hall_Baked": "rbxassetid://70834083048408",
+   "museumshell_roof_Baked": "rbxassetid://101018349716643",
+   "museumshell_west_Baked": "rbxassetid://140620321174121"
+  },
+  "tracks": {
+   "tracks_east_Baked": "rbxassetid://106617484153594",
+   "tracks_middle_Baked": "rbxassetid://104234129042590",
+   "tracks_west_Baked": "rbxassetid://87141594694983"
+  },
+  "planets": {
+   "planets_hole_Baked": "rbxassetid://101541757653739",
+   "planets_moon_Baked": "rbxassetid://131082477895241",
+   "planets_orrery1_Baked": "rbxassetid://95711695960879",
+   "planets_orrery2_Baked": "rbxassetid://108680160802799",
+   "planets_rocket_Baked": "rbxassetid://102078212576988",
+   "planets_small_Baked": "rbxassetid://115148366218994",
+   "planets_telescope_Baked": "rbxassetid://86555319956175"
+  },
+  "tubs": {
+   "tubs_above_Baked": "rbxassetid://92555496417350",
+   "tubs_tub1_Baked": "rbxassetid://89540552902494",
+   "tubs_tub2_Baked": "rbxassetid://109324767034395",
+   "tubs_tub3_Baked": "rbxassetid://88119018652021",
+   "tubs_tub4_Baked": "rbxassetid://112037625665413"
+  },
+  "harbour": {
+   "harbour_lighthouse_Baked": "rbxassetid://124166610385511",
+   "harbour_mount_Baked": "rbxassetid://75147159238381",
+   "harbour_rack_Baked": "rbxassetid://133596359959471",
+   "harbour_rest1_Baked": "rbxassetid://96343491274715",
+   "harbour_rest2_Baked": "rbxassetid://130630723485785",
+   "harbour_rest3_Baked": "rbxassetid://97025631130636",
+   "harbour_rest4_Baked": "rbxassetid://87495266469154",
+   "harbour_sill1_Baked": "rbxassetid://110398223219313",
+   "harbour_sill2_Baked": "rbxassetid://132770485417440"
+  },
+  "northwall": {
+   "northwall_east_Baked": "rbxassetid://136267276066256",
+   "northwall_west_Baked": "rbxassetid://109194470599952"
+  },
+  "airing": {
+   "airing_boiler_Baked": "rbxassetid://117029279539659",
+   "airing_corner_Baked": "rbxassetid://110049829735180",
+   "airing_linen_Baked": "rbxassetid://125222615100434",
+   "airing_quilt_Baked": "rbxassetid://137307780728719",
+   "airing_rest_Baked": "rbxassetid://113695064410018",
+   "airing_rose_Baked": "rbxassetid://139377741034137"
+  },
+  "storeplaza": {
+   "storeplaza_air_Baked": "rbxassetid://130656267444047",
+   "storeplaza_ballpit_Baked": "rbxassetid://139076448377634",
+   "storeplaza_claw_Baked": "rbxassetid://129157467410557",
+   "storeplaza_floor1_Baked": "rbxassetid://117397769951000",
+   "storeplaza_floor2_Baked": "rbxassetid://127307193381382",
+   "storeplaza_lamps_Baked": "rbxassetid://139700918401267",
+   "storeplaza_net_Baked": "rbxassetid://138956836102881",
+   "storeplaza_till_Baked": "rbxassetid://108920773168696",
+   "storeplaza_week_Baked": "rbxassetid://92800075102975"
+  },
+  "storeback": {
+   "storeback_fort1_Baked": "rbxassetid://104903559478047",
+   "storeback_fort2_Baked": "rbxassetid://110490149839548",
+   "storeback_fort3_Baked": "rbxassetid://121531672254993",
+   "storeback_fort4_Baked": "rbxassetid://77431493149721",
+   "storeback_fort5_Baked": "rbxassetid://118023758342421",
+   "storeback_fort6_Baked": "rbxassetid://122652242460673",
+   "storeback_queue_Baked": "rbxassetid://113496186971101",
+   "storeback_sea_Baked": "rbxassetid://138340412252366",
+   "storeback_stock_Baked": "rbxassetid://124025278283041",
+   "storeback_terrace_Baked": "rbxassetid://113729139739076",
+   "storeback_ward_Baked": "rbxassetid://87959850378582"
+  },
+  "storeedge": {
+   "storeedge_lost_Baked": "rbxassetid://78743139630338",
+   "storeedge_teddies1_Baked": "rbxassetid://116589070476514",
+   "storeedge_teddies2_Baked": "rbxassetid://79409614358417",
+   "storeedge_trains1_Baked": "rbxassetid://97880037103799",
+   "storeedge_trains2_Baked": "rbxassetid://140561730136553"
+  },
+  "shelfA": {
+   "shelfA_east1_Baked": "rbxassetid://77736173195598",
+   "shelfA_east2_Baked": "rbxassetid://81412363056126",
+   "shelfA_east3_Baked": "rbxassetid://126240397758657",
+   "shelfA_east4_Baked": "rbxassetid://81796472603386",
+   "shelfA_west1_Baked": "rbxassetid://109028390221720",
+   "shelfA_west2_Baked": "rbxassetid://88385060836016",
+   "shelfA_west3_Baked": "rbxassetid://88184071726849",
+   "shelfA_west4_Baked": "rbxassetid://81888472678300"
+  },
+  "shelfB": {
+   "shelfB_east1_Baked": "rbxassetid://113470770142105",
+   "shelfB_east2_Baked": "rbxassetid://123630938515068",
+   "shelfB_east3_Baked": "rbxassetid://90417290046748",
+   "shelfB_east4_Baked": "rbxassetid://75541627804870",
+   "shelfB_west1_Baked": "rbxassetid://77988350543083",
+   "shelfB_west2_Baked": "rbxassetid://70555263951360",
+   "shelfB_west3_Baked": "rbxassetid://77024920706097",
+   "shelfB_west4_Baked": "rbxassetid://133237700906401"
+  },
+  "shelfC": {
+   "shelfC_east1_Baked": "rbxassetid://90640840585211",
+   "shelfC_east2_Baked": "rbxassetid://101168198678810",
+   "shelfC_east3_Baked": "rbxassetid://86894481410418",
+   "shelfC_east4_Baked": "rbxassetid://96791887330305",
+   "shelfC_west1_Baked": "rbxassetid://72898730466757",
+   "shelfC_west2_Baked": "rbxassetid://134653232372022",
+   "shelfC_west3_Baked": "rbxassetid://92431617831945",
+   "shelfC_west4_Baked": "rbxassetid://101685337189501"
+  },
   "soft": {
    "soft_box_SSL": "rbxassetid://94322728371856",
    "soft_box_SML": "rbxassetid://86705724855345",
@@ -706,7 +706,68 @@
    "soft_drum_LLS": "rbxassetid://76699524510880",
    "soft_drum_LMS": "rbxassetid://94516162640449",
    "soft_ball_S": "rbxassetid://105546838438738",
-   "soft_ball_M": "rbxassetid://87015433228417"
+   "soft_ball_M": "rbxassetid://87015433228417",
+   "soft_round_arc1": "rbxassetid://86843473516921",
+   "soft_round_arc10": "rbxassetid://106764861795706",
+   "soft_round_arc11": "rbxassetid://82720554256643",
+   "soft_round_arc12": "rbxassetid://92062266436514",
+   "soft_round_arc13": "rbxassetid://72364196178878",
+   "soft_round_arc14": "rbxassetid://87874680222072",
+   "soft_round_arc15": "rbxassetid://77164663325959",
+   "soft_round_arc16": "rbxassetid://110513574493180",
+   "soft_round_arc17": "rbxassetid://85522598953847",
+   "soft_round_arc18": "rbxassetid://131857095522636",
+   "soft_round_arc19": "rbxassetid://99221443642738",
+   "soft_round_arc2": "rbxassetid://110525117073042",
+   "soft_round_arc20": "rbxassetid://127731999935855",
+   "soft_round_arc21": "rbxassetid://102541175532392",
+   "soft_round_arc22": "rbxassetid://71409371772807",
+   "soft_round_arc23": "rbxassetid://128999994750799",
+   "soft_round_arc24": "rbxassetid://94957065795251",
+   "soft_round_arc25": "rbxassetid://74814716753031",
+   "soft_round_arc26": "rbxassetid://119928976170268",
+   "soft_round_arc27": "rbxassetid://87913540773100",
+   "soft_round_arc3": "rbxassetid://95565045062513",
+   "soft_round_arc4": "rbxassetid://72806097236168",
+   "soft_round_arc5": "rbxassetid://134127123154329",
+   "soft_round_arc6": "rbxassetid://123210287593050",
+   "soft_round_arc7": "rbxassetid://90893289769003",
+   "soft_round_arc8": "rbxassetid://89134581520500",
+   "soft_round_arc9": "rbxassetid://123847340128661",
+   "soft_round_foam": "rbxassetid://138041238411496",
+   "soft_round_line1": "rbxassetid://72953593222909",
+   "soft_round_line10": "rbxassetid://99066647051996",
+   "soft_round_line11": "rbxassetid://86290686222615",
+   "soft_round_line12": "rbxassetid://80486310590602",
+   "soft_round_line13": "rbxassetid://89580710856635",
+   "soft_round_line14": "rbxassetid://100540475992232",
+   "soft_round_line2": "rbxassetid://128309270290872",
+   "soft_round_line3": "rbxassetid://138025578754452",
+   "soft_round_line4": "rbxassetid://70660942117524",
+   "soft_round_line5": "rbxassetid://85653596188748",
+   "soft_round_line6": "rbxassetid://124581373774246",
+   "soft_round_line7": "rbxassetid://131301515139923",
+   "soft_round_line8": "rbxassetid://115690151602734",
+   "soft_round_line9": "rbxassetid://138752306074975",
+   "soft_round_loop1": "rbxassetid://94250938178326",
+   "soft_round_turn1": "rbxassetid://131513656399175",
+   "soft_round_turn10": "rbxassetid://125571206250861",
+   "soft_round_turn11": "rbxassetid://103531161270316",
+   "soft_round_turn12": "rbxassetid://110778561524036",
+   "soft_round_turn13": "rbxassetid://110306579995996",
+   "soft_round_turn14": "rbxassetid://97948458197687",
+   "soft_round_turn15": "rbxassetid://73276825452481",
+   "soft_round_turn16": "rbxassetid://117094542698445",
+   "soft_round_turn17": "rbxassetid://90728870419946",
+   "soft_round_turn2": "rbxassetid://134654217708109",
+   "soft_round_turn3": "rbxassetid://87340237576284",
+   "soft_round_turn4": "rbxassetid://120512986795561",
+   "soft_round_turn5": "rbxassetid://70714653895043",
+   "soft_round_turn6": "rbxassetid://100844010738952",
+   "soft_round_turn7": "rbxassetid://73445716873395",
+   "soft_round_turn8": "rbxassetid://128511700579649",
+   "soft_round_turn9": "rbxassetid://96665260841741",
+   "soft_round_whirl": "rbxassetid://118343759119377"
   },
   "cloth": {
    "cloth_drape_Plain": "rbxassetid://124463094175430"
@@ -720,14 +781,14 @@
    "Metalness": "rbxassetid://96779147368609"
   },
   "bathing": {
-   "Color": "rbxassetid://123423234672083",
-   "Roughness": "rbxassetid://109130615476129",
-   "Metalness": "rbxassetid://105625110226466"
+   "Color": "rbxassetid://81335934447429",
+   "Roughness": "rbxassetid://97252847518381",
+   "Metalness": "rbxassetid://100038811780382"
   },
   "bathrooms": {
-   "Color": "rbxassetid://127291136697514",
-   "Roughness": "rbxassetid://77417062897441",
-   "Metalness": "rbxassetid://130613189632401"
+   "Color": "rbxassetid://135236509169145",
+   "Roughness": "rbxassetid://102974349787413",
+   "Metalness": "rbxassetid://103030789951900"
   },
   "bumble": {
    "Color": "rbxassetid://123610585284077",
@@ -758,9 +819,9 @@
    "Roughness": "rbxassetid://124042081155778"
   },
   "goods": {
-   "Color": "rbxassetid://74777427684407",
-   "Roughness": "rbxassetid://140452084359482",
-   "Metalness": "rbxassetid://128682187844052"
+   "Color": "rbxassetid://101810506636489",
+   "Roughness": "rbxassetid://98875374062467",
+   "Metalness": "rbxassetid://118087066465272"
   },
   "grizzly": {
    "Color": "rbxassetid://128009187948525",
@@ -785,9 +846,9 @@
    "Metalness": "rbxassetid://108461375389960"
   },
   "housethings": {
-   "Color": "rbxassetid://100332791739620",
-   "Roughness": "rbxassetid://137178823273114",
-   "Metalness": "rbxassetid://110983586150759"
+   "Color": "rbxassetid://106986882540939",
+   "Roughness": "rbxassetid://87352183627045",
+   "Metalness": "rbxassetid://128513204210622"
   },
   "keep": {
    "Color": "rbxassetid://96762992914981",
@@ -855,13 +916,13 @@
    "Metalness": "rbxassetid://91089889637200"
   },
   "museumthings": {
-   "Color": "rbxassetid://72529610851346",
-   "Roughness": "rbxassetid://89198975026890",
-   "Metalness": "rbxassetid://125113044658557"
+   "Color": "rbxassetid://104421744161375",
+   "Roughness": "rbxassetid://140532500446057",
+   "Metalness": "rbxassetid://135137775494314"
   },
   "museumwalls": {
-   "Color": "rbxassetid://126140652640254",
-   "Roughness": "rbxassetid://110817815999400"
+   "Color": "rbxassetid://126998676783620",
+   "Roughness": "rbxassetid://81265171819276"
   },
   "pickups": {
    "Color": "rbxassetid://121976093336948",
@@ -902,8 +963,8 @@
    "Metalness": "rbxassetid://118198398577134"
   },
   "storeends": {
-   "Color": "rbxassetid://97399387995898",
-   "Roughness": "rbxassetid://91444577498790"
+   "Color": "rbxassetid://107766974266329",
+   "Roughness": "rbxassetid://86751830273582"
   },
   "table": {
    "Color": "rbxassetid://126283921125310",
@@ -952,6 +1013,8 @@
   "icon_battle": "rbxassetid://98999914221428",
   "icon_gear": "rbxassetid://102279691409407",
   "icon_lock": "rbxassetid://75238270002564",
+  "logo": "rbxassetid://88429614053685",
+  "logo_letters": "rbxassetid://71212666479230",
   "workshop_bench": "rbxassetid://115093014410339",
   "workshop_blueprint_manta": "rbxassetid://96899528791410",
   "workshop_blueprint_talon": "rbxassetid://104783221949137",

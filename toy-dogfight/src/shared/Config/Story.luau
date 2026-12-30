@@ -103,20 +103,20 @@ Story.Looks = {
 	golden = look(LOW, 3.5, rgb(118, 100, 104), 0.12, rgb(255, 244, 226), 0.14, 0.04, 0.3),
 	close = look(LOW, 3.4, rgb(120, 102, 106), 0.1, rgb(255, 242, 224), 0.14, 0.04, 0.3),
 	-- the light goes
-	storm = look(LOW, 1.5, rgb(44, 58, 72), 0.12, COLD, 0.26, -0.08, 0.6, { sky = 0.3, fill = 1.3, dial = 0.5, key = 0.25, jar = 0 }),
-	window = look(LOW, 0.6, rgb(36, 48, 62), 0.05, STEEL, 0.3, -0.1, 0.8, { sky = 0.12, fill = 0.7, dial = 0.4, key = 0, jar = 0 }),
+	storm = look(LOW, 1.5, rgb(70, 82, 94), 0.14, COLD, 0.2, -0.08, 0.6, { sky = 0.3, fill = 1.3, dial = 0.5, key = 0.25, jar = 0 }),
+	window = look(LOW, 0.6, rgb(56, 68, 84), 0.08, STEEL, 0.24, -0.1, 0.8, { sky = 0.12, fill = 0.7, dial = 0.4, key = 0, jar = 0 }),
 	attack = look(
 		LOW,
 		0.5,
-		rgb(50, 63, 82),
+		rgb(74, 84, 102),
 		0.2,
 		rgb(236, 240, 246),
-		0.28,
+		0.22,
 		0,
 		0.7,
 		{ sky = 0.3, fill = 1.2, dial = 0.3, key = 0.3, jar = 0 }
 	),
-	jar = look(LOW, 0.45, rgb(48, 60, 78), 0.2, rgb(236, 240, 246), 0.26, 0, 0.6, { sky = 0.2, fill = 1, dial = 0.3, key = 0, jar = 0.5 }),
+	jar = look(LOW, 0.45, rgb(66, 76, 94), 0.2, rgb(236, 240, 246), 0.22, 0, 0.6, { sky = 0.2, fill = 1, dial = 0.3, key = 0, jar = 0.5 }),
 	hearth = look(
 		v3(-0.5, 0.3, -0.81),
 		0.2,
@@ -131,10 +131,10 @@ Story.Looks = {
 	hero = look(
 		LOW,
 		0.5,
-		rgb(47, 58, 78),
-		0.16,
+		rgb(68, 76, 96),
+		0.12,
 		rgb(246, 242, 244),
-		0.28,
+		0.22,
 		0.02,
 		0.6,
 		{ sky = 0.2, fill = 1, dial = 0.2, key = 0, jar = 0 }
@@ -155,9 +155,9 @@ Story.Looks = {
 		{ fort = 0.4, squad = 0.35, shelves = 0.3 }
 	),
 	peek = look(v3(0.3, 0.9, 0.3), 0.15, rgb(27, 36, 52), 0.34, rgb(234, 242, 252), 0.26, 0, 0.6),
-	-- the bathroom: the sun just over the edge, blood orange on black water
-	bath = look(v3(0.62, 0.1, -0.75), 4.2, rgb(48, 64, 78), 0.12, rgb(255, 238, 222), 0.26, 0.08, 0.6),
-	deck = look(v3(0.62, 0.24, -0.75), 3.4, rgb(50, 62, 78), 0.12, rgb(255, 236, 220), 0.26, 0.04, 0.6),
+	-- the bathroom: the sun just over the edge, blood orange behind them; whoever stands before it still has a face
+	bath = look(v3(0.62, 0.1, -0.75), 4.2, rgb(78, 94, 108), 0.24, rgb(255, 240, 226), 0.2, 0.08, 0.6),
+	deck = look(v3(0.62, 0.24, -0.75), 3.4, rgb(76, 88, 102), 0.22, rgb(255, 238, 224), 0.2, 0.04, 0.6),
 	-- the museum: moon through the dome
 	museum = look(v3(0.25, 0.86, -0.44), 1.5, rgb(38, 46, 72), 0.1, rgb(228, 238, 255), 0.28, -0.02, 0.8),
 	eyes = look(v3(0.25, 0.86, -0.44), 0.6, rgb(28, 32, 50), 0.12, rgb(246, 234, 236), 0.3, 0.02, 0.9),

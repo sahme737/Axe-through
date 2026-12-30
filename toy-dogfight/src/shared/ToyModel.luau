@@ -91,24 +91,25 @@ local function slit(l: List, f: CFrame, w: number, h: number, tilt: number?)
 	block(l, "Sight", v3(w * 0.8, math.max(h * 0.36, 0.1), 0.36), g, "Sight")
 end
 
--- The team's mark, stencilled on a white plate: Red a square with a chevron, Blue a disc with two bars.
+-- The team's mark, stencilled on a dark plate: Red a square with a chevron, Blue a disc with two bars (never a pale
+-- disc: that is what real air forces wear).
 -- From damage stage `cracked` a split runs through it.
 local function badge(l: List, team: number, f: CFrame, s: number, thick: number?, cracked: number?)
 	local t = thick or 0.3
 	l.keep = true -- not in a mesh: each team has its own
 	if team == 2 then
-		drum(l, "Badge", f.Position, f.ZVector, s * 1.1, t)
+		drum(l, "Ink", f.Position, f.ZVector, s * 1.1, t)
 	else
-		block(l, "Badge", v3(s, s, t), f)
+		block(l, "Ink", v3(s, s, t), f)
 	end
 	detail(l, function()
 		for _, side in SIDES do
 			if team == 2 then
-				block(l, "Ink", v3(s * 0.62, s * 0.15, t + 0.16), f * at(0, side * s * 0.16, 0))
+				block(l, "Badge", v3(s * 0.62, s * 0.15, t + 0.16), f * at(0, side * s * 0.16, 0))
 			else
 				block(
 					l,
-					"Ink",
+					"Badge",
 					v3(s * 0.5, s * 0.17, t + 0.13 + side * 0.03),
 					f * at(side * s * 0.16, 0, 0) * CFrame.Angles(0, 0, side * -0.75)
 				)

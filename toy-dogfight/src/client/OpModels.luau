@@ -167,6 +167,7 @@ end
 -- Rexy: hips over the origin, he looks at -Z ----------------------------------------------------------------------
 
 local NECK, HEAD = P.Collar, P.Head
+local ASIDE = 68 -- degrees
 
 local TAIL = 6
 local function tailBone(i: number): (List) -> ()
@@ -211,7 +212,8 @@ local function rexy(detail: boolean): Rig
 			end
 			MeshKit.place(m, low * cfn(side * (5.2 + 2.4 * sit), 28 + lift, 1) * angles((swing * (1 - sit)) + sleep * 0.7 + rad(76) * sit, rad(-side * 14) * sit, 0))
 		end
-		local neck = at * cfn(NECK)
+		-- the Golden Egg stands right in front of him: asleep he lays his head down beside it, and lifts it round as he wakes
+		local neck = at * cfn(NECK) * angles(0, rad(ASIDE) * math.clamp((sleep - 0.35) / 0.65, 0, 1), 0)
 		local nod = sin(t * 1.4) * 0.03 - rad(38) * sit + sleep * -0.9 + math.max(bite, 0) * 0.12
 		local skull = neck * angles(nod, sin(t * 0.8) * 0.06 * (1 - sleep), sin(t * 1.6) * 0.16 * sit)
 		MeshKit.place(head, skull)
@@ -243,12 +245,26 @@ end
 
 local function motherduck(detail: boolean): Rig
 	local body, hat = make("MotherDuck", detail, OpArt.mother), make("MotherDuckHat", detail, OpArt.crown)
-	return rig({ body, hat }, function(cf, look)
+	-- her cap is a hatch for the pilots: shut on its band, it swings up on two hinges, and two struts hold it
+	local well = make("DuckHatch", detail, OpArt.hatch)
+	local struts: { { Model } } = {}
+	for i = 1, 2 do
+		struts[i] = { make("DuckStrut", detail, OpArt.strut(0.9)), make("DuckStrut", detail, OpArt.strut(0.6)) }
+	end
+	return rig({ body, hat, well, struts[1][1], struts[1][2], struts[2][1], struts[2][2] }, function(cf, look)
 		local t, work = look.clock, look.work or 0
 		-- at work she treads water: a push, a push, and the crown jumps
 		local at = cf * cfn(0, sin(t * 0.8) * 0.7 + math.abs(sin(t * 4)) * 1.6 * work, 0) * angles(sin(t * 4) * 0.035 * work, sin(t * 2) * 0.06 * work, sin(t * 0.6) * 0.02 + sin(t * 2) * 0.05 * work)
 		MeshKit.place(body, at)
-		MeshKit.place(hat, at * cfn(0, 75.6, -2) * angles(rad(24 + (look.open or 0) * 62 + math.max(0, sin(t * 4 - 0.6)) * 9 * work), 0, 0))
+		MeshKit.place(well, at)
+		local lid = at * cfn(0, 74.7, 0) * angles(rad(eased(look.open) * 64 + math.max(0, sin(t * 4 - 0.6)) * 9 * work), 0, 0)
+		MeshKit.place(hat, lid * cfn(0, 0, -2))
+		for i, pair in struts do
+			local x = (i * 2 - 3) * 8.6
+			local foot, top = (at * cfn(x, 74.9, -17)).Position, (lid * cfn(x, 0.6, -5.4)).Position
+			MeshKit.place(pair[1], CFrame.lookAt(foot, top, at.RightVector))
+			MeshKit.place(pair[2], CFrame.lookAt(top, foot, at.RightVector))
+		end
 	end)
 end
 

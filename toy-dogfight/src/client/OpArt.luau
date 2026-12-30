@@ -618,6 +618,26 @@ function OpArt.mother(l: List)
 	ball(l, "Ink", V3(21, 2.4, 14), cfn(0, 71, -24) * angles(rad(-10), 0, 0)) -- peak
 end
 
+-- What the crown shuts on, origin of the duck: a dark way down, a steel rim, two hinges at the back
+function OpArt.hatch(l: List)
+	drum(l, "Ink", V3(0, 74.62, -12), Y, 19.4, 0.16)
+	for i = 0, 15 do
+		local a, b = i / 16 * 2 * pi, (i + 1) / 16 * 2 * pi
+		rod(l, "Steel", V3(cos(a) * 9.8, 74.6, -12 + sin(a) * 9.8), V3(cos(b) * 9.8, 74.6, -12 + sin(b) * 9.8), 0.7)
+	end
+	each(function(s)
+		block(l, "Steel", V3(2.6, 3, 1), cfn(s * 4.4, 73.9, 0.5))
+		rod(l, "Brass", V3(s * 4.4 - 1.7, 74.8, 0.2), V3(s * 4.4 + 1.7, 74.8, 0.2), 1.3)
+	end)
+end
+-- half of a strut, origin: its eye
+function OpArt.strut(d: number): (List) -> ()
+	return function(l)
+		ball(l, "Steel", V3(1.4, 1.4, 1.4), cfn(0, 0, 0))
+		rod(l, "Steel", V3(0, 0, 0), V3(0, 0, -10.6), d)
+	end
+end
+
 -- origin: the hinge at the back of the cap
 function OpArt.crown(l: List)
 	drum(l, "Navy", V3(0, 2.6, -10), Y, 23.4, 5)

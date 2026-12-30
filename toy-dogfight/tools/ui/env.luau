@@ -335,9 +335,24 @@ function Env.new(opts)
 		end
 		return { ok = true }
 	end
-	-- src/first is not mounted by the harness
-	function h.loading()
+	-- every PreloadAsync answers at once: Success or Failure
+	function h.pictures(there)
+		h.services.ContentProvider = h.stub("ContentProvider", {
+			PreloadAsync = function(_, list, fn)
+				for i in if fn then list else {} do
+					fn("rbxassetid://" .. i, h.env.Enum.AssetFetchStatus[if there then "Success" else "Failure"])
+				end
+			end,
+		})
+	end
+	-- src/first is not mounted by the harness. `logo`: as if tools/paste_ids.py had written this id into it
+	function h.loading(logo)
 		local text = fs.readFile("src/first/Loading.client.luau")
+		if logo then
+			local n
+			text, n = string.gsub(text, 'local LOGO = "[^"]*"', `local LOGO = "{logo}"`)
+			assert(n == 1)
+		end
 		h.services.ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end }
 		local fn = luau.load(luau.compile(text), { debugName = "Loading", environment = h.env, injectGlobals = false })
 		h.spawn(fn)

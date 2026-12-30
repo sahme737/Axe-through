@@ -7,7 +7,8 @@
   python3 tools/paste_ids.py --check            changes nothing, says what is still missing; fails if the game is not up to date
   python3 tools/paste_ids.py --root DIR ...     another copy of the project (the test uses it)
 
-Writes: ids in src/shared/Config/Models.luau, Picture in src/shared/Config/Theme.luau, and one SurfaceAppearance for each set of
+Writes: ids in src/shared/Config/Models.luau, Picture in src/shared/Config/Theme.luau, the logo in src/first/Loading.client.luau
+(it runs before Theme is there), and one SurfaceAppearance for each set of
 textures or flat picture in src/shared/Skins/<name>.model.json (Rojo builds it: a script cannot set these properties).
 An empty id makes nothing: the game keeps its version from parts, drawn icons and posters."""
 import json, os, re, shutil, sys
@@ -19,22 +20,23 @@ root = opt("--root") or os.path.abspath(os.path.join(os.path.dirname(__file__), 
 source, slots = opt("--from"), opt("--slots")
 check = "--check" in args
 if [a for a in args if a != "--check"]: sys.exit(__doc__)
-IDS, MODELS, THEME, SKINS = (os.path.join(root, p) for p in ("assets/ids.json", "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Skins"))
+IDS, MODELS, THEME, SKINS, FIRST = (os.path.join(root, p) for p in ("assets/ids.json", "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Skins", "src/first/Loading.client.luau"))
 MAPS = ("Color", "Normal", "Roughness", "Metalness")
 PLAN = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/skins.json"))).items() if k != "//"}  # which maps, and which sets share a picture
 SHARED = {q: skin for skin, s in PLAN.items() for q in s.get("cells", ())}
 FLAT = {"workshop_bench_Wood": "workshop_bench", "workshop_wall_Peg": "workshop_wall", "workshop_window_View": "workshop_window",  # one picture on one mesh
         "workshop_plans_PrintA": "workshop_blueprint_talon", "workshop_plans_PrintB": "workshop_blueprint_manta"}
-THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")]
+THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")] + ["logo", "logo_letters"]
 
-PLACE = {"workshop_window": "window"}  # stands in Theme too: it has to shine by itself, a mesh in a dark room does not
+PLACE = {"workshop_window": "window",  # stands in Theme too: it has to shine by itself, a mesh in a dark room does not
+         "logo_letters": "letters"}
 
 def skin_of(key):
     """whose pictures a mesh wears; None: a plain colour (glass, painted wood)"""
     kind, _, slot = key.split("_")
     if key in FLAT: return FLAT[key]
     if kind in ("workshop", "stand"): return "workshop" if slot == "Baked" else None
-    return None if slot in ("Canopy", "Eye", "Plain") else SHARED.get(kind, kind.replace("Menu", ""))
+    return None if kind in ("soft", "rounds") or slot in ("Canopy", "Eye", "Plain") else SHARED.get(kind, kind.replace("Menu", ""))
 
 def read(path): return open(path, encoding="utf-8").read()
 out = {}  # path -> new text, None = delete
@@ -111,6 +113,8 @@ for name in THEMED + list(PLACE):
     else: block, n = re.subn(rf'(\n\t\t{key} = )"[^"]*"', lambda m: f'{m[1]}"{pics[name]}"', block, count=1)
     if n != 1: sys.exit(f"Config/Theme.luau: no place for {name} in Picture")
 out[THEME] = theme[:a] + block + theme[b:]
+out[FIRST], n = re.subn(r'^(local LOGO = )"[^"]*"', lambda m: f'{m[1]}"{pics["logo"]}"', read(FIRST), count=1, flags=re.M)
+if n != 1: sys.exit("Loading.client.luau: no place for the logo")
 want = {s: {f"{m}Map": v for m, v in maps.items() if v} for s, maps in tex.items() if maps["Color"]}
 want |= {p: {"ColorMap": pics[p]} for p in FLAT.values() if pics[p]}
 for name, maps in want.items():

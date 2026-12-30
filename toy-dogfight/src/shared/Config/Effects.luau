@@ -6,7 +6,7 @@ export type Tier<T> = { Low: T, Medium: T, High: T }
 
 -- A small part flying about: kit bits, confetti, paint drops, leaves.
 export type Chip = {
-	shape: "Block" | "Ball" | "Disc", -- Disc: size.X is its thickness
+	shape: "Block" | "Ball" | "Disc" | "Flake", -- Disc: size.X is its thickness. Flake: a flat round-edged bit, every one a little different
 	size: Vector3,
 	vary: number, -- 0..1 random share of size
 	material: Enum.Material,
@@ -39,9 +39,9 @@ local v3 = Vector3.new
 local M = Enum.Material
 
 local Chips: { [string]: Chip } = {
-	bricks = {
-		shape = "Block",
-		size = v3(0.8, 0.5, 1.1),
+	bricks = { -- bits of a broken toy: torn panels with round edges, bent this way and that (the name is older than the look)
+		shape = "Flake",
+		size = v3(1, 0.26, 1.2),
 		vary = 0.35,
 		material = M.SmoothPlastic,
 		clear = 0,
@@ -92,8 +92,8 @@ local Chips: { [string]: Chip } = {
 		speed = 36,
 	},
 	leaves = {
-		shape = "Block",
-		size = v3(1.1, 0.07, 0.7),
+		shape = "Flake",
+		size = v3(1.2, 0.09, 0.75),
 		vary = 0.35,
 		material = M.SmoothPlastic,
 		clear = 0,
@@ -937,14 +937,34 @@ return {
 		dropSoon = 30, -- during a film at any time: only below this, and never under `filmLeast`
 		filmLeast = "Medium" :: Level, -- its sun needs shadows
 		window = 2, -- seconds of frames averaged per reading
-		drop = { phone = 28, console = 40, computer = 45 } :: { [string]: number }, -- fps below this ...
+		drop = { phone = 40, console = 45, computer = 45 } :: { [string]: number }, -- fps below this ...
 		dropFor = 4, -- ... for this long: one level down
 		raise = { phone = 52, console = 56, computer = 57 } :: { [string]: number },
 		raiseFor = 25,
+		settle = 5, -- seconds after a step down before we look what it was worth
+		cap = 30, -- frames a second a phone allows to save power. Before and after the step within `near` of it: no slow device, back up
+		near = 2,
+		floorFor = 60, -- seconds until we forget that, twice as long each time it turns out true again
 		retry = 90, -- seconds before trying again a level that was too heavy; doubles every time
 		hitch = 0.25, -- longer frames are loading or a hidden window, not load
 		globalShadows = { Low = false, Medium = true, High = true },
 		lampShadows = { Low = false, Medium = false, High = true },
+		lighten = { -- client/Lighten: what of the map need not be drawn
+			least = { Low = 0.09, Medium = 0.015, High = 0 }, -- loose dressing smaller than this share of its distance: about 30 pixels of a phone, 5, never
+			largest = 40, -- studs: nothing longer counts as loose dressing
+			lampFar = { Low = 170, Medium = 260, High = 1e4 }, -- lamps further away are out
+			lampThrough = { Low = 110, Medium = 160, High = 200 }, -- and so are lamps of other rooms, seen through a door
+			cell = 24, -- studs: what lies together comes and goes together
+			margin = 14, -- openings count as this much wider: a boosting plane (74 studs/s) gets 7.4 between two looks, 12.4 at 15 frames a second
+			high = 1000, -- studs: above that is no map
+			every = 0.1, -- seconds between two looks
+			jump = 20, -- studs from one look to the next: another camera, everything is looked at at once
+			slices = 4, -- hiding is spread over so many looks
+			rest = 10, -- looks before something shown may go again
+			plain = 12, -- studs: on Low, smaller dressing has colour only and no Roblox material: many kinds become one
+			standIns = { crown = "soft_ball_S", hedge = "soft_box_LLL" }, -- on Low: the trees behind the windows, 2900 triangles each, are these
+			leaf = Color3.fromRGB(66, 112, 58),
+		},
 		-- The place file is lit for shadows (brightness 8, exposure 0.18, sky 0.5; numbers chosen by eye in Studio). Low has none, so it gets its own, flatter light:
 		-- brightness 1.8, exposure 0, sky 0.35, as it was before
 		brightness = { Low = 0.225, Medium = 1, High = 1 }, -- of the sun: without shadows it reaches every corner

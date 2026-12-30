@@ -21,6 +21,7 @@ local WHAT = {
 }
 local what = WHAT[id]
 local h = require("../harness").new({ side = "server", quiet = true })
+require("./soft")(h, nil, "all") -- everything as if it were uploaded
 h.require("Shared/Net")
 local I = h.env.Instance
 local state = I.new("Folder")

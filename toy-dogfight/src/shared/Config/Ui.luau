@@ -11,7 +11,7 @@ local Theme = require(script.Parent.Theme)
 -- In flight every line is at most six words.
 
 return {
-	Title = { "TOY", "DOGFIGHT" }, -- working title: Syed picks the final name
+	Title = { "POCKET", "AIR FORCE" }, -- the menu shows it until the logo is there; src/first/Loading has its own copy
 
 	-- the look lives in Config/Theme
 	Color = Theme.Hud,
@@ -32,6 +32,7 @@ return {
 	MoreFrom = 5, -- missions flown before the menu shows more than Coins and Stars (medals, secrets)
 	SecretsLevel = 4, -- the SECRETS tab and everything that mentions it: one thing less to wonder about before that
 	TopLeft = 176, -- units at the top left that belong to Roblox's own buttons
+	TopBar = 58, -- and how far down they reach, in pixels
 
 	Time = {
 		fast = 0.12,
@@ -301,6 +302,18 @@ return {
 		{ key = "Sfx", label = "Sounds", kind = "slider", default = 0.8, group = "Sound" },
 	} :: { { key: string, label: string, kind: string, default: any, group: string, options: { string }? } },
 
+	-- The loading page (src/first draws it, client/Fetch says how far it is). Seconds; the clock runs from the first line of the client
+	Loading = {
+		longest = 10, -- then it goes, whatever is missing
+		film = 4, -- so long before that the set of the first film is begun at the latest
+		late = 2, -- if that film hangs, or anything breaks, the page goes so long after its time
+		fade = 0.6, -- the first film begins so long after the page was told to go
+		pictures = 3, -- after the shapes: at most so long for the pictures of a SurfaceAppearance
+		calm = 0.25, -- nothing on its way for so long: all is here
+		cover = 1, -- a film later in the game: at most so long in the dark
+		look = 0.15,
+		tip = 3.5,
+	},
 	Tips = {
 		"Smash their base before they smash yours.",
 		"Every shot-down plane hurts their base.",

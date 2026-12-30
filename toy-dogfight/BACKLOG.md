@@ -32,7 +32,7 @@
 - [~] Missions as the main game (Syed, 2026-12-28; `docs/OPS.md`): three missions for up to 3 people on three new maps, bosses, MVP, whole planes and missiles for coins, night workshop menu (Syed picked it), six story films. Built and tested headless; a scripted pilot won all three in Studio. Still to see in Studio with a screen: film shots, map light, menu, frame rate
 - [x] Jets, workshop, posters and icons uploaded (private) and in the game (`assets/ids.json`)
 - [~] Action-movie version of the story (Syed, 2026-12-29; `docs/SCRIPT.md`): six films, General Rook, mission names and lines, film sounds picked by Syed. Built and tested headless. Still to do: upload the new `general` and `poster_toystorm` pictures (`upload/pictures_v2`), see the films in Studio (flame brightness, moonlight edges, street lamp cone, frame rate of the opening)
-- [~] Smooth: no more blocks (Syed, 2026-12-29; `docs/SMOOTH.md`): soft kit for everything, sculpted models for figures, planes, props. Syed: "Looks great". Built, tested headless (round 9 PASS). Still to do: upload in the order of `tools/studio/STEPS.md` (479 meshes, 139 pictures, soft test first), paste ids, then look at everything in Studio: scale and turn of meshes, team colours, propellers, Rook's mouth, load time, frame rate, texture memory
+- [~] Smooth: no more blocks (Syed, 2026-12-29; `docs/SMOOTH.md`): soft kit for everything, sculpted models for figures, planes, props. Syed: "Looks great". All meshes and pictures uploaded privately (`assets/ids.json`), first Studio check done 2026-12-30, about 25 findings fixed (tester round 10 PASS). Still to do: see those fixes in Studio, lighter versions of about 45 big meshes if phones need it
 - [ ] Still to see in Studio: bench on a phone and the Looks page, undersides and tail bands of the jets in flight, spectator camera 1 in the bathroom, hints beside the General on small phones, the Grizzly gun from a real button
 - [ ] Friends who press BATTLE together should land on the same server (`Match.luau`, only matters once the two places exist)
 - [ ] Museum sits at its limit of 9,500 instances and has 62 lamps: test on a real phone
@@ -41,7 +41,8 @@
 
 ## Before launch (each needs Syed's yes)
 - [ ] Fix everything from Syed's playtest; retune flight first
-- [ ] Final name
+- [x] Final name: Pocket Air Force, store title "Pocket Air Force: Jet Dogfight"; logo "Strike" (Syed, 2026-12-30)
+- [ ] Settle whether "Air Force" may be used in a game title (`docs/STORE.md`) and search Roblox and the trademark register for the name
 - [ ] Sounds and music picked by Syed
 - [ ] Mesh uploads, if they beat the part-built models on phones
 - [ ] **Store page:** icon, thumbnails, description, age questionnaire, created products and prices

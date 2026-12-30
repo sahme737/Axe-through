@@ -281,8 +281,15 @@ local function throne(k: Kit)
 	end
 	-- the famous whirlpool: clean, round and round
 	g:cyl(v3(0, 48.6, 32), 14.4, 0.4, C.bath, { shadow = false, name = "WhirlWater" })
-	for i = 1, 3 do
-		g:hoop(CFrame.new(0, 49.3 - i * 0.06, 32) * CFrame.Angles(math.pi / 2, 0, i * 2.1), 13.4 - i * 3.2, 1.1 - i * 0.16, 9, C.foam, FINE, 0, 230)
+	g:cyl(v3(0, 48.7, 32), 2.4, 0.4, { c = rgb(10, 48, 58), m = M.SmoothPlastic, r = 0.2, t = 0.1 }, { shadow = false, name = "WhirlEye" })
+	local last: Vector3? = nil
+	for i = 0, 34 do -- one long curl of foam, round and in
+		local a, r = i * 0.42, 13.2 - i * 0.32
+		local p = v3(math.cos(a) * r, 49.05, 32 + math.sin(a) * r)
+		if last then
+			g:rod(last, p, 0.42, { c = C.foam.c, m = M.SmoothPlastic, t = 0.3 }, { shadow = false, name = "Swirl" })
+		end
+		last = p
 	end
 	g:box(Vector3.one * 0.4, v3(0, 50, 32), C.clear, { shadow = false, name = "WhirlSpot" })
 	-- cistern on brackets, high up; its chain ends in a porcelain pear

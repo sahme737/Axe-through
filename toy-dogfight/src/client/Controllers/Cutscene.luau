@@ -24,9 +24,11 @@ local Story = require(Shared.Config.Story)
 local Economy = require(Shared.Economy)
 local Avatars = require(script.Parent.Parent.Avatars)
 local Bold = require(script.Parent.Parent.Bold)
+local Fetch = require(script.Parent.Parent.Fetch)
 local Films = require(script.Parent.Parent.Story.Films)
 local Stage = require(script.Parent.Parent.Stage)
 local UiKit = require(script.Parent.Parent.UiKit)
+local Ui = require(Shared.Config.Ui)
 
 local off = UDim2.fromOffset
 local Cutscene = {}
@@ -534,6 +536,13 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 	end
 	local set = take(id) -- may take a moment, if nobody saw it coming
 	set.model.Parent = workspace
+	Fetch.cover(set.model, if Fetch.left() > 0 then Fetch.left() else Ui.Loading.cover, function()
+		curtain(true) -- something in it was never on screen: not before everybody's eyes
+	end)
+	if Fetch.done() then -- the film's clock and its sounds start when the loading page is gone
+		task.wait(Ui.Loading.fade)
+		hurry = false -- a tap on that page was not meant for SKIP
+	end
 	local cue = 1
 	while film.sounds[cue] and film.sounds[cue].at < from do
 		cue += 1
@@ -599,7 +608,8 @@ function Cutscene.opening(done: () -> ())
 	Stage.film(true)
 	screen.show(true)
 	curtain(true)
-	local by = os.clock() + Story.House -- the real room, if it comes in time
+	local left = Fetch.left()
+	local by = os.clock() + if left > 0 then math.clamp(left - Ui.Loading.pictures, 0, Story.House) else Story.House -- the real room, if it comes in time
 	while not Stage.house() and os.clock() < by do
 		task.wait()
 	end

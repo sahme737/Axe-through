@@ -21,6 +21,7 @@ local WHAT = {
 	hull = { op = "rubberduck", map = "Bathroom", step = 3, live = "hull", gone = { "mast" } },
 	collar = { op = "bigbones", map = "Museum", step = 3, live = "collar1" },
 	tail = { op = "bigbones", map = "Museum", step = 3, live = "collar2" },
+	asleep = { op = "bigbones", map = "Museum", step = 1, eye = V(62, 44, 74), look = V(0, 26, 20) }, -- beside the egg
 	duck = { op = "rubberduck", map = "Bathroom", step = 1 },
 }
 local what = WHAT[id]

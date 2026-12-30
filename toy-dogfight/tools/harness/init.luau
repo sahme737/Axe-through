@@ -175,6 +175,7 @@ local function hook()
 		local function part(name, size, marks)
 			local p = roblox.Instance.new("MeshPart")
 			p.Name, p.Size, p.Parent = name, size, model
+			p.Color = current.skin or p.Color -- h.skin
 			for mark, at in marks do
 				local a = roblox.Instance.new("Attachment")
 				a.Name, a.CFrame, a.Parent = mark .. "Attachment", CF(at), p
@@ -183,12 +184,15 @@ local function hook()
 		end
 		part("HumanoidRootPart", V3(2, 2, 1), {})
 		part("LowerTorso", V3(2, 0.4, 1), {})
-		part("UpperTorso", V3(2, 1.6, 1), { NeckRig = V3(0, 0.8, 0), LeftShoulderRig = V3(-1, 0.56, 0), RightShoulderRig = V3(1, 0.56, 0) })
-		part("Head", V3(1.2, 1.2, 1.2) * ((current.headSize or 1.2) / 1.2), { NeckRig = V3(0, -0.6, 0), Hair = V3(0, 0.6, 0) })
-		for side, x in { Left = -0.5, Right = 0.5 } do
-			part(side .. "UpperArm", V3(1, 1.17, 1), { [side .. "ShoulderRig"] = V3(-x, 0.39, 0), [side .. "ElbowRig"] = V3(0, -0.33, 0) })
-			part(side .. "LowerArm", V3(1, 1.05, 1), { [side .. "ElbowRig"] = V3(0, 0.26, 0), [side .. "WristRig"] = V3(0, -0.5, 0) })
-			part(side .. "Hand", V3(1, 0.3, 1), { [side .. "WristRig"] = V3(0, 0.12, 0) })
+		local body, limb = current.bodyWide or 2, current.armWide or 1 -- h.bodyWide, h.armWide: other builds
+		part("UpperTorso", V3(body, 1.6, 1), { NeckRig = V3(0, 0.8, 0), LeftShoulderRig = V3(-body / 2, 0.56, 0), RightShoulderRig = V3(body / 2, 0.56, 0) })
+		local head = current.headShape or V3(1.2, 1.2, 1.2) * ((current.headSize or 1.2) / 1.2) -- h.headShape: wide, tall, deep
+		local half = if current.headShape then head.Y / 2 else 0.6
+		part("Head", head, { NeckRig = V3(0, -half, 0), Hair = V3(0, half, 0) })
+		for side, x in { Left = -limb / 2, Right = limb / 2 } do
+			part(side .. "UpperArm", V3(limb, 1.17, limb), { [side .. "ShoulderRig"] = V3(-x, 0.39, 0), [side .. "ElbowRig"] = V3(0, -0.33, 0) })
+			part(side .. "LowerArm", V3(limb, 1.05, limb), { [side .. "ElbowRig"] = V3(0, 0.26, 0), [side .. "WristRig"] = V3(0, -0.5, 0) })
+			part(side .. "Hand", V3(limb, 0.3, limb), { [side .. "WristRig"] = V3(0, 0.12, 0) })
 			part(side .. "UpperLeg", V3(1, 1.2, 1), {})
 		end
 		for _, item in description.worn do
@@ -487,7 +491,7 @@ function H.new(options)
 		local signals = {}
 		return setmetatable(overrides or {}, {
 			__index = function(_, k)
-				if type(k) == "string" and (string.find(k, "Changed$") or string.find(k, "Failed$") or string.find(k, "Began$") or string.find(k, "Ended$") or string.find(k, "Finished$") or string.find(k, "Connected$") or string.find(k, "Disconnected$") or string.find(k, "Pan$") or string.find(k, "Tap$") or string.find(k, "InWorld$")) then
+				if type(k) == "string" and (string.find(k, "Changed$") or string.find(k, "Failed$") or string.find(k, "Began$") or string.find(k, "Ended$") or string.find(k, "Finished$") or string.find(k, "Connected$") or string.find(k, "Released$") or string.find(k, "Disconnected$") or string.find(k, "Pan$") or string.find(k, "Tap$") or string.find(k, "InWorld$")) then
 					signals[k] = signals[k] or signal()
 					return signals[k]
 				elseif k == "GetPropertyChangedSignal" then

@@ -147,11 +147,12 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		end
 	end
 	-- the skylight: an iron ring with panes, one of them lifted out
+	local frame: Pen.Look = { c = rgb(128, 140, 156), r = 0.06 } -- frost on it: dark iron would be lost before the night
 	for i = 0, 15 do
 		local a, c = i / 16 * math.pi * 2, (i + 1) / 16 * math.pi * 2
-		p.rod(L.iron, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(c) * 17, 97, math.sin(c) * 17), 2)
+		p.rod(frame, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(c) * 17, 97, math.sin(c) * 17), 2)
 		if i % 2 == 0 and i ~= 4 then
-			p.rod(L.iron, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(a) * 4, 101, math.sin(a) * 4), 0.8)
+			p.rod(frame, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(a) * 4, 101, math.sin(a) * 4), 0.8)
 		end
 	end
 	for i = -1, 1 do
@@ -165,7 +166,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		model,
 		origin * cfn(0, 160, 0),
 		v3(500, 200, 500),
-		{ rgb(7, 10, 20), rgb(18, 27, 42), rgb(52, 72, 92), rgb(92, 116, 134), rgb(52, 70, 90) }
+		{ rgb(15, 23, 42), rgb(18, 27, 42), rgb(52, 72, 92), rgb(92, 116, 134), rgb(52, 70, 90) }
 	)
 	p.drum({ c = rgb(214, 226, 244), m = M.Neon }, v3(12, 250, -22), Y, 46, 1) -- the moon, right over the skylight
 	local minis: { Cast.Mini } = {}
@@ -247,13 +248,21 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			model,
 			origin * CFrame.lookAt(v3(-3, 108, 27), v3(1, 99, 17.4)),
 			"SpotLight",
-			{ Range = 34, Brightness = 7, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
+			{ Range = 34, Brightness = 2.4, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
 		),
 		Living.lamp(
 			model,
 			origin * CFrame.lookAt(v3(11, 103, 22), v3(1, 99.4, 17.4)),
 			"SpotLight",
-			{ Range = 30, Brightness = 4, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
+			{ Range = 30, Brightness = 1.6, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
+		),
+	}
+	lamps.frame = { -- from the hall up to the skylight: its ribs, and the planes that come through
+		Living.lamp(
+			model,
+			origin * CFrame.lookAt(v3(-6, 66, 12), v3(0, 97, 0)),
+			"SpotLight",
+			{ Range = 60, Brightness = 3.4, Angle = 80, Color = rgb(150, 186, 236), Shadows = false }
 		),
 	}
 	lamps.gold = { -- what the egg throws up into his face
@@ -299,6 +308,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			Living.only({ one }, on)
 		end
 		Living.only(lamps.roof, up)
+		Living.only(lamps.frame, dive)
 		Living.only({ lamps.gold[1] }, T >= 3.4 and T < 10 or T >= 11.4 and T < 14)
 		Living.only({ lamps.gold[2] }, T < 10 or T >= 11.4 and T < 14)
 		-- asleep, then not
@@ -327,7 +337,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		end
 		ember:SetAttribute("Now", if T < 14 then spark * 3 else 0)
 		glare:SetAttribute("Now", if T >= 10 and T < 14 then spark * 1.5 else 0)
-		moonbeam.Enabled = T < 14
+		moonbeam(if T < 14 then 1 else 0)
 		dust(origin * v3(2, 8, 2), T, if T < 14 then 0.9 else 0)
 		snow(origin * (if T < 16.6 then v3(1, 99, 21) else v3(3, 84, 1)), T, if T < 14 then 0 elseif T < 16.6 then 0.9 else 0.5)
 		-- Rook: across the hall to the case, shuts it, stops moving, turns round

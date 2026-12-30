@@ -155,13 +155,22 @@ function P.sheet(k: Kit, straight: number, radius: number, y0: number, y1: numbe
 	return first
 end
 
--- Pipes: straight pieces with a ball in every bend and collars where they meet the wall.
+-- Pipes: bent, not mitred, and collars where they meet the wall. The pieces of a bend become one smooth tube (Shared/Round).
+local BEND = 5
 function P.pipe(k: Kit, points: { Vector3 }, r: number, look: Look, collar: Look?, opts: Kit.Opts?)
-	for i = 2, #points do
-		k:rod(points[i - 1], points[i], r, look, opts)
-		if i < #points then
-			k:ball(points[i], r * 1.12, collar or look, FINE)
+	local line = { points[1] }
+	for i = 2, #points - 1 do
+		local a, b, c = points[i - 1], points[i], points[i + 1]
+		local cut = math.min((a - b).Magnitude * 0.45, (c - b).Magnitude * 0.45, r * 4)
+		local p, q = b + (a - b).Unit * cut, b + (c - b).Unit * cut
+		for n = 0, BEND do
+			local t = n / BEND
+			table.insert(line, p:Lerp(b, t):Lerp(b:Lerp(q, t), t))
 		end
+	end
+	table.insert(line, points[#points])
+	for i = 2, #line do
+		k:rod(line[i - 1], line[i], r, look, opts)
 	end
 	if collar then
 		for _, e in { { points[1], points[2] }, { points[#points], points[#points - 1] } } do
@@ -254,10 +263,12 @@ function P.suds(k: Kit, at: Vector3, wide: number, high: number, n: number)
 end
 -- Rings running out over still water.
 function P.ripple(k: Kit, at: Vector3, r: number, rings: number)
-	local look: Look = { c = rgb(134, 188, 184), m = SP, t = 0 }
+	-- whole rings, soft and see-through: the water swells, nobody has drawn a line on it. Half of each lies under the surface
+	local opts: Kit.Opts = { shadow = false, name = "Ripple" }
 	for i = 1, rings do
 		local rr = r * (0.55 + i * 0.45)
-		k:hoop(CFrame.new(at + v3(0, 0.22, 0)) * CFrame.Angles(math.pi / 2, 0, i), rr, 0.34 - i * 0.05, 12, look, FINE, i * 40, i * 40 + 260)
+		local look: Look = { c = rgb(172, 214, 210), m = SP, t = 0.5 + i * 0.12, r = 0.12 }
+		k:hoop(CFrame.new(at) * CFrame.Angles(math.pi / 2, 0, i), rr, (0.5 + r * 0.03) * (1.15 - i * 0.15), 24, look, opts)
 	end
 end
 function P.bubble(k: Kit, at: Vector3, r: number)

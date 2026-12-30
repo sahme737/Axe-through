@@ -1,6 +1,13 @@
 --!nocheck
 -- Real players' mini avatars: made right, seated in every plane, never in the way of bots, failures or the budget.
+local roblox = require("@lune/roblox")
 local H = require("../tools/harness")
+
+roblox.implementMethod("WorldRoot", "BulkMoveTo", function(_, parts, cfs)
+	for i, part in parts do
+		part.CFrame = cfs[i]
+	end
+end)
 
 local function boot(on)
 	local h = H.new({ side = "server", quiet = true })
@@ -217,6 +224,74 @@ do
 	assert(root.CFrame.Position.Y > 35 and root.CFrame.Position.Y < 60, "floats: " .. root.CFrame.Position.Y)
 	h.step(1 / 30, 90)
 	assert(P.count() == 0 and #folder:GetChildren() == 0 and puffs > 0, "parachute left behind")
+	assert(#h.errors == 0, h.errors[1])
+end
+-- standing in the menu and in the films: the arms grow out of the shoulders, whatever they do (Syed: "cut off")
+do
+	local h, A = boot(true)
+	A.ready(101)
+	h.step(1 / 30, 5)
+	local V, CF = h.env.Vector3.new, h.env.CFrame
+	local Cast = h.require("Client/Story/Cast")
+	local mini = Cast.mini(h.workspace, 101, 1, 2)
+	local at = CF.new(3, 1, 5) * CF.Angles(0, 0.7, 0)
+	local reach = at * CF.new(-1.6, 7, -1)
+	for name, pose in
+		{
+			down = {},
+			wave = { armR = V(4, 0, 147), elbowR = 28, armL = V(-12, 0, 34), elbowL = 58 },
+			side = { armL = V(0, 0, 90), armR = V(0, 0, 60) },
+			front = { armL = V(80, 0, 10), armR = V(-30, 0, 5) },
+			grab = { grabL = reach.Position },
+		}
+	do
+		mini.pose(at, pose)
+		local torso = mini.model:FindFirstChild("UpperTorso", true)
+		for _, side in { "Left", "Right" } do
+			local arm, fore = mini.model:FindFirstChild(side .. "UpperArm", true), mini.model:FindFirstChild(side .. "LowerArm", true)
+			local inner = math.huge
+			for x = -1, 1, 2 do
+				for y = -1, 1, 2 do
+					for z = -1, 1, 2 do
+						local corner = arm.CFrame * (arm.Size * V(x, y, z) * 0.5)
+						inner = math.min(inner, math.abs(torso.CFrame:PointToObjectSpace(corner).X))
+					end
+				end
+			end
+			assert(inner < torso.Size.X / 2, `{name}: {side} arm {inner - torso.Size.X / 2} beside the shoulder`)
+			local a, b = arm.CFrame * V(0, -arm.Size.Y * 0.46, 0), fore.CFrame * V(0, fore.Size.Y * 0.35, 0)
+			assert((a - b).Magnitude < 0.3 * arm.Size.Y + 0.12, `{name}: {side} elbow {(a - b).Magnitude} apart`)
+		end
+	end
+	assert(#h.errors == 0, h.errors[1])
+end
+-- a 3D jacket does not follow the arms, so they stay in its sleeves; white skin is dimmed to a light grey, dark skin is not
+do
+	local h, A = boot(true)
+	local V, CF, rgb = h.env.Vector3.new, h.env.CFrame, h.env.Color3.fromRGB
+	h.skin = rgb(255, 255, 255)
+	h.worn = { { AccessoryType = { Name = "Jacket" }, layered = true, size = V(4.1, 1.8, 1.1), own = CF.new(0, 0.86, 0), at = "NeckRig" } }
+	A.ready(101)
+	h.step(1 / 30, 5)
+	h.skin, h.worn = rgb(100, 64, 45), nil
+	A.ready(102)
+	h.step(1 / 30, 5)
+	local Cast = h.require("Client/Story/Cast")
+	local mini, dark = Cast.mini(h.workspace, 101, 1, 2), Cast.mini(h.workspace, 102, 1, 2)
+	local function part(of, name)
+		return of.model:FindFirstChild(name, true)
+	end
+	local rest = {}
+	for i, pose in { {}, { armR = V(4, 0, 147), elbowR = 60, lean = V(10, 20, 5) }, { grabL = V(0, 9, 0), grabR = V(2, 9, 0) } } do
+		mini.pose(CF.new(3, i, 5), pose)
+		for _, name in { "LeftUpperArm", "RightLowerArm", "RightHand", "Handle" } do
+			local at = part(mini, "UpperTorso").CFrame:ToObjectSpace(part(mini, name).CFrame).Position
+			rest[name] = rest[name] or at
+			assert((at - rest[name]).Magnitude < 0.01, name .. " left the jacket")
+		end
+	end
+	assert(part(mini, "Head").Color.R < 0.85 and part(mini, "RightHand").Color.G < 0.85, "white skin shines")
+	assert(math.abs(part(dark, "Head").Color.R * 255 - 100) < 1, "dark skin changed")
 	assert(#h.errors == 0, h.errors[1])
 end
 print("avatars ok")

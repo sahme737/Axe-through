@@ -431,8 +431,10 @@ local function workshop(home: Instance)
 	mount = stand(V3(-1.76, 0, -1), HERO - V3(0, 0.5, 0.2))
 end
 
--- Judged in Studio, where lamps are much stronger close by than in our own pictures
-local LIGHT = { lamp = 0.45, lampBack = 7, lampAngle = 78, winner = 1.6 }
+-- Judged in Studio, where lamps are much stronger close by than in our own pictures. front, right and winner shine into the
+-- pilots' faces: worked out from a Studio picture so that white skin stays a light grey. What the plane lost gets it back from jet,
+-- which is so narrow that it passes the owner by. All of it judged on white planes with GAIN=10 (docs/TECH.md)
+local LIGHT = { lamp = 0.3, lampBack = 7, lampAngle = 78, front = 0.38, right = 0.6, jet = 0.24, winner = 0.3, moon = 0.42, night = 0.26 }
 
 local function build(): Folder
 	local home = Instance.new("Folder")
@@ -442,12 +444,13 @@ local function build(): Folder
 	local lampAt = LAMP * UNIT
 	-- (the lamp's light comes from well above its shade: from inside it the wing right under it is burnt white and the bench stays dark)
 	light(home, lampAt - DOWN * LIGHT.lampBack, "SpotLight", { Name = "BenchLight", Aim = lampAt + DOWN * 10, Angle = LIGHT.lampAngle, Range = 44, Brightness = LIGHT.lamp, Color = rgb(255, 186, 110), Shadows = true })
-	light(home, V3(-15, 21.5, -16.6), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 60, Range = 60, Brightness = 2.2, Color = rgb(128, 176, 255), Shadows = false })
-	light(home, V3(-14.3, 14, -16.4), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 120, Range = 40, Brightness = 1.3, Color = rgb(110, 160, 255), Shadows = false })
+	light(home, V3(-15, 21.5, -16.6), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 60, Range = 60, Brightness = LIGHT.moon, Color = rgb(128, 176, 255), Shadows = false })
+	light(home, V3(-14.3, 14, -16.4), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 120, Range = 40, Brightness = LIGHT.night, Color = rgb(110, 160, 255), Shadows = false })
 	light(home, V3(16.5, 14.3, -14.3), "SpotLight", { Aim = V3(8.8, 5.5, -6.6), Angle = 90, Range = 24, Brightness = 1.3, Color = rgb(120, 160, 230), Shadows = false })
-	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = 0.8, Color = rgb(240, 236, 236), Shadows = false })
-	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = 1.5, Color = rgb(255, 140, 70), Shadows = false })
+	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = LIGHT.front, Color = rgb(240, 236, 236), Shadows = false })
+	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = LIGHT.right, Color = rgb(255, 140, 70), Shadows = false })
 	light(home, V3(4, 16, -6), "SpotLight", { Aim = V3(8, 11, -17), Angle = 110, Range = 24, Brightness = 2.5, Color = rgb(255, 206, 150), Shadows = false }) -- the tools on the wall
+	light(home, V3(-4, 15, 17.6), "SpotLight", { Name = "JetLight", Aim = HERO - X, Angle = 26, Range = 40, Brightness = LIGHT.jet, Color = rgb(240, 236, 236), Shadows = false })
 	-- and one for the best pilot on the end screen
 	light(home, V3(-12, 9, 20), "SpotLight", { Name = "Winner", Aim = V3(-3, 3, 6), Angle = 84, Range = 40, Brightness = LIGHT.winner, Color = rgb(255, 206, 156), Shadows = false, Enabled = false })
 	return home
@@ -567,7 +570,10 @@ local bench: Folder? = nil
 function HangarSet.crew(people: { Person })
 	local spotlight: any = folder and folder:FindFirstChild("Winner", true)
 	if spotlight then
-		spotlight.Enabled = #people > 0 and people[1].at == "star"
+		local star = #people > 0 and people[1].at == "star"
+		spotlight.Enabled = star
+		local jet: any = folder and folder:FindFirstChild("JetLight", true)
+		jet.Enabled = not star -- the winners stand in it
 	end
 	local want: { [string]: Person } = {}
 	for _, person in people do
@@ -749,13 +755,7 @@ local function step(dt: number)
 		if current.model:GetAttribute("Jet") then
 			PlaneModel.animate(current.model, clock, if tapped < 1.4 or arrive < 1 then 1.1 else 0.4, false, math.clamp(math.sin(clock * 1.1) * 3, -1, 1) * 0.5 + 0.5)
 		else
-			PlaneModel.spin(current.model, current.spin, true)
-			for i = 1, 2 do -- fainter than in flight: here you look at the plane, not at its speed
-				local blur = current.model:FindFirstChild("Blur" .. i)
-				if blur and blur:IsA("BasePart") then
-					blur.Transparency = 0.97
-				end
-			end
+			PlaneModel.spin(current.model, current.spin, true, 0.985) -- fainter than in flight: here you look at the plane, not at its speed
 		end
 	end
 	for _, stood in crew do
@@ -895,6 +895,14 @@ function HangarSet.show(on: boolean)
 		HangarSet.crew({})
 		giveBack()
 	end
+end
+
+-- Everything in it, and whether the bench has its own meshes (or none will come)
+function HangarSet.model(): Instance?
+	return folder
+end
+function HangarSet.settled(): boolean
+	return folder ~= nil and not plain
 end
 
 function HangarSet.shown(): boolean

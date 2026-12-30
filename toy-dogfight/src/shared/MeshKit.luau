@@ -27,6 +27,7 @@ export type Spec = {
 	spin: string?, -- name of the spinning part this one turns with
 	axis: Vector3?, -- the axis a spinning hub turns about; Z when missing
 	group: string?, -- free label for the maker of the list
+	fine: boolean?, -- looked at from close by (hats, propeller hubs): the roundest shapes of the soft kit
 	on: string?, -- for a hub: the hub it rides on (a barrel on its turret); the body when missing
 	from: number?, -- damage stages this part is seen in (attributes From and To; see ToyModel.stage)
 	to: number?,
@@ -41,6 +42,7 @@ export type List = {
 	spin: string?,
 	axis: Vector3?,
 	group: string?,
+	fine: boolean?,
 	on: string?,
 	from: number?,
 	to: number?,
@@ -67,6 +69,7 @@ local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CF
 		spin = list.spin,
 		axis = list.axis,
 		group = list.group,
+		fine = list.fine,
 		on = list.on,
 		from = list.from,
 		to = list.to,
@@ -204,7 +207,7 @@ end
 
 local function makePart(spec: Spec, finish: Finish, scale: number, soft: boolean): BasePart
 	local part: BasePart
-	local rounded = if soft then Soft.make(spec.shape, spec.size * scale, Soft.Model) else nil
+	local rounded = if soft then Soft.make(spec.shape, spec.size * scale, if spec.fine then Soft.Film else Soft.Model) else nil
 	if rounded then
 		part = rounded
 		part:SetAttribute("Soft", true) -- a part like any other, not one of the big uploaded pieces
@@ -494,6 +497,8 @@ local function sortQueue()
 	table.sort(queue, function(a: Job, b: Job): boolean
 		if a.rank ~= b.rank then
 			return a.rank > b.rank
+		elseif a.tries ~= b.tries then
+			return a.tries > b.tries -- a second try behind the first ones: somebody waits for those
 		end
 		return a.key > b.key
 	end)
@@ -665,7 +670,40 @@ function MeshKit.ready(sets: { string }): boolean
 	return true
 end
 
--- Has this device fetch the shapes and pictures of these sets now, so that what is swapped to them is not unseen for a moment. Yields.
+-- How much of these sets is here, 0..1
+function MeshKit.share(sets: { string }): number
+	local home = find()
+	local all, here = 0, 0
+	for _, set in sets do
+		for _, key in keysOf[set] or {} do
+			if (Data.Ids[key] or "") ~= "" then
+				all += 1
+				here += if home and home:FindFirstChild(key) then 1 else 0
+			end
+		end
+	end
+	return if all == 0 then 1 else here / all
+end
+
+-- The meshes of these sets that are here, dressed: what loads for a client itself
+function MeshKit.templates(sets: { string }): { MeshPart }
+	local home, out = find(), {} :: { MeshPart }
+	for _, set in if home then sets else {} do
+		for _, key in keysOf[set] or {} do
+			local template = (home :: Instance):FindFirstChild(key)
+			if
+				template
+				and template:IsA("MeshPart")
+				and (not Data.Meshes[key].skin or template:FindFirstChildOfClass("SurfaceAppearance"))
+			then
+				table.insert(out, template)
+			end
+		end
+	end
+	return out
+end
+
+-- Has this device fetch the shapes of these sets now (their pictures: client/Fetch), so that what is swapped to them is not unseen for a moment. Yields.
 function MeshKit.preload(sets: { string })
 	local home, list = find(), {}
 	for _, set in if home then sets else {} do

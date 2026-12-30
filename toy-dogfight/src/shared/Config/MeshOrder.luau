@@ -28,9 +28,12 @@ MeshOrder.Bosses = {
 	Museum = { "rexy" },
 } :: { [string]: { string } }
 
+-- What the film before the very first flight is made of: the loading page waits for it
+MeshOrder.Opening = { "soft", "rook", "maddox", "hatch", "young", "keepsake", "table", "seats", "living", "sprout", "dart", "bumble", "loop", "comet" }
+
 -- Everything the server builds that map with
 function MeshOrder.map(id: string): { string }
-	local out: { string } = { "soft" }
+	local out: { string } = if id == "House" then { "soft" } else { "soft", "rounds" } -- the house's own rings are in "soft"
 	for _, set in MeshOrder.Furniture[id] or {} do
 		table.insert(out, set)
 	end

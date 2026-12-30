@@ -219,13 +219,13 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 	end
 	local rng = Random.new(41)
 	local burnt: Pen.Look, hole: Pen.Look, torn: Pen.Look =
-		{ c = rgb(26, 20, 20), m = M.Slate }, { c = rgb(10, 8, 8) }, { c = rgb(150, 108, 72), m = M.Wood }
+		{ c = rgb(26, 20, 20) }, { c = rgb(10, 8, 8) }, { c = rgb(150, 108, 72), m = M.Wood }
 	for i = 0, 17 do
 		local k = i / 17
 		local p = v3(mix(17, -9, k) + rng:NextNumber(-1.4, 1.4), 0.14, mix(-3, 9, k) + rng:NextNumber(-1.2, 1.2))
 		local wide = rng:NextNumber(0.6, 1.15)
 		local q = mark(STRAFE + 1.5 * k + 0.04)
-		q.drum(hole, p, Y, wide, 0.06)
+		q.drum(hole, v3(p.X, 0.112, p.Z), Y, wide, 0.03)
 		q.block(
 			torn,
 			v3(0.18, 0.1, wide * 1.6),
@@ -236,22 +236,19 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		{ { CUP, 13, BOMB + 0.1 }, { PLANES[3], 9, LOST + 0.1 }, { v3(14.6, 0, 18.4), 5, LOST + 0.1 }, { v3(-13, 0, 5.4), 5, 17.6 } }
 	do
 		local q = mark(one[3] :: number)
-		for i = 1, 4 do -- scorched, and never quite round
-			local a = i * 1.57
-			local r = (one[2] :: number) * 0.22
-			q.drum(
-				burnt,
-				(one[1] :: Vector3) * v3(1, 0, 1) + v3(math.cos(a) * r, 0.13 + i * 0.004, math.sin(a) * r),
-				Y,
-				(one[2] :: number) * rng:NextNumber(0.45, 0.7),
-				0.03
-			)
+		-- scorched: soot in the wood, no plate on it. Blackest in the middle, never quite round, and it has no edge
+		local at, wide = one[1] :: Vector3, (one[2] :: number) * 1.5
+		local board = Pen.sheet(q.block({ c = burnt.c, t = 1 }, v3(wide, 0.02, wide), v3(at.X, 0.15, at.Z)), Enum.NormalId.Top)
+		for i = 1, 5 do
+			local a, r = i * 1.257 + rng:NextNumber(-0.4, 0.4), rng:NextNumber(0.13, 0.2)
+			Pen.soft(board, 0.5 + math.cos(a) * r, 0.5 + math.sin(a) * r, rng:NextNumber(0.34, 0.56), rgb(20, 13, 10), 0.42, 8)
 		end
+		Pen.soft(board, 0.5, 0.5, 0.62, rgb(10, 7, 6), 0.12, 12)
 	end
 	for i = 1, 9 do -- soot over the fireplace: thin breaths of it, no edge
 		local k = i / 9
 		local spot = v3(-56.7 + i * 0.01, 5 + k * 15, 1.5 + math.sin(i * 2.4) * (2 + k * 5))
-		sp.ball({ c = rgb(16, 14, 14), m = M.Slate, t = 0.86 }, v3(0.1, 9 + k * 4, 6 + k * 6), spot)
+		sp.ball({ c = rgb(16, 14, 14), t = 0.88 }, v3(0.1, 9 + k * 4, 6 + k * 6), spot)
 	end
 	Props.heap(scars.model, "loop", ours, origin * cfn(3, 0.1, 19.6) * ang(0, rad(70), 0))
 	local heap: { { part: BasePart, at: CFrame } } = {}
@@ -407,7 +404,9 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			end
 			fires[i](origin * where, T, if k > 0 then big * k else 0)
 			if glows[i] then
-				glows[i]:SetAttribute("Now", if T >= ROOK and T < STAND then 0 else k * 1.5 * Fx.flicker(T, i))
+				-- one of them burns at your elbow: there it is only a glow, or your face and your white plane go white
+				local near = if i == 3 and T >= STAND then 0.2 else 1
+				glows[i]:SetAttribute("Now", if T >= ROOK and T < STAND then 0 else k * 1.5 * near * Fx.flicker(T, i))
 			end
 		end
 		local hits: { { any } } = {
@@ -651,9 +650,7 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			}
 			you.pose(cf, how)
 			if reach > 0 then
-				local head = you.head()
-				local l, r = (head * cfn(-0.75, 0.25, -0.66)).Position, (head * cfn(0.75, 0.25, -0.66)).Position
-				how.grabL, how.grabR, how.reach = l, r, reach
+				how.grabL, how.grabR, how.reach = you.strap(-1), you.strap(1), reach
 				you.pose(cf, how)
 			end
 		else
@@ -735,10 +732,10 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		lit("face", v3(1, 7, 10), v3(-9, 4, 5), 1.6, 40, FIRE, UP, 9.4), -- the last lamp in the room
 		lit("face", v3(6, 10, 0), v3(-4, 4, 9), 2.2, 60, FIRE, 17.6, ROOK, 32),
 		lit("face", v3(-20, 7, 17), CAUGHT + v3(0, 4, 0), 0.7, 40, TEAL, 17.6, ROOK, 32),
-		lit("face", v3(9, 6, 5), stand, 0.45, 40, TEAL, STAND, SEATED),
-		lit("face", v3(20, 7, 21), stand, 3, 60, FIRE, STAND, SEATED),
-		lit("face", v3(21, 6, 23), v3(19, 4, 12), 1.4, 60, FIRE, SEATED, 30, 40),
-		lit("face", v3(24, 11, 7), stand, 2, 50, FIRE, STAND, SEATED),
+		lit("face", v3(9, 6, 5), stand, 0.6, 40, TEAL, STAND, SEATED),
+		lit("face", v3(20, 7, 23), stand, 0.5, 60, FIRE, STAND, SEATED),
+		lit("face", v3(21, 6, 23), v3(19, 4, 12), 0.3, 60, FIRE, SEATED, 30, 40),
+		lit("face", v3(24, 11, 7), stand, 0.4, 50, FIRE, STAND, SEATED),
 		lit("face", v3(4, 7, 2), v3(19, 4, 12), 0.8, 50, TEAL, SEATED, 30, 40),
 		lit("rook", v3(-53.6, 4, 2.4), v3(-58, 11, 2.4), 7, 150, rgb(255, 104, 34), ROOK, STAND, 30), -- the wall behind him
 	}

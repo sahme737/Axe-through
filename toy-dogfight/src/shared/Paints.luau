@@ -3,6 +3,7 @@
 -- Ids and colours come from Config/Kits; unknown ids fall back to the defaults. No images: everything is raised plastic.
 local Kits = require(script.Parent.Config.Kits)
 local MeshKit = require(script.Parent.MeshKit)
+local Surfaces = require(script.Parent.Config.Surfaces)
 local Types = require(script.Parent.Types)
 
 type List = MeshKit.List
@@ -33,6 +34,12 @@ local LIVERY: { [number]: Livery } = {
 
 function Paints.livery(team: number): boolean
 	return LIVERY[team] ~= nil
+end
+
+-- Does this plane wear its paint from nose to tail? Everywhere but in Battle, where wings and tail say whose it is, and not
+-- on the General's planes. Then the paint's second colour is on the stripes and the trim.
+function Paints.whole(look: Types.Look): boolean
+	return Paints.Team[look.team] == nil and look.team ~= Paints.Crumbs and Paints.paintOf(look).id ~= Kits.Defaults.Paint
 end
 
 -- With no team each plane shows its own plastic colour.
@@ -148,6 +155,10 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 			main, accent = if metal then livery.light else livery.dark, if metal then rgb(58, 61, 67) else rgb(46, 49, 54)
 		end
 	end
+	local whole = Paints.whole(look)
+	if whole then
+		team = if metal then accent else main
+	end
 	local colors = prop.colors or { rgb(60, 64, 74), rgb(250, 210, 80) }
 	if metal and prop.id == Kits.Defaults.Propeller then
 		colors = { rgb(52, 55, 60), rgb(150, 156, 164) }
@@ -178,6 +189,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		},
 		Stealth = { color = rgb(50, 54, 62), reflect = 0.05 }, -- graphite, never flat black
 		Canopy = { color = rgb(58, 50, 38), reflect = 0.22, clear = 0.35 }, -- smoked gold
+		Bubble = { color = rgb(74, 66, 52), reflect = 0.16, clear = 0.5 }, -- the same, seen through more easily
 		Frame = { color = rgb(36, 39, 44), reflect = 0.05 },
 		Helmet = { color = rgb(214, 210, 198), reflect = 0.12 },
 		Shell = { color = rgb(212, 212, 204), reflect = 0.06 }, -- off-white: missiles, stencils
@@ -220,6 +232,12 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		PropA = { color = colors[1], reflect = 0.14 },
 		PropB = { color = colors[2] or colors[1], reflect = 0.14 },
 	}
+	-- white plastic glares in the workshop's lamps: a sticker is paper
+	for _, slot in { "DecalA", "DecalB" } do
+		local h, sat, v = out[slot].color:ToHSV()
+		out[slot] =
+			{ color = if sat < 0.1 and v > 0.86 then Color3.fromHSV(0.12, 0.07, 0.86) else Color3.fromHSV(h, sat, math.min(v, 0.94)) }
+	end
 	if livery then
 		local steel: MeshKit.Finish = { color = rgb(92, 96, 102), reflect = 0.15, material = Enum.Material.Metal }
 		out.Stripe = { color = livery.accent, reflect = 0.04 }
@@ -235,150 +253,210 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		out.ToyWood, out.ToyCork = { color = rgb(120, 96, 74) }, { color = rgb(150, 122, 92) }
 		out.Stealth = { color = if look.team == Paints.Squad then rgb(150, 150, 146) else rgb(30, 31, 35), reflect = 0.05 }
 	end
+	if whole then
+		out.Team = if metal then out.Trim else out.Paint
+		out.Top = out.Team
+		out.Stripe = if metal then out.Paint else out.Trim
+		out.StripeMid = out.Stripe
+		out.Scarf = { color = accent }
+		out.Hub = out.Trim
+	end
 	return out
 end
 
 -- Flat designs --------------------------------------------------------------------------------------
--- A canvas lies on a wing: u to the right, v towards the nose, both -0.5..0.5 of `size`.
+-- A canvas lies on a wing: u to the right, v towards the nose, both -0.5..0.5 of `size`. `curve` says how the wing bends there
+-- (Config/Surfaces, height = a + bx + cz + dx2 + ez2 + fxz in studs): each shape follows it and rises a hair above it, so
+-- nothing stands off the plane like a plate.
 
--- The soft bulge on a wing's top, so paint follows it: centre and radii in the canvas plane.
-export type Belly = { x: number, rx: number, rz: number, height: number }
-type Canvas = { list: List, cf: CFrame, size: number, lift: number, belly: Belly? }
+export type Curve = { number }
+type Canvas = { list: List, cf: CFrame, size: number, curve: Curve }
 
-local function put(c: Canvas, layer: number, u: number, v: number): (number, number)
-	local base = c.lift
-	local b = c.belly
-	if b then -- paint hugs the wing; stickers (no belly) stay flat
-		local dx, dz = (u * c.size - b.x) / b.rx, v * c.size / b.rz
-		base = b.height * math.sqrt(math.max(1 - dx * dx - dz * dz, 0)) + 0.05
+local HAIR = 0.022 -- how far a sticker rises above what is under it
+
+function Paints.flat(height: number): Curve
+	return { height, 0, 0, 0, 0, 0 }
+end
+
+-- The curve of the other wing, and of a canvas turned half round.
+function Paints.mirrored(k: Curve): Curve
+	return { k[1], -k[2], k[3], k[4], k[5], -k[6] }
+end
+local function halfTurned(k: Curve): Curve
+	return { k[1], -k[2], -k[3], k[4], k[5], k[6] }
+end
+
+-- Where (u, v) is on the surface: Y straight up from it, Z along the shape, which is turned by `angle`; and how much the
+-- surface falls away from that plane for each square stud along X and Z.
+local function lie(c: Canvas, u: number, v: number, angle: number): (CFrame, number, number)
+	local k = c.curve
+	local x, z = u * c.size, -v * c.size
+	local up = v3(-(k[2] + 2 * k[4] * x + k[6] * z), 1, -(k[3] + 2 * k[5] * z + k[6] * x)).Unit
+	local s, o = math.sin(math.rad(angle)), math.cos(math.rad(angle))
+	local along = v3(s, 0, o)
+	along = (along - up * along:Dot(up)).Unit
+	local on = v3(x, k[1] + k[2] * x + k[3] * z + k[4] * x * x + k[5] * z * z + k[6] * x * z, z)
+	return c.cf * CFrame.fromMatrix(on, up:Cross(along), up, along),
+		-(k[4] * o * o + k[5] * s * s - k[6] * s * o),
+		-(k[4] * s * s + k[5] * o * o + k[6] * s * o)
+end
+
+-- A soft oval: the cap of an ellipsoid that comes out of the surface exactly at its edge, so it has no side to see.
+local CAP = 0.68
+local function oval(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number?, hair: number?)
+	if w == l then -- a round one turns with the way the wing bends most
+		angle = math.deg(math.atan2(-c.curve[6], c.curve[5] - c.curve[4])) / 2
 	end
-	local top = base + layer * 0.03
-	return top * 0.5, top -- centre height, thickness: buried in the wing, raised by a sticker's edge
-end
-
-local function disc(c: Canvas, slot: string, u: number, v: number, d: number, layer: number)
-	local h, t = put(c, layer, u, v)
-	MeshKit.drum(c.list, slot, c.cf * v3(u * c.size, h, -v * c.size), c.cf.YVector, d * c.size, t)
-end
-
-local function bar(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
-	local h, t = put(c, layer, u, v)
-	MeshKit.block(
-		c.list,
-		slot,
-		v3(w * c.size, t, l * c.size),
-		c.cf * CFrame.new(u * c.size, h, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0)
-	)
-end
-
--- soft oval, pillowy like a puffy sticker
-local function puff(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number, layer: number)
-	local _, base = put(c, layer, u, v)
-	local top = base + 0.05
-	MeshKit.ball(
-		c.list,
-		slot,
-		v3(w * c.size, top * 2, l * c.size),
-		c.cf * CFrame.new(u * c.size, 0, -v * c.size) * CFrame.Angles(0, math.rad(angle), 0)
-	)
-end
-
-local function spike(c: Canvas, slot: string, corner: Vector2, a: Vector2, b: Vector2, layer: number)
-	local h, t = put(c, layer, 0, 0)
-	local function p(q: Vector2): Vector3
-		return c.cf * v3(q.X * c.size, h, -q.Y * c.size)
+	local cf, bendX, bendZ = lie(c, u, v, angle or 0)
+	local up, rx, rz = hair or HAIR, w * c.size / 2, l * c.size / 2
+	local dropX, dropZ = math.max(up + bendX * rx * rx, 0.008), math.max(up + bendZ * rz * rz, 0.008)
+	local deep = math.max(dropX, dropZ) / CAP
+	local function full(r: number, drop: number): number
+		return 2 * r / math.sqrt(1 - (1 - drop / deep) ^ 2)
 	end
-	MeshKit.tri(c.list, slot, p(corner), p(a), p(b), t)
+	MeshKit.ball(c.list, slot, v3(full(rx, dropX), deep * 2, full(rz, dropZ)), cf * CFrame.new(0, up - deep, 0))
 end
 
-local v2 = Vector2.new
+-- What lies on a round sticker of width `w` in the middle of the canvas lies on this one.
+local function over(c: Canvas, w: number, hair: number?): Canvas
+	local up, r = hair or HAIR, w * c.size / 2
+	local k = c.curve
+	return { list = c.list, cf = c.cf, size = c.size, curve = { k[1] + up, k[2], k[3], k[4] - up / (r * r), k[5] - up / (r * r), k[6] } }
+end
+
+-- A thin straight-edged piece; long ones are laid in several, so that they bend with the wing.
+local function tile(c: Canvas, slot: string, u: number, v: number, w: number, l: number, angle: number?, hair: number?)
+	local up = hair or HAIR
+	local turn = math.rad(angle or 0)
+	local _, _, bend = lie(c, u, v, angle or 0)
+	local long = l * c.size
+	local n = math.clamp(math.ceil(long * math.sqrt(math.max(bend, 0) / 0.06)), 1, 4)
+	for i = 1, n do
+		local d = ((i - 0.5) / n - 0.5) * l
+		local cf, bx, bz = lie(c, u + math.sin(turn) * d, v - math.cos(turn) * d, angle or 0)
+		local wide, part = w * c.size, long / n
+		local thick = up + 0.02 + math.max(bx, 0) * wide * wide / 4 + math.max(bz, 0) * part * part / 4
+		MeshKit.block(c.list, slot, v3(wide, thick, part + (if n > 1 then 0.01 else 0)), cf * CFrame.new(0, up - thick / 2, 0))
+	end
+end
+
+-- A right triangle: its corner at (u, v), one point at u = `side`, the other at v = `far`. Its three points lie on the surface.
+local function spike(c: Canvas, slot: string, u: number, v: number, side: number, far: number, hair: number)
+	local a, b, d = lie(c, u, v, 0), lie(c, side, v, 0), lie(c, u, far, 0)
+	local _, bx, bz = lie(c, u, v, 0)
+	local long = (a.Position - d.Position).Magnitude
+	local wide = (a.Position - b.Position).Magnitude
+	local up = a.YVector * (0.016 + hair + 0.16 * (math.max(bz, 0) * long * long + math.max(bx, 0) * wide * wide)) -- it is flat, the wing is not
+	local thick = 0.09
+	local sink = up - a.YVector * (thick / 2)
+	MeshKit.tri(c.list, slot, a.Position + sink, b.Position + sink, d.Position + sink, thick)
+end
+
 local WING: { [string]: (Canvas) -> () } = {}
 
 function WING.star(c: Canvas)
 	for i = 0, 4 do
 		local a = i * 72
 		local r = math.rad(a)
-		puff(c, "DecalA", -math.sin(r) * 0.22, math.cos(r) * 0.22, 0.25, 0.72, a, 1)
+		oval(c, "DecalA", -math.sin(r) * 0.22, math.cos(r) * 0.22, 0.25, 0.72, a)
 	end
 end
 
 function WING.stripe(c: Canvas)
-	bar(c, "DecalB", 0, 0, 0.52, 1.35, 0, 0)
-	bar(c, "DecalA", 0, 0, 0.3, 1.36, 0, 1)
+	tile(c, "DecalB", 0, 0, 0.52, 1.2, 0, 0.014)
+	tile(c, "DecalA", 0, 0, 0.3, 1.2)
 end
 
 function WING.smile(c: Canvas)
-	disc(c, "DecalA", 0, 0, 1.05, 0)
-	disc(c, "DecalB", -0.2, 0.16, 0.18, 1)
-	disc(c, "DecalB", 0.2, 0.16, 0.18, 1)
-	bar(c, "DecalB", 0, -0.24, 0.3, 0.11, 0, 1)
-	bar(c, "DecalB", -0.23, -0.15, 0.11, 0.26, 40, 1)
-	bar(c, "DecalB", 0.23, -0.15, 0.11, 0.26, -40, 1)
+	oval(c, "DecalB", 0, 0, 1.12, 1.12, 0, 0.042) -- a dark rim, so that it shows on a white plane too
+	oval(c, "DecalA", 0, 0, 1.04, 1.04, 0, 0.055)
+	local on = over(c, 1.04, 0.055)
+	for _, side in { -1, 1 } do
+		oval(on, "DecalB", side * 0.18, 0.15, 0.15, 0.24, 0, 0.012)
+	end
+	for i = -2, 2 do -- the mouth
+		local a = i * 27
+		local r = math.rad(a)
+		oval(on, "DecalB", math.sin(r) * 0.3, 0.03 - math.cos(r) * 0.3, 0.085, 0.21, 90 + a, 0.012)
+	end
 end
 
 function WING.paw(c: Canvas)
-	puff(c, "DecalA", 0, -0.18, 0.62, 0.5, 0, 0)
-	puff(c, "DecalA", -0.4, 0.1, 0.24, 0.34, 20, 0)
-	puff(c, "DecalA", -0.15, 0.32, 0.24, 0.36, 6, 0)
-	puff(c, "DecalA", 0.15, 0.32, 0.24, 0.36, -6, 0)
-	puff(c, "DecalA", 0.4, 0.1, 0.24, 0.34, -20, 0)
+	oval(c, "DecalA", 0, -0.18, 0.62, 0.5)
+	oval(c, "DecalA", -0.4, 0.1, 0.24, 0.34, 20)
+	oval(c, "DecalA", -0.15, 0.32, 0.24, 0.36, 6)
+	oval(c, "DecalA", 0.15, 0.32, 0.24, 0.36, -6)
+	oval(c, "DecalA", 0.4, 0.1, 0.24, 0.34, -20)
 end
 
 function WING.bolt(c: Canvas)
-	spike(c, "DecalB", v2(0.1, -0.12), v2(-0.42, -0.12), v2(0.1, 0.72), 0)
-	spike(c, "DecalB", v2(-0.1, 0.12), v2(0.42, 0.12), v2(-0.1, -0.72), 0)
-	spike(c, "DecalA", v2(0.04, -0.05), v2(-0.27, -0.05), v2(0.04, 0.46), 1)
-	spike(c, "DecalA", v2(-0.04, 0.05), v2(0.27, 0.05), v2(-0.04, -0.46), 1)
+	for i, slot in { "DecalB", "DecalA" } do
+		local w, l, d = if i == 1 then 0.42 else 0.27, if i == 1 then 0.72 else 0.46, if i == 1 then 0.1 else 0.04
+		for _, s in { -1, 1 } do
+			spike(c, slot, d * s, -0.12 * s * (if i == 1 then 1 else 0.42), -w * s, l * s, 0.008 * (i - 1))
+		end
+	end
 end
 
 function WING.checks(c: Canvas)
-	bar(c, "DecalA", 0, 0, 1.0, 1.0, 0, 0)
-	for _, q in { v2(0, 1), v2(1, 0), v2(0, -1), v2(-1, 0) } do
-		bar(c, "DecalB", q.X / 3, q.Y / 3, 1 / 3, 1 / 3, 0, 1)
-	end
-end
-
-function WING.crown(c: Canvas)
-	bar(c, "DecalA", 0, -0.28, 0.9, 0.3, 0, 0)
 	for i = -1, 1 do
-		bar(c, "DecalA", i * 0.29, 0.0, 0.3, 0.3, 45, 0)
-		c.list.detail, c.list.group = true, "pattern"
-		disc(c, "DecalB", i * 0.33, 0.24 + (if i == 0 then 0.06 else 0), 0.17, 1)
-		c.list.detail, c.list.group = false, nil
+		for j = -1, 1 do
+			tile(c, if (i + j) % 2 == 0 then "DecalA" else "DecalB", i / 3, j / 3, 1 / 3, 1 / 3)
+		end
 	end
 end
 
--- A compass rose with a dotted route across the map.
-function WING.explorer(c: Canvas)
-	disc(c, "Gold", 0, 0, 1.18, 0)
-	disc(c, "Pearl", 0, 0, 1.0, 1)
-	-- slim points lying on the paper, long ones over short ones
-	local _, top = put(c, 1, 0, 0)
-	local function point(slot: string, long: number, wide: number, angle: number)
-		MeshKit.ball(
-			c.list,
-			slot,
-			v3(wide * c.size, 0.14, long * c.size),
-			c.cf * CFrame.new(0, top, 0) * CFrame.Angles(0, math.rad(angle), 0)
-		)
+-- Three tall points on a band; gems on the points and along the band.
+function WING.crown(c: Canvas)
+	tile(c, "DecalA", 0, -0.36, 0.94, 0.2)
+	for _, s in { -1, 1 } do
+		spike(c, "DecalA", 0, -0.28, s * 0.25, 0.42, 0)
+		spike(c, "DecalA", s * 0.47, -0.28, s * 0.09, 0.34, 0)
 	end
-	point("DecalB", 1.06, 0.24, 0)
-	point("DecalA", 1.0, 0.22, 90)
-	c.list.detail, c.list.group = true, "pattern"
-	point("Gold", 0.74, 0.14, 45)
-	point("Gold", 0.74, 0.14, -45)
-	bar(c, "DecalB", 0.62, 0.42, 0.09, 0.24, 20, 0)
-	bar(c, "DecalB", 0.56, 0.72, 0.09, 0.24, -30, 0)
-	bar(c, "DecalB", -0.62, -0.5, 0.09, 0.3, 45, 0)
-	bar(c, "DecalB", -0.62, -0.5, 0.09, 0.3, -45, 0)
+	c.list.detail, c.list.group = true, "sticker" -- jets keep these too
+	tile(c, "DecalB", 0, -0.35, 1.08, 0.32, 0, 0.008) -- a dark edge all round, so that it shows on a yellow plane too
+	for _, s in { -1, 1 } do
+		spike(c, "DecalB", 0, -0.3, s * 0.36, 0.56, -0.012)
+		spike(c, "DecalB", s * 0.54, -0.3, s * 0.03, 0.47, -0.012)
+	end
+	for i = -1, 1 do
+		oval(c, "DecalB", i * 0.46, if i == 0 then 0.47 else 0.39, 0.2, 0.2, 0, 0.05)
+		oval(c, "DecalB", i * 0.29, -0.36, 0.15, 0.13, 0, 0.04)
+	end
 	c.list.detail, c.list.group = false, nil
 end
 
-function Paints.decal(list: List, id: string, cf: CFrame, size: number, lift: number)
+-- A desk globe on its brass stand and a dotted route across the map. Never a compass rose: four points on a pale disc on a wing
+-- look like the mark of a real air force. Nothing here has four arms, and the lines on the globe run one way only.
+function WING.explorer(c: Canvas)
+	oval(c, "DecalA", 0, 0, 1, 1, 0, 0.055)
+	local on = over(c, 1, 0.055)
+	oval(on, "Map", -0.2, 0.17, 0.36, 0.28, 30, 0.01) -- land
+	oval(on, "Map", 0.2, -0.16, 0.28, 0.4, -20, 0.01)
+	for i, wide in { 0.66, 0.92, 0.66 } do -- circles of latitude, tilted as on every globe
+		local d = (i - 2) * 0.27
+		oval(on, "Pearl", d * 0.34, d * 0.94, 0.05, wide, 70, 0.028)
+	end
+	for i = 0, 2 do -- the arm that holds it, on one side only
+		local r = math.rad(100 + i * 32)
+		tile(c, "Gold", math.sin(r) * 0.6, math.cos(r) * 0.6, 0.085, 0.36, -10 - i * 32, 0.03)
+	end
+	tile(c, "Gold", 0, -0.72, 0.62, 0.13, 0, 0.034)
+	c.list.detail, c.list.group = true, "pattern"
+	tile(c, "DecalB", 0.62, 0.42, 0.09, 0.24, 20)
+	tile(c, "DecalB", 0.56, 0.72, 0.09, 0.24, -30)
+	tile(c, "DecalB", -0.6, -0.3, 0.09, 0.24, 25)
+	c.list.detail, c.list.group = false, nil
+end
+
+-- front: right way up for somebody before the nose (shop, workshop), not for whoever flies behind it.
+function Paints.decal(list: List, id: string, cf: CFrame, size: number, curve: Curve, front: boolean?)
 	local item = find(id, "Decal", Kits.Defaults.Decal)
 	local draw = WING[item.design or "none"]
-	if draw then
-		draw({ list = list, cf = cf, size = size, lift = lift })
+	if draw and front then
+		draw({ list = list, cf = cf * CFrame.Angles(0, math.pi, 0), size = size, curve = halfTurned(curve) })
+	elseif draw then
+		draw({ list = list, cf = cf, size = size, curve = curve })
 	end
 end
 
@@ -427,49 +505,243 @@ function Paints.noseDecal(list: List, body: List, id: string, nose: Nose, hull: 
 	end
 end
 
+-- The same on the uploaded noses: a shark's eye and grin, or flames that lick back over the cowling. False: nothing to draw there.
+-- The canvas has Z along the plane, so v is towards the nose and u is up, or down on the other side: `s` says which.
+local function shark(c: Canvas, s: number)
+	oval(c, "DecalA", s * 0.27, -0.02, 0.32, 0.32, 0, 0.03)
+	oval(c, "Dark", s * 0.27, 0.03, 0.16, 0.18, 0, 0.044)
+	oval(c, "DecalB", -s * 0.2, 0.02, 0.3, 1.02, s * 8, 0.026)
+	for i = -2, 2 do -- teeth hang from the upper lip
+		oval(c, "DecalA", -s * (0.15 + i * 0.022), i * 0.165 + 0.02, 0.24 - math.abs(i) * 0.03, 0.14, 0, 0.042)
+	end
+end
+local function burning(c: Canvas, s: number)
+	for i = -1, 1 do
+		local long = if i == 0 then 1.1 else 0.8
+		oval(c, "DecalA", s * i * 0.24, 0.5 - long / 2, 0.25, long, s * i * 7, 0.026)
+	end
+	for i = -1, 1 do
+		local long = if i == 0 then 0.66 else 0.46
+		oval(c, "DecalB", s * i * 0.23, 0.46 - long / 2, 0.13, long, s * i * 7, 0.04)
+	end
+end
+
+function Paints.flushNose(list: List, id: string, planeId: string): boolean
+	local design = find(id, "Decal", Kits.Defaults.Decal).design
+	local shape = (Surfaces.Planes :: any)[planeId]
+	if not shape or (design ~= "teeth" and design ~= "flames") then
+		return false
+	end
+	for _, patch in if design == "teeth" then { shape.face } else shape.flames do
+		for _, side in { 1, -1 } do
+			local up = v3(patch.up[1] * side, patch.up[2], patch.up[3])
+			local long = if patch.across then v3(side, 0, 0) else Z -- across: a face that looks forward, on a round thing
+			local along = (long - up * up:Dot(long)).Unit
+			local c: Canvas = {
+				list = list,
+				cf = CFrame.fromMatrix(v3(patch.at[1] * side, patch.at[2], patch.at[3]), up:Cross(along), up, along),
+				size = patch.size,
+				curve = if side > 0 then patch.curve else Paints.mirrored(patch.curve),
+			}
+			if design == "teeth" then
+				shark(c, -side)
+			else
+				burning(c, side)
+			end
+		end
+	end
+	return true
+end
+
 -- Paint patterns ------------------------------------------------------------------------------------
 
 local PATTERN: { [string]: (Canvas) -> () } = {}
 
 function PATTERN.stripes(c: Canvas)
-	bar(c, "Trim", -0.54, 0, 0.2, 1.3, 0, 0)
-	bar(c, "Trim", 0.54, 0, 0.2, 1.3, 0, 0)
+	tile(c, "Trim", -0.5, 0, 0.18, 1.1)
+	tile(c, "Trim", 0.5, 0, 0.18, 1.1)
 end
 
 function PATTERN.checks(c: Canvas)
 	for i = -2, 1 do
 		for j = 0, 1 do
 			if (i + j) % 2 == 0 then
-				bar(c, "Trim", (i + 0.5) * 0.37, (j - 0.5) * 0.6, 0.37, 0.6, 0, -0.5)
+				tile(c, "Trim", (i + 0.5) * 0.3, (j - 0.5) * 0.44, 0.3, 0.44)
 			end
 		end
 	end
 end
 
 function PATTERN.dots(c: Canvas)
-	disc(c, "Trim", -0.54, 0.3, 0.3, 0)
-	disc(c, "Trim", 0.52, 0.34, 0.24, 0)
-	disc(c, "Trim", 0.52, -0.36, 0.32, 0)
-	disc(c, "Trim", -0.56, -0.34, 0.2, 0)
+	oval(c, "Trim", -0.4, 0.3, 0.3, 0.3)
+	oval(c, "Trim", 0.42, 0.26, 0.24, 0.24)
+	oval(c, "Trim", 0.36, -0.36, 0.32, 0.32)
+	oval(c, "Trim", -0.36, -0.3, 0.2, 0.2)
 end
 
 function PATTERN.splash(c: Canvas)
-	puff(c, "Trim", -0.5, 0.28, 0.62, 0.44, 24, -1)
-	puff(c, "Trim", 0.46, -0.3, 0.7, 0.4, -18, -1)
-	puff(c, "Trim", 0.68, 0.34, 0.26, 0.22, 0, -1)
+	oval(c, "Trim", -0.34, 0.24, 0.56, 0.4, 24)
+	oval(c, "Trim", 0.32, -0.26, 0.6, 0.36, -18)
+	oval(c, "Trim", 0.46, 0.3, 0.24, 0.2)
 end
 
 function PATTERN.panels(c: Canvas)
-	bar(c, "Trim", -0.6, 0, 0.05, 1.3, 0, -0.5)
-	bar(c, "Trim", 0.6, 0, 0.05, 1.3, 0, -0.5)
-	bar(c, "Trim", 0, -0.5, 1.2, 0.05, 0, -0.5)
+	tile(c, "Trim", -0.5, 0, 0.05, 1.1)
+	tile(c, "Trim", 0.5, 0, 0.05, 1.1)
 end
 
-function Paints.pattern(list: List, id: string, cf: CFrame, size: number, belly: Belly)
+function Paints.pattern(list: List, id: string, cf: CFrame, size: number, curve: Curve)
 	local paint = find(id, "Paint", Kits.Defaults.Paint)
 	local draw = PATTERN[paint.pattern or "plain"]
 	if draw then
-		draw({ list = list, cf = cf, size = size, lift = 0, belly = belly })
+		draw({ list = list, cf = cf, size = size, curve = curve })
+	end
+end
+
+-- Where the bands and spots of a paint go on the uploaded bodies, front to back: clear of the cockpit, the exhausts and the belts.
+-- The first `front` lie on the painted half; the others show only when the whole plane wears its paint.
+local ROUND: { [string]: { front: number, at: { number } } } = {
+	sprout = { front = 2, at = { -2.1, -0.65, 1.1, 2.0 } },
+	dart = { front = 2, at = { -2.8, -1.05, 1.3, 2.2 } },
+	bumble = { front = 2, at = { -2.0, -0.7, 0.6, 2.1 } },
+	loop = { front = 2, at = { -1.75, -0.85, 0.8, 1.4 } },
+	comet = { front = 2, at = { -2.8, -0.3, 0.9, 2.0 } },
+	mallard = { front = 1, at = { -2.3, 1.4, 2.3 } },
+}
+
+-- How thick the uploaded body is at z, and how high its middle lies there. 0: it is not round there.
+local function girth(planeId: string, z: number): (number, number)
+	local shape = (Surfaces.Planes :: any)[planeId]
+	if not shape or not shape.radius then
+		return 0, 0
+	end
+	local at = (z - Surfaces.From) / Surfaces.Step + 1
+	local i = math.floor(at)
+	local a, b = shape.radius[i] or 0, shape.radius[i + 1] or 0
+	if a == 0 or b == 0 then
+		return 0, 0
+	end
+	local f = at - i
+	return a + (b - a) * f, shape.middle[i] + (shape.middle[i + 1] - shape.middle[i]) * f
+end
+
+-- The racing stripe along the uploaded back, bending with it; false when that is not measured.
+function Paints.flushStripe(list: List, planeId: string): boolean
+	local shape = (Surfaces.Planes :: any)[planeId]
+	if not shape or not shape.back then
+		return false
+	end
+	local back, slope = shape.back :: { number }, shape.shoulder :: { number }
+	local n = #back
+	local function gap(m: number): boolean
+		return back[m] == 0 or back[m + 1] == 0 or math.abs(back[m + 1] - back[m]) > Surfaces.Step * 0.9
+	end
+	-- each stretch is as wide as its narrowest place bears
+	local width: { number } = {}
+	local from = 1
+	for m = 1, n do
+		if m == n or gap(m) then
+			local most = 0.03
+			for q = from, m do
+				most = math.max(most, slope[q])
+			end
+			for q = from, m do
+				width[q] = math.clamp(0.022 / most, 0.24, 0.6)
+			end
+			from = m + 1
+		end
+	end
+	local i = 1
+	while i < n do
+		if gap(i) then
+			i += 1
+			continue
+		end
+		-- as long a piece as stays within a hair of the back
+		local j = i + 1
+		while j < n and not gap(j) do
+			local good = true
+			for m = i + 1, j do
+				local f = (m - i) / (j + 1 - i)
+				good = good and math.abs(back[i] + (back[j + 1] - back[i]) * f - back[m]) < 0.016
+			end
+			if not good then
+				break
+			end
+			j += 1
+		end
+		local a = v3(0, back[i], Surfaces.From + (i - 1) * Surfaces.Step)
+		local b = v3(0, back[j], Surfaces.From + (j - 1) * Surfaces.Step)
+		local drop = 0 -- how far the back falls away 0.2 to the side
+		for m = i, j do
+			drop = math.max(drop, slope[m])
+		end
+		local cf = CFrame.fromMatrix((a + b) / 2, X, (b - a).Unit:Cross(X), (b - a).Unit)
+		for k, slot in { "DecalB", "DecalA" } do
+			local wide = width[i] * (if k == 1 then 1 else 0.6)
+			local thick = 0.06 + drop * (wide / 0.4) ^ 2
+			MeshKit.block(
+				list,
+				slot,
+				v3(wide, thick, (b - a).Magnitude + 0.03),
+				cf * CFrame.new(0, (if k == 1 then 0.018 else 0.032) - thick / 2, 0)
+			)
+		end
+		i = j
+	end
+	return true
+end
+
+-- The same as bodyPattern on an uploaded body: flush, and over all of it when all of it is painted.
+function Paints.flushPattern(list: List, id: string, planeId: string, whole: boolean)
+	local pattern = find(id, "Paint", Kits.Defaults.Paint).pattern
+	local places = ROUND[planeId]
+	if not places then
+		return
+	end
+	local function ring(z: number, wide: number)
+		local a, y = girth(planeId, z - wide / 2)
+		local b = girth(planeId, z + wide / 2)
+		if a > 0 and b > 0 then
+			MeshKit.drum(list, "Trim", v3(0, y, z), Z, math.max(a, b) * 2 + 0.07, wide)
+		end
+	end
+	local function spot(z: number, side: number, angle: number, w: number, l: number, turn: number)
+		local r, y = girth(planeId, z)
+		local before, after = girth(planeId, z - 0.2), girth(planeId, z + 0.2)
+		if r == 0 or before == 0 or after == 0 then
+			return
+		end
+		local a = math.rad(angle) * side
+		local up = v3(math.sin(a), math.cos(a), 0)
+		local c: Canvas = {
+			list = list,
+			cf = CFrame.fromMatrix(v3(0, y, z) + up * r, up:Cross(Z), up, Z),
+			size = math.min(r, 1.1),
+			curve = { 0, 0, (after - before) / 0.4, -0.5 / r, 0, 0 },
+		}
+		oval(c, "Trim", 0, 0, w, l, turn, 0.026)
+	end
+	for i, z in places.at do
+		if i > places.front and not whole then
+			break
+		end
+		if pattern == "stripes" then
+			ring(z, 0.24)
+		elseif pattern == "checks" then
+			ring(z - 0.13, 0.1)
+			ring(z + 0.13, 0.1)
+		elseif pattern == "dots" then
+			for _, side in { -1, 1 } do
+				spot(z, side, if i % 2 == 0 then 74 else 48, 0.44, 0.44, 0)
+				spot(z + 0.3, side, if i % 2 == 0 then 38 else 96, 0.3, 0.3, 0)
+			end
+		elseif pattern == "splash" then
+			for _, side in { -1, 1 } do
+				spot(z, side, if i % 2 == 0 then 72 else 46, 0.62, 0.9, side * 20)
+				spot(z + 0.34, side, if i % 2 == 0 then 30 else 98, 0.26, 0.3, 0)
+			end
+		end
 	end
 end
 
@@ -523,7 +795,9 @@ function Paints.propeller(list: List, id: string, hub: string, at: Vector3, size
 	if twin then
 		count = math.min(count, 4) -- two of them: keep the part count down
 	end
+	list.fine = true
 	MeshKit.ball(list, "Hub", v3(spinner.X, spinner.X, spinner.Y), CFrame.new(at), hub)
+	list.fine = nil
 	list.keep = true -- a bought propeller also shows on an uploaded mesh
 	local reach = size / 2
 	for i = 0, count - 1 do

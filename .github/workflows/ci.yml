@@ -70,5 +70,5 @@ jobs:
       - name: Upload place file
         uses: actions/upload-artifact@v4
         with:
-          name: ToyDogfight-place
+          name: PocketAirForce-place
           path: toy-dogfight/build/ToyDogfight.rbxl

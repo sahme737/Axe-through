@@ -2157,44 +2157,108 @@ do
 	clean(h, "tally")
 end
 
--- What is in your hands is followed while you fly: a thumb takes the key hints away, a key brings them back; also without a press,
--- when the device itself says so
+-- What is in your hands is followed while you fly, and buttons, key plates and hint words all come from it. A keyboard that is only
+-- there (a tablet's, or the computer's behind Studio's phone) counts for nothing until a key is pressed
 do
-	local h = boot({})
-	fly(h)
-	h.sit()
-	h.step(1 / 60, 30)
-	local uis, E = h.services.UserInputService, h.env.Enum
-	local lock = h.C("Lock")
-	h.C("Pilot").alive = function()
-		return true
+	local HANDS = {
+		{ "touch only", "touch", { TouchEnabled = true, MouseEnabled = false, KeyboardEnabled = false } },
+		{ "touch, a keyboard there", "touch", { TouchEnabled = true, MouseEnabled = false, KeyboardEnabled = true, last = "Keyboard" } },
+		{ "touch, keyboard and mouse there", "touch", { TouchEnabled = true, MouseEnabled = true, KeyboardEnabled = true, prefers = "KeyboardAndMouse" } },
+		{ "a computer", "mouse", { TouchEnabled = false, MouseEnabled = true, KeyboardEnabled = true } },
+		{ "a console", "gamepad", { TouchEnabled = false, MouseEnabled = false, KeyboardEnabled = false, GamepadEnabled = true } },
+		{ "a phone in a gamepad", "gamepad", { TouchEnabled = true, MouseEnabled = false, KeyboardEnabled = false, GamepadEnabled = true, last = "Gamepad1" } },
+	}
+	for _, case in HANDS do
+		local name, first, has = case[1], case[2], case[3]
+		local h = Env.new({ size = { 1280, 720 }, touch = has.TouchEnabled })
+		local uis, E = h.services.UserInputService, h.env.Enum
+		uis.PreferredInput = if has.prefers then E.PreferredInput[has.prefers] else nil
+		for _, key in { "TouchEnabled", "MouseEnabled", "KeyboardEnabled", "GamepadEnabled" } do
+			uis[key] = has[key] == true
+		end
+		uis.GetLastInputType = function()
+			return E.UserInputType[has.last or "None"]
+		end
+		h.bootClient()
+		h.track(h.state)
+		h.push()
+		h.step(1 / 60, 30)
+		h.Kit = h.require("Client/UiKit")
+		h.C = function(n)
+			return h.require("Client/Controllers/" .. n)
+		end
+		h.push({ settings = {} })
+		fly(h)
+		h.sit()
+		h.step(1 / 60, 30)
+		h.C("Pilot").alive = function()
+			return true
+		end
+		h.C("Input").away = function()
+			return false
+		end
+		local Ui = h.require("Shared/Config/Ui")
+		local Tutorial = h.C("Tutorial")
+		local function look(kind, where)
+			where = `{name}, {where}`
+			h.step(1 / 60, 3)
+			assert(h.Kit.device() == kind, where .. ": " .. h.Kit.device())
+			assert(shown(h, "Touch") == (kind == "touch"), where .. ": thumbs' buttons")
+			assert(h.find("Hud", "Special").Visible == (kind ~= "touch") and h.find("Hud", "Speed").Visible == (kind ~= "touch"), where .. ": key plates")
+			local card = h.find("Tutorial", "Card")
+			local hint = h.find("Tutorial", "Words").Text
+			assert(card.Visible and hint == Ui.Hints.brake[kind], `{where}: "{hint}"`)
+		end
+		local function press(code, type)
+			local input = { KeyCode = E.KeyCode[code], UserInputType = E.UserInputType[type], Position = h.env.Vector3.zero }
+			uis.InputBegan:Fire(input, false)
+			uis.InputEnded:Fire(input, false)
+		end
+		local function tell(key, value)
+			uis[key] = value
+			uis:GetPropertyChangedSignal(key):Fire()
+		end
+		h.step(1 / 60, 600) -- whatever the start of a match has to say
+		Tutorial.hint("brake")
+		look(first, "nothing pressed yet")
+		-- a keyboard is plugged in, or Roblox prefers one: nobody has pressed anything
+		if first == "touch" then
+			tell("KeyboardEnabled", true)
+			tell("PreferredInput", E.PreferredInput.KeyboardAndMouse)
+			look("touch", "a keyboard plugged in")
+			press("Escape", "Keyboard")
+			look("touch", "the back button")
+			uis.TextBoxFocusReleased:Fire()
+			press("Space", "Keyboard")
+			look("touch", "the end of a message")
+			h.step(1 / 60, 40)
+		end
+		-- the same line changes its words with every device that is used
+		press("W", "Keyboard")
+		look("mouse", "a key")
+		if has.TouchEnabled then
+			h.touch(3, "Begin", 200, 400)
+			h.touch(3, "End", 200, 400)
+			look("touch", "a thumb")
+		end
+		tell("GamepadEnabled", true)
+		press("ButtonA", "Gamepad1")
+		look("gamepad", "a gamepad")
+		uis.GetLastInputType = function()
+			return E.UserInputType.None
+		end
+		tell("GamepadEnabled", false)
+		uis.GamepadDisconnected:Fire(E.UserInputType.Gamepad1)
+		look(if has.TouchEnabled then "touch" else "mouse", "the gamepad is gone")
+		if has.TouchEnabled then
+			press("W", "Keyboard")
+			look("mouse", "a key again")
+			tell("KeyboardEnabled", false)
+			tell("MouseEnabled", false)
+			look("touch", "the keyboard is gone")
+		end
+		clean(h, name)
 	end
-	h.C("Input").away = function()
-		return false
-	end
-	local function look(touch, where)
-		h.step(1 / 60, 3)
-		assert(h.Kit.device() == (if touch then "touch" else "mouse"), where .. ": " .. h.Kit.device())
-		assert(shown(h, "Touch") == touch, where .. ": thumbs' buttons")
-		assert(h.find("Hud", "Special").Visible ~= touch and h.find("Hud", "Speed").Visible ~= touch, where .. ": key plates")
-	end
-	look(false, "a keyboard")
-	h.touch(3, "Begin", 200, 400)
-	h.touch(3, "End", 200, 400)
-	look(true, "a thumb")
-	key(h, "W")
-	look(false, "a key")
-	uis.TouchEnabled, uis.MouseEnabled = true, false
-	uis:GetPropertyChangedSignal("TouchEnabled"):Fire()
-	look(true, "it has become a phone")
-	uis.TouchEnabled, uis.MouseEnabled = false, true
-	uis:GetPropertyChangedSignal("MouseEnabled"):Fire()
-	look(false, "and a computer again")
-	uis.PreferredInput = E.PreferredInput.Touch
-	uis:GetPropertyChangedSignal("PreferredInput"):Fire()
-	look(true, "Roblox says touch")
-	assert(lock ~= nil)
-	clean(h, "hands")
 end
 
 -- The workshop: lamps that burn nothing white (Studio, build c2be598), and room for the name and for his hand
@@ -2242,7 +2306,106 @@ for _, size in { { 1280, 720 }, { 1280, 800 }, { 1720, 720 }, { 1180, 820 }, { 8
 			end
 		end
 	end
+	-- the name of the game: off Roblox's buttons, the plane, the next one's plate, the coins, the posters and him
+	local title, titleSize = Env.rect(h.find("Home", "Title"))
+	local tagAt = Env.rect(h.find("Home", "NextPlane"))
+	assert(title.Y >= h.require("Shared/Config/Ui").TopBar - 0.5, at .. ": under Roblox's buttons")
+	assert(title.X + titleSize.X < math.min(tagAt.X, posters.X) - 8 and title.Y + titleSize.Y < name.Y, at .. ": the name of the game is in the way")
+	assert(h.find("Home", "Title").Size.X.Offset * h.Kit.scaleFor(cam.ViewportSize) >= 54, at .. ": too small to read")
 	assert(low < name.Y, `{at}: the wing comes down to {low}, the name begins at {name.Y}`)
 	clean(h, at .. " workshop")
+end
+-- Held upright: the name of the game gives way to the next plane's plate
+for _, size in { { 390, 844 }, { 375, 667 }, { 820, 1180 }, { 844, 390 }, { 1280, 720 } } do
+	local h = boot({ size = size, touch = true })
+	h.step(1 / 60, 30)
+	h.measure()
+	local title, tag = h.find("Home", "Title"), h.find("Home", "NextPlane")
+	local at, wide = Env.rect(title)
+	local tagAt, tagWide = Env.rect(tag)
+	local touches = at.X + wide.X > tagAt.X and tagAt.X + tagWide.X > at.X and at.Y < tagAt.Y + tagWide.Y and tagAt.Y < at.Y + wide.Y
+	assert(not (touches and title.Visible), `{size[1]}x{size[2]}: the name lies on the plate`)
+	assert(title.Visible or size[1] < size[2], `{size[1]}x{size[2]}: no name`)
+	clean(h, "upright")
+end
+-- The name in the menu: letters until the picture is there, in the same place; then the picture, also when the menu is built anew
+for _, case in { { id = "", there = true }, { id = "rbxassetid://2", there = false }, { id = "rbxassetid://2", there = true } } do
+	local h = Env.new({})
+	h.pictures(case.there)
+	h.require("Shared/Config/Theme").Picture.letters = case.id
+	h.bootClient()
+	h.push()
+	h.step(1 / 60, 30)
+	for _ = 1, 2 do
+		local box = h.find("Home", "Title")
+		local image = box:FindFirstChild("Letters")
+		local picture = case.id ~= "" and case.there
+		assert((image ~= nil and image.Visible) == picture, "the picture shows only when it is there")
+		for _, label in box:GetChildren() do
+			if label:IsA("TextLabel") then
+				assert(label.Visible == not picture and (label.Text == "POCKET" or label.Text == "AIR FORCE"))
+			end
+		end
+		h.resize(844, 390)
+		h.step(1 / 60, 60)
+	end
+	clean(h, "title")
+end
+
+-- ... and it touches no plane, on any screen
+do
+	local function solve(world) -- welds are solved by the engine only
+		local where, joints = {}, {}
+		for _, d in world:GetDescendants() do
+			if d:IsA("JointInstance") and d.Part0 and d.Part1 then
+				table.insert(joints, d)
+			elseif d:IsA("BasePart") and d.Anchored then
+				where[d:GetDebugId()] = d.CFrame
+			end
+		end
+		for _ = 1, 4 do
+			for _, j in joints do
+				local from = where[j.Part0:GetDebugId()]
+				if from then
+					where[j.Part1:GetDebugId()] = from * j.C0 * j.C1:Inverse()
+				end
+			end
+		end
+		return where
+	end
+	local Kits = Env.new({}).require("Shared/Config/Kits")
+	for _, size in { { 1280, 720 }, { 1180, 820 }, { 844, 390 }, { 750, 381 }, { 667, 375 }, { 568, 320 } } do
+		for id in Kits.Planes do
+			local notch = if size[1] == 750 then Env.NOTCH else nil
+			local h = boot({ size = size, notch = notch, touch = true, profile = Env.profile({ flying = id, owned = { [id] = true, rocket = true, p_classic = true }, equipped = { Plane = id, Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }) })
+			h.step(1 / 60, 120)
+			h.measure()
+			local set = h.workspace:FindFirstChild("HangarSet")
+			local where, cam = solve(set), h.camera
+			local glass = h.glass or cam.ViewportSize
+			local f = glass.Y / 2 / math.tan(math.rad(cam.FieldOfView / 2))
+			local scale = h.Kit.scaleFor(cam.ViewportSize)
+			local title = h.find("Home", "Title")
+			local x, y = title.Position.X.Offset * scale, title.Position.Y.Offset * scale
+			local wide, tall = title.Size.X.Offset * scale, title.Size.Y.Offset * scale
+			local parts = 0
+			for _, model in set:GetChildren() do
+				for _, d in if model:IsA("Model") and model.Name ~= "Workshop" and model.Name ~= "Stand" and model.Name ~= "Crew" then model:GetDescendants() else {} do
+					local at = d:IsA("BasePart") and d.Transparency < 0.98 and where[d:GetDebugId()]
+					for i = 0, if at then 26 else -1 do -- its middle, the middles of its faces and edges
+						local a, b, c = i % 3 - 1, i // 3 % 3 - 1, i // 9 - 1
+						if math.abs(a) + math.abs(b) + math.abs(c) < 3 then
+							parts += 1
+							local q = cam.CFrame:PointToObjectSpace((at * h.env.CFrame.new(d.Size.X / 2 * a, d.Size.Y / 2 * b, d.Size.Z / 2 * c)).Position)
+							local px, py = glass.X / 2 - q.X / q.Z * f - (if notch then notch.at[1] else 0), glass.Y / 2 + q.Y / q.Z * f - (if notch then notch.at[2] else 0)
+							local over = math.min(px - x, x + wide - px, py - y, y + tall - py)
+							assert(over < 4, `{size[1]}x{size[2]}: the name of the game lies {math.round(over)} px over {id}`)
+						end
+					end
+				end
+			end
+			assert(parts > 100, "a plane stands there")
+		end
+	end
 end
 print("ui ok")

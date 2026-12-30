@@ -1,7 +1,9 @@
 --!strict
 -- What the pilot wants, whatever they hold. Mouse: the cursor is the stick (never locked, so every button stays
 -- clickable). Pulling any of them back climbs, unless the player switches InvertY off. Keys alone work too. Gamepad and touch (fed by TouchControls).
---   Input.kind(): "touch" | "mouse" | "gamepad"      the last thing used
+--   Input.kind(): "touch" | "mouse" | "gamepad"      the last thing used; a touch screen nobody pressed a key on is "touch".
+--                                                     The one source for buttons and hint texts (UiKit.device): never ask KeyboardEnabled
+--   Input.onKind(fn)                                  fn() when that changes, for words that are already on screen
 --   Input.poll(dt)                                    once a frame, by Pilot; everyone else reads
 --   Input.read(): FlightInput                         same table every time, do not keep it. `roll` stays set until it starts
 --   Input.firing(): boolean                           trigger held
@@ -74,6 +76,9 @@ local ACTIONS: { [string]: string } = { -- by KeyCode name
 
 local ctx: { [string]: any } = {}
 local kind = "mouse"
+local pressed = false -- `kind` comes from a press, not from what the device has
+local typedAt = -math.huge -- when a text box last let go of the keyboard
+local kindFns: { () -> () } = {}
 local held: { [string]: string } = {}
 local mouseFire = false
 local throttle = 0 -- -1..1, stays where you leave it
@@ -97,6 +102,19 @@ local fire = false
 
 function Input.kind(): "touch" | "mouse" | "gamepad"
 	return kind :: any
+end
+
+function Input.onKind(fn: () -> ())
+	table.insert(kindFns, fn)
+end
+
+local function take(new: string)
+	if new ~= kind then
+		kind = new
+		for _, fn in kindFns do
+			fn()
+		end
+	end
 end
 
 local function kindOf(t: Enum.UserInputType): string?
@@ -193,8 +211,16 @@ local function began(input: InputObject, used: boolean)
 		return -- letters for a message; a phone's keyboard must not turn it into a computer either
 	end
 	local from = kindOf(input.UserInputType)
+	if from == "mouse" and UserInputService.TouchEnabled then
+		-- a phone may send keys nobody pressed on a keyboard (back, the Return that ended a message)
+		local isKey = input.UserInputType == T.Keyboard
+		if (isKey and (not ACTIONS[input.KeyCode.Name] or os.clock() - typedAt < 0.5)) or (not isKey and not UserInputService.MouseEnabled) then
+			from = nil
+		end
+	end
 	if from then
-		kind = from
+		pressed = true
+		take(from)
 	end
 	if input.UserInputType == T.MouseButton1 or input.UserInputType == T.MouseButton2 then
 		if used or Input.away() then
@@ -265,7 +291,8 @@ local function changed(input: InputObject, used: boolean)
 	elseif input.KeyCode == K.Thumbstick2 then
 		padThrottle = if math.abs(input.Position.Y) > 0.35 then input.Position.Y else 0
 		if padThrottle ~= 0 then
-			kind = "gamepad"
+			pressed = true
+			take("gamepad")
 			active = true
 		end
 		return
@@ -273,7 +300,8 @@ local function changed(input: InputObject, used: boolean)
 	if input.KeyCode == K.Thumbstick1 then
 		pad = Vector2.new(input.Position.X, input.Position.Y)
 		if pad.Magnitude > 0.3 then
-			kind = "gamepad"
+			pressed = true
+			take("gamepad")
 			active = true
 		end
 	end
@@ -454,12 +482,28 @@ function Input.takeActive(): boolean
 	return was
 end
 
--- What is in your hands when nothing has been pressed yet; also when that changes without a press (a tablet leaves its keyboard)
+-- What is in your hands before the first press. That a keyboard is there says nothing: tablets have one lying about, and Studio's
+-- phone sees the one of the computer. So a touch screen means thumbs until a key, a mouse button or a gamepad says otherwise
 local function hands()
-	if typing() then
-		return
+	pressed = false
+	local last = kindOf(UserInputService:GetLastInputType())
+	if last == "gamepad" and UserInputService.GamepadEnabled then
+		take("gamepad")
+	elseif UserInputService.TouchEnabled then
+		take("touch")
+	else
+		take(if UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then "gamepad" else "mouse")
 	end
-	kind = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then "touch" elseif UserInputService.GamepadEnabled and not UserInputService.MouseEnabled then "gamepad" else "mouse"
+end
+
+-- The device has changed without a press: only then is what was pressed forgotten, and only if that is gone
+local function changedDevice()
+	local gone = (kind == "touch" and not UserInputService.TouchEnabled)
+		or (kind == "gamepad" and not UserInputService.GamepadEnabled)
+		or (kind == "mouse" and not UserInputService.MouseEnabled and not UserInputService.KeyboardEnabled)
+	if not pressed or gone then
+		hands()
+	end
 end
 
 function Input.init(context: { [string]: any })
@@ -477,14 +521,18 @@ function Input.start(_: any)
 	UserInputService.WindowFocused:Connect(function()
 		focused = true
 	end)
-	for _, name in { "TouchEnabled", "MouseEnabled" } do
-		UserInputService:GetPropertyChangedSignal(name):Connect(hands)
+	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(hands) -- no real device does this: Studio became another one
+	for _, name in { "MouseEnabled", "KeyboardEnabled", "GamepadEnabled" } do
+		UserInputService:GetPropertyChangedSignal(name):Connect(changedDevice)
 	end
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function() -- as Roblox sees it
-		local now = UserInputService.PreferredInput
-		if now and not typing() then
-			kind = if now == Enum.PreferredInput.Touch then "touch" elseif now == Enum.PreferredInput.Gamepad then "gamepad" else "mouse"
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		-- Touch: nothing else is there any more. The other two may only mean that something was plugged in; a press will tell
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch and UserInputService.TouchEnabled then
+			hands()
 		end
+	end)
+	UserInputService.TextBoxFocusReleased:Connect(function()
+		typedAt = os.clock()
 	end)
 	UserInputService.GamepadDisconnected:Connect(function()
 		letGo()

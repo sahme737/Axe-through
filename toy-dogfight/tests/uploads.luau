@@ -12,13 +12,13 @@ local dir = "build/ids_test"
 if fs.isDir(dir) then
 	fs.removeDir(dir)
 end
-for _, d in { "build", dir, dir .. "/assets", dir .. "/src", dir .. "/src/shared", dir .. "/src/shared/Config" } do
+for _, d in { "build", dir, dir .. "/assets", dir .. "/src", dir .. "/src/shared", dir .. "/src/shared/Config", dir .. "/src/first" } do
 	if not fs.isDir(d) then
 		fs.writeDir(d)
 	end
 end
-local MODELS, THEME = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau"
-for _, f in { MODELS, THEME, "assets/ids.json" } do
+local MODELS, THEME, FIRST = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/first/Loading.client.luau"
+for _, f in { MODELS, THEME, FIRST, "assets/ids.json" } do
 	fs.writeFile(`{dir}/{f}`, fs.readFile(f))
 end
 if fs.isDir("src/shared/Skins") then -- the real ids are in
@@ -83,7 +83,7 @@ local function blank()
 	assert(paste())
 end
 blank()
-local none = read(MODELS) .. read(THEME)
+local none = read(MODELS) .. read(THEME) .. read(FIRST)
 assert(not fs.isDir(dir .. "/src/shared/Skins"), "empty ids make files")
 local all = names(function()
 	return true
@@ -118,10 +118,13 @@ assert(skins == sets, skins .. " skins")
 local _, filled = string.gsub(read(MODELS), '_%w+ = "rbxassetid://9%d+",', "")
 local _, pictures = string.gsub(read(THEME), '= "rbxassetid://9%d+"', "")
 assert(filled + pictures + maps + 4 == all, `{filled} meshes, {pictures} pictures of {all}`) -- the window is in both, four flat ones only as skins
+local logo = string.match(read(FIRST), 'local LOGO = "(rbxassetid://9%d+)"') -- the loading page runs before Theme is there
+assert(logo and string.find(read(THEME), `\n\t\tlogo = "{logo}"`, 1, true), "the loading page has another logo")
+assert(string.find(read(THEME), '\n\t\tletters = "rbxassetid://9'), "the menu has no logo")
 assert(paste("--check"), "not up to date after writing")
 -- a second look at the slots changes nothing, and the game still loads
 blank()
-assert(read(MODELS) .. read(THEME) == none and not fs.isDir(dir .. "/src/shared/Skins"), "taking the ids out again leaves something")
+assert(read(MODELS) .. read(THEME) .. read(FIRST) == none and not fs.isDir(dir .. "/src/shared/Skins"), "taking the ids out again leaves something")
 -- rubbish is refused
 for _, bad in { "talon_wingL_Team = 900001\ntalon_wingR_Team = 900001" } do
 	fs.writeFile(dir .. "/out.txt", bad)
@@ -233,9 +236,9 @@ do -- all
 				end
 			end
 		end
-		-- somebody sits in it: the cockpit from parts, for them; the Manta hides its pilot
+		-- somebody sits in it: the cockpit from parts, for them; the Manta under a smoked bubble
 		local m = PM.build(id, look(nil, true), { show = true })
-		assert((m.PrimaryPart:FindFirstChild("Seat") == nil) == (id == "manta"), id .. ": seat")
+		assert(m.PrimaryPart:FindFirstChild("Seat"), id .. ": seat")
 		assert(id == "manta" or not m:FindFirstChild("cockpit_Dark"), id .. ": a peg pilot in the seat of a player")
 		-- far away: the light set
 		assert(

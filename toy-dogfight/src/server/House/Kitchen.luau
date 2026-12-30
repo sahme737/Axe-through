@@ -393,6 +393,16 @@ local function cabinets(root: Kit)
 			-- hung on the other side: the same door upside down
 			local turned = if s < 0 then CFrame.identity else CFrame.new(0, 38.6, 0) * CFrame.Angles(0, 0, math.pi)
 			d:sculpt("kitchen", "opendoor", turned, { size = v3(w / 28, 1, 1) })
+			-- its inside: the same green paint, two ledges, a hook with a cloth (black in the mesh, which would take these parts away in its own group)
+			local e = n:group("DoorInside", CFrame.new(hinge, 0, DEPTH - 0.6) * CFrame.Angles(0, rad(-s * -112), 0))
+			e:span(a + 0.3, 5.9, -0.6, b - 0.3, 32.7, -0.22, Kit.shade(L.base, 1.25), { shadow = false })
+			for _, y in { 10, 26 } do
+				e:span(a + 1.6, y, -1.3, b - 1.6, y + 2.6, -0.5, Kit.shade(L.base, 1.1), { shadow = false })
+			end
+			local mid = (a + b) / 2
+			e:rod(v3(mid - 4, 23, -1.4), v3(mid + 4, 23, -1.4), 0.3, L.brass)
+			e:span(mid - 3, 13.6, -1.8, mid + 3, 23.2, -1.05, L.linen, { shadow = false })
+			e:span(mid - 3.05, 15, -1.86, mid + 3.05, 16.2, -1, L.check, { shadow = false })
 		end
 	end
 	-- tins and jars along the back of the tunnel

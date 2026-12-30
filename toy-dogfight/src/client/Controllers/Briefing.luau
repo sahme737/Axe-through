@@ -11,10 +11,12 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net)
+local MeshOrder = require(Shared.Config.MeshOrder)
 local Ops = require(Shared.Config.Ops)
 local Theme = require(Shared.Config.Theme)
 local Ui = require(Shared.Config.Ui)
 local Bold = require(script.Parent.Parent.Bold)
+local Fetch = require(script.Parent.Parent.Fetch)
 local Icons = require(script.Parent.Parent.Icons)
 local Posters = require(script.Parent.Parent.Posters)
 local Stage = require(script.Parent.Parent.Stage)
@@ -59,6 +61,7 @@ local function close(atOnce: boolean?)
 		return
 	end
 	opened = false
+	Fetch.cool()
 	Stage.card(false) -- now the plane may take off
 	lastAt = now
 	UiKit.closed("Briefing")
@@ -190,6 +193,12 @@ local function draw(id: string, level: number, quiet: boolean)
 	end
 end
 
+local function setsOf(at: string): { string }
+	local sets = MeshOrder.map(at)
+	table.move(MeshOrder.Bosses[at] or {}, 1, #(MeshOrder.Bosses[at] or {}), #sets + 1, sets)
+	return sets
+end
+
 function Briefing.open(id: string, level: number, quiet: boolean?)
 	local op = Ops.Operations[id]
 	if opened or not op then
@@ -202,6 +211,7 @@ function Briefing.open(id: string, level: number, quiet: boolean?)
 	drawTwist()
 	waiting.Visible = false
 	screen.show(true)
+	Fetch.warm(setsOf(op.map)) -- the card covers the whole glass
 	UiKit.open("Briefing", function()
 		skip = true
 	end)
@@ -236,6 +246,7 @@ function Briefing.launch(id: string, level: number)
 	local story: any = ctx.Cutscene
 	afterStory = card
 	Stage.card(true) -- the story and the card in one: the plane waits for both
+	Fetch.shapes(setsOf(Ops.Operations[id].map)) -- its pictures come behind the card
 	if story then
 		telling, seenFilm, noFilm = true, false, 0
 		story.play(id, card)

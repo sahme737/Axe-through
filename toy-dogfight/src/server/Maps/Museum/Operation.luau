@@ -88,7 +88,7 @@ local function egg(root: Kit)
 		Bits.board(s, CFrame.Angles(0, d, 0) * CFrame.new(0, 11, 5.5), 7.6, 3, "THE GOLDEN EGG\nDO NOT TOUCH")
 	end
 	local shine = s:box(v3(0.4, 0.4, 0.4), v3(0, 47, 0), Bits.CLEAR, { shadow = false, name = "EggLight" })
-	s:lamp(shine, 36, 2.6, rgb(255, 206, 128), true)
+	s:lamp(shine, 36, 2.6, rgb(255, 206, 128)) -- no shadows: Rexy walks past, all six sides would be drawn anew
 
 	local g = root:group("EggGlass", at)
 	local glass: Bits.Look = { c = P.glass.c, m = P.glass.m, t = 0.82 }

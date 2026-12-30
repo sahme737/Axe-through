@@ -164,9 +164,11 @@ local function arch(k: Kit, w: { number }, sillDepth: number)
 	local cx, r, y0, y1 = -w[1], w[2], w[3], w[4]
 	local g = k:group("ArchWindow", v3(cx, 0, 0))
 	local black = paintBlack
-	g:span(-r - 2, y0 - 1, -2.5, r + 2, y1 + r + 2, -2.1, L.glass, { q = true, shadow = false, name = "Glass" })
-	-- frosted panes with the dawn behind them; only the lowest row is clear
 	local low = y0 + (y1 - y0) * 0.36
+	-- planes hit the whole of it; seen is only the lowest row: behind the frosted panes clear glass costs a screenful and shows nothing
+	g:span(-r - 2, y0 - 1, -2.5, r + 2, y1 + r + 2, -2.1, { c = L.glass.c, m = L.glass.m, t = 1 }, { q = true, shadow = false, name = "Solid" })
+	g:span(-r - 2, y0 - 1, -2.5, r + 2, low, -2.1, L.glass, { shadow = false, name = "Glass" })
+	-- frosted panes with the dawn behind them; only the lowest row is clear
 	for i, c in { rgb(226, 158, 92), rgb(232, 180, 118), rgb(222, 186, 138), rgb(196, 180, 154), rgb(166, 168, 160) } do -- gold low down, grey morning above
 		local h = (y1 + r + 1 - low) / 5
 		g:span(-r - 1, low + (i - 1) * h, -2.05, r + 1, low + i * h, -1.95, { c = c, m = M.Neon, t = 0.4 }, { shadow = false, name = "Frost" })

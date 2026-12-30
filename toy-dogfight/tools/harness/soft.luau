@@ -36,7 +36,7 @@ return function(h, only, sets)
 		end
 	end
 	for key, info in Data.Meshes do
-		if (info.set == "soft" and (not only or only(key))) or (sets and table.find(sets, info.set)) then
+		if ((info.set == "soft" or info.set == "rounds") and (not only or only(key))) or (sets and table.find(sets, info.set)) then
 			Data.Ids[key] = "rbxassetid://1"
 			local part = new("MeshPart")
 			part.Name = key

@@ -395,6 +395,24 @@ local CHANGES: { [string]: { string } } = { -- payoff -> models of the map
 	drain = {},
 }
 
+-- Names of the models this file and the server move or light: client/Lighten leaves those alone
+function OpProps.names(): { string }
+	local out = { "BlockTower", "ShopTv", "ClawRoof", "Snail" } -- (Snail: Moments, along the whole terrace)
+	for _, names in CHANGES do
+		for _, name in names do
+			table.insert(out, name)
+		end
+	end
+	for _, op in Ops.Operations :: any do
+		for _, step in op.steps do
+			for _, target in step.targets or {} do
+				table.insert(out, target.model)
+			end
+		end
+	end
+	return out
+end
+
 local function gather(model: Model, at: Vector3): Piece
 	local p: Piece =
 		{ model = model, parts = {}, clear = {}, at = {}, middle = cfn(at), foot = at, falls = nil, head = nil, lamp = nil, state = "up" }

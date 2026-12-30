@@ -114,23 +114,17 @@ local function plug(root: Kit, k: Kit)
 
 	-- the ring: somebody tied a lifebelt into the chain
 	local r = root:group("PlugChain", k.cf)
-	local first: BasePart? = nil
-	for i = 0, 15 do
-		local a = i * math.pi / 8
-		local belt = if i % 4 < 2 then C.porcelain else L.red
-		local part = r:box(
-			v3(4, 4.4, 7.2),
-			CFrame.new(0, 97, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, 17.4, 0),
-			belt,
-			FINE
-		)
-		r:box(v3(5.2, 3.2, 7), CFrame.new(0, 97, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, 17.4, 0), Kit.shade(belt, 0.92), FINE)
-		first = first or part
+	local middle = CFrame.new(0, 97, 0) * CFrame.Angles(0, math.pi / 2, 0)
+	r:hoop(middle, 17.4, 5.4, 24, C.porcelain, FINE)
+	for i = 0, 3 do
+		r:hoop(middle, 17.4, 5.6, 8, L.red, FINE, i * 90 + 20, i * 90 + 70)
 	end
+	local first = r:box(Vector3.one, v3(0, 114.4, 0), C.clear, { shadow = false }) -- what the operation holds it by
 	for i = 0, 3 do -- rope round it
 		local a = i * math.pi / 2 + math.pi / 4
-		local c = CFrame.new(0, 97, 0) * CFrame.Angles(a, 0, 0)
-		r:rod((c * CFrame.new(0, 19.8, 0)).Position, (c * CFrame.new(0, 15, 0)).Position, 3, L.wool, FINE)
+		local c = CFrame.new(0, 97, 0) * CFrame.Angles(a, 0, 0) * CFrame.new(0, 17.4, 0)
+		r:hoop(c * CFrame.new(0, 0, -0.7), 2.75, 0.8, 12, L.wool, FINE)
+		r:hoop(c * CFrame.new(0, 0, 0.7), 2.75, 0.8, 12, L.wool, FINE)
 	end
 	r:hoop(CFrame.new(0, 119, 0), 2, 0.8, 8, C.brass, FINE)
 	y = 121.6

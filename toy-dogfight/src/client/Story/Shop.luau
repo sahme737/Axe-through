@@ -41,6 +41,53 @@ local function words(plate: BasePart, text: string, ink: Color3, wide: number, h
 	gui.Parent = plate
 end
 
+-- A parcel, packed: straight cardboard with tape over the lid. What is on its front is printed on one sheet: the seam, the end of the
+-- tape, a label, on some "this way up". n picks which, so the dice of whoever calls stay as they are
+local INK = rgb(58, 42, 36)
+local function parcel(k: Pen.Pen, look: Pen.Look, size: Vector3, n: number)
+	k.block(look, size, ZERO)
+	k.block({ c = TAPE.c, r = 0.12, sharp = true }, v3(1.1, 0.06, size.Z - 0.5), v3(0, size.Y / 2 + 0.01, 0))
+	local plate = k.block({ c = look.c, t = 1 }, v3(size.X, size.Y, 0.06), v3(0, 0, size.Z / 2 + 0.01))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face, gui.LightInfluence = Enum.NormalId.Back, 1
+	gui.SizingMode, gui.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 24
+	gui.Parent = plate
+	local function print(
+		on: Instance,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		c: Color3,
+		turn: number?
+	): Frame -- studs from its middle, up is up
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position, f.Size = UDim2.new(0.5, x * 24, 0.5, -y * 24), UDim2.fromOffset(w * 24, h * 24)
+		f.BackgroundColor3, f.BorderSizePixel, f.Rotation = c, 0, turn or 0
+		f.Parent = on
+		return f
+	end
+	local top, side = size.Y / 2, if n % 2 == 0 then 1 else -1
+	print(gui, 0, top - 0.42, size.X - 0.8, 0.09, look.c:Lerp(rgb(30, 18, 12), 0.6))
+	print(gui, 0, top - 1.2 - n % 3 * 0.25, 1.1, 1.9 + n % 3 * 0.5, TAPE.c)
+	local label = print(gui, side * size.X * 0.21, -size.Y * 0.1, 2.5, 1.8, rgb(214, 206, 188), n % 5 - 2)
+	for i = 0, 2 do -- who it is for
+		print(label, -0.25 - i % 2 * 0.2, 0.5 - i * 0.36, 1.7 - i % 2 * 0.5, 0.14, INK)
+	end
+	print(label, 0.85, -0.5, 0.5, 0.5, rgb(150, 52, 42))
+	if n % 3 ~= 1 then -- this way up
+		local x, y = -side * size.X * 0.25, -size.Y * 0.225
+		for _, s in { -0.45, 0.45 } do
+			print(gui, x + s, y - 0.2, 0.2, 1.1, INK)
+			for _, t in { -1, 1 } do
+				print(gui, x + s + t * 0.15, y + 0.3, 0.2, 0.55, INK, t * -42)
+			end
+		end
+		print(gui, x, y - 0.95, 1.5, 0.16, INK)
+	end
+end
+
 local TAG = cfn(0.4, 1.9, 2) * ang(rad(-22), rad(34), rad(-5))
 local function wreck(parent: Instance, p: Pen.Pen)
 	for i = -6, 6 do
@@ -71,7 +118,7 @@ local function wreck(parent: Instance, p: Pen.Pen)
 		)
 	end
 	p.block({ c = rgb(122, 38, 40), m = M.Carpet }, v3(32, 0.5, 26), v3(-12, 0.25, 28))
-	Props.heap(parent, "dart", Props.look(Props.THEIRS), p.cf * cfn(-3.4, 0, -2.6) * ang(0, rad(48), 0))
+	Props.heap(parent, "dart", Props.look(Props.THEIRS), p.cf * cfn(-4, 0, -4.2) * ang(0, rad(48), 0))
 	for i = 1, 14 do -- what fell off
 		local a, r = i * 2.4, 4 + i * 0.42
 		p.ball(
@@ -82,13 +129,44 @@ local function wreck(parent: Instance, p: Pen.Pen)
 	end
 	-- the tag on its wing, on a bit of string
 	local r = p.at(TAG)
-	local card: Pen.Look = { c = rgb(176, 146, 104), m = M.Cardboard }
-	words(r.block(card, v3(4.4, 2.3, 0.1), ZERO), "TOY STORE", rgb(44, 34, 32), 0.7, 0.62)
+	local card: Pen.Look = { c = rgb(232, 210, 164) } -- light and plain, black words: it hangs in the dark and has to be read
+	words(r.block(card, v3(4.4, 2.3, 0.1), ZERO), "TOY STORE", rgb(22, 14, 14), 0.8, 0.7)
 	r.block(card, v3(0.7, 1.5, 0.1), v3(-2.5, 0, 0))
 	r.drum(L.brass, v3(-2.3, 0, 0), Z, 0.6, 0.16)
 	r.block({ c = rgb(120, 44, 38) }, v3(4.4, 0.12, 0.12), v3(0, 0.92, 0))
 	r.block({ c = rgb(120, 44, 38) }, v3(4.4, 0.12, 0.12), v3(0, -0.92, 0))
 	r.rod(L.pine, v3(-2.3, 0, 0), v3(-3.8, 1.5, -0.8), 0.09)
+end
+
+-- A window of the neighbours: stone round it, a sash with six panes set back in the wall, curtains, a sill
+local STONE: Pen.Look = { c = rgb(134, 126, 124), m = M.Concrete }
+local SASH: Pen.Look = { c = rgb(186, 178, 164), m = M.Wood }
+local function house(k: Pen.Pen, warm: boolean, n: number)
+	local cloth: Pen.Look = { c = if warm then rgb(150, 74, 46) else rgb(62, 56, 78), m = M.Fabric }
+	k.block({
+		c = if warm then rgb(150, 98, 54) else rgb(26, 32, 52),
+		m = if warm then M.Neon else M.SmoothPlastic,
+	}, v3(9, 11, 0.3), v3(0, 0, 0.1))
+	for _, s in { -1, 1 } do -- curtains, drawn a different way behind each
+		k.drum(cloth, v3(s * (3.8 - (n + s) % 2 * 0.4), 0, 0.1), Y, 1.6 + (n + s) % 2 * 0.7, 10.6)
+		k.block(STONE, v3(1.3, 11.4, 1.6), v3(s * 5.1, 0, 0.7))
+		k.block(SASH, v3(0.7, 11, 0.7), v3(s * 4.2, 0, 1))
+	end
+	if warm and n % 2 == 0 then -- somebody stands behind it
+		k.ball({ c = rgb(42, 26, 24) }, v3(2, 2.4, 0.3), v3(0.6, 0.4, 0.42))
+		k.ball({ c = rgb(42, 26, 24) }, v3(4, 6, 0.3), v3(0.6, -3.4, 0.42))
+	end
+	k.block(
+		{ c = rgb(150, 170, 200), m = M.Glass, r = 0.25, t = if warm then 0.88 else 0.72, sharp = true },
+		v3(8.6, 10.8, 0.1),
+		v3(0, 0, 1.05)
+	)
+	for _, y in { -5.2, 0.4, 5.2 } do
+		k.block(SASH, v3(8.4, 0.6, 0.7), v3(0, y, 1.05))
+	end
+	k.block(SASH, v3(0.4, 10.8, 0.5), v3(0, 0, 1.05))
+	k.block(STONE, v3(12.6, 1.7, 2), v3(0, 6.5, 0.8)) -- the lintel
+	k.block(STONE, v3(13, 0.9, 3), v3(0, -6, 1.3)) -- the sill
 end
 
 local function street(parent: Instance, p: Pen.Pen)
@@ -120,10 +198,8 @@ local function street(parent: Instance, p: Pen.Pen)
 		}
 	do
 		local a: Vector3, wide: number = one[1] :: any, one[2] :: any
-		for i = 1, 4 do -- one in the other: no hard edge
-			local w, clear = wide * i / 4, 1 - (1 - one[3] :: any) * 0.42
-			Props.beam(parent, one[4] :: any, w, w * 0.6, clear)(p.at(a).cf.Position, p.at(a:Lerp(LENS, 0.7 + i * 0.05)).cf.Position, 1)
-		end
+		local ray = Props.beam(parent, one[4] :: any, wide * 0.8, wide * 0.5, (one[3] :: any) - 0.08)
+		ray(p.at(a).cf.Position, p.at(a:Lerp(LENS, 0.86)).cf.Position, 1)
 	end
 	p.block({ c = rgb(96, 96, 108), m = M.Concrete }, v3(260, 1.6, 14), v3(0, 0.8, 5))
 	-- the shop
@@ -144,11 +220,47 @@ local function street(parent: Instance, p: Pen.Pen)
 	p.block({ c = rgb(104, 76, 52), m = M.Neon }, v3(12, 9, 0.6), v3(0, 19.4, 0.1))
 	p.block({ c = rgb(44, 62, 54), m = M.Wood }, v3(0.8, 9, 0.8), v3(0, 19.4, 0.2))
 	p.ball(L.brass, Vector3.one * 1.4, v3(6.6, 12.6, 0.9))
-	for i = 0, 17 do -- the awning
-		local cloth: Pen.Look = { c = if i % 2 == 0 then rgb(30, 62, 52) else rgb(206, 194, 166) }
-		p.block(cloth, v3(4.1, 0.6, 12), cfn(-34.8 + i * 4.1, 33.6, 4.8) * ang(rad(24), 0, 0))
-		p.drum(cloth, v3(-34.8 + i * 4.1, 31, 10.2), Z, 4.1, 0.6)
+	-- the awning: one cloth on an iron frame, sagging a little between its ribs, and the same stripes hanging down in front
+	local WIDE, STRIPES = 73.8, 18
+	local step = WIDE / STRIPES
+	local BACK, FRONT = v3(0, 36.4, 0.4), v3(0, 31.2, 11.2)
+	local function on(t: number, sag: number): Vector3 -- along the slope, 0 at the wall
+		return BACK:Lerp(FRONT, t) - v3(0, math.sin(t * math.pi) * sag, 0)
 	end
+	for i = 0, STRIPES - 1 do
+		local cloth: Pen.Look = {
+			c = if i % 2 == 0 then rgb(30, 66, 55) else rgb(204, 192, 164),
+			m = M.Fabric,
+			sharp = true, -- one cloth: no groove between the stripes
+		}
+		local x = -WIDE / 2 + (i + 0.5) * step
+		for k = 0, 1 do
+			local a, b = on(k / 2, 0.7), on((k + 1) / 2, 0.7)
+			p.block(cloth, v3(step + 0.02, 0.3, (b - a).Magnitude + 0.1), CFrame.lookAt((a + b) / 2, b) * cfn(x, 0, 0))
+		end
+		-- the valance: a straight band sewn to the front edge, its lower end cut round
+		p.block(cloth, v3(step + 0.02, 2, 0.26), v3(x, 30.2, 11.3))
+		p.drum({ c = cloth.c, m = M.Fabric }, v3(x, 29.2, 11.3), Z, step, 0.26)
+	end
+	p.block({ c = rgb(20, 38, 34), m = M.Fabric, sharp = true }, v3(WIDE, 0.24, 0.34), v3(0, 31, 11.32)) -- the seam
+	for _, s in { -1, 1 } do -- its cheeks: cloth from the arm up to the wall
+		p.tri(
+			{ c = rgb(26, 56, 48), m = M.Fabric, sharp = true },
+			v3(s * (WIDE / 2 - 0.1), 31.2, 0.5),
+			v3(s * (WIDE / 2 - 0.1), 31.2, 11.1),
+			v3(s * (WIDE / 2 - 0.1), 36.2, 0.5),
+			0.24
+		)
+	end
+	p.rod(L.iron, v3(-WIDE / 2 - 0.6, 31, 10.9), v3(WIDE / 2 + 0.6, 31, 10.9), 0.55)
+	for _, x in { -36, -12, 12, 36 } do -- ribs, and stays down to the posts
+		p.rod(L.iron, v3(x, 35.6, 0.6), v3(x, 30.9, 10.9), 0.4)
+		p.rod(L.iron, v3(x, 25.6, 1), v3(x, 30.9, 10.7), 0.4)
+	end
+	for _, s in { -1, 1 } do
+		p.ball(L.brass, Vector3.one * 1.1, v3(s * (WIDE / 2 + 0.8), 31, 10.9))
+	end
+	p.block(green, v3(75, 1.4, 1.6), v3(0, 36.8, 0.2)) -- the board it rolls up under
 	-- its sign: half of the paint has gone
 	p.block({ c = rgb(28, 52, 50), m = M.Wood }, v3(50, 10, 1.6), v3(0, 42.4, -1.4))
 	p.block(L.gold, v3(51, 0.7, 2), v3(0, 47.6, -1.4))
@@ -185,21 +297,14 @@ local function street(parent: Instance, p: Pen.Pen)
 		p.block({ c = if s < 0 then rgb(66, 62, 84) else rgb(84, 64, 72), m = M.Brick }, v3(60, 58, 20), v3(s * 73, 28, -14))
 		p.tri({ c = rgb(40, 38, 56), m = M.RoofShingles }, v3(s * 43, 57, -14), v3(s * 103, 57, -14), v3(s * 43, 80, -14), 22)
 		for i = 0, 3 do
-			local warm = (i + s) % 3 == 0
-			p.block(
-				{ c = if warm then rgb(120, 82, 50) else rgb(42, 50, 78), m = if warm then M.Neon else M.SmoothPlastic, r = 0.2 },
-				v3(9, 11, 1),
-				v3(s * (58 + i % 2 * 18), 18 + i // 2 * 20, -3.8)
-			)
+			house(p.at(v3(s * (58 + i % 2 * 18), 18 + i // 2 * 20, -4)), (i + s) % 3 == 0, i + s)
 		end
 	end
 	p.rod(L.iron, v3(-44, 0, 16), v3(-44, 34, 16), 1.6)
 	p.drum(L.iron, v3(-44, 1.4, 16), Y, 4, 2.8)
 	p.ball({ c = rgb(255, 214, 142), m = M.Neon }, v3(5, 6, 5), v3(-44, 37, 16))
 	p.drum(L.iron, v3(-44, 40.4, 16), Y, 6, 1)
-	for i = 1, 8 do
-		Living.shaft(parent, p.cf * cfn(-44, 37, 16), p.cf * cfn(-43, -3, 17), 1 + i * 0.4, 6 + i * 0.25, rgb(255, 196, 118), 0.93)
-	end
+	Living.shaft(parent, p.cf * cfn(-44, 37, 16), p.cf * cfn(-43, -6, 17), 4, 3, rgb(255, 196, 118), 0.6)
 end
 
 -- The Keep as it stands in the stock room (server/Maps/ToyStore/Back), at 0.4 and with what a film needs of it: the steel gatehouse in
@@ -238,11 +343,9 @@ local function fort(_parent: Instance, p: Pen.Pen)
 			p.block(L.iron, v3(46, 1.2, 14), v3(s * 66, 15 + row * 19, -36))
 			for i = 0, 4 do
 				local h, w = rng:NextNumber(7, 15), rng:NextNumber(6, 8.6)
-				p.block(
-					BOX[rng:NextInteger(1, 3)],
-					v3(w, h, 10),
-					cfn(s * 66 - 18 + i * 9, 15.6 + row * 19 + h / 2, -36) * ang(0, rad(rng:NextNumber(-8, 8)), 0)
-				)
+				local look = BOX[rng:NextInteger(1, 3)]
+				local at = cfn(s * 66 - 18 + i * 9, 15.6 + row * 19 + h / 2, -36) * ang(0, rad(rng:NextNumber(-8, 8)), 0)
+				parcel(p.at(at), look, v3(w, h, 10), row * 5 + i + (s + 1) * 4)
 			end
 		end
 	end
@@ -469,6 +572,14 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				{ Range = 24, Brightness = 0.45, Angle = 44, Color = rgb(190, 220, 240), Shadows = false }
 			),
 		},
+		tag = { -- the fire finds the tag
+			Living.lamp(
+				model,
+				origin * CFrame.lookAt(v3(4.4, 5.4, 9), TAG.Position),
+				"SpotLight",
+				{ Range = 18, Brightness = 0.16, Angle = 34, Color = rgb(255, 206, 158), Shadows = false }
+			),
+		},
 		street = {
 			Living.lamp(
 				model,
@@ -620,8 +731,8 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local hide, hq = Pen.group(model, "Cartons")
 	for i, b in { { 9, 40.4, 8, 10, -7 }, { 26.2, 40.6, 9, 9, 9 } } do
 		local k = hq.at(cfn(b[1], b[4] / 2, b[2]) * ang(0, rad(b[5]), 0))
-		k.block(BOX[i], v3(b[3], b[4], 7), ZERO)
-		k.block(TAPE, v3(1.3, b[4] + 0.06, 7.06), ZERO)
+		parcel(k, BOX[i], v3(b[3], b[4], 7), i * 2)
+		k.block({ c = TAPE.c, r = 0.12, sharp = true }, v3(1.1, b[4] - 0.6, 7.06), ZERO)
 	end
 	local fires = { Fx.fire(model, 5), Fx.fire(model, 9), Fx.fire(model, 14) }
 	local COLD = rgb(190, 224, 246)
@@ -636,6 +747,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local function draw(T: number)
 		local shop, squad, dark = T >= 20, T >= 30, T >= 40
 		Living.only(lamps.wreck, T < 10)
+		Living.only(lamps.tag, T < 10)
 		Living.only(lamps.street, T >= 10 and not shop)
 		Living.only(lamps.fort, shop)
 		Living.only(lamps.squad, shop)
@@ -717,7 +829,7 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			local from: Vector3 = HEADS[i]
 			local to: Vector3 = from + v3(math.sin(a) * 34, 24 + math.sin(a * 0.7 + i) * 16, 26 + math.cos(a * 0.8) * 12)
 			if i == 3 then -- the one on the gate looks down into the yard
-				to = v3(math.sin(T * 0.75 - 0.6) * 26, 1, 52)
+				to = v3(math.sin(T * 0.75 - 0.6) * 26, 1, 34)
 			end
 			if dark and i == 4 then -- the one that finds you, on its way over your hiding place
 				from, to = v3(30, 24, 30), v3(17.4 + (T - 41.05) * 16, 1, 47)

@@ -6,6 +6,7 @@
 --   Living.build(parent, origin, real, chipped?) -> Set    chipped: the cup, after the attack
 local Fx = require(script.Parent.Fx)
 local Pen = require(script.Parent.Pen)
+local Props = require(script.Parent.Props)
 
 local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
 local X, Y, Z, ZERO = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis, Vector3.zero
@@ -92,29 +93,14 @@ function Living.around(parent: Instance, middle: CFrame, size: Vector3, colors: 
 	sky(parent, middle * cfn(0, size.Y / 2, 0) * CFrame.Angles(math.pi / 2, 0, 0), v3(size.X + 4, size.Z + 4, 2), { colors[1], colors[1] })
 end
 
--- Light you can see: a wide faint beam between two points
-local function shaft(parent: Instance, a: CFrame, b: CFrame, wide: number, grow: number, color: Color3, clear: number): Beam
-	local mount = Instance.new("Part")
-	mount.Name = "Shaft"
-	mount.Anchored, mount.CanCollide, mount.CanQuery, mount.CanTouch, mount.CastShadow = true, false, false, false, false
-	mount.Size, mount.Transparency, mount.CFrame = v3(0.2, 0.2, 0.2), 1, a
-	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
-	to.CFrame = a:Inverse() * b
-	from.Parent, to.Parent = mount, mount
-	local beam = Instance.new("Beam")
-	beam.Attachment0, beam.Attachment1 = from, to
-	beam.FaceCamera, beam.Segments = true, 1
-	beam.Width0, beam.Width1 = wide, wide * grow
-	beam.Color = ColorSequence.new(color)
-	beam.LightEmission, beam.LightInfluence = 1, 0
-	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, clear),
-		NumberSequenceKeypoint.new(0.6, clear + (1 - clear) * 0.5),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	beam.Parent = mount
-	mount.Parent = parent
-	return beam
+-- Light you can see: a wide faint beam between two points -> how bright
+local function shaft(parent: Instance, a: CFrame, b: CFrame, wide: number, grow: number, color: Color3, clear: number): (number) -> ()
+	local beam = Props.beam(parent, color, wide, wide * grow, clear)
+	local from, to = a.Position, b.Position
+	beam(from, to, 1)
+	return function(bright: number)
+		beam(from, to, bright)
+	end
 end
 Living.shaft = shaft
 
@@ -388,7 +374,8 @@ local function clutter(p: Pen.Pen)
 	d.drum(L.steel, v3(-3.4, 2.3, -1.2), Y, 1.1, 1)
 end
 
-local function cup(parent: Instance, origin: CFrame, chipped: boolean?): Pen.Group
+type Ripple = { { ring: Frame, line: UIStroke } }
+local function cup(parent: Instance, origin: CFrame, chipped: boolean?): (Pen.Group, { Ripple })
 	local body, q = Pen.group(parent, "Cup")
 	local rim: Pen.Look = { c = rgb(176, 124, 48), r = 0.05 } -- paint, not metal: the sun stands right behind it
 	if not q.sculpt("table", if chipped then "chipped" else "cup") then
@@ -438,9 +425,25 @@ local function cup(parent: Instance, origin: CFrame, chipped: boolean?): Pen.Gro
 		end
 	end
 	q.drum(L.tea, v3(0, 5.4, 0), Y, 9.3, 0.3)
-	q.ball({ c = rgb(214, 134, 72), t = 0.72 }, v3(3.4, 0.05, 1.5), cfn(-1.6, 5.56, -1.8) * ang(0, rad(24), 0)) -- the window in it
+	-- its surface: darker to the rim, the window in it, and the ripples (acts.rings)
+	local top = Pen.sheet(q.block({ c = L.tea.c, t = 1 }, v3(9.3, 0.02, 9.3), v3(0, 5.565, 0)), Enum.NormalId.Top)
+	Pen.soft(top, 0.5, 0.5, 0.96, rgb(150, 76, 34), 0.6, 20)
+	Pen.soft(top, 0.36, 0.3, 0.3, rgb(255, 200, 136), 0.8, 14)
+	local ripples: { Ripple } = {}
+	for i = 1, 4 do
+		local ripple: Ripple = {}
+		for k = 1, 5 do -- one ring, soft on both sides
+			local ring = Pen.spot(top, 0.5, 0.5, 0.1, Color3.new(), 1)
+			local line = Instance.new("UIStroke")
+			line.Color, line.Transparency = if k <= 4 then rgb(238, 172, 106) else rgb(40, 16, 8), 1
+			line.Thickness = ({ 30, 22, 14, 7, 18 })[k]
+			line.Parent = ring
+			ripple[k] = { ring = ring, line = line }
+		end
+		ripples[i] = ripple
+	end
 	body.place(origin * cfn(CUP))
-	return body
+	return body, ripples
 end
 
 -- A stump in a brass dish. It burns until they come
@@ -537,7 +540,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 		shaft(model, origin * cfn(-5, 46, WIN.z + 9), origin * cfn(17, 0, 14), 11, 1.5, rgb(255, 190, 110), 0.91),
 	}
 
-	local tea = cup(model, origin, chipped)
+	local tea, ripples = cup(model, origin, chipped)
 	local seat, sq = Pen.group(model, "Sugar") -- the lump Hatch sits on
 	if not sq.sculpt("table", "sugar", ang(0, rad(-89), 0)) then
 		sq.block({ c = rgb(242, 236, 224), m = M.Sand }, v3(2.2, 2.2, 2.2), ang(0, rad(-89), 0))
@@ -548,13 +551,6 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 		sp.rod(L.steel, v3(0, 0.6, 0), v3(0, 12.4, 0), 0.4)
 		sp.ball(L.steel, v3(2, 3.2, 0.6), v3(0, -0.6, 0))
 		sp.ball(L.steel, v3(1, 1.8, 0.5), v3(0, 12.4, 0))
-	end
-	local rings = {}
-	for i = 1, 4 do
-		rings[i] = {
-			p.drum({ c = rgb(204, 134, 74), t = 1 }, CUP, Y, 1, 0.04),
-			p.drum({ c = L.tea.c, m = M.Plaster, t = 1 }, CUP, Y, 1, 0.05),
-		}
 	end
 	-- curtains, half drawn: loose folds on rings, with a gap for the last of the sun
 	type Fold = { part: BasePart, k: number }
@@ -613,14 +609,16 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 	end
 	function acts.rings(t: number, data: any, clock: number)
 		local shake = if t < 0 or t > data.time then 0 else math.min(t / 0.8, 1)
-		for i, pair in rings do
-			local k = (clock * 1.5 + i / 4) % 1
-			local wide = 0.6 + k * 8.2
-			pair[1].Size, pair[2].Size = v3(0.03, wide + 0.5, wide + 0.5), v3(0.05, wide, wide)
-			pair[1].Transparency = if shake > 0 then 1 - 0.8 * shake * (1 - k) else 1
-			pair[2].Transparency = if shake > 0 then 0.1 else 1
-			local cf = origin * CFrame.fromMatrix(CUP + v3(0, 5.56 + 0.02 * (4 - math.floor(k * 4)), 0), Y, -X, Z)
-			pair[1].CFrame, pair[2].CFrame = cf, cf * cfn(0.008, 0, 0)
+		for i, ripple in ripples do
+			local k = (clock * 1.1 + i / #ripples) % 1
+			local seen = shake * math.min(k * 6, 1) * (1 - k) -- born in the middle, gone before the rim
+			for n, one in ripple do
+				if shake > 0 then
+					local wide = 0.03 + k * 0.86 + (if n == 5 then 0.045 else 0) -- the last one is its shadow
+					one.ring.Size = UDim2.fromScale(wide, wide)
+				end
+				one.line.Transparency = 1 - seen * ({ 0.1, 0.12, 0.14, 0.14, 0.14 })[n]
+			end
 		end
 		local j = shake * 0.07
 		tea.place(
@@ -683,7 +681,7 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 			k *= 1 - (if Fx.calm then 0.3 else 0.6) * math.clamp(1 - math.abs(clock - at) / 0.22, 0, 1)
 		end
 		for i, beam in shafts do
-			beam.Brightness = k * (0.92 + 0.08 * math.sin(clock * 0.6 + i))
+			beam(k * (0.92 + 0.08 * math.sin(clock * 0.6 + i)))
 		end
 	end
 	return { model = model, lamps = lamps, acts = acts, groups = { tea = tea, seat = seat }, hide = { "Drape" } }

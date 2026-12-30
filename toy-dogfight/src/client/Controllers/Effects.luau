@@ -143,6 +143,7 @@ local Effects = {}
 
 local ctx: any = nil
 local rng = Random.new()
+local bent = Random.new() -- only for the shapes of torn bits
 local v3, WHITE = Vector3.new, Fx.Colors.white
 local UP = Vector3.yAxis
 local PARK = CFrame.new(0, 3000, 0) -- where idle parts wait
@@ -243,6 +244,18 @@ end
 -- Chips --------------------------------------------------------------------------------------------------------
 
 local idleChips: { Part } = {}
+-- every chip is a box with this in it: so a round one may be flat, and a change of shape needs no other part
+local FORMS: { [string]: Enum.MeshType } =
+	{ Block = Enum.MeshType.Brick, Ball = Enum.MeshType.Sphere, Flake = Enum.MeshType.Sphere, Disc = Enum.MeshType.Cylinder }
+local forms: { [Part]: SpecialMesh } = setmetatable({}, { __mode = "k" }) :: any
+local function newChip(): Part
+	local part = newPart("Chip")
+	local form = Instance.new("SpecialMesh")
+	form.MeshType = Enum.MeshType.Brick
+	form.Parent = part
+	forms[part] = form
+	return part
+end
 local chips: { ChipState } = {}
 local chipCap = 0
 local movingParts: { BasePart } = {}
@@ -251,7 +264,7 @@ local movingTo: { CFrame } = {}
 local function sizeChips()
 	chipCap = pick(Fx.Caps.chips)
 	while #idleChips + #chips < chipCap do
-		table.insert(idleChips, newPart("Chip"))
+		table.insert(idleChips, newChip())
 	end
 	while #idleChips > 0 and #idleChips + #chips > chipCap do
 		(table.remove(idleChips) :: Part):Destroy()
@@ -294,11 +307,17 @@ function Effects.chips(style: string, position: Vector3, colors: Colors, count: 
 		if o.area then
 			start += o.area * v3(rng:NextNumber() - 0.5, rng:NextNumber() - 0.5, rng:NextNumber() - 0.5)
 		end
-		part.Shape = if def.shape == "Ball"
-			then Enum.PartType.Ball
-			elseif def.shape == "Disc" then Enum.PartType.Cylinder
-			else Enum.PartType.Block
-		part.Size = def.size * k
+		local form = FORMS[def.shape]
+		if forms[part].MeshType ~= form then
+			forms[part].MeshType = form
+		end
+		part.Size = def.size
+			* k
+			* (
+				if def.shape == "Flake"
+					then v3(bent:NextNumber(0.6, 1.2), bent:NextNumber(0.7, 1.5), bent:NextNumber(0.6, 1.2))
+					else Vector3.one
+			)
 		part.Material = def.material
 		part.Color = colors[(i - 1) % #colors + 1]
 		part.Transparency = def.clear

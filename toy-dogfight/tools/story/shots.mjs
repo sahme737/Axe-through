@@ -1,6 +1,6 @@
 // node tools/story/shots.mjs <story.json> <out folder> <node_modules with three> [WxH] [only 1,2,..] [plain]
 // Fast pictures (about a second each) of a cutscene written by tools/harness/dump_story.luau, one per moment: shapes, light, shadows, beams, depth of
-// field, colours, words. For judging angles and light; tools/blender/render_story.py makes the fine ones.
+// field, colours, words. GAIN=10: lamps as strong as in Studio (docs/TECH.md). For judging angles and light; tools/blender/render_story.py makes the fine ones.
 import { createRequire } from "module";
 import fs from "fs";
 import path from "path";
@@ -15,8 +15,8 @@ const core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
 const html = `<!doctype html><style>*{margin:0}body{overflow:hidden;background:#000}canvas{position:absolute;inset:0}#w{position:absolute;left:0;right:0;bottom:2.8%;text-align:center;font:700 ${H * 0.075}px "DejaVu Sans Condensed",sans-serif;color:#fff;-webkit-text-stroke:${H * 0.014}px #140e12;paint-order:stroke fill}#w span{display:inline-block;padding:.05em .45em .12em;border-radius:.2em;background:#140e12b3}#w small{display:block;font-size:68%;color:#ffc45a}</style><div id=c></div><div id=w></div>
 <script type=importmap>{"imports":{"three":"${mod(three)}","three-core":"${mod(core)}"}}</script><script type=module>import * as THREE from "three";window.THREE=THREE;window.ready=true</script>`;
 
-function setup([W, H, fast, soft]) {
-	const T = window.THREE, S = (window.S = { fast }), taps = fast ? 40 : 72; // fast: for videos
+function setup([W, H, fast, soft, gain]) {
+	const T = window.THREE, S = (window.S = { fast, gain }), taps = fast ? 40 : 72; // fast: for videos
 	const r = (S.r = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }));
 	r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.NoToneMapping; r.outputColorSpace = T.LinearSRGBColorSpace;
 	document.getElementById("c").appendChild(r.domElement);
@@ -72,7 +72,7 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h
 		for (const l of list) {
 			if (l.b <= 0) continue;
 			const spot = l.kind === "SpotLight", d = spot ? new T.SpotLight() : new T.PointLight();
-			d.color = lin(l.k); d.distance = l.range; d.decay = 1; d.intensity = l.b * (spot ? 9 : 5) ; d.position.set(l.c[0], l.c[1], l.c[2]);
+			d.color = lin(l.k); d.distance = l.range; d.decay = 1; d.intensity = l.b * (spot ? 9 : 5) * S.gain; d.position.set(l.c[0], l.c[1], l.c[2]);
 			if (spot) { d.angle = Math.min(l.angle / 2 * Math.PI / 180, 1.5); d.penumbra = .5; d.target.position.set(l.c[0] - l.c[5], l.c[1] - l.c[8], l.c[2] - l.c[11]); scene.add(d.target); d.castShadow = !!l.shadows; d.shadow.mapSize.set(512, 512); d.shadow.bias = -.002; d.shadow.camera.near = .5; }
 			scene.add(d);
 		}
@@ -115,6 +115,19 @@ function shoot([f, parts, lights, house, W, H, plain]) {
 		const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: tex, transparent: true })), c = s.c, d = s.z[2] / 2 + .03;
 		m.matrixAutoUpdate = false; m.matrix.set(c[3], c[4], c[5], c[0] + c[5] * d, c[6], c[7], c[8], c[1] + c[8] * d, c[9], c[10], c[11], c[2] + c[11] * d, 0, 0, 0, 1); scene.add(m);
 	}
+	for (const s of f.sheets) { // Pen.sheet: soft spots and rings on one face of a part
+		const n = 512, cv = document.createElement("canvas"), x = cv.getContext("2d"); cv.width = cv.height = n;
+		const css = (k, a) => `rgba(${k.map((v) => Math.round(v * 255)).join()},${a})`;
+		for (const [px, py, w, a, k, ring] of s.s) {
+			if (a > 0) { x.fillStyle = css(k, a); x.beginPath(); x.arc(px * n, py * n, w * n / 2, 0, 7); x.fill(); }
+			if (ring && ring[1] > 0) { x.strokeStyle = css(ring[2], ring[1]); x.lineWidth = ring[0] * n; x.beginPath(); x.arc(px * n, py * n, (w + ring[0]) * n / 2, 0, 7); x.stroke(); }
+		}
+		const tex = new T.CanvasTexture(cv), c = s.c, z = s.z, top = s.f === "Top", sg = s.f === "Left" ? -1 : 1; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+		const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: new T.Color(1, 1, 1), emissiveIntensity: (1 - s.l) * .5, transparent: true, depthWrite: false })), X = [c[3], c[6], c[9]], Y = [c[4], c[7], c[10]], Z = [c[5], c[8], c[11]];
+		const [r, u, o, w, h, d] = top ? [X, Z.map((v) => -v), Y, z[0], z[2], z[1]] : [Z.map((v) => -v * sg), Y, X.map((v) => v * sg), z[2], z[1], z[0]];
+		m.matrixAutoUpdate = false; m.matrix.set(r[0] * w, u[0] * h, o[0], c[0] + o[0] * d / 2, r[1] * w, u[1] * h, o[1], c[1] + o[1] * d / 2, r[2] * w, u[2] * h, o[2], c[2] + o[2] * d / 2, 0, 0, 0, 1);
+		m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
+	}
 	for (const b of f.beams) {
 		const a = new T.Vector3(...b.a), e = new T.Vector3(...b.b), side = e.clone().sub(a).cross(eye.clone().sub(a.clone().lerp(e, .5))).normalize(), P = [], C = [], I = [], col = lin(b.k);
 		for (let j = 0; j <= 12; j++) { const k = j / 12; let i = 1; while (i < b.t.length - 1 && b.t[i][0] < k) i++; const [t0, v0] = b.t[i - 1], [t1, v1] = b.t[i], v = v0 + (v1 - v0) * (k - t0) / (t1 - t0), w = (b.w[0] + (b.w[1] - b.w[0]) * k) / 2, m = a.clone().lerp(e, k); for (const s of [-w, w]) { const q = m.clone().addScaledVector(side, s), z = (1 - v) * b.b0; P.push(q.x, q.y, q.z); C.push(col.r * z, col.g * z, col.b * z); } if (j) { const n = j * 2 - 2; I.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); } }
@@ -142,18 +155,18 @@ void main(){float r=length(u.xy),a;if(w.y>.5)a=exp(-r*r*9.);else{float q=n(u.xy*
 	const w = document.getElementById("w"); w.innerHTML = ""; if (f.words && !plain) { const b = document.createElement("span"); if (f.words[1]) { const s = document.createElement("small"); s.textContent = f.words[1]; b.append(s); } b.append(f.words[0]); w.append(b); }
 	w.style.cssText = ""; if (f.title) { w.innerHTML = f.title.map((q, i) => `<div style="font-size:${i ? 210 : 90}%;-webkit-text-stroke:0;letter-spacing:.42em;margin-right:-.42em;color:${i ? "#fff" : "#ff8a3c"}">${q}</div>`).join(""); w.style.cssText = "background:#000;bottom:0;top:0;display:flex;flex-direction:column;justify-content:center;gap:.3em"; }
 	if (S.house) scene.remove(S.house);
-	scene.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); o.material.dispose(); } else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } if (o.isLight && o.shadow) o.shadow.dispose?.(); });
+	scene.traverse((o) => { if (o.material?.map?.isCanvasTexture) o.material.map.dispose(); if (o.isInstancedMesh) { o.dispose(); o.material.dispose(); } else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } if (o.isLight && o.shadow) o.shadow.dispose?.(); });
 }
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: W, height: H } }); page.on("console", (m) => m.type() === "error" && console.log(m.text().slice(0, 400))); page.on("pageerror", (e) => console.log(e.message));
-await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H, !!process.env.JPG, JSON.parse(fs.readFileSync(new URL("../blender/soft/soft.json", import.meta.url)))]);
+await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H, !!process.env.JPG, JSON.parse(fs.readFileSync(new URL("../blender/soft/soft.json", import.meta.url))), Number(process.env.GAIN || 1)]);
 const frames = JSON.parse(fs.readFileSync(IN)), only = ONLY.split(",").filter((x) => x && x !== "-").map(Number), hf = IN + ".house.json", house = fs.existsSync(hf) ? JSON.parse(fs.readFileSync(hf)) : null;
 let sent = false; const known = new Set(), books = {};
 for (const [i, f] of frames.entries()) {
 	if (only.length && !only.includes(i + 1)) continue;
 	const png = path.join(OUT, f.name + (process.env.JPG ? ".jpg" : ".png"));
 	if (fs.existsSync(png) && fs.statSync(png).mtimeMs > fs.statSync(IN).mtimeMs) continue; // it broke off half way: go on from there
-	for (const key of ['beams', 'skies', 'signs', 'mist']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
+	for (const key of ['beams', 'skies', 'signs', 'sheets', 'mist']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
 	const { parts, lights } = JSON.parse(fs.readFileSync(f.file));
 	const missing = [...new Set([...parts, ...(house && !sent ? house.parts : [])].map((p) => p.s))].filter((s) => s.includes("_") && !s.startsWith("soft_") && !known.has(s)); // from build/furniture, or $BAKED
 	if (missing.length) {

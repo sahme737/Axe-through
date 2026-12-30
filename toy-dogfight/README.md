@@ -1,9 +1,9 @@
-# Toy dogfight (working title)
+# Pocket Air Force
 
 A Roblox game: planes at war inside a giant house. The main game is **missions for up to 3 people** against the cold General Rook, who shot down your team in an ambush: OPERATION MIDNIGHT (destroy his fortress, The Keep, in a toy store at night), OPERATION DEEP WATER (free your team and sink his warship, The Black Tide, in a flooded bathroom) and OPERATION BONEYARD (take back the Golden Egg and face the T-Rex in the museum). Short films tell the story like an action movie, with the players' own avatars; every word is in `docs/SCRIPT.md`. Missions pay coins and stars for whole planes (Talon-7, Night Manta, Grizzly, Dark Arrow, the Saucer), missiles, hats and paints. Beside it stays **Battle**: 6v6, smash their base before they smash yours. Bots fill empty seats.
 
 ## Open it
-`rojo build default.project.json -o build/ToyDogfight.rbxl`, open the file in Roblox Studio, press Play. CI also attaches the built place to every run.
+`rojo build default.project.json -o build/PocketAirForce.rbxl`, open the file in Roblox Studio, press Play. CI also attaches the built place to every run.
 In Studio without a published place, saving works in memory only.
 
 ## Before publishing

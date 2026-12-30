@@ -117,7 +117,7 @@ do
 			assert(table.find(list, set), `{map} draws {set}, MeshOrder.Furniture does not say so`)
 		end
 		for _, set in list do
-			assert(set == "soft" or asked[set], `{map} never draws {set}`)
+			assert(set == "soft" or set == "rounds" or asked[set], `{map} never draws {set}`)
 		end
 	end
 end
@@ -170,7 +170,7 @@ do -- fails once: nobody waits, it comes later and the next build has it; fails 
 	local h, log, Order, _, MeshKit, home = load({
 		wait = 0.5,
 		only = function(key)
-			return string.find(key, "^seats_") ~= nil or string.find(key, "^living_") ~= nil or string.find(key, "^soft_") ~= nil
+			return string.find(key, "^seats_") ~= nil or string.find(key, "^living_") ~= nil or string.find(key, "^soft_box") ~= nil
 		end,
 		fail = function(key, try)
 			return string.find(key, "^seats_") ~= nil and try == 1 or string.find(key, "^living_piano") ~= nil
@@ -192,7 +192,7 @@ end
 do -- calls that never answer: their places are given away, the rest arrives
 	local h, log, Order, _, MeshKit, home = load({
 		wait = function(key)
-			return if string.find(key, "^soft_") then 1e6 else 0.1
+			return if string.find(key, "^soft_box") then 1e6 else 0.1
 		end,
 	})
 	h.step(1 / 60, 60 * 5)
@@ -213,7 +213,7 @@ do -- a picked mission: its map before everything else that has not started
 	for _, info in Data.Meshes do
 		count += if table.find(need, info.set) then 1 else 0
 	end
-	h.step(1 / 60, 60 * 4)
+	h.step(1 / 60, 60 * (math.ceil(count / Order.Parallel) * 0.5 + 1.5)) -- half a second for every load of them, and for the bosses
 	assert(not MeshKit.waiting(need) and MeshKit.whole("bones") and MeshKit.whole("rexy") and MeshKit.waiting({ "keepsake" }))
 	local seen = false
 	for i = from + Order.Parallel + 1, #log.asked do

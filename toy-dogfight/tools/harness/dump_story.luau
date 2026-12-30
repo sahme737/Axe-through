@@ -1,5 +1,5 @@
 --!nocheck
--- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair|-] [soft|full|all]
+-- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair|WxHxD of the head|WxA of the body and an arm|jacket|-] [soft|full|all]
 -- A cutscene at the given moments (left out: three per shot) for tools/blender/render_story.py. "real": the opening in the real house, which
 -- is written to <out>.house.json as well.
 -- Moments as "every 24 0 71": the frames 0 to 71 of a video at 24 a second. The particles then live on from one frame to the next.
@@ -31,6 +31,16 @@ end
 h.side = "client"
 h.avatars = true
 local HATS = { hat = { 1.3, 2.6, 1.3, 1.1 }, hair = { 2.4, 2.1, 2.2, 0 } } -- a tall hat; a great deal of hair
+local hw, hh, hd = string.match(process.args[6] or "", "^([%d.]+)x([%d.]+)x([%d.]+)$")
+if hw then
+	h.headShape = h.env.Vector3.new(tonumber(hw), tonumber(hh), tonumber(hd))
+end
+local body, arm = string.match(process.args[6] or "", "^([%d.]+)x([%d.]+)$")
+h.bodyWide, h.armWide = tonumber(body), tonumber(arm)
+if process.args[6] == "jacket" then -- a 3D one: it keeps its shape whatever the arms do
+	local V, C = h.env.Vector3.new, h.env.CFrame.new
+	h.worn = { { AccessoryType = { Name = "Jacket" }, layered = true, size = V(4.12, 1.8, 1.12), own = C(0, 0.86, 0), at = "NeckRig" } }
+end
 local worn = HATS[process.args[6] or ""]
 if worn then
 	local V, C = h.env.Vector3.new, h.env.CFrame.new
@@ -117,6 +127,10 @@ local function people3(root)
 			for _, p in rider:GetDescendants() do
 				if p:IsA("BasePart") then
 					local name = p.Name
+					if p:FindFirstChildWhichIsA("WrapLayer") then
+						p.Color, p.Transparency = h.env.Color3.fromRGB(168, 60, 44), 0.4
+						continue
+					end
 					if round then
 						local shape = ROUND[name] or (name:find("Arm") and "limb")
 						p:SetAttribute("Key", shape and "avatar_" .. shape .. "_Plain")
@@ -132,10 +146,10 @@ local function people3(root)
 						local spots = { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } }
 						if round then
 							spots = {
-								{ -0.17, 0, 0.09, 0.17 },
-								{ 0.17, 0, 0.09, 0.17 },
-								{ -0.055, -0.2, 0.12, 0.035, -8 },
-								{ 0.055, -0.2, 0.12, 0.035, 8 },
+								{ -0.17, 0.14, 0.1, 0.22 }, -- as high as Roblox's own faces have them
+								{ 0.17, 0.14, 0.1, 0.22 },
+								{ -0.055, -0.14, 0.12, 0.035, -8 },
+								{ 0.055, -0.14, 0.12, 0.035, 8 },
 							}
 						end
 						for _, spot in spots do
@@ -154,6 +168,32 @@ local function people3(root)
 					end
 				end
 			end
+		end
+	end
+end
+-- What is printed on a part with Frames, measured in studs (Shop's parcels): thin plates in the picture
+local function prints(root)
+	local V, C = h.env.Vector3.new, h.env.CFrame
+	for _, gui in root:GetDescendants() do
+		if gui:IsA("SurfaceGui") and gui.Name ~= "Sheet" and gui:FindFirstChildWhichIsA("Frame") then
+			local part, px, up = gui.Parent, gui.PixelsPerStud, 0
+			local function each(on, cf, w, tall)
+				for _, f in on:GetChildren() do
+					if f:IsA("Frame") then
+						up += 0.004
+						local x, y = f.Position.X, f.Position.Y
+						local at = cf
+							* C.new((x.Scale - 0.5) * w + x.Offset / px, (0.5 - y.Scale) * tall - y.Offset / px, 0)
+							* C.Angles(0, 0, -math.rad(f.Rotation))
+						local e = h.env.Instance.new("Part")
+						e.Name, e.Color, e.Size, e.CFrame =
+							"Print", f.BackgroundColor3, V(f.Size.X.Offset / px, f.Size.Y.Offset / px, 0.02), at * C.new(0, 0, up)
+						e.Parent = part
+						each(f, at, e.Size.X, e.Size.Y)
+					end
+				end
+			end
+			each(gui, part.CFrame * C.new(0, 0, part.Size.Z / 2), part.Size.X, part.Size.Y)
 		end
 	end
 end
@@ -290,9 +330,10 @@ for i, T in times do
 	end
 	Films.light(scene, look)
 	people3(folder)
+	prints(folder)
 	local file = out .. "." .. i .. ".json"
 	local n = dump(folder, file)
-	local beams, skies, signs = {}, {}, {}
+	local beams, skies, signs, sheets = {}, {}, {}, {}
 	for _, d in folder:GetDescendants() do
 		if d:IsA("Beam") and d.Enabled ~= false then
 			local a, b = d.Attachment0.Parent.CFrame * d.Attachment0.CFrame, d.Attachment1.Parent.CFrame * d.Attachment1.CFrame
@@ -308,6 +349,25 @@ for i, T in times do
 				t = ks,
 				b0 = d.Brightness,
 			})
+		elseif d:IsA("SurfaceGui") and d.Name == "Sheet" and d.Enabled then -- Pen.sheet: round spots and rings
+			local part, spots = d.Parent, {}
+			for _, f in d:GetChildren() do
+				local ring = f:FindFirstChildWhichIsA("UIStroke")
+				table.insert(spots, {
+					f.Position.X.Scale,
+					f.Position.Y.Scale,
+					f.Size.X.Scale,
+					1 - f.BackgroundTransparency,
+					rgb(f.BackgroundColor3),
+					ring and { ring.Thickness / d.CanvasSize.X, 1 - ring.Transparency, rgb(ring.Color) } or nil,
+				})
+			end
+			if part.CFrame.Y - origin.Y > -400 then
+				table.insert(
+					sheets,
+					{ c = { part.CFrame:GetComponents() }, z = vec(part.Size), f = d.Face.Name, s = spots, l = d.LightInfluence }
+				)
+			end
 		elseif d:IsA("TextLabel") and d.Parent:IsA("SurfaceGui") then
 			local part = d.Parent.Parent
 			table.insert(signs, {
@@ -352,6 +412,7 @@ for i, T in times do
 		beams = beams,
 		skies = skies,
 		signs = signs,
+		sheets = sheets,
 		mist = mist,
 		words = words,
 		title = if film.title and T >= film.title

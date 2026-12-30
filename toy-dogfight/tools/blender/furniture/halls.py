@@ -75,7 +75,7 @@ def pyramid():
         v = proto[ky][1].copy() * (w / (k * 2.0) * .985, 1, 1); p.v = (v @ rot(r.uniform(-.8, .8), r.uniform(-1.2, 1.2), tilt).T + (x, y + 3.98 - drop, at - 3.0 + off)) @ rot(0, face * 90).T; p.set(whole=True); L.append(p)
     for i in range(9):
         h = 42 - i * 4.4; y = i * 8.0
-        core = [span(-h + 1.5, y, -h + 1.5, h - 1.5, y + 7.7, -14, 0, sd), span(-h + 1.5, y, 14, h - 1.5, y + 7.7, h - 1.5, 0, sd)] if y < 32 else [span(-h + 1.5, y, -h + 1.5, h - 1.5, y + 7.7, h - 1.5, 0, sd)]; L += [q.set(den=.35) for q in core]
+        core = [span(-h + 1.5, y, -h + 1.5, h - 1.5, y + 6.6, -14, 0, sd), span(-h + 1.5, y, 14, h - 1.5, y + 6.6, h - 1.5, 0, sd)] if y < 32 else [span(-h + 1.5, y, -h + 1.5, h - 1.5, y + 6.6, h - 1.5, 0, sd)]; L += [q.set(den=.35) for q in core]
         for f in range(4):
             gap = 14.0 if f % 2 and y < 32 else 0; e = h - 5.0 * (f % 2); runs = [(-e, e)] if not gap else [(-e, -gap), (gap, e)]
             for a, b in runs:

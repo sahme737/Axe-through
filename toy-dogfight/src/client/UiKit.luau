@@ -1326,13 +1326,14 @@ local function core(fn: () -> (), still: () -> boolean)
 end
 
 local free: boolean? = nil -- flying with nothing open on top
+local chatFor = "" -- the hands the chat was laid out for
 -- Chat only shows in flight: small, top left, clear of the score. Phones start with it folded into its button.
 -- In flight Roblox must not pick a button for a gamepad either, or the flight buttons stop working.
 function UiKit.flight(on: boolean)
-	if free == on then
+	if free == on and chatFor == UiKit.device() then
 		return
 	end
-	free = on
+	free, chatFor = on, UiKit.device()
 	GuiService.AutoSelectGuiEnabled = not on
 	if on then
 		GuiService.SelectedObject = nil

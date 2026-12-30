@@ -32,10 +32,13 @@ local ORDER = {
 }
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Fetch = require(script.Fetch)
+Fetch.begin()
 local state = ReplicatedStorage:WaitForChild("MatchState")
 while not state:GetAttribute("Ready") do
 	state:GetAttributeChangedSignal("Ready"):Wait()
 end
+Fetch.start() -- the loading page counts from here: before, there is no world to show
 
 require(script.Stage).begin() -- the map the server flies in
 

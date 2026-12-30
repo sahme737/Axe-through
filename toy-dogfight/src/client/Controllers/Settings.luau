@@ -309,6 +309,16 @@ function Settings.isOpen(): boolean
 	return opened
 end
 
+-- What the buttons do, for whatever is in your hands
+local function drawKeys()
+	local keys: any = (Ui.Keys :: any)[UiKit.device()]
+	keysBox.Visible = keys ~= nil and screen.height > 630 -- no room for them on anything lower
+	refresh.AutoFire(Settings.get("AutoFire"))
+	for what, cap in keyCaps do
+		cap.Label.Text = if keys then keys[what] else ""
+	end
+end
+
 function Settings.open()
 	if opened then
 		return
@@ -321,13 +331,7 @@ function Settings.open()
 	endButton.gui.Visible = both
 	storyButton.gui.Size = if both then UDim2.new(0.5, -22, 0, Ui.Touch) else UDim2.new(1, -36, 0, Ui.Touch)
 	storyButton.label.Text = if both then "THE STORY" else "WATCH THE STORY"
-	-- what the buttons do, for whatever is in your hands
-	local keys: any = (Ui.Keys :: any)[UiKit.device()]
-	keysBox.Visible = keys ~= nil and screen.height > 630 -- no room for them on anything lower
-	refresh.AutoFire(Settings.get("AutoFire"))
-	for what, cap in keyCaps do
-		cap.Label.Text = if keys then keys[what] else ""
-	end
+	drawKeys()
 	codeResult.Text = ""
 	screen.show(true)
 	UiKit.sound("UiOpen")
@@ -358,6 +362,11 @@ function Settings.init(context: any)
 end
 
 function Settings.start(_context: any)
+	ctx.Input.onKind(function()
+		if opened then
+			drawKeys()
+		end
+	end)
 	for _, bus in { "Music", "Sfx" } do
 		Settings.onChange(bus, function(value)
 			ctx.Audio.setVolume(bus, value)

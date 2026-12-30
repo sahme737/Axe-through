@@ -45,12 +45,15 @@ export type Mini = {
 	face: (string) -> (), -- Rook: one of GeneralModel.Faces
 	hand: (number) -> CFrame, -- -1 left, 1 right: where it is now
 	head: () -> CFrame,
+	strap: (number) -> Vector3, -- where a hand takes the goggles, -1 left, 1 right
 }
+-- A real head, measured (scale 1, from the neck): every avatar has another one, and the helmet is made to fit it
+type Skull = { at: Vector3, w: number, h: number, d: number }
 
 local Cast = {}
 
 type Bit = { part: BasePart, joint: string, own: CFrame, sized: boolean? }
-type Bones = { shoulder: Vector3, upper: number, hip: Vector3, thigh: number, stand: number }
+type Bones = { shoulder: Vector3, upper: number, hip: Vector3, thigh: number, stand: number, slide: number? }
 local BONES: Bones = { shoulder = v3(0.66, -0.24, 0), upper = 0.62, hip = v3(0.3, -1.42, 0), thigh = 0.62, stand = 2.72 }
 
 local ZERO = Vector3.zero
@@ -182,6 +185,25 @@ local function cap(p: Pen.Pen, w: number, leather: Pen.Look, back: number?)
 	p.rod(leather, v3(w * 0.5, -w * 0.42, w * 0.02), v3(0, -w * 0.62, -w * 0.12), w * 0.08)
 end
 
+-- The same cap for a real avatar's head, round, square, small or tall. Roblox draws eyes up to a quarter of the head's height above its middle:
+-- nothing comes lower than BROW in front, and the chin straps hang open beside the jaw: under it there is only the chest
+local BROW, SKIN = 0.31, 0.07 -- of its height; how thick the leather is
+local function helmet(p: Pen.Pen, s: Skull, leather: Pen.Look)
+	local w, h, d = s.w + SKIN * 2, s.h, s.d + SKIN * 2
+	local top, low = h * 0.5 + SKIN * 0.4, h * BROW
+	local crown = v3(0, h * 0.43, 0)
+	p.block(leather, v3(w * 0.96, top - low, d * 0.97), v3(0, (top + low) / 2, 0))
+	p.ball(leather, v3(w * 1.1, h * 0.84, d * 1.06), crown)
+	p.ball(leather, v3(w * 0.07, h * 0.87, d * 1.08), crown) -- the seam over the top
+	p.block(leather, v3(w * 0.98, top + h * 0.42, d * 0.56), v3(0, (top - h * 0.42) / 2, d * 0.22)) -- the back of it, down to the neck
+	for _, side in { -1, 1 } do
+		p.ball(leather, v3(0.2, h * 0.64, d * 0.46), v3(side * w * 0.5, -h * 0.1, d * 0.03))
+		p.drum(L.brassDark, v3(side * (w * 0.5 + 0.09), -h * 0.04, d * 0.03), X, h * 0.17, 0.06)
+		p.rod(leather, v3(side * w * 0.5, -h * 0.34, d * 0.02), v3(side * (w * 0.5 + 0.03), -h * 0.49, -d * 0.05), 0.08)
+		p.block(L.brassDark, v3(0.06, 0.1, 0.12), v3(side * (w * 0.5 + 0.03), -h * 0.47, -d * 0.04))
+	end
+end
+
 type Kind = {
 	skin: Pen.Look,
 	jacket: Pen.Look,
@@ -291,17 +313,37 @@ local function shrink(part: BasePart, k: number)
 	box:Destroy()
 end
 
--- The real avatar: its parts keep the shape client/Avatars gave them, and hang on our joints
-local function person(model: Instance, bits: { Bit }, userId: number, scale: number): number?
+-- White skin would shine under our lamps and lose its face: no skin is lighter than this. Darker ones stay as they are
+local PALEST = 212 / 255
+local function pale(c: Color3): Color3
+	local k = PALEST / math.max(c.R, c.G, c.B, PALEST)
+	return Color3.new(c.R * k, c.G * k, c.B * k)
+end
+local PAINTED = { "HeadColor3", "TorsoColor3", "LeftArmColor3", "RightArmColor3" }
+
+local TUCK = 0.05 -- how deep an avatar's arm sits in its body: no gap at the shoulder
+
+-- The real avatar: its parts keep the shape client/Avatars gave them, and hang on our joints, its arms on its own shoulders
+local function person(model: Instance, bits: { Bit }, userId: number, scale: number): (Skull?, Bones?)
 	local figure = Avatars.figure(userId, scale)
 	if not figure then
-		return nil
+		return nil, nil
 	end
+	local own: Bones? = nil
 	local arms: { [string]: { upper: CFrame, fore: CFrame } } = {}
 	local parts: { BasePart } = {}
+	local sleeves = false -- a 3D jacket keeps its rest shape whatever the arms do, so those arms hang and move with the body
 	for _, d in figure:GetDescendants() do
 		if d:IsA("BasePart") and d:GetAttribute("At") then
 			table.insert(parts, d)
+			sleeves = sleeves or (d:GetAttribute("On") ~= "Head" and d:FindFirstChildWhichIsA("WrapLayer") ~= nil)
+			if not d:GetAttribute("On") then
+				d.Color = pale(d.Color)
+			end
+		elseif d:IsA("BodyColors") then -- or it would paint them again
+			for _, name in PAINTED do
+				(d :: any)[name] = pale((d :: any)[name])
+			end
 		end
 	end
 	for _, side in { "Left", "Right" } do
@@ -312,6 +354,14 @@ local function person(model: Instance, bits: { Bit }, userId: number, scale: num
 				upper = a * cfn(0, upper.Size.Y * 0.42 / scale, 0),
 				fore = CFrame.new((a * cfn(0, -upper.Size.Y * 0.46 / scale, 0)).Position) * c.Rotation,
 			}
+			if not own then
+				local top, half = arms[side].upper.Position, upper.Size.X / scale / 2
+				local bones = table.clone(BONES)
+				bones.shoulder = v3(math.abs(top.X) - TUCK, top.Y, top.Z)
+				bones.upper = upper.Size.Y * 0.88 / scale
+				bones.slide = half
+				own = bones
+			end
 		end
 	end
 	for _, d in figure:GetDescendants() do
@@ -320,11 +370,21 @@ local function person(model: Instance, bits: { Bit }, userId: number, scale: num
 		end
 	end
 	local head = figure:FindFirstChild("Head", true)
-	local skullWide = if head and head:IsA("BasePart") then math.clamp(math.max(head.Size.X, head.Size.Z) / scale, 0.9, 1.5) else 1 -- big heads, big caps
+	local skull: Skull = { at = v3(0, 0.62, 0), w = 1.2, h = 1.2, d = 1.2 }
+	if head and head:IsA("BasePart") then
+		local size, at = head.Size / scale, head:GetAttribute("At") :: CFrame?
+		-- the old block head is a brick as wide as two and drawn as one
+		local wide = if not head:IsA("MeshPart") and size.X > size.Y * 1.5 then size.Y * 1.2 else size.X
+		skull = { at = if at then at.Position else skull.at, w = wide, h = size.Y, d = if head:IsA("MeshPart") then size.Z else wide }
+	end
+	local skullWide = math.clamp(math.max(skull.w, skull.d), 0.6, 1.5)
 	for _, part in parts do
 		local at = part:GetAttribute("At") :: CFrame
 		local joint, base = "torso", CFrame.identity
 		for side, arm in arms do
+			if sleeves then
+				break
+			end
 			local short = string.sub(side, 1, 1)
 			if part.Name == side .. "UpperArm" then
 				joint, base = "arm" .. short, arm.upper
@@ -334,6 +394,17 @@ local function person(model: Instance, bits: { Bit }, userId: number, scale: num
 		end
 		if part.Name == "Head" or (joint == "torso" and part.Name ~= "UpperTorso" and part.Name ~= "LowerTorso" and at.Y > 0.1) then
 			joint = if part.Name == "Head" then "head" else "hat"
+		end
+		local left, right = arms.Left, arms.Right
+		local on = part:GetAttribute("On") -- long hair hangs below the chin and is still hair; a shoulder plate goes with the arm
+		if on == "Head" then
+			joint = "hat"
+		elseif on and sleeves then
+			joint = "torso"
+		elseif on == "LeftUpperArm" and left then
+			joint, base = "armL", left.upper
+		elseif on == "RightUpperArm" and right then
+			joint, base = "armR", right.upper
 		end
 		if joint == "hat" and not part:FindFirstChildWhichIsA("WrapLayer") then
 			-- a huge hat shrinks on the crown of the head: in a film we want to see the face under it
@@ -353,16 +424,21 @@ local function person(model: Instance, bits: { Bit }, userId: number, scale: num
 		rider.Parent = model
 	end
 	figure:Destroy()
-	local helmet = brush(model, bits, "cap")
-	cap(helmet, skullWide * 1.26, KINDS[1].leather, 0.24)
-	goggles(brush(model, bits, "goggles"), skullWide * 1.1)
-	return skullWide / 2 + 0.05
+	helmet(brush(model, bits, "cap"), skull, KINDS[1].leather)
+	local eyewear = brush(model, bits, "goggles")
+	local wide = math.min(skull.w * 0.94, skull.h * 1.05)
+	goggles(eyewear, wide)
+	for _, side in { -1, 1 } do -- their band, round the leather
+		eyewear.rod(L.leatherDark, v3(side * wide * 0.44, 0, 0.02), v3(side * (skull.w / 2 + SKIN + 0.03), 0, skull.d * 0.42), 0.09)
+	end
+	return skull, own
 end
 
 local HIDE = cfn(0, -900, 0)
 
-local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face: number?): Mini
-	local real, front = face ~= nil, face or 0.58
+local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, skull: Skull?): Mini
+	local real, front = skull ~= nil, 0.58
+	local crown = if skull then skull.at else v3(0, 0.66, 0) -- the middle of the head
 	local parts: { BasePart }, own: { CFrame } = {}, {}
 	for i, bit in bits do
 		if not bit.sized then
@@ -397,14 +473,30 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 			at[side] = headAt * cfn(v3(brow.X * s, brow.Y + brows[1], brow.Z) * scale) * ang(0, 0, rad(s * brows[2]))
 		end
 		at.hat = if worn > 0 and real then root * HIDE else headAt
-		local middle = headAt * cfn(0, 0.66 * scale, 0)
+		local middle = headAt * cfn(crown * scale)
 		at.cap = if worn > 0 then middle else root * HIDE
 		local up = 1 - math.clamp(worn - 1, 0, 1)
-		at.goggles = if worn > 0 then middle * ang(rad(34 * up + 2), 0, 0) * cfn(0, 0.06 * scale, -front * scale) else root * HIDE
+		if worn <= 0 then
+			at.goggles = root * HIDE
+		elseif skull then -- before the eyes; pushed up they stand on the hem of the cap, over them
+			local above = skull.h * BROW + math.min(skull.w * 0.94, skull.h * 1.05) * 0.22
+			at.goggles = middle
+				* cfn(v3(0, skull.h * 0.12 + (above - skull.h * 0.12) * up, -(skull.d / 2 + 0.05 + SKIN * 1.6 * up)) * scale)
+				* ang(rad(16 * up), 0, 0)
+		else
+			at.goggles = middle * ang(rad(34 * up + 2), 0, 0) * cfn(0, 0.06 * scale, -front * scale)
+		end
 		for _, side in { "L", "R" } do
 			local s = if side == "L" then -1 else 1
 			local arm = j(torso, v3(b.shoulder.X * s, b.shoulder.Y, b.shoulder.Z), CFrame.identity)
 				* turn(((p :: any)["arm" .. side] or ZERO) * v3(1, s, s))
+			local slide = (b.slide or 0) * scale -- an arm lifted sideways ends in the body, not beside it
+			local function tucked(along: Vector3): Vector3
+				return torso.RightVector * (-s * slide * math.clamp(along:Dot(torso.RightVector) * s, 0, 1))
+			end
+			if slide > 0 then
+				arm += tucked(-arm.UpVector)
+			end
 			at["arm" .. side] = arm
 			at["fore" .. side] = arm * cfn(0, -b.upper * scale, 0) * ang(rad((p :: any)["elbow" .. side] or 12), 0, 0)
 			local goal: Vector3? = (p :: any)["grab" .. side]
@@ -452,7 +544,10 @@ local function rig(model: Instance, bits: { Bit }, b: Bones, scale: number, face
 		return (at[if side < 0 then "foreL" else "foreR"] or root) * cfn(0, -0.62 * scale, 0)
 	end
 	function mini.head(): CFrame
-		return (at.head or root) * cfn(0, 0.66 * scale, 0)
+		return (at.head or root) * cfn(crown * scale)
+	end
+	function mini.strap(side: number): Vector3
+		return (at.goggles or root) * (v3(side * ((if skull then skull.w else 1.1) / 2 + 0.16), -0.05, 0) * scale)
 	end
 	return mini
 end
@@ -468,8 +563,11 @@ function Cast.mini(parent: Instance, userId: number?, kind: number, scale: numbe
 	local model = holder(parent, "Mini")
 	local bits: { Bit } = {}
 	local k = KINDS[(kind - 1) % #KINDS + 1]
-	local face = if userId and userId > 0 and Avatars.ready(userId) then person(model, bits, userId, scale) else nil
-	if face then
+	local skull: Skull?, own: Bones? = nil, nil
+	if userId and userId > 0 and Avatars.ready(userId) then
+		skull, own = person(model, bits, userId, scale)
+	end
+	if skull then
 		legs(model, bits, BONES, k.trousers, L.boot)
 		-- the waist of a flying jacket: an avatar's body ends above the belt
 		brush(model, bits, "torso").ball(k.leather, v3(0.86, 0.94, 0.52), v3(0, BONES.hip.Y + 0.64, 0.02))
@@ -477,7 +575,7 @@ function Cast.mini(parent: Instance, userId: number?, kind: number, scale: numbe
 		tin(model, bits, BONES, k)
 		legs(model, bits, BONES, k.trousers, L.boot)
 	end
-	return rig(model, bits, BONES, scale, face)
+	return rig(model, bits, own or BONES, scale, skull)
 end
 
 -- General Rook. His shape and paint: Shared/GeneralModel, the same everywhere in the game

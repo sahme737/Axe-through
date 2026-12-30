@@ -94,6 +94,10 @@ local function parts(world)
 	return out
 end
 
+-- LOGO=<folder with logo.png and logo_letters.png>: as if they were uploaded
+local LOGO = process.env.LOGO
+local PICTURES = if LOGO then { ["rbxassetid://1"] = `{LOGO}/logo.png`, ["rbxassetid://2"] = `{LOGO}/logo_letters.png` } else {}
+
 local function dump(inst)
 	local class = inst.ClassName
 	local node = { class = class, name = inst.Name, kids = {} }
@@ -113,6 +117,8 @@ local function dump(inst)
 			node.text, node.font, node.weight, node.px, node.color = text, inst.FontFace.Family, inst.FontFace.Weight.Name, inst.TextSize, rgb(color)
 			node.tt, node.ax, node.ay = inst.TextTransparency, name(inst.TextXAlignment), name(inst.TextYAlignment)
 			node.wrap, node.cut = inst.TextWrapped, name(inst.TextTruncate)
+		elseif class == "ImageLabel" and PICTURES[inst.Image] and inst.ImageTransparency < 1 then
+			node.image, node.it = PICTURES[inst.Image], inst.ImageTransparency
 		elseif class == "CanvasGroup" then
 			node.gt = inst.GroupTransparency
 		elseif class == "ViewportFrame" then
@@ -255,6 +261,10 @@ local function boot(size, touch, profile)
 		return h and h.now or 0
 	end
 	h = Env.new({ quiet = false, touch = touch, size = size, profile = profile, notch = size == SIZES.notch and Env.NOTCH or nil })
+	if LOGO then
+		h.pictures(true)
+		h.require("Shared/Config/Theme").Picture.letters = "rbxassetid://2"
+	end
 	if profile.selling then -- as it will be once the ids are filled in
 		local Store = h.require("Shared/Config/Shop")
 		for _, item in Store.Passes do
@@ -347,7 +357,7 @@ end
 
 scene("loading", "house", function(h)
 	h.gui:SetAttribute("UiReady", nil)
-	h.loading()
+	h.loading(LOGO and "rbxassetid://1")
 	h.step(1 / 60, 100)
 end)
 scene("home", "house", function() end)

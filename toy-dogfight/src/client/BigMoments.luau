@@ -13,6 +13,8 @@ local Lighting = game:GetService("Lighting")
 
 local GeneralModel = require(game:GetService("ReplicatedStorage").Shared.GeneralModel)
 local OpModels = require(script.Parent.OpModels)
+local Soft = require(game:GetService("ReplicatedStorage").Shared.Soft)
+local Rounds = require(game:GetService("ReplicatedStorage").Shared.Config.Rounds)
 
 local V3, cfn, angles, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
 local PARK = cfn(0, 4700, 0)
@@ -276,6 +278,28 @@ function BigMoments.drain(plug: Vector3, s: number, fine: boolean)
 			dark[i] = part(Enum.PartType.Cylinder, Vector3.one, rgb(20, 116, 130):Lerp(rgb(2, 22, 40), i / 4))
 			dark[i].Transparency = 0.5 - i * 0.12
 		end
+		local whirl = Soft.piece("whirl") -- a real one, curls and all: then only the darkest disc stays, its eye
+		if whirl then
+			whirl.Anchored, whirl.CanCollide, whirl.CanTouch, whirl.CanQuery, whirl.CastShadow = true, false, false, false, false
+			whirl.Color, whirl.Material, whirl.Reflectance, whirl.Transparency = rgb(58, 158, 168), Enum.Material.SmoothPlastic, 0.12, 0.25
+			whirl.CFrame, whirl.Parent = PARK, home
+			for i = 1, 3 do
+				dark[i]:Destroy()
+				dark[i] = nil
+			end
+			dark[1] = whirl :: any
+			local white = Soft.piece("foam") -- and the white on those curls, instead of streaks from blocks
+			if white then
+				white.Anchored, white.CanCollide, white.CanTouch, white.CanQuery, white.CastShadow = true, false, false, false, false
+				white.Color, white.Material, white.Transparency = rgb(226, 246, 248), Enum.Material.SmoothPlastic, 0.25
+				white.CFrame, white.Parent = PARK, home
+				dark[2] = white :: any
+				for i = 1, count do
+					foam[i]:Destroy()
+				end
+				foam = {}
+			end
+		end
 		local hat = {} -- off the General's own head
 		for _, spec in GeneralModel.specs("head") do
 			if spec.cf.Position.Y > 1.3 and spec.slot ~= "TinDark" then
@@ -327,7 +351,11 @@ function BigMoments.drain(plug: Vector3, s: number, fine: boolean)
 	end
 	for i, disc in p.dark do
 		local r = (46 - i * 9) * grow * (1 + math.sin(s * 3 + i) * 0.05)
-		if r > 0.5 then
+		if r > 0.5 and disc:IsA("MeshPart") then -- the water, and its foam a little above
+			local shape, wide = if i == 1 then Rounds.whirl else Rounds.foam, V3(45, 4.4, 45) * grow
+			disc.Size = shape.size * wide
+			disc.CFrame = cfn(plug + V3(0, 0.5 + (i - 1) * 0.04, 0)) * angles(0, -spin * 1.3, 0) * cfn(shape.center * wide)
+		elseif r > 0.5 then
 			disc.Size = V3(0.1, r * 2, r * 2)
 			disc.CFrame = cfn(plug + V3(math.cos(spin) * i * 0.7, 0.1 + i * 0.12, math.sin(spin) * i * 0.7)) * angles(0, 0, math.pi / 2)
 		else

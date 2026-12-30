@@ -1,6 +1,6 @@
 --!strict
 -- The soft kit: rounded meshes in place of Roblox's sharp Block, Cylinder and Wedge (docs/SMOOTH.md, layer 1).
---   Soft.make(shape, size, scale?)  -> a MeshPart of that size, or nil: use the plain part
+--   Soft.make(shape, size, scale?, material?) -> a MeshPart of that size, or nil: use the plain part
 --   Soft.folder(root)               -> swaps every part under root that gains by it; call it once, when all of it is built
 --   Soft.swap(part, scale?)         -> the soft one in its place with everything it had, or the part itself
 --   Soft.joints(boxes)              -> which boxes lie flush against each other and must stay sharp, or a groove would show
@@ -10,6 +10,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = require(script.Parent.Config.Models)
+local Round = require(script.Parent.Round)
+local Rounds = require(script.Parent.Config.Rounds)
 
 local Soft = {}
 
@@ -27,13 +29,27 @@ local BOX: { [string]: number } = { S = 0.012, M = 0.045, L = 0.2 }
 local BAR, PLATE = 0.28, 0.4 -- L of a box that is round along two sides (a bar), or one (a board: its whole edge is a curve)
 local DRUM: { [string]: number } = { M = 0.045, L = 0.17 }
 local WEDGE: { [string]: number } = { S = 0.02, M = 0.04, L = 0.1 }
+-- The widest curve in studs. A fifth of a parcel would make it a loaf of bread: what is folded, sawn, cut or laid keeps straight sides
+-- and a narrow edge at any size, what is moulded or stuffed may be rounder. Material not known: straight once it is big.
+local ROUND, STRAIGHT_CAP, CRISP = 1.1, 0.5, 0.05 -- CRISP: share of the thinnest side
+local CUT: { [Enum.Material]: number } = {
+	[Enum.Material.Cardboard] = CRISP,
+	[Enum.Material.Brick] = CRISP,
+	[Enum.Material.Concrete] = CRISP,
+	[Enum.Material.Slate] = CRISP,
+	[Enum.Material.Wood] = 1,
+	[Enum.Material.WoodPlanks] = 1,
+	[Enum.Material.Metal] = 1,
+	[Enum.Material.DiamondPlate] = 1,
+	[Enum.Material.CorrodedMetal] = 1,
+}
 local FLAT = 0.25 -- thinner than this share of its middle side: a tile, a board
 local WALL_LONG, WALL_WIDE = 60, 22 -- walls, floors, ceilings: their edges meet others
 local BIG = 14 -- a drum wider than this gets the finer mesh, and so does any in a film
 local SMALL = 2.5 -- a drum thinner and shorter than this: twelve sides are round enough
 local BALL: { [string]: number } = { S = 2, M = 8 } -- up to this long; larger balls stay Roblox's own
-local NEAR = 0.6 -- models are looked at in the workshop too: there only much smaller ones are coarse
-local ROOMY = 1.9 -- a ball in a room may be this much larger than BALL before it gets the finer mesh
+local NEAR = 0.76 -- models are looked at in the workshop too: there only much smaller ones are coarse
+local ROOMY = 2.15 -- a ball in a room may be this much larger than BALL before it gets the finer mesh
 local ROD = 6 -- longer than this many diameters: nobody sees the ends
 local TOUCH, FLUSH = 0.06, 0.04
 local CLAD, CORE = 4, 3 -- so many boards nailed on over the edges of a box this thick: behind them round corners would leave holes
@@ -51,6 +67,8 @@ for key, info in Data.Meshes do
 			table.insert(KIT.Block, { key = key, x = share(a), y = share(b), z = share(c) })
 		elseif info.piece == "drum" then
 			table.insert(KIT.Cyl, { key = key, x = BOX[a], y = DRUM[b], z = DRUM[b], fine = c == "F", small = c == "S" })
+		elseif info.piece == "round" then
+			continue -- Config/Rounds
 		elseif info.piece == "ball" then
 			table.insert(KIT.Ball, { key = key, x = BALL[a], y = 0, z = 0 })
 		else
@@ -80,7 +98,7 @@ local function off(share: number, side: number, want: number, thin: number): num
 end
 
 -- The mesh for a part of this shape and size, or nil when the plain one is better. Does not look whether the mesh is there.
-function Soft.class(shape: Shape, size: Vector3, scale: Scale?): string?
+function Soft.class(shape: Shape, size: Vector3, scale: Scale?, material: Enum.Material?): string?
 	local s: Scale = scale or Soft.Model
 	local thin, mid, long = order(size)
 	local bead = shape == "Ball" and s == Soft.Room -- the coarse ball is lighter than Roblox's own, so small ones gain most
@@ -110,7 +128,9 @@ function Soft.class(shape: Shape, size: Vector3, scale: Scale?): string?
 			return nil
 		end
 		-- a cube gets a fifth, a bar a quarter, a board all it has: only then does its edge catch light from across a room
-		want = math.min((if mid > thin * 2.5 then 0.38 elseif long > mid * 2.5 then 0.27 else 0.2) * thin, 1.1)
+		local cut = if material then CUT[material] else 1
+		local cap = if cut then STRAIGHT_CAP else ROUND
+		want = math.min((if mid > thin * 2.5 then 0.38 elseif long > mid * 2.5 then 0.27 else 0.2) * thin, (cut or 1) * thin, cap)
 	end
 	local best: string?, least = nil, math.huge
 	local fine = shape == "Cyl" and (s == Soft.Film or size.Y > BIG)
@@ -136,8 +156,8 @@ local function template(key: string): MeshPart?
 	return if found and found:IsA("MeshPart") then found else nil
 end
 
-function Soft.make(shape: Shape, size: Vector3, scale: Scale?): MeshPart?
-	local key = Soft.class(shape, size, scale)
+function Soft.make(shape: Shape, size: Vector3, scale: Scale?, material: Enum.Material?): MeshPart?
+	local key = Soft.class(shape, size, scale, material)
 	local from = if key then template(key) else nil
 	if not from then
 		return nil
@@ -187,7 +207,7 @@ local function plainOnly(part: BasePart, shape: Shape): boolean
 end
 
 local function replace(part: BasePart, shape: Shape, scale: Scale): BasePart
-	local new = Soft.make(shape, part.Size, scale)
+	local new = Soft.make(shape, part.Size, scale, part.Material)
 	if not new then
 		return part
 	end
@@ -374,12 +394,111 @@ function Soft.joints(boxes: { Box }): { [number]: boolean }
 	return out
 end
 
+Soft.trace = nil :: ((BasePart, Round.Group) -> ())? -- tools listen here: every ring, hose and shade that is still drawn from parts
+
+-- One of the round meshes by name, whole: what a builder asks for that cannot be drawn from parts. nil: not uploaded yet
+function Soft.piece(slot: string): MeshPart?
+	local from = template("soft_round_" .. slot)
+	return if from then from:Clone() else nil
+end
+
+local function roundMesh(group: Round.Group): (MeshPart?, CFrame, Vector3)
+	local wish = Round.describe(group)
+	local best: MeshPart?, least, info = nil, 1, nil :: any
+	if wish then
+		for slot, one in Rounds do
+			if one.kind == wish.kind then
+				local off = Round.off(one.kind, wish.sig, one.sig)
+				local mesh = if off < least then template("soft_round_" .. slot) else nil
+				if mesh then
+					best, least, info = mesh, off, one
+				end
+			end
+		end
+	end
+	if not best or not wish then
+		return nil, CFrame.identity, Vector3.zero
+	end
+	return best:Clone(), wish.cf * CFrame.new(info.center * wish.unit), info.size * wish.unit
+end
+
+-- Rings, hoses and shades that still are straight pieces: one smooth mesh instead. What planes hit stays, unseen.
+local function rounds(root: Instance): number
+	local parts: { BasePart }, items: { Round.Item } = {}, {}
+	local function walk(at: Instance)
+		if at:GetAttribute("Sharp") then
+			return
+		end
+		if at:IsA("Part") then
+			local shape = Soft.shapeOf(at)
+			if (shape == "Cyl" or shape == "Ball") and at.Transparency < 0.97 then
+				table.insert(parts, at)
+				table.insert(items, { cf = at.CFrame, size = at.Size, color = at.Color, material = at.Material, ball = shape == "Ball" })
+			end
+		else
+			for _, child in at:GetChildren() do
+				walk(child)
+			end
+		end
+	end
+	walk(root)
+	local n = 0
+	for _, group in Round.find(items) do
+		local first = parts[group.parts[1]]
+		local busy = false
+		for _, i in group.parts do
+			local p = parts[i]
+			local model = p.Parent
+			busy = busy
+				or model ~= first.Parent
+				or p.Transparency ~= first.Transparency
+				or #p:GetChildren() > 0
+				or (model and model:IsA("Model") and model.PrimaryPart == p)
+		end
+		if busy then
+			continue
+		end
+		local trace = Soft.trace
+		if trace then
+			trace(first, group)
+		end
+		local mesh, cf, size = roundMesh(group)
+		if not mesh then
+			continue
+		end
+		n += 1
+		mesh.Name, mesh.CFrame, mesh.Size = first.Name, cf, size
+		mesh.Color, mesh.Material, mesh.Reflectance, mesh.Transparency = first.Color, first.Material, first.Reflectance, first.Transparency
+		mesh.Anchored, mesh.CanCollide, mesh.CanTouch, mesh.CanQuery, mesh.Massless = true, false, false, false, true
+		for name, value in first:GetAttributes() do
+			mesh:SetAttribute(name, value)
+		end
+		local shadow = false
+		local parent = first.Parent
+		for _, i in group.parts do
+			local p = parts[i]
+			shadow = shadow or p.CastShadow
+			if p.CanQuery then
+				p.Transparency, p.Reflectance, p.CastShadow = 1, 0, false
+				p.Material, p.Name = Enum.Material.SmoothPlastic, "Solid"
+				mesh:SetAttribute("Holds", true) -- planes hit what it stands for: client/Lighten leaves it
+			else
+				p:Destroy()
+			end
+		end
+		mesh.CastShadow = shadow
+		mesh.Parent = parent
+	end
+	return n
+end
+
 -- Everything under root at once. Returns how many parts it changed. Nobody may hold on to the old parts.
 function Soft.folder(root: Instance, scale: Scale?): number
 	if not template("soft_box_LLL") then
 		return 0
 	end
 	local s: Scale = scale or Soft.Room
+	local n = rounds(root)
 	local parts: { BasePart }, shapes: { Shape }, boxes: { Box }, slot: { number } = {}, {}, {}, {}
 	local function walk(at: Instance)
 		if at:GetAttribute("Sharp") then
@@ -403,7 +522,6 @@ function Soft.folder(root: Instance, scale: Scale?): number
 	end
 	walk(root)
 	local stay = Soft.joints(boxes)
-	local n = 0
 	for i, part in parts do
 		if not (slot[i] and stay[slot[i]]) and replace(part, shapes[i], s) ~= part then
 			n += 1

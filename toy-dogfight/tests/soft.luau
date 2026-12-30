@@ -19,10 +19,11 @@ do
 	local Soft, Data = h.require("Shared/Soft"), h.require("Shared/Config/Models")
 	local n = 0
 	for key, info in Data.Meshes do
-		if info.set == "soft" then
+		if info.set == "soft" or info.set == "rounds" then
 			n += 1
 			assert(tris[key] and tris[key] > 0, "no shape in soft.json: " .. key)
-			assert(info.piece == "drum" or info.piece == "ball" or tris[key] <= 200, `{key}: {tris[key]} triangles`)
+			assert(info.piece == "drum" or info.piece == "ball" or tris[key] <= (if info.slot == "whirl" then 2400 elseif info.piece == "round" then 1800 else 200), `{key}: {tris[key]} triangles`)
+			n -= if info.piece == "round" then 1 else 0
 		end
 	end
 	assert(n >= 30 and n <= 40, "kit of " .. n)
@@ -154,7 +155,7 @@ local function build(map, soft)
 end
 for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	local plain, soft = build(map, false), build(map, true)
-	assert(plain.parts == soft.parts, `{map}: {plain.parts} parts became {soft.parts}`)
+	assert(soft.parts < plain.parts and soft.parts > plain.parts * 0.75, `{map}: {plain.parts} parts became {soft.parts}`) -- a ring of 20 is one
 	assert(plain.soft == 0 and soft.soft > 1000, `{map}: {soft.soft} soft`)
 	assert(#plain.solid == #soft.solid)
 	for i, s in plain.solid do

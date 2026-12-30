@@ -62,7 +62,7 @@ Pen.L = {
 	iron = { c = rgb(52, 50, 52), m = M.Metal, r = 0.08 },
 	china = { c = rgb(238, 230, 212), r = 0.16 },
 	chinaBlue = { c = rgb(44, 72, 138), r = 0.14 },
-	tea = { c = rgb(108, 50, 20), m = M.Plaster },
+	tea = { c = rgb(92, 42, 18), r = 0.03 },
 	teaDrop = { c = rgb(172, 88, 30), r = 0.25, t = 0.12 },
 	glass = { c = rgb(214, 232, 236), m = M.Glass, r = 0.1, t = 0.78 },
 	pane = { c = rgb(214, 232, 236), t = 0.92 },
@@ -213,6 +213,40 @@ local function group(model: Instance, parts: { BasePart }, at: { CFrame }): Grou
 		end
 	end
 	return g
+end
+
+-- What lies on a surface and has no edge: soot, the ripples of a drink, the blur of a propeller. Pen.sheet makes a drawing board of one face of a
+-- part (the part itself stays unseen), Pen.spot a flat round spot on it, Pen.soft one that fades out to its rim. Places and sizes: shares of the board
+function Pen.sheet(part: BasePart, face: Enum.NormalId, lit: number?): SurfaceGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Sheet"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(400, 400)
+	gui.LightInfluence = lit or 1
+	gui.Parent = part
+	return gui
+end
+function Pen.spot(on: Instance, x: number, y: number, wide: number, color: Color3, clear: number): Frame
+	local spot = Instance.new("Frame")
+	spot.AnchorPoint = Vector2.new(0.5, 0.5)
+	spot.Position, spot.Size = UDim2.fromScale(x, y), UDim2.fromScale(wide, wide)
+	spot.BackgroundColor3, spot.BackgroundTransparency, spot.BorderSizePixel = color, clear, 0
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = spot
+	spot.Parent = on
+	return spot
+end
+function Pen.soft(on: Instance, x: number, y: number, wide: number, color: Color3, clear: number, count: number?, flat: number?) -- flat: 2, or more: fades only near the rim
+	local n = count or 8
+	local under = 1 -- how much still shows through all that is there
+	for i = n, 1, -1 do -- from the rim to the middle
+		local edge = (i - 0.5) / n
+		local want = 1 - (1 - clear) * (1 - edge ^ (flat or 2)) ^ 2
+		Pen.spot(on, x, y, wide * i / n, color, math.min(want / under, 1))
+		under = want
+	end
 end
 
 Pen.origin = CFrame.identity -- where the sets stand

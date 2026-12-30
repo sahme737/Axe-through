@@ -134,7 +134,7 @@ local function drawCard(view: View, kind: string, rollNow: boolean, losing: numb
 	local canRoll = (not touch or UiKit.canRoll()) and ((state and state.rollCooldown) or 0) <= 0
 	local words = if not missile then F.behind elseif not rollNow then F.missile elseif canRoll then F.roll else F.turn
 	local wait = cooling()
-	local look = `{words}{touch}{side}`
+	local look = `{words}{UiKit.device()}{side}`
 	if look ~= card.look then
 		if card.words.Text ~= words or not card.box.Visible then
 			UiKit.pop(card.box, if words == F.roll then 1.3 else 1.14)

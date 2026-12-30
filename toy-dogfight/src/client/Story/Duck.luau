@@ -53,7 +53,7 @@ local function tub(parent: Instance, p: Pen.Pen)
 		parent,
 		p.cf * cfn(10, 66, -112),
 		v3(420, 110, 2),
-		{ rgb(150, 164, 176), rgb(226, 196, 156), rgb(255, 176, 92), rgb(255, 150, 66), rgb(255, 206, 120) }
+		{ rgb(98, 112, 126), rgb(156, 134, 110), rgb(196, 130, 70), rgb(204, 114, 50), rgb(204, 156, 92) } -- not brighter: it stands behind everybody
 	)
 	local HALF, SPRING = 26, 64
 	local function strip(x0: number, x1: number) -- a pier of the wall
@@ -147,7 +147,7 @@ local function tub(parent: Instance, p: Pen.Pen)
 	p.rod(L.brass, v3(TAP, 37, -64), v3(TAP, 32, -54), 5.4)
 	p.ball({ c = rgb(150, 220, 226), m = M.Glass, r = 0.3, t = 0.25 }, v3(1.8, 2.8, 1.8), v3(TAP, 26, -53))
 	p.block({ c = rgb(222, 176, 84), m = M.Sand }, v3(34, 13, 22), cfn(62, 3, -36) * ang(0, rad(24), rad(4)))
-	for i = 0, 11 do
+	for i = 0, 8 do
 		p.ball({ c = rgb(176, 130, 56), m = M.Sand }, v3(3, 1, 3) * (0.6 + i % 3 * 0.3), v3(52 + i * 11 % 24, 9.8, -42 + i * 7 % 15))
 	end
 	local function bottle(at: Vector3, c: Color3, w: number, h: number)
@@ -231,10 +231,10 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			1.2
 		)
 		mist[i] = Fx.spray(model, rgb(206, 214, 212))
-		drops[i] = Fx.sparks(model, 24, 60 + i, rgb(222, 230, 228))
+		drops[i] = Fx.sparks(model, 22, 60 + i, rgb(222, 230, 228))
 	end
 	local rush: { BasePart } = {} -- the water that races by under you
-	for i = 1, 22 do
+	for i = 1, 18 do
 		rush[i] = p.block({ c = rgb(196, 206, 200), t = 1, r = 0.2 }, v3(0.5, 0.1, 9), v3(0, -20, 0))
 	end
 	local dust = Fx.air(model, 32, 9, false)
@@ -267,9 +267,23 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		ship = {
 			Living.lamp(
 				model,
-				origin * CFrame.lookAt(v3(-42, 5, 40), v3(0, 23, 4)), -- never on the water: it would lie there like snow
+				origin * CFrame.lookAt(v3(-26, 5, 34), v3(1, 19, 2)), -- never on the water: it would lie there like snow
 				"SpotLight",
-				{ Range = 60, Brightness = 3.4, Angle = 40, Color = rgb(120, 170, 200), Shadows = false }
+				{ Range = 60, Brightness = 3.4, Angle = 50, Color = rgb(150, 192, 214), Shadows = false }
+			),
+			Living.lamp( -- and warm along her rail
+				model,
+				origin * CFrame.lookAt(v3(-20, 15, 17), v3(-3, 13, 2)),
+				"SpotLight",
+				{ Range = 36, Brightness = 1.8, Angle = 60, Color = rgb(255, 206, 160), Shadows = false }
+			),
+		},
+		cry = { -- on Maddox, from where we stand
+			Living.lamp(
+				model,
+				origin * CFrame.lookAt(v3(-33, 17, 10), v3(-22.6, 13, -0.4)),
+				"SpotLight",
+				{ Range = 32, Brightness = 0.9, Angle = 40, Color = rgb(206, 220, 230), Shadows = false }
 			),
 		},
 	}
@@ -277,7 +291,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		model,
 		origin,
 		"SpotLight",
-		{ Range = 26, Brightness = 0, Angle = 70, Color = rgb(255, 196, 140), Shadows = false }
+		{ Range = 40, Brightness = 0, Angle = 100, Color = rgb(255, 214, 176), Shadows = false }
 	)
 	lamps.fill = { fill }
 	-- close to the jar its glass would lie like a veil over two faces: then only its edges are there
@@ -299,6 +313,9 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	end
 
 	local function draw(T: number)
+		Living.only(lamps.ship, T < RAID)
+		Living.only(lamps.cry, T >= 13 and T < RAID)
+		Living.only(lamps.rook, T >= 4.6 and T < 7.6)
 		ship.pose(origin * cfn(3, -1, 0) * ang(0, rad(8), 0), { clock = T })
 		dust(origin * v3(-18, 13, -2), T, if T < COCKPIT then 0.6 else 0)
 		-- the fin: round and round, then past us
@@ -412,8 +429,11 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				you.helmet(2)
 				you.pose(cf, how)
 				you.pose(cf * cfn(SEAT - cf:PointToObjectSpace(you.head().Position)), how)
-				fill:SetAttribute("Now", if T >= COCKPIT then 1.8 else 0);
-				(fill.Parent :: BasePart).CFrame = CFrame.lookAt((cf * cfn(9, 3, -12)).Position, cf.Position)
+				-- low over the water it goes ahead of all three: the window is behind them
+				local low = T < COCKPIT
+				fill:SetAttribute("Now", if low then 1 else 0.8);
+				(fill.Parent :: BasePart).CFrame =
+					CFrame.lookAt((cf * (if low then cfn(-3, 5, -20) else cfn(9, 3, -12))).Position, cf.Position)
 			end
 		end
 		for i, one in rush do

@@ -2,6 +2,7 @@
 -- The real players in the cockpits: a small, big-headed copy of each person's own Roblox avatar.
 --
 --   Avatars.ready(userId): boolean          loaded? Asks for it if nobody has yet
+--   Avatars.pending(userId): boolean        asked for, and Roblox has not answered yet. A failure is an answer
 --   Avatars.onReady(fn): () -> ()           fn(userId) when one has loaded; returns a function that stops it
 --   Avatars.seat(plane, userId): boolean    sits a copy in a plane built with look.rider = true
 --   Avatars.build(planeId, look, userId, options?): Model    PlaneModel.build with that person in it, or with the peg
@@ -20,7 +21,7 @@ local Types = require(Shared.Types)
 
 local Avatars = {}
 
-type Entry = { state: "loading" | "ready" | "failed", figure: Model?, used: number, again: number }
+type Entry = { state: "loading" | "ready" | "failed", figure: Model?, used: number, again: number, tried: boolean }
 local known: { [number]: Entry } = {}
 local listeners: { [number]: (number) -> () } = {}
 local nextListener = 0
@@ -178,6 +179,7 @@ local function shape(model: Model): Model?
 		end
 	end
 	for _, h in handles do
+		h.part:SetAttribute("On", h.on.Name) -- the film's helmet hides what sits on the head (Story/Cast)
 		local base = place[h.on.Name]
 		local at = if base then base * h.offset else nil
 		if at and at.Position.Magnitude <= A.reach then
@@ -254,7 +256,7 @@ local function trim()
 end
 
 local function load(userId: number)
-	local entry: Entry = { state = "loading", figure = nil, used = uses, again = 0 }
+	local entry: Entry = { state = "loading", figure = nil, used = uses, again = 0, tried = false }
 	known[userId] = entry
 	task.spawn(function()
 		for try = 1, #A.retry + 1 do
@@ -269,6 +271,7 @@ local function load(userId: number)
 			elseif ok then
 				break -- a body we cannot use will not change
 			end
+			entry.tried = true
 			local wait = A.retry[try]
 			if wait then
 				task.wait(wait)
@@ -290,6 +293,13 @@ function Avatars.ready(userId: number?): boolean
 	end
 	entry.used = uses
 	return entry.state == "ready"
+end
+
+function Avatars.pending(userId: number): boolean
+	if userId <= 0 or Avatars.ready(userId) then
+		return false
+	end
+	return known[userId].state == "loading" and not known[userId].tried
 end
 
 function Avatars.onReady(fn: (number) -> ()): () -> ()

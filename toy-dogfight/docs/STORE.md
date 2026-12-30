@@ -23,28 +23,34 @@ Growth builds nothing. Owners decide; line numbers are from 2026-12-29.
 - **The creator account needs [V1]:** age check (government ID at 18+), 2-Step Verification, good standing, and either 2 months in a row of Roblox Plus or Premium, or a one-time 1,000 Robux fee per game. The fee is refunded automatically after 90 days unless the game is taken down for breaking the rules. A 50,000 Robux fast review exists; we don't need it.
 - **Chat is off by default for 5-8 and limited for 9-15. [V1]** Never make a feature depend on typing to someone.
 
-## 2. Name (Syed decides)
+## 2. Name: Pocket Air Force
+
+Chosen by Syed on 30 December 2026. **Title on the store page: "Pocket Air Force: Jet Dogfight".** In the game and on the logo: Pocket Air Force. Never write "U.S.", and never use a wings badge or a roundel. Open question about "Air Force": section 7, step 2.
+
+The ideas before that:
 
 "Checked" means web searches for the exact words (28 and 29 December). Roblox's and Steam's own search could not be opened from here **[?]**. Before choosing, type the name into Roblox search, Steam, and the UK and US trademark registers. This is not legal advice.
 
 | Idea | Clashes found | View |
 |---|---|---|
-| **Not On My Sofa** | None in one search | **Our pick now.** Indoors, cheeky, and it says who is fighting whom. The new script no longer has this line, and its tone is darker than this name: look at it again. Add "Toy Plane Missions" after it so searchers know what it is |
+| **Not On My Sofa** | None in one search | Our pick before. Indoors, cheeky, and it says who is fighting whom. The new script no longer has this line, and its tone is darker than this name: look at it again. Add "Toy Plane Missions" after it so searchers know what it is |
 | **Sofa Squadron** | None in one search | Planes and indoors in two words. Safer, less funny |
 | **Breakfast Squadron** | None | Our pick last week. The story now starts on a Sunday evening, so it fits less |
 
 Avoid:
-- **Toy Dogfight** (working title): too close to *Airfix Dogfighter*, and Airfix is a live Hornby trademark. Fine for testing, not for launch. No name with "Dogfighter", no box art in the style of a real kit brand.
+- **Toy Dogfight** (the old working title): too close to *Airfix Dogfighter*, and Airfix is a live Hornby trademark. Fine for testing, not for launch. No name with "Dogfighter", no box art in the style of a real kit brand.
 - **Toybox Aces**, **House Fighters**, **Tiny Planes**: taken.
 - Never put another game's, toy's, film's or real plane's name in the title, description or art.
 
 "General Rook": not searched yet **[?]**. "Rook" is a common name for game characters, so keep it out of the title and the first line of ads until somebody has looked.
 
-The final name goes in **two** places: `src/shared/Config/Ui.luau` (`Title`) and `src/first/Loading.client.luau` (the lines "TOY" and "DOGFIGHT").
+The name in letters, shown until the logo has loaded, stands in **two** places: `src/shared/Config/Ui.luau` (`Title`) and `src/first/Loading.client.luau` ("POCKET" and "AIR FORCE"). The logo itself: `logo` and `logo_letters` in `assets/ids.json`.
 
 ## 3. Words for the page [R]
 
 Roblox asks for a first sentence that sums up the game, and no keyword stuffing **[V2]**.
+
+**Title:** Pocket Air Force: Jet Dogfight
 
 **Short (first line, ads, events):**
 > They shot down your team. Grab two friends, get in your plane and take the house back!
@@ -143,7 +149,7 @@ Start with 1, 2 and 4. **Video:** 20 to 30 seconds of play, not the film: Rexy w
 **Two places in one experience.** Labels are partly from general knowledge **[?]**. Teleports between our own places are allowed **[V20]**.
 
 1. [ ] Account: age check, 2-Step Verification, Plus/Premium for 2 months or 1,000 Robux **[V1]**. Decide person or group as owner first; a group is better if anyone else will ever help **[R]**
-2. [ ] Final name in both files (section 2)
+2. [ ] Upload the two logo pictures and paste their ids (`tools/studio/STEPS.md`, row 7). **Before publishing:** whether "Air Force" may be used in a title is unresolved, https://www.trademark.af.mil/Contact-Us/FAQ/ .
 3. [ ] Publish from Studio as **private**. This first place is the **missions** place and must be the start place: a new child flies straight into the first mission
 4. [ ] Add a second place to the **same** experience, for **Battle**
 5. [ ] **Maximum players: 3** for missions, **12** for Battle. Set it on each place. Server fill: Roblox optimized **[R]**

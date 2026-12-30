@@ -44,7 +44,10 @@ local function words(entry: any): string
 	return entry[UiKit.device()] or entry.mouse
 end
 
-local function write(text: string)
+local written: any = nil -- what the line says, for every kind of hands
+local function write(entry: any)
+	written = entry
+	local text = if type(entry) == "string" then entry else words(entry)
 	card.words.Text = text
 	card.slab.gui.Size = UDim2.fromOffset(Bold.width(text, 34, "button") + 64, 60)
 end
@@ -82,7 +85,7 @@ end
 local function show(n: number)
 	step, stepTime, effort = n, 0, 0
 	local def = STEPS[n]
-	write(words(def))
+	write(def)
 	place(true)
 	UiKit.pop(card.box, 1.08)
 	UiKit.sound("Notice")
@@ -148,7 +151,7 @@ function Tutorial.hint(id: string)
 		return
 	end
 	task.spawn(UiKit.action, "SetSetting", { key = key, value = true }, true)
-	write(words(Ui.Hints[id]))
+	write(Ui.Hints[id])
 	place(true)
 	UiKit.pop(card.box, 1.08)
 	hintUntil = clock + Ui.HintTime
@@ -168,7 +171,7 @@ local function gift(id: string)
 	UiKit.give(NEEDS[id])
 	hinted[id] = true
 	task.spawn(UiKit.action, "SetSetting", { key = keyOf(id), value = true }, true)
-	write(words(Ui.Hints[id]))
+	write(Ui.Hints[id])
 	place(true)
 	UiKit.pop(card.box, 1.08)
 	UiKit.sound("Notice")
@@ -211,8 +214,8 @@ local function beat(data: any)
 		promise(data.id)
 		return
 	end
-	local text = if BEAT_WORDS[data.id] then words(BEAT_WORDS[data.id]) else data.text
-	if type(text) == "string" and text ~= "" then
+	local text = if BEAT_WORDS[data.id] then BEAT_WORDS[data.id] else data.text
+	if text ~= nil and text ~= "" then
 		write(text)
 		place(true)
 		UiKit.pop(card.box, 1.08)
@@ -381,6 +384,11 @@ end
 function Tutorial.start(_context: any)
 	Net.event("Game").OnClientEvent:Connect(onGame)
 	RunService.RenderStepped:Connect(update)
+	ctx.Input.onKind(function()
+		if placed and type(written) == "table" then
+			write(written)
+		end
+	end)
 end
 
 return Tutorial

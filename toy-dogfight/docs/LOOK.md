@@ -112,7 +112,7 @@ About 29,000 instances in play today; the house is 8,327 parts and 9,598 instanc
 So the house ends about 330 parts lighter; `tests/house.luau` keeps its cap of 9,000, and the builder lowers it to 8,300 at the end.
 - Shadows: 1,413 house parts cast one now. None for things above 100 studs, inside cupboards or under 10 studs long, unless they stand on the table or in a sun stripe. Goal 1,000. Lamps with shadows stay at 3: fire, hood, lantern.
 - No new room lights: 25 today, move them to make pools. New: one light on your own plane.
-- `Kit.fine()` tags pure dressing "Fine"; on Low the client takes those models out of the world (vfx, `Quality`).
+- `Kit.fine()` tags pure dressing "Fine"; on Low the client does not draw those models (`client/Lighten`).
 - Any step that costs more than 3 frames a second on Syed's phone is cut back before the next one starts.
 
 ## 5. Order of work
