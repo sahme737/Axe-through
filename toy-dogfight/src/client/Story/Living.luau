@@ -166,25 +166,32 @@ local function corner(p: Pen.Pen)
 	end
 	p.block(white, v3(w + 10, 4, 3), v3(cx, WIN.y1 + 3, z + 1))
 	-- the sofa: its near arm goes under the table
-	p.block(leather, v3(7.4, 22, 34), v3(5, -13, -9))
-	p.drum(leather, v3(5, -5.8, -9), Z, 9.2, 35)
-	p.block(leather, v3(112, 26, 9), v3(57, -14, -21))
-	p.drum(leather, v3(57, 0.6, -22), X, 10, 110)
-	for i = 0, 2 do
-		p.block(leather, v3(30.6, 13, 26), v3(25 + i * 31, -19, -4))
-		p.ball(leather, v3(30.6, 4, 24), v3(25 + i * 31, -12.4, -4))
-		for k = 0, 3 do
-			p.ball(dark, v3(1.5, 1.5, 0.8), v3(14 + i * 31 + k * 7.6, -9 + k % 2 * 5, -16.6))
+	if not p.sculpt("seats", "sofa", cfn(57, FLOOR, -9) * ang(0, math.pi, 0)) then
+		p.block(leather, v3(7.4, 22, 34), v3(5, -13, -9))
+		p.drum(leather, v3(5, -5.8, -9), Z, 9.2, 35)
+		p.block(leather, v3(112, 26, 9), v3(57, -14, -21))
+		p.drum(leather, v3(57, 0.6, -22), X, 10, 110)
+		for i = 0, 2 do
+			p.block(leather, v3(30.6, 13, 26), v3(25 + i * 31, -19, -4))
+			p.ball(leather, v3(30.6, 4, 24), v3(25 + i * 31, -12.4, -4))
+			for k = 0, 3 do
+				p.ball(dark, v3(1.5, 1.5, 0.8), v3(14 + i * 31 + k * 7.6, -9 + k % 2 * 5, -16.6))
+			end
 		end
 	end
 	-- the mantel
 	local b = p.at(cfn(-57, 0, 23) * ang(0, rad(90), 0)) -- +z comes out of the breast
 	b.block(green, v3(80, 124, 40), v3(0, 16, -20))
-	b.block(L.marble, v3(77, 1.6, 17), v3(0, 1.6, 3))
-	b.block(L.marble, v3(74, 1.4, 14), v3(0, 0.1, 2))
-	b.block(L.marble, v3(66, 4, 4), v3(0, -2.6, 2))
+	local marble = b.sculpt("living", "hearth", v3(0, FLOOR, -46))
+	if not marble then
+		b.block(L.marble, v3(77, 1.6, 17), v3(0, 1.6, 3))
+		b.block(L.marble, v3(74, 1.4, 14), v3(0, 0.1, 2))
+		b.block(L.marble, v3(66, 4, 4), v3(0, -2.6, 2))
+	end
 	for _, s in { -1, 1 } do
-		b.block(L.marble, v3(9, 39, 3.4), v3(s * 28.5, -23, 1.7))
+		if not marble then
+			b.block(L.marble, v3(9, 39, 3.4), v3(s * 28.5, -23, 1.7))
+		end
 		b.drum(L.brass, v3(s * 11, 3, 4), Y, 5, 0.8)
 		b.rod(L.brass, v3(s * 11, 3, 4), v3(s * 11, 8, 4), 1)
 		b.drum(L.ivory, v3(s * 11, 11, 4), Y, 1.8, 7)
@@ -259,6 +266,9 @@ end
 
 local function radio(p: Pen.Pen): Pen.Pen
 	local r = p.at(cfn(18.5, 0, -11.5) * ang(0, rad(-24), 0) * cfn(0, 0, 0))
+	if r.sculpt("table", "radio") then
+		return r
+	end
 	r.block(L.mahogany, v3(13, 8.4, 5), v3(0, 4.8, 0))
 	r.drum(L.mahogany, v3(0, 8.8, 0), Z, 13, 5)
 	r.drum({ c = rgb(76, 38, 28), m = M.Wood, r = 0.1 }, v3(0, 8.8, 0), Z, 13.5, 4)
@@ -308,47 +318,59 @@ local function clutter(p: Pen.Pen)
 		p.block(L.ink, v3(0.14, 0.04, if i % 3 == 0 then 1.1 else 0.6), v3(-25.5 + i * 3, 0.27, 5.8))
 	end
 	-- a pile of books
-	local tall = 0
-	for i, spec in
-		{
-			{ 13, 3.2, 10, rgb(104, 36, 32) },
-			{ 12, 2.6, 9.4, rgb(44, 66, 60) },
-			{ 11, 3.2, 9, rgb(158, 118, 58) },
-			{ 10, 2.4, 8.4, rgb(38, 48, 84) },
-		}
-	do
-		local b = p.at(cfn(BOOKS + Y * tall) * ang(0, rad(({ 4, -7, 8, -3 })[i]), 0))
-		local w, h, d = spec[1] :: number, spec[2] :: number, spec[3] :: number
-		local cover: Pen.Look = { c = spec[4] :: Color3, m = M.Leather, r = 0.04 }
-		b.block(cover, v3(w, 0.36, d), v3(0, 0.18, 0))
-		b.block(cover, v3(w, 0.36, d), v3(0, h - 0.18, 0))
-		b.block(cover, v3(w, h, 0.5), v3(0, h / 2, d / 2))
-		b.block({ c = rgb(220, 204, 170) }, v3(w - 0.7, h - 0.7, d - 0.7), v3(0, h / 2, -0.2))
-		for _, x in { -0.34, 0.34 } do
-			b.block(L.brassDark, v3(0.4, h + 0.06, 0.6), v3(x * w, h / 2, d / 2))
+	if not p.sculpt("table", "books", BOOKS) then
+		local tall = 0
+		for i, spec in
+			{
+				{ 13, 3.2, 10, rgb(104, 36, 32) },
+				{ 12, 2.6, 9.4, rgb(44, 66, 60) },
+				{ 11, 3.2, 9, rgb(158, 118, 58) },
+				{ 10, 2.4, 8.4, rgb(38, 48, 84) },
+			}
+		do
+			local b = p.at(cfn(BOOKS + Y * tall) * ang(0, rad(({ 4, -7, 8, -3 })[i]), 0))
+			local w, h, d = spec[1] :: number, spec[2] :: number, spec[3] :: number
+			local cover: Pen.Look = { c = spec[4] :: Color3, m = M.Leather, r = 0.04 }
+			b.block(cover, v3(w, 0.36, d), v3(0, 0.18, 0))
+			b.block(cover, v3(w, 0.36, d), v3(0, h - 0.18, 0))
+			b.block(cover, v3(w, h, 0.5), v3(0, h / 2, d / 2))
+			b.block({ c = rgb(220, 204, 170) }, v3(w - 0.7, h - 0.7, d - 0.7), v3(0, h / 2, -0.2))
+			for _, x in { -0.34, 0.34 } do
+				b.block(L.brassDark, v3(0.4, h + 0.06, 0.6), v3(x * w, h / 2, d / 2))
+			end
+			b.block(L.brassDark, v3(w * 0.36, h * 0.3, 0.6), v3(0, h * 0.5, d / 2))
+			tall += h
 		end
-		b.block(L.brassDark, v3(w * 0.36, h * 0.3, 0.6), v3(0, h * 0.5, d / 2))
-		tall += h
 	end
 	-- sugar, a pencil, the evening paper
 	local sugar: Pen.Look = { c = rgb(242, 236, 224), m = M.Sand }
 	for _, s in { v3(8.8, 1.1, -7), v3(8.4, 3.3, -6.4), v3(11.4, 1.1, -5.4), v3(9.4, 1.1, -10), v3(12.4, 1.1, -8.4) } do
-		p.block(sugar, v3(2.2, 2.2, 2.2), cfn(s) * ang(0, rad(s.X * 37), 0))
+		local cf = cfn(s) * ang(0, rad(s.X * 37), 0)
+		if not p.sculpt("table", "sugar", cf) then
+			p.block(sugar, v3(2.2, 2.2, 2.2), cf)
+		end
 	end
 	local pencil = p.at(cfn(2, 0.6, -14) * ang(0, rad(4), 0))
-	pencil.rod({ c = rgb(206, 158, 40), r = 0.1 }, v3(-9, 0, 0), v3(8, 0, 0), 1.1)
-	pencil.rod(L.pine, v3(8, 0, 0), v3(9.4, 0, 0), 0.8)
-	pencil.rod(L.ink, v3(9.4, 0, 0), v3(10, 0, 0), 0.36)
-	pencil.rod(L.brassDark, v3(-10.2, 0, 0), v3(-9, 0, 0), 1.16)
-	pencil.rod({ c = rgb(190, 98, 92) }, v3(-11.4, 0, 0), v3(-10.2, 0, 0), 1.1)
+	if not pencil.sculpt("table", "pencil") then
+		pencil.rod({ c = rgb(206, 158, 40), r = 0.1 }, v3(-9, 0, 0), v3(8, 0, 0), 1.1)
+		pencil.rod(L.pine, v3(8, 0, 0), v3(9.4, 0, 0), 0.8)
+		pencil.rod(L.ink, v3(9.4, 0, 0), v3(10, 0, 0), 0.36)
+		pencil.rod(L.brassDark, v3(-10.2, 0, 0), v3(-9, 0, 0), 1.16)
+		pencil.rod({ c = rgb(190, 98, 92) }, v3(-11.4, 0, 0), v3(-10.2, 0, 0), 1.1)
+	end
 	local news = p.at(cfn(19, 0.06, -1.6) * ang(0, rad(-16), 0))
-	news.block({ c = rgb(222, 210, 180) }, v3(14, 0.1, 10), ZERO)
-	for i = 0, 5 do
-		news.block({ c = rgb(110, 100, 88) }, v3(5.6, 0.03, 0.3), v3(-3.3, 0.07, -3.6 + i * 1.2))
-		news.block({ c = rgb(110, 100, 88) }, v3(5.6, 0.03, 0.3), v3(3.3, 0.07, -2.4 + i * 1.2))
+	if not news.sculpt("table", "news") then
+		news.block({ c = rgb(222, 210, 180) }, v3(14, 0.1, 10), ZERO)
+		for i = 0, 5 do
+			news.block({ c = rgb(110, 100, 88) }, v3(5.6, 0.03, 0.3), v3(-3.3, 0.07, -3.6 + i * 1.2))
+			news.block({ c = rgb(110, 100, 88) }, v3(5.6, 0.03, 0.3), v3(3.3, 0.07, -2.4 + i * 1.2))
+		end
 	end
 	-- a deck chair made of two matches and a stamp-sized strip of linen
 	local d = p.at(cfn(19.2, 0, -2.2) * ang(0, rad(38), 0))
+	if d.sculpt("keepsake", "deckchair") then
+		return
+	end
 	for _, s in { -1, 1 } do
 		d.rod(L.pine, v3(s * 1.5, 0.1, -2.4), v3(s * 1.5, 4.4, 2.6), 0.26)
 		d.rod(L.pine, v3(s * 1.7, 0.1, 2), v3(s * 1.7, 2.6, -1.2), 0.26)
@@ -369,42 +391,51 @@ end
 local function cup(parent: Instance, origin: CFrame, chipped: boolean?): Pen.Group
 	local body, q = Pen.group(parent, "Cup")
 	local rim: Pen.Look = { c = rgb(176, 124, 48), r = 0.05 } -- paint, not metal: the sun stands right behind it
-	q.drum(L.china, v3(0, 0.3, 0), Y, 13, 0.4)
-	q.drum(L.gold, v3(0, 0.42, 0), Y, 13.1, 0.14)
-	q.drum(L.china, v3(0, 0.48, 0), Y, 12.5, 0.14)
-	q.drum(L.chinaBlue, v3(0, 0.56, 0), Y, 10.6, 0.06)
-	q.drum(L.china, v3(0, 0.6, 0), Y, 9.8, 0.08)
-	q.drum(L.china, v3(0, 0.9, 0), Y, 5.6, 0.8)
-	local n = 20
-	for i = 0, n - 1 do -- the wall: staves, so that it is really hollow
-		local turned = ang(0, i / n * math.pi * 2, 0)
-		local gone = if not chipped then 0 elseif i == 1 then 1.7 elseif i == 0 or i == 2 then 1.1 elseif i == 3 then 0.5 else 0
-		q.block(L.china, v3(1.56, 3.7 - gone, 0.34), turned * cfn(0, 4.8 - gone / 2, 4.72) * ang(rad(3), 0, 0))
-		if gone == 0 then
-			q.block(L.chinaBlue, v3(1.60, 0.62, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
-			q.block(rim, v3(1.61, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
-		else -- a piece is out of the rim: bare clay
-			q.block(
-				{ c = rgb(150, 124, 98), m = M.Slate },
-				v3(1.56, 0.14, 0.36),
-				turned * cfn(0, 6.66 - gone, 4.8) * ang(0, 0, rad(i * 14 - 18))
+	if not q.sculpt("table", if chipped then "chipped" else "cup") then
+		q.drum(L.china, v3(0, 0.3, 0), Y, 13, 0.4)
+		q.drum(L.gold, v3(0, 0.42, 0), Y, 13.1, 0.14)
+		q.drum(L.china, v3(0, 0.48, 0), Y, 12.5, 0.14)
+		q.drum(L.chinaBlue, v3(0, 0.56, 0), Y, 10.6, 0.06)
+		q.drum(L.china, v3(0, 0.6, 0), Y, 9.8, 0.08)
+		q.drum(L.china, v3(0, 0.9, 0), Y, 5.6, 0.8)
+		local wall: Pen.Look, band: Pen.Look = table.clone(L.china), table.clone(L.chinaBlue)
+		wall.sharp, band.sharp, rim.sharp = true, true, true -- rounded staves would show every seam
+		local n = 20
+		for i = 0, n - 1 do -- the wall: staves, so that it is really hollow
+			local turned = ang(0, i / n * math.pi * 2, 0)
+			local gone = if not chipped then 0 elseif i == 1 then 1.7 elseif i == 0 or i == 2 then 1.1 elseif i == 3 then 0.5 else 0
+			q.block(wall, v3(1.56, 3.7 - gone, 0.34), turned * cfn(0, 4.8 - gone / 2, 4.72) * ang(rad(3), 0, 0))
+			if gone == 0 then
+				q.block(band, v3(1.60, 0.62, 0.4), turned * cfn(0, 5.7, 4.77) * ang(rad(3), 0, 0))
+				q.block(rim, v3(1.61, 0.14, 0.46), turned * cfn(0, 6.66, 4.84))
+			else -- a piece is out of the rim: bare clay
+				q.block(
+					{ c = rgb(150, 124, 98), m = M.Slate },
+					v3(1.56, 0.14, 0.36),
+					turned * cfn(0, 6.66 - gone, 4.8) * ang(0, 0, rad(i * 14 - 18))
+				)
+			end
+			q.block(wall, v3(1.42, 2.7, 0.34), turned * cfn(0, 2.15, 3.72) * ang(rad(42), 0, 0))
+		end
+		if chipped then -- and a crack runs down from there
+			local down = ang(0, rad(15), 0)
+			for i, x in { 0, 0.22, 0.02, 0.3, 0.16 } do
+				q.block(
+					L.ink,
+					v3(0.07, 0.62, 0.08),
+					down * cfn(x, 5 - i * 0.5, 4.88 - i * 0.03) * ang(rad(3), 0, rad(if i % 2 == 0 then -24 else 24))
+				)
+			end
+		end
+		for i = 0, 6 do
+			local a, c = rad(-74 + i * 24), rad(-50 + i * 24)
+			q.rod(
+				L.china,
+				v3(-4.5 - math.cos(a) * 2.6, 4.2 + math.sin(a) * 2, 0),
+				v3(-4.5 - math.cos(c) * 2.6, 4.2 + math.sin(c) * 2, 0),
+				0.7
 			)
 		end
-		q.block(L.china, v3(1.42, 2.7, 0.34), turned * cfn(0, 2.15, 3.72) * ang(rad(42), 0, 0))
-	end
-	if chipped then -- and a crack runs down from there
-		local down = ang(0, rad(15), 0)
-		for i, x in { 0, 0.22, 0.02, 0.3, 0.16 } do
-			q.block(
-				L.ink,
-				v3(0.07, 0.62, 0.08),
-				down * cfn(x, 5 - i * 0.5, 4.88 - i * 0.03) * ang(rad(3), 0, rad(if i % 2 == 0 then -24 else 24))
-			)
-		end
-	end
-	for i = 0, 6 do
-		local a, c = rad(-74 + i * 24), rad(-50 + i * 24)
-		q.rod(L.china, v3(-4.5 - math.cos(a) * 2.6, 4.2 + math.sin(a) * 2, 0), v3(-4.5 - math.cos(c) * 2.6, 4.2 + math.sin(c) * 2, 0), 0.7)
 	end
 	q.drum(L.tea, v3(0, 5.4, 0), Y, 9.3, 0.3)
 	q.ball({ c = rgb(214, 134, 72), t = 0.72 }, v3(3.4, 0.05, 1.5), cfn(-1.6, 5.56, -1.8) * ang(0, rad(24), 0)) -- the window in it
@@ -415,20 +446,22 @@ end
 -- A stump in a brass dish. It burns until they come
 local function candle(parent: Instance, p: Pen.Pen): Pen.Group
 	local q = p.at(CANDLE)
-	q.drum(L.brass, v3(0, 0.3, 0), Y, 7, 0.5)
-	q.drum(L.brassDark, v3(0, 0.6, 0), Y, 6.2, 0.3)
-	q.drum(L.brass, v3(0, 1.3, 0), Y, 3.6, 1.4)
-	local wax: Pen.Look = { c = rgb(214, 196, 158), r = 0.05 }
-	q.drum(wax, v3(0, 3.6, 0), Y, 3, 5.2)
-	for i, d in { { 0.2, 3 }, { 1.7, 5 }, { 2.9, 2.2 }, { 4.4, 4 } } do
-		q.rod(
-			wax,
-			v3(math.cos(d[1]) * 1.4, 6.2, math.sin(d[1]) * 1.4),
-			v3(math.cos(d[1]) * 1.6, 6.2 - d[2] * 0.8, math.sin(d[1]) * 1.6),
-			0.5 + i % 2 * 0.14
-		)
+	if not q.sculpt("keepsake", "candle") then
+		q.drum(L.brass, v3(0, 0.3, 0), Y, 7, 0.5)
+		q.drum(L.brassDark, v3(0, 0.6, 0), Y, 6.2, 0.3)
+		q.drum(L.brass, v3(0, 1.3, 0), Y, 3.6, 1.4)
+		local wax: Pen.Look = { c = rgb(214, 196, 158), r = 0.05 }
+		q.drum(wax, v3(0, 3.6, 0), Y, 3, 5.2)
+		for i, d in { { 0.2, 3 }, { 1.7, 5 }, { 2.9, 2.2 }, { 4.4, 4 } } do
+			q.rod(
+				wax,
+				v3(math.cos(d[1]) * 1.4, 6.2, math.sin(d[1]) * 1.4),
+				v3(math.cos(d[1]) * 1.6, 6.2 - d[2] * 0.8, math.sin(d[1]) * 1.6),
+				0.5 + i % 2 * 0.14
+			)
+		end
+		q.rod(L.soot, v3(0, 6, 0), v3(0.1, 7, 0), 0.16)
 	end
-	q.rod(L.soot, v3(0, 6, 0), v3(0.1, 7, 0), 0.16)
 	local flame, f = Pen.group(parent, "Flame")
 	f.ball({ c = rgb(255, 150, 52), m = M.Neon, t = 0.2 }, v3(1.1, 2.6, 1.1), v3(0, 1.1, 0))
 	f.ball({ c = rgb(255, 224, 150), m = M.Neon }, v3(0.6, 1.5, 0.6), v3(0, 0.8, 0))
@@ -506,12 +539,16 @@ function Living.build(parent: Instance, origin: CFrame, real: boolean, chipped: 
 
 	local tea = cup(model, origin, chipped)
 	local seat, sq = Pen.group(model, "Sugar") -- the lump Hatch sits on
-	sq.block({ c = rgb(242, 236, 224), m = M.Sand }, v3(2.2, 2.2, 2.2), ang(0, rad(-89), 0))
+	if not sq.sculpt("table", "sugar", ang(0, rad(-89), 0)) then
+		sq.block({ c = rgb(242, 236, 224), m = M.Sand }, v3(2.2, 2.2, 2.2), ang(0, rad(-89), 0))
+	end
 	seat.place(origin * cfn(-2.4, 1.1, 4.2))
 	local spoon, sp = Pen.group(model, "Spoon")
-	sp.rod(L.steel, v3(0, 0.6, 0), v3(0, 12.4, 0), 0.4)
-	sp.ball(L.steel, v3(2, 3.2, 0.6), v3(0, -0.6, 0))
-	sp.ball(L.steel, v3(1, 1.8, 0.5), v3(0, 12.4, 0))
+	if not sp.sculpt("table", "spoon") then
+		sp.rod(L.steel, v3(0, 0.6, 0), v3(0, 12.4, 0), 0.4)
+		sp.ball(L.steel, v3(2, 3.2, 0.6), v3(0, -0.6, 0))
+		sp.ball(L.steel, v3(1, 1.8, 0.5), v3(0, 12.4, 0))
+	end
 	local rings = {}
 	for i = 1, 4 do
 		rings[i] = {

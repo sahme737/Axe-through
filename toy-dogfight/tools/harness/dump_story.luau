@@ -1,5 +1,5 @@
 --!nocheck
--- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair]
+-- lune run tools/harness/dump_story.luau out.json <film> [real|-] [seconds,seconds...|-] [people] [hat|hair|-] [soft|full|all]
 -- A cutscene at the given moments (left out: three per shot) for tools/blender/render_story.py. "real": the opening in the real house, which
 -- is written to <out>.house.json as well.
 -- Moments as "every 24 0 71": the frames 0 to 71 of a video at 24 a second. The particles then live on from one frame to the next.
@@ -18,6 +18,10 @@ require("@lune/roblox").implementMethod("WorldRoot", "BulkMoveTo", function(_, p
 end)
 local h = require("../harness").new({ side = "server", quiet = true })
 h.require("Shared/Net")
+if process.args[7] == "soft" or process.args[7] == "full" or process.args[7] == "all" then
+	-- with the rounded meshes of Shared/Soft; full: the furniture too; all: people, planes and things as well (tools/blender/smooth/web.py)
+	require("../harness/soft")(h, nil, ({ full = "furniture", all = "all" })[process.args[7]])
+end
 if real then
 	h.require("Server/House/Garden").pretend = false
 	h.require("Shared/Layout").use("House")
@@ -93,6 +97,9 @@ end
 local SKIN = { { 226, 172, 130 }, { 128, 84, 60 }, { 244, 204, 170 } }
 local SHIRT = { { 46, 108, 128 }, { 196, 148, 48 }, { 104, 62, 120 } }
 local HAIR = { { 70, 42, 26 }, { 28, 24, 26 }, { 196, 142, 70 } }
+-- "all": round shapes for them (tools/blender/smooth/web.py). In the game they are the players' own avatars
+local ROUND = { Head = "head", UpperTorso = "torso", LowerTorso = "torso", LeftHand = "hand", RightHand = "hand", Handle = "hair" }
+local round = process.args[7] == "all"
 local function people3(root)
 	for _, d in root:GetDescendants() do
 		if d.Name == "FaceMark" then
@@ -110,18 +117,38 @@ local function people3(root)
 			for _, p in rider:GetDescendants() do
 				if p:IsA("BasePart") then
 					local name = p.Name
-					p.Color = if name == "Head" or name:find("Hand")
+					if round then
+						local shape = ROUND[name] or (name:find("Arm") and "limb")
+						p:SetAttribute("Key", shape and "avatar_" .. shape .. "_Plain")
+					end
+					p.Color = if name == "Head"
+							or name == "LeftHand"
+							or name == "RightHand"
 						then c(SKIN)
 						elseif name:find("Torso") or name:find("Arm") then c(SHIRT)
 						else c(HAIR)
 					if name == "Head" then
 						local s = p.Size
-						for _, spot in { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } } do
-							local e = h.env.Instance.new("Part")
+						local spots = { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } }
+						if round then
+							spots = {
+								{ -0.17, 0, 0.09, 0.17 },
+								{ 0.17, 0, 0.09, 0.17 },
+								{ -0.055, -0.2, 0.12, 0.035, -8 },
+								{ 0.055, -0.2, 0.12, 0.035, 8 },
+							}
+						end
+						for _, spot in spots do
+							local e = h.env.Instance.new(if round then "MeshPart" else "Part")
+							if round then
+								e:SetAttribute("Key", "avatar_eye_Plain")
+							end
 							e.Name = "FaceMark"
 							e.Color = h.env.Color3.fromRGB(38, 26, 28)
 							e.Size = h.env.Vector3.new(spot[3] * s.X, spot[4] * s.Y, 0.03)
-							e.CFrame = p.CFrame * h.env.CFrame.new(spot[1] * s.X, spot[2] * s.Y, -s.Z / 2 - 0.01)
+							e.CFrame = p.CFrame
+								* h.env.CFrame.new(spot[1] * s.X, spot[2] * s.Y, -s.Z / 2 - (if round then -0.004 else 0.01))
+								* h.env.CFrame.Angles(0, 0, math.rad(spot[5] or 0))
 							e.Parent = p
 						end
 					end

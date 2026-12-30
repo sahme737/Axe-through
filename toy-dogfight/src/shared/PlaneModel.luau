@@ -1182,7 +1182,7 @@ local function rankOf(look: any): number
 end
 
 -- Slots that change colour with the look, by piece. Works for parts and uploaded meshes alike.
-local function recolorFor(look: Types.Look): { [string]: string }
+local function recolorFor(look: Types.Look, sculpted: boolean?): { [string]: string }
 	local out: { [string]: string } = {}
 	-- Gold stripes on golden map paper would drown the team colour, so an explorer keeps white ones.
 	local explorer = Paints.designOf(look.decal) == "explorer"
@@ -1191,6 +1191,9 @@ local function recolorFor(look: Types.Look): { [string]: string }
 		if explorer then
 			out[piece .. ".Top"] = "Map"
 			out[piece .. ".Paint"] = "Map"
+			if sculpted then -- its wing is one mesh, "Team", tip and all
+				out[piece .. ".Team"] = "Map"
+			end
 		end
 		if gold then
 			out[piece .. ".Stripe"] = "Gold"
@@ -1345,6 +1348,9 @@ export type BuildOptions = { detail: boolean?, scale: number?, fine: boolean?, g
 -- The uploaded jets are baked: one hull with worn metal, panel lines and numbers in its pictures. Whole or not at all, or the
 -- hull would sit inside the parts. Your paint is the colour of the hull under all that wear; its pattern does not show.
 local function bakedSet(planeId: string, show: boolean): string?
+	if planeId == "saucer" then
+		return nil -- sculpted like the propeller planes
+	end
 	for _, set in if show then { planeId .. "Menu", planeId } else { planeId } do
 		if MeshKit.whole(set) and Jets.Labels[planeId] then
 			return set
@@ -1353,13 +1359,34 @@ local function bakedSet(planeId: string, show: boolean): string?
 	return nil
 end
 
+-- A toy plane with its uploaded, sculpted meshes (tools/blender/smooth/planes.py): the same measures as the parts, so all that is
+-- added to a plane fits both. The colours of the player show through its pictures. Whole or not at all.
+local function sculpted(planeId: string): boolean
+	return (Jets.Labels[planeId] == nil or planeId == "saucer") and MeshKit.whole(planeId)
+end
+
+-- What the pictures of a sculpted plane show already
+local function bare(specs: { Spec }): { Spec }
+	local out: { Spec } = {}
+	for _, spec in specs do
+		if spec.group ~= "lines" then
+			table.insert(out, spec)
+		end
+	end
+	return out
+end
+
 function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOptions?): Model
 	local full = fullLook(look)
 	local opt: BuildOptions = options or {}
 	local scale = opt.scale or 1
 	local baked = bakedSet(planeId, opt.show == true and opt.detail ~= false)
 	local specs, p = specsFor(planeId, full, opt.fine, opt.gear, opt.detail == false, baked ~= nil)
-	local recolor = recolorFor(full)
+	local smooth = sculpted(planeId)
+	if smooth then
+		specs = bare(specs)
+	end
+	local recolor = recolorFor(full, smooth)
 	local finishes = Paints.finishes(planeId, full)
 	if baked then
 		if Paints.livery(full.team) then
@@ -1379,7 +1406,7 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	local model = MeshKit.build(planeId, specs, finishes, {
 		detail = opt.detail,
 		scale = scale,
-		meshes = if Jets.Labels[planeId] then baked else planeId,
+		meshes = baked or if smooth then planeId else nil,
 		parts = if full.rider and not (baked and CLOSED[planeId]) then { cockpit = true } else nil, -- an uploaded cockpit has the peg pilot in it
 		bare = if opt.gear then nil else { ["wheels.Rubber"] = baked ~= nil }, -- wheels up
 		recolor = recolor,
@@ -1561,11 +1588,33 @@ function PlaneModel.split(planeId: string, look: Types.Look?, options: BuildOpti
 	local scale = opt.scale or 1
 	local specs = specsFor(planeId, full)
 	local finishes = Paints.finishes(planeId, full)
+	local smooth = sculpted(planeId)
+	if smooth then
+		specs = bare(specs)
+	end
 	local out: { [string]: Model } = {}
 	for _, piece in PlaneModel.Order do
 		local mine, center = PlaneModel.pieceSpecs(specs, piece)
-		local model =
-			MeshKit.build(piece, mine, finishes, { detail = opt.detail, scale = scale, root = "Root", recolor = recolorFor(full) })
+		local others: { [string]: boolean } = { cockpit = full.rider == true }
+		for _, other in PlaneModel.Order do
+			others[other] = others[other] or other ~= piece
+		end
+		local model = MeshKit.build(piece, mine, finishes, {
+			detail = opt.detail,
+			scale = scale,
+			root = "Root",
+			recolor = recolorFor(full, smooth),
+			meshes = if smooth then planeId else nil,
+			parts = others,
+		})
+		local root = model.PrimaryPart :: BasePart
+		for _, d in model:GetChildren() do -- meshes know their place on the plane, here they stand about their own middle
+			local joint = if d:IsA("MeshPart") then root:FindFirstChild(d.Name) else nil
+			if joint and joint:IsA("JointInstance") then
+				joint.C0 = CFrame.new(-center * scale) * joint.C0;
+				(d :: BasePart).CFrame = joint.C0
+			end
+		end
 		model:SetAttribute("Piece", piece)
 		local offset = CFrame.new(center * scale)
 		for _, d in model:GetChildren() do

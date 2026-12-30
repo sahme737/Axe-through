@@ -15,7 +15,7 @@ const core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
 const html = `<!doctype html><style>*{margin:0}body{overflow:hidden;background:#000}canvas{position:absolute;inset:0}#w{position:absolute;left:0;right:0;bottom:2.8%;text-align:center;font:700 ${H * 0.075}px "DejaVu Sans Condensed",sans-serif;color:#fff;-webkit-text-stroke:${H * 0.014}px #140e12;paint-order:stroke fill}#w span{display:inline-block;padding:.05em .45em .12em;border-radius:.2em;background:#140e12b3}#w small{display:block;font-size:68%;color:#ffc45a}</style><div id=c></div><div id=w></div>
 <script type=importmap>{"imports":{"three":"${mod(three)}","three-core":"${mod(core)}"}}</script><script type=module>import * as THREE from "three";window.THREE=THREE;window.ready=true</script>`;
 
-function setup([W, H, fast]) {
+function setup([W, H, fast, soft]) {
 	const T = window.THREE, S = (window.S = { fast }), taps = fast ? 40 : 72; // fast: for videos
 	const r = (S.r = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }));
 	r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.NoToneMapping; r.outputColorSpace = T.LinearSRGBColorSpace;
@@ -25,7 +25,12 @@ function setup([W, H, fast]) {
 	wedge.setAttribute("position", new T.Float32BufferAttribute(P, 3)); wedge.computeVertexNormals();
 	const cyl = new T.CylinderGeometry(.5, .5, 1, 28); cyl.rotateZ(Math.PI / 2);
 	const ball = new T.SphereGeometry(.5, 26, 16);
-	S.geo = { Block: new T.BoxGeometry(1, 1, 1), Cylinder: cyl, Ball: ball, Egg: ball, Wedge: wedge };
+	S.geo = {}; for (const [k, g] of Object.entries(soft)) { const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(g.p, 3)); q.setAttribute("normal", new T.Float32BufferAttribute(g.n, 3)); q.setIndex(g.i); S.geo[k] = q; }
+	S.skin = {}; S.baked = async (list) => { // finished meshes with pictures: tools/blender/furniture
+		for (const [k, g] of Object.entries(list.geo)) { const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(g.p, 3)); q.setAttribute("normal", new T.Float32BufferAttribute(g.n, 3)); q.setAttribute("uv", new T.Float32BufferAttribute(g.u, 2)); S.geo[k] = q; }
+		for (const [k, maps] of Object.entries(list.skin)) { const t = {}; for (const [m, u] of Object.entries(maps)) { t[m] = await new T.TextureLoader().loadAsync(u); t[m].anisotropy = 8; if (m === "Color") t[m].colorSpace = T.SRGBColorSpace; } S.skin[k] = t; }
+	};
+	Object.assign(S.geo, { Block: new T.BoxGeometry(1, 1, 1), Cylinder: cyl, Ball: ball, Egg: ball, Wedge: wedge });
 	const lin = (c) => new T.Color().setRGB(c[0], c[1], c[2], T.SRGBColorSpace);
 	S.lin = lin;
 	const grain = (kind) => (m) => {
@@ -54,7 +59,7 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h
 			groups.get(key).list.push(p);
 		}
 		for (const { p, neon, clear, cast, list } of groups.values()) {
-			const m = S.mat(p.m, neon, clear > 0); if (clear) { m.opacity = 1 - clear; }
+			const skin = S.skin[p.s.split("_")[0]], own = skin && !/_(Plain|Canopy|Eye)$/.test(p.s), m = own ? new T.MeshStandardMaterial({ map: skin.Color, normalMap: skin.Normal || null, roughnessMap: skin.Roughness, metalnessMap: skin.Metalness || null, roughness: 1, metalness: skin.Metalness ? 1 : 0 }) : S.mat(p.m, neon, clear > 0); if (clear) { m.opacity = 1 - clear; } if (own) m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace("#include <map_fragment>", "").replace("#include <color_fragment>", "vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = mix(vColor.rgb, pic.rgb, pic.a);"); }; // Overlay: the part's colour where the picture is clear
 			const mesh = new T.InstancedMesh(S.geo[p.s] || S.geo.Block, m, list.length), M = new T.Matrix4();
 			list.forEach((q, i) => {
 				const c = q.c, z = q.z; M.set(c[3] * z[0], c[4] * z[1], c[5] * z[2], c[0], c[6] * z[0], c[7] * z[1], c[8] * z[2], c[1], c[9] * z[0], c[10] * z[1], c[11] * z[2], c[2], 0, 0, 0, 1);
@@ -141,15 +146,21 @@ void main(){float r=length(u.xy),a;if(w.y>.5)a=exp(-r*r*9.);else{float q=n(u.xy*
 }
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: W, height: H } }); page.on("console", (m) => m.type() === "error" && console.log(m.text().slice(0, 400))); page.on("pageerror", (e) => console.log(e.message));
-await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H, !!process.env.JPG]);
+await page.setContent(html); await page.waitForFunction("window.ready"); await page.evaluate(setup, [W, H, !!process.env.JPG, JSON.parse(fs.readFileSync(new URL("../blender/soft/soft.json", import.meta.url)))]);
 const frames = JSON.parse(fs.readFileSync(IN)), only = ONLY.split(",").filter((x) => x && x !== "-").map(Number), hf = IN + ".house.json", house = fs.existsSync(hf) ? JSON.parse(fs.readFileSync(hf)) : null;
-let sent = false;
+let sent = false; const known = new Set(), books = {};
 for (const [i, f] of frames.entries()) {
 	if (only.length && !only.includes(i + 1)) continue;
 	const png = path.join(OUT, f.name + (process.env.JPG ? ".jpg" : ".png"));
 	if (fs.existsSync(png) && fs.statSync(png).mtimeMs > fs.statSync(IN).mtimeMs) continue; // it broke off half way: go on from there
 	for (const key of ['beams', 'skies', 'signs', 'mist']) if (!Array.isArray(f[key])) f[key] = []; // an empty table of Lua's
 	const { parts, lights } = JSON.parse(fs.readFileSync(f.file));
+	const missing = [...new Set([...parts, ...(house && !sent ? house.parts : [])].map((p) => p.s))].filter((s) => s.includes("_") && !s.startsWith("soft_") && !known.has(s)); // from build/furniture, or $BAKED
+	if (missing.length) {
+		const list = { geo: {}, skin: {} }, dirs = (process.env.BAKED || new URL("../../build/furniture", import.meta.url).pathname).split(":");
+		for (const k of missing) { known.add(k); const g = k.split("_")[0]; for (const d of dirs) { const f = `${d}/${g}.json`; if (!fs.existsSync(f)) continue; list.geo[k] = (books[f] ??= JSON.parse(fs.readFileSync(f)))[k]; if (!list.geo[k]) { delete list.geo[k]; continue; } if (!known.has(g)) { known.add(g); list.skin[g] = {}; for (const m of ["Color", "Normal", "Roughness", "Metalness"]) if (fs.existsSync(`${d}/${g}_${m}.png`)) list.skin[g][m] = "data:image/png;base64," + fs.readFileSync(`${d}/${g}_${m}.png`).toString("base64"); } } }
+		for (const g of new Set(Object.keys(list.geo).map((k) => k.split("_")[0]))) await page.evaluate((l) => window.S.baked(l), { geo: Object.fromEntries(Object.entries(list.geo).filter(([k]) => k.startsWith(g + "_"))), skin: list.skin[g] ? { [g]: list.skin[g] } : {} }); // one set at a time: all at once is too much for the page
+	}
 	const near = house && !sent && house.parts.filter((p) => Math.max(...p.z) > .5);
 	sent = true;
 	await page.evaluate(shoot, [f, parts, lights, near, W, H, PLAIN === "plain"]);

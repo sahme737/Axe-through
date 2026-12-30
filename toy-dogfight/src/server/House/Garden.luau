@@ -7,9 +7,11 @@
 -- Terrain (the headless tests), builds them from parts instead, and leaves out the ivy and the loose sprays of leaves.
 -- The low sun comes in from +Z. Anything big and leafy stays under Garden.ceiling(z), or it would put the room in the
 -- shade; parts out here cast no shadow at all.
+-- With the meshes of tools/blender/furniture/garden.py the trees, hedges and ivy are those, and the ground alone stays Terrain.
 -- Names others use: "RainOutside" (vfx may switch the rain on), "WashingLine" with one model "Cloth" per garment
 -- (pivot at the peg), "CatLedge" (where Shared/CatModel sits).
 local Models = require(game:GetService("ReplicatedStorage").Shared.Config.Models)
+local Sculpt = require(game:GetService("ReplicatedStorage").Shared.Sculpt)
 local Kit = require(script.Parent.Kit)
 type Kit = Kit.Kit
 type Look = Kit.Look
@@ -59,11 +61,34 @@ local CROWNS: { { number } } = {
 	{ 424, 88, 334, 26 },
 }
 
+local IVY: { { number } } = {
+	{ -430, 40, 15 },
+	{ -412, 62, 17 },
+	{ -390, 78, 12 },
+	{ 24, 60, 13 },
+	{ 40, 76, 15 },
+	{ 62, 72, 10 },
+	{ 300, 66, 14 },
+	{ 320, 80, 11 },
+}
+local SHRUBS: { { number } } =
+	{ { -352, 146, 17 }, { -334, 154, 13 }, { -36, 180, 15 }, { -14, 186, 20 }, { 12, 178, 14 }, { 368, 150, 19 }, { 392, 158, 15 } }
+local FRONT: { { number } } = { { -70, 34, -262, 40 }, { 76, 40, -270, 46 }, { -44, 4, -186, 16 }, { 46, 5, -190, 17 } }
+
+-- The leaves are meshes
+local function meshes(): boolean
+	return Sculpt.has("garden", "crown") and Sculpt.has("garden", "hedge") and Sculpt.has("garden", "trunk")
+end
+
 function Garden.earth(): { Lump }
+	local bare = meshes()
+	local crowns = false
 	local list: { Lump } = {}
 	local rng = Random.new(41)
 	local function put(m: Enum.Material, x: number, y: number, z: number, r: number)
-		table.insert(list, { m = m, at = v3(x, y, z), r = r })
+		if not (bare and (crowns or m == LEAF)) then
+			table.insert(list, { m = m, at = v3(x, y, z), r = r })
+		end
 	end
 	local function slab(m: Enum.Material, x: number, y: number, z: number, size: Vector3)
 		table.insert(list, { m = m, at = v3(x, y, z), r = 0, size = size })
@@ -84,21 +109,11 @@ function Garden.earth(): { Lump }
 		x += r * rng:NextNumber(1.1, 2.6)
 	end
 	-- ivy climbing over the wall in three places
-	for _, i in
-		{
-			{ -430, 40, 15 },
-			{ -412, 62, 17 },
-			{ -390, 78, 12 },
-			{ 24, 60, 13 },
-			{ 40, 76, 15 },
-			{ 62, 72, 10 },
-			{ 300, 66, 14 },
-			{ 320, 80, 11 },
-		}
-	do
+	for _, i in IVY do
 		put(LEAF, i[1], i[2], 362, i[3])
 	end
 	-- crowns: a small dark heart with gaps where the branches show, and around it bunches in three greens, lightest on top
+	crowns = true
 	for n, c in CROWNS do
 		put(SHADE, c[1], c[2] - c[4] * 0.12, c[3] + c[4] * 0.2, c[4] * 0.66)
 		local bunches = if c[4] > 20 then 9 else 6
@@ -112,10 +127,9 @@ function Garden.earth(): { Lump }
 			put(m, c[1] + math.cos(a) * d * 1.12, y, c[3] - rng:NextNumber(-0.1, 0.55) * c[4], r)
 		end
 	end
+	crowns = false
 	-- shrubs by the terrace, below the sills. The hall reaches out to z 154: between x -64 and 64 keep r + 6 clear of it
-	for _, s in
-		{ { -352, 146, 17 }, { -334, 154, 13 }, { -36, 180, 15 }, { -14, 186, 20 }, { 12, 178, 14 }, { 368, 150, 19 }, { 392, 158, 15 } }
-	do
+	for _, s in SHRUBS do
 		put(LEAF, s[1], LAWN + s[3] * 0.4, s[2], s[3])
 	end
 	-- hills beyond the roofs
@@ -124,7 +138,7 @@ function Garden.earth(): { Lump }
 	end
 	-- the front garden, seen only through the fanlight
 	slab(GROUND, 0, LAWN - 4, -300, v3(700, 8, 280))
-	for _, s in { { -70, 34, -262, 40 }, { 76, 40, -270, 46 }, { -44, 4, -186, 16 }, { 46, 5, -190, 17 } } do
+	for _, s in FRONT do
 		put(LEAF, s[1], s[2], s[3], s[4])
 	end
 	return list
@@ -211,11 +225,52 @@ local function limb(k: Kit, points: { Vector3 }, r0: number, r1: number)
 	end
 end
 
+-- The green of the garden as meshes: whole crowns, hedges along the wall, ivy, shrubs. One mesh, made large, small and flat.
+local LEAFY: Sculpt.Opts = { shadow = false }
+local function foliage(k: Kit)
+	local function put(piece: string, x: number, y: number, z: number, size: Vector3, turn: number?)
+		k:sculpt(
+			"garden",
+			piece,
+			CFrame.new(x, y, z) * CFrame.Angles(0, turn or 0, 0),
+			{ from = k:mark(), size = size, shadow = LEAFY.shadow }
+		)
+	end
+	for i, t in
+		{
+			{ -303, 112, 302, 0.98, 0.84, 0.76 },
+			{ -110, 121, 328, 0.92, 0.84, 0.76 },
+			{ 172, 118, 330, 1, 0.92, 0.8 },
+			{ 404, 98, 338, 0.76, 1, 0.8 },
+		}
+	do
+		put("crown", t[1], t[2], t[3], v3(t[4], t[5], t[6]), if i % 2 == 0 then math.pi else 0)
+	end
+	-- a bush: about 2.3 r wide
+	local function bush(x: number, y: number, z: number, r: number, i: number)
+		put("crown", x, y, z, v3(0.0152, 0.022, 0.026) * r, i * 1.9)
+	end
+	for i, s in SHRUBS do
+		bush(s[1], LAWN + s[3] * 0.55, s[2], s[3], i)
+	end
+	for i, s in FRONT do
+		bush(s[1], s[2], s[3], s[4], i)
+	end
+	for i, s in IVY do
+		put("crown", s[1], s[2], 361, v3(0.0155 * s[3], 0.026 * s[3], 0.09), if i % 2 == 0 then math.pi else 0)
+	end
+	-- along the wall, open at the blue door (x -259 .. -205)
+	for i, x in { -500, -392, -305, -152, -44, 66, 182, 296, 410, 520 } do
+		put("hedge", x, LAWN, 350, v3(if x == -305 then 0.62 else 0.82, 0.8 + i * 3 % 5 * 0.1, 1))
+	end
+end
+
 local function trunks(k: Kit, soft: boolean)
+	local from = k:mark()
 	-- the apple tree: leaning, forked, propped up with a crutch
 	limb(k, { v3(-300, -8, 296), v3(-292, 34, 300), v3(-300, 66, 302), v3(-322, 104, 304) }, 10, 6)
 	limb(k, { v3(-296, 58, 301), v3(-274, 84, 302), v3(-262, 112, 306) }, 6, 5)
-	k:bar(v3(-262, -6, 290), v3(-276, 78, 300), 3, 3, plank, OFF)
+	k:bar(v3(-262, -6, 290), v3(-276, 78, 300), 3, 3, plank, { shadow = false, name = "Crutch" })
 	-- the tree house tree
 	limb(k, { v3(-108, -8, 322), v3(-112, 50, 322), v3(-110, 124, 326) }, 12, 8)
 	limb(k, { v3(-111, 60, 322), v3(-140, 96, 328), v3(-150, 124, 330) }, 6, 5)
@@ -238,9 +293,27 @@ local function trunks(k: Kit, soft: boolean)
 	do
 		k:rod(v3(b[1], b[2], b[3]), v3(b[4], b[5], b[6]), b[7], bark, OFF)
 	end
+	if meshes() then
+		k:strip(from, { "Crutch" })
+		for _, t in
+			{
+				{ -300, 298, 0.76, 0.88, 0 },
+				{ -110, 322, 0.8, 1, 180 },
+				{ 172, 330, 1, 1, 0 },
+				{ 400, 340, 0.72, 0.84, 160 },
+			}
+		do
+			k:sculpt("garden", "trunk", CFrame.new(t[1], LAWN, t[2]) * CFrame.Angles(0, rad(t[5]), 0), {
+				from = k:mark(),
+				size = v3(t[3], t[4], t[3]),
+				shadow = false,
+			})
+		end
+		foliage(k)
+	end
 	-- sprays of leaves that break the outline, and what grows on them
 	local rng = Random.new(12)
-	for n, c in if soft then CROWNS else {} do -- leaves made of blocks are ragged enough
+	for n, c in if soft and not meshes() then CROWNS else {} do -- leaves made of blocks are ragged enough
 		for i = 1, if c[4] > 20 then 4 else 2 do
 			local a = rad(i * 58 - 60 + n * 23)
 			local long = rng:NextNumber(9, 15)
@@ -268,7 +341,7 @@ local function trunks(k: Kit, soft: boolean)
 	do
 		k:ball(v3(a[1], a[2], a[3]), 3.4, { c = rgb(214, 84, 62), m = SP, r = 0.05 }, OFF)
 	end
-	for _, r in { { -300, 296, -24, 6 }, { -108, 322, 20, -14 }, { 176, 330, -18, -14 } } do -- a root breaking the lawn
+	for _, r in if meshes() then {} else { { -300, 296, -24, 6 }, { -108, 322, 20, -14 }, { 176, 330, -18, -14 } } do -- a root breaking the lawn
 		k:rod(v3(r[1], 4, r[2]), v3(r[1] + r[3], -7, r[2] + r[4]), 4.6, bark, OFF)
 	end
 	k:rod(v3(226, 92, 318), v3(224, 32, 316), 0.7, rope, OFF)
@@ -312,6 +385,7 @@ local function treeHouse(k: Kit)
 	for i = 1, 6 do
 		h:rod(v3(-30, -i * 9.6, -19.6), v3(-21, -i * 9.6 + i % 2, -19.6), 0.8, old, OFF)
 	end
+	h:sculpt("garden", "treehouse", nil, LEAFY)
 end
 
 -- What happened to the garden wall over the years. Its face is z 364; everything here lies on it.
@@ -497,6 +571,7 @@ local function wall(k: Kit, soft: boolean)
 			{ c = if n[4] == 1 then rgb(255, 214, 140) else rgb(92, 108, 120), m = SP },
 			OFF
 		)
+		h:sculpt("garden", "house", nil, { size = v3(half / 84, top / 178, 1), shadow = false })
 	end
 	-- a church far away
 	local far: Look = { c = rgb(176, 176, 172), m = SP }
@@ -595,6 +670,7 @@ local function sunflower(k: Kit, x: number, z: number, h: number, lean: number, 
 		)
 	end
 	face:rod(v3(0, 0, 0), v3(0, 0, -2.8), 5.2, { c = rgb(92, 60, 40), m = M.SmoothPlastic }, OFF)
+	g:sculpt("garden", "sunflower", CFrame.Angles(0, 0, rad(-lean * 0.4)), { size = Vector3.one * (h / 90), shadow = false })
 end
 
 local function gnome(k: Kit)
@@ -644,7 +720,13 @@ local function yard(k: Kit)
 	s:span(-24, 0, -22.4, 2, 60, -22, { c = rgb(40, 38, 40), m = SP }, OFF)
 	s:box(v3(27, 60, 1.6), CFrame.new(-24, 30, -22) * CFrame.Angles(0, rad(70), 0) * CFrame.new(13.5, 0, 0), Kit.shade(paint, 0.8), OFF)
 	s:span(10, 34, -23, 26, 50, -22, { c = rgb(196, 208, 204), m = M.Glass, r = 0.2 }, OFF)
-	s:box(v3(19, 19, 0.6), CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(50)), { c = rgb(238, 176, 74), m = M.SmoothPlastic }, OFF)
+	s:sculpt("garden", "shed", nil, LEAFY)
+	s:box(
+		v3(19, 19, 0.6),
+		CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(50)),
+		{ c = rgb(238, 176, 74), m = M.SmoothPlastic },
+		OFF
+	)
 	s:box(v3(0.8, 26, 1.2), CFrame.new(20, 92, -14) * CFrame.Angles(rad(-32), 0.3, rad(5)), plank, OFF)
 	for i = 0, 3 do
 		s:box(
@@ -683,6 +765,7 @@ local function yard(k: Kit)
 		g:ball(v3(x + 4, 19 + i % 2 * 5, -7), 2.6, { c = rgb(218, 92, 62), m = SP }, OFF)
 		g:ball(v3(x - 4, 25 + i % 2 * 4, -6), 2, { c = rgb(232, 142, 64), m = SP }, OFF)
 	end
+	g:sculpt("garden", "greenhouse", nil, LEAFY)
 	-- a wheelbarrow with a forgotten plane-sized trowel, on the lawn below the kitchen
 	local b = k:group("Wheelbarrow", CFrame.new(-226, LAWN + 3, 236) * CFrame.Angles(0, rad(130), 0))
 	local green: Look = { c = rgb(96, 136, 104), m = SP, r = 0.04 }

@@ -57,6 +57,7 @@ local SPINES = {
 function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, depth: number, height: number)
 	local x = x0
 	local rng = k.rng
+	local from = k:mark()
 	while x < x1 - 1.4 do
 		local w = math.min(rng:NextNumber(1.7, 3.6), x1 - x)
 		local h = height * rng:NextNumber(0.72, 0.97)
@@ -81,12 +82,19 @@ function Props.books(k: Kit, x0: number, x1: number, y: number, zBack: number, d
 		end
 		x += w
 	end
+	local wide = x1 - x0
+	local row, own = "row3", 13
+	if wide > 17 then
+		row, own = if math.floor(x0 + y) % 2 == 0 then "row1" else "row2", 24
+	end
+	k:sculpt("library", row, v3(x0, y, zBack), { from = from, size = v3(wide / own, height / 10.6, depth / 9.4) })
 end
 
 -- One encyclopaedia, bought by the metre: matching volumes, in up to three runs. One volume is always missing.
 function Props.volumes(k: Kit, x0: number, x1: number, y: number, zBack: number, depth: number, height: number, c: Color3)
 	local look: Look = { c = c, m = Enum.Material.Leather }
 	local gap = x0 + (x1 - x0) * k.rng:NextNumber(0.3, 0.7)
+	local from = k:mark()
 	for i, r in { { x0, gap }, { gap + 2.6, x1 } } do
 		local a, b, h = r[1], r[2], height - i * 0.3
 		local z = zBack + depth
@@ -100,11 +108,18 @@ function Props.volumes(k: Kit, x0: number, x1: number, y: number, zBack: number,
 			k:span(x - 0.16, y, z, x + 0.16, y + h + 0.05, z + 0.14, Kit.shade(look, 0.45), { shadow = false })
 		end
 	end
+	k:sculpt(
+		"library",
+		if c.R > c.B * 1.5 then "oxblood" else "green",
+		v3(x0, y, zBack),
+		{ from = from, size = v3((x1 - x0) / 22.1, height / 10, depth / 8.6) }
+	)
 end
 
 -- Lying stack of books; returns the height.
 function Props.bookStack(k: Kit, at: Vector3, count: number, w: number, d: number, q: boolean?): number
 	local y = 0
+	local from = k:mark()
 	for i = 1, count do
 		local rng = k.rng
 		local h = rng:NextNumber(1.8, 3.2)
@@ -116,6 +131,12 @@ function Props.bookStack(k: Kit, at: Vector3, count: number, w: number, d: numbe
 		k:box(v3(0.5, h, dd), cf * CFrame.new(-ww / 2 + 0.25, 0, 0), cover, { shadow = false })
 		k:box(v3(ww - 0.9, h - 0.8, dd - 0.9), cf, L.cream, { shadow = false })
 		y += h
+	end
+	local turned = CFrame.new(at) * CFrame.Angles(0, -math.pi / 2, 0) -- their backs to the front
+	if count > 2 then
+		k:sculpt("library", "pile3", turned, { from = from, size = v3(d / 11.6, y / 7.85, w / 15.4) })
+	else
+		k:sculpt("library", "pile2", turned, { from = from, size = v3(d / 8.5, y / 4.95, w / 10.3) })
 	end
 	return y
 end
@@ -134,6 +155,7 @@ function Props.pot(k: Kit, at: Vector3, r: number, h: number, q: boolean?)
 		g:rod(v3(s * r, h * 0.7, 1.6), v3(s * (r + 1.7), h * 0.74, 1.6), 0.32, L.brass)
 		g:rod(v3(s * (r + 1.7), h * 0.74, -1.9), v3(s * (r + 1.7), h * 0.74, 1.9), 0.4, L.brass)
 	end
+	g:sculpt("kitchen", "pot", nil, { size = v3(r / 5, h / 6, r / 5) })
 end
 
 -- Pan hanging flat against a wall: handle up, face towards +z. `at` is the hook.
@@ -146,6 +168,7 @@ function Props.hangingPan(k: Kit, at: Vector3, r: number, handle: number, tilt: 
 	g:rod(v3(0, y, 2.45), v3(0, y, 2.55), r * 0.55, L.copperDark)
 	g:bar(v3(0, y + r - 0.6, 1.6), v3(0, -1, 0.6), 1.3, 0.5, L.brass)
 	g:hoop(v3(0, 0, 0.5), 1, 0.4, 6, L.brass)
+	g:sculpt("kitchen", "pan", nil, { size = v3(r / 7.35, (handle + r) / 16, r / 7.35) })
 end
 
 -- The big kettle. Spout tip towards +x.
@@ -188,7 +211,8 @@ function Props.teacup(k: Kit, at: Vector3, s: number, q: boolean?)
 	g:lathe(v3(0, 1.4 * s, 0), { { 2.4 * s, 0.8 * s }, { 3.6 * s, 1 * s }, { 4.5 * s, 1.4 * s } }, L.china, { q = q })
 	g:cyl(v3(0, 4.6 * s, 0), 4.95 * s, 1.5 * s, L.chinaBlue)
 	g:cyl(v3(0, 6.1 * s, 0), 5.1 * s, 0.8 * s, L.china)
-	g:cyl(v3(0, 6.85 * s, 0), 4.7 * s, 0.1, { c = rgb(142, 74, 34), m = Enum.Material.SmoothPlastic, r = 0.12 })
+	local tea: Look = { c = rgb(142, 74, 34), m = Enum.Material.SmoothPlastic, r = 0.12 }
+	g:cyl(v3(0, 6.85 * s, 0), 4.7 * s, 0.1, tea, { name = "Tea" })
 	g:box(
 		v3(0.4, 0.4, 0.4),
 		v3(0, 7.2 * s, 0),
@@ -200,9 +224,11 @@ function Props.teacup(k: Kit, at: Vector3, s: number, q: boolean?)
 		g:ball(v3(math.cos(a) * 4.75, 5.35, math.sin(a) * 4.75) * s, 0.55 * s, L.china)
 	end
 	g:hoop(CFrame.new(v3(5.4, 4.7, 0) * s), 1.7 * s, 0.6 * s, 8, L.china)
+	g:sculpt("table", "cup", CFrame.Angles(0, math.pi, 0), { keep = { "Tea" }, size = v3(1.04, 1.07, 1.04) * s })
 end
 
 function Props.plates(k: Kit, at: Vector3, r: number, count: number)
+	local from = k:mark()
 	k:cyl(at, r * 0.6, count * 0.75, Kit.shade(L.china, 0.8))
 	for i = 1, count do
 		local y = (i - 1) * 0.75
@@ -210,16 +236,22 @@ function Props.plates(k: Kit, at: Vector3, r: number, count: number)
 	end
 	k:cyl(at + v3(0, count * 0.75 - 0.05, 0), r * 0.86, 0.06, L.chinaBlue)
 	k:cyl(at + v3(0, count * 0.75 - 0.03, 0), r * 0.78, 0.08, L.china)
+	k:sculpt("kitchen", "plates", at, { from = from, size = v3(r / 5, count / 5, r / 5) })
 end
 
 function Props.mug(k: Kit, at: Vector3, s: number, look: Look)
+	local from = k:mark()
 	k:cyl(at, 2.1 * s, 4.4 * s, look)
 	k:cyl(at + v3(0, 4.3 * s, 0), 1.75 * s, 0.14, Kit.shade(look, 0.5))
 	k:hoop(CFrame.new(at + v3(2.4 * s, 2.3 * s, 0)), 1.2 * s, 0.5 * s, 6, look, nil, -150, 0)
+	if look == L.china then
+		k:sculpt("kitchen", "mug", at, { from = from, size = Vector3.one * s })
+	end
 end
 
 -- Storage jar, in china, copper or painted china
 function Props.canister(k: Kit, at: Vector3, r: number, h: number, kind: string)
+	local from = k:mark()
 	local look = if kind == "copper" then L.copper else L.china
 	k:cyl(at, r, h, look)
 	k:cyl(at + v3(0, h, 0), r * 1.08, h * 0.12, look)
@@ -228,6 +260,9 @@ function Props.canister(k: Kit, at: Vector3, r: number, h: number, kind: string)
 		k:cyl(at + v3(0, h * 0.12, 0), r * 1.01, h * 0.1, L.chinaBlue)
 		k:cyl(at + v3(0, h * 0.8, 0), r * 1.01, h * 0.1, L.chinaBlue)
 		k:egg(v3(r * 1.1, h * 0.42, 0.5), at + v3(0, h * 0.5, r * 0.94), L.chinaBlue)
+	end
+	if kind ~= "china" then
+		k:sculpt("kitchen", if kind == "copper" then "cujar" else "bluejar", at, { from = from, size = v3(r / 3, h / 7.5, r / 3) })
 	end
 end
 
@@ -433,15 +468,26 @@ end
 -- Folds of cloth hanging from y1 to y0 between x0 and x1 at depth z
 function Props.drape(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, look: Look, folds: number)
 	local w = (x1 - x0) / folds
+	local from = k:mark()
 	for i = 1, folds do
 		local x = x0 + (i - 0.5) * w
 		k:cyl(v3(x, y0, z + (i % 2) * w * 0.35), w * 0.62, y1 - y0, Kit.shade(look, if i % 2 == 0 then 0.86 else 1), { name = "Drape" }) -- client/Shiver stirs them
 	end
+	k:sculpt("cloth", "drape", v3((x0 + x1) / 2, y0, z + w * 0.2), {
+		from = from,
+		size = v3((x1 - x0) / 16, (y1 - y0) / 10, math.clamp((x1 - x0) / 16, 0.4, 1.2)),
+		color = look.c,
+		name = "Drape",
+	})
 end
 
 -- Candlestick, light optional
 function Props.candle(k: Kit, at: Vector3, s: number)
-	k:lathe(at, { { 1.8 * s, 0.5 * s }, { 0.6 * s, 3 * s }, { 1 * s, 0.6 * s }, { 0.5 * s, 2 * s }, { 1.2 * s, 0.5 * s } }, L.brass)
+	k:cyl(at, 1.8 * s, 0.4 * s, L.brass)
+	k:cyl(at, 0.5 * s, 6.2 * s, L.brass)
+	for _, knob in { { 0.5, 2.9, 1 }, { 1.9, 1.7, 1.8 }, { 3.5, 2.1, 1 }, { 5, 1.4, 1.5 }, { 6.3, 2.5, 0.9 } } do -- turned: how high, how wide, how tall
+		k:egg(v3(knob[2], knob[3], knob[2]) * s, at + v3(0, knob[1] * s, 0), L.brass)
+	end
 	k:cyl(at + v3(0, 6.6 * s, 0), 0.6 * s, 4 * s, L.cream)
 	k:egg(v3(0.8, 1.8, 0.8) * s, at + v3(0, 11.4 * s, 0), L.warm)
 end

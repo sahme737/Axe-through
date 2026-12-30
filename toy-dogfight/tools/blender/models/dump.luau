@@ -1,4 +1,5 @@
 --!nocheck
+-- SMOOTH=1 lune run ...: with the sculpted people, planes and things of tools/blender/smooth; SMOOTH=all: the furniture and the forts too.
 -- BAKED=1 lune run ...: as if the jets and the workshop of the upload folder were uploaded (render.py takes them from there).
 -- lune run tools/blender/models/dump.luau <out.json> <job> [<job> ...]
 -- Builds the real models headlessly and writes their parts for render.py. Jobs:
@@ -13,6 +14,11 @@ local h = H.new({ side = "client" })
 local CFrame = h.env.CFrame
 if process.env.BAKED then
 	require("../../../tests/lib/uploads").load(h)
+end
+if process.env.SMOOTH then
+	require("../../harness/soft")(h, function()
+		return false
+	end, if process.env.SMOOTH == "all" then "all" else "smooth")
 end
 
 -- Roblox moves a part when its joint changes; the harness does not, so follow the joints here

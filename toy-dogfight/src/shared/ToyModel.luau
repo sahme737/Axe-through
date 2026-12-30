@@ -95,6 +95,7 @@ end
 -- From damage stage `cracked` a split runs through it.
 local function badge(l: List, team: number, f: CFrame, s: number, thick: number?, cracked: number?)
 	local t = thick or 0.3
+	l.keep = true -- not in a mesh: each team has its own
 	if team == 2 then
 		drum(l, "Badge", f.Position, f.ZVector, s * 1.1, t)
 	else
@@ -114,6 +115,7 @@ local function badge(l: List, team: number, f: CFrame, s: number, thick: number?
 			end
 		end
 	end)
+	l.keep = false
 	if cracked then
 		during(l, cracked, nil, function()
 			block(l, "Soot", v3(s * 0.1, s * 0.62, t + 0.22), f * at(s * 0.14, s * 0.2, 0) * CFrame.Angles(0, 0, 0.5))
@@ -2088,7 +2090,12 @@ end
 function ToyModel.build(kindName: string, look: Look?): Model
 	local kind, team, fine, scale = read(kindName, look)
 	local specs, marks = specsFor(kind, team, false)
-	local model = MeshKit.build(kind, specs, finishesFor(team), { detail = fine, scale = scale })
+	local model = MeshKit.build(
+		kind,
+		specs,
+		finishesFor(team),
+		{ detail = fine, scale = scale, sculpt = { set = "guards", piece = kind, tint = "Team" } }
+	)
 	model:SetAttribute("Kind", kind)
 	model:SetAttribute("Team", team)
 	model:SetAttribute("Scale", scale)

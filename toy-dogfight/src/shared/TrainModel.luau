@@ -253,14 +253,14 @@ export type Options = { detail: boolean? }
 
 function TrainModel.build(options: Options?): Train
 	local opt: Options = options or {}
-	local function car(name: string, list: List, meshes: string?): Model
-		return MeshKit.build(name, list.specs, FINISHES, { detail = opt.detail, meshes = meshes })
+	local function car(name: string, list: List, piece: string): Model
+		return MeshKit.build(name, list.specs, FINISHES, { detail = opt.detail, sculpt = { set = "train", piece = piece } })
 	end
 	local engine = car("engine", engineSpecs(), "engine")
 	mark(engine, "Smoke", v3(0, 8.0, -5.05))
 	mark(engine, "Lamp", v3(0, 6.45, -6.4))
 	mark(engine, "Steam", v3(2.2, 1.7, -5.4))
-	local prize = car("prize", wagonSpecs(), nil)
+	local prize = car("prize", wagonSpecs(), "prize")
 	mark(prize, "Prize", v3(0, 4.1, 0))
 	-- the firework lies in the cradle, tip forward
 	local lie = at(0, 3.95, 0.25) * CFrame.Angles(math.rad(-90), 0, 0)

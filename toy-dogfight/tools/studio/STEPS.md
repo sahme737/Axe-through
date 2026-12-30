@@ -22,3 +22,15 @@ The code is ready: only ids are missing. Without ids the game looks as before. D
 - Take one id out of `assets/ids.json`, run the script, build: everything goes back to parts.
 
 **Good to know:** a bought paint is the colour of the baked hull; scratches, panel lines and numbers stay on top, its pattern does not show. Stickers, hats, fans, fires, bomb doors and lamps are still parts. The Manta shows neither fans nor its pilot. New files from the art tools: `python3 tools/paste_ids.py --slots <upload>/MODELS.txt` adds their names.
+
+## Rounded kit and furniture (docs/SMOOTH.md)
+
+Same way as above (steps 2 to 5), from `<upload>/soft` and `<upload>/furniture`. Nobody has tried these in Studio yet. Each block works alone; a map waits a few seconds for its meshes and keeps its parts when they are late.
+
+1. **`soft/soft.glb`**: 37 small meshes without pictures (`soft_box_...`, `soft_drum_...`, `soft_wedge_...`, `soft_ball_...`). They replace the sharp Roblox shapes in every map, so this one file changes the most. Merge meshes off, keep the names.
+2. **`furniture/<set>.glb`** with `<set>_Color.png`, `_Normal.png`, `_Roughness.png` and, where there is one, `_Metalness.png`. Best order: `table`, `keepsake`, `seats`, `living`, `library`, `cloth` (the living room and the films), `kitchen`, `garden` (the house), `store`, `halls` (the other maps). `cloth` has no pictures; `seats`, `library` and `garden` have no metalness on purpose.
+   Then the team forts (`fort`) and the groups of small things that save the most frame rate: `shelfA shelfB shelfC storeedge storeplaza storeback` (toy store), `planets egyptwall egyptthings bones halls2 museumshell` (museum), `tubs bathwalls harbour northwall dressing airing` (bathroom), `hallway tracks rooms` (house). These groups have **no `_Normal.png`**, some have no `_Metalness.png`; upload what is there. A map uses its groups only when all of its furniture sets are there, so finish a map before judging it.
+3. Pictures upload as images under their own file names; ids go through `print_ids.luau` and `python3 tools/paste_ids.py --from ids.txt` like the others.
+
+**Look at first:** the sofa in the living room stands on the floor, its cushions on the same side as in the version from parts (axes right); books have pages towards the front; no part shows through a mesh; the cup still breaks and the jar still shuts; a plane still bumps into the same places as before.
+Back to parts: empty the ids of one set in `assets/ids.json`, run the script, build.

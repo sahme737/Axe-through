@@ -198,11 +198,13 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local jar = Props.jar(model)
 	-- what goes round below: one never sees more of it
 	local fin, fq = Pen.group(model, "Fin")
-	local hide: Pen.Look = { c = rgb(22, 27, 34), r = 0.16 }
-	local swept = fq.at(ang(rad(24), 0, 0))
-	swept.tri(hide, v3(0, -1, 2), v3(0, -1, -2.8), v3(0, 6, 2), 0.5)
-	swept.tri(hide, v3(0, -1, 1.9), v3(0, -1, 3.2), v3(0, 0.8, 1.9), 0.42)
-	fq.ball(hide, v3(1.7, 0.9, 7.4), v3(0, -0.1, 0.6))
+	if not fq.sculpt("mission", "fin") then
+		local hide: Pen.Look = { c = rgb(22, 27, 34), r = 0.16 }
+		local swept = fq.at(ang(rad(24), 0, 0))
+		swept.tri(hide, v3(0, -1, 2), v3(0, -1, -2.8), v3(0, 6, 2), 0.5)
+		swept.tri(hide, v3(0, -1, 1.9), v3(0, -1, 3.2), v3(0, 0.8, 1.9), 0.42)
+		fq.ball(hide, v3(1.7, 0.9, 7.4), v3(0, -0.1, 0.6))
+	end
 	local foamy: Pen.Look = { c = rgb(206, 222, 224), t = 0.35, r = 0.1 }
 	for _, s in { -1, 1 } do
 		for i = 1, 6 do -- the wave it pushes, open behind it

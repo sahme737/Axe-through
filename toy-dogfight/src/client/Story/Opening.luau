@@ -573,7 +573,7 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			fleet[3].place(at(PLANES[3]) * WEST * ang(rad(6), 0, 0))
 		end
 		fleet[3].spin(0)
-		wrecks[2](at(PLANES[3]) * WEST, v3(-6, 8, 8), T - LOST)
+		wrecks[2](at(PLANES[3]) * WEST, v3(16, 14, -18), T - LOST) -- away from him: he runs past in front of it
 		-- the jar
 		local drop = ease(T, JAR - 0.4, JAR) ^ 2
 		if T < JAR - 0.5 or T >= ROOK then

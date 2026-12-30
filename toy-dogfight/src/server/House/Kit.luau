@@ -10,6 +10,8 @@ export type Opts = {
 	light: boolean?, -- tint with the room's owner (attribute RoomLight)
 }
 
+local Sculpt = require(game:GetService("ReplicatedStorage").Shared.Sculpt)
+
 local v3 = Vector3.new
 local rgb = Color3.fromRGB
 local M = Enum.Material
@@ -174,6 +176,19 @@ end
 function Kit.span(self: Kit, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look, opts: Opts?): BasePart
 	local a, b = v3(math.min(x0, x1), math.min(y0, y1), math.min(z0, z1)), v3(math.max(x0, x1), math.max(y0, y1), math.max(z0, z1))
 	return finish(self, Instance.new("Part"), b - a, CFrame.new((a + b) / 2), look, opts)
+end
+
+-- The finished mesh of this thing, where it is loaded, instead of the parts drawn so far (Shared/Sculpt). at: where its origin is here.
+function Kit.mark(self: Kit): number
+	return Sculpt.mark(self.parent)
+end
+function Kit.sculpt(self: Kit, set: string, piece: string, at: (CFrame | Vector3)?, opts: Sculpt.Opts?): BasePart?
+	local own = if at then toCF(at :: CFrame) else CFrame.identity
+	return Sculpt.over(self.parent, set, piece, self.cf * own, opts)
+end
+-- Takes the parts since `from` away, but not what planes hit: for things whose mesh is put somewhere else
+function Kit.strip(self: Kit, from: number, keep: { string }?)
+	Sculpt.strip(self.parent, from, keep)
 end
 
 -- Upright cylinder standing on `base`.

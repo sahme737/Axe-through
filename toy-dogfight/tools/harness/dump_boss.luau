@@ -1,5 +1,5 @@
 --!nocheck
--- lune run tools/harness/dump_boss.luau out.json <gate|core|mast|hull|collar|duck> <shut|open>   or   tail <warn|blow>
+-- lune run tools/harness/dump_boss.luau out.json <gate|core|mast|hull|collar|duck> <shut|open> [all]   or   tail <warn|blow>
 -- A boss in its real map with its armour shut or open, or Rexy's tail, as client/OpProps draws it. out.json.view.json is the camera. Then:
 -- python3 tools/blender/render_dump.py out.json previews/ops --views out.json.view.json
 local fs = require("@lune/fs")
@@ -26,6 +26,9 @@ local WHAT = {
 local what = WHAT[id]
 local h = require("../harness").new({ side = "server", quiet = true })
 h.require("Shared/Net")
+if process.args[4] == "all" then
+	require("./soft")(h, nil, "all") -- everything as if it were uploaded
+end
 local I = h.env.Instance
 local state = I.new("Folder")
 state.Name = "MatchState"

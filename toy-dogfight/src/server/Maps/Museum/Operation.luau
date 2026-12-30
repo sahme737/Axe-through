@@ -58,6 +58,10 @@ local function alarm(root: Kit, n: number, at: Vector3, yaw: number)
 		k:rod(o * 2.7 + v3(0, 8, 0), v3(0, 10, 0), 0.18, P.iron, FLAT)
 	end
 	k:hoop(CFrame.new(0, 7, 0) * CFrame.Angles(math.pi / 2, 0, 0), 2.9, 0.3, 10, P.iron, FLAT)
+	local mesh = k:sculpt("mission", "alarm", nil, { keep = { "Lamp" } })
+	if mesh then
+		main(k, mesh)
+	end
 end
 
 local function egg(root: Kit)
@@ -139,6 +143,10 @@ local function crane(root: Kit)
 	local hook = k:cyl(v3(at.X, at.Y + 14, at.Z), 1.4, 2.4, P.brass, { name = "Hook", shadow = false })
 	hook:SetAttribute("Lifts", true)
 	k:rod(v3(at.X, at.Y + 16, at.Z), v3(at.X, top.Y, at.Z), 0.35, L.steel, FLAT)
+	local mesh = k:sculpt("mission", "crane", nil, { keep = { "Hook" } })
+	if mesh then
+		main(k, mesh)
+	end
 	local b = k:group("Basket", at)
 	-- an open packing crate full of wood wool
 	for _, x in { -1, 1 } do
@@ -165,6 +173,7 @@ local function crane(root: Kit)
 			FLAT
 		)
 	end
+	b:sculpt("mission", "basket")
 	local glow = k:box(v3(0.4, 0.4, 0.4), at + v3(0, 5, 0), Bits.CLEAR, FLAT)
 	k:lamp(glow, 32, 1.8, rgb(255, 224, 150))
 end

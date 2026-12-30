@@ -292,11 +292,18 @@ function Shell.build(root: Kit)
 		-- the arch: corner brackets round off the top
 		for _, s in { -1, 1 } do
 			for i = 0, 5 do
-				local a0 = math.rad(i * 15)
 				local r = 14
 				local cx, cy = s * (34 - r), 92 - r
-				local top = cy + r * math.cos(a0 + math.rad(7.5))
-				g:span(60, top, cx + s * r * math.sin(a0), 64, 92, cx + s * r * math.sin(a0 + math.rad(15)), L.white, { shadow = false })
+				local function rim(a: number): (number, number)
+					return cx + s * r * math.sin(math.rad(a)), cy + r * math.cos(math.rad(a))
+				end
+				local z0, y0 = rim(i * 15)
+				local z1, y1 = rim(i * 15 + 15)
+				if y0 < 91.9 then
+					g:span(60, y0, z0, 64, 92, z1, L.white, { shadow = false })
+				end
+				local turn = if s < 0 then CFrame.Angles(math.pi, 0, 0) else CFrame.Angles(0, 0, math.pi) -- hangs from above, thick end outside
+				g:wedge(v3(4, y0 - y1, math.abs(z1 - z0)), CFrame.new(62, (y0 + y1) / 2, (z0 + z1) / 2) * turn, L.white, { shadow = false })
 			end
 		end
 		local north = g:at(Kit.wallFrame(v3(0, 0, -150), OUT.north))

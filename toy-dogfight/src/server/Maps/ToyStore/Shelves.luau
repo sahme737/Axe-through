@@ -728,6 +728,11 @@ local function shelf(root: Kit, name: string, x: number, west: Side, east: Side,
 			k:ball(v3(s * (DEEP - 1), 75.4, z0 + 0.8), 1.5, L.brass, FINE)
 		end
 	end
+	-- one mesh a bay has boards, uprights, knobs, price rails and tickets
+	local meshed: BasePart? = nil
+	for i = 1, 4 do
+		meshed = k:sculpt("store", "bay", v3(0, 0, FRONT - BAY * i))
+	end
 	for s, side in { west, east } do
 		local dir = if s == 1 then -1 else 1
 		for bay = 1, 4 do
@@ -753,6 +758,7 @@ local function shelf(root: Kit, name: string, x: number, west: Side, east: Side,
 			end
 		end
 		-- price rails, with a few tickets that slipped
+		local rails = k:mark()
 		for i, y in { 6, 27, 50 } do
 			local x0 = dir * DEEP
 			if hole and i == 2 then
@@ -772,8 +778,11 @@ local function shelf(root: Kit, name: string, x: number, west: Side, east: Side,
 				end
 			end
 		end
+		if meshed then
+			k:strip(rails)
+		end
 		-- the band along the top wears the aisle's colour
-		k:span(dir * DEEP, 72, back, dir * (DEEP + 0.7), 76, FRONT, side.paint, FINE)
+		k:span(dir * DEEP, 71.4, back, dir * (DEEP + 0.7), 76, FRONT, side.paint, FINE)
 	end
 end
 

@@ -195,7 +195,12 @@ end
 function MissileModel.build(id: string, scale: number?): Model
 	local list = MeshKit.list(id);
 	(DRAW[id] or DRAW.rocket)(list)
-	return MeshKit.build("Missile_" .. id, list.specs, PAINT, { scale = scale })
+	return MeshKit.build(
+		"Missile_" .. id,
+		list.specs,
+		PAINT,
+		{ scale = scale, sculpt = { set = "missiles", piece = if DRAW[id] then id else "rocket" } }
+	)
 end
 
 local _ = X

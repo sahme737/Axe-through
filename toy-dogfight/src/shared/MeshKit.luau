@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = require(script.Parent.Config.Models)
+local Soft = require(script.Parent.Soft)
 
 local MeshKit = {}
 
@@ -28,8 +29,10 @@ export type Spec = {
 	on: string?, -- for a hub: the hub it rides on (a barrel on its turret); the body when missing
 	from: number?, -- damage stages this part is seen in (attributes From and To; see ToyModel.stage)
 	to: number?,
+	thing: string?, -- what the list was started as: MeshKit.SETS
 }
 export type List = {
+	thing: string,
 	specs: { Spec },
 	piece: string,
 	detail: boolean,
@@ -47,7 +50,7 @@ local EPS = 1e-4
 -- Lists ---------------------------------------------------------------------------------------------
 
 function MeshKit.list(piece: string): List
-	return { specs = {}, piece = piece, detail = false, keep = false, spin = nil, axis = nil, group = nil }
+	return { thing = piece, specs = {}, piece = piece, detail = false, keep = false, spin = nil, axis = nil, group = nil }
 end
 
 local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CFrame, name: string?): Spec
@@ -66,6 +69,7 @@ local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CF
 		on = list.on,
 		from = list.from,
 		to = list.to,
+		thing = list.thing,
 	}
 	table.insert(list.specs, spec)
 	return spec
@@ -165,9 +169,45 @@ local function dressSkin(part: BasePart, finish: Finish)
 	dress(part, { color = finish.color })
 end
 
-local function makePart(spec: Spec, finish: Finish, scale: number): BasePart
+-- Which specs stay sharp, though the soft kit is there: flush against a neighbour of the same look (Soft.joints)
+local sharp: { [{ Spec }]: { [number]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+local function sharpOf(specs: { Spec }): { [number]: boolean }
+	local known = sharp[specs]
+	if known then
+		return known
+	end
+	local boxes: { Soft.Box }, at: { number } = {}, {}
+	for i, spec in specs do
+		if spec.shape == "Block" then
+			-- the slot stands for the look
+			local hash = 0
+			for k = 1, #spec.slot do
+				hash = (hash * 31 + string.byte(spec.slot, k)) % 16777216
+			end
+			table.insert(boxes, {
+				cf = spec.cf,
+				size = spec.size,
+				color = Color3.fromRGB(hash // 65536, hash // 256 % 256, hash % 256),
+				material = Enum.Material.Plastic,
+			})
+			table.insert(at, i)
+		end
+	end
+	local out: { [number]: boolean } = {}
+	for i in Soft.joints(boxes) do
+		out[at[i]] = true
+	end
+	sharp[specs] = out
+	return out
+end
+
+local function makePart(spec: Spec, finish: Finish, scale: number, soft: boolean): BasePart
 	local part: BasePart
-	if spec.shape == "Wedge" then
+	local rounded = if soft then Soft.make(spec.shape, spec.size * scale, Soft.Model) else nil
+	if rounded then
+		part = rounded
+		part:SetAttribute("Soft", true) -- a part like any other, not one of the big uploaded pieces
+	elseif spec.shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else
 		local p = Instance.new("Part")
@@ -185,8 +225,10 @@ local function makePart(spec: Spec, finish: Finish, scale: number): BasePart
 		end
 		part = p
 	end
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
+	if not rounded then
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+	end
 	local size = spec.size * scale
 	part.Size = Vector3.new(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05))
 	dress(part, finish)
@@ -194,6 +236,7 @@ local function makePart(spec: Spec, finish: Finish, scale: number): BasePart
 	return part
 end
 
+export type Sculpt = { set: string, piece: string, tint: string? } -- tint: the one slot whose colour may change; it shows through the pictures
 export type Options = {
 	detail: boolean?, -- false leaves the small parts out (far away, or low quality)
 	scale: number?,
@@ -202,6 +245,7 @@ export type Options = {
 	root: string?, -- name for the PrimaryPart
 	parts: { [string]: boolean }?, -- pieces built from parts even when a mesh is uploaded
 	recolor: { [string]: string }?, -- "piece.Slot" -> the slot whose finish it takes instead
+	sculpt: Sculpt?, -- one uploaded mesh for all that moves together (tools/blender/smooth/auto.py): MeshKit.cluster
 }
 
 local function hinge(root: BasePart, part: BasePart, offset: CFrame, class: "Weld" | "Motor6D"): JointInstance
@@ -213,6 +257,50 @@ local function hinge(root: BasePart, part: BasePart, offset: CFrame, class: "Wel
 	joint.Parent = root
 	return joint
 end
+
+-- Things without a hand-made model of their own are sculpted as they are drawn: every group of specs that moves together is one
+-- mesh with its colours in its pictures. The name of the group a spec belongs to: "body" or the hub it turns with; nil when it stays
+-- a part, because it shines, is glass, comes and goes with the damage, or is looked up by name.
+function MeshKit.cluster(spec: Spec, finish: Finish?): string?
+	if spec.keep or spec.from or spec.to or (spec.name and spec.name ~= spec.spin) then
+		return nil
+	end
+	if finish and ((finish.clear or 0) > 0.02 or finish.material == Enum.Material.Neon or finish.material == Enum.Material.Glass) then
+		return nil
+	end
+	return spec.spin or "body"
+end
+
+-- The meshes of one thing by cluster, when its whole set is here: "tank" and "Turret" are the piece "tankTurret" of the set
+local function sculptedBy(sculpt: Sculpt?, specs: { Spec }, finishOf: (string) -> Finish): { [string]: Entry }?
+	if not sculpt or not MeshKit.whole(sculpt.set) then
+		return nil
+	end
+	local pieces = MeshKit.meshesFor(sculpt.set)
+	local out: { [string]: Entry } = {}
+	for _, spec in specs do
+		local cluster = MeshKit.cluster(spec, finishOf(spec.slot))
+		if cluster and not out[cluster] then
+			local entries = pieces[sculpt.piece .. (if cluster == "body" then "" else cluster)]
+			if entries then -- without one (an axle, a small propeller) it stays parts
+				out[cluster] = entries[1]
+			end
+		end
+	end
+	return out
+end
+
+-- Things whose pieces each have a mesh of their own, because they lean and fall one by one: the forts (tools/blender/furniture/fort.py).
+-- What comes with the damage stays parts, and so do the slots named here: a badge is another one for each team.
+MeshKit.SETS = {
+	base = {
+		set = "fort",
+		keep = { tin = { "Badge", "Ink" }, flag = { "Badge", "Ink" }, reelL = { "Badge", "Ink" }, reelR = { "Badge", "Ink" } },
+	},
+} :: { [string]: { set: string, keep: { [string]: { string } } } }
+
+-- A piece built by itself (MeshKit.pieceSpecs) stands with its middle at the origin: how far it was moved
+local shifts: { [{ Spec }]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Builds a Model at the origin. The PrimaryPart is a small invisible block at the model origin.
 function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, options: Options?): Model
@@ -237,9 +325,17 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 
 	-- pieces that have every uploaded mesh skip their parts
 	local meshed: { [string]: boolean } = {}
-	if opt.meshes then
-		for piece, entries in MeshKit.meshesFor(opt.meshes) do
-			if opt.parts and opt.parts[piece] then
+	local thing = specs[1] and specs[1].thing
+	local own = if thing and not opt.meshes then MeshKit.SETS[thing] else nil
+	local set = opt.meshes or (if own and MeshKit.whole(own.set) then own.set else nil)
+	local shift = shifts[specs] or Vector3.zero
+	local there: { [string]: boolean } = {}
+	for _, spec in specs do
+		there[spec.piece] = true
+	end
+	if set then
+		for piece, entries in MeshKit.meshesFor(set) do
+			if (opt.parts and opt.parts[piece]) or (own and not there[piece]) then
 				continue
 			end
 			meshed[piece] = true
@@ -259,7 +355,7 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 				part.Anchored = false
 				part:SetAttribute("Piece", piece)
 				part:SetAttribute("Slot", slot)
-				local at = CFrame.new(entry.center * scale)
+				local at = CFrame.new((entry.center - shift) * scale)
 				part.CFrame = at
 				part.Parent = model
 				if entry.spin then
@@ -274,15 +370,46 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 		end
 	end
 
+	local shapes = sculptedBy(opt.sculpt, specs, finishOf)
+	local function shape(cluster: string, entry: Entry, to: BasePart, from: CFrame)
+		local part = entry.template:Clone()
+		part.Name = "Sculpted" .. cluster
+		part.Size = entry.size * scale
+		local slot = recolor[specs[1].piece .. "." .. entry.slot] or entry.slot
+		dressSkin(part, finishOf(slot))
+		part.Anchored = false
+		part:SetAttribute("Slot", slot)
+		part.CFrame = CFrame.new(entry.center * scale)
+		part.Parent = model
+		hinge(to, part, from:Inverse() * part.CFrame, "Weld")
+	end
+	local still = if shapes then shapes.body else nil
+	if still then
+		shape("body", still, root, CFrame.identity)
+	end
+
+	local function stays(spec: Spec): boolean
+		local slots = if own then own.keep[spec.piece] else nil
+		return own ~= nil and (spec.from ~= nil or spec.to ~= nil or (slots ~= nil and table.find(slots, spec.slot) ~= nil))
+	end
 	local count: { [string]: number } = {}
 	local hubs: { [string]: { part: BasePart, cf: CFrame } } = {}
-	for _, spec in specs do
+	local sharpOnes = if opt.detail == false then nil else sharpOf(specs)
+	for i, spec in specs do
 		-- grouped details (paint patterns, round wing edges) carry the look, so they stay on low quality
-		if (spec.detail and not spec.group and opt.detail == false) or (meshed[spec.piece] and not spec.keep) then
+		if (spec.detail and not spec.group and opt.detail == false) or (meshed[spec.piece] and not spec.keep and not stays(spec)) then
 			continue
 		end
+		local cluster = if shapes then MeshKit.cluster(spec, finishOf(spec.slot)) else nil
+		if cluster and shapes and shapes[cluster] and not (spec.spin and spec.name == spec.spin) then
+			if not recolor[spec.piece .. "." .. spec.slot] or not opt.sculpt or spec.slot == opt.sculpt.tint then
+				continue -- in the mesh
+			end
+			spec = table.clone(spec) -- its colour changes and the pictures cannot: a part just over it
+			spec.size += Vector3.new(0.05, 0.05, 0.05)
+		end
 		local slot = recolor[spec.piece .. "." .. spec.slot] or spec.slot
-		local part = makePart(spec, finishOf(slot), scale)
+		local part = makePart(spec, finishOf(slot), scale, sharpOnes ~= nil and not spec.group and not sharpOnes[i])
 		local n = (count[spec.piece] or 0) + 1
 		count[spec.piece] = n
 		part.Name = spec.name or (spec.piece .. n)
@@ -305,6 +432,10 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 			joint.C1 = cf:Inverse() * pivot
 			joint:SetAttribute("Spin", spec.axis or Vector3.zAxis)
 			hubs[spec.spin] = { part = part, cf = cf }
+			if shapes and cluster and shapes[cluster] then -- the hub itself is in the mesh too, unseen it still carries what turns
+				part.Transparency, part.CastShadow = 1, false
+				shape(cluster, shapes[cluster], part, cf)
+			end
 		elseif hub then
 			hinge(hub.part, part, hub.cf:Inverse() * cf, "Weld")
 		else
@@ -395,7 +526,10 @@ function MeshKit.loadServer()
 			local why = ""
 			for try = 1, TRIES do
 				local ok, result = pcall(function(): any
-					return AssetService:CreateMeshPartAsync(Content.fromUri(id), { CollisionFidelity = Enum.CollisionFidelity.Box })
+					return AssetService:CreateMeshPartAsync(Content.fromUri(id), {
+						CollisionFidelity = Enum.CollisionFidelity.Box,
+						RenderFidelity = Enum.RenderFidelity.Automatic, -- lighter from 250 studs away, lightest from 500
+					})
 				end)
 				if ok and result then
 					settle(result :: MeshPart, "")
@@ -544,6 +678,7 @@ function MeshKit.pieceSpecs(specs: { Spec }, piece: string): ({ Spec }, Vector3,
 		copy.cf = CFrame.new(-center) * spec.cf
 		table.insert(out, copy)
 	end
+	shifts[out] = center
 	return out, center, hi - lo
 end
 

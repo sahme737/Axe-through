@@ -58,6 +58,7 @@ local function stairs(root: Kit)
 		end
 		k:bar(a - v3(0, 14, 0), b - v3(0, 14, 0), 1.6, 5, P.stoneLight, FLAT)
 	end
+	k:sculpt("halls", "stair")
 end
 
 local function balcony(root: Kit)
@@ -331,6 +332,7 @@ local function mammoth(root: Kit)
 		h:ball(p, r, furs[1], FLAT)
 		trunk = p
 	end
+	k:sculpt("halls", "mammoth")
 	Bits.plaque(k, CFrame.new(18, 0, 33) * CFrame.Angles(0, 0.7, 0), 11, "WOOLLY MAMMOTH\nSIBERIA, 21,000 YEARS")
 	Bits.spot(root, v3(-118, 74, 22), v3(-143, 32, -6), 3.4, 58)
 end

@@ -46,6 +46,10 @@ local function vanity(k: Kit)
 	for _, x in { -13.4, -8.4, 20.6, 25.4 } do
 		Props.knob(g, x, 33, 39)
 	end
+	-- marble top with a splash back
+	g:span(x0 - 3, 53, 0, x1 + 3, 55.2, 43, L.marble, SOLID)
+	g:span(x0 - 2, 55.2, 0, x1 + 2, 56.4, 42, L.marble, HULL)
+	g:span(x0 - 2, 56.4, 0.4, x1 + 2, 66, 2, L.marble, FINE)
 	-- the open drawer is a sun deck
 	local dr = g:group("OpenDrawer", v3(63, 38, 38))
 	dr:span(-18, 0, 0, 18, 1.2, 17, C.pine, HULL)
@@ -53,12 +57,11 @@ local function vanity(k: Kit)
 	dr:span(-18, 0, 0, -17, 8, 17, C.pine, FINE)
 	dr:span(17, 0, 0, 18, 8, 17, C.pine, FINE)
 	Props.pull(dr, 0, 6, 18.4, 9)
+	if g:sculpt("halls", "vanity") then
+		dr:strip(0)
+	end
 	P.towel(dr, CFrame.new(-8, 1.2, 9) * CFrame.Angles(0, 0.08, 0), 15, 5, 13, C.towelSun, C.porcelain)
 	P.bottle(dr, v3(8, 1.2, 9), 1.1, "tube", C.towelMint, C.porcelain, 0.3)
-	-- marble top with a splash back
-	g:span(x0 - 3, 53, 0, x1 + 3, 55.2, 43, L.marble, SOLID)
-	g:span(x0 - 2, 55.2, 0, x1 + 2, 56.4, 42, L.marble, HULL)
-	g:span(x0 - 2, 56.4, 0.4, x1 + 2, 66, 2, L.marble, FINE)
 end
 
 local function sink(k: Kit)
@@ -147,12 +150,13 @@ local function counterThings(k: Kit)
 	end
 end
 
+local GLASS: Kit.Opts = { shadow = false, name = "Mirror" }
 local function mirror(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, frame: Look)
 	k:span(x0, y0, z, x1, y1, z + 1.4, frame, HULL)
-	k:span(x0 + 2.4, y0 + 2.4, z + 1.2, x1 - 2.4, y1 - 2.4, z + 1.7, C.mirror, FINE)
+	k:span(x0 + 2.4, y0 + 2.4, z + 1.2, x1 - 2.4, y1 - 2.4, z + 1.7, C.mirror, GLASS)
 	local w, h = x1 - x0, y1 - y0
 	for _, s in { { 0.3, 3.4 }, { 0.42, 1.2 } } do -- the light slants across it
-		k:box(v3(s[2], h * 0.86, 0.16), CFrame.new(x0 + w * s[1], (y0 + y1) / 2, z + 1.72) * CFrame.Angles(0, 0, -0.32), C.mirrorShine, FINE)
+		k:box(v3(s[2], h * 0.86, 0.16), CFrame.new(x0 + w * s[1], (y0 + y1) / 2, z + 1.72) * CFrame.Angles(0, 0, -0.32), C.mirrorShine, GLASS)
 	end
 	for _, y in { y0 + 1.2, y1 - 1.2 } do
 		k:ball(v3(x0 + 1.2, y, z + 1.6), 0.6, C.brass, FINE)
@@ -181,19 +185,6 @@ local function cabinet(k: Kit)
 	-- sliding mirrors: the middle one stands behind the right one, so the middle is open. Posts at the open ends
 	mirror(g, x0, -19, y0 + 2.6, y1 - 3, 33.4, white)
 	mirror(g, 27, x1, y0 + 2.6, y1 - 3, 33.4, white)
-	-- steam at the foot of the glass, and what a finger drew in it: a plane chasing a ring
-	local steam: Look = { c = rgb(214, 230, 232), m = M.SmoothPlastic, r = 0.05 }
-	for i = 0, 4 do
-		g:egg(v3(13 + i % 2 * 4, 7 + i % 3 * 3, 0.5), v3(-57 + i * 8, y0 + 8, 35), steam, FINE)
-	end
-	local d = g:at(CFrame.new(-44, 101, 35.3) * CFrame.Angles(0, 0, 0.2))
-	for _, s in { { -9, 0, 5, 0 }, { -1, 0, -5, 7 }, { -5, 7, -7, 7 }, { -7, 7, -5, 0 }, { -1, 0, -5, -6 }, { -9, 0, -11, 4 }, { 6, -3, 6, 3 } } do
-		d:rod(v3(s[1], s[2], 0), v3(s[3], s[4], 0), 0.5, steam, FINE)
-	end
-	d:hoop(CFrame.new(16, 1, 0), 3.4, 0.9, 9, steam, FINE)
-	for i = 0, 2 do
-		d:ball(v3(15 + i, i % 2, 0), 0.5, steam, FINE)
-	end
 	for _, x in { x0, x1 - 2 } do
 		g:span(x, y0, 32, x + 2, y1, 35, white, FINE)
 		g:span(x, y0, 0, x + 2, y1, 2.6, white, FINE)
@@ -209,6 +200,20 @@ local function cabinet(k: Kit)
 		for _, y in { y0 + 9, y1 - 10 } do
 			g:cyl(v3(if s < 0 then x0 - 0.4 else x1 + 0.4, y, 2.6), 0.9, 4, C.brass, FINE)
 		end
+	end
+	g:sculpt("halls", "mirrorcab", nil, { keep = { "Mirror" } })
+	-- steam at the foot of the glass, and what a finger drew in it: a plane chasing a ring
+	local steam: Look = { c = rgb(214, 230, 232), m = M.SmoothPlastic, r = 0.05 }
+	for i = 0, 4 do
+		g:egg(v3(13 + i % 2 * 4, 7 + i % 3 * 3, 0.5), v3(-57 + i * 8, y0 + 8, 35), steam, FINE)
+	end
+	local d = g:at(CFrame.new(-44, 101, 35.3) * CFrame.Angles(0, 0, 0.2))
+	for _, s in { { -9, 0, 5, 0 }, { -1, 0, -5, 7 }, { -5, 7, -7, 7 }, { -7, 7, -5, 0 }, { -1, 0, -5, -6 }, { -9, 0, -11, 4 }, { 6, -3, 6, 3 } } do
+		d:rod(v3(s[1], s[2], 0), v3(s[3], s[4], 0), 0.5, steam, FINE)
+	end
+	d:hoop(CFrame.new(16, 1, 0), 3.4, 0.9, 9, steam, FINE)
+	for i = 0, 2 do
+		d:ball(v3(15 + i, i % 2, 0), 0.5, steam, FINE)
 	end
 	-- upper shelf, seen through the middle: three groups and a gap
 	local u = g:at(v3(0, 110.8, 0))

@@ -842,12 +842,14 @@ function Jets.add(BUILDERS: { [string]: (number) -> any }, kit: any)
 			for k = 0, 1 do
 				drum(list, "Steel", v3(side * 4.55, 0.16, -1.1 - k * 0.42), Z, 0.44 - k * 0.1, 0.07)
 			end
+			list.keep = true -- not in the meshes: one lamp, and one stripe or two
 			spare(list, function()
 				ball(list, "Lamp", v3(0.2, 0.2, 0.3), at(side * 4.55, 0.16, -2.15))
 			end)
 			stripes(p, function(o, wide)
-				drum(list, "Stripe", v3(side * 4.55, 0.16, 0.5 + o), Z, 0.6, wide)
+				drum(list, "Stripe", v3(side * 4.55, 0.16, 0.5 + o), Z, 0.64, wide)
 			end)
+			list.keep = false
 			-- tail fins, so you see which way it goes
 			tri(t, "Team", v3(side * 1.7, 0.4, 3.7), v3(side * 1.5, 0.45, 1.9), v3(side * 2.2, 2.1, 4.1), 0.12)
 			tri(t, "Team", v3(side * 1.7, 0.4, 3.7), v3(side * 1.78, 0.4, 4.3), v3(side * 2.2, 2.1, 4.1), 0.12)

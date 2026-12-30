@@ -1,0 +1,120 @@
+--!nocheck
+-- lune run tools/harness/dump_smooth.luau out.json <row> [parts]
+-- A row of models as the game builds them, with the sculpted meshes of tools/blender/smooth as if they were uploaded ("parts": without),
+-- for tools/blender/smooth/scene.py. Rows: planes, rook, looks, missiles, pickups, guards, train, or kinds of OpModels: rexy, egg+key
+local process = require("@lune/process")
+local dump = require("./dump")
+local h = require("../harness").new({ side = "server", quiet = true })
+h.require("Shared/Net")
+local out, row, parts = process.args[1], process.args[2], process.args[3] == "parts"
+if not parts then
+	require("./soft")(h, nil, "smooth")
+end
+h.side = "client"
+h.addPlayer("P1", 101)
+local C, V = h.env.CFrame, h.env.Vector3
+local Plane, Paints = h.require("Shared/PlaneModel"), h.require("Shared/Paints")
+local folder = h.env.Instance.new("Folder")
+folder.Parent = h.workspace
+local PLANES = { "sprout", "dart", "bumble", "loop", "comet", "mallard" }
+local x = 0
+-- what physics would do: every part goes where its joint holds it
+local function settle(root)
+	local joints = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("JointInstance") and d.Part0 and d.Part1 then
+			table.insert(joints, d)
+		end
+	end
+	for _ = 1, 6 do -- a chain of joints is at most this long
+		for _, j in joints do
+			if not j.Part1.Anchored then
+				j.Part1.CFrame = j.Part0.CFrame * j.C0 * j.C1:Inverse()
+			end
+		end
+	end
+end
+local function put(model, gap, turn, y)
+	h.require("Shared/MeshKit").place(model, C.new(x + gap / 2, y or 0, 0) * C.Angles(0, math.rad(turn or 34), 0))
+	x += gap
+	model.Parent = folder
+end
+local function look(over)
+	local l = { paint = "", decal = "", trail = "", burst = "", propeller = "", team = 1 }
+	for k, v in over or {} do
+		l[k] = v
+	end
+	return l
+end
+if row == "planes" then
+	for i, id in PLANES do
+		put(Plane.build(id, look({ team = i % 2 + 1 })), 9.6)
+	end
+elseif row == "rook" then
+	for _, id in PLANES do
+		put(Plane.build(id, look({ team = Paints.Crumbs })), 9.6)
+	end
+elseif row == "looks" then
+	put(Plane.build("sprout", look({ paint = "p_sky", decal = "d_star", mastery = 5, team = 2 })), 9.6)
+	put(Plane.build("bumble", look({ paint = "p_sky", decal = "d_explorer", team = 1 })), 9.6)
+	put(Plane.build("comet", look({ paint = "p_sky", hat = "h_duck", toys = 5, team = 1 })), 9.6)
+	put(Plane.build("loop", look({ rider = true, team = 2 })), 9.6)
+	put(Plane.build("mallard", look({ team = Paints.Shop })), 9.6)
+elseif row == "missiles" then
+	for _, id in { "rocket", "duck", "swarm", "bee", "lolly", "party", "pickle" } do
+		put(h.require("Shared/MissileModel").build(id), if id == "pickle" then 6 else 4.4)
+	end
+elseif row == "pickups" then
+	for i, kind in h.require("Shared/PickupModel").Kinds do
+		put(h.require("Shared/PickupModel").build(kind, { bonus = i % 3 == 0 }), 4.4)
+	end
+elseif row == "guards" then
+	for _, kind in { "tank", "gun", "boat", "alarm" } do
+		put(h.require("Shared/ToyModel").build(kind, { team = 2 }), 13)
+	end
+	put(h.require("Shared/ToyModel").build("bomber", { team = 2 }), 14, 0, 9)
+	put(h.require("Shared/ToyModel").build("pilot", { team = 2 }), 10, 0, 7)
+elseif row == "mission" then
+	h.side = "server"
+	for map, names in { ToyStore = { "Searchlight1" }, Museum = { "Alarm2", "Crane" } } do
+		h.require("Shared/Layout").use(map)
+		local house = h.require("Server/Services/HouseBuilder").build()
+		for i, name in names do
+			local model = house:FindFirstChild(name, true)
+			model.Parent = folder
+			local to = ({ Searchlight1 = C.new(40, 0, 0), Alarm2 = C.new(64, 10, 0), Crane = C.new() })[name]
+			local low, mid = math.huge, V.zero
+			local parts = {}
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") then
+					table.insert(parts, d)
+					low = math.min(low, d.CFrame.Position.Y - d.Size.Y / 2)
+					mid += d.CFrame.Position
+				end
+			end
+			mid /= #parts
+			for _, d in parts do
+				d.CFrame = to * C.new(-mid.X, -low, -mid.Z) * d.CFrame
+			end
+		end
+	end
+elseif row == "saucer" then
+	put(Plane.build("saucer", look({ team = 1 })), 12)
+	put(Plane.build("saucer", look({ team = 2, paint = "p_sky", decal = "d_star" }), { gear = true }), 12)
+	put(Plane.build("saucer", look({ team = Paints.Crumbs })), 12)
+elseif row == "train" then
+	x = 0
+	for _, car in h.require("Shared/TrainModel").show() do
+		car.PrimaryPart.CFrame = C.new(0, 0, car:GetAttribute("ShowZ"))
+		car.Parent = folder
+	end
+else
+	local Op = h.require("Client/OpModels") -- any other row is a list of its kinds: rexy, egg+key
+	for i, kind in string.split(row, "+") do
+		local rig = Op.build(kind, true)
+		rig.pose(C.new((i - 1) * 11, 0, 0), { clock = 0, bite = 0.3 })
+	end
+	h.workspace:FindFirstChild("OpModels").Parent = folder
+end
+settle(folder)
+print(dump(folder, out))

@@ -86,6 +86,7 @@ local function pyramid(root: Kit)
 			end
 		end
 	end
+	k:sculpt("halls", "pyramid")
 	-- inside: a painted frieze on both sides, gold in a niche, two lamps
 	for _, s in { -1, 1 } do
 		k:span(-40, 20, s * 13.7, 40, 21, s * 14, P.lapis, FLAT)

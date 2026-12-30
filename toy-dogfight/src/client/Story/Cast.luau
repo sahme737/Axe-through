@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Avatars = require(script.Parent.Parent.Avatars)
 local Pen = require(script.Parent.Pen)
+local Figures = require(ReplicatedStorage.Shared.Figures)
 local GeneralModel = require(ReplicatedStorage.Shared.GeneralModel)
 
 local v3, cfn, ang, rad, rgb = Vector3.new, CFrame.new, CFrame.Angles, math.rad, Color3.fromRGB
@@ -94,12 +95,30 @@ local function brush(model: Instance, bits: { Bit }, joint: string): Pen.Pen
 	return noting(out)
 end
 
+-- The sculpted figure instead of the drawn one, if it is uploaded: a mesh for each joint. `only`: just the pieces that begin with it
+local function sculpted(model: Instance, bits: { Bit }, who: string, only: { string }?): boolean
+	local made = Figures.parts(who, 1)
+	for _, one in made or {} do
+		if only and not table.find(only, string.sub(one.piece, 1, -2)) then
+			one.part:Destroy()
+			continue
+		end
+		one.part.Anchored = true
+		one.part.Parent = model
+		table.insert(bits, { part = one.part, joint = one.joint, own = one.cf })
+	end
+	return made ~= nil
+end
+
 -- Legs, boots and belt: everybody's
 local function legs(model: Instance, bits: { Bit }, b: Bones, cloth: Pen.Look, boot: Pen.Look)
 	local hips = brush(model, bits, "torso")
 	hips.ball(cloth, v3(1.16, 0.7, 0.82), v3(0, b.hip.Y + 0.1, 0))
 	hips.drum(L.leatherDark, v3(0, b.hip.Y + 0.36, 0), Y, 1.02, 0.16)
 	hips.block(L.brass, v3(0.24, 0.2, 0.08), v3(0, b.hip.Y + 0.36, -0.5))
+	if sculpted(model, bits, "young", { "leg", "shin" }) then
+		return
+	end
 	for _, side in { "L", "R" } do
 		local thigh = brush(model, bits, "leg" .. side)
 		thigh.rod(cloth, ZERO, v3(0, -b.thigh, 0), 0.52)
@@ -154,7 +173,7 @@ end
 local function cap(p: Pen.Pen, w: number, leather: Pen.Look, back: number?)
 	back = back or 0.07
 	p.ball(leather, v3(w * 1.12, w * 1.06, w * 1.14), v3(0, w * (0.1 + (back :: number) * 0.4), w * (back :: number)))
-	p.block(leather, v3(w * 0.06, w * 0.04, w * 1.0), cfn(0, w * (0.625 + (back :: number) * 0.4), w * (back :: number)))
+	p.ball(leather, v3(w * 0.09, w * 1.1, w * 1.18), v3(0, w * (0.1 + (back :: number) * 0.4), w * (back :: number))) -- the seam over the top
 	for _, s in { -1, 1 } do
 		p.ball(leather, v3(w * 0.22, w * 0.62, w * 0.5), v3(s * w * 0.5, -w * 0.2, w * 0.1))
 		p.drum(L.brassDark, v3(s * w * 0.6, -w * 0.14, w * 0.08), X, w * 0.17, w * 0.05)
@@ -163,7 +182,16 @@ local function cap(p: Pen.Pen, w: number, leather: Pen.Look, back: number?)
 	p.rod(leather, v3(w * 0.5, -w * 0.42, w * 0.02), v3(0, -w * 0.62, -w * 0.12), w * 0.08)
 end
 
-type Kind = { skin: Pen.Look, jacket: Pen.Look, trousers: Pen.Look, leather: Pen.Look, scarf: Pen.Look, hair: Pen.Look, face: string }
+type Kind = {
+	skin: Pen.Look,
+	jacket: Pen.Look,
+	trousers: Pen.Look,
+	leather: Pen.Look,
+	scarf: Pen.Look,
+	hair: Pen.Look,
+	face: string,
+	who: string,
+}
 local KINDS: { Kind } = {
 	{
 		skin = { c = rgb(214, 158, 116), r = 0.02 },
@@ -173,6 +201,7 @@ local KINDS: { Kind } = {
 		scarf = { c = rgb(188, 34, 32) },
 		hair = { c = rgb(64, 40, 28) },
 		face = "young",
+		who = "young", -- his sculpted figure
 	},
 	{
 		skin = { c = rgb(232, 184, 146), r = 0.02 },
@@ -182,6 +211,7 @@ local KINDS: { Kind } = {
 		scarf = { c = rgb(226, 206, 160) },
 		hair = { c = rgb(186, 84, 32) },
 		face = "beard",
+		who = "maddox",
 	},
 	{
 		skin = { c = rgb(140, 92, 64), r = 0.02 },
@@ -191,6 +221,7 @@ local KINDS: { Kind } = {
 		scarf = { c = rgb(222, 160, 50) },
 		hair = { c = rgb(38, 28, 26) },
 		face = "old",
+		who = "hatch",
 	},
 }
 
@@ -438,10 +469,14 @@ function Cast.mini(parent: Instance, userId: number?, kind: number, scale: numbe
 	local bits: { Bit } = {}
 	local k = KINDS[(kind - 1) % #KINDS + 1]
 	local face = if userId and userId > 0 and Avatars.ready(userId) then person(model, bits, userId, scale) else nil
-	if not face then
+	if face then
+		legs(model, bits, BONES, k.trousers, L.boot)
+		-- the waist of a flying jacket: an avatar's body ends above the belt
+		brush(model, bits, "torso").ball(k.leather, v3(0.86, 0.94, 0.52), v3(0, BONES.hip.Y + 0.64, 0.02))
+	elseif not sculpted(model, bits, k.who) then
 		tin(model, bits, BONES, k)
+		legs(model, bits, BONES, k.trousers, L.boot)
 	end
-	legs(model, bits, BONES, k.trousers, L.boot)
 	return rig(model, bits, BONES, scale, face)
 end
 
@@ -449,6 +484,9 @@ end
 function Cast.general(parent: Instance, scale: number): Mini
 	local model = holder(parent, "Crumbs")
 	local bits: { Bit } = {}
+	if sculpted(model, bits, "rook") then
+		return rig(model, bits, GeneralModel.Bones :: any, scale, nil)
+	end
 	for _, joint in { "torso", "key", "head", "browL", "browR", "jaw", "armL", "armR", "foreL", "foreR", "legL", "legR", "shinL", "shinR" } do
 		local pen = brush(model, bits, if joint == "key" then "torso" else joint)
 		local base = if joint == "key" then cfn(GeneralModel.Key) else CFrame.identity

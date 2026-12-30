@@ -352,6 +352,7 @@ local SLIT: Look = { c = rgb(255, 168, 72), m = M.Neon }
 -- wooden shipping crate standing on y = 0 of `at`
 local function crate(k: Kit, at: CFrame, w: number, h: number, d: number, tone: number, words: string?)
 	local g = k:at(at)
+	local from = g:mark()
 	local dark = Kit.shade(L.oakDark, tone * 0.8)
 	g:box(v3(w, h, d), v3(0, h / 2, 0), Kit.shade(PLANK, tone), SOLID)
 	for _, y in { 1.2, h - 1.2 } do
@@ -360,6 +361,7 @@ local function crate(k: Kit, at: CFrame, w: number, h: number, d: number, tone: 
 	for _, s in { -1, 1 } do
 		g:box(v3(2.4, h, 1), v3(s * (w / 2 - 1.2), h / 2, d / 2 + 0.3), dark, FINE)
 	end
+	g:sculpt("store", "crate", nil, { from = from, size = v3(w / 30, h / 24, d / 28) })
 	if words then
 		sign(
 			g,
@@ -438,6 +440,7 @@ local function fort(root: Kit)
 
 	-- right tower: twice as tall, steel cladding over crates, the banner down its front
 	crate(shell, CFrame.new(60, 0, -3) * CFrame.Angles(0, rad(-3), 0), 34, 27, 32, 0.8, "AMMUNITION")
+	local tower = shell:mark()
 	shell:box(v3(29, 26, 27), v3(60, 40, -4), Kit.shade(PLATE, 0.86), SOLID)
 	shell:box(v3(26, 27, 24), v3(60, 66, -4), Kit.shade(GUN, 0.92), SOLID)
 	for _, s in { -1, 1 } do -- corner irons, riveted
@@ -450,6 +453,7 @@ local function fort(root: Kit)
 		shell:box(v3(33, 2.2, 30), v3(60, y, -4), GUN, { q = true })
 	end
 	shell:box(v3(12, 15, 0.8), CFrame.new(70, 38, 10.2) * CFrame.Angles(0, 0, rad(-4)), RUST, FINE)
+	shell:sculpt("store", "keep", v3(60, 0, -4), { from = tower })
 	slit(shell, CFrame.new(66.5, 76, 8.6), 9)
 	slit(shell, CFrame.new(45.4, 64, -4) * CFrame.Angles(0, rad(-90), 0), 11)
 	slit(shell, CFrame.new(45, 42, -4) * CFrame.Angles(0, rad(-90), 0), 13)
@@ -487,6 +491,7 @@ local function fort(root: Kit)
 	wire(shell, v3(28, 35, 1), v3(45, 35, 1), 2.8)
 
 	-- gatehouse: two steel piers and a lintel cut from a tin
+	local gatehouse = shell:mark()
 	for _, s in { -1, 1 } do
 		shell:box(v3(9, 52, 17), v3(s * 19, 26, 0), Kit.shade(GUN, 0.9 + s * 0.06), SOLID)
 		shell:box(v3(10, 3, 18), v3(s * 19, 1.5, 0), RUST, FINE)
@@ -498,9 +503,11 @@ local function fort(root: Kit)
 	end
 	shell:box(v3(49, 14, 19), v3(0, 59, 0), Kit.shade(GUN, 0.84), SOLID)
 	shell:box(v3(51, 2, 21), v3(0, 66, 0), PLATE, FINE)
+	shell:sculpt("store", "gatehouse", nil, { from = gatehouse })
 	sign(shell, v3(0, 59, 9.6), 36, 8, "THE KEEP", Kit.shade(GUN, 0.84), rgb(214, 200, 168), { font = STAMP, thick = 0.3 })
 
 	-- command post over the gun: steel cabin, one long lit window, aerials
+	local post = shell:mark()
 	shell:box(v3(30, 27, 13), v3(0, 79, -17), Kit.shade(GUN, 0.8), SOLID)
 	shell:box(v3(26, 14, 1), v3(0, 73, -10.4), RUST, FINE)
 	for _, s in { -1, 1 } do
@@ -519,6 +526,8 @@ local function fort(root: Kit)
 	shell:lathe(v3(-12, 94, -21), { { 0.9, 5 } }, P.tin, FINE) -- a sieve listens to the shop
 	shell:rod(v3(-12, 101, -20), v3(-13.4, 102.4, -16.6), 5, P.tin, FINE)
 	shell:rod(v3(-13, 102, -17.6), v3(-14.6, 104, -13), 0.4, GUN, FINE)
+
+	shell:sculpt("store", "post", nil, { from = post })
 
 	-- side walls run back
 	crate(shell, CFrame.new(-61, 0, -27) * CFrame.Angles(0, rad(4), 0), 19, 25, 18, 0.9)

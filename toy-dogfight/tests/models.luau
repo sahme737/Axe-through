@@ -228,7 +228,7 @@ local home = h.env.Instance.new("Folder")
 home.Name = "ToyMeshes"
 for key, info in Data.Meshes do
 	assert(Data.Ids[key] ~= nil, "no id slot for " .. key)
-	if key ~= "sprout_tail_Team" then -- one missing: that piece must stay parts
+	if key ~= "sprout_tail_Team" then -- one missing: that plane must stay parts
 		local t = h.env.Instance.new("MeshPart")
 		t.Name = key
 		if info.skin then
@@ -245,17 +245,17 @@ for _, id in PlaneModel.Ids do
 	local seen, meshes, decals = {}, 0, 0
 	for _, p in parts(m) do
 		seen[p:GetAttribute("Piece") or ""] = true
-		meshes += if p.ClassName == "MeshPart" then 1 else 0
+		meshes += if p.ClassName == "MeshPart" and not p:GetAttribute("Soft") then 1 else 0
 		decals += if p:GetAttribute("Slot") == "DecalA" then 1 else 0
 	end
 	for _, piece in Kits.PieceOrder do
 		-- the baked Manta is one hull: tail, panes and fans are in it
 		assert(seen[piece] or id == "manta", id .. ": mesh version lost " .. piece)
 	end
-	local toy = Data.Ids[id .. "_fuselage_Trim"] ~= nil
-	assert(if toy then meshes > 20 elseif id == "saucer" then meshes == 0 else meshes >= 5, id .. ": " .. meshes .. " meshes")
+	local toy = Data.Ids[id .. "_wingL_StripeMid"] ~= nil
+	assert(if id == "sprout" then meshes == 0 elseif toy then meshes >= 12 else meshes >= 5, id .. ": " .. meshes .. " meshes")
 	assert(decals >= 8 and (m:FindFirstChild("Propeller") or id == "manta"), id .. ": mesh version incomplete")
-	assert(m:FindFirstChild("tail_Team") == nil or id ~= "sprout", "half a piece")
+	assert(m:FindFirstChild("fuselage_Team") == nil or id ~= "sprout", "half a plane")
 end
 checkJoined(TrainModel.build().engine, "engine meshes")
 print("mesh swap ok")

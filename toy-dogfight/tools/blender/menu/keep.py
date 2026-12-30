@@ -1,7 +1,7 @@
 """Trailer poster of Operation Midnight: The Keep exactly as it stands in the game, General Rook over it, one jet coming at us.
-  lune run tools/harness/dump_boss.luau $MENU_WORK/keep.json gate open
-  lune run tools/blender/models/dump.luau $MENU_WORK/rook.json general:fist:bust
-  bash run.sh keep.py [samples] [scale %]        -> $MENU_WORK/p_keep.png (render), d_keep.png (distance), keep.png (finished)
+  lune run tools/harness/dump_boss.luau $MENU_WORK/keep.json gate open all
+  SMOOTH=1 lune run tools/blender/models/dump.luau $MENU_WORK/rook.json general:fist:bust
+  BAKED=build/furniture:<web.py folder> SMOOTH_WORK=<build folder> bash run.sh keep.py [samples] [scale %]        -> $MENU_WORK/p_keep.png (render), d_keep.png (distance), keep.png (finished)
   bash run.sh keep.py finish                     -> only the smoke, fire, rain and light on top again"""
 from common import *
 import json, random, cv2
@@ -26,7 +26,7 @@ def scene():
     for i in range(46): q = random.uniform(.15, .8); box("junk", (q * 1.6, q, q * .7), (random.uniform(-16, 18), random.uniform(-34, -7), q * .25), [random.uniform(-30, 30) for _ in range(3)], .04, junk)
     # General Rook, waist up, behind his walls. The fire is on one side of him, the night on the other
     world((16, 24, 44), .16)
-    general((1.2, 32, 33.5), 14.5, .9)
+    general((1.2, 32, 33.5), 14.5, 1.1)
     him = (1.2, 26, 45)
     light("AREA", (-40, 20, 40), him, 70000, (255, 156, 82), 9); light("AREA", (-24, 52, 56), (1.2, 32, 46), 60000, (255, 104, 36), 10); light("AREA", (32, 50, 56), (1.2, 32, 44), 52000, (120, 160, 255), 10); light("AREA", (28, 2, 50), him, 1600, (120, 156, 230), 10)
     light("AREA", (-4, 14, 27), (1, 27, 36), 2000, (255, 128, 52), 7)
@@ -123,6 +123,8 @@ def finish():
         for i in range(cnt): x, y = g.uniform(-60, W + 60), g.uniform(-80, H); q = l * g.uniform(.6, 1.3); m += streak((x, y), (x - q * .13, y + q), w, k * g.uniform(.4, 1))
         a = screen(a, blur(m, soft)[..., None] * np.array((.70, .80, 1.0)))
     w_ = smooth(1195, 1260, Y)[..., None]; g_ = a.mean(2, keepdims=True); a = a * (1 - w_ * .45) + w_ * .45 * g_ * np.array((.92, .98, 1.10)); a = a * (1 - .18 * w_)
+    # his eyes burn: the render makes bright orange pale
+    e_ = np.maximum(np.exp(-((X - 467) / 26) ** 2 - ((Y - 397) / 13) ** 2), np.exp(-((X - 563) / 26) ** 2 - ((Y - 396) / 13) ** 2)); m = (smooth(.42, .7, a.max(2)) * smooth(.25, .5, e_)); a = a * (1 - m[..., None]) + m[..., None] * np.array((1.0, .56, .10)); a = screen(a, blur(m, 9)[..., None] * np.array((.75, .26, .03)))
     # lens and grade: glow, teal shadows and amber light, dark corners, a clean dark foot, fine grain
     l = a.max(2); hot = a * smooth(.72, 1.0, l)[..., None]; a = screen(a, blur(hot, 7) * .28 + blur(hot, 34) * .30); l = a.mean(2, keepdims=True); a = a + (1 - smooth(0, .42, l)) * np.array((-.012, .002, .018)); a = l + (a - l) * 1.10; a = np.clip(a, 0, 1); a = a * (1 - .20) + .20 * a * a * (3 - 2 * a)
     v = ((X / W - .5) / .72) ** 2 + ((Y / H - .47) / .78) ** 2; a = a * (1 - .42 * smooth(.35, 1.05, v))[..., None] * (1 - .35 * smooth(1220, H, Y))[..., None]; a = a + (rng.normal(0, .011, (H, W, 1)))

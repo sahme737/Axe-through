@@ -1,4 +1,4 @@
-"""Poster of the 6 v 6 battle. The room is the game's own house (lune run tools/harness/dump_house.luau $MENU_WORK/house.json) with
+"""Poster of the 6 v 6 battle. The room is the game's own house (lune run tools/harness/dump_house.luau $MENU_WORK/house.json - - House all; BAKED as in keep.py) with
 worn materials and evening light; the kitchen table is moved to the front so that both forts stand in one picture. The forts are
 built from the same things as in the game: a big book, a biscuit tin, cotton reels and blocks. No faces, letters or emblems."""
 from common import *
@@ -33,57 +33,50 @@ def surface(kind):
 
 def house(parts, move, tone=lambda p, c: c, bevel=.03):
     """One mesh per material. move: numpy points in studs -> studs."""
-    SH, rng, G = shapes(), np.random.default_rng(3), {}
-    for p in parts: G.setdefault((p["m"], p["s"] in ("Block", "Wedge")), []).append(p)
-    for (mat, flat), ps in G.items():
-        V, F, C, U, off = [], [], [], [], 0
+    SH, rng, G = shapes(), np.random.default_rng(3), {}; soft = json.load(open(os.path.join(HERE, "../soft/soft.json")))
+    for p in parts:
+        if "_" in p["s"] and not p["s"].startswith("soft_"): sculpted(p, move, tone)
+        else: G.setdefault((p["m"], p["s"] in ("Block", "Wedge"), p["s"].startswith("soft_")), []).append(p)
+    for (mat, flat, round_), ps in G.items():
+        V, F, C, U, N, off = [], [], [], [], [], 0
         for p in ps:
-            v, f = SH.get(p["s"], SH["Block"]); z = np.array(p["z"]); q = np.array(v) * z; c = p["c"]; w = move(q @ np.array(c[3:]).reshape(3, 3).T + c[:3]); n = len(v)
+            if round_: g = soft[p["s"]]; v, f = np.array(g["p"]).reshape(-1, 3), np.array(g["i"]).reshape(-1, 3)
+            else: v, f = SH.get(p["s"], SH["Block"])
+            z = np.array(p["z"]); q = np.array(v) * z; c = p["c"]; R = np.array(c[3:]).reshape(3, 3); w = move(q @ R.T + c[:3]); n = len(v)
+            if round_: k = np.array(g["n"]).reshape(-1, 3) / np.maximum(z, 1e-3); h = 1e-3 / np.linalg.norm(k, axis=1, keepdims=True); N.append(BB(move((q + k * h) @ R.T + c[:3]) - w))
             V.append((BB(w) - (O[0], -O[2], 0)) * S); U.append(q[:, np.argsort(-z, kind="stable")] + rng.uniform(-500, 500, 3)); C.append(np.tile(srgb(*tone(p, [x * 255 for x in p["k"]])), (n, 1))); F += [[i + off for i in x] for x in f]; off += n
-        o = mesh("h" + mat, np.concatenate(V), F, not flat, bpy.data.materials.get("h" + mat) or surface(mat), sharp=None if flat else 50); d = o.data
+        o = mesh("h" + mat, np.concatenate(V), F, not flat, bpy.data.materials.get("h" + mat) or surface(mat), sharp=None if flat or round_ else 50); d = o.data
         if len(d.vertices) != off: print("vertices lost", mat)
+        if round_: N = np.concatenate(N); d.normals_split_custom_set_from_vertices((N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)).tolist())
         d.attributes.new("pcol", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate(C).ravel()); d.attributes.new("puv", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.concatenate(U).ravel())
         if flat and mat != "Neon": bev(o, bevel, 2)
 
+BOOKS = {}
+def sculpted(p, move, tone):
+    """a finished mesh with its pictures, from the folders in $BAKED (../furniture/bake.py, ../smooth/web.py)"""
+    key = p["s"]; name = key.split("_")[0]
+    d = next((d for d in os.environ.get("BAKED", "").split(":") if os.path.exists(f"{d}/{name}.json")), None)
+    if not d: return print("no mesh for", key)
+    g = BOOKS.setdefault(name, None) or BOOKS.__setitem__(name, json.load(open(f"{d}/{name}.json"))) or BOOKS[name]; g = g[key]; pic = os.path.exists(f"{d}/{name}_Color.png") and key.split("_")[-1] not in ("Plain", "Canopy", "Eye")
+    z, c = np.array(p["z"]), p["c"]; R = np.array(c[3:]).reshape(3, 3); q = np.array(g["p"]).reshape(-1, 3) * z; k = np.array(g["n"]).reshape(-1, 3) / np.maximum(z, 1e-3); k *= 1e-3 / np.maximum(np.linalg.norm(k, axis=1, keepdims=True), 1e-12)
+    w = move(q @ R.T + c[:3]); N = BB(move((q + k) @ R.T + c[:3]) - w); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); col = tuple(round(x) for x in tone(p, [x * 255 for x in p["k"]])); dim = tone(p, [200, 200, 200]); dim = tuple(round(x / 200, 2) for x in dim)
+    tag = f"{name}{col}{dim}" + ("" if pic else p["m"]); m = bpy.data.materials.get(tag)
+    if not m and p["m"] == "Neon": m = glow(tag, col, 3.6)
+    elif not m and not pic: m = plain(tag, col, .4 if p["m"] == "Metal" else .7, .8 if p["m"] == "Metal" else 0)
+    elif not m:
+        t = M(tag); uv = t.n("ShaderNodeUVMap"); uv.uv_map = "UVMap"; v = uv.outputs[0]; im = t.image(f"{d}/{name}_Color.png", v, "EXTEND", False); im.image.alpha_mode = "CHANNEL_PACKED"; mix = t.n("ShaderNodeMix"); mix.data_type = "RGBA"; t.link(im.outputs[1], mix.inputs[0]); mix.inputs[6].default_value = srgb(*col); dk = t.mix(1.0, im.outputs[0], tuple(x ** 2.2 for x in dim) + (1,), "MULTIPLY"); t.link(dk, mix.inputs[7])
+        a = dict(col=mix.outputs[2], rough=t.image(f"{d}/{name}_Roughness.png", v, "EXTEND", True).outputs[0])
+        if os.path.exists(f"{d}/{name}_Metalness.png"): a["metal"] = t.image(f"{d}/{name}_Metalness.png", v, "EXTEND", True).outputs[0]
+        if os.path.exists(f"{d}/{name}_Normal.png"): nm = t.n("ShaderNodeNormalMap"); nm.uv_map = "UVMap"; t.link(t.image(f"{d}/{name}_Normal.png", v, "EXTEND", True).outputs[0], nm.inputs[1]); a["normal"] = nm.outputs[0]
+        t.set(**a); m = t.m
+    o = mesh(key, (BB(w) - (O[0], -O[2], 0)) * S, np.arange(len(q)).reshape(-1, 3), True, m); u = o.data.uv_layers.new(name="UVMap"); u.data.foreach_set("uv", np.array(g["u"], np.float32)); o.data.normals_split_custom_set_from_vertices(N.tolist())
+
 def fort(at, yaw, team, k, seed):
-    """Big book, biscuit tin, two cotton reels, blocks. Built in studs, k makes it bigger."""
-    random.seed(seed); e = empty("fort", P(*at), (0, 0, yaw), S * k); nm = "f%d" % seed
-    paint = painted(nm + "team", team, under=(120, 118, 112), rough=.38, chips=.55, scale=.5, radius=.12, coat=.2); iron = painted(nm + "iron", (52, 57, 64), under=(150, 148, 142), rough=.36, metal=.5, chips=.55, scale=.4, radius=.12)
-    wd = M(nm + "wd"); n = wd.noise(wd.coord(scale=(.5, .5, .08)), 3, 8, .6, 1); wd.set(col=wd.mix(wd.rng(n, .3, .7), srgb(96, 66, 42), srgb(168, 124, 82)), rough=.5, normal=wd.bump(n, .2, .05)); wd = wd.m
-    brass = steel(nm + "brass", (182, 136, 70), .28, (1, 1, 8)); warm = glow(nm + "win", (255, 164, 74), 16); grey = [painted(nm + "b%d" % i, c, under=(176, 146, 108), rough=.5, chips=.45, scale=.5, radius=.1) for i, c in enumerate([(92, 92, 90), (66, 70, 76), (124, 112, 94), [x * .55 + 12 for x in team]])]
-    # the book
-    box("cover", (30, 23, .7), (0, 0, .35), (0, 0, 0), .18, grey[3], e); box("cover", (30, 23, .7), (0, 0, 3.6), (0, 0, 0), .18, grey[3], e); cyl("spine", 1.95, 30, (0, 11.3, 1.97), (0, 90, 0), .2, 40, grey[3], e).scale = (1, .55, 1)
-    pg = M(nm + "pages"); w = pg.n("ShaderNodeTexWave"); w.bands_direction = "Z"; w.inputs["Scale"].default_value = 2.6; w.inputs["Distortion"].default_value = .6; pg.link(pg.coord(), w.inputs[0]); pg.set(col=pg.mix(w.outputs[1], srgb(112, 98, 76), srgb(196, 180, 148)), rough=.85, normal=pg.bump(w.outputs[1], .5, .05)); box("pages", (29, 21.6, 2.6), (0, .3, 1.97), (0, 0, 0), .05, pg.m, e)
-    z = 3.95
-    # the tin: pressed ribs, a painted band, a lid with teeth of small blocks
-    ti = [(7.6, 0), (7.9, .15), (7.9, .7), (7.6, .9)] + [(7.6, 2.2), (7.75, 2.4), (7.6, 2.6)] + [(7.6, 8.4), (7.75, 8.6), (7.6, 8.8)] + [(7.6, 10.0), (0, 10.0)]
-    lathe("tin", ti, (0, 1.5, z), (0, 0, 0), 96, iron, e); lathe("band", [(7.62, 2.75), (7.72, 2.8), (7.72, 8.2), (7.62, 8.25)], (0, 1.5, z), (0, 0, 0), 96, paint, e, closed=True); lathe("lid", [(8.0, 9.7), (8.25, 9.8), (8.25, 11.0), (8.0, 11.3), (6.9, 11.4), (6.7, 11.1), (0, 11.1)], (0, 1.5, z), (0, 0, 0), 96, iron, e)
-    for i in range(12):
-        a = i * math.tau / 12 + .13; box("tooth", (2.3, 1.7, 2.2), (7.0 * math.cos(a), 1.5 + 7.0 * math.sin(a), z + 12.3), (0, 0, math.degrees(a) + 90 + random.uniform(-4, 4)), .15, grey[i % 2] if i % 3 else paint, e)
-    def reel(x, y, z0, r, h, col=paint):
-        """a cotton reel: turned wooden ends, thread wound between them"""
-        lathe("reel", [(r * .5, 0), (r - .1, 0), (r, .12), (r, .7), (r * .78, 1.25), (r * .74, h - 1.25), (r, h - .7), (r, h - .12), (r - .1, h), (r * .3, h), (r * .3, h - .5), (0, h - .5)], (x, y, z0), (0, 0, 0), 64, wd, e)
-        pr = []; k = int((h - 2.2) / .26)
-        for i in range(k): q = 1.1 + (h - 2.2) * i / k; bulge = r * .82 + .10 * r * math.sin(math.pi * i / k); pr += [(bulge, q), (bulge + .11, q + .08), (bulge + .11, q + .17)]
-        lathe("thread", pr, (x, y, z0), (0, 0, 0), 64, col, e, sharp=80); return z0 + h
-    th = M(nm + "thread"); n = th.noise(th.coord(scale=(1, 1, 3)), 5, 4); th.set(col=th.mix(n, srgb(*[c * .5 for c in team]), srgb(*team)), rough=.75, sheen=.4); th = th.m
-    a = reel(-10.6, -5.2, z, 3.6, 8.0, th); a = reel(-10.6, -5.2, a, 3.0, 6.4, th); b = reel(10.4, -5.6, z, 4.0, 9.0, th); c = reel(4.6, 5.0, z + 11.1, 2.8, 8.6, th)
-    dome = [(2.75, 0), (2.9, .1), (2.9, .5), (2.6, .7), (2.45, 3.2), (2.1, 4.4), (1.3, 5.2), (0, 5.5)]; lathe("thimble", dome, (10.4, -5.6, b), (0, 0, 0), 48, steel(nm + "st", (168, 170, 172), .26, (1, 1, 8)), e)
-    lathe("cone", [(3.5, 0), (3.5, .25), (.12, 6.2), (0, 6.3)], (-10.6, -5.2, a), (0, 0, 0), 48, paint, e); tube("pole", [(4.6, 5, c), (4.6, 5, c + 7.4)], .16, brass, e)
-    s = np.linspace(0, 1, 18); d = 1; fl = np.array([[(4.6 + d * 6.4 * q, 5 + .7 * math.sin(q * 6), c + 7.2 - .7 * q - w * (3.2 - 1.5 * q)) for w in (0, .5, 1)] for q in s]); mesh("flag", *rings(fl, closed=False, caps=(False, False)), True, th, e)
-    # wall of blocks with a gate between the reels, pencils as guns, lit windows
-    for x in (-6.0, -3.6, 3.6, 6.0):
-        for i in range(3 if abs(x) < 5 else 2): box("bl", (2.35, 2.35, 2.35), (x + random.uniform(-.06, .06), -8.4 + random.uniform(-.1, .1), z + 1.18 + 2.36 * i), (0, 0, random.uniform(-3, 3)), .16, random.choice(grey), e)
-    box("ruler", (10.4, 2.6, .5), (0, -8.4, z + 7.35), (0, 0, 1.5), .06, wd, e); box("gate", (4.6, .5, 6.8), (0, -7.9, z + 3.4), (0, 0, 0), .05, iron, e); box("slit", (.35, .1, 6.2), (0, -8.2, z + 3.4), (0, 0, 0), 0, warm, e)
-    for x, y, h in ((-10.6, -5.2, a - 1.0), (10.4, -5.6, b + .9)):
-        for g in (-1, 1): o = lathe("gun", [(.42, 0), (.42, 3.4), (.5, 3.5), (.5, 4.2), (.3, 4.2), (.3, 3.6), (0, 3.6)], (x + g * .9, y - 2.2, h), (78, 0, 14 * g), 24, iron, e)
-    for q in (-52, -18, 20, 50):
-        t = math.radians(q - 90); box("win", (1.15, .3, 2.1), (7.72 * math.cos(t), 1.5 + 7.72 * math.sin(t), z + 5.4 + (q % 3) * .3), (0, 0, q), .02, warm, e); box("sill", (1.7, .5, .3), (7.8 * math.cos(t), 1.5 + 7.8 * math.sin(t), z + 4.2 + (q % 3) * .3), (0, 0, q), .05, brass, e)
-    for (x, y, h) in ((-10.6, -8.0, z + 3.6), (10.4, -8.8, z + 4.6), (4.6, 2.35, z + 15.4)): box("win", (.8, .5, 1.6), (x, y, h), (0, 0, 0), .02, warm, e)
-    q = [(-10.6, -8.2, a - .2), (-6, -9.6, a - 4.6), (-1, -9.4, z + 10.4), (5, -9.8, z + 9.0), (10.4, -9.4, b - .3)]; tube("string", q, .06, iron, e)
-    for i in range(1, 12):                                                                       # fairy lights along the string
-        t = i / 12; k0 = min(int(t * 4), 3); f = t * 4 - k0; p = Vector(q[k0]).lerp(Vector(q[k0 + 1]), f); bpy.ops.mesh.primitive_uv_sphere_add(radius=.2, segments=12, ring_count=8); o = bpy.context.object; o.parent = e; o.location = p - Vector((0, 0, .1)); o.data.materials.append(warm)
-    light("POINT", e.matrix_world @ Vector((0, 0, 0)), (0, 0, 0), 0, team); l = light("POINT", (0, -14, 9), (0, 0, 0), 150 * (S * k / .25) ** 2, (255, 150, 74), .8); l.parent = e; return e
+    """The team's fort as it stands in the game, without its badge, k times its size there (SMOOTH=all lune run ../models/dump.luau $MENU_WORK/fort.json toy:base:1:0)"""
+    Y = {"Cyl": "Cylinder"}; ps = [dict(s=p.get("key") or Y.get(p["shape"], p["shape"]), z=p["size"], c=p["cf"], k=p["color"], m=p["material"], t=p["clear"], slot=p.get("slot")) for j in json.load(open(work("fort.json"))) for p in j["parts"] if p["clear"] < .5 and p.get("slot") not in ("Badge", "Ink")]
+    x = [p for p in ps if p["s"] == "fort_book_TeamDark"][0]; k *= 30 / max(x["z"][0], x["z"][2]); low = x["c"][1] - x["z"][1] / 2; a = math.radians(yaw + 180); R = np.array(((math.cos(a), 0, math.sin(a)), (0, 1, 0), (-math.sin(a), 0, math.cos(a))))
+    def tone(p, c): return c if p["m"] == "Neon" else [q * (.72 if p["slot"] in ("Team", "TeamDark") else .62) for q in (team if p["slot"] == "Team" else [q * .6 for q in team] if p["slot"] == "TeamDark" else c)]
+    house(ps, lambda q: (q - (0, low, 0)) * k @ R.T + np.array(at), tone); c = P(*(R @ np.array((0, 9 * k, -14 * k)) + at)); light("POINT", c, (0, 0, 0), 150 * k * k, (255, 150, 74), .8)
 
 # ---- aircraft ----------------------------------------------------------------------------------------------
 def livery(tag, col):
@@ -167,7 +160,7 @@ def scene():
         if y > 84 and abs(x - 224) < 40 and abs(z) < 40 and y < 116: return False                                 # the fan
         return not p["n"].startswith("Fort")
     house([p for p in D if room(p)], lambda q: q, grey)
-    house([p for p in D if p["t"] < .3 and abs(p["c"][0] + 205) < 66 and abs(p["c"][2] - 14) < 25.5 and p["c"][1] < 30.4 and p["m"] != "Metal" and p["n"] != "Bridge"], lambda q: np.stack([246 + (q[..., 2] - 14), q[..., 1], -62 - (q[..., 0] + 205)], -1), lambda p, c: grey(p, c, .40 if p['m'] == 'Wood' else .34))
+    house([p for p in D if p["t"] < .3 and abs(p["c"][0] + 205) < 66 and abs(p["c"][2] - 14) < 25.5 and p["c"][1] < 30.4 and p["m"] != "Metal" and p["n"] != "Bridge" and not p["s"].startswith("tracks")], lambda q: np.stack([246 + (q[..., 2] - 14), q[..., 1], -62 - (q[..., 0] + 205)], -1), lambda p, c: grey(p, c, .40 if p['m'] == 'Wood' else .34))
     # evening behind the panes: red low, blue high, the garden's trees dark in front of it
     sk = M("sky"); g = sk.n("ShaderNodeNewGeometry"); x = sk.n("ShaderNodeSeparateXYZ"); sk.link(g.outputs["Position"], x.inputs[0]); r = sk.n("ShaderNodeValToRGB"); cr = r.color_ramp; H = 90.0
     for i, (p, c) in enumerate(((0, (255, 104, 30)), (.20, (255, 128, 52)), (.34, (226, 108, 84)), (.50, (96, 96, 138)), (.70, (40, 62, 118)), (1, (16, 30, 72)))):

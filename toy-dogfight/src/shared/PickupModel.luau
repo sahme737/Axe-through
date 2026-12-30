@@ -211,7 +211,12 @@ function PickupModel.build(kind: string, options: Options?): Model
 		end
 		addStand(list, gold.stand)
 	end
-	local model = MeshKit.build(kind, list.specs, FINISHES, { scale = opt.scale, detail = opt.detail, meshes = id, recolor = recolor })
+	local model = MeshKit.build(
+		kind,
+		list.specs,
+		FINISHES,
+		{ scale = opt.scale, detail = opt.detail, sculpt = { set = "pickups", piece = id, tint = BONUS[id].trim[1] }, recolor = recolor }
+	)
 	model:SetAttribute("Bonus", opt.bonus == true)
 	model:SetAttribute("Kind", id)
 	return model

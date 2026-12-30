@@ -58,10 +58,12 @@ local function home(): Instance
 	return now :: Instance
 end
 
-local function make(name: string, detail: boolean, draw: (List) -> (), scale: number?): Model
+-- whose pictures the sculpted ones share; `which`: one of several of the same name
+local SET: { [string]: string } = { Gall = "tide", Rexy = "rexy", Moth = "motherduck", Gate = "keep", Core = "keep" }
+local function make(name: string, detail: boolean, draw: (List) -> (), scale: number?, which: string?): Model
 	local l = MeshKit.list(name)
 	draw(l)
-	local model = MeshKit.build(name, l.specs, OpArt.Paint, { detail = detail, scale = scale })
+	local model = MeshKit.build(name, l.specs, OpArt.Paint, { detail = detail, scale = scale, sculpt = { set = SET[string.sub(name, 1, 4)] or "loot", piece = name .. (which or "") } })
 	model.Parent = home()
 	return model
 end
@@ -125,8 +127,8 @@ local function galleon(detail: boolean): Rig
 		make("GalleonCannon", detail, OpArt.cannon),
 	}
 	local faces = { 0, 90, -90 }
-	local barrel = { make("GalleonBoiler", detail, OpArt.boiler(-1)), make("GalleonBoiler", detail, OpArt.boiler(1)) }
-	local lids = { make("GalleonLids", detail, OpArt.lids(-1)), make("GalleonLids", detail, OpArt.lids(1)) }
+	local barrel = { make("GalleonBoiler", detail, OpArt.boiler(-1), nil, "L"), make("GalleonBoiler", detail, OpArt.boiler(1), nil, "R") }
+	local lids = { make("GalleonLids", detail, OpArt.lids(-1), nil, "L"), make("GalleonLids", detail, OpArt.lids(1), nil, "R") }
 	local coil, embers = make("GalleonCoil", detail, OpArt.boilerHot), make("GalleonEmbers", detail, OpArt.embers)
 	local coilGlow, emberGlow = hot({ coil }, 40), hot({ embers, body }, 50)
 	return rig({ body, pole, guns[1], guns[2], guns[3], barrel[1], barrel[2], lids[1], lids[2], coil, embers }, function(cf, look)
@@ -180,10 +182,10 @@ local function rexy(detail: boolean): Rig
 	local ring = make("RexyCollar", detail, OpArt.collar)
 	local tail: { Model } = {}
 	for i = 1, TAIL do
-		tail[i] = make("RexyTail", detail, tailBone(i - 1))
+		tail[i] = make("RexyTail", detail, tailBone(i - 1), nil, tostring(i))
 	end
 	local band = make("RexyCollarHot", detail, OpArt.collarHot)
-	local plates = { make("RexyPlates", detail, OpArt.collarPlates(-1)), make("RexyPlates", detail, OpArt.collarPlates(1)) }
+	local plates = { make("RexyPlates", detail, OpArt.collarPlates(-1), nil, "L"), make("RexyPlates", detail, OpArt.collarPlates(1), nil, "R") }
 	local glow = hot({ band }, 44)
 	local all = { body, head, mouth, legs[1], legs[2], ring, band, plates[1], plates[2] }
 	for _, m in tail do
@@ -352,7 +354,7 @@ end
 -- Armour in front of things of the map: the gate and the heart of The Keep
 local function gateArmour(detail: boolean): Rig
 	local back = make("GateFurnace", detail, OpArt.furnace)
-	local leaves = { make("GateLeaf", detail, OpArt.leaf(-1)), make("GateLeaf", detail, OpArt.leaf(1)) }
+	local leaves = { make("GateLeaf", detail, OpArt.leaf(-1), nil, "L"), make("GateLeaf", detail, OpArt.leaf(1), nil, "R") }
 	local glow = hot({ back }, 44)
 	return rig({ back, leaves[1], leaves[2] }, function(cf, look)
 		local up = eased(look.ajar)
@@ -366,7 +368,7 @@ local function gateArmour(detail: boolean): Rig
 end
 local SHELL = 1.86 -- the heart is 20 wide
 local function coreArmour(detail: boolean): Rig
-	local shells = { make("CoreShell", detail, OpArt.shell(-1), SHELL), make("CoreShell", detail, OpArt.shell(1), SHELL) }
+	local shells = { make("CoreShell", detail, OpArt.shell(-1), SHELL, "L"), make("CoreShell", detail, OpArt.shell(1), SHELL, "R") }
 	return rig(shells, function(cf, look)
 		local up = eased(look.ajar)
 		for i, m in shells do

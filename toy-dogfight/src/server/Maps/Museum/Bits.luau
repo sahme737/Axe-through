@@ -265,6 +265,7 @@ function Bits.column(k: Kit, at: Vector3, r: number, h: number, bands: number)
 	g:cyl(v3(0, y1 + 1, 0), r * 1.35, 3, P.stoneLight, Bits.FLAT)
 	g:cyl(v3(0, y1 + 3, 0), r * 1.5, 1, P.stone, Bits.FLAT)
 	g:box(v3(r * 3.1, 2, r * 3.1), v3(0, h - 1, 0), P.stoneDark, Bits.FLAT)
+	g:sculpt("halls", "column", nil, { size = v3(r / 3.6, h / 55, r / 3.6) })
 end
 
 -- Rail along x from x0 to x1 at floor height y, posts and turned balusters, z = its middle.
@@ -272,6 +273,7 @@ function Bits.balustrade(k: Kit, a: Vector3, b: Vector3, gap: number)
 	local d = b - a
 	local n = math.max(1, math.round(d.Magnitude / gap))
 	local up = Vector3.yAxis
+	local from = k:mark()
 	k:bar(a + up * 9.4, b + up * 9.4, 2.4, 1.2, L.mahogany, Bits.QUIET)
 	k:bar(a + up * 0.8, b + up * 0.8, 2.2, 1.6, P.stoneLight, Bits.FLAT)
 	for i = 0, n do
@@ -283,6 +285,17 @@ function Bits.balustrade(k: Kit, a: Vector3, b: Vector3, gap: number)
 			k:cyl(p + up * 1.4, 0.55, 7.6, P.stoneLight, Bits.FLAT)
 			k:egg(v3(2, 3.4, 2), p + up * 3.6, P.stoneLight, Bits.FLAT)
 		end
+	end
+	-- meshes of about 30, a post at the start of each; the last post stays
+	local lengths = math.max(1, math.round(d.Magnitude / 30))
+	local meshed: BasePart? = nil
+	for i = 0, lengths - 1 do
+		local at = CFrame.fromMatrix(a + d * i / lengths, d.Unit, up)
+		meshed = k:sculpt("halls", "rail", at, { from = from, size = v3(d.Magnitude / lengths / 30, 1, 1) })
+	end
+	if meshed then
+		k:box(v3(2.8, 10.4, 2.8), b + up * 5.2, P.stoneLight, Bits.FLAT)
+		k:box(v3(3.6, 0.9, 3.6), b + up * 10.8, P.stone, Bits.FLAT)
 	end
 end
 

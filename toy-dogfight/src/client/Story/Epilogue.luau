@@ -1,6 +1,8 @@
 --!strict
 -- After the third win: the same table, everybody back, nobody celebrating. Rook behind bars, and not worried. And far away in the dark a music
 -- box that nobody has wound up begins to turn.
+local MeshKit = require(game:GetService("ReplicatedStorage").Shared.MeshKit)
+
 local Cast = require(script.Parent.Cast)
 local Fx = require(script.Parent.Fx)
 local Living = require(script.Parent.Living)
@@ -29,28 +31,30 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	-- the cage: a dark floor, straight bars, nothing else
 	local c = p.at(CAGE)
 	local iron: Pen.Look = { c = rgb(58, 56, 60), m = M.Metal, r = 0.12 }
-	c.drum(iron, v3(0, 0.6, 0), Y, 13, 1.2)
-	c.drum(L.brassDark, v3(0, 1.25, 0), Y, 13.2, 0.2)
-	c.drum({ c = rgb(40, 38, 42), m = M.Slate }, v3(0, 1.4, 0), Y, 12.4, 0.2)
-	local n = 20
-	for i = 0, n - 1 do
-		local a = i / n * math.pi * 2
-		local foot, top = v3(math.cos(a) * 6.1, 1.2, math.sin(a) * 6.1), v3(math.cos(a) * 6.1, 9.6, math.sin(a) * 6.1)
-		c.rod(iron, foot, top, 0.24)
-		c.rod(iron, top, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), 0.2)
-		c.rod(iron, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), v3(0, 13.6, 0), 0.2)
-	end
-	for _, y in { 3, 9.6 } do
+	if not c.sculpt("keepsake", "cage") then
+		c.drum(iron, v3(0, 0.6, 0), Y, 13, 1.2)
+		c.drum(L.brassDark, v3(0, 1.25, 0), Y, 13.2, 0.2)
+		c.drum({ c = rgb(40, 38, 42), m = M.Slate }, v3(0, 1.4, 0), Y, 12.4, 0.2)
+		local n = 20
 		for i = 0, n - 1 do
-			local a, b = i / n * math.pi * 2, (i + 1) / n * math.pi * 2
-			c.rod(iron, v3(math.cos(a) * 6.1, y, math.sin(a) * 6.1), v3(math.cos(b) * 6.1, y, math.sin(b) * 6.1), 0.22)
+			local a = i / n * math.pi * 2
+			local foot, top = v3(math.cos(a) * 6.1, 1.2, math.sin(a) * 6.1), v3(math.cos(a) * 6.1, 9.6, math.sin(a) * 6.1)
+			c.rod(iron, foot, top, 0.24)
+			c.rod(iron, top, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), 0.2)
+			c.rod(iron, v3(math.cos(a) * 3.8, 12.4, math.sin(a) * 3.8), v3(0, 13.6, 0), 0.2)
 		end
+		for _, y in { 3, 9.6 } do
+			for i = 0, n - 1 do
+				local a, b = i / n * math.pi * 2, (i + 1) / n * math.pi * 2
+				c.rod(iron, v3(math.cos(a) * 6.1, y, math.sin(a) * 6.1), v3(math.cos(b) * 6.1, y, math.sin(b) * 6.1), 0.22)
+			end
+		end
+		c.ball(iron, Vector3.one * 1, v3(0, 14, 0))
 	end
-	c.ball(iron, Vector3.one * 1, v3(0, 14, 0))
 	local rook = Cast.general(model, 1.5)
 	rook.face("proud")
 	local smile, sq = Pen.group(model, "Smile") -- only the corners of his mouth
-	for _, s in { -1, 1 } do
+	for _, s in if MeshKit.whole("rook") then {} else { -1, 1 } do -- the sculpted one has lips
 		sq.block(
 			{ c = rgb(20, 16, 18) },
 			v3(if s < 0 then 0.2 else 0.13, 0.045, 0.06) * 1.5,
@@ -63,38 +67,49 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	-- the music box
 	local m = p.at(cfn(BOX) * ang(0, rad(26), 0))
 	local wood: Pen.Look = { c = rgb(72, 34, 46), m = M.Wood, r = 0.16 }
-	m.block(wood, v3(5.4, 2.4, 4), v3(0, 1.4, 0))
-	m.block(L.brass, v3(5.6, 0.24, 4.2), v3(0, 2.6, 0))
-	m.block({ c = rgb(34, 20, 44) }, v3(4.8, 0.1, 3.4), v3(0, 2.74, 0))
-	for _, s in { -1, 1 } do
-		for _, k in { -1, 1 } do
-			m.ball(L.brass, v3(0.7, 0.5, 0.7), v3(s * 2.4, 0.2, k * 1.7))
+	if not m.sculpt("keepsake", "musicbox") then
+		m.block(wood, v3(5.4, 2.4, 4), v3(0, 1.4, 0))
+		m.block(L.brass, v3(5.6, 0.24, 4.2), v3(0, 2.6, 0))
+		m.block({ c = rgb(34, 20, 44) }, v3(4.8, 0.1, 3.4), v3(0, 2.74, 0))
+		for _, s in { -1, 1 } do
+			for _, k in { -1, 1 } do
+				m.ball(L.brass, v3(0.7, 0.5, 0.7), v3(s * 2.4, 0.2, k * 1.7))
+			end
+		end
+		for i = -2, 2 do
+			m.drum(L.gold, v3(i * 0.9, 1.4, 2.02), Z, 0.42, 0.08)
 		end
 	end
-	for i = -2, 2 do
-		m.drum(L.gold, v3(i * 0.9, 1.4, 2.02), Z, 0.42, 0.08)
-	end
 	local lid, lq = Pen.group(model, "Lid")
-	lq.block(wood, v3(5.4, 0.5, 4), v3(0, 0.25, 2))
-	lq.block({ c = rgb(26, 34, 52), r = 0.35 }, v3(4.4, 0.06, 3), v3(0, -0.02, 2))
+	if not lq.sculpt("keepsake", "lid") then
+		lq.block(wood, v3(5.4, 0.5, 4), v3(0, 0.25, 2))
+		lq.block({ c = rgb(26, 34, 52), r = 0.35 }, v3(4.4, 0.06, 3), v3(0, -0.02, 2))
+	end
 	local crank, kq = Pen.group(model, "Crank")
-	kq.rod(L.brass, ZERO, v3(0.9, 0, 0), 0.24)
-	kq.rod(L.brass, v3(0.9, 0, 0), v3(0.9, 1.1, 0), 0.24)
-	kq.rod(L.ebony, v3(0.9, 1.1, 0), v3(1.7, 1.1, 0), 0.4)
+	if not kq.sculpt("keepsake", "crank") then
+		kq.rod(L.brass, ZERO, v3(0.9, 0, 0), 0.24)
+		kq.rod(L.brass, v3(0.9, 0, 0), v3(0.9, 1.1, 0), 0.24)
+		kq.rod(L.ebony, v3(0.9, 1.1, 0), v3(1.7, 1.1, 0), 0.4)
+	end
 	local doll, dq = Pen.group(model, "Doll")
 	local tin: Pen.Look = { c = rgb(188, 182, 204), r = 0.2 }
-	dq.rod(tin, v3(0, 0, 0), v3(0, 1.1, 0), 0.16)
-	dq.rod(tin, v3(0, 1, 0), v3(0.5, 0.7, 0.3), 0.14)
-	for i = 0, 9 do
-		local a = i / 10 * math.pi * 2
-		dq.ball({ c = rgb(120, 40, 74) }, v3(0.7, 0.1, 0.9), ang(0, a, 0) * cfn(0, 1.15, 0.5) * ang(rad(12), 0, 0))
+	local figure = dq.sculpt("keepsake", "doll")
+	if not figure then
+		dq.rod(tin, v3(0, 0, 0), v3(0, 1.1, 0), 0.16)
+		dq.rod(tin, v3(0, 1, 0), v3(0.5, 0.7, 0.3), 0.14)
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			dq.ball({ c = rgb(120, 40, 74) }, v3(0.7, 0.1, 0.9), ang(0, a, 0) * cfn(0, 1.15, 0.5) * ang(rad(12), 0, 0))
+		end
+		dq.ball({ c = rgb(120, 40, 74) }, v3(0.44, 0.7, 0.36), v3(0, 1.5, 0))
+		dq.ball(tin, v3(0.46, 0.54, 0.46), v3(0, 2.1, 0))
+		dq.ball(L.ink, v3(0.36, 0.34, 0.36), v3(0, 2.36, 0.12))
 	end
-	dq.ball({ c = rgb(120, 40, 74) }, v3(0.44, 0.7, 0.36), v3(0, 1.5, 0))
-	dq.ball(tin, v3(0.46, 0.54, 0.46), v3(0, 2.1, 0))
-	dq.ball(L.ink, v3(0.36, 0.34, 0.36), v3(0, 2.36, 0.12))
 	for _, s in { -1, 1 } do
-		dq.rod(tin, v3(s * 0.2, 1.7, 0), v3(s * 0.55, 2.2, -0.1), 0.12)
-		dq.rod(tin, v3(s * 0.55, 2.2, -0.1), v3(s * 0.12, 2.75, -0.05), 0.12)
+		if not figure then
+			dq.rod(tin, v3(s * 0.2, 1.7, 0), v3(s * 0.55, 2.2, -0.1), 0.12)
+			dq.rod(tin, v3(s * 0.55, 2.2, -0.1), v3(s * 0.12, 2.75, -0.05), 0.12)
+		end
 		dq.ball({ c = rgb(255, 60, 60), m = M.Neon }, Vector3.one * 0.1, v3(s * 0.09, 2.12, -0.22))
 	end
 	local glow =

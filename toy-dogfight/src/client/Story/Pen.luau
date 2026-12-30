@@ -5,10 +5,13 @@
 --   pen.block / ball / rod / drum / tri (look, ...)  -> the part
 --   local g, pen = Pen.group(parent)            drawn round the origin; g.place(cf); g.show(on)
 --   local g = Pen.wrap(model)                   a finished model (a plane, a toy) as a Group
+local Sculpt = require(game:GetService("ReplicatedStorage").Shared.Sculpt)
+local Soft = require(game:GetService("ReplicatedStorage").Shared.Soft)
+
 local M = Enum.Material
 local v3, rgb = Vector3.new, Color3.fromRGB
 
-export type Look = { c: Color3, m: Enum.Material?, r: number?, t: number? }
+export type Look = { c: Color3, m: Enum.Material?, r: number?, t: number?, sharp: boolean? } -- sharp: no rounded mesh (pieces that must meet exactly)
 export type Group = {
 	model: Instance,
 	parts: { BasePart },
@@ -27,6 +30,7 @@ export type Pen = {
 	wedge: (Look, Vector3, CFrame | Vector3) -> BasePart,
 	tri: (Look, Vector3, Vector3, Vector3, number) -> BasePart, -- right angle first
 	keep: (BasePart, CFrame) -> (),
+	sculpt: (string, string, (CFrame | Vector3)?) -> BasePart?, -- a finished mesh (Shared/Sculpt); nil: not here, draw the parts
 }
 
 local Pen = {}
@@ -109,8 +113,10 @@ end
 
 local function make(parent: Instance, origin: CFrame, note: ((BasePart, CFrame) -> ())?): Pen
 	local pen = { cf = origin } :: any
-	local function put(part: BasePart, look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
+	local function put(plain: BasePart, look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
 		Pen.rest(1)
+		local shape = if look.sharp or (look.t or 0) > 0.97 then nil else Soft.shapeOf(plain)
+		local part: BasePart = if shape then Soft.make(shape, size, Soft.Film) or plain else plain
 		part.Size = v3(math.max(size.X, 0.02), math.max(size.Y, 0.02), math.max(size.Z, 0.02))
 		dress(part, look)
 		local at = origin * (if typeof(cf) == "Vector3" then CFrame.new(cf) else cf :: CFrame)
@@ -161,6 +167,17 @@ local function make(parent: Instance, origin: CFrame, note: ((BasePart, CFrame) 
 	end
 	function pen.wedge(look: Look, size: Vector3, cf: CFrame | Vector3): BasePart
 		return put(Instance.new("WedgePart"), look, size, cf)
+	end
+	function pen.sculpt(set: string, piece: string, cf: (CFrame | Vector3)?): BasePart?
+		local at = if typeof(cf) == "Vector3" then CFrame.new(cf) else (cf or CFrame.identity) :: CFrame
+		local part = Sculpt.make(set, piece, origin * at)
+		if part then
+			part.Parent = parent
+			if note then
+				note(part, part.CFrame)
+			end
+		end
+		return part
 	end
 	function pen.keep(part: BasePart, cf: CFrame)
 		if note then

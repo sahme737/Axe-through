@@ -17,8 +17,8 @@ for _, d in { "build", dir, dir .. "/assets", dir .. "/src", dir .. "/src/shared
 		fs.writeDir(d)
 	end
 end
-local MODELS, THEME = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau"
-for _, f in { MODELS, THEME, "assets/ids.json" } do
+local MODELS, THEME, CASTS = "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Config/Casts.luau"
+for _, f in { MODELS, THEME, CASTS, "assets/ids.json" } do
 	fs.writeFile(`{dir}/{f}`, fs.readFile(f))
 end
 if fs.isDir("src/shared/Skins") then -- the real ids are in
@@ -82,7 +82,12 @@ local all = names(function()
 end)
 ok, said = paste("--from", dir .. "/out.txt")
 assert(ok and string.find(said, all .. " ids read"), said)
-local skins = 0
+local NO_METAL = { seats = true, library = true, garden = true } -- all wood, cloth, leaves
+local casts = {} -- which pictures the sets of Config/Casts have
+for set, letters in string.gmatch(read(CASTS), '\n\t(%w+) = "([CNRM]+)",') do
+	casts[set] = letters
+end
+local skins, maps = 0, 0
 for _, f in fs.readDir(dir .. "/src/shared/Skins") do
 	local s = serde.decode("json", read("src/shared/Skins/" .. f))
 	assert(
@@ -92,18 +97,32 @@ for _, f in fs.readDir(dir .. "/src/shared/Skins") do
 		f
 	)
 	local flat = string.find(f, "^workshop_") ~= nil
+	local letters = casts[string.split(f, ".")[1]]
 	assert(
-		(s.properties.NormalMap ~= nil) ~= flat
-			and (s.properties.MetalnessMap ~= nil) ~= flat
-			and (s.properties.RoughnessMap ~= nil) ~= flat,
+		if letters
+			then (s.properties.NormalMap ~= nil) == (string.find(letters, "N") ~= nil) and (s.properties.MetalnessMap ~= nil) == (string.find(
+				letters,
+				"M"
+			) ~= nil) and s.properties.RoughnessMap ~= nil
+			else (s.properties.NormalMap ~= nil) ~= flat and (s.properties.MetalnessMap ~= nil) == (not flat and not NO_METAL[string.split(
+				f,
+				"."
+			)[1]]) and (s.properties.RoughnessMap ~= nil) ~= flat,
 		f .. ": maps"
 	)
+	for name in s.properties do
+		maps += if string.sub(name, -3) == "Map" and not flat then 1 else 0
+	end
 	skins += 1
 end
-assert(skins == 10, skins .. " skins")
+local sets = 5 -- and the flat ones of the workshop
+for _ in serde.decode("json", read("assets/ids.json")).textures do
+	sets += 1
+end
+assert(skins == sets, skins .. " skins")
 local _, filled = string.gsub(read(MODELS), '_%w+ = "rbxassetid://9%d+",', "")
 local _, pictures = string.gsub(read(THEME), '= "rbxassetid://9%d+"', "")
-assert(filled + pictures + 5 * 4 + 4 == all, `{filled} meshes, {pictures} pictures of {all}`) -- the window is in both, four flat ones only as skins
+assert(filled + pictures + maps + 4 == all, `{filled} meshes, {pictures} pictures of {all}`) -- the window is in both, four flat ones only as skins
 assert(paste("--check"), "not up to date after writing")
 -- a second look at the slots changes nothing, and the game still loads
 blank()
@@ -229,7 +248,10 @@ do -- all
 			id .. ": the fine set on low quality"
 		)
 	end
-	assert(count(PM.build("sprout", look())) == 0 and count(PM.build("saucer", look())) == 0, "a mesh without an id")
+	assert(
+		count(PM.build("sprout", look())) == need(Data, "sprout", "") and count(PM.build("saucer", look())) == need(Data, "saucer", ""),
+		"a mesh without an id"
+	)
 	assert(#h.errors == 0, h.errors[1])
 end
 

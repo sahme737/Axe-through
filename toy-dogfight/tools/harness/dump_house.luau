@@ -1,11 +1,14 @@
 --!nocheck
--- lune run tools/harness/dump_house.luau build/house.json [toys|-] [partsgarden|-] [Map]
+-- lune run tools/harness/dump_house.luau build/house.json [toys|-] [partsgarden|-] [Map] [soft|full|all]
 --   Map: House when left out, or ToyStore, Bathroom, Museum
 -- toys: also what clients draw in it: the forts, the guards, the blimp and the household things.
 local process = require("@lune/process")
 local h = require("../harness").new({ side = "server" })
 h.require("Server/House/Garden").pretend = process.args[3] ~= "partsgarden"
 local MAP = process.args[4] or "House"
+if process.args[5] == "soft" or process.args[5] == "full" or process.args[5] == "all" then
+	require("../harness/soft")(h, nil, ({ full = "furniture", all = "all" })[process.args[5]]) -- with the rounded meshes of Shared/Soft; full: the furniture too; all: the rest as well
+end
 h.require("Shared/Layout").use(MAP)
 local house = h.require("Server/Services/HouseBuilder").build()
 for _, room in house:GetChildren() do

@@ -7,6 +7,7 @@ local Kit = require(script.Parent.Kit)
 local Mess = require(script.Parent.Mess)
 local Props = require(script.Parent.Props)
 local Railway = require(script.Parent.Railway)
+local Sculpt = require(game:GetService("ReplicatedStorage").Shared.Sculpt)
 type Kit = Kit.Kit
 type Look = Kit.Look
 
@@ -213,18 +214,20 @@ end
 
 local SOFA_LIFT = 18.8 -- room to fly underneath: Layout.Secrets
 local function seating(root: Kit)
-	local s = sofa(root, CFrame.new(224, 0, 32), 112, SOFA_LIFT, L.leather, "Sofa", 3)
-	s = s:at(v3(0, SOFA_LIFT - 14.6, 0)) -- things lying on it were placed for a lower sofa
+	local k = sofa(root, CFrame.new(224, 0, 32), 112, SOFA_LIFT, L.leather, "Sofa", 3)
+	local s = k:at(v3(0, SOFA_LIFT - 14.6, 0)) -- things lying on it were placed for a lower sofa
 	-- knitted throw over one arm
 	for i = 0, 6 do
 		local look = if i % 2 == 0 then L.linen else Kit.paint(L.linen, rgb(150, 176, 164))
 		s:rod(v3(-52, 34.8, -14 + i * 3), v3(-52, 34.8, -11 + i * 3), 5, look)
 		s:span(-57.2, 17, -14 + i * 3, -56.2, 34.8, -11 + i * 3, look)
 	end
+	k:sculpt("seats", "sofa")
 	-- reading chair by the books
 	local chair =
 		sofa(root, CFrame.new(302, 0, -62) * CFrame.Angles(0, rad(140), 0), 46, 7, Kit.paint(L.velvet, rgb(150, 108, 66)), "Armchair", 1)
 	pillow(chair, CFrame.new(0, 26, 3) * CFrame.Angles(rad(-18), 0, 0.1), 13, L.linen)
+	chair:sculpt("seats", "armchair")
 	-- coffee table
 	local c = root:group("CoffeeTable", v3(224, 0, -22))
 	c:span(-31, 14.6, -12, 31, 17, 12, L.oak, { q = true })
@@ -235,11 +238,12 @@ local function seating(root: Kit)
 		end
 	end
 	c:span(-28, 3.4, -9.4, 28, 4.6, 9.4, Kit.shade(L.oak, 0.9))
+	local made = c:sculpt("living", "coffee")
 	Props.bookStack(c, v3(-12, 4.6, 0), 3, 14, 10)
 	local pile = c:group("Books"):smash("Living_books")
 	local h = Props.bookStack(pile, v3(-17, 17, -2), 3, 15, 11, true)
 	Props.teacup(pile, v3(-17, 17 + h, -2), 0.6)
-	for i = 0, 3 do
+	for i = 0, if made then -1 else 3 do -- biscuits: the mesh has its own
 		c:cyl(v3(-4 + (i % 2) * 4.6, 17 + math.floor(i / 3), -7 - (i % 3) * 1.4), 2, 0.8, { c = rgb(212, 156, 88), m = M.Sand })
 	end
 	Heroes.paintJar(c, CFrame.new(1.4, 17, 3) * CFrame.Angles(0, 0.2, 0), 0.62)
@@ -257,6 +261,7 @@ local function seating(root: Kit)
 			n:lathe(v3(x, 0, z), { { 1, 5 }, { 1.4, 1 }, { 1.1, 12 }, { 1.6, 1.4 }, { 1.3, 5.6 } }, L.walnut, { q = true })
 		end
 	end
+	n:sculpt("living", "console")
 	-- drum table inside the railway curve
 	local g = Railway.GamesTable
 	local r = root:group("GamesTable", v3(g.x, 0, g.z))
@@ -329,6 +334,7 @@ local function fireplace(root: Kit)
 			{ name = "Flame" }
 		)
 	end
+	f:sculpt("living", "grate", nil, { keep = { "FireEmbers", "Flame" } })
 	local glow = f:ball(v3(0, 9, 4), 0.5, L.ember, { name = "FireLight" })
 	local light = f:lamp(glow, 60, 2.2, rgb(255, 140, 62), true)
 	light:SetAttribute("RoomLight", nil) -- the fire stays fire-coloured
@@ -336,6 +342,7 @@ local function fireplace(root: Kit)
 
 	-- marble surround, mantel and hearth
 	local m = L.marble
+	local from = k:mark()
 	for _, s in { -1, 1 } do
 		k:span(s * 24, 1.4, face, s * 33, 40, face + 3, m, { q = true })
 		k:span(s * 25.6, 6, face + 3, s * 31.4, 36, face + 3.8, m)
@@ -354,6 +361,7 @@ local function fireplace(root: Kit)
 	for _, x in { -30, -10, 10, 30 } do
 		k:rod(v3(x, 2, face + 19), v3(x, 5, face + 19), 0.45, L.brass)
 	end
+	k:sculpt("living", "hearth", nil, { from = from })
 	local tools = k:group("FireTools", v3(39, 0, face + 7))
 	tools:lathe(Vector3.zero, { { 3.6, 1 }, { 0.6, 25 } }, L.brass)
 	tools:ball(v3(0, 27, 0), 1.3, L.brass)
@@ -464,6 +472,13 @@ local function bookcase(root: Kit, x0: number, x1: number, bays: number, whats: 
 	local k = root:group("Bookcase", v3(0, 0, -120))
 	local look = L.walnut
 	local d, top = 15, 102
+	local made = Sculpt.has("library", "bay")
+	local from = k:mark()
+	local function case() -- what was just drawn is in the mesh
+		if made then
+			k:strip(from)
+		end
+	end
 	k:span(x0 + 0.1, 0.1, 0, x1 - 0.1, top, 1, Kit.shade(look, 0.7), { q = true })
 	k:span(x0, 0, 0, x1, 24, d + 2, look, { q = true })
 	k:span(x0 - 0.6, 24, 0, x1 + 0.6, 25.4, d + 3, look)
@@ -474,23 +489,34 @@ local function bookcase(root: Kit, x0: number, x1: number, bays: number, whats: 
 		k:span(x - 0.8, 25.4, 0, x + 0.8, top, d, look, { q = true })
 		k:span(x - 1.2, 25.4, d, x + 1.2, top, d + 0.7, look)
 	end
+	case()
 	for b = 0, bays - 1 do
 		local a, e = x0 + b * w + 0.8, x0 + (b + 1) * w - 0.8
 		local mid = (a + e) / 2
+		from = k:mark()
 		Props.panel(k, a + 0.6, mid - 0.2, 5, 23.4, d + 2, look, 2.2)
 		Props.panel(k, mid + 0.2, e - 0.6, 5, 23.4, d + 2, look, 2.2)
 		Props.knob(k, mid - 1.6, 15, d + 3.2)
 		Props.knob(k, mid + 1.6, 15, d + 3.2)
+		case()
 		for s = 0, 5 do
 			local y = 25.4 + s * 12.7
+			from = k:mark()
 			if s > 0 then
 				k:span(a, y - 1, 1, e, y, d - 0.4, look, { q = true })
+				case()
 			end
 			shelf(k, a, e, y, whats[b * 6 + s + 1])
 		end
 	end
+	from = k:mark()
 	k:span(x0 - 1, top, 0, x1 + 1, top + 1.6, d + 1.6, look, { q = true })
 	k:span(x0 - 2, top + 1.6, 0, x1 + 2, top + 2.8, d + 2.8, look)
+	case()
+	for b = 0, bays - 1 do
+		from = k:mark()
+		k:sculpt("library", "bay", v3(x0 + b * w, 0, 0), { from = from, size = v3(w / 30, 1, 1) })
+	end
 end
 
 local function television(root: Kit)
@@ -520,6 +546,8 @@ local function television(root: Kit)
 			end
 		end
 	end
+	k:sculpt("living", "tvstand")
+	local from = k:mark()
 	-- the set: a walnut box from 1974 with round corners. Solid: the two crossed slabs and the works behind them.
 	k:span(-42, 29, -93.4, 42, 65, -90.6, L.walnut, { q = true })
 	k:span(-36, 23, -93.4, 36, 71, -90.6, L.walnut, { q = true })
@@ -587,6 +615,7 @@ local function television(root: Kit)
 		k:rod(v3(-12 + i * 5, 34, -96.4), v3(-16 + i * 9, 3, -118), 0.4, ({ L.black, L.red, L.black, L.blue })[i + 1])
 	end
 	k:span(-20, 1, -119.6, 16, 4, -117, L.cream)
+	k:sculpt("living", "tv", nil, { from = from })
 	local w = root:group("PicturesNorth", Kit.wallFrame(v3(0, 0, -120), Vector3.zAxis))
 	Art.poster(w, 224, 95, 0)
 	Art.missing(w, 278, 78, 282)
@@ -628,6 +657,7 @@ local function piano(root: Kit)
 		end
 		k:span(s * 3.4, 1, 14, s * 1.6, 1.8, 18, L.brass)
 	end
+	k:sculpt("living", "piano")
 	Props.candle(k, v3(22, 50, 8), 0.8)
 	-- stool
 	local s = k:group("Stool", v3(0, 0, 38))
@@ -674,6 +704,13 @@ local function windows(root: Kit)
 		Props.panel(k, a, a + 22, 5, 27.6, 16.6, L.forestTrim, 3)
 		if i % 2 == 0 then
 			Props.knob(k, a + 11, 25.8, 17.4)
+		end
+	end
+	if Sculpt.has("library", "ledge") then
+		k:strip(0)
+		for i = 0, 9 do
+			local from = k:mark()
+			k:sculpt("library", "ledge", v3(-350 + i * 23.2, 0, 0), { from = from })
 		end
 	end
 	-- curtains on brass poles
@@ -728,9 +765,7 @@ local function sconce(p: Kit, x: number, y: number, bright: number)
 	p:rod(v3(x, y, 0), v3(x, y, 0.9), 2.6, L.brass)
 	p:rod(v3(x, y, 0.9), v3(x, y + 1.4, 5), 0.5, L.brass)
 	p:cyl(v3(x, y + 1.4, 5), 1.7, 0.6, L.brass)
-	for i = 0, 2 do
-		p:cyl(v3(x, y + 2 + i * 1.8, 5), 2.2 + i * 0.6, 1.82, L.shade, { light = true })
-	end
+	p:egg(v3(6, 6.6, 6), v3(x, y + 4.7, 5), L.shade, { light = true }) -- a glass globe
 	local bulb = p:ball(v3(x, y + 5, 5), 0.7, L.bulb, { light = true })
 	p:lamp(bulb, 46, bright, rgb(255, 206, 146))
 end

@@ -4,12 +4,14 @@
 --   GeneralModel.build(options?): Model     { scale = 1, bust = false, robe = false, offset = nil }. Faces -Z, the PrimaryPart "Body" is at his neck;
 --                                           his soles are GeneralModel.Stand * scale below it. 5.1 tall with his cap at scale 1 (robe: the same coat)
 --   GeneralModel.pose(model, name, clock, talk?)   once a frame: "stand" "point" "fist" "shock" "fear" "ease" "down" (he gives up); talk 0..1
+--                                           sculpted (Shared/Figures "rook") once his meshes are uploaded, else from parts
 --   GeneralModel.specs(joint, robe?)        the bare parts of one joint, for people with bones of their own (client/Story/Cast):
 --                                           "torso" "head" "jaw" "armL" "armR" "foreL" "foreR" "legL" "legR" "shinL" "shinR" "key"
 --                                           "head" has his brows in it; to move them take "skull", "browL" and "browR" (at GeneralModel.Brow)
 --   GeneralModel.Faces                      brows by expression: { up, turn in degrees (+ is angry) }
 --   GeneralModel.rook(list, slot, at, w, thick)   his emblem, `w` wide and 1.25 w high, flat, the same from both sides
 --   GeneralModel.Paint                      finishes by slot
+local Figures = require(script.Parent.Figures)
 local MeshKit = require(script.Parent.MeshKit)
 
 type List = MeshKit.List
@@ -299,6 +301,7 @@ function GeneralModel.build(options: Options?): Model
 	local opt: Options = options or {}
 	local all: { MeshKit.Spec } = {}
 	local origin: { [string]: Vector3 } = {}
+	local sculpted = Figures.parts("rook", opt.scale or 1)
 	for _, row in TREE do
 		local joint: string, on: string?, offset: Vector3 = row[1], row[2], row[3]
 		if opt.bust and (string.find(joint, "leg") or string.find(joint, "shin")) then
@@ -309,13 +312,29 @@ function GeneralModel.build(options: Options?): Model
 		local l = MeshKit.list(joint)
 		l.spin, l.on = joint, on
 		ball(l, "None", V3(0.05, 0.05, 0.05), cfn(0, 0, 0), joint) -- the pin it turns on
-		DRAW[if joint == "head" then "skull" elseif joint == "torso" then "chest" else joint](l)
+		if not sculpted then
+			DRAW[if joint == "head" then "skull" elseif joint == "torso" then "chest" else joint](l)
+		end
 		for _, spec in l.specs do
 			spec.cf = cfn(at) * spec.cf
 			table.insert(all, spec)
 		end
 	end
 	local model = MeshKit.build("GeneralCrumbs", all, GeneralModel.Paint, { scale = opt.scale })
+	for _, one in sculpted or {} do
+		local pin = model:FindFirstChild(if one.piece == "chest" then "torso" elseif one.joint == "head" then "head" else one.piece)
+		if pin and pin:IsA("BasePart") then
+			local weld = Instance.new("Weld")
+			weld.Name, weld.Part0, weld.Part1 = one.piece, pin, one.part
+			weld.C0 = cfn(one.own.Position * (opt.scale or 1))
+			one.part.Anchored = false
+			one.part.CFrame = pin.CFrame * weld.C0
+			weld.Parent = pin
+			one.part.Parent = model
+		else
+			one.part:Destroy() -- a bust has no legs
+		end
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("Motor6D") then
 			d:SetAttribute("Spin", nil) -- he is posed, not spun

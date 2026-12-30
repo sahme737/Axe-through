@@ -30,6 +30,7 @@ end
 local function front(k: Kit, x0: number, x1: number, style: string, used: boolean?)
 	local z = DEPTH - 1.2
 	local g = 0.4
+	local from = k:mark()
 	if style == "drawers" then
 		for i, d in { { 5.6, 14.6 }, { 15.2, 24.8 }, { 25.4, 34.4 } } do
 			local x, y, w = (x0 + x1) / 2, (d[1] + d[2]) / 2 + 1, math.min(9, (x1 - x0) * 0.4)
@@ -52,6 +53,16 @@ local function front(k: Kit, x0: number, x1: number, style: string, used: boolea
 			k:span(mid - 2.7, 17.6, z + 1.2, mid - 0.8, 21, z + 1.26, worn, { shadow = false })
 		end
 	end
+	k:sculpt("kitchen", style, v3(x0, 0, 0), { from = from, size = v3((x1 - x0) / (if style == "doors" then 30 else 24), 1, 1) })
+end
+
+-- One mesh again and again along the wall, each about `own` wide
+local function along(k: Kit, piece: string, x0: number, x1: number, own: number, from: number)
+	local n = math.max(1, math.round((x1 - x0) / own))
+	local w = (x1 - x0) / n
+	for i = 0, n - 1 do
+		k:sculpt("kitchen", piece, v3(x0 + i * w, 0, 0), { from = if i == 0 then from else k:mark(), size = v3(w / own, 1, 1) })
+	end
 end
 
 local function carcass(k: Kit, x0: number, x1: number)
@@ -60,13 +71,16 @@ local function carcass(k: Kit, x0: number, x1: number)
 end
 
 local function counter(k: Kit, x0: number, x1: number, z0: number?)
+	local from = k:mark()
 	k:span(x0, 35.4, z0 or 0, x1, 36.2, DEPTH - 0.6, Kit.shade(L.base, 0.75), { shadow = false })
 	k:span(x0, 36.2, z0 or 0, x1, COUNTER, DEPTH + 1.4, L.marble, { q = true })
+	along(k, "top", x0, x1, 48, from)
 end
 
 -- White tiles in running bond over grey grout. One in eight came from another batch; one is cracked, one has a hen on it.
 local ODD = { rgb(204, 206, 196), rgb(222, 208, 184), rgb(200, 210, 208) }
 local function tiles(k: Kit, x0: number, x1: number, y0: number, y1: number, cracked: { number }?, hen: { number }?)
+	local from = k:mark()
 	k:span(x0, y0, 0, x1, y1, 0.3, L.grout, { shadow = false })
 	local h, w = 5.4, 13
 	local rows = math.floor((y1 - y0) / h + 0.5)
@@ -85,6 +99,7 @@ local function tiles(k: Kit, x0: number, x1: number, y0: number, y1: number, cra
 			x += w
 		end
 	end
+	along(k, "tiles", x0, x1, 52, from)
 	-- {row, column}: the middle of that tile
 	local function tile(at: { number }): Kit
 		return k:at(v3(x0 - (at[1] % 2) * w / 2 + (at[2] + 0.5) * w, y0 + (at[1] + 0.5) * rh, 0.62))
@@ -113,6 +128,7 @@ end
 -- Wall cabinet with glass or solid doors, contents behind the glass
 local function wallCabinet(k: Kit, x0: number, x1: number, style: string)
 	local y0, y1, d = 62, 98, 15
+	local from = k:mark()
 	if style == "glass" then
 		k:span(x0 + 0.1, y0, 0, x1 - 0.1, y1, 1, L.sageIn, { q = true })
 		k:span(x0, y0, 0, x0 + 1, y1, d - 1.2, L.sage, { q = true })
@@ -170,6 +186,11 @@ local function wallCabinet(k: Kit, x0: number, x1: number, style: string)
 	k:span(x0 - 0.4, y0 - 1.6, 0, x1 + 0.4, y0, d - 0.6, L.sage, { q = true })
 	k:span(x0 - 0.8, y1, 0, x1 + 0.8, y1 + 1.4, d + 0.8, L.sage, { q = true })
 	k:span(x0 - 1.8, y1 + 1.4, 0, x1 + 1.8, y1 + 2.6, d + 2, L.sage)
+	if style == "glass" then
+		k:sculpt("kitchen", "wallglass", v3(x0, 0, 0), { from = from, whole = true, keep = { "Glass" }, size = v3((x1 - x0) / 52, 1, 1) })
+	else
+		along(k, "wallsolid", x0, x1, 17, from)
+	end
 	-- under-cabinet glow
 	local strip = k:span(x0 + 3, y0 - 2, 5, x1 - 3, y0 - 1.6, 6.4, L.warm, { light = true, name = "UnderLight" })
 	return strip
@@ -198,6 +219,7 @@ local function chair(k: Kit, at: CFrame, look: Look, wide: number?): Kit
 		g:ball(pts[i + 1], 1.38, look)
 	end
 	g:rod(v3(-11 * w, 25.4, -10.2), v3(11 * w, 25.4, -10.2), 0.7, look)
+	g:sculpt("kitchen", "chair", nil, { size = v3(w, 1, 1) })
 	return g
 end
 
@@ -368,6 +390,9 @@ local function cabinets(root: Kit)
 			Props.panel(d, a, b, 5.6, 33, 0, L.base, 2.8)
 			d:span(a, 5.6, -0.2, b, 33, 0.1, Kit.shade(L.base, 0.75), { q = true })
 			Props.knob(d, if s < 0 then b - 1.6 else a + 1.6, 22, 1.2)
+			-- hung on the other side: the same door upside down
+			local turned = if s < 0 then CFrame.identity else CFrame.new(0, 38.6, 0) * CFrame.Angles(0, 0, math.pi)
+			d:sculpt("kitchen", "opendoor", turned, { size = v3(w / 28, 1, 1) })
 		end
 	end
 	-- tins and jars along the back of the tunnel
@@ -426,6 +451,7 @@ local function cabinets(root: Kit)
 	-- belfast sink between them
 	counter(w, -46, -22.5)
 	counter(w, -92, -70)
+	local basin = w:mark()
 	w:span(-70, 36.2, 0, -46, COUNTER, 5, L.marble, { q = true })
 	w:span(-69.4, 24, 5, -46.6, 38.4, 29.6, L.china, { q = true })
 	w:span(-67, 37.4, 7.4, -49, 38.5, 27.4, Kit.shade(L.china, 0.72), { shadow = false })
@@ -445,6 +471,9 @@ local function cabinets(root: Kit)
 		tap:lathe(v3(s * 4.6, 0, 0), { { 1.1, 0.6 }, { 0.6, 2.4 } }, L.brass)
 		tap:rod(v3(s * 4.6 - 1.8, 3.2, 0), v3(s * 4.6 + 1.8, 3.2, 0), 0.4, L.brass)
 		tap:rod(v3(s * 4.6, 3.2, -1.8), v3(s * 4.6, 3.2, 1.8), 0.4, L.brass)
+	end
+	if w:sculpt("kitchen", "sink", v3(-58, 0, 0), { from = basin }) then
+		tap:strip(0)
 	end
 	tiles(w, -92, 86, COUNTER, 60.4)
 	wallCabinet(w, 30, 84, "solid")
@@ -531,7 +560,9 @@ local function range(root: Kit)
 			k:rod(v3(x, 51, 2.6), v3(x, 51, 3.6), 2.6, L.copper)
 		end
 	end
+	k:sculpt("kitchen", "range")
 	-- mantel hood
+	local from = k:mark()
 	local hood = Kit.shade(L.sage, 0.82)
 	k:span(-26, 72, 0, 26, 79, 33, hood, { q = true })
 	Props.panel(k, -25, 25, 72.6, 78.4, 33, hood, 1.4)
@@ -553,6 +584,7 @@ local function range(root: Kit)
 	for i, x in { -21, -7, 7, 21 } do
 		k:rod(v3(x, 79.8, 35), v3(x, 79.8, 35.3), 0.5, if i == 3 then L.iron else L.brass) -- one stud was lost
 	end
+	k:sculpt("kitchen", "hood", nil, { from = from, whole = true })
 	-- on the hood shelf: spices nobody sorts
 	for _, j in
 		{
@@ -609,6 +641,7 @@ local function dining(root: Kit)
 	end
 	k:span(-254.4, 30, 2.2, -151.6, 30.18, 3, L.check, { shadow = false })
 	k:span(-254.4, 30, 25, -151.6, 30.18, 25.8, L.check, { shadow = false })
+	k:sculpt("kitchen", "table", v3(-205, 0, 14))
 	-- trivet and the big kettle that steams
 	k:cyl(v3(-241, 30.36, 14), 9, 0.9, L.oakDark)
 	local kettle, tip = Heroes.kettle(k, v3(-241, 31.2, 14), 1, true)
@@ -677,6 +710,7 @@ local function dining(root: Kit)
 			g:cyl(v3(0, 1 + i * 1.4, 0), 9.6 - i * i * 0.27, 1.42, L.copper, { q = i == 1 })
 		end
 		g:cyl(v3(0, 0.6, 0), 9.8, 0.6, L.brass)
+		g:sculpt("kitchen", "pendant")
 		g:ball(v3(0, 1, 0), 2.4, L.bulb, { light = true })
 		g:poolLamp(v3(0, -16, 0), 46, 0.9, rgb(255, 206, 146))
 	end
@@ -804,6 +838,7 @@ local function eastWall(root: Kit)
 	end
 	e:span(x0 - 1, 88, 0, x1 + 1, 90, 12, L.sage, { q = true })
 	e:span(x0 - 2, 90, 0, x1 + 2, 91.4, 13.4, L.sage)
+	e:sculpt("kitchen", "dresser", v3(x0, 0, 0), { whole = true })
 	Props.plant(e, v3(67, 91.4, 6), 0.7, "lone", L.china)
 	Props.canister(e, v3(92, 91.4, 6), 2.6, 6, "copper")
 	Props.canister(e, v3(88, 35.6, 14), 2.8, 7, "blue")

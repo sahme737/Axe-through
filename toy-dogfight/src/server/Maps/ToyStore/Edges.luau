@@ -115,6 +115,7 @@ local function railway(root: Kit)
 	end
 	sign(k, CFrame.new(154.4, 24, 32) * CFrame.Angles(0, rad(-90), 0), 17, 4, "THE 10:15 IS SORRY", P.cream, P.ink.c, { turn = 1 })
 	-- mountain: solid blocks round the hole, papier-mâché over them
+	local foot = k:mark()
 	local z0, z1 = -84, -20
 	k:span(164, 36, z0, 179, 74, z1, rock2, SOLID)
 	k:span(214, 36, z0, 240, 78, z1, rock2, SOLID)
@@ -195,6 +196,7 @@ local function railway(root: Kit)
 		k:cyl(v3(q[1], q[2] - 3, q[3]), 0.7, 4, L.oakDark, FINE)
 		k:lathe(v3(q[1], q[2], q[3]), { { 3.4, 2.6 }, { 2.4, 2.6 }, { 1.2, 2.8 } }, Kit.shade(P.moss, 0.6 + i % 4 * 0.09), FINE)
 	end
+	k:sculpt("store", "mountain", nil, { from = foot })
 	-- cable car: summit to church, one cabin, one nervous passenger
 	local up, down = v3(188, 108, -44), v3(168, 48, 28)
 	k:rod(up, down, 0.22, P.ink, FINE)
@@ -353,6 +355,9 @@ local function searchlight(root: Kit, index: number, head: Vector3, aim: number)
 		h:box(v3(11.4, 0.8, 1), v3(0, 5.8, i * 2.6), P.ink, FINE)
 	end
 	Goods.key(h, CFrame.new(5.4, 0, 1), 1.3)
+	if h:sculpt("mission", "lighthead") then
+		part.Transparency, part.Reflectance = 1, 0 -- still carries the light and takes the hits
+	end
 	local spot = Instance.new("SpotLight")
 	spot.Name = "Beam"
 	spot.Face = Enum.NormalId.Front
@@ -376,6 +381,7 @@ local function searchlight(root: Kit, index: number, head: Vector3, aim: number)
 	shaft.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(1, 1) })
 	shaft.Segments = 1
 	shaft.Parent = part
+	k:sculpt("mission", "lighttower", nil, { keep = { "Head" } })
 	model.PrimaryPart = part
 	model.WorldPivot = k.cf
 	sign(k, CFrame.new(0, 6, 7) * CFrame.Angles(0, 0, 0), 9, 4, "No. " .. index, P.mustard, P.ink.c, { turn = index * 4 - 8 })

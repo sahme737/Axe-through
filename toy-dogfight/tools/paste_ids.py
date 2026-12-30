@@ -21,6 +21,8 @@ check = "--check" in args
 if [a for a in args if a != "--check"]: sys.exit(__doc__)
 IDS, MODELS, THEME, SKINS = (os.path.join(root, p) for p in ("assets/ids.json", "src/shared/Config/Models.luau", "src/shared/Config/Theme.luau", "src/shared/Skins"))
 MAPS = ("Color", "Normal", "Roughness", "Metalness")
+NO_METAL = ("seats", "library", "garden")  # all wood, cloth, leaves: three pictures
+CASTS = "src/shared/Config/Casts.luau"  # whole groups baked as they stand: each set says there which pictures it has
 FLAT = {"workshop_bench_Wood": "workshop_bench", "workshop_wall_Peg": "workshop_wall", "workshop_window_View": "workshop_window",  # one picture on one mesh
         "workshop_plans_PrintA": "workshop_blueprint_talon", "workshop_plans_PrintB": "workshop_blueprint_manta"}
 THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")]
@@ -32,7 +34,7 @@ def skin_of(key):
     kind, _, slot = key.split("_")
     if key in FLAT: return FLAT[key]
     if kind in ("workshop", "stand"): return "workshop" if slot == "Baked" else None
-    return None if slot == "Canopy" else kind.replace("Menu", "")
+    return None if slot in ("Canopy", "Eye", "Plain") else kind.replace("Menu", "")
 
 def read(path): return open(path, encoding="utf-8").read()
 out = {}  # path -> new text, None = delete
@@ -64,7 +66,8 @@ for k in baked: mesh.setdefault(k.split("_")[0], {})[k] = old.pop(k, have[k])
 for k, v in old.items():  # any other mesh of Config/Models may stand here too
     if k in have: mesh.setdefault(k.split("_")[0], {})[k] = v
     elif v: sys.exit(f"assets/ids.json: there is no mesh called {k}")
-tex = {s: {m: ids.get("textures", {}).get(s, {}).get(m, "") for m in MAPS} for s in sets_of}
+casts = dict(re.findall(r'^\t(\w+) = "([CNRM]+)",$', read(os.path.join(root, CASTS)), re.M))
+tex = {s: {m: ids.get("textures", {}).get(s, {}).get(m, "") for m in MAPS if (m[0] in casts[s] if s in casts else not (m == "Metalness" and s in NO_METAL))} for s in sets_of}
 pics = {p: ids.get("pictures", {}).get(p, "") for p in THEMED + sorted(set(FLAT.values()))}
 
 def clean(v, where):
@@ -79,7 +82,7 @@ if source:
     for name, num in re.findall(r"([A-Za-z]\w*)(?:\.\w{3})?[\"']?\s*[=:]\s*[\"']?(?:rbxassetid://)?(\d{5,20})\b", read(source)):
         kind, _, last = name.rpartition("_")
         if name in have: mesh.setdefault(name.split("_")[0], {})[name] = num
-        elif kind in tex and last in MAPS: tex[kind][last] = num
+        elif kind in tex and last in tex[kind]: tex[kind][last] = num
         elif name in pics: pics[name] = num
         else: strange.append(name); continue
         found += 1
@@ -129,6 +132,6 @@ for s, m in mesh.items():
     if n and skin and not tex[skin]["Color"]: note += f"; waits for the Color picture of {skin}"
     print(f"  meshes {s}: {n} of {len(m)}  {note}")
 for s, m in tex.items():
-    n = [k for k in MAPS if m[k]]; print(f"  textures {s}: {len(n)} of 4" + ("  missing: " + ", ".join(k for k in MAPS if not m[k]) if 0 < len(n) < 4 else ""))
+    n = [k for k in m if m[k]]; print(f"  textures {s}: {len(n)} of {len(m)}" + ("  missing: " + ", ".join(k for k in m if not m[k]) if 0 < len(n) < len(m) else ""))
 print(f"  pictures: {sum(1 for v in pics.values() if v)} of {len(pics)}")
 if check and changed: sys.exit(1)

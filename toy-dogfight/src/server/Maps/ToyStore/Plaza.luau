@@ -107,6 +107,7 @@ local function helter(root: Kit)
 	k:lamp(lampAt, 60, 1.8, rgb(255, 186, 104))
 	local inside = k:ball(v3(0, 32.6, 0), 1.6, P.glow, { shadow = false, light = true })
 	k:lamp(inside, 44, 1.6, rgb(255, 176, 96))
+	k:sculpt("store", "tower")
 	-- socks lost on the way down, stuck to the inside
 	for i, q in { { 21, 14, 5 }, { -21, 20, -4 }, { 20.6, 9, -7 } } do
 		k:egg(v3(2.6, 5.4, 2.6), v3(q[1], q[2], q[3]), BALLS[i + 1], FINE)
@@ -307,6 +308,7 @@ local function claw(root: Kit)
 		k:rod(v3(12, 58.4, -9) + d * 2.4, v3(12, 54, -9) + d * 6, 0.7, P.tin, FINE)
 		k:rod(v3(12, 54, -9) + d * 6, v3(12, 49.6, -9) + d * 3, 0.6, P.tin, FINE)
 	end
+	local meshed = k:sculpt("store", "claw")
 	k:egg(v3(3, 6, 3), v3(12, 48.4, -9), P.coral, FINE) -- a sock
 	k:egg(v3(3, 2.6, 5), v3(12, 46, -8), P.coral, FINE)
 	-- prizes heaped at the bottom, all watching the claw
@@ -321,12 +323,16 @@ local function claw(root: Kit)
 		k:ball(v3(math.cos(a) * r, y0 + 2, math.sin(a) * r), 2.4, BALLS[i % 8 + 1], FINE)
 	end
 	-- controls, on the side of the boulevard
+	local controls = k:mark()
 	local desk = k:at(CFrame.new(h, 18, 8) * CFrame.Angles(0, rad(90), 0))
 	desk:box(v3(26, 5, 7), CFrame.new(0, -1, 3) * CFrame.Angles(rad(12), 0, 0), P.ink)
 	desk:rod(v3(-6, 1, 4), v3(-7, 7, 4.6), 0.6, P.tin, FINE)
 	desk:ball(v3(-7, 8, 4.7), 1.7, P.coral, FINE)
 	desk:cyl(v3(4, 1, 4), 2, 1, P.mustard, FINE)
 	desk:cyl(v3(9, 1.2, 4), 1.2, 0.8, P.mint, FINE)
+	if meshed then
+		k:strip(controls)
+	end
 	sign(desk, v3(1, -10.4, 1), 20, 6, "OUT OF ORDER", P.paper, rgb(150, 44, 40), { turn = -4, font = Enum.Font.PermanentMarker })
 	local glow = k:box(v3(1, 1, 1), v3(-6, y1 - 6, 6), CLEAR, FINE)
 	k:lamp(glow, 48, 2.4, rgb(255, 178, 110))

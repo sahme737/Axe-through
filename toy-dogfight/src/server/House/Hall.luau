@@ -661,9 +661,7 @@ local function sconce(k: Kit, x: number, y: number)
 	k:rod(v3(x, y, 0), v3(x, y, 0.9), 2.4, L.brass)
 	k:rod(v3(x, y, 0.9), v3(x, y + 1, 5), 0.5, L.brass)
 	k:cyl(v3(x, y + 1, 5), 1.6, 0.6, L.brass)
-	for i = 0, 2 do
-		k:cyl(v3(x, y + 1.6 + i * 1.7, 5), 2 + i * 0.6, 1.72, L.shade, { light = true })
-	end
+	k:egg(v3(5.6, 6.2, 5.6), v3(x, y + 4.1, 5), L.shade, { light = true })
 	local b = k:ball(v3(x, y + 4.4, 5), 0.7, L.bulb, { light = true })
 	k:lamp(b, 52, 0.85)
 end

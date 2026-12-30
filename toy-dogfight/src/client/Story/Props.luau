@@ -38,7 +38,13 @@ function Props.thin(model: Model, least: number)
 		end
 	end
 	for _, d in model:GetChildren() do
-		if d:IsA("BasePart") and not d:IsA("MeshPart") and d ~= model.PrimaryPart and not holds[d] and d.Size.Magnitude < least then
+		if
+			d:IsA("BasePart")
+			and (d:GetAttribute("Soft") or not d:IsA("MeshPart"))
+			and d ~= model.PrimaryPart
+			and not holds[d]
+			and d.Size.Magnitude < least
+		then
 			local keeps = false
 			for _, name in KEEP do
 				keeps = keeps or string.sub(string.lower(d.Name), 1, #name) == string.lower(name)
@@ -170,28 +176,31 @@ function Props.jar(parent: Instance, near: boolean?): Pen.Group -- near: we look
 	end
 	for i, d in { { -52, 0.9, 0.62 }, { -40, 0.3, 0.7 }, { 44, 0.5, 0.7 }, { 128, 0.9, 0.62 }, { 140, 0.3, 0.7 }, { 226, 0.5, 0.7 } } do -- the light runs down it: so one sees that it is glass
 		p.block(
-			{ c = rgb(226, 240, 244), r = 0.2, t = d[3] },
-			v3(d[2], high - 2.4 - i % 2, 0.06),
+			{ c = rgb(226, 240, 244), r = 0.2, t = if near then 0.88 else d[3] }, -- near: faces behind it
+			v3(if near then d[2] * 0.5 else d[2], high - 2.4 - i % 2, 0.06),
 			ang(0, rad(d[1]), 0) * cfn(0, high / 2, wide / 2)
 		)
 	end
-	p.drum(L.brass, v3(0, high + 0.7, 0), Y, wide - 0.6, 1.5)
-	for i = 0, if near then -1 else 11 do
-		p.block(L.brassDark, v3(0.3, 1.3, 0.2), ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 0.7, wide / 2 - 0.24))
-	end
-	-- the gingham and its string
-	local red: Pen.Look, white: Pen.Look = { c = rgb(160, 36, 36) }, { c = rgb(232, 222, 204) }
-	p.drum(white, v3(0, high + 1.6, 0), Y, wide - 0.2, 0.3)
-	for i = 0, 11 do
-		p.ball(
-			if i % 2 == 0 then red else white,
-			v3(2.9, 1.5, 0.9),
-			ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 1.1, wide / 2 - 0.1) * ang(rad(-22), 0, 0)
-		)
-	end
-	for i = -2, if near then -3 else 2 do
-		p.block(red, v3(0.9, 0.06, math.sqrt(27 - i * i * 4) * 2), v3(i * 2, high + 1.77, 0))
-		p.block(red, v3(math.sqrt(27 - i * i * 4) * 2, 0.06, 0.9), v3(0, high + 1.79, i * 2))
+	local lid = p.sculpt("keepsake", "jar")
+	if not lid then
+		p.drum(L.brass, v3(0, high + 0.7, 0), Y, wide - 0.6, 1.5)
+		for i = 0, if near then -1 else 11 do
+			p.block(L.brassDark, v3(0.3, 1.3, 0.2), ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 0.7, wide / 2 - 0.24))
+		end
+		-- the gingham and its string
+		local red: Pen.Look, white: Pen.Look = { c = rgb(160, 36, 36) }, { c = rgb(232, 222, 204) }
+		p.drum(white, v3(0, high + 1.6, 0), Y, wide - 0.2, 0.3)
+		for i = 0, 11 do
+			p.ball(
+				if i % 2 == 0 then red else white,
+				v3(2.9, 1.5, 0.9),
+				ang(0, i / 12 * math.pi * 2, 0) * cfn(0, high + 1.1, wide / 2 - 0.1) * ang(rad(-22), 0, 0)
+			)
+		end
+		for i = -2, if near then -3 else 2 do
+			p.block(red, v3(0.9, 0.06, math.sqrt(27 - i * i * 4) * 2), v3(i * 2, high + 1.77, 0))
+			p.block(red, v3(math.sqrt(27 - i * i * 4) * 2, 0.06, 0.9), v3(0, high + 1.79, i * 2))
+		end
 	end
 	for i = 0, 3 do
 		local a = i / 4 * math.pi * 2 + 0.78

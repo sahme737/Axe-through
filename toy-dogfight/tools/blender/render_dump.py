@@ -54,7 +54,10 @@ def sphere(n=16, m=10):
 def wedge():
     v = np.array([[-.5, -.5, -.5], [.5, -.5, -.5], [-.5, -.5, .5], [.5, -.5, .5], [-.5, .5, .5], [.5, .5, .5]])
     return v, [[0, 1, 3, 2], [2, 3, 5, 4], [0, 4, 5, 1], [0, 2, 4], [1, 5, 3]], [False] * 5
+_soft = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "soft/soft.json")))   # the rounded kit of Shared/Soft
+SOFT_N = {k: np.array(g["n"]).reshape(-1, 3) for k, g in _soft.items()}
 SHAPES = {"Block": cube(), "Cylinder": cylinder(), "Ball": sphere(), "Egg": sphere(), "Wedge": wedge()}
+SHAPES.update({k: (np.array(g["p"]).reshape(-1, 3), np.array(g["i"]).reshape(-1, 3).tolist(), [True] * (len(g["i"]) // 3)) for k, g in _soft.items()})
 
 # ---- materials ------------------------------------------------------------------------------------------
 def material(name):
@@ -132,12 +135,13 @@ for p in data["parts"]:
     groups.setdefault(("Glass" if p["t"] > .2 else p["m"], p["h"] and p["t"] < .2), []).append(p)
 def lin(c): return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 for (mat, shadow), parts in groups.items():
-    V, F, S, C, U, R, T = [], [], [], [], [], [], []; off = 0
+    V, F, S, C, U, R, T, NN = [], [], [], [], [], [], [], []; off = 0
     for p in parts:
         v, f, s = SHAPES.get(p["s"], SHAPES["Block"]); size = np.array(p["z"]); loc = v * size
         c = p["c"]; rot = np.array(c[3:]).reshape(3, 3)
         V.append(B(loc @ rot.T + np.array(c[:3])))
         order = np.argsort(-size, kind="stable")   # longest axis first: grain runs along it
+        nm = SOFT_N.get(p["s"]); q = np.zeros((len(v), 3)) if nm is None else (nm / size) @ rot.T; q = B(q / np.maximum(np.linalg.norm(q, axis=1), 1e-9)[:, None]); NN.append(q)
         n = len(v); U.append(loc[:, order] + rng.uniform(-500, 500, 3)); C.append(np.tile(lin(p["k"]) + [1], (n, 1)))
         R.append(np.full(n, p["r"])); T.append(np.full(n, p["t"]))
         F += [[i + off for i in face] for face in f]; S += s; off += n
@@ -148,6 +152,7 @@ for (mat, shadow), parts in groups.items():
     me.attributes.new("pref", "FLOAT", "POINT").data.foreach_set("value", np.concatenate(R))
     me.attributes.new("ptra", "FLOAT", "POINT").data.foreach_set("value", np.concatenate(T))
     me.materials.append(bpy.data.materials.get(mat) or material(mat)); me.update()
+    if np.abs(NN := np.concatenate(NN)).sum() > 0: me.normals_split_custom_set_from_vertices(NN.tolist())     # zero: Blender's own
     ob = bpy.data.objects.new(mat, me); scene.collection.objects.link(ob); ob.visible_shadow = bool(shadow)
 
 # ---- terrain: union of balls and blocks on a 4 stud grid, softened, like Roblox smooths its voxels --------------

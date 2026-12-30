@@ -28,14 +28,16 @@ return function(root, path)
 			elseif d.ClassName == "CornerWedgePart" then
 				shape = "CornerWedge"
 			elseif d.ClassName == "MeshPart" then
-				shape = "Mesh"
+				shape = d:GetAttribute("Key") or "Mesh" -- a class of the soft kit: tools/harness/soft.luau
 			end
+			shape = d:GetAttribute("Key") or shape
 			local mesh = d:FindFirstChildWhichIsA("SpecialMesh")
 			if mesh and mesh.MeshType.Name == "Sphere" then
 				shape = "Egg"
 			end
 			table.insert(parts, {
 				n = d.Name,
+				g = d.Parent:GetFullName(), -- which group it belongs to: what a room costs, tools/blender/soft/rooms.py
 				s = shape,
 				z = { round(d.Size.X), round(d.Size.Y), round(d.Size.Z) },
 				c = cf,

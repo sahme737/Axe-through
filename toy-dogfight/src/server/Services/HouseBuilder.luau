@@ -12,6 +12,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Collide = require(ReplicatedStorage.Shared.Collide)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Soft = require(ReplicatedStorage.Shared.Soft)
+local Sculpt = require(ReplicatedStorage.Shared.Sculpt)
 local Places = require(ReplicatedStorage.Shared.Config.Places)
 local Kit = require(House.Kit)
 local Shell = require(House.Shell)
@@ -110,10 +112,15 @@ local function buildHouse(): Folder
 	Living.build(section(house, "Living", "Living"))
 	Secrets.build(section(house, "Secrets", "None"))
 	Mess.build(section(house, "Mess", "None"))
+	Sculpt.cast(house, "House")
+	Soft.folder(house)
 	forts(house)
 	tagLights(house)
 	thinShadows(house)
-	Railway.build(section(house, "Railway", "None"))
+	local rails = section(house, "Railway", "None")
+	Railway.build(rails)
+	Sculpt.cast(house, "House")
+	Soft.folder(rails.parent)
 	return house
 end
 
@@ -127,6 +134,8 @@ function HouseBuilder.build(): Folder
 		local module = maps and maps:FindFirstChild(Layout.map)
 		assert(module, "no server/Maps/" .. Layout.map)
 		house = (require :: any)(module).build()
+		Sculpt.cast(house, Layout.map)
+		Soft.folder(house)
 		forts(house)
 		tagLights(house)
 	end
@@ -235,6 +244,8 @@ function HouseBuilder.battle(): boolean
 end
 
 function HouseBuilder.init(_ctx: any)
+	Soft.wait(12) -- before the first map: later ones find the meshes ready
+	Sculpt.wait(8)
 	HouseBuilder.use("House") -- also in the hangar: the opening film plays in the real living room
 end
 
