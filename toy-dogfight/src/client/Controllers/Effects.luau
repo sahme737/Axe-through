@@ -3008,6 +3008,9 @@ function Effects.start(c: any)
 		house = nil
 		table.clear(later)
 		Payoffs.clear()
+		for _, room in homeRooms do -- the same map built again: its old lamps go with it
+			table.clear(room.items)
+		end
 	end)
 	Stage.onHouse(function(found)
 		params.FilterDescendantsInstances = { found }
