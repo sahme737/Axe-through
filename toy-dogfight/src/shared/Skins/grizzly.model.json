@@ -3,8 +3,8 @@
  "properties": {
   "AlphaMode": "Overlay",
   "ColorMap": "rbxassetid://128009187948525",
-  "NormalMap": "rbxassetid://122392781964000",
-  "RoughnessMap": "rbxassetid://83686881076356",
-  "MetalnessMap": "rbxassetid://91187968823625"
+  "NormalMap": "rbxassetid://124016668937128",
+  "RoughnessMap": "rbxassetid://113700571523406",
+  "MetalnessMap": "rbxassetid://118569999076898"
  }
 }

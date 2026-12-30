@@ -150,8 +150,8 @@ return {
 	Picture = {
 		icon = { hangar = "rbxassetid://99818547761639", missile = "rbxassetid://109770234805873", friends = "rbxassetid://77561746208543", battle = "rbxassetid://98999914221428", gear = "rbxassetid://102279691409407", lock = "rbxassetid://75238270002564" } :: { [string]: string }, -- white on clear; drawn in lines until then
 		window = "rbxassetid://139345847217533", -- the night behind the window of the workshop
-		general = "rbxassetid://87684079298899", -- his portrait, for briefing and mission line
-		poster = { toystorm = "rbxassetid://117374232355716", rubberduck = "rbxassetid://99237442858215", bigbones = "rbxassetid://127752229382621", battle = "rbxassetid://122851587393570" } :: { [string]: string },
+		general = "rbxassetid://127078619086394", -- his portrait, for briefing and mission line
+		poster = { toystorm = "rbxassetid://136596012568266", rubberduck = "rbxassetid://99237442858215", bigbones = "rbxassetid://127752229382621", battle = "rbxassetid://113889093109891" } :: { [string]: string },
 		step = {} :: { [string]: string }, -- [step id]: the three pictures of a briefing
 	},
 }
