@@ -146,8 +146,8 @@ local function people3(root)
 						local spots = { { -0.2, 0.08, 0.1, 0.2 }, { 0.2, 0.08, 0.1, 0.2 }, { 0, -0.24, 0.34, 0.07 } }
 						if round then
 							spots = {
-								{ -0.17, 0.14, 0.1, 0.22 }, -- as high as Roblox's own faces have them
-								{ 0.17, 0.14, 0.1, 0.22 },
+								{ -0.17, 0.25, 0.1, 0.26 }, -- as high as Roblox's own faces have them
+								{ 0.17, 0.25, 0.1, 0.26 },
 								{ -0.055, -0.14, 0.12, 0.035, -8 },
 								{ 0.055, -0.14, 0.12, 0.035, 8 },
 							}

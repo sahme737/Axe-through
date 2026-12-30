@@ -491,7 +491,11 @@ function OpArt.collarPlates(s: number): (List) -> ()
 end
 function OpArt.collarHot(l: List)
 	for i = 0, 11 do
-		block(l, "Weak", V3(0.8, 3.2, 4.6), angles(0, 0, (i + 0.5) / 12 * 2 * pi) * cfn(5.8, 0, 0))
+		-- twelve coals in an iron grate: spots of fire to aim at, not one flat band of light
+		local turn = angles(0, 0, (i + 0.5) / 12 * 2 * pi)
+		block(l, "PlateEdge", V3(0.6, 3.2, 4.8), turn * cfn(5.6, 0, 0))
+		block(l, "PlateEdge", V3(0.9, 0.5, 4.8), angles(0, 0, i / 12 * 2 * pi) * cfn(6.05, 0, 0))
+		ball(l, "Weak", V3(1.3, 2.1, 3.5), turn * cfn(5.85, 0, 0))
 	end
 end
 

@@ -180,9 +180,11 @@ for i, at in { { -FAR, -FAR }, { 0, -FAR }, { -FAR, 0 }, { 0, 0 } } do
 	})
 end
 
-add("Bathroom", "northwall", "west", { "NorthWall/NorthWall" }, west(20))
-add("Bathroom", "northwall", "east", { "NorthWall/NorthWall" }, east(20))
-add("Bathroom", "dressing", "basket", { "LaundryBasket" })
+add("Bathroom", "northwall", "west", { "NorthWall/NorthWall" }, { skip = { "SinkLake" }, max = v3(20, FAR, FAR) })
+add("Bathroom", "northwall", "east", { "NorthWall/NorthWall" }, { skip = { "SinkLake" }, min = v3(20, -FAR, -FAR) })
+add("Bathroom", "northwall", "sink", { "SinkLake" })
+add("Bathroom", "northwall", "ring", { "PlugChain" }) -- the swim ring; the whole chain moves with it
+add("Bathroom", "dressing", "basket", { "LaundryBasket" }, { largest = 70 })
 add("Bathroom", "dressing", "table", { "DressingTable", "Stool" })
 add("Bathroom", "dressing", "wardrobe", { "Wardrobe", "TubChair", "Dressing/Plant" })
 add("Bathroom", "dressing", "dam", { "TowelDam", "DressForm" })

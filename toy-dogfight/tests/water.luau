@@ -66,6 +66,41 @@ end
 local whirl = folder.Whirl.CFrame.Position
 run(0.5)
 assert((folder.Whirl.CFrame.Position - whirl).Magnitude > 2, "round it goes")
+-- the foam of the whirl goes round in a circle, a ring on the water widens and fades; on a weak phone both lie still
+local spot, foam
+for _, d in h.workspace:GetDescendants() do
+	if d.Name == "WhirlSpot" then
+		spot = d
+	elseif d.Name == "Swirl" and d:IsA("BasePart") then
+		foam = foam or d
+	end
+end
+local ring = I.new("Part")
+ring.Name, ring.Size, ring.CFrame, ring.Transparency, ring.Anchored = "Ripple", V(20, 0.8, 20), spot.CFrame, 0.6, true
+ring.Parent = spot.Parent
+local house = spot
+while house.Parent ~= h.workspace do
+	house = house.Parent
+end
+H.sigFor(house, "DescendantAdded"):Fire(ring) -- the harness does not
+h.camera.CFrame = spot.CFrame * CF(0, 20, 20)
+run(1)
+local before, reach = foam.CFrame.Position, (foam.CFrame.Position - spot.CFrame.Position).Magnitude
+local narrow, wide, clear = 99, 0, 0
+for _ = 1, 60 do
+	run(0.1)
+	narrow, wide, clear = math.min(narrow, ring.Size.X), math.max(wide, ring.Size.X), math.max(clear, ring.Transparency)
+	assert(ring.Size.X == ring.Size.Z and math.abs(ring.Size.Y - 0.8) < 0.001 and ring.Transparency >= 0.599, "still a ring")
+end
+assert(narrow < 15 and wide > 19 and wide <= 20.001 and clear > 0.95, `the ring: {narrow} to {wide}, {clear}`)
+assert((foam.CFrame.Position - before).Magnitude > 1, "the foam turns")
+assert(math.abs((foam.CFrame.Position - spot.CFrame.Position).Magnitude - reach) < 0.01, "round the middle")
+level = "Low"
+run(0.7)
+before = foam.CFrame.Position
+run(0.4)
+assert(foam.CFrame.Position == before and ring.Size.X == 20 and math.abs(ring.Transparency - 0.6) < 0.001, "still on Low")
+level = "High"
 -- 1 low over the flood, 2 high, 3 over the bath, 4 in the tunnel under the bath, 5 over the dry floor of the dressing room
 poses = { CF(-100, 26, -60), CF(-60, 50, -100), CF(60, 68, 38), CF(52, 27, 38), CF(-280, 25, 0) }
 run(0.4)

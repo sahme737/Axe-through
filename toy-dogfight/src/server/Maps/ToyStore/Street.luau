@@ -3,6 +3,7 @@
 -- dark, so the lit windows, the lamps and their reflections do the work. Nothing here is solid. Parent folder must be "Outside".
 local Kit = require(script.Parent.Parent.Parent.House.Kit)
 local Goods = require(script.Parent.Goods)
+local SoftLight = require(game:GetService("ReplicatedStorage").Shared.SoftLight)
 type Kit = Kit.Kit
 type Look = Kit.Look
 
@@ -65,7 +66,8 @@ local function lampPost(root: Kit, x: number, z: number, lean: number)
 	k:cyl(v3(0, 126, 0), 8, 2, P.ink, FINE)
 	k:lathe(v3(0, 128, 0), { { 6, 6 }, { 7, 6 }, { 6, 5 } }, glow(255, 196, 110), FINE)
 	k:cyl(v3(0, 145, 0), 8.4, 3, P.ink, FINE)
-	k:egg(v3(74, 74, 2), v3(0, 136, 1), { c = rgb(255, 184, 96), m = M.Neon, t = 0.9 }, FINE) -- halo in the rain
+	-- halo in the rain
+	SoftLight.halo(k:box(Vector3.one, v3(0, 136, -8), { c = P.ink.c, m = M.SmoothPlastic, t = 1 }, { shadow = false, name = "Halo" }), rgb(255, 184, 96), 80, 0.3)
 	k:span(-9, 0.2, -90, 9, 0.3, -6, { c = rgb(255, 176, 90), m = M.Neon, t = 0.66 }, FINE)
 end
 

@@ -190,6 +190,7 @@ function Paints.finishes(planeId: string, look: Types.Look): Finishes
 		Stealth = { color = rgb(50, 54, 62), reflect = 0.05 }, -- graphite, never flat black
 		Canopy = { color = rgb(58, 50, 38), reflect = 0.22, clear = 0.35 }, -- smoked gold
 		Bubble = { color = rgb(74, 66, 52), reflect = 0.16, clear = 0.5 }, -- the same, seen through more easily
+		Dome = { color = rgb(120, 128, 130), reflect = 0.12, clear = 0.72 }, -- over a real player: they are to be seen
 		Frame = { color = rgb(36, 39, 44), reflect = 0.05 },
 		Helmet = { color = rgb(214, 210, 198), reflect = 0.12 },
 		Shell = { color = rgb(212, 212, 204), reflect = 0.06 }, -- off-white: missiles, stencils
@@ -595,6 +596,29 @@ function Paints.pattern(list: List, id: string, cf: CFrame, size: number, curve:
 	local draw = PATTERN[paint.pattern or "plain"]
 	if draw then
 		draw({ list = list, cf = cf, size = size, curve = curve })
+	end
+end
+
+-- The pattern on an uploaded jet: on its painted panels, beside the wing sticker and never under it. `listOf`: the list of a piece.
+-- `covered`: the wings wear something else.
+function Paints.jetPattern(listOf: (string) -> List, id: string, planeId: string, covered: boolean)
+	local shape = (Surfaces.Planes :: any)[planeId]
+	for _, patch in if shape then shape.paint or {} else {} do
+		if covered and patch.on == "wing" then
+			continue
+		end
+		for _, side in { -1, 1 } do
+			local up = v3(patch.up[1] * side, patch.up[2], patch.up[3])
+			local along = (Z - up * up.Z).Unit
+			local list = listOf(if patch.on == "wing" then (if side < 0 then "wingL" else "wingR") else "fuselage")
+			Paints.pattern(
+				list,
+				id,
+				CFrame.fromMatrix(v3(patch.at[1] * side, patch.at[2], patch.at[3]), up:Cross(along), up, along),
+				patch.size,
+				if side > 0 then patch.curve else Paints.mirrored(patch.curve)
+			)
+		end
 	end
 end
 

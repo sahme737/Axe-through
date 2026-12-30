@@ -2,7 +2,7 @@
 -- The house breathing: the kettle on the boil now and then, the ceiling fan, rain on the glass, tea steam,
 -- train smoke, the clock. All of it is decoration: nothing here pushes, hurts or warns.
 --
--- In the bathroom also: mist where water falls, bubbles, the whirl, dust in the sun, and spray behind planes that fly low over the water.
+-- In the bathroom also: mist where water falls, bubbles, the whirl, rings that widen on the water, dust in the sun, and spray behind planes that fly low over the water.
 --
 --   Ambience.train(engine: Model?)            whoever draws the train hands over the engine (attachment "Smoke"); nil when it leaves
 -- Names used in the bathroom: SplashSpot, WhirlSpot, FallSpot, BubbleSpot, SunSpot (attribute Wide), and Water and Tub of its Layout.
@@ -280,6 +280,74 @@ local MARKS: { [string]: { rate: number, size: Vector3, at: Vector3, look: Look 
 }
 local whirls: { { mount: Part, at: Vector3 } } = {}
 
+-- The foam of the whirl turns, rings on the water widen and fade. Never on Low: there they lie still, as they were built
+type Ring = { part: BasePart, size: Vector3, grows: Vector3, clear: number, at: number, moving: boolean }
+local rings: { Ring } = {}
+local foam: { [BasePart]: CFrame } = {}
+local foamAt = 0
+local ringWait = 0
+
+local function rest(ring: Ring)
+	ring.moving = false
+	ring.part.Size, ring.part.Transparency = ring.size, ring.clear
+end
+
+local function addRing(part: BasePart)
+	local s, p = part.Size, part.CFrame.Position
+	local thin = math.min(s.X, s.Y, s.Z)
+	local grows = v3(if s.X > thin then 1 else 0, if s.Y > thin then 1 else 0, if s.Z > thin then 1 else 0) -- all but its thickness
+	if thin * 3 > s.X + s.Y + s.Z - thin - math.max(s.X, s.Y, s.Z) then
+		return -- a piece of a ring that is still made of pieces
+	end
+	table.insert(rings, { part = part, size = s, grows = grows, clear = part.Transparency, at = (p.X * 0.37 + p.Z * 0.23 + s.X * 0.05) % 1, moving = false })
+end
+
+local function stepRings(dt: number)
+	local R = A.rings
+	local most: number = pick(R.most)
+	ringWait -= dt
+	if ringWait <= 0 then
+		ringWait = R.look
+		for i = #rings, 1, -1 do
+			if not rings[i].part:IsDescendantOf(workspace) then
+				table.remove(rings, i)
+			end
+		end
+		table.sort(rings, function(a: Ring, b: Ring): boolean
+			return (a.part.CFrame.Position - eye).Magnitude < (b.part.CFrame.Position - eye).Magnitude
+		end)
+		for i, ring in rings do
+			local on = i <= most and (ring.part.CFrame.Position - eye).Magnitude < pick(A.range)
+			if ring.moving and not on then
+				rest(ring)
+			end
+			ring.moving = on
+		end
+	end
+	for _, ring in rings do
+		if ring.moving then
+			local k = (ring.at + clock / R.seconds) % 1
+			ring.part.Size = ring.size * (Vector3.one - ring.grows * (R.grow * (1 - k)))
+			ring.part.Transparency = 1 - (1 - ring.clear) * math.min(k / 0.2, 1) * math.min((1 - k) / 0.5, 1)
+		end
+	end
+	local w = whirls[1]
+	if w and most > 0 and next(foam) and (w.at - eye).Magnitude < pick(A.range) then
+		foamAt = (foamAt + dt * R.spin * TAU) % TAU
+		local parts: { BasePart }, to: { CFrame } = {}, {}
+		local round = CFrame.new(w.at) * CFrame.Angles(0, -foamAt, 0) * CFrame.new(-w.at)
+		for part, cf in foam do
+			if part.Parent then
+				table.insert(parts, part)
+				table.insert(to, round * cf)
+			else
+				foam[part] = nil
+			end
+		end
+		workspace:BulkMoveTo(parts, to, BULK)
+	end
+end
+
 local function addMark(d: BasePart)
 	local at = d.CFrame.Position
 	if d.Name == "WhirlSpot" then -- one flake of foam after another, dragged round by a small moving part
@@ -415,6 +483,10 @@ local function addHouse(d: Instance)
 		table.insert(sources, source(d, d.CFrame.Position, A.cupRate, TEA))
 	elseif (MARKS[name] or name == "WhirlSpot") and d:IsA("BasePart") then
 		addMark(d)
+	elseif name == "Swirl" and d:IsA("BasePart") then
+		foam[d] = d.CFrame
+	elseif name == "Ripple" and d:IsA("BasePart") then
+		addRing(d)
 	elseif name == "FanBlades" and d:IsA("Model") then
 		fan = mover(d) or fan
 	elseif name == "KettleLid" then
@@ -432,6 +504,8 @@ local function forget() -- another map: nothing of this one is left
 	end
 	table.clear(sources)
 	table.clear(whirls)
+	table.clear(rings)
+	table.clear(foam)
 	table.clear(wakes)
 	wisp, rainOutside, fan, lid, pendulum = nil, nil, nil, nil, nil
 	cupsNamed, lidUp, shownRain = false, false, -1
@@ -515,6 +589,7 @@ local function step(dt: number)
 		local out = 7.5 + 3.5 * math.sin(clock * 0.7)
 		w.mount.CFrame = CFrame.new(w.at + v3(math.cos(a) * out, 0, math.sin(a) * out))
 	end
+	stepRings(dt)
 	stepWakes(dt)
 	for _, s in sources do
 		run(s, true, 1)

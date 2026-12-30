@@ -598,9 +598,9 @@ local brand: any -- its box
 local lettered = false -- it was here before: a menu built anew shows it at once
 local function title(margin: number, root: any)
 	local wide = if small
-		then math.clamp(98 + (screen.width - 1024) * 0.62, 90, 160)
-		else 162 + math.clamp((screen.height - 720) / 3, 0, 32)
-	local tall = wide * 460 / 1024
+		then math.clamp(150 + (screen.width - 1024) * 0.67, 148, 216)
+		else math.min(205 + math.max((1280 - screen.width) * 0.22, (screen.width - 1280) * 0.15), 190 + math.max(screen.width - 965, 0) * 0.9, 255) -- (4:3: the next plane's plate is close)
+	local tall = wide * 438 / 1024
 	local box = UiKit.group(
 		{ Name = "Title", Position = off(margin, math.max(Ui.TopBar / screen.scale, 58)), Size = off(wide, tall), ZIndex = 6 },
 		root
@@ -614,7 +614,7 @@ local function title(margin: number, root: any)
 			Bold.fit(text, size, wide, "title"),
 			{ Position = UDim2.fromScale(0, if i == 1 then 0 else 0.42), Size = UDim2.fromScale(1, if i == 1 then 0.42 else 0.58) },
 			box,
-			if i == 1 then Bold.go else Bold.white,
+			if i == 1 then Theme.Picture.cream else Theme.Picture.orange,
 			"Left",
 			0,
 			"title"
@@ -1250,6 +1250,9 @@ function Home.start(_context: any)
 			if set and not flying then
 				Fetch.cover(set, Fetch.left())
 			end
+			Fetch.light(HangarSet.stood, function()
+				return flying
+			end)
 		end
 		Fetch.done()
 		-- the news who this is came after the page: still the film first, if they have begun nothing yet and look at the bare menu

@@ -86,7 +86,8 @@ local HIDDEN = cfn(0, 4500, 0)
 
 -- What glows behind the armour, and stops glowing: the parts of slot Weak, and one light
 local COLD, WARM = rgb(38, 26, 22), rgb(255, 138, 44)
-local function hot(models: { Model }, range: number): (number, number) -> ()
+local function hot(models: { Model }, range: number, color: Color3?, power: number?): (number, number) -> ()
+	local warm, bright = color or WARM, power or 3
 	local parts: { BasePart } = {}
 	for _, m in models do
 		for _, d in m:GetDescendants() do
@@ -96,7 +97,7 @@ local function hot(models: { Model }, range: number): (number, number) -> ()
 		end
 	end
 	local lamp = Instance.new("PointLight")
-	lamp.Range, lamp.Shadows, lamp.Color, lamp.Brightness = range, false, WARM, 0
+	lamp.Range, lamp.Shadows, lamp.Color, lamp.Brightness = range, false, warm, 0
 	lamp.Parent = models[1].PrimaryPart
 	local was = -1
 	return function(open, t)
@@ -106,10 +107,10 @@ local function hot(models: { Model }, range: number): (number, number) -> ()
 			lamp.Enabled = now > 0
 			for _, p in parts do
 				p.Material = if now > 0 then Enum.Material.Neon else Enum.Material.Metal
-				p.Color = COLD:Lerp(WARM, now)
+				p.Color = COLD:Lerp(warm, now)
 			end
 		end
-		lamp.Brightness = now * (3 + sin(t * 7) * 1.1)
+		lamp.Brightness = now * bright * (1 + sin(t * 7) * 0.36)
 	end
 end
 local function eased(open: number?): number
@@ -187,7 +188,7 @@ local function rexy(detail: boolean): Rig
 	end
 	local band = make("RexyCollarHot", detail, OpArt.collarHot)
 	local plates = { make("RexyPlates", detail, OpArt.collarPlates(-1), nil, "L"), make("RexyPlates", detail, OpArt.collarPlates(1), nil, "R") }
-	local glow = hot({ band }, 44)
+	local glow = hot({ band }, 26, rgb(228, 84, 24), 1.6) -- deep orange: it stays orange on a phone too
 	local all = { body, head, mouth, legs[1], legs[2], ring, band, plates[1], plates[2] }
 	for _, m in tail do
 		table.insert(all, m)

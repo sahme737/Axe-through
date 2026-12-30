@@ -39,7 +39,7 @@ local SIDES = { -1, 1 }
 
 PlaneModel.Order = Kits.PieceOrder :: { string }
 PlaneModel.MaxParts = 69 -- plus the invisible Body: small things go until a plane is this light
-PlaneModel.MostParts = 84 -- what a plane may weigh wearing everything at once
+PlaneModel.MostParts = 135 -- what a plane may weigh wearing everything at once: nothing that was bought is ever left out
 PlaneModel.Ids = { "sprout", "dart", "bumble", "loop", "comet", "mallard", "talon", "manta", "grizzly", "arrow", "saucer" }
 
 local LABELS: { [string]: string } = {
@@ -364,6 +364,48 @@ local function openCockpit(p: Plane)
 	list.keep = true
 	block(list, "Glass", v3(1.15 * s, 0.7 * s, 0.08), at(p.seat.X, top + 0.25 * s, p.seat.Z - 0.95 * s) * CFrame.Angles(math.rad(25), 0, 0))
 	list.keep = false
+end
+
+-- The jets have a closed cockpit: a real player sits in a tub on the hull, a seat behind them, under a clear dome high enough for a
+-- big head with its hair. (0, neck, z) is where the head begins; `hull` how high the hull is there; `pod`: how
+-- tall the painted fairing is that carries it, where the hull is too narrow.
+local ROOMS: { [string]: { neck: number, z: number, hull: number, size: number, wide: number, long: number, pod: number } } = {
+	talon = { neck = 0.78, z = -2.1, hull = 0.55, size = 0.52, wide = 1.24, long = 2.7, pod = 0.8 },
+	grizzly = { neck = 0.91, z = -1.7, hull = 0.68, size = 0.54, wide = 1.28, long = 2.5, pod = 0.8 },
+	arrow = { neck = 0.71, z = -3.5, hull = 0.48, size = 0.5, wide = 1.18, long = 3.0, pod = 1 },
+	manta = { neck = 1, z = -0.9, hull = 0.8, size = 0.5, wide = 1.24, long = 2.6, pod = 1 },
+}
+local ROOM = 1.8 -- from the neck to the glass, times the size of the avatar: the head takes 1.25 of it, its hair up to 1.6
+PlaneModel.HeadRoom = ROOM - 0.08
+
+local function closedCockpit(p: Plane, planeId: string)
+	local room = ROOMS[planeId]
+	local list = p.lists.cockpit
+	table.clear(list.specs)
+	p.seat, p.seatSize = v3(0, room.neck, room.z), room.size
+	p.dial = v3(0, p.dial.Y, math.max(p.dial.Z, room.z + room.long / 2 + 0.45))
+	local s, z = room.size, room.z
+	local mid = room.hull + 0.02
+	local tall = (room.neck + ROOM * s - mid) * 2
+	list.keep, list.group = true, "baked"
+	ball(list, "Paint", v3(room.wide * 1.32, room.pod, room.long + 1.1), at(0, room.hull + 0.16 - room.pod / 2, z + 0.1))
+	ball(list, "Frame", v3(room.wide + 0.12, 0.36, room.long + 0.14), at(0, mid, z)) -- the sill
+	ball(list, "Leather", v3(room.wide - 0.08, 0.42, room.long - 0.1), at(0, mid, z)) -- and what it is lined with
+	block(list, "Dark", v3(0.8, 0.75, 0.2) * s, at(0, room.neck - 0.05 * s, z + 0.98 * s) * CFrame.Angles(math.rad(-10), 0, 0)) -- the seat, its rest behind the neck
+	block(list, "Team", v3(0.56, 0.26, 0.24) * s, at(0, room.neck + 0.3 * s, z + 1.02 * s) * CFrame.Angles(math.rad(-10), 0, 0))
+	ball(list, "Dome", v3(room.wide, tall, room.long), at(0, mid, z))
+	local bow = 0.3 -- of the length, in front of the face: a hoop, never a disc, or it would hide them
+	local k = math.sqrt(1 - (bow * 2) ^ 2) / 2
+	local last: Vector3? = nil
+	for i = -3, 3 do
+		local a = math.rad(i * 28)
+		local here = v3(math.sin(a) * room.wide * k, mid + math.cos(a) * tall * k, z - room.long * bow)
+		if last then
+			rod(list, "Frame", last, here, 0.09)
+		end
+		last = here
+	end
+	list.keep, list.group = false, nil
 end
 
 local function wheel(list: List, x: number, y: number, z: number, size: number, width: number)
@@ -864,8 +906,9 @@ local function addPropellers(p: Plane, id: string)
 	for i, prop in p.props do
 		local hub = if i == 1 then "Propeller" else "Propeller" .. i
 		list.spin = hub
+		list.bought = true
 		Paints.propeller(list, id, hub, prop.at, prop.size, prop.blades, prop.spinner, #p.props > 1)
-		list.keep = true
+		list.keep, list.bought = true, nil
 		-- the breath of a turning propeller: two thin discs, truly round, the smaller one inside, so that its rim is soft
 		list.fine = true
 		for k, name in { "Blur" .. i, "Blur" .. i .. "In" } do
@@ -929,7 +972,7 @@ end
 local function addDial(p: Plane)
 	local list = p.lists.cockpit
 	local face = CFrame.new(p.dial) * CFrame.Angles(0, 0, math.rad(-52)) -- leans far over: from above its lines are not rings
-	list.keep = true
+	list.keep, list.bought = true, true
 	ball(list, "DecalA", v3(1.12, 1.12, 1.12), face, "ExplorerDial")
 	for i = -1, 1 do -- circles of latitude
 		local d = math.sqrt(0.56 ^ 2 - (i * 0.26) ^ 2) * 2
@@ -946,7 +989,7 @@ local function addDial(p: Plane)
 	end
 	rod(list, "Gold", p.dial - v3(0, 0.5, 0), p.dial - v3(0, 1.05, 0), 0.24)
 	list.group, list.detail = nil, false
-	list.keep = false
+	list.keep, list.bought = false, nil
 end
 
 -- Toy upgrades. Everything sits on the plane's own guns, wings, nose and tail, so it fits all six.
@@ -1166,6 +1209,10 @@ local function addHat(p: Plane, id: string?, rider: boolean?)
 	local s = p.seatSize
 	local z = if rider then p.seat.Z - 1.9 * s else p.seat.Z
 	local top = topAt(p, p.seat.X, z)
+	while not (top and topAt(p, p.seat.X, z - 0.25)) and z < p.seat.Z do -- a short nose: closer to the windscreen
+		z += 0.1
+		top = topAt(p, p.seat.X, z)
+	end
 	if not top then
 		return
 	end
@@ -1173,13 +1220,13 @@ local function addHat(p: Plane, id: string?, rider: boolean?)
 	local tilt = math.clamp(math.atan(slope / 0.5), -0.35, 0.35)
 	local list = p.lists.cockpit
 	local first = #list.specs + 1
-	list.keep, list.fine = true, true
+	list.keep, list.fine, list.bought = true, true, true
 	make(list, CFrame.new(p.seat.X, top - 0.06, z) * CFrame.Angles(-tilt, 0, 0), function(fn)
 		list.detail, list.group = true, "mastery"
 		fn()
 		list.detail, list.group = false, nil
 	end)
-	list.keep, list.fine = false, nil
+	list.keep, list.fine, list.bought = false, nil, nil
 	for i = first, #list.specs do
 		list.specs[i].name = "Hat"
 	end
@@ -1225,25 +1272,22 @@ local FINEST = 230 -- parts with { fine = true, gear = true }: one or two planes
 
 -- Where the fire leaves the baked hull, when that is not where the parts have it
 local BAKED_FLAMES: { [string]: Vector3 } = { manta = v3(0, 0.12, 1.9) }
-local PATTERN = { pattern = true, below = true } -- the raised shapes of a bought paint
 -- Baked hulls that have these pieces in them already: no parts at all
 local CLOSED: { [string]: { [string]: boolean } } = { manta = { cockpit = true, tail = true, propeller = true } }
 
 -- The Manta's baked panes show nobody, and whoever flies it would like to be seen: a low smoked bubble on its back, and through
--- it the head of the peg pilot or of the player. It never opens.
-local function bubble(p: Plane, rider: boolean?)
+-- it the head of the peg pilot. It never opens.
+local function bubble(p: Plane)
 	local list = p.lists.cockpit
 	table.clear(list.specs)
 	local s, neck = 0.48, 0.84
 	p.seat, p.seatSize = v3(0, neck, -0.95), s
 	list.keep, list.group = true, "baked"
-	if not rider then
-		list.fine = true
-		ball(list, "Helmet", v3(0.52, 0.52, 0.56), at(0, neck + 0.26, -0.9))
-		ball(list, "Goggles", v3(0.42, 0.2, 0.4), at(0, neck + 0.27, -1.02))
-		ball(list, "Skin", v3(0.4, 0.3, 0.42), at(0, neck + 0.14, -0.98))
-		list.fine = nil
-	end
+	list.fine = true
+	ball(list, "Helmet", v3(0.52, 0.52, 0.56), at(0, neck + 0.26, -0.9))
+	ball(list, "Goggles", v3(0.42, 0.2, 0.4), at(0, neck + 0.27, -1.02))
+	ball(list, "Skin", v3(0.4, 0.3, 0.42), at(0, neck + 0.14, -0.98))
+	list.fine = nil
 	ball(list, "Bubble", v3(1.02, 1.36, 2.5), at(0, 0.78, -0.86))
 	ball(list, "Frame", v3(0.05, 1.39, 2.53), at(0, 0.78, -0.86))
 	list.keep, list.group = false, nil
@@ -1261,15 +1305,20 @@ local function specsFor(
 ): ({ Spec }, Plane)
 	local make = BUILDERS[planeId] or BUILDERS.sprout
 	local p = make(look.team)
-	if look.rider and not (baked and CLOSED[planeId]) then
+	local dome = look.rider == true and ROOMS[planeId] ~= nil and (baked or not CLOSED[planeId])
+	if dome then
+		closedCockpit(p, planeId)
+	elseif look.rider then
 		openCockpit(p)
+	elseif baked and CLOSED[planeId] then
+		bubble(p)
 	end
-	if baked and CLOSED[planeId] then
-		bubble(p, look.rider)
-	end
-	addHat(p, look.hat, look.rider and not (baked and CLOSED[planeId])) -- before the stripes and the dial, so it stands on the bare plane
+	addHat(p, look.hat, look.rider and not dome) -- before the stripes and the dial, so it stands on the bare plane
 	addPropellers(p, look.propeller)
 	local fuselage, engine = p.lists.fuselage, p.lists.engine
+	for _, list in p.lists do
+		list.bought = true -- the pattern of the paint and the sticker on the nose
+	end
 	fuselage.keep, engine.keep = true, true
 	fuselage.detail, fuselage.group = true, "pattern"
 	local size, middle = p.hull.size, p.hull.center
@@ -1279,6 +1328,18 @@ local function specsFor(
 	}
 	if smooth and not p.plain then
 		Paints.flushPattern(fuselage, look.paint, planeId, Paints.whole(look))
+	elseif baked or smooth then -- the jets, and the saucer
+		for _, piece in { "fuselage", "wingL", "wingR" } do
+			local list = p.lists[piece]
+			list.keep, list.detail, list.group = true, true, "pattern"
+		end
+		Paints.jetPattern(function(piece)
+			return p.lists[piece]
+		end, look.paint, planeId, Paints.designOf(look.decal) == "explorer")
+		for _, piece in { "wingL", "wingR" } do
+			local list = p.lists[piece]
+			list.keep, list.detail, list.group = false, false, nil
+		end
 	elseif not p.plain then
 		Paints.bodyPattern(fuselage, look.paint, p.nose, p.shell or shell, p.seam or middle.Z + SEAM * size.Z / 2)
 	end
@@ -1287,6 +1348,9 @@ local function specsFor(
 		fuselage.keep = true -- it lies on the uploaded back
 	elseif not ((smooth or baked) and Paints.flushNose(engine, look.decal, planeId)) then
 		Paints.noseDecal(engine, fuselage, look.decal, p.nose, p.hull)
+	end
+	for _, list in p.lists do
+		list.bought = nil
 	end
 	fuselage.keep, engine.keep = false, false
 	local explorer = Paints.designOf(look.decal) == "explorer"
@@ -1318,9 +1382,9 @@ local function specsFor(
 		if i % 2 == 1 then -- left before right
 			top, under = Paints.mirrored(top), Paints.mirrored(under)
 		end
-		list.keep = true
+		list.keep, list.bought = true, true
 		list.detail, list.group = true, "below" -- the pattern under the wings goes before the one on the nose
-		if not explorer then -- the map covers the wing paint
+		if not explorer and not baked then -- the map covers the wing paint
 			Paints.pattern(list, look.paint, spot.under, spot.size, under)
 			if smooth and Paints.whole(look) and Paints.designOf(look.decal) == "none" then
 				Paints.pattern(list, look.paint, spot.cf, spot.size, top)
@@ -1335,7 +1399,7 @@ local function specsFor(
 				spec.detail, spec.group = true, "sticker"
 			end
 		end
-		list.keep = false
+		list.keep, list.bought = false, nil
 	end
 	local specs: { Spec } = {}
 	local closed = if baked then CLOSED[planeId] else nil
@@ -1344,8 +1408,7 @@ local function specsFor(
 			if
 				(spec.group ~= "fine" or fine)
 				and (spec.group ~= "gear" or gear)
-				and not (baked and PATTERN[spec.group or ""])
-				and (spec.group ~= "baked" or baked)
+				and (spec.group ~= "baked" or baked or dome)
 				and not (closed and closed[piece] and spec.name ~= "Hat" and spec.group ~= "baked")
 			then
 				table.insert(specs, spec)
@@ -1353,12 +1416,13 @@ local function specsFor(
 		end
 	end
 	-- what an uploaded mesh stands in for is no part of the bill
-	local meshes = if smooth then MeshKit.meshesFor(planeId) else {}
+	local meshes = if smooth or baked then MeshKit.meshesFor(planeId) else {}
 	local function covered(spec: Spec): boolean
 		return meshes[spec.piece] ~= nil and not spec.keep and not (look.rider == true and spec.piece == "cockpit")
 	end
-	-- never over budget: a busy look costs the plane its smallest details first, then parts of the
-	-- paint pattern and the small mastery trim, then the painted undersides, the round wing edges last
+	-- A busy look costs the plane its own small trim, never anything that was bought: hat, sticker, pattern and propeller stay
+	-- (`bought`), and so do all the parts that are not trim. So a plane that wears everything may weigh more than the budget:
+	-- MostParts at the very most.
 	local budget = if fine or gear then FINEST elseif low and p.flames then PlaneModel.MaxParts - 11 else PlaneModel.MaxParts
 	if Paints.livery(look.team) and not low then
 		budget += 8 -- its panel lines: only the few planes of a mission wear them
@@ -1366,12 +1430,13 @@ local function specsFor(
 	for _, spec in specs do
 		budget += if covered(spec) then 1 else 0
 	end
-	for _, pass in { "bits", "below", "pattern", "toy", "mastery", "spare", "seam", "under", "edge", "lines", "late" } do
+	for _, pass in { "bits", "toy", "mastery", "spare", "seam", "under", "edge", "lines", "late" } do
 		local i = 1
 		while #specs > budget and i <= #specs do
 			local spec = specs[i]
 			if
 				(spec.detail or pass == "under" or pass == "seam")
+				and not spec.bought
 				and spec.slot ~= "Blur"
 				and (spec.group or "bits") == pass
 				and not covered(spec)
@@ -1379,13 +1444,6 @@ local function specsFor(
 				table.remove(specs, i)
 			else
 				i += 1
-			end
-		end
-	end
-	if #specs > budget then -- everything at once: the wing stickers go, as a pair
-		for i = #specs, 1, -1 do
-			if specs[i].group == "sticker" then
-				table.remove(specs, i)
 			end
 		end
 	end
@@ -1416,7 +1474,7 @@ end
 export type BuildOptions = { detail: boolean?, scale: number?, fine: boolean?, gear: boolean?, show: boolean?, front: boolean? }
 
 -- The uploaded jets are baked: one hull with worn metal, panel lines and numbers in its pictures. Whole or not at all, or the
--- hull would sit inside the parts. Your paint is the colour of the hull under all that wear; its pattern does not show.
+-- hull would sit inside the parts. Your paint is the colour of the hull under all that wear, its pattern lies flush on it (Paints.jetPattern).
 local function bakedSet(planeId: string, show: boolean): string?
 	if planeId == "saucer" then
 		return nil -- sculpted like the propeller planes
@@ -1533,6 +1591,7 @@ function PlaneModel.build(planeId: string, look: Types.Look?, options: BuildOpti
 	model:SetAttribute("PlaneId", planeId)
 	model:SetAttribute("Team", full.team)
 	model:SetAttribute("SeatSize", p.seatSize * scale)
+	model:SetAttribute("SeatClosed", if full.rider and ROOMS[planeId] and (baked or not CLOSED[planeId]) then true else nil) -- glass over it
 	p.marks.Seat = p.seat
 	local body = model.PrimaryPart :: BasePart
 	for name, position in p.marks do

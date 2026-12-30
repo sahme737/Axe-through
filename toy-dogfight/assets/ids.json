@@ -503,13 +503,6 @@
    "bathwalls_north_Baked": "rbxassetid://136691936243367",
    "bathwalls_west_Baked": "rbxassetid://107344697981578"
   },
-  "dressing": {
-   "dressing_basket_Baked": "rbxassetid://93022224569538",
-   "dressing_dam_Baked": "rbxassetid://127186777720520",
-   "dressing_lid_Baked": "rbxassetid://77378925376543",
-   "dressing_table_Baked": "rbxassetid://130752580357087",
-   "dressing_wardrobe_Baked": "rbxassetid://102509832619372"
-  },
   "halls2": {
    "halls2_counter_Baked": "rbxassetid://87874612662467",
    "halls2_eastside_Baked": "rbxassetid://71338929759686",
@@ -543,12 +536,6 @@
    "egyptthings_palms2_Baked": "rbxassetid://86194015383772",
    "egyptthings_sphinx_Baked": "rbxassetid://98857416384556",
    "egyptthings_treasure_Baked": "rbxassetid://109340769805641"
-  },
-  "hallway": {
-   "hallway_coats_Baked": "rbxassetid://109921552334295",
-   "hallway_pictures_Baked": "rbxassetid://103546131740705",
-   "hallway_post_Baked": "rbxassetid://94731721329010",
-   "hallway_stairs_Baked": "rbxassetid://134242821323768"
   },
   "rooms": {
    "rooms_fire_Baked": "rbxassetid://81914436214084",
@@ -595,10 +582,6 @@
    "harbour_rest4_Baked": "rbxassetid://87495266469154",
    "harbour_sill1_Baked": "rbxassetid://110398223219313",
    "harbour_sill2_Baked": "rbxassetid://132770485417440"
-  },
-  "northwall": {
-   "northwall_east_Baked": "rbxassetid://136267276066256",
-   "northwall_west_Baked": "rbxassetid://109194470599952"
   },
   "airing": {
    "airing_boiler_Baked": "rbxassetid://117029279539659",
@@ -669,6 +652,25 @@
    "shelfC_west3_Baked": "rbxassetid://92431617831945",
    "shelfC_west4_Baked": "rbxassetid://101685337189501"
   },
+  "northwall": {
+   "northwall_east_Baked": "rbxassetid://80243510598251",
+   "northwall_ring_Baked": "rbxassetid://122401577525604",
+   "northwall_sink_Baked": "rbxassetid://118661334337808",
+   "northwall_west_Baked": "rbxassetid://94213990519355"
+  },
+  "dressing": {
+   "dressing_basket_Baked": "rbxassetid://111984545365475",
+   "dressing_dam_Baked": "rbxassetid://102939571137322",
+   "dressing_lid_Baked": "rbxassetid://77969871783629",
+   "dressing_table_Baked": "rbxassetid://138593456925906",
+   "dressing_wardrobe_Baked": "rbxassetid://126157615952364"
+  },
+  "hallway": {
+   "hallway_coats_Baked": "rbxassetid://109921552334295",
+   "hallway_pictures_Baked": "rbxassetid://103546131740705",
+   "hallway_post_Baked": "rbxassetid://94731721329010",
+   "hallway_stairs_Baked": "rbxassetid://134242821323768"
+  },
   "soft": {
    "soft_box_SSL": "rbxassetid://94322728371856",
    "soft_box_SML": "rbxassetid://86705724855345",
@@ -735,21 +737,21 @@
    "soft_round_arc8": "rbxassetid://89134581520500",
    "soft_round_arc9": "rbxassetid://123847340128661",
    "soft_round_foam": "rbxassetid://138041238411496",
-   "soft_round_line1": "rbxassetid://72953593222909",
-   "soft_round_line10": "rbxassetid://99066647051996",
-   "soft_round_line11": "rbxassetid://86290686222615",
-   "soft_round_line12": "rbxassetid://80486310590602",
-   "soft_round_line13": "rbxassetid://89580710856635",
+   "soft_round_line1": "rbxassetid://87827685879312",
+   "soft_round_line10": "rbxassetid://121361654742689",
+   "soft_round_line11": "rbxassetid://125815772762655",
+   "soft_round_line12": "rbxassetid://128400561802726",
+   "soft_round_line13": "rbxassetid://132731663122559",
    "soft_round_line14": "rbxassetid://100540475992232",
-   "soft_round_line2": "rbxassetid://128309270290872",
-   "soft_round_line3": "rbxassetid://138025578754452",
-   "soft_round_line4": "rbxassetid://70660942117524",
-   "soft_round_line5": "rbxassetid://85653596188748",
-   "soft_round_line6": "rbxassetid://124581373774246",
-   "soft_round_line7": "rbxassetid://131301515139923",
-   "soft_round_line8": "rbxassetid://115690151602734",
-   "soft_round_line9": "rbxassetid://138752306074975",
-   "soft_round_loop1": "rbxassetid://94250938178326",
+   "soft_round_line2": "rbxassetid://101752208701546",
+   "soft_round_line3": "rbxassetid://124281664066136",
+   "soft_round_line4": "rbxassetid://73958933664176",
+   "soft_round_line5": "rbxassetid://80398010306610",
+   "soft_round_line6": "rbxassetid://95531966242315",
+   "soft_round_line7": "rbxassetid://106988596574970",
+   "soft_round_line8": "rbxassetid://86158731723048",
+   "soft_round_line9": "rbxassetid://104996620780182",
+   "soft_round_loop1": "rbxassetid://119641907120776",
    "soft_round_turn1": "rbxassetid://131513656399175",
    "soft_round_turn10": "rbxassetid://125571206250861",
    "soft_round_turn11": "rbxassetid://103531161270316",
@@ -767,7 +769,7 @@
    "soft_round_turn7": "rbxassetid://73445716873395",
    "soft_round_turn8": "rbxassetid://128511700579649",
    "soft_round_turn9": "rbxassetid://96665260841741",
-   "soft_round_whirl": "rbxassetid://118343759119377"
+   "soft_round_whirl": "rbxassetid://82061256133403"
   },
   "cloth": {
    "cloth_drape_Plain": "rbxassetid://124463094175430"
@@ -775,15 +777,15 @@
  },
  "textures": {
   "arrow": {
-   "Color": "rbxassetid://106553907134301",
+   "Color": "rbxassetid://125030091512824",
    "Normal": "rbxassetid://99426775279314",
    "Roughness": "rbxassetid://137986722833110",
-   "Metalness": "rbxassetid://96779147368609"
+   "Metalness": "rbxassetid://103162845855352"
   },
   "bathing": {
-   "Color": "rbxassetid://81335934447429",
-   "Roughness": "rbxassetid://97252847518381",
-   "Metalness": "rbxassetid://100038811780382"
+   "Color": "rbxassetid://104852068127560",
+   "Roughness": "rbxassetid://75470359454232",
+   "Metalness": "rbxassetid://93846204131141"
   },
   "bathrooms": {
    "Color": "rbxassetid://135236509169145",
@@ -794,19 +796,19 @@
    "Color": "rbxassetid://123610585284077",
    "Normal": "rbxassetid://89384284889009",
    "Roughness": "rbxassetid://74753948497328",
-   "Metalness": "rbxassetid://105789843112051"
+   "Metalness": "rbxassetid://132824199320213"
   },
   "comet": {
    "Color": "rbxassetid://138062290754763",
    "Normal": "rbxassetid://124900788103031",
    "Roughness": "rbxassetid://124679724727781",
-   "Metalness": "rbxassetid://108729230559800"
+   "Metalness": "rbxassetid://102714895613648"
   },
   "dart": {
    "Color": "rbxassetid://111549469869512",
    "Normal": "rbxassetid://91028874402322",
    "Roughness": "rbxassetid://124603317858597",
-   "Metalness": "rbxassetid://124237146553252"
+   "Metalness": "rbxassetid://121119772718501"
   },
   "fort": {
    "Color": "rbxassetid://133737829683210",
@@ -824,10 +826,10 @@
    "Metalness": "rbxassetid://118087066465272"
   },
   "grizzly": {
-   "Color": "rbxassetid://128009187948525",
+   "Color": "rbxassetid://123111315881215",
    "Normal": "rbxassetid://124016668937128",
    "Roughness": "rbxassetid://113700571523406",
-   "Metalness": "rbxassetid://118569999076898"
+   "Metalness": "rbxassetid://98204992903870"
   },
   "guards": {
    "Color": "rbxassetid://71285579637728",
@@ -846,15 +848,15 @@
    "Metalness": "rbxassetid://108461375389960"
   },
   "housethings": {
-   "Color": "rbxassetid://106986882540939",
-   "Roughness": "rbxassetid://87352183627045",
+   "Color": "rbxassetid://93413814467127",
+   "Roughness": "rbxassetid://77636025264905",
    "Metalness": "rbxassetid://128513204210622"
   },
   "keep": {
    "Color": "rbxassetid://96762992914981",
    "Normal": "rbxassetid://79500134121189",
    "Roughness": "rbxassetid://83228567393624",
-   "Metalness": "rbxassetid://135211929844559"
+   "Metalness": "rbxassetid://104111889430283"
   },
   "keepsake": {
    "Color": "rbxassetid://128823762964088",
@@ -868,16 +870,16 @@
    "Metalness": "rbxassetid://126505402421167"
   },
   "loop": {
-   "Color": "rbxassetid://131390824359060",
+   "Color": "rbxassetid://71924090217144",
    "Normal": "rbxassetid://106594255755770",
    "Roughness": "rbxassetid://131594245927513",
-   "Metalness": "rbxassetid://104059629626933"
+   "Metalness": "rbxassetid://136134819199575"
   },
   "loot": {
-   "Color": "rbxassetid://85085154140978",
+   "Color": "rbxassetid://70542889149955",
    "Normal": "rbxassetid://113188643152299",
    "Roughness": "rbxassetid://120901698616642",
-   "Metalness": "rbxassetid://109655934630640"
+   "Metalness": "rbxassetid://110932864803263"
   },
   "maddox": {
    "Color": "rbxassetid://92284777781591",
@@ -889,25 +891,25 @@
    "Color": "rbxassetid://130700216306519",
    "Normal": "rbxassetid://101277797875746",
    "Roughness": "rbxassetid://107714742553529",
-   "Metalness": "rbxassetid://76849135536172"
+   "Metalness": "rbxassetid://107805642269761"
   },
   "manta": {
-   "Color": "rbxassetid://107982288322853",
+   "Color": "rbxassetid://133716730959193",
    "Normal": "rbxassetid://71448580440497",
    "Roughness": "rbxassetid://135518840474168",
-   "Metalness": "rbxassetid://106381979530565"
+   "Metalness": "rbxassetid://125164548641568"
   },
   "missiles": {
-   "Color": "rbxassetid://131722477431240",
+   "Color": "rbxassetid://118068944895425",
    "Normal": "rbxassetid://118631409532367",
    "Roughness": "rbxassetid://70991812652539",
-   "Metalness": "rbxassetid://70856202698149"
+   "Metalness": "rbxassetid://129523028852545"
   },
   "mission": {
-   "Color": "rbxassetid://125948543203025",
+   "Color": "rbxassetid://93653697801089",
    "Normal": "rbxassetid://138440797806831",
    "Roughness": "rbxassetid://87480582304935",
-   "Metalness": "rbxassetid://123511286334898"
+   "Metalness": "rbxassetid://76047888385222"
   },
   "motherduck": {
    "Color": "rbxassetid://134584701371222",
@@ -933,7 +935,7 @@
    "Color": "rbxassetid://129475055358242",
    "Normal": "rbxassetid://95631657329833",
    "Roughness": "rbxassetid://131529069737505",
-   "Metalness": "rbxassetid://127649483539221"
+   "Metalness": "rbxassetid://87604020687213"
   },
   "rook": {
    "Color": "rbxassetid://117313456054039",
@@ -942,10 +944,10 @@
    "Metalness": "rbxassetid://106990581394855"
   },
   "saucer": {
-   "Color": "rbxassetid://134677331621009",
+   "Color": "rbxassetid://88922020861598",
    "Normal": "rbxassetid://137688871137660",
    "Roughness": "rbxassetid://79573141727527",
-   "Metalness": "rbxassetid://131295805001655"
+   "Metalness": "rbxassetid://139616048034373"
   },
   "sofabooks": {
    "Color": "rbxassetid://72285975102896",
@@ -955,7 +957,7 @@
    "Color": "rbxassetid://77844280065060",
    "Normal": "rbxassetid://71770472965530",
    "Roughness": "rbxassetid://120639300790128",
-   "Metalness": "rbxassetid://93035523769212"
+   "Metalness": "rbxassetid://85028160628681"
   },
   "store": {
    "Color": "rbxassetid://79341271931331",
@@ -972,16 +974,16 @@
    "Metalness": "rbxassetid://71020583600075"
   },
   "talon": {
-   "Color": "rbxassetid://127900873319008",
+   "Color": "rbxassetid://103373254836661",
    "Normal": "rbxassetid://134871622082037",
    "Roughness": "rbxassetid://84119990868040",
-   "Metalness": "rbxassetid://110958100702384"
+   "Metalness": "rbxassetid://119866280994328"
   },
   "tide": {
    "Color": "rbxassetid://125376933494004",
    "Normal": "rbxassetid://98582832225528",
    "Roughness": "rbxassetid://117511733690947",
-   "Metalness": "rbxassetid://117857929893137"
+   "Metalness": "rbxassetid://131386392194981"
   },
   "train": {
    "Color": "rbxassetid://130752492978879",
@@ -989,10 +991,10 @@
    "Roughness": "rbxassetid://81986468807451"
   },
   "workshop": {
-   "Color": "rbxassetid://131542716969008",
+   "Color": "rbxassetid://77107621232568",
    "Normal": "rbxassetid://104377653475264",
    "Roughness": "rbxassetid://104256884048583",
-   "Metalness": "rbxassetid://119445195352301"
+   "Metalness": "rbxassetid://107898345749341"
   },
   "young": {
    "Color": "rbxassetid://71152547953147",
@@ -1013,8 +1015,8 @@
   "icon_battle": "rbxassetid://98999914221428",
   "icon_gear": "rbxassetid://102279691409407",
   "icon_lock": "rbxassetid://75238270002564",
-  "logo": "rbxassetid://88429614053685",
-  "logo_letters": "rbxassetid://71212666479230",
+  "logo": "rbxassetid://95202260016264",
+  "logo_letters": "rbxassetid://86711002053322",
   "workshop_bench": "rbxassetid://115093014410339",
   "workshop_blueprint_manta": "rbxassetid://96899528791410",
   "workshop_blueprint_talon": "rbxassetid://104783221949137",

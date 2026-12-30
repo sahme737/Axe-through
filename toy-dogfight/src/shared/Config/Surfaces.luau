@@ -3,6 +3,7 @@
 -- spots: the canvases of the right wing in the order PlaneModel makes them, height = a + bx + cz + dx2 + ez2 + fxz, on top and underneath.
 -- back, shoulder: how high the back is along its middle, and how far it falls 0.2 to the side; 0: no stripe there.
 -- face, flames: canvases on the right side of the nose for the shark and the flames.
+-- paint: canvases on the right half of a jet for the pattern of a paint.
 -- radius, middle: the body from From towards the tail, every Step; 0 where it is not round.
 return {
 	From = -6.0,
@@ -24,6 +25,29 @@ return {
 					up = { 0.971, 0.222, -0.085 },
 					size = 0.8,
 					curve = { 0.011, 0.015, -0.001, -1.708, 0.009, -0.019 },
+				},
+			},
+			paint = {
+				{
+					at = { 1.12, 0.098, 1.5 },
+					up = { 0.021, 0.999, -0.025 },
+					size = 0.62,
+					curve = { 0, 0, 0, -0.034, -0.041, 0.068 },
+					on = "wing",
+				},
+				{
+					at = { 2.224, 0.648, 0.85 },
+					up = { 0.283, 0.959, 0 },
+					size = 0.66,
+					curve = { -0.001, 0, 0, -0.87, 0.001, -0.002 },
+					on = "body",
+				},
+				{
+					at = { 2.194, -0.537, 0.85 },
+					up = { 0.235, -0.972, 0 },
+					size = 0.66,
+					curve = { -0.001, 0, 0, -0.884, -0.001, 0 },
+					on = "body",
 				},
 			},
 			back = {
@@ -833,6 +857,23 @@ return {
 					curve = { 0.005, 0, 0, -0.786, -0.057, -0.039 },
 				},
 			},
+			paint = {
+				{ at = { 1.42, -0.287, -0.33 }, up = { 0.006, 1, -0.004 }, size = 0.95, curve = { 0, 0, 0, 0, -0.118, 0 }, on = "wing" },
+				{
+					at = { 1.555, 1.661, 1.62 },
+					up = { 0.599, 0.8, 0.026 },
+					size = 0.62,
+					curve = { -0.001, 0, 0, -0.848, -0.085, -0.015 },
+					on = "body",
+				},
+				{
+					at = { 2.001, -0.527, 0.1 },
+					up = { 0.305, -0.952, 0.038 },
+					size = 0.9,
+					curve = { 0.005, 0, 0, 0.524, -0.022, 0.07 },
+					on = "wing",
+				},
+			},
 			back = {
 				0,
 				0,
@@ -1412,6 +1453,29 @@ return {
 			flames = {
 				{ at = { 0.943, 0.377, -1.298 }, up = { 0.3, 0.935, -0.188 }, size = 1.1, curve = { 0.014, 0, 0, 0.397, -0.044, 0.212 } },
 			},
+			paint = {
+				{
+					at = { 3.25, 0.201, 1.5 },
+					up = { 0.043, 0.998, 0.049 },
+					size = 0.95,
+					curve = { 0, 0, 0, 0.004, -0.033, -0.001 },
+					on = "wing",
+				},
+				{
+					at = { 0.68, 0.24, 1.75 },
+					up = { 0.125, 0.976, 0.18 },
+					size = 0.75,
+					curve = { 0, 0, 0, 0.002, -0.002, -0.059 },
+					on = "body",
+				},
+				{
+					at = { 2.7, 0.015, 0.4 },
+					up = { 0.078, -0.997, -0.008 },
+					size = 0.95,
+					curve = { 0, 0, 0, 0.085, -0.008, -0.01 },
+					on = "wing",
+				},
+			},
 			back = {
 				0,
 				0,
@@ -1532,6 +1596,15 @@ return {
 			},
 			flames = {
 				{ at = { 1.135, 0.447, -3.349 }, up = { 0.142, 0.901, -0.41 }, size = 1.1, curve = { 0.002, 0, 0, -0.07, -0.102, 0.031 } },
+			},
+			paint = {
+				{
+					at = { 2.305, 0.639, -2.155 },
+					up = { 0.206, 0.957, -0.204 },
+					size = 0.7,
+					curve = { -0.019, 0, 0, -0.327, -0.314, 0.603 },
+					on = "body",
+				},
 			},
 			back = {
 				0,
@@ -1883,6 +1956,29 @@ return {
 					up = { 0.891, 0.412, -0.192 },
 					size = 0.9,
 					curve = { 0.001, -0.008, 0, -1.514, -0.033, -0.105 },
+				},
+			},
+			paint = {
+				{
+					at = { 2, 0.385, 0.75 },
+					up = { 0.027, 0.998, 0.049 },
+					size = 1.05,
+					curve = { 0, 0, 0, -0.003, -0.018, 0.015 },
+					on = "wing",
+				},
+				{
+					at = { 0.72, 0.461, 0.55 },
+					up = { 0.029, 0.999, 0.03 },
+					size = 0.8,
+					curve = { -0.002, 0, 0, 0.111, 0.013, 0.054 },
+					on = "body",
+				},
+				{
+					at = { 2, 0.254, 0.75 },
+					up = { -0.012, -0.999, 0.039 },
+					size = 1.05,
+					curve = { 0, 0, 0, -0.003, -0.014, -0.012 },
+					on = "wing",
 				},
 			},
 			back = {

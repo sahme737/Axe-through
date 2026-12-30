@@ -14,8 +14,8 @@ local TweenService = game:GetService("TweenService")
 local INK, PLATE, RAISED = Color3.fromRGB(12, 15, 19), Color3.fromRGB(30, 34, 38), Color3.fromRGB(58, 64, 70)
 local LETTERS, SOFT, ACCENT = Color3.fromRGB(240, 236, 226), Color3.fromRGB(172, 178, 186), Color3.fromRGB(242, 142, 34)
 local FACE = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.SemiBold)
-local LOGO = "rbxassetid://88429614053685" -- the name of the game with the jet; written by tools/paste_ids.py
-local POCKET = Color3.fromRGB(255, 92, 26) -- the orange of that picture
+local LOGO = "rbxassetid://95202260016264" -- the name of the game with its planes; written by tools/paste_ids.py
+local CREAM, ORANGE = Color3.fromRGB(255, 241, 220), Color3.fromRGB(255, 138, 24) -- the two colours of that picture
 local LONGEST = 25
 local LIGHTS = 12 -- lamps along the runway
 
@@ -100,8 +100,8 @@ local function line(text: string, y: number, size: number, color: Color3, parent
 end
 
 -- one place for the picture and the letters, so that nothing moves when one takes over from the other
-local name = new("Frame", { Name = "Title", Size = UDim2.fromOffset(640, 313), BackgroundTransparency = 1 }, box)
-local words = { line("POCKET", 62, 78, POCKET, name), line("AIR FORCE", 144, 100, LETTERS, name) }
+local name = new("Frame", { Name = "Title", Size = UDim2.fromOffset(640, 320), BackgroundTransparency = 1 }, box)
+local words = { line("POCKET", 62, 78, CREAM, name), line("AIR FORCE", 144, 100, ORANGE, name) }
 local logo = new("ImageLabel", {
 	Name = "Logo",
 	Image = LOGO,
@@ -171,7 +171,7 @@ local function dress()
 		art.Image = picture
 		task.spawn(function()
 			ContentProvider:PreloadAsync({ art })
-			TweenService:Create(art, TweenInfo.new(0.8), { ImageTransparency = 0.72 }):Play() -- dark enough for the words over it
+			TweenService:Create(art, TweenInfo.new(0.8), { ImageTransparency = 0.86 }):Play() -- faint: the name before it is bright and full
 		end)
 	end
 end

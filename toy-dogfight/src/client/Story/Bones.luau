@@ -148,10 +148,11 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 	end
 	-- the skylight: an iron ring with panes, one of them lifted out
 	local frame: Pen.Look = { c = rgb(128, 140, 156), r = 0.06 } -- frost on it: dark iron would be lost before the night
-	for i = 0, 15 do
-		local a, c = i / 16 * math.pi * 2, (i + 1) / 16 * math.pi * 2
+	for i = 0, 31 do
+		local a, c = i / 32 * math.pi * 2, (i + 1) / 32 * math.pi * 2
 		p.rod(frame, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(c) * 17, 97, math.sin(c) * 17), 2)
-		if i % 2 == 0 and i ~= 4 then
+		p.ball(frame, Vector3.one * 2, v3(math.cos(a) * 17, 97, math.sin(a) * 17)) -- closes the bend
+		if i % 4 == 0 and i ~= 8 then
 			p.rod(frame, v3(math.cos(a) * 17, 97, math.sin(a) * 17), v3(math.cos(a) * 4, 101, math.sin(a) * 4), 0.8)
 		end
 	end

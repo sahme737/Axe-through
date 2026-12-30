@@ -110,8 +110,16 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 			dq.rod(tin, v3(s * 0.2, 1.7, 0), v3(s * 0.55, 2.2, -0.1), 0.12)
 			dq.rod(tin, v3(s * 0.55, 2.2, -0.1), v3(s * 0.12, 2.75, -0.05), 0.12)
 		end
-		dq.ball({ c = rgb(255, 60, 60), m = M.Neon }, Vector3.one * 0.1, v3(s * 0.09, 2.12, -0.22))
 	end
+	-- her face, of china: as metal like the rest of her it would only show the dark room it looks into
+	local china: Pen.Look, brow: Pen.Look = { c = rgb(236, 214, 204), r = 0 }, { c = rgb(70, 40, 44) }
+	dq.ball(china, v3(0.42, 0.5, 0.32), v3(0, 2.08, -0.1))
+	for _, s in { -1, 1 } do
+		dq.ball({ c = rgb(255, 60, 60), m = M.Neon }, v3(0.08, 0.09, 0.05), v3(s * 0.09, 2.12, -0.235))
+		dq.rod(brow, v3(s * 0.05, 2.19, -0.235), v3(s * 0.14, 2.215, -0.215), 0.022)
+		dq.ball({ c = rgb(222, 130, 126) }, v3(0.09, 0.07, 0.04), v3(s * 0.12, 2.01, -0.21))
+	end
+	dq.ball({ c = rgb(176, 40, 52) }, v3(0.08, 0.035, 0.04), v3(0, 1.95, -0.235))
 	local glow = Living.lamp(
 		model,
 		m.cf * cfn(-1.4, 3.3, 1.2),
@@ -201,7 +209,7 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		lid.place(m.cf * cfn(0, 2.72, -2) * ang(rad(-105 * open), 0, 0))
 		crank.place(m.cf * cfn(2.7, 1.4, 0) * ang(math.max(T - 8, 0) * 2.6, 0, 0))
 		local rise = ease(T, 9.6, 10.6)
-		local turn = (T - 11.2) * 2.2
+		local turn = (T - 10.7) * 2.2
 		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + (if turn < 0 then turn else 0), 0)) -- and stops, looking at you
 		glow:SetAttribute("Now", open * 0.3 * Fx.flicker(T, 3))
 		stage[1]:SetAttribute("Now", rise * 0.32)

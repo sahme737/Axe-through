@@ -23,6 +23,7 @@ export type Spec = {
 	slot: string, -- colour slot
 	name: string?,
 	detail: boolean?, -- left out when built with { detail = false }
+	bought: boolean?, -- part of something a player paid for: never left out
 	keep: boolean?, -- stays when an uploaded mesh replaces the piece (glass, decals)
 	spin: string?, -- name of the spinning part this one turns with
 	axis: Vector3?, -- the axis a spinning hub turns about; Z when missing
@@ -38,6 +39,7 @@ export type List = {
 	specs: { Spec },
 	piece: string,
 	detail: boolean,
+	bought: boolean?,
 	keep: boolean,
 	spin: string?,
 	axis: Vector3?,
@@ -65,6 +67,7 @@ local function add(list: List, shape: Shape, slot: string, size: Vector3, cf: CF
 		slot = slot,
 		name = name,
 		detail = list.detail,
+		bought = list.bought,
 		keep = list.keep,
 		spin = list.spin,
 		axis = list.axis,
@@ -400,8 +403,11 @@ function MeshKit.build(name: string, specs: { Spec }, finishes: Finishes, option
 	local hubs: { [string]: { part: BasePart, cf: CFrame } } = {}
 	local sharpOnes = if opt.detail == false then nil else sharpOf(specs)
 	for i, spec in specs do
-		-- grouped details (paint patterns, round wing edges) carry the look, so they stay on low quality
-		if (spec.detail and not spec.group and opt.detail == false) or (meshed[spec.piece] and not spec.keep and not stays(spec)) then
+		-- grouped details (paint patterns, round wing edges) and what a player bought carry the look, so they stay on low quality
+		if
+			(spec.detail and not spec.group and not spec.bought and opt.detail == false)
+			or (meshed[spec.piece] and not spec.keep and not stays(spec))
+		then
 			continue
 		end
 		local cluster = if shapes then MeshKit.cluster(spec, finishOf(spec.slot)) else nil

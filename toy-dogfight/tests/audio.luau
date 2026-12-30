@@ -359,6 +359,18 @@ do
 	slots["1"]:SetAttribute("UserId", 0)
 	h.step(1 / 30, 60)
 	assert(playing("music-Menu").Volume > 0 and playing("music-Finale").Volume == 0, "menu music")
+	-- the menu's tracks take turns: near the end of one the next fades in; one that never loads gives its turn away
+	local first = playing("music-Menu")
+	first.TimeLength, first.TimePosition = 133, 100
+	h.step(1 / 30, 30)
+	assert(playing("music-Menu2") == nil or playing("music-Menu2").Volume == 0, "changed too early")
+	first.TimePosition = 132.5
+	h.step(1 / 30, 60)
+	local second = playing("music-Menu2")
+	assert(second and second.Volume > 0 and first.Volume == 0, "the second menu track")
+	second.TimeLength = 0
+	h.step(1 / 30, 30 * 14)
+	assert(playing("music-Menu3") and playing("music-Menu3").Volume > 0, "stuck on a track that never loads")
 	assert(#h.errors == 0, h.errors[1])
 end
 

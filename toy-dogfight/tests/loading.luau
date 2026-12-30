@@ -71,6 +71,25 @@ local function menu(h)
 	local Set = h.require("Client/HangarSet")
 	return Set.shown() and h.C("Home").isOpen() and Set.model() ~= nil
 end
+-- seconds the camera has been where it is now with the lamps and the light of that place, up to 10 studs of drift; call it every frame
+local function watchLight(h)
+	local at, since, light = nil, 0, nil
+	return function()
+		local now = h.camera.CFrame.Position
+		local lighting = h.game:GetService("Lighting")
+		local set = h.workspace:FindFirstChild("HangarSet")
+		local film = lighting:FindFirstChild("FilmGrade") ~= nil
+		local lamps = film
+		if not film then
+			lamps = set ~= nil and set:FindFirstChild("BenchLight", true) ~= nil and set:FindFirstChild("BenchLight", true).Enabled
+			lamps = lamps and lighting.ClockTime == 0 and lighting.Brightness == 0
+		end
+		if not at or not lamps or film ~= light or (now - at).Magnitude > 10 then
+			at, since, light = now, h.now, film
+		end
+		return h.now - since, film
+	end
+end
 -- a skin counts as seen once, and there is one thing for each
 local function rack(h)
 	local n, names = 0, {}
@@ -86,17 +105,24 @@ end
 
 -- 1. Everything quick --------------------------------------------------------------------------------------------------------
 do
-	local most, tips = 0, {}
+	local most, tips, lit, stood = 0, {}, nil, 0
 	local h = boot({
 		wait = 0.5,
 		fetch = 0.3,
-		each = function(h)
+		each = function(h, t)
+			lit = lit or watchLight(h)
+			stood = lit()
+			if t > 0.05 then
+				assert((h.camera.CFrame.Position - h.env.Vector3.new(0, 6000, 0)).Magnitude < 80, "the camera is not in the hangar yet")
+			end
 			most = math.max(most, rack(h))
 			tips[h.gui:GetAttribute("UiTip")] = true
 		end,
 	})
-	local took = h.page(5)
-	assert(took > 0.8, `gone after {took} s: before its things are there`)
+	local Loading = h.require("Shared/Config/Ui").Loading
+	assert(Loading.light >= 5 and Loading.longest + Loading.late <= 12)
+	local took = h.page(Loading.light + 1)
+	assert(stood >= Loading.light - 0.1, `the page goes when the lamps have been on for only {stood} s`)
 	assert(menu(h) and h.require("Client/HangarSet").settled(), "a plain hangar behind the page")
 	assert(most >= 5, `only {most} pictures were before the lens`)
 	assert(#h.lists > 0 and next(tips), "nothing fetched, or no tip")
@@ -155,7 +181,7 @@ do -- the queue is never empty: sounds are in it too
 			h.queue = 40
 		end,
 	})
-	local took = h.page(6)
+	local took = h.page(7)
 	gone(h)
 	clean(h)
 	print(string.format("queue never empty: %.1f s", took))
@@ -168,13 +194,20 @@ local function first(o)
 end
 for name, o in
 	{
-		quick = { wait = 0.5, fetch = 0.3, least = 0.8, most = 8 },
+		quick = { wait = 0.5, fetch = 0.3, least = 5, most = 11.2 },
 		slow = { wait = 1.5, fetch = 2, least = 3.5, most = 12.2 },
 		["never"] = { wait = 1e6, fetch = 1e6, least = 6, most = 12.2 },
 	}
 do
+	local lit, stood, film = nil, 0, false
+	o.each = function(h)
+		lit = lit or watchLight(h)
+		stood, film = lit()
+	end
 	local h = first(o)
 	local took = h.page(o.most)
+	-- at its first picture, in its own light, before anybody sees it
+	assert(film and stood >= if name == "quick" then 4.9 else 3, `{name}: the film's place has had light for {stood} s`)
 	assert(took >= o.least, `{name}: gone after {took} s`)
 	assert(h.C("Cutscene").playing(), name .. ": no film behind the page")
 	if name == "quick" then
@@ -183,9 +216,12 @@ do
 			assert(Kit.ready({ set }) and #Kit.templates({ set }) > 0, set .. " never comes: the page would wait for nothing")
 		end
 	end
+	local seat = h.camera.CFrame.Position
 	-- its clock stands until the page has faded
 	local Loading = h.require("Shared/Config/Ui").Loading
 	assert(Loading.fade >= 0.5, "the film begins under the page")
+	h.step(1 / 60, 20)
+	assert((h.camera.CFrame.Position - seat).Magnitude < 0.5, name .. ": the camera moves under the page")
 	gone(h)
 	h.step(1 / 60, 60 * 4)
 	local film = h.gui.Cutscene
@@ -261,7 +297,7 @@ do
 	h.push()
 	h.step(1 / 60, 60 * 9)
 	assert(not h.gui:GetAttribute("UiReady"), "its seconds began before the world was there")
-	h.step(1 / 60, 60 * 2)
+	h.step(1 / 60, 60 * 3)
 	assert(h.gui:GetAttribute("UiReady") and h.require("Client/Controllers/Home").isOpen())
 	gone(h)
 	clean(h)

@@ -2,9 +2,9 @@
  "className": "SurfaceAppearance",
  "properties": {
   "AlphaMode": "Overlay",
-  "ColorMap": "rbxassetid://107982288322853",
+  "ColorMap": "rbxassetid://133716730959193",
   "NormalMap": "rbxassetid://71448580440497",
   "RoughnessMap": "rbxassetid://135518840474168",
-  "MetalnessMap": "rbxassetid://106381979530565"
+  "MetalnessMap": "rbxassetid://125164548641568"
  }
 }

@@ -16,7 +16,9 @@ Choose these first: they are most of what "Smash their base!" sounds like, and f
 
 **A first set is in the game (2026-12-28), chosen by name, length and tags. Nobody had listened to it when it went in.** Syed asked for that and swaps what he dislikes by ear. Ids and names: `Sounds.Picks` at the bottom of the config; all from ProSoundEffects, APMOfficial or Roblox. Weakest matches: `EngineOwn`, `TrainLoop`, `RocketBoom`, `BandTwang`, `FireworkBoom`, `KnockOut`, `PlaneBurst`, `Lose`, `UiClose`.
 
-**Syed's own picks (2026-12-28, 5:31 PM):** EngineOwn, EngineOther, TrainLoop, Roll, BounceOwn, Bounce, Launch, GunOwn, Gun, Whiz, RocketLaunch, RocketBoom, PlaneHit, PlaneBurst, DownOwn, marked in the config. Everything else stays as it was until he says so. Ten come from other players' uploads, so check that each one plays in a published place, and swap the bump sound (its name says it comes from another game, Pizza Tower) before publishing.
+**Syed's own picks (2026-12-28, 5:31 PM):** EngineOwn, EngineOther, TrainLoop, Roll, BounceOwn, Bounce, Launch, GunOwn, Gun, Whiz, RocketLaunch, RocketBoom, PlaneHit, PlaneBurst, DownOwn, marked in the config. Everything else stays as it was until he says so.
+
+**Second round of his picks (2026-12-30, 3:19 PM):** Roll, BounceOwn, Bounce, FortHitTheirs, BreakingTheirs, BreakingOurs, BaseHit, LowHealth, RocketWarning, PlaneBurst, DownOwn, Takedown, MomentMedal, FightStart, UiTap, mission done, mission failed, Streak and MomentStorm (3:36 PM) and the other team's win, marked in the config. **Before publishing, replace the ones taken from other games or apps** (Ready or Not, Bite By Night, Runker 51, Medal: marked in the config; Syed keeps the Call of Duty line and swaps it only if someone claims it), and check that every sound uploaded by another player plays in a published place.
 
 Slots and numbers: `src/shared/Config/Sounds.luau`. Playback: `src/client/Controllers/Audio.luau`.
 
@@ -253,14 +255,14 @@ Loops, no vocals, instrumental, light enough to hear a fight over. An empty trac
 
 | Track | When | Should feel like | Length | Search words |
 |---|---|---|---|---|
-| `Menu` | Main menu, hangar | Cool, not childish: a plane film's swagger, brass or surf guitar, 100-120 BPM. Now Happy Adventure (APM), named and checked but unheard; before it Tinker Belles a, 1841545466 | 1.5-3 min | `spy surf`, `cool big band`, `heist funk` (try 1844837874 Spy Action) |
-| `Match` | The fight | Cheeky swing or surf chase, 125-140 BPM, not much bass | 2-3 min | `caper chase`, `spy surf playful`, `big band swing light` |
-| `Finale` | Last minute | The same mood pushed faster with snare drums, 145-160 BPM | 1-1.5 min | `frantic chase comedy`, `fast swing chase` |
-| `Results` | After the match | Relaxed, happy | 0.5-2 min | `happy light loop`, `celebration easy` |
-| `ToyStore` | Toy Raid | Toy shop at night: music box and sneaking bass, then drums. Until chosen: `Match` | 2-3 min | `toy shop night`, `music box caper` |
-| `Bathroom` | Rubber Duck | Bath-time sea shanty, accordion and stomps. Until chosen: `Match` | 2-3 min | `sea shanty instrumental`, `pirate jig` (try 1845164089 The Song of the Pirate a, 1841610146 Pirate a) |
-| `Museum` | Big Bones | Museum at night: tiptoe pizzicato, a heist. Until chosen: `Match` | 2-3 min | `night heist`, `mystery pizzicato` (try 1839041963 Suspicious) |
-| `Boss` | Any boss phase | The biggest and fastest, brass and timpani. Until chosen: `Finale` | 1.5-2 min | `boss battle comedy`, `epic chase brass` |
+| `Menu`, `Menu2`, `Menu3` | Main menu, hangar; they take turns (`next`) | Cool, cinematic, confident. Syed picked all three (2026-12-30): 1842923656 Halls Of Power (APM), 70604994196808 Adventure Time (8-Bit) by Zombie Commando (DistrokidOfficial, his own find), 1847858233 Alert Message A (APM) | 1.5-4 min | |
+| `Match` | The fight | Driving action, steady under gunfire. Now Motivating Forces A, 1847681727, approved by Syed 2026-12-30; spare 1847858822 Bad Mission A | 2-3 min | `driving action drama` |
+| `Finale` | Last minute | Faster and urgent from the first beat. Now Save The World A, 1846614281, approved by Syed 2026-12-30; spare 1847683499 Running Faster A | 1-3 min | `synth pulse chase` |
+| `Results` | After the match | Calm and proud. Now High Society C, 1848189802, approved by Syed 2026-12-30; spare 1847048361 Flying Eagle B | 1-2 min | `noble french horns` |
+| `ToyStore` | Operation Midnight | A shop at night, a raid. Now Night Heist, 1842889775, approved by Syed 2026-12-30 | 2-3 min | `night heist` |
+| `Bathroom` | Operation Deep Water | A warship in a storm, no choir. Until chosen: `Match` | 2-3 min | `naval action strings` |
+| `Museum` | Operation Boneyard | Eerie, ticking tension. Now Invisible Shield A, 1847858442, approved by Syed 2026-12-30 | 2-3 min | `eerie tension percussion` |
+| `Boss` | Any boss phase | The biggest and heaviest, strings and brass. Now Fight For Survival C, 1847792377, approved by Syed 2026-12-30; spare 1846875833 The Shootout (a) | 1.5-3 min | `epic orchestral action` |
 | `FilmAttack` | Films, the raid | Heavy, driving action score, on its first beat. Syed picked: 1843530144, Dark Omen | 0.5-1 min | `epic action drums` |
 | `FilmFinale` | Films, you strike back | Rising, relentless. Syed picked: 1837823187, This Is the Hour | 0.5-1 min | `epic finale` |
 | `FilmDrone` | Films, under Rook | Low and menacing, no beat. Syed picked: 9044041042, Menacing Shadows A | 2:06 | `dark drone` |

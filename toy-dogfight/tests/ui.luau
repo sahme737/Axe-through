@@ -78,6 +78,7 @@ for _, set in { { 1280, 720, false }, { 844, 390, true }, { 667, 375, true }, { 
 	local h = boot({ size = { set[1], set[2] }, touch = set[3] })
 	clean(h, at .. " boot")
 	assert(shown(h, "Home") and not shown(h, "Hud"), at .. " starts at home")
+	h.step(1 / 60, 60 * (h.require("Shared/Config/Ui").Loading.light + 0.5)) -- nothing to load, but Roblox needs that long to light the hangar
 	assert(h.gui:GetAttribute("UiReady") == true, "loading screen can go")
 
 	-- every page opens from its door, covers home, and closes again; twice round must leave nothing behind
@@ -1678,6 +1679,12 @@ print("ui: the twist on the card")
 -- Nobody who never flew sees a menu
 do
 	local h = boot({ profile = Env.profile({ tutorialDone = false, stats = {}, ops = {}, opsWon = 0, opStars = 0, nextOp = "toystorm" }) })
+	for _ = 1, 60 * 12 do -- the loading page, while the place of the film gets its light
+		if h.gui:GetAttribute("UiReady") then
+			break
+		end
+		h.step(1 / 60)
+	end
 	skipFilms(h)
 	h.step(1 / 60, 200)
 	skipFilms(h)
@@ -2267,7 +2274,7 @@ for _, size in { { 1280, 720 }, { 1280, 800 }, { 1720, 720 }, { 1180, 820 }, { 8
 	h.step(1 / 60, 60)
 	local at = `{size[1]}x{size[2]}`
 	local set = h.workspace:FindFirstChild("HangarSet")
-	for name, most in { Winner = 2, BenchLight = 2.3 } do
+	for name, most in { FrontLight = 1, RightLight = 1, BenchLight = 2.3 } do
 		assert(set:FindFirstChild(name, true).Brightness <= most, name .. " burns")
 	end
 	h.measure()
@@ -2311,12 +2318,12 @@ for _, size in { { 1280, 720 }, { 1280, 800 }, { 1720, 720 }, { 1180, 820 }, { 8
 	local tagAt = Env.rect(h.find("Home", "NextPlane"))
 	assert(title.Y >= h.require("Shared/Config/Ui").TopBar - 0.5, at .. ": under Roblox's buttons")
 	assert(title.X + titleSize.X < math.min(tagAt.X, posters.X) - 8 and title.Y + titleSize.Y < name.Y, at .. ": the name of the game is in the way")
-	assert(h.find("Home", "Title").Size.X.Offset * h.Kit.scaleFor(cam.ViewportSize) >= 54, at .. ": too small to read")
+	assert(h.find("Home", "Title").Size.X.Offset * h.Kit.scaleFor(cam.ViewportSize) >= 90, at .. ": too small to read")
 	assert(low < name.Y, `{at}: the wing comes down to {low}, the name begins at {name.Y}`)
 	clean(h, at .. " workshop")
 end
 -- Held upright: the name of the game gives way to the next plane's plate
-for _, size in { { 390, 844 }, { 375, 667 }, { 820, 1180 }, { 844, 390 }, { 1280, 720 } } do
+for _, size in { { 390, 844 }, { 375, 667 }, { 820, 1180 }, { 844, 390 }, { 1280, 720 }, { 1024, 768 }, { 932, 430 } } do
 	local h = boot({ size = size, touch = true })
 	h.step(1 / 60, 30)
 	h.measure()
@@ -2373,9 +2380,8 @@ do
 		end
 		return where
 	end
-	local Kits = Env.new({}).require("Shared/Config/Kits")
 	for _, size in { { 1280, 720 }, { 1180, 820 }, { 844, 390 }, { 750, 381 }, { 667, 375 }, { 568, 320 } } do
-		for id in Kits.Planes do
+		for _, id in { "talon", "comet", "saucer", "dart" } do -- of all eleven these come closest
 			local notch = if size[1] == 750 then Env.NOTCH else nil
 			local h = boot({ size = size, notch = notch, touch = true, profile = Env.profile({ flying = id, owned = { [id] = true, rocket = true, p_classic = true }, equipped = { Plane = id, Paint = "p_classic", Decal = "d_none", Trail = "t_air", Burst = "b_bricks", Propeller = "r_standard", Missile = "rocket", Hat = "" } }) })
 			h.step(1 / 60, 120)

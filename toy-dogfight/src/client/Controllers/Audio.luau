@@ -600,8 +600,12 @@ end
 local decks: { Deck } = {}
 local deck = 1
 local track: string? = nil -- the one really playing
+local asked: string? = nil -- the one that was asked for; its `next` ones may be playing by now
+local waited = 0 -- seconds the playing one has not loaded
+local place = 0 -- where it was at the last look: it loops, so a jump back is its end too
+local turns: { [string]: string } = {} -- asked for -> whose turn it is when it is asked for again
 
-function Audio.music(name: string?)
+local function start(name: string?)
 	local tracks: { [string]: Sounds.MusicDef } = Sounds.Music
 	local seen = 0
 	while name and (not tracks[name] or tracks[name].id == "") do
@@ -614,7 +618,7 @@ function Audio.music(name: string?)
 	if name == track then
 		return
 	end
-	track = name
+	track, waited, place = name, 0, 0
 	if decks[deck] then
 		decks[deck].goal = 0
 	end
@@ -644,6 +648,36 @@ function Audio.music(name: string?)
 	next.sound:Play()
 end
 
+function Audio.music(name: string?)
+	if name == nil or name ~= asked or track == nil then
+		local tracks: { [string]: Sounds.MusicDef } = Sounds.Music
+		local after = if track then tracks[track].next else nil
+		if asked and after and tracks[after] then
+			turns[asked] = after
+		end
+		asked = name
+		start(if name then turns[name] or name else nil)
+	end
+end
+
+-- Tracks that take turns: the next one fades in as this one ends, or when this one never loads
+local function takeTurns(dt: number)
+	local tracks: { [string]: Sounds.MusicDef } = Sounds.Music
+	local after = if track then tracks[track].next else nil
+	local d = decks[deck]
+	if not after or not d or tracks[after] == nil or tracks[after].id == "" then
+		return
+	end
+	local length = d.sound.TimeLength
+	waited = if length > 0 then 0 else waited + dt
+	local now = d.sound.TimePosition
+	if waited > Sounds.MusicWait or (length > 0 and (now >= length - Sounds.MusicFade or now < place)) then
+		start(after)
+	else
+		place = now
+	end
+end
+
 local filming = false
 local autoTrack: string? = nil
 
@@ -669,6 +703,7 @@ function Audio.hush()
 end
 
 local function updateMusic(dt: number)
+	takeTurns(dt)
 	for _, d in decks do
 		if d.level ~= d.goal then
 			local step = dt / Sounds.MusicFade
@@ -1110,7 +1145,7 @@ end
 function on.Streak(data)
 	if mySlot and data.slot == mySlot then
 		local count = if finite(data.count) then data.count else 0
-		moment("Streak", #Sounds.Moments - 1.5, 1 + 0.05 * math.clamp(count - 2, 0, 6)) -- only a house storm outranks it
+		moment("Streak", #Sounds.Moments - 1.5, 1 + 0.02 * math.clamp(count - 2, 0, 6)) -- only a house storm outranks it
 	end
 end
 

@@ -9,6 +9,8 @@
 --   Fetch.shapes(sets)            only the shapes: needs no cover
 --   Fetch.cover(model, seconds, shut?)   the same for a set that is built already: yields until all of it is here. shut() runs first if there is
 --                                 anything to wait for: draw the curtain
+--   Fetch.light(stood, stop?)     yields while the page is up until stood(), the seconds the camera has been where the page opens, are enough for
+--                                 Roblox to have lit that place, or stop()
 --   Fetch.done(): boolean         the loading page may go. true: it stood until now, and needs a moment to fade
 -- ContentProvider:PreloadAsync does nothing for a SurfaceAppearance, and scripts cannot read which pictures it has (Roblox's documentation,
 -- 2026-12). Roblox fetches those when they are drawn for the first time: hence the things before the lens, behind the page.
@@ -241,6 +243,23 @@ function Fetch.cover(model: Instance, seconds: number, shut: (() -> ())?)
 	if not paged then
 		Fetch.cool()
 	end
+end
+
+function Fetch.light(stood: () -> number, stop: (() -> boolean)?)
+	if not up then
+		return
+	end
+	Fetch.cool() -- all of it has been before the lens: now the place itself is drawn
+	Fetch.hold(
+		function()
+			return stood() >= L.light or (stop ~= nil and stop())
+		end,
+		0.95,
+		1,
+		function()
+			return stood() / L.light
+		end
+	)
 end
 
 -- The loading page -----------------------------------------------------------------------------------------------------------------

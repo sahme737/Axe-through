@@ -54,7 +54,11 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 			if d.Transparency < 1 then
 				table.insert(parts, d)
 			end
-			if d.CanQuery and d.Transparency < 0.02 and (d:IsA("MeshPart") or (d:IsA("Part") and d.Shape.Name == "Block")) then
+			if
+				d.CanQuery
+				and (d.Transparency < 0.02 or d.Name == "Solid" and d.Material.Name ~= "Glass")
+				and (d:IsA("MeshPart") or (d:IsA("Part") and d.Shape.Name == "Block"))
+			then
 				table.insert(walls, { cf = d.CFrame, size = d.Size })
 			end
 			local a = d.Parent
@@ -93,29 +97,38 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	end
 	assert(rays > 100, map .. ": nothing is ever left out")
 
-	-- through every opening and back at full boost, 30 and 15 frames a second: nothing in sight is ever missing
-	local Every = h.require("Shared/Config/Effects").Quality.lighten.every
+	-- through every opening and back at full boost, 60, 30 and 15 frames a second: nothing in sight is ever missing, and at 60 no frame
+	-- has much to switch: the next room is there before you are at its door
 	local fast = 0
 	for _, plane in h.require("Shared/Config/Flight").Planes or h.require("Shared/Config/Flight") do
 		fast = math.max(fast, type(plane) == "table" and plane.boostSpeed or 0)
 	end
 	assert(fast >= 68)
-	local flown = 0
+	local flown, busiest = 0, 0
+	local was = {}
+	local function switched()
+		local n = 0
+		for _, d in parts do
+			local now = gone(d)
+			n += if was[d] ~= now then 1 else 0
+			was[d] = now
+		end
+		return n
+	end
 	for k, open in Layout.Openings do
 		local flat = if open.size.X <= open.size.Z then V(1, 0, 0) else V(0, 0, 1)
 		local side = if open.size.X <= open.size.Z then V(0, 0, 1) else V(1, 0, 0)
 		for _, way in { 1, -1 } do
-			local fps = if k % 2 == 0 then 30 else 15
+			local fps = if way == 1 then 60 elseif k % 2 == 0 then 30 else 15
 			local heading = (flat * way + side * 0.35 * way).Unit
-			local wait = 0
 			Lighten.look(open.position - heading * 60, "High", true)
+			switched()
 			for frame = 0, 120 / fast * fps do
 				local eye = open.position + heading * (frame / fps * fast - 60)
-				-- the picture is drawn after the camera moved and before the next look is due
-				wait -= 1 / fps
-				if wait <= 0 then
-					wait = Every
-					Lighten.look(eye, "High")
+				h.now += 1 / fps
+				Lighten.look(eye, "High")
+				if fps == 60 and frame > 0 then
+					busiest = math.max(busiest, switched())
 				end
 				for _, d in parts do
 					if gone(d) and rng:NextNumber() < 0.04 then
@@ -126,19 +139,29 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 			end
 		end
 	end
-	-- another camera: what is in sight there comes with the first look, what is not goes with it
-	local far = Layout.Spectate[1].cf.Position
-	Lighten.look(far, "High")
-	local first = Lighten.stats().hidden
-	Lighten.look(far, "High", true)
-	assert(math.abs(first - Lighten.stats().hidden) == 0, "a jump takes more than one look")
+	assert(busiest <= 60, `{map}: {busiest} parts are switched in one frame`)
+	-- another camera: what is in sight there comes with the first look; what is not goes in the next four
+	for _, view in Layout.Spectate do
+		local far = view.cf.Position
+		Lighten.look(far, "High")
+		for _, d in parts do
+			assert(not gone(d) or not Lighten.visible(d, far), `{map}: {d.Name} is missing after a jump`)
+		end
+		for _ = 1, 60 * 4 do
+			h.now += 1 / 60
+			Lighten.look(far, "High")
+		end
+		local first = Lighten.stats().hidden
+		Lighten.look(far, "High", true)
+		assert(first == Lighten.stats().hidden, "four seconds later there is still something to do")
+	end
 
 	-- Low: what goes because it is small
 	local view = Layout.Spectate[1].cf.Position
 	Lighten.look(view, "Low", true)
 	local small = 0
 	for _, d in parts do
-		if gone(d) and Lighten.visible(d) and d.Name ~= "crown" and d.Name ~= "hedge" then
+		if gone(d) and Lighten.visible(d, view) and d.Name ~= "crown" and d.Name ~= "hedge" then
 			small += 1
 			assert(
 				not d.CanQuery and not smash[d] and d.Material.Name ~= "Neon" and d:GetAttribute("Holds") == nil,
@@ -162,7 +185,7 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	local there = Layout.Spectate[#Layout.Spectate].cf.Position
 	Lighten.look(there, "High")
 	for _, d in parts do
-		assert(not gone(d) or not Lighten.visible(d), `{map}: {d.Name} is missing`)
+		assert(not gone(d) or not Lighten.visible(d, there), `{map}: {d.Name} is missing`)
 	end
 
 	Lighten.pause()
@@ -177,7 +200,112 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	Lighten.look(view, "Low", true)
 	Lighten.set(nil)
 	assert(Lighten.stats().groups == 0 and not h.workspace:FindFirstChild("StandIns"), "the old map is remembered")
-	print(`{map}: {rays} lines of sight, {flown} at full boost, up to {most} of {#parts} parts behind walls`)
+	print(
+		`{map}: {rays} lines of sight, {flown} at full boost, at most {busiest} parts switched in a frame, up to {most} of {#parts} parts behind walls`
+	)
+end
+
+-- The camera jumps to another room (respawn, somebody else's plane, the end of a film): the room is there in the same frame ---------------
+do
+	local h, root, Lighten, Layout = build("House")
+	h.workspace.CurrentCamera = h.camera
+	root.Parent = h.workspace
+	local Stage = h.require("Client/Stage")
+	Stage.house = function()
+		return root
+	end
+	local Q = h.require("Client/Controllers/Quality")
+	local ctx = { Settings = {
+		get = function(key)
+			return if key == "Quality" then "High" else false
+		end,
+	} }
+	Q.init(ctx)
+	local arrive
+	Stage.onHouse = function(fn)
+		arrive = fn
+	end
+	Q.start(ctx)
+	arrive(root)
+	local to = h.env.CFrame.new(0, 60, 0)
+	h.game:GetService("RunService"):BindToRenderStep("SomeFilm", 2000, function() -- whoever moves it last: Enum.RenderPriority.Last
+		h.camera.CFrame = to
+	end)
+	local parts = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			table.insert(parts, d)
+		end
+	end
+	local most = 0
+	for _ = 1, 2 do
+		for _, room in Layout.Rooms do
+			local eye = (room.min + room.max) / 2
+			to = h.env.CFrame.new(eye)
+			h.step(1 / 60)
+			for _, d in parts do
+				assert(not gone(d) or not Lighten.visible(d, eye), `{d.Name} is missing in the first picture of {room.id}`)
+			end
+			h.step(1 / 60, 60 * 4)
+			most = math.max(most, Lighten.stats().hidden)
+		end
+	end
+	assert(most > 50, "nothing goes")
+	-- to and fro between two rooms, faster than two seconds: nothing is switched to and fro
+	h.step(1 / 60, 60 * 4)
+	local a, b = Layout.Rooms[1], Layout.Rooms[3]
+	local flips, was = 0, {}
+	for turn = 1, 12 do
+		local room = if turn % 2 == 0 then a else b
+		to = h.env.CFrame.new((room.min + room.max) / 2)
+		for _ = 1, 60 do
+			h.step(1 / 60)
+			if turn > 2 then
+				for _, d in parts do
+					flips += if was[d] ~= nil and was[d] ~= gone(d) then 1 else 0
+					was[d] = gone(d)
+				end
+			end
+		end
+	end
+	assert(flips == 0, `{flips} parts are switched while the camera goes to and fro`)
+	-- Studio's switch: all is there while it is on
+	h.step(1 / 60, 60 * 4)
+	local studio = h.studio
+	for _, inside in { false, true } do
+		h.studio = inside
+		h.workspace:SetAttribute("NoLighten", true)
+		h.step(1 / 60, 60)
+		assert((Lighten.stats().hidden == 0) == inside, "NoLighten is for Studio, and shows all there")
+		h.workspace:SetAttribute("NoLighten", nil)
+		h.step(1 / 60, 60 * 4)
+		assert(Lighten.stats().hidden > 50, "off, and nothing goes")
+	end
+	h.studio = studio
+	Stage.film(true)
+	h.step(1 / 60)
+	assert(Lighten.stats().hidden == 0, "a film misses something")
+	Stage.film(false)
+	-- shafts of light: all sheets, the inner ones, none
+	local from = h.env.Instance.new("Part")
+	from.Parent = root
+	for i = 1, 6 do
+		local beam = h.env.Instance.new("Beam")
+		beam.Name = "Shaft"
+		beam:SetAttribute("Sheet", i / 6)
+		beam.Enabled = true
+		beam.Parent = from
+	end
+	Lighten.set(root)
+	for level, many in { High = 6, Medium = 4, Low = 0 } do
+		Lighten.look(to.Position, level)
+		local n = 0
+		for _, beam in from:GetChildren() do
+			n += if beam.Enabled then 1 else 0
+		end
+		assert(n == many, `{n} sheets on {level}`)
+	end
+	assert(#h.errors == 0, h.errors[1])
 end
 
 -- Quality by measured frames -----------------------------------------------------------------------------------------------------------
@@ -256,6 +384,12 @@ do
 		end
 		low = play(90, { High = 25, Medium = 36, Low = 50 })
 		assert(low >= if film then 80 else 25, `{low} of 90 s on Low`)
+	end
+end
+-- Sheets of light: each fills a big part of the picture once more
+for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
+	for level, w in require("../tools/harness/layers").map(H, map, 5) do
+		assert(w.most <= 8, `{map}, {level}: {w.most} sheets over each other, seen from {w.from}`)
 	end
 end
 print("lighten ok")

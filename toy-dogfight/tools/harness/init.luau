@@ -784,6 +784,15 @@ function H.new(options)
 			return CFrame.new(a, b, ...)
 		end,
 	}, { __index = CFrame })
+	env.Instance = setmetatable({
+		new = function(class, parent)
+			local made = Instance.new(class, parent)
+			if class == "Sound" then
+				made.TimeLength = 100 -- loaded, unless a test says otherwise; lune has no default for it
+			end
+			return made
+		end,
+	}, { __index = Instance })
 	h.env = env
 
 	-- h.stubModule("Server/Services/Shop", {...}): use this table instead of the file, which may not exist yet

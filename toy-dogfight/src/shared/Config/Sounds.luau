@@ -21,7 +21,7 @@ export type SoundDef = {
 	like: string?, -- while this id is empty, borrow that slot's approved sound...
 	likePitch: number?, -- ...at this pitch
 }
-export type MusicDef = { id: string, volume: number, fallback: string? }
+export type MusicDef = { id: string, volume: number, fallback: string?, next: string? } -- next: plays after it, instead of the same again
 
 local function sound(bus: string, priority: number, volume: number, length: number, extra: { [string]: any }?): SoundDef
 	local def: { [string]: any } = {
@@ -50,6 +50,7 @@ Sounds.LoopVoices = 7 -- engines and other loops playing at once (yours, your bo
 Sounds.LoopTimeout = 0.6 -- a loop nobody refreshes for this long fades out
 Sounds.LoopFade = 0.18
 Sounds.MusicFade = 1.2
+Sounds.MusicWait = 12 -- a track that has not loaded by then gives its turn to the next
 
 -- Volume of each bus at full settings. "Sfx" is the player's one effects slider: it scales every bus but Music.
 Sounds.Buses = {
@@ -326,13 +327,13 @@ Sounds.List = {
 	-- Fight feedback for you
 	HitMark = sound("Alerts", 72, 0.4, 0.12, { voices = 3, cooldown = 0.03 }), -- no random pitch: Audio.hit climbs instead
 	HitTaken = sound("Alerts", 78, 0.5, 0.25, { pitchMin = 0.94, pitchMax = 1.06, cooldown = 0.08 }),
-	LowHealth = sound("Alerts", 82, 0.5, 0.8, { voices = 1, cooldown = 4 }),
-	RocketWarning = sound("Key", 98, 0.6, 0.12, { cooldown = 0.08, duck = "Warning" }),
-	PlaneBurst = sound("World", 66, 0.75, 1.2, { pitchMin = 0.93, pitchMax = 1.07, voices = 3 }),
-	DownOwn = sound("Alerts", 90, 0.7, 1.2, { voices = 1, cooldown = 1, duck = "Cue" }),
+	LowHealth = sound("Alerts", 82, 0.5, 2, { voices = 1, cooldown = 4 }),
+	RocketWarning = sound("Key", 98, 0.6, 0.25, { cooldown = 0.08, duck = "Warning" }),
+	PlaneBurst = sound("World", 66, 0.75, 1.8, { pitchMin = 0.93, pitchMax = 1.07, voices = 3 }),
+	DownOwn = sound("Alerts", 90, 0.7, 2.4, { voices = 1, cooldown = 1, duck = "Cue" }),
 	Takedown = sound("Key", 96, 0.75, 0.7, { voices = 1, cooldown = 0.1, duck = "Kill" }),
 	Assist = sound("Alerts", 74, 0.45, 0.4, { voices = 1, cooldown = 0.2 }),
-	Streak = sound("Alerts", 84, 0.6, 1, { voices = 1, cooldown = 0.5 }),
+	Streak = sound("Alerts", 84, 0.6, 2.5, { voices = 1, cooldown = 0.5 }),
 
 	-- Moments: one family, rising. With only MomentMedal approved the rest are that sound, higher each time
 	MomentMedal = sound("Key", 94, 0.55, 0.9, { voices = 1, cooldown = 0.2 }),
@@ -346,7 +347,7 @@ Sounds.List = {
 	MomentSaved = sound("Key", 94, 0.65, 1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.53 }),
 	MomentLast = sound("Key", 94, 0.65, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.62 }),
 	MomentTriple = sound("Key", 94, 0.7, 1.1, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.71 }),
-	MomentStorm = sound("Key", 94, 0.8, 1.6, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.80, duck = "Cue" }),
+	MomentStorm = sound("Key", 94, 0.8, 3, { voices = 1, cooldown = 0.2, like = "MomentMedal", likePitch = 1.80, duck = "Cue" }),
 
 	-- Batteries and POWER
 	Battery = sound("Alerts", 71, 0.45, 0.2, { voices = 3, cooldown = 0.04 }),
@@ -354,13 +355,13 @@ Sounds.List = {
 	PowerMax = sound("Key", 95, 0.9, 2, { voices = 1, cooldown = 0.5, duck = "Big", like = "PowerUp", likePitch = 1.12 }),
 
 	-- Calls: one toy-band family. Good news goes up, bad news goes down
-	BaseAlarm = sound("Alerts", 83, 0.5, 0.8, { voices = 1, cooldown = 14 }),
-	BreakingTheirs = sound("Alerts", 93, 0.7, 1.3, { voices = 1, cooldown = 3, duck = "Cue" }),
-	BreakingOurs = sound("Alerts", 93, 0.7, 1.3, { voices = 1, cooldown = 3, duck = "Cue" }),
+	BaseAlarm = sound("Alerts", 83, 0.5, 2.4, { voices = 1, cooldown = 14 }),
+	BreakingTheirs = sound("Alerts", 93, 0.7, 2.6, { voices = 1, cooldown = 3, duck = "Cue" }),
+	BreakingOurs = sound("Alerts", 93, 0.7, 2, { voices = 1, cooldown = 3, duck = "Cue" }),
 	PillowsUp = sound("Alerts", 85, 0.6, 1, { voices = 1, cooldown = 3 }),
 	JobComing = sound("Alerts", 89, 0.6, 1, { voices = 1, cooldown = 3, duck = "Cue" }),
 	JobWon = sound("Alerts", 92, 0.7, 1.3, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingTheirs", likePitch = 1.12 }),
-	JobLost = sound("Alerts", 91, 0.6, 1.2, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingOurs", likePitch = 1.12 }),
+	JobLost = sound("Alerts", 91, 0.6, 3, { voices = 1, cooldown = 1, duck = "Cue", like = "BreakingOurs", likePitch = 1.12 }),
 	JobNobody = sound("Alerts", 70, 0.45, 0.6, { voices = 1, cooldown = 1, like = "Notice", likePitch = 0.85 }),
 
 	-- Missions
@@ -398,7 +399,7 @@ Sounds.List = {
 	Countdown = sound("Alerts", 88, 0.5, 0.15, { voices = 1, cooldown = 0.3 }),
 	CountdownLast = sound("Alerts", 93, 0.6, 0.25, { voices = 1, cooldown = 0.3, like = "Countdown", likePitch = 1.3 }),
 	SecretFound = sound("Alerts", 92, 0.7, 1.6, { voices = 1, cooldown = 0.5, duck = "Cue" }),
-	MatchStart = sound("Alerts", 95, 0.75, 1.5, { voices = 1, cooldown = 2, duck = "Big" }),
+	MatchStart = sound("Alerts", 95, 0.75, 4, { voices = 1, cooldown = 2, duck = "Big" }),
 	FinaleStart = sound("Alerts", 97, 0.85, 2, { voices = 1, cooldown = 2, duck = "Big" }),
 	-- Films (Config/Story). Music for them: Sounds.Music
 	FilmHit = sound("Key", 99, 0.9, 4, { voices = 1, cooldown = 0.3, fade = 2.4 }), -- the title, the window: it rumbles on into what follows
@@ -438,16 +439,18 @@ Sounds.List = {
 	LevelUp = sound("Ui", 88, 0.6, 1.3, { voices = 1, cooldown = 1, duck = "Cue" }),
 } :: { [string]: SoundDef }
 
--- Looping tracks. With no id, the fallback plays instead. ToyStore to Boss still wait for their own.
+-- Looping tracks. With no id, the fallback plays instead. Straight action-film music, no comedy (docs/SOUNDS.md).
 Sounds.Music = {
-	Menu = { id = "rbxassetid://1839048285", volume = 0.5 }, -- Happy Adventure (was Tinker Belles a, 1841545466: too cute)
-	Match = { id = "rbxassetid://1844611874", volume = 0.4 }, -- Comedy Chase
-	Finale = { id = "rbxassetid://1838520230", volume = 0.55, fallback = "Match" }, -- Laughter Makers - Hurry 4
-	Results = { id = "rbxassetid://1839864887", volume = 0.45, fallback = "Menu" }, -- Without A Care
-	ToyStore = { id = "", volume = 0.4, fallback = "Match" },
+	Menu = { id = "rbxassetid://1842923656", volume = 0.45, next = "Menu2" }, -- Syed picked these three (2026-12-30), they take turns: Halls Of Power
+	Menu2 = { id = "rbxassetid://70604994196808", volume = 0.4, fallback = "Menu", next = "Menu3" }, -- Syed found it: Adventure Time (8-Bit), Zombie Commando (DistroKid on Roblox)
+	Menu3 = { id = "rbxassetid://1847858233", volume = 0.45, fallback = "Menu", next = "Menu" }, -- Alert Message A
+	Match = { id = "rbxassetid://1847681727", volume = 0.38 }, -- Syed approved: Motivating Forces A
+	Finale = { id = "rbxassetid://1846614281", volume = 0.5, fallback = "Match" }, -- Syed approved: Save The World A
+	Results = { id = "rbxassetid://1848189802", volume = 0.45, fallback = "Menu" }, -- Syed approved: High Society C
+	ToyStore = { id = "rbxassetid://1842889775", volume = 0.4, fallback = "Match" }, -- Syed approved: Night Heist
 	Bathroom = { id = "", volume = 0.4, fallback = "Match" },
-	Museum = { id = "", volume = 0.4, fallback = "Match" },
-	Boss = { id = "", volume = 0.55, fallback = "Finale" },
+	Museum = { id = "rbxassetid://1847858442", volume = 0.4, fallback = "Match" }, -- Syed approved: Invisible Shield A
+	Boss = { id = "rbxassetid://1847792377", volume = 0.5, fallback = "Finale" }, -- Syed approved: Fight For Survival C
 	FilmAttack = { id = "rbxassetid://1843530144", volume = 0.7, fallback = "Finale" }, -- Syed picked: Dark Omen. The raid
 	FilmFinale = { id = "rbxassetid://1837823187", volume = 0.7, fallback = "FilmAttack" }, -- Syed picked: This Is the Hour. You strike back
 	FilmDrone = { id = "rbxassetid://9044041042", volume = 0.6 }, -- Syed picked: Menacing Shadows A (2:06). Under Rook; never with FilmAttack
@@ -472,9 +475,9 @@ Sounds.Picks = {
 	TrainLoop = { 2367520566, 7.65, "Train Move Sound" }, -- Syed picked
 	BoostStart = { 9126229267, 0.7, "Whoosh By Fast Airy Swooshing" },
 	BoostEmpty = { 9117018196, 1.0, "Mouth Poof Blowing A Burst Of Air 13" },
-	Roll = { 99015845106904, 0.98, "barrel roll" }, -- Syed picked
-	BounceOwn = { 115866657746044, 0.75, "Pizza Tower Bump Mach 3+: named after another game, replace before publishing" }, -- Syed picked
-	Bounce = { 115866657746044, 0.75, "Pizza Tower Bump Mach 3+: replace before publishing" }, -- Syed picked
+	Roll = { 137665907743101, 1, "Dodge3" }, -- Syed picked
+	BounceOwn = { 9120371080, 2, "Vehicle Door Bump Slamming Metal Door 6" }, -- Syed picked
+	Bounce = { 9120371080, 2, "Vehicle Door Bump Slamming Metal Door 6" }, -- Syed picked
 	CrashOwn = { 9117447963, 1.0, "Plastic Break Impact Plastic Window Thud 2" },
 	FlyBy = { 9126229255, 1.2, "Whoosh By Fast Airy Swooshing" },
 	Launch = { 90856500472439, 1.93, "a train take off" }, -- Syed picked
@@ -502,36 +505,36 @@ Sounds.Picks = {
 	Cork = { 9119669065, 0.5, "Suction Pop 4 (thumb out of bottle)" },
 	CorkHit = { 9113863766, 0.5, "Comic Tube Bounce 7" },
 	ToyHit = { 9113133466, 0.6, "Anvil Hits Ringing Metal Clinks 4" },
-	BaseHit = { 9113860767, 2.2, "Comic Metal Hits Tin Can Lid Drops 7" },
+	BaseHit = { 6962154328, 1, "Bullet Hit Concrete-2" }, -- Syed picked
 	PillowHit = { 9113819357, 0.8, "Cloth Flap 5 (muffled whump)" },
 	BaseStage = { 9113715812, 1.8, "Cans Fall Off Shelf Onto Floor 1" },
 	KnockOut = { 9120257370, 3.9, "Trash Can Knock Over Metal Garbage Can 3" },
 	HitMark = { 9119717950, 0.4, "Switch Clicks Metallic 7" },
 	HitTaken = { 9117482548, 0.7, "Plastic Cup 28" },
-	LowHealth = { 9113399926, 1.0, "Beeps Simple 5" },
-	RocketWarning = { 9125462420, 0.6, "Cordless Phone Single Beeps" },
-	PlaneBurst = { 96536111445036, 4, "Firework sound explode" }, -- Syed picked
-	DownOwn = { 116513155442230, 0.98, "Jetpack crashing down" }, -- Syed picked
-	Takedown = { 9126074189, 0.9, "Bright ding" },
+	LowHealth = { 1839090417, 6, "Heart Beat OL" }, -- Syed picked
+	RocketWarning = { 103170247521805, 2, "rocket sound" }, -- Syed picked
+	PlaneBurst = { 107105111698066, 4, "Fire Burst" }, -- Syed picked
+	DownOwn = { 9116547012, 4.1, "Metal Crash 9" }, -- Syed picked
+	Takedown = { 140615626179933, 1, "Mine explosion: from the game Runker 51, replace before publishing" }, -- Syed picked
 	Assist = { 9126073064, 1.1, "Synth Sparkle Tone Ding, short" },
-	Streak = { 1841173511, 5, "Magical (g)" },
-	MomentMedal = { 9125446705, 0.7, "Melodic Blitz, short" },
-	MomentStorm = { 9125446885, 2.5, "Melodic Blitz, long melody" },
+	Streak = { 205020732, 2.5, "godlike" }, -- Syed picked
+	MomentMedal = { 125093373997610, 1, "medal clip sound: probably from the app Medal, replace before publishing" }, -- Syed picked
+	MomentStorm = { 937898383, 3, "killing spree" }, -- Syed picked
 	Battery = { 9119834248, 0.7, "Synth Sparkle Tone 4" },
 	PowerUp = { 9117886786, 2, "Power Up Sweeteners 17" },
 	PowerMax = { 9116426026, 5.1, "Magic Transformation 7" },
-	BaseAlarm = { 9125485591, 4.5, "Desk Bell Single Ringing Ding" },
-	BreakingTheirs = { 1840120155, 3, "Bugle Call (C)" },
-	BreakingOurs = { 1842248436, 4, "Linking Trombone (2)" },
+	BaseAlarm = { 139859524926265, 4, "Instability Storm Alarm part 2" }, -- Syed picked
+	BreakingTheirs = { 100622259488750, 3, "modded toc mission complete 3: from the game Ready or Not, replace before publishing" }, -- Syed picked
+	BreakingOurs = { 105575035417432, 2, "retreat" }, -- Syed picked
 	PillowsUp = { 9125639438, 1.2, "Magic Poofs Short Breathy Bursts" },
 	JobComing = { 9120217120, 1.5, "Toy Phone Receiver Up And Down 15" },
 	JobWon = { 1840084163, 2, "Gameshow positive sting" },
-	JobLost = { 1841185162, 7, "Swanee Wobble Down" },
+	JobLost = { 750116540, 3, "Mission Failed - We'll get them next time: from Call of Duty, Syed keeps it unless someone claims it" }, -- Syed picked
 	JobNobody = { 9120797840, 0.9, "Wood Beam Impact Resonant Clunks 11" },
 	DomePop = { 9113944476, 1.3, "Cork Pull 9" },
 	Countdown = { 9119981262, 0.7, "Temple Blocks Impact 16" },
 	SecretFound = { 9116421550, 1.5, "Magic Transformation 6" },
-	MatchStart = { 1842335206, 4, "Bugle Call (a)" },
+	MatchStart = { 116592858052712, 5, "LMS Starting Sound from Bite By Night: another Roblox game, replace before publishing" }, -- Syed picked
 	FinaleStart = { 9113087812, 3.7, "Alarm Clock 4" },
 	Win = { 1848264262, 6, "Big Top Playtime - Tag2" },
 	Lose = { 9038903672, 7, "Trombone Sting 8" },
@@ -542,7 +545,7 @@ Sounds.Picks = {
 	PickupWeapon = { 9116287198, 0.7, "Light Switch Wall Plastic Flip On Off 20" },
 	PickupGold = { 9125444738, 1.6, "Coins Drop 3 Inch Medallions" },
 	PickupRepair = { 9117048315, 1.1, "Mustard Squirt 5" },
-	UiTap = { 15675059323, 0.37, "Roblox Bright Click" },
+	UiTap = { 117649901456711, 1, "ui_button_click" }, -- Syed picked
 	UiHover = { 15675032796, 0.13, "Roblox_UI_Small_Click" },
 	UiOpen = { 9118103227, 1.0, "Record Sleeve Pulled Out Back In 9" },
 	UiClose = { 9118107443, 1.0, "Record Sleeve Pulled Out Back In 16" },
@@ -563,7 +566,8 @@ Sounds.Picks = {
 	BossWarning = { 9114402205, 1.2, "Dual Air Horns 2" },
 	BossRoar = { 9114624343, 3, "Goblin Growl 2" },
 	Stomp = { 9113480915, 1.1, "Body Fall Thud 2" },
-	OpWin = { 1844584698, 5, "Winner" },
+	OpFail = { 750116540, 3, "Mission Failed - We'll get them next time: from Call of Duty, Syed keeps it unless someone claims it" }, -- Syed picked
+	OpWin = { 1791973896, 3, "Mission Completed" }, -- Syed picked
 	StarSlam = { 9117969687, 1.8, "Punch Kit Beefy Hit 2" },
 	Coins = { 127645268874265, 2, "CoinTransfer_01" },
 	FilmHit = { 9114224800, 4, "Earthquake Explosion 2 (goes on longer: faded)" }, -- Syed picked

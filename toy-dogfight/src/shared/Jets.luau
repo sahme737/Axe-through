@@ -186,7 +186,7 @@ function Jets.add(BUILDERS: { [string]: (number) -> any }, kit: any)
 	local function fan(p: any, n: number, where: Vector3, size: number)
 		local list = p.lists.propeller
 		local hub = if n == 1 then "Propeller" else "Propeller" .. n
-		list.spin = hub
+		list.spin, list.bought = hub, true
 		drum(list, "PropA", where, Z, size * 0.34, 0.16, hub)
 		for k = 0, 1 do
 			local function blade()
@@ -198,6 +198,7 @@ function Jets.add(BUILDERS: { [string]: (number) -> any }, kit: any)
 				spare(list, blade)
 			end
 		end
+		list.bought = nil
 		fine(list, function()
 			for k = 0, 1 do
 				block(list, "PropB", v3(size * 0.96, size * 0.13, 0.05), CFrame.new(where) * CFrame.Angles(0, 0, rad(k * 90 + 65)))

@@ -312,7 +312,8 @@ function Avatars.onReady(fn: (number) -> ()): () -> ()
 end
 
 -- Hangs a copy on `root`, neck at `at`
-local function hang(root: BasePart, userId: number, at: CFrame, size: number): Model?
+-- `room`: how high the glass is over the neck; a tall or wide hat shrinks until it fits under it
+local function hang(root: BasePart, userId: number, at: CFrame, size: number, room: number?): Model?
 	local entry = known[userId]
 	if not entry or not entry.figure then
 		return nil
@@ -322,6 +323,22 @@ local function hang(root: BasePart, userId: number, at: CFrame, size: number): M
 	for _, part in figure:GetDescendants() do
 		if part:IsA("BasePart") then
 			local place = part:GetAttribute("At") :: CFrame
+			if room and part:GetAttribute("On") == "Head" then
+				local own = part.Size / size
+				local half = (math.abs(place.RightVector.Y) * own.X + math.abs(place.UpVector.Y) * own.Y + math.abs(place.LookVector.Y) * own.Z) / 2
+				local top, foot = place.Position.Y + half, A.head * 0.6 -- it shrinks towards the forehead
+				local wide = 0
+				for _, axis in { Vector3.xAxis, Vector3.zAxis } do
+					local reach = math.abs(place.RightVector:Dot(axis)) * own.X + math.abs(place.UpVector:Dot(axis)) * own.Y + math.abs(place.LookVector:Dot(axis)) * own.Z
+					wide = math.max(wide, math.abs(place.Position:Dot(axis)) + reach / 2)
+				end
+				local k = math.min(1, if top > room then (room - foot) / (top - foot) else 1, A.brim / math.max(wide, 0.01))
+				if k < 1 then
+					scaleParts({ part }, k)
+					local on = Vector3.new(0, foot, 0)
+					place = CFrame.new(on + (place.Position - on) * k) * place.Rotation
+				end
+			end
 			local offset = at * CFrame.new(place.Position * size) * place.Rotation
 			part.CFrame = root.CFrame * offset
 			local weld = Instance.new("Weld")
@@ -340,7 +357,7 @@ function Avatars.seat(plane: Model, userId: number): boolean
 	if not body or not mark or not mark:IsA("Attachment") or type(size) ~= "number" then
 		return false
 	end
-	local figure = hang(body, userId, mark.CFrame, size)
+	local figure = hang(body, userId, mark.CFrame, size, if plane:GetAttribute("SeatClosed") then PlaneModel.HeadRoom else nil)
 	if figure then
 		figure.Parent = plane
 	end

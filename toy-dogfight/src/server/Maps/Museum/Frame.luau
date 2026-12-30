@@ -3,6 +3,7 @@
 local Layout = require(game:GetService("ReplicatedStorage").Shared.Maps.Museum)
 local Kit = require(script.Parent.Parent.Parent.House.Kit)
 local Bits = require(script.Parent.Bits)
+local SoftLight = require(game:GetService("ReplicatedStorage").Shared.SoftLight)
 type Kit = Kit.Kit
 type Look = Kit.Look
 
@@ -98,21 +99,11 @@ local function moonlight(k: Kit)
 	end
 	-- shafts of light in the dust
 	local from = g:box(v3(1, 1, 1), v3(0, 150, -34), Bits.CLEAR, { shadow = false, name = "ShaftTop" })
-	local to = g:box(v3(1, 1, 1), v3(0, 0.6, 32), Bits.CLEAR, { shadow = false, name = "ShaftFoot" })
-	for i, x in { -30, -9, 12, 33 } do
+	for i, x in { -27, 2, 31 } do
 		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-		a0.CFrame, a1.CFrame = CFrame.new(x, 0, (i % 2) * 12), CFrame.new(x * 1.1, 0, (i % 2) * 14 - 6)
-		a0.Parent, a1.Parent = from, to
-		local b = Instance.new("Beam")
-		b.Name = "MoonShaft"
-		b.Attachment0, b.Attachment1 = a0, a1
-		b.Width0, b.Width1 = 11 + i % 3 * 3, 17 + i % 3 * 4
-		b.FaceCamera = true
-		b.Segments = 1
-		b.LightEmission, b.LightInfluence = 1, 0
-		b.Color = ColorSequence.new(BLUE)
-		b.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 0.96) })
-		b.Parent = from
+		a0.CFrame, a1.CFrame = CFrame.new(x, 0, (i % 2) * 12), CFrame.new(x * 1.1, -149.4, (i % 2) * 14 + 60)
+		a0.Parent, a1.Parent = from, from
+		SoftLight.beam(from, a0, a1, { name = "MoonShaft", color = BLUE, near = 15 + i % 3 * 3, far = 23 + i % 3 * 4, most = 0.17, last = 0.25, sheets = 3 })
 	end
 end
 

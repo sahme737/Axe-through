@@ -225,7 +225,8 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		local p = v3(mix(17, -9, k) + rng:NextNumber(-1.4, 1.4), 0.14, mix(-3, 9, k) + rng:NextNumber(-1.2, 1.2))
 		local wide = rng:NextNumber(0.6, 1.15)
 		local q = mark(STRAFE + 1.5 * k + 0.04)
-		q.drum(hole, v3(p.X, 0.112, p.Z), Y, wide, 0.03)
+		local char = q.block({ c = hole.c, t = 1 }, v3(wide * 1.7, 0.02, wide * 1.7), v3(p.X, 0.14, p.Z)) -- its rim is burnt, not cut
+		Pen.soft(Pen.sheet(char, Enum.NormalId.Top), 0.5, 0.5, 1, hole.c, 0.04, 14, 2.4)
 		q.block(
 			torn,
 			v3(0.18, 0.1, wide * 1.6),
@@ -239,16 +240,15 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		-- scorched: soot in the wood, no plate on it. Blackest in the middle, never quite round, and it has no edge
 		local at, wide = one[1] :: Vector3, (one[2] :: number) * 1.5
 		local board = Pen.sheet(q.block({ c = burnt.c, t = 1 }, v3(wide, 0.02, wide), v3(at.X, 0.15, at.Z)), Enum.NormalId.Top)
-		for i = 1, 5 do
-			local a, r = i * 1.257 + rng:NextNumber(-0.4, 0.4), rng:NextNumber(0.13, 0.2)
-			Pen.soft(board, 0.5 + math.cos(a) * r, 0.5 + math.sin(a) * r, rng:NextNumber(0.34, 0.56), rgb(20, 13, 10), 0.42, 8)
+		for i = 1, 3 do -- so many steps that you see none
+			local a, r = i * 2.1 + rng:NextNumber(-0.4, 0.4), rng:NextNumber(0.11, 0.17)
+			Pen.soft(board, 0.5 + math.cos(a) * r, 0.5 + math.sin(a) * r, rng:NextNumber(0.5, 0.64), rgb(20, 13, 10), 0.6, 20)
 		end
-		Pen.soft(board, 0.5, 0.5, 0.62, rgb(10, 7, 6), 0.12, 12)
+		Pen.soft(board, 0.5, 0.5, 0.9, rgb(12, 8, 7), 0.3, 36, 1.4)
 	end
-	for i = 1, 9 do -- soot over the fireplace: thin breaths of it, no edge
-		local k = i / 9
-		local spot = v3(-56.7 + i * 0.01, 5 + k * 15, 1.5 + math.sin(i * 2.4) * (2 + k * 5))
-		sp.ball({ c = rgb(16, 14, 14), t = 0.88 }, v3(0.1, 9 + k * 4, 6 + k * 6), spot)
+	for i = 1, 3 do -- soot over the fireplace, wider the higher it went, no edge
+		local at, size = v3(-56.7 + i * 0.03, 3 + i * 6, 1.5 + math.sin(i * 2.4) * 3), v3(0.02, 16 + i * 3, 12 + i * 5)
+		Pen.soft(Pen.sheet(sp.block({ c = burnt.c, t = 1 }, size, at), Enum.NormalId.Right), 0.5, 0.5, 1, rgb(16, 14, 14), 0.45, 30, 1.4)
 	end
 	Props.heap(scars.model, "loop", ours, origin * cfn(3, 0.1, 19.6) * ang(0, rad(70), 0))
 	local heap: { { part: BasePart, at: CFrame } } = {}

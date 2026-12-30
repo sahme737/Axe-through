@@ -71,7 +71,7 @@ local function sink(k: Kit)
 	P.ovalBar(g, 8.6, 16, 15.4, 1.3, C.porcelain, 8, FINE)
 	P.stadium(g, 16, 15.55, 0.4, 5.2, 6.6, C.navy, 7, FINE)
 	P.sheet(g, 16, 13.6, 0.4, 1, C.porcelainShade, 4, FINE)
-	P.sheet(g, 16, 14, 6.8, 7.2, C.bath, 5, { q = true, shadow = false, name = "Water" })
+	P.sheet(g, 16, 13.8, 6.8, 7.2, C.bath, 9, { q = true, shadow = false, name = "Water" })
 	-- it runs over in front: down the marble, down the doors, into the flood
 	for i, w in { 7, 4, 5 } do
 		local x = -9 + i * 6.4

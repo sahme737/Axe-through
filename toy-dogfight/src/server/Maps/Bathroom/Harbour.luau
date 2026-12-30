@@ -6,6 +6,7 @@ local Map = require(game:GetService("ReplicatedStorage").Shared.Maps.Bathroom)
 local Kit = require(Server.House.Kit)
 local Props = require(Server.House.Props)
 local P = require(script.Parent.Pieces)
+local SoftLight = require(game:GetService("ReplicatedStorage").Shared.SoftLight)
 type Kit = Kit.Kit
 type Look = Kit.Look
 
@@ -377,21 +378,12 @@ local function lights(k: Kit)
 	-- shafts of low sun in the steam, from the panes down to the water along the sun's own direction
 	local from = k:box(Vector3.one * 0.4, v3(0, 0, 0), C.clear, { shadow = false, name = "SunShafts" })
 	local sun = v3(-0.42, -0.26, -0.87)
-	for i, s in { { -122, 104, 150, 16 }, { -88, 88, 150, 11 }, { -10, 108, 150, 14 }, { 24, 92, 150, 18 }, { 96, 106, 150, 12 }, { 132, 90, 150, 17 }, { -82, 158, 74, 26 }, { -50, 158, 40, 18 } } do
+	for i, s in { { -106, 98, 150, 20 }, { 6, 116, 150, 15 }, { 114, 98, 150, 20 }, { -68, 158, 60, 30 } } do
 		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 		local top = v3(s[1], s[2], s[3])
 		a0.CFrame, a1.CFrame = CFrame.new(top), CFrame.new(top + sun * ((s[2] - WATER) / 0.26 * 0.62))
 		a0.Parent, a1.Parent = from, from
-		local b = Instance.new("Beam")
-		b.Name = "SunShaft"
-		b.Attachment0, b.Attachment1 = a0, a1
-		b.Width0, b.Width1 = s[4], s[4] * 1.7
-		b.FaceCamera = true
-		b.Segments = 1
-		b.LightEmission, b.LightInfluence = 1, 0
-		b.Color = ColorSequence.new(rgb(255, 196, 124))
-		b.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84 + i % 3 * 0.03), NumberSequenceKeypoint.new(1, 1) })
-		b.Parent = from
+		SoftLight.beam(from, a0, a1, { name = "SunShaft", color = rgb(255, 196, 124), near = s[4], far = s[4] * 1.7, most = 0.2 - i % 3 * 0.03, sheets = 3 })
 	end
 	for _, p in { v3(-20, 64, 38), v3(110, 64, 20) } do
 		k:box(Vector3.one * 0.4, p, C.clear, { shadow = false, name = "SteamSpot" })

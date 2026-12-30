@@ -80,24 +80,52 @@ rows += [("furniture", *meshes("furniture", mine), pictures("furniture", furn)),
 rows += [("pictures_v3", 0, 0, pictures("pictures_v3", {k: None for k in ("general", "poster_toystorm", "poster_battle")})), ("jets_small", 0, 0, pictures("jets_small", jets))]
 rows += [("logo", 0, 0, pictures("logo", {"logo": [1024], "logo_letters": [1024]}))]
 # fixes_1: files of other folders once more, those that changed after the first upload (LIST.md says what each one replaces)
+def shape(v): return np.sort(v, 0)[[0, -1]]
+def batch(name, homes):
+    """files of other folders once more, or in part, with the id each one replaces; what homes does not know belongs to somebody else"""
+    keys, files = [], [f for f in folder(name) if f in homes or os.path.exists(f"{UP}/furniture/{f}")]
+    for f in files:
+        heavy(name, f); home = homes.get(f, f"furniture/{f}"); got = {f[:-4]: None}
+        if f.endswith(".glb"):
+            whole, got = glb(f"{UP}/{home}"), glb(f"{UP}/{name}/{f}")
+            for key, (v, *_) in got.items():
+                if key not in whole or np.abs(shape(v) - shape(whole[key][0])).max() > .001: bad.append(f"{name}/{f}: {key} is not the mesh of {home}")
+        elif open(f"{UP}/{name}/{f}", "rb").read() != open(f"{UP}/{home}", "rb").read(): bad.append(f"{name}/{f} is not the picture in furniture")
+        for key in got:
+            keys.append(key)
+            if not re.search(rf"\| {name}/{re.escape(f)} \| `{key}` \| (\d+|new) \|", listed): bad.append(f"LIST.md does not say which id {key} of {name} replaces")
+    rest = [f for f in folder(name) if f not in files]; n = sum(f.endswith(".glb") for f in files); p = len(files) - n
+    for f in rest: heavy(name, f)
+    if rest: print(f"  {name}: {len(rest)} more files that are not in furniture or soft, such as {rest[0]}: size checked only")
+    return set(keys), (name, n, len(keys) - p, p)
+later, row2 = batch("fixes_2", {"round_2.glb": "soft/round.glb"})  # newer than fixes_1
 fix = folder("fixes_1"); heavier = [heavy("fixes_1", f) for f in fix]; n = 0
 for f in (f for f in fix if f.endswith(".glb")):
     home = "soft/round.glb" if f == "round.glb" else "furniture/halls.glb" if f == "halls_pyramid.glb" else f"furniture/{f}"; whole = glb(f"{UP}/{home}")
     for key, (v, *_) in glb(f"{UP}/fixes_1/{f}").items():
         n += 1
-        if key not in whole or np.abs(np.sort(v, 0)[[0, -1]] - np.sort(whole[key][0], 0)[[0, -1]]).max() > .001: bad.append(f"fixes_1/{f}: {key} is not the mesh of {home}")
+        if key not in later and (key not in whole or np.abs(shape(v) - shape(whole[key][0])).max() > .001): bad.append(f"fixes_1/{f}: {key} is not the mesh of {home}")
         old = re.search(rf"\| fixes_1/{re.escape(f)} \| `{key}` \| (\d+|new) \|", listed); now = ids["meshes"].get(key.split("_")[0], {}).get(key, "")
         if not old: bad.append(f"LIST.md does not say which id {key} replaces")
         elif now and now.rsplit("/", 1)[-1] != old[1]: print(f"  {key}: already has a new id")
 for f in (f for f in fix if f.endswith(".png")):
-    if open(f"{UP}/fixes_1/{f}", "rb").read() != open(f"{UP}/furniture/{f}", "rb").read(): bad.append(f"fixes_1/{f} is not the picture in furniture")
-rows += [("fixes_1", sum(f.endswith(".glb") for f in fix), n, sum(f.endswith(".png") for f in fix))]
+    if f[:-4] not in later and open(f"{UP}/fixes_1/{f}", "rb").read() != open(f"{UP}/furniture/{f}", "rb").read(): bad.append(f"fixes_1/{f} is not the picture in furniture")
+rows += [("fixes_1", sum(f.endswith(".glb") for f in fix), n, sum(f.endswith(".png") for f in fix)), row2]
 replaced("fixes_1", {f"{s}_{k}": v for s, m in ids["textures"].items() for k, v in m.items()}, ".png"); replaced("pictures_v3", ids["pictures"]); replaced("jets_small", {f"{s}_{k}": v for s, m in ids["textures"].items() for k, v in m.items()})
+# and in fixes_2 the planes, the workshop and the bosses with darker metal, as tools/blender/metal.py makes them
+sys.dont_write_bytecode = True; sys.path.insert(0, f"{ROOT}/tools/blender"); import metal
+for s in metal.SOURCE:
+    for i, (k, made) in enumerate(zip(("Color", "Metalness"), metal.calm(*metal.pair(UP, s)))):
+        f = f"{s}_{k}.png"; here = os.path.exists(f"{UP}/fixes_2/{f}")
+        if here == (i == 0 and s in metal.DARK): bad.append(f"fixes_2/{f}: {'left over' if here else 'missing'}")
+        elif here:
+            if Image.open(f"{UP}/fixes_2/{f}").tobytes() != made.tobytes(): bad.append(f"fixes_2/{f} is old: run tools/blender/metal.py again")
+            if not re.search(rf"\| fixes_2/{f} \| `{s}_{k}` \| \d+ \|", listed): bad.append(f"LIST.md does not say which id fixes_2/{f} replaces")
 for s in every:
     for k in ids["meshes"][s]:
         if k not in seen: bad.append(f"{k}: no file has this mesh")
 print(f"{'folder':<13}{'.glb':>6}{'meshes':>8}{'pictures':>10}")
-for r in rows + [("together", *(sum(r[i] for r in rows if r[0] != "fixes_1") for i in (1, 2, 3)))]: print(f"{r[0]:<13}{r[1]:>6}{r[2]:>8}{r[3]:>10}")
+for r in rows + [("together", *(sum(r[i] for r in rows if r[0] not in ("fixes_1", "fixes_2")) for i in (1, 2, 3)))]: print(f"{r[0]:<13}{r[1]:>6}{r[2]:>8}{r[3]:>10}")
 steps = open(f"{ROOT}/tools/studio/STEPS.md").read()
 for n, g, m, p in rows:
     if not re.search(rf"\| `{n}/?` \| {g or '-'} \| {m or '-'} \| {p or '-'} \|", steps): bad.append(f"STEPS.md has other numbers for {n}")

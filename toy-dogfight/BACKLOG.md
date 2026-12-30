@@ -8,7 +8,7 @@
 - [x] Arrow leads through doorways to the first base hit (`tests/arrow`); lock and auto-fire on forts and toys
 - [x] Joining late: fresh match for the first person, stronger bases for later ones
 - [x] Tester on the whole game with jobs; its two must-fixes are in (bomber gets through, "THEIR BASE" label), a newcomer gets one late job
-- [ ] Before publishing: replace the bump sound (named after Pizza Tower) and check that the 10 sounds uploaded by other players play in a published place
+- [ ] Before publishing: replace the sounds taken from other games or apps (`grep "replace before publishing" src/shared/Config/Sounds.luau`: Ready or Not, Bite By Night, Runker 51, Medal) and check that sounds uploaded by other players play in a published place
 - [~] First set of 93 sounds and 4 tracks; Syed swaps by ear (`docs/SOUNDS.md`)
 - [x] Fighting that works and is fun (`docs/FIGHT.md`; `tests/fight`, `fight_rules`): people's shots count, 10 hits down a plane, homing missiles, timed roll, air brake, warnings, one message at a time
 - [x] Look pass (`docs/LOOK.md`), seen in Studio twice: light, team-coloured planes, garden, house dressing, giant cat, TV cartoon, bigger bursts

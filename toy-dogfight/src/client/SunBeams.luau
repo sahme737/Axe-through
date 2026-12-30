@@ -5,9 +5,10 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local S = require(ReplicatedStorage.Shared.Config.Moments).Sun
+local SoftLight = require(ReplicatedStorage.Shared.SoftLight)
 
 local v3 = Vector3.new
-type Shaft = { from: Vector3, to: Vector3, beams: { Beam }, dust: ParticleEmitter, middle: Vector3, on: boolean }
+type Shaft = { from: Vector3, to: Vector3, beams: { Beam }, dust: ParticleEmitter, middle: Vector3, on: boolean, share: number }
 local SunBeams = {}
 local shafts: { Shaft } = {}
 local swirls: { { mount: Attachment, emitter: ParticleEmitter } } = {}
@@ -64,27 +65,14 @@ function SunBeams.start(parent: Instance, textures: { [string]: string })
 		a.Name, b.Name = "Pane", "Floor"
 		a.CFrame, b.CFrame = CFrame.new(bay.at), CFrame.new(to)
 		a.Parent, b.Parent = holder, holder
-		local beams: { Beam } = {}
-		for layer = 1, 2 do -- a wide one and a narrow one: the edge is soft
-			local beam = Instance.new("Beam")
-			beam.Name = "Shaft"
+		local beams = SoftLight.beam(
+			holder,
+			a,
+			b,
+			{ name = "Shaft", color = S.color, near = bay.wide, far = bay.wide * 1.15, most = 1 - S.clear, sheets = 4 }
+		)
+		for _, beam in beams do
 			beam.Enabled = false
-			beam.Attachment0, beam.Attachment1 = a, b
-			beam.FaceCamera = true
-			beam.Segments = 1
-			local wide = bay.wide * (if layer == 1 then 1 else 0.6)
-			beam.Width0, beam.Width1 = wide, wide * 1.15
-			beam.Color = ColorSequence.new(S.color)
-			beam.LightEmission = 1
-			beam.LightInfluence = 0
-			local clear = 1 - (1 - S.clear) / 2
-			beam.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, clear),
-				NumberSequenceKeypoint.new(0.5, clear + (1 - clear) * 0.35),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			beam.Parent = holder
-			beams[layer] = beam
 		end
 		local box = holder:Clone()
 		box:ClearAllChildren()
@@ -93,7 +81,10 @@ function SunBeams.start(parent: Instance, textures: { [string]: string })
 		local middle = bay.at:Lerp(to, 0.5)
 		box.CFrame = CFrame.lookAt(middle, to)
 		box.Parent = parent
-		table.insert(shafts, { from = bay.at, to = to, beams = beams, dust = motes(box, textures.spark), middle = middle, on = false })
+		table.insert(
+			shafts,
+			{ from = bay.at, to = to, beams = beams, dust = motes(box, textures.spark), middle = middle, on = false, share = 0 }
+		)
 	end
 	for i = 1, S.swirl.pool do
 		local mount = Instance.new("Attachment")
@@ -110,11 +101,11 @@ end
 
 function SunBeams.step(dt: number, eye: Vector3, range: number, on: boolean, share: number, planes: { Vector3 })
 	for _, s in shafts do
-		local show = on and (s.middle - eye).Magnitude < range
-		if s.on ~= show then
-			s.on = show
-			for _, beam in s.beams do
-				beam.Enabled = show
+		local show = on and (s.middle - eye).Magnitude < math.min(range, S.far)
+		if s.on ~= show or s.share ~= share then
+			s.on, s.share = show, share
+			for i, beam in s.beams do
+				beam.Enabled = show and (share >= 1 or i <= #s.beams / 2) -- a weaker device: only the inner sheets
 			end
 			s.dust.Rate = S.dust.rate * share
 			s.dust.Enabled = show

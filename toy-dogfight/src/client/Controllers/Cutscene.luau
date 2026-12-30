@@ -440,6 +440,16 @@ local function arrived(): boolean -- the map of the mission is here
 	return not ctx.Home.flying() or (Stage.house() ~= nil and UiKit.get("MapReady") ~= false and UiKit.get("Mode") == "Op")
 end
 
+-- Where the film stands at r.T: camera and light. Also before it begins, behind the curtain: Roblox lights only what is about the camera
+local function stand(r: Run, cam: Camera)
+	local size = UiKit.viewport()
+	local shot, eye, at, fov, roll = Films.camera(r.film, r.T, ctx.Settings.get("ReduceShake") == true)
+	lend(cam, "CameraType", Enum.CameraType.Scriptable)
+	lend(cam, "FieldOfView", Films.lens(fov, size.X / math.max(size.Y, 1)))
+	cam.CFrame = r.set.origin * CFrame.lookAt(eye, at) * CFrame.Angles(0, 0, math.rad(roll))
+	light(r, shot)
+end
+
 local function frame(dt: number)
 	local r = run
 	local cam = workspace.CurrentCamera
@@ -475,7 +485,6 @@ local function frame(dt: number)
 		end
 	end
 	local T = r.T
-	local size = UiKit.viewport()
 	local named = r.film.title
 	black.Visible = r.film.black ~= nil and T >= r.film.black
 	if named and T >= named then
@@ -483,11 +492,7 @@ local function frame(dt: number)
 	else
 		scene.draw(Films.clock(r.film, T) + r.hold) -- what moves goes on moving while the picture stays
 	end
-	local shot, eye, at, fov, roll = Films.camera(r.film, T, ctx.Settings.get("ReduceShake") == true)
-	lend(cam, "CameraType", Enum.CameraType.Scriptable)
-	lend(cam, "FieldOfView", Films.lens(fov, size.X / math.max(size.Y, 1)))
-	cam.CFrame = r.set.origin * CFrame.lookAt(eye, at) * CFrame.Angles(0, 0, math.rad(roll))
-	light(r, shot)
+	stand(r, cam)
 	if r.set.real and os.clock() - lookedAt > 0.7 then
 		lookedAt = os.clock()
 		sweep(r)
@@ -536,20 +541,11 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 	end
 	local set = take(id) -- may take a moment, if nobody saw it coming
 	set.model.Parent = workspace
-	Fetch.cover(set.model, if Fetch.left() > 0 then Fetch.left() else Ui.Loading.cover, function()
-		curtain(true) -- something in it was never on screen: not before everybody's eyes
-	end)
-	if Fetch.done() then -- the film's clock and its sounds start when the loading page is gone
-		task.wait(Ui.Loading.fade)
-		hurry = false -- a tap on that page was not meant for SKIP
-	end
 	local cue = 1
 	while film.sounds[cue] and film.sounds[cue].at < from do
 		cue += 1
 	end
-	coming = nil
-	tapped = false
-	run = {
+	local r: Run = {
 		id = id,
 		film = film,
 		set = set,
@@ -562,8 +558,38 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 		track = 1,
 		menu = menu == true,
 	}
-	lookedAt = 0
+	local stood = 0
+	local function wait(dt: number) -- at its first picture, from now on
+		stood += math.min(dt, 0.1)
+		local cam = workspace.CurrentCamera
+		if cam and set.scene then
+			set.scene.draw(Films.clock(film, from))
+			stand(r, cam)
+		end
+	end
 	lens(true)
+	wait(0)
+	RunService:BindToRenderStep("CutsceneWait", Enum.RenderPriority.Last.Value, wait)
+	local ok, why = pcall(function() -- a fault in the waiting must not leave the screen black
+		Fetch.cover(set.model, if Fetch.left() > 0 then Fetch.left() else Ui.Loading.cover, function()
+			curtain(true) -- something in it was never on screen: not before everybody's eyes
+		end)
+		Fetch.light(function()
+			return stood
+		end)
+	end)
+	if not ok then
+		warn(`[Cutscene] {why}`)
+	end
+	if Fetch.done() then -- the film's clock and its sounds start when the loading page is gone
+		task.wait(Ui.Loading.fade)
+		hurry = false -- a tap on that page was not meant for SKIP
+	end
+	RunService:UnbindFromRenderStep("CutsceneWait")
+	coming = nil
+	tapped = false
+	run = r
+	lookedAt = 0
 	frameUp()
 	for _, one in bars do
 		one.Visible = true
@@ -609,7 +635,7 @@ function Cutscene.opening(done: () -> ())
 	screen.show(true)
 	curtain(true)
 	local left = Fetch.left()
-	local by = os.clock() + if left > 0 then math.clamp(left - Ui.Loading.pictures, 0, Story.House) else Story.House -- the real room, if it comes in time
+	local by = os.clock() + if left > 0 then math.clamp(left - Ui.Loading.light - 1.5, 0, Story.House) else Story.House -- the real room, if it comes in time
 	while not Stage.house() and os.clock() < by do
 		task.wait()
 	end

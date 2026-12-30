@@ -3,6 +3,7 @@
 -- toy searchlights on the shelf tops.
 local Kit = require(script.Parent.Parent.Parent.House.Kit)
 local Goods = require(script.Parent.Goods)
+local SoftLight = require(game:GetService("ReplicatedStorage").Shared.SoftLight)
 type Kit = Kit.Kit
 type Look = Kit.Look
 
@@ -371,16 +372,7 @@ local function searchlight(root: Kit, index: number, head: Vector3, aim: number)
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Name, a0.CFrame, a0.Parent = "ShaftFrom", CFrame.new(0, 0, -7), part
 	a1.Name, a1.CFrame, a1.Parent = "ShaftTo", CFrame.new(0, 0, -92), part
-	local shaft = Instance.new("Beam")
-	shaft.Name = "Shaft"
-	shaft.Attachment0, shaft.Attachment1 = a0, a1
-	shaft.Width0, shaft.Width1 = 10, 50
-	shaft.FaceCamera = true
-	shaft.LightEmission, shaft.LightInfluence = 0.8, 0
-	shaft.Color = ColorSequence.new(rgb(255, 236, 190))
-	shaft.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(1, 1) })
-	shaft.Segments = 1
-	shaft.Parent = part
+	SoftLight.beam(part, a0, a1, { name = "Shaft", color = rgb(255, 236, 190), near = 8, far = 50, most = 0.28, sheets = 4, glow = 0.8 })
 	k:sculpt("mission", "lighttower", nil, { keep = { "Head" } })
 	model.PrimaryPart = part
 	model.WorldPivot = k.cf

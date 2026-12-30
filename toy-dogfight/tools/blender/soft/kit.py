@@ -48,11 +48,11 @@ def round_solid(planes, corners, faces, f, n):
     return finish(V, N, T)
 
 def finish(V, N, T):
-    V, N = np.array(V), np.array(N); lo, hi = V.min(0), V.max(0); s = hi - lo; V = (V - (lo + hi) / 2) / s; N = N * s; N /= np.linalg.norm(N, axis=1)[:, None]; out = []
+    V, N = np.array(V, float), np.array(N, float); lo, hi = V.min(0), V.max(0); s = hi - lo; true, N0 = V, N; V = (V - (lo + hi) / 2) / s; N = N * s; N /= np.linalg.norm(N, axis=1)[:, None]; out = []
     for t in T:
         a, b, c = V[list(t)]; g = np.cross(b - a, c - a)
         if np.linalg.norm(g) < 1e-9: continue
-        out.append(t if g @ N[list(t)].sum(0) > 0 else t[::-1])
+        a, b, c = true[list(t)]; out.append(t if np.cross(b - a, c - a) @ N0[list(t)].sum(0) > 0 else t[::-1])  # which way is out: asked before a flat thing is blown up to a cube
     return V, N, np.array(out)
 
 def box(name):

@@ -1,5 +1,6 @@
 --!nocheck
 -- What a device has to draw in the views of a map (Map.Spectate), all of it and with client/Lighten at each level: parts, triangles, lights and kinds of thing.
+--   lune run tools/harness/weigh.luau layers [map ...]      only the sheets of light that lie over each other
 --   lune run tools/harness/weigh.luau [map ...]      needs build/furniture (tools/blender/furniture); not a test
 -- Kinds stand for draw calls: Roblox draws the same mesh with the same material and picture in one go. Planes, people and the screen come on top, and nothing here knows what hides behind a wall:
 -- compare the levels with each other, not with Studio's numbers.
@@ -110,7 +111,16 @@ local function weigh(root, view, level)
 	return out
 end
 
-local maps = if #process.args > 0 then process.args else { "House", "ToyStore", "Bathroom", "Museum" }
+local ALL = { "House", "ToyStore", "Bathroom", "Museum" }
+if process.args[1] == "layers" then -- sheets of light over each other: tools/harness/layers.luau
+	for _, map in if #process.args > 1 then { select(2, table.unpack(process.args)) } else ALL do
+		for level, w in require("./layers").map(H, map, 3) do
+			print(string.format("%-9s %-6s %2d sheets over each other at most, from %s towards %s", map, level, w.most, tostring(w.from), if w.way then `{math.round(w.way[1])}, {w.way[2]}` else "-"))
+		end
+	end
+	process.exit(0)
+end
+local maps = if #process.args > 0 then process.args else ALL
 for _, map in maps do
 	local h = H.new({ side = "server", quiet = true })
 	kit(h, nil, "furniture")

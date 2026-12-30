@@ -47,7 +47,6 @@ local floor = 0 -- a device that is held at 30, whatever we draw, is not slow; f
 local floorUntil, floorFor = 0, 0
 local filmed = false
 local droppedAt = 0
-local lookIn = 0
 local lighter = false -- parts of the map may be out of sight now
 local calm = false
 local steady = false
@@ -267,25 +266,11 @@ local function step(dt: number)
 		readSettings()
 		apply()
 	end
-	lookIn -= dt
 	local film = Stage.filming()
 	if filmed and not film then
 		forget()
 	end
 	filmed = film
-	if film then
-		if lighter then -- a film looks at the house from everywhere, and hides things in it itself
-			lighter = false
-			Lighten.pause()
-		end
-	elseif lookIn <= 0 and Stage.house() then
-		lookIn = Q.lighten.every
-		local camera = workspace.CurrentCamera
-		if camera and camera.CFrame.Position.Y < Q.lighten.high then -- (the hangar is far above every map)
-			lighter = true
-			Lighten.look(camera.CFrame.Position, Quality.level())
-		end
-	end
 	if clock < Q.grace or dt > Q.hitch then
 		return
 	end
@@ -298,6 +283,23 @@ local function step(dt: number)
 		if not manual then
 			judge(seconds)
 			apply()
+		end
+	end
+end
+
+-- After whoever moves the camera, and before the picture is drawn: also when it has jumped to another room
+local function lighten()
+	-- in Studio the attribute NoLighten of workspace shows all: to compare the frame rate
+	if Stage.filming() or (RunService:IsStudio() and workspace:GetAttribute("NoLighten") == true) then
+		if lighter then -- a film looks at the house from everywhere, and hides things in it itself
+			lighter = false
+			Lighten.pause()
+		end
+	elseif Stage.house() then
+		local camera = workspace.CurrentCamera
+		if camera and camera.CFrame.Position.Y < Q.lighten.high then -- (the hangar is far above every map)
+			lighter = true
+			Lighten.look(camera.CFrame.Position, Quality.level())
 		end
 	end
 end
@@ -320,6 +322,7 @@ function Quality.start(c: any)
 	readSettings()
 	apply()
 	RunService.RenderStepped:Connect(step)
+	RunService:BindToRenderStep("Lighten", Enum.RenderPriority.Last.Value + 2, lighten)
 	Stage.follow(addLamp, function()
 		table.clear(lampShadows)
 	end)
@@ -329,7 +332,6 @@ function Quality.start(c: any)
 	end)
 	Stage.onHouse(function(house)
 		Lighten.set(house)
-		lookIn = 0
 		setSun() -- the server has just set the light of this map, for High
 	end)
 end

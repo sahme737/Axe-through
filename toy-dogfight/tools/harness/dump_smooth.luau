@@ -1,7 +1,7 @@
 --!nocheck
 -- lune run tools/harness/dump_smooth.luau out.json <row> [parts]
 -- A row of models as the game builds them, with the sculpted meshes of tools/blender/smooth as if they were uploaded ("parts": without),
--- for tools/blender/smooth/scene.py. "wear:sprout/p_sky/d_smile/h_duck/-2/show,...": any planes, what they wear, team, "show" or "rider". Rows: planes, rook, looks, missiles, pickups, guards, train, or kinds of OpModels: rexy, egg+key
+-- for tools/blender/smooth/scene.py. "wear:sprout/p_sky/d_smile/h_duck/-2/show,...": any planes, what they wear, team, "show", "rider" (an empty seat) or "avatar". Rows: planes, rook, looks, missiles, pickups, guards, train, or kinds of OpModels: rexy, egg+key
 local process = require("@lune/process")
 local dump = require("./dump")
 local h = require("../harness").new({ side = "server", quiet = true })
@@ -56,6 +56,22 @@ if string.sub(row, 1, 5) == "wear:" then
 	for _, one in string.split(string.sub(row, 6), ",") do
 		local w = string.split(one, "/")
 		local how = w[6] or ""
+		if how == "avatar" then -- the harness's blocky player, really seated
+			h.avatars, h.skin = true, h.env.Color3.fromRGB(214, 160, 120)
+			h.worn = { { AccessoryType = { Name = "Hair" }, size = V.new(1.5, 1.2, 1.55), own = C.new(0, 0.3, -0.12) } } -- a full head of hair
+			local Avatars = h.require("Client/Avatars")
+			Avatars.ready(101)
+			h.step(1 / 30, 5)
+			local plane = Avatars.build(w[1], look({ paint = w[2], decal = w[3], hat = w[4], team = tonumber(w[5]) or Paints.Squad }), 101)
+			for _, d in plane:FindFirstChild("Rider"):GetDescendants() do
+				if d:IsA("BasePart") then -- shapes scene.py knows
+					d:SetAttribute("Key", if d.Name == "Head" or d.Name == "Handle" then "Egg" else "Block")
+					d.Color = if d.Name == "Handle" then h.env.Color3.fromRGB(92, 58, 38) elseif d.Name == "UpperTorso" then h.env.Color3.fromRGB(60, 110, 190) else h.skin
+				end
+			end
+			put(plane, 9.8)
+			continue
+		end
 		put(
 			Plane.build(w[1], look({ paint = w[2], decal = w[3], hat = w[4], team = tonumber(w[5]) or Paints.Squad, rider = how == "rider" }), {
 				show = how == "show",

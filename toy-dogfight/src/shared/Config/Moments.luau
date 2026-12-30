@@ -92,7 +92,8 @@ return {
 			{ at = v3(290, 80, 122), wide = 44 },
 		},
 		reach = 170,
-		clear = 0.9, -- where it is brightest; two layers add up to this
+		far = 165, -- studs from the lens to the middle of a shaft: beyond it is not drawn, so that few lie over each other
+		clear = 0.9, -- where it is brightest: the middle, at the glass
 		color = rgb(255, 226, 170),
 		dust = { rate = 9, color = rgb(255, 212, 130), glow = 0.6, clear = 0.35, size = 0.34 },
 		swirl = { within = 12, gap = 0.1, count = 3, pool = 3 },

@@ -485,6 +485,7 @@ return {
 	-- The mini avatar of a real player in the cockpit. Sizes are studs for a pilot of size 1; each plane scales them.
 	Avatar = {
 		head = 1.25, -- a big toy head, so people know themselves from behind
+		brim = 1, -- how far a hat may reach to each side under a closed glass dome
 		shoulders = 1.6, -- over both arms
 		headMost = 3, -- times the body's own scale: a normal head needs about 2.6
 		lift = 0.36, -- how far above the peg pilot's neck
@@ -926,6 +927,8 @@ return {
 		pendulum = { degrees = 9, seconds = 1.6 },
 		-- the flooded bathroom, particles a second at each mark
 		water = { mist = 9, whirl = 7, fall = 14, bubbles = 3, dust = 9 },
+		-- foam that goes round in the whirl (turns a second), and rings that widen on the water: each `seconds` long, by `grow` of its size; how many of the nearest move
+		rings = { most = { Low = 0, Medium = 8, High = 16 }, seconds = 5, grow = 0.3, look = 0.5, spin = 0.22 },
 		wake = { most = { Low = 1, Medium = 2, High = 5 }, high = 11, slow = 14, rate = 46, look = 0.1 }, -- planes that raise spray: below `high` studs over the water, faster than `slow`; `look` = seconds between two choices
 	},
 
@@ -955,13 +958,20 @@ return {
 			lampFar = { Low = 170, Medium = 260, High = 1e4 }, -- lamps further away are out
 			lampThrough = { Low = 110, Medium = 160, High = 200 }, -- and so are lamps of other rooms, seen through a door
 			cell = 24, -- studs: what lies together comes and goes together
-			margin = 14, -- openings count as this much wider: a boosting plane (74 studs/s) gets 7.4 between two looks, 12.4 at 15 frames a second
+			area = 72, -- studs: asked first, for all of them at once
+			margin = 2, -- openings count as this much wider, for their frames
 			high = 1000, -- studs: above that is no map
-			every = 0.1, -- seconds between two looks
-			jump = 20, -- studs from one look to the next: another camera, everything is looked at at once
-			slices = 4, -- hiding is spread over so many looks
-			rest = 10, -- looks before something shown may go again
+			eye = 16, -- studs: for a lens anywhere in a cell this big, the same is needed
+			ahead = 16, -- studs: what comes into view within so many is shown a little at a time before; 0.2 seconds at full boost
+			-- to switch parts costs too (Roblox builds its batches anew): on High only what stays out of sight, and what is worth it
+			rest = { Low = 0.5, Medium = 0.5, High = 2 }, -- seconds something must have been needless before it goes
+			tiny = { Low = 0, Medium = 0, High = 4 }, -- studs: groups without a bigger part never go
+			budget = 24, -- parts a frame shown before their time, or hidden
+			lamp = 8, -- and a lamp counts as so many
+			spots = 40, -- groups of things of the next cell on our way, worked out in a frame
+			kept = 400, -- cells remembered
 			plain = 12, -- studs: on Low, smaller dressing has colour only and no Roblox material: many kinds become one
+			sheets = { Low = -1, Medium = 0.7, High = 1 }, -- of a shaft of light (SoftLight.beam): none, the inner two, all
 			standIns = { crown = "soft_ball_S", hedge = "soft_box_LLL" }, -- on Low: the trees behind the windows, 2900 triangles each, are these
 			leaf = Color3.fromRGB(66, 112, 58),
 		},

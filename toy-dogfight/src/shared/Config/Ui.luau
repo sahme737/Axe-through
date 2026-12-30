@@ -304,9 +304,10 @@ return {
 
 	-- The loading page (src/first draws it, client/Fetch says how far it is). Seconds; the clock runs from the first line of the client
 	Loading = {
-		longest = 10, -- then it goes, whatever is missing
-		film = 4, -- so long before that the set of the first film is begun at the latest
-		late = 2, -- if that film hangs, or anything breaks, the page goes so long after its time
+		longest = 11, -- then it goes, whatever is missing
+		light = 5, -- the camera has stood so long where the page opens, its lamps on: Roblox lights a place only when the camera is there (Studio: 1 s at graphics 21, 4-5 on Automatic)
+		film = 6, -- so long before that the set of the first film is begun at the latest
+		late = 1, -- if that film hangs, or anything breaks, the page goes so long after its time
 		fade = 0.6, -- the first film begins so long after the page was told to go
 		pictures = 3, -- after the shapes: at most so long for the pictures of a SurfaceAppearance
 		calm = 0.25, -- nothing on its way for so long: all is here

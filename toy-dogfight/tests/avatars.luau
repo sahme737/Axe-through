@@ -44,7 +44,7 @@ do
 		assert(slots(peg, "Skin") == 1 and not peg:FindFirstChild("Rider"), id .. ": bots keep the peg pilot")
 		local plane = A.build(id, LOOK, 101, { detail = false })
 		local rider = assert(plane:FindFirstChild("Rider"), id .. ": nobody in it")
-		assert(slots(plane, "Skin") == 0 and slots(plane, "Goggles") == 0 and slots(plane, "Glass") == 1, id .. ": peg pilot or dome left")
+		assert(slots(plane, "Skin") == 0 and slots(plane, "Goggles") == 0 and slots(plane, if plane:GetAttribute("SeatClosed") then "Dome" else "Glass") == 1, id .. ": peg pilot or dome left")
 		assert(rider:FindFirstChildOfClass("Humanoid"), "no Humanoid: clothes would not show")
 		local body, seat = plane.PrimaryPart, plane:GetAttribute("SeatSize")
 		local mark = body:FindFirstChild("Seat").CFrame.Position

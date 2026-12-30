@@ -1,7 +1,7 @@
 """Rings, hoses, lampshades and vases for what the maps draw from straight pieces (src/shared/Round.luau finds those).
    lune run tools/harness/dump_rounds.luau build/rounds.json; python3 tools/blender/soft/round.py build/rounds.json <folder for round.glb>
 One mesh for all that are alike (Round.off, the same sums here). Keeps the meshes that have ids already, so those stay good; writes round.glb with the
-NEW ones only (or all: --all), the lines for Config/Models (round.txt), Config/Rounds.luau and the shapes in soft.json for the previews."""
+NEW ones only (or all: --all; --again line1,arc2: those once more), the lines for Config/Models (round.txt), Config/Rounds.luau and the shapes in soft.json for the previews."""
 import json, math, os, re, sys
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(HERE + "/../../.."); sys.path.insert(0, HERE)
@@ -92,12 +92,12 @@ def shape(kind, sig):
     if kind == "turn": return turned(sig)
     if kind == "arc":
         turn, r = sig; loop = turn == 1; n = max(4, math.ceil(turn * (44 if r > .1 else 40 if r > .03 else 36))); a = np.linspace(0, math.tau * turn, n + 1); a = a[:-1] if loop else a; return tube(np.column_stack([np.cos(a), a * 0, -np.sin(a)]), r, 10 if r > .1 else 6 if r > .03 else 5, loop)
-    return tube(line(np.array(sig[1:]).reshape(-1, 3), kind == "loop", math.radians(14)), sig[0], 7 if sig[0] > .03 else 6, kind == "loop")
+    return tube(line(np.array(sig[1:]).reshape(-1, 3), kind == "loop", math.radians(9 if sig[0] > .025 and len(sig) < 40 else 14)), sig[0], 10 if sig[0] > .025 else 6, kind == "loop")
 
 def main():
     src, out = sys.argv[1:3]; path = ROOT + "/src/shared/Config/Rounds.luau"; soft = json.load(open(HERE + "/soft.json")); ids = dict(re.findall(r'soft_round_(\w+) = "([^"]*)"', open(ROOT + "/src/shared/Config/Models.luau").read()))
     old = {k: (kind, [float(x) for x in re.findall(r"-?[\d.]+", s)]) for k, kind, s in re.findall(r'(\w+) = \{\s*kind = "(\w+)",\s*sig = \{([^}]*)\}', open(path).read())}
-    have = {} if "--all" in sys.argv else {k: v for k, v in old.items() if ids.get(k)}; new = []
+    again = sys.argv[sys.argv.index("--again") + 1].split(",") if "--again" in sys.argv else []; have = {} if "--all" in sys.argv else {k: v for k, v in old.items() if ids.get(k)}; new = list(again)
     def big(g):                                                          # a hook, a thin wire: nobody sees its corners, and every mesh costs loading time
         P = np.array(g["path"]); s = max(np.ptp(P, axis=0).max(), 2 * max([q[0] for q in g["shape"]] or [0])); return s > 5 and (g["kind"] == "turn" or g["radius"] > (.4 if s > 60 else .14))
     want = [(w["wish"]["kind"], w["wish"]["sig"]) for w in json.load(open(src)) if w.get("wish") and not w.get("set") and big(w["group"])]

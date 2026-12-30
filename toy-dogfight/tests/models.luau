@@ -259,3 +259,81 @@ for _, id in PlaneModel.Ids do
 end
 checkJoined(TrainModel.build().engine, "engine meshes")
 print("mesh swap ok")
+
+-- What a player bought is on the plane, whatever else it wears, on every quality, for bots and riders: the limit on parts may
+-- only cost it its own trim. Each thing is counted as worn alone on a bare plane, and there it must show at all.
+do
+	table.insert(bySlot.Decal, "d_explorer")
+	local hats, patterned = {}, { stripes = true, checks = true, dots = true, splash = true, panels = true }
+	local design = {}
+	for _, item in Kits.Cosmetics do
+		if item.slot == "Hat" then
+			table.insert(hats, item.id)
+		end
+		design[item.id] = item.pattern
+	end
+	local function wear(id, look, detail)
+		local m = PlaneModel.build(id, { paint = look.paint or "", decal = look.decal or "", propeller = look.propeller or "", hat = look.hat, team = look.team or 1, mastery = look.mastery, toys = look.toys, rider = look.rider }, { detail = detail })
+		local n = { hat = 0, decal = 0, pattern = 0, prop = 0, all = 0 }
+		for _, p in parts(m) do
+			local slot = p:GetAttribute("Slot")
+			n.all += 1
+			n.hat += if p.Name == "Hat" then 1 else 0
+			n.decal += if (slot == "DecalA" or slot == "DecalB") and p.Name ~= "Hat" then 1 else 0
+			n.pattern += if slot == "Trim" then 1 else 0
+			n.prop += if slot == "PropA" or slot == "PropB" then 1 else 0
+		end
+		return n
+	end
+	local looks, heaviest = 0, 0
+	for _, id in PlaneModel.Ids do
+		local alone = {}
+		local bare = {}
+		for _, team in { 1, 0 } do
+			bare[team] = wear(id, { team = team })
+			for _, kind in { "Paint", "Decal", "Propeller" } do
+				for _, item in bySlot[kind] do
+					alone[item .. team] = wear(id, { [string.lower(kind)] = item, team = team })
+				end
+			end
+			for _, hat in hats do
+				alone[hat .. team] = wear(id, { hat = hat, team = team })
+				assert(hat == "h_none" or alone[hat .. team].hat > 0, `{id}: {hat} does not show`)
+			end
+			for _, decal in bySlot.Decal do
+				assert(decal == "d_none" or alone[decal .. team].decal > 0, `{id}: {decal} does not show`)
+			end
+			for _, paint in bySlot.Paint do
+				assert(not patterned[design[paint]] or alone[paint .. team].pattern > bare[team].pattern, `{id}: {paint} shows no pattern`)
+			end
+		end
+		local function check(paint, decal, hat, propeller, k)
+			local team, detail, rider = k % 2, k % 3 ~= 0, k % 4 < 2
+			local got = wear(id, { paint = paint, decal = decal, hat = hat, propeller = propeller, team = team, rider = rider, mastery = 5, toys = 5 }, detail)
+			local what = `{id} {paint} {decal} {hat} {propeller} team {team} detail {detail} rider {rider}`
+			assert(got.hat == alone[hat .. team].hat, what .. ": hat")
+			assert(got.decal >= alone[decal .. team].decal, what .. `: sticker {got.decal} of {alone[decal .. team].decal}`)
+			assert(got.prop >= alone[propeller .. team].prop, what .. ": propeller")
+			if patterned[design[paint]] and not (decal == "d_explorer" and design[paint] == "panels") then
+				-- the map of the explorer covers the wings and wing stickers their tops: the rest of the pattern stays (the sprout has no
+				-- meshes here, and a little trim of its own in the same colour); panel lines are only on wings
+				assert(if decal == "d_none" and id ~= "sprout" then got.pattern >= alone[paint .. team].pattern else got.pattern > bare[team].pattern, what .. ": pattern")
+			end
+			assert(got.all <= PlaneModel.MostParts, what .. `: {got.all} parts`)
+			heaviest = math.max(heaviest, got.all)
+			looks += 1
+		end
+		local k = 0
+		for i, decal in bySlot.Decal do
+			for _, list in { bySlot.Paint, hats } do
+				for j, item in list do
+					k += 1
+					local paint = if list == hats then bySlot.Paint[(i * 5 + j) % #bySlot.Paint + 1] else item
+					local hat = if list == hats then item else hats[(i + j * 3) % #hats + 1]
+					check(paint, decal, hat, bySlot.Propeller[(i + j) % #bySlot.Propeller + 1], k)
+				end
+			end
+		end
+	end
+	print(`bought looks ok: {looks} busy planes, at most {heaviest} parts`)
+end

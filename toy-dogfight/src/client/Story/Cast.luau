@@ -187,17 +187,17 @@ end
 
 -- The same cap for a real avatar's head, round, square, small or tall. Roblox draws eyes up to a quarter of the head's height above its middle:
 -- nothing comes lower than BROW in front, and the chin straps hang open beside the jaw: under it there is only the chest
-local BROW, SKIN = 0.31, 0.07 -- of its height; how thick the leather is
+local BROW, SKIN = 0.42, 0.07 -- of its height (the eyes of Roblox's own faces reach up to 0.39); how thick the leather is
 local function helmet(p: Pen.Pen, s: Skull, leather: Pen.Look)
 	local w, h, d = s.w + SKIN * 2, s.h, s.d + SKIN * 2
 	local top, low = h * 0.5 + SKIN * 0.4, h * BROW
-	local crown = v3(0, h * 0.43, 0)
-	p.block(leather, v3(w * 0.96, top - low, d * 0.97), v3(0, (top + low) / 2, 0))
-	p.ball(leather, v3(w * 1.1, h * 0.84, d * 1.06), crown)
-	p.ball(leather, v3(w * 0.07, h * 0.87, d * 1.08), crown) -- the seam over the top
+	local crown = v3(0, h * 0.56, 0)
+	p.block(leather, v3(w * 0.93, top - low, d * 0.95), v3(0, (top + low) / 2, 0))
+	p.ball(leather, v3(w * 1.18, h * 0.66, d * 1.1), crown)
+	p.ball(leather, v3(w * 0.07, h * 0.69, d * 1.12), crown) -- the seam over the top
 	p.block(leather, v3(w * 0.98, top + h * 0.42, d * 0.56), v3(0, (top - h * 0.42) / 2, d * 0.22)) -- the back of it, down to the neck
 	for _, side in { -1, 1 } do
-		p.ball(leather, v3(0.2, h * 0.64, d * 0.46), v3(side * w * 0.5, -h * 0.1, d * 0.03))
+		p.ball(leather, v3(0.2, h * 0.82, d * 0.5), v3(side * w * 0.5, 0, d * 0.03))
 		p.drum(L.brassDark, v3(side * (w * 0.5 + 0.09), -h * 0.04, d * 0.03), X, h * 0.17, 0.06)
 		p.rod(leather, v3(side * w * 0.5, -h * 0.34, d * 0.02), v3(side * (w * 0.5 + 0.03), -h * 0.49, -d * 0.05), 0.08)
 		p.block(L.brassDark, v3(0.06, 0.1, 0.12), v3(side * (w * 0.5 + 0.03), -h * 0.47, -d * 0.04))

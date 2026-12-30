@@ -5,6 +5,7 @@ MORE says what is special about one. All of them:  for s in $(python3 cast.py); 
 import json, math, os, re, sys, types
 import numpy as np
 from geo import Prim, lathe, ghost, sweep, F
+from bespoke import SHAPES
 from paint import Paint, cells, fbm, noise, step, mix, col, wood, leather, cloth, china, metal, enamel, painted, paper, stone, leaves
 ROOT = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../../..")
 
@@ -232,7 +233,7 @@ def behind(turn, lim=-.5):
 def things(name, dress=None, fine=1, room=5, small=2.4, extra=()):
     path = f"{ROOT}/build/cast/{name}.json"; D = json.load(open(path)) if os.path.exists(path) else {}; first = {}
     def make(piece):
-        parts = D[piece]["parts"]; L = []; joined = meets(parts); round_ = zones(parts)
+        own = SHAPES.get((name, piece)); L = own(D[piece]) if own else []; parts = D[piece]["parts"]; joined = meets(parts); round_ = zones(parts)
         for i, p in enumerate(parts):
             if min(p["z"]) <= 0: continue
             paint, den = (dress and dress(p)) or (by_material(p), 1); q = solid(p, paint, fine, joined[i]); big = max(p["z"]); q.den = den * (1.25 if big < 4 else 1 if big < 12 else .8 if big < 25 else .6); key = (p["s"], tuple(np.round(p["z"], 1)), tuple(p["k"]), p["m"], p["r"], tuple(joined[i]))
@@ -250,6 +251,11 @@ def things(name, dress=None, fine=1, room=5, small=2.4, extra=()):
 # HIDE: see behind(). fine: how round its round things are; small: up to this size, equal parts share a picture
 MORE = {**{f"shelf{n}": dict(HIDE=behind(lambda piece: (-1 if piece[:4] == "west" else 1, 0, 0)), fine=.56) for n in "ABC"},
         "storeedge": dict(fine=.44), "storeback": dict(fine=.55), "tubs": dict(fine=.64), "harbour": dict(fine=.7), "northwall": dict(fine=.85), "planets": dict(fine=.8), "bones": dict(fine=.8), "storeplaza": dict(fine=.5), "halls2": dict(fine=.85), "airing": dict(fine=.72), "dressing": dict(fine=.85)}
+def stairs(p):
+    """the white of the stairs in the hall: old ivory, not paper, for the sun comes straight at it"""
+    if not p["g"].endswith("Stairs") or p["m"] != "SmoothPlastic" or min(p["k"]) < 165: return None
+    return tin([v * k for v, k in zip(p["k"], (.76, .68, .57))], .8, .58, .5, (118, 92, 62)), 1
+MORE["hallway"] = dict(dress=stairs)
 def names(): return dict(re.findall(r'^\t(\w+) = "([CNRM]+)",$', open(ROOT + "/src/shared/Config/Casts.luau").read(), re.M))
 def module(name):
     maps = names()[name]; more = dict(MORE.get(name, {})); opts = {k: more.pop(k) for k in ("dress", "fine", "room", "small", "extra") if k in more}

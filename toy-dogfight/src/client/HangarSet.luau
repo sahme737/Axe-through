@@ -31,6 +31,7 @@ local Avatars = require(script.Parent.Avatars)
 local Cast = require(script.Parent.Story.Cast)
 local Quality = require(script.Parent.Controllers.Quality)
 local MeshKit = require(Shared.MeshKit)
+local Ui = require(Shared.Config.Ui)
 local PlaneModel = require(Shared.PlaneModel)
 local Theme = require(Shared.Config.Theme)
 
@@ -431,10 +432,10 @@ local function workshop(home: Instance)
 	mount = stand(V3(-1.76, 0, -1), HERO - V3(0, 0.5, 0.2))
 end
 
--- Judged in Studio, where lamps are much stronger close by than in our own pictures. front, right and winner shine into the
+-- Judged in Studio, where lamps are much stronger close by than in our own pictures. front and right shine into the
 -- pilots' faces: worked out from a Studio picture so that white skin stays a light grey. What the plane lost gets it back from jet,
 -- which is so narrow that it passes the owner by. All of it judged on white planes with GAIN=10 (docs/TECH.md)
-local LIGHT = { lamp = 0.3, lampBack = 7, lampAngle = 78, front = 0.38, right = 0.6, jet = 0.24, winner = 0.3, moon = 0.42, night = 0.26 }
+local LIGHT = { lamp = 0.3, lampBack = 7, lampAngle = 78, front = 0.38, right = 0.6, jet = 0.24, moon = 0.42, night = 0.26 }
 
 local function build(): Folder
 	local home = Instance.new("Folder")
@@ -447,12 +448,10 @@ local function build(): Folder
 	light(home, V3(-15, 21.5, -16.6), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 60, Range = 60, Brightness = LIGHT.moon, Color = rgb(128, 176, 255), Shadows = false })
 	light(home, V3(-14.3, 14, -16.4), "SpotLight", { Aim = V3(0, 2.2, 0), Angle = 120, Range = 40, Brightness = LIGHT.night, Color = rgb(110, 160, 255), Shadows = false })
 	light(home, V3(16.5, 14.3, -14.3), "SpotLight", { Aim = V3(8.8, 5.5, -6.6), Angle = 90, Range = 24, Brightness = 1.3, Color = rgb(120, 160, 230), Shadows = false })
-	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = LIGHT.front, Color = rgb(240, 236, 236), Shadows = false })
-	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = LIGHT.right, Color = rgb(255, 140, 70), Shadows = false })
+	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Name = "FrontLight", Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = LIGHT.front, Color = rgb(240, 236, 236), Shadows = false })
+	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Name = "RightLight", Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = LIGHT.right, Color = rgb(255, 140, 70), Shadows = false })
 	light(home, V3(4, 16, -6), "SpotLight", { Aim = V3(8, 11, -17), Angle = 110, Range = 24, Brightness = 2.5, Color = rgb(255, 206, 150), Shadows = false }) -- the tools on the wall
 	light(home, V3(-4, 15, 17.6), "SpotLight", { Name = "JetLight", Aim = HERO - X, Angle = 26, Range = 40, Brightness = LIGHT.jet, Color = rgb(240, 236, 236), Shadows = false })
-	-- and one for the best pilot on the end screen
-	light(home, V3(-12, 9, 20), "SpotLight", { Name = "Winner", Aim = V3(-3, 3, 6), Angle = 84, Range = 40, Brightness = LIGHT.winner, Color = rgb(255, 206, 156), Shadows = false, Enabled = false })
 	return home
 end
 
@@ -567,14 +566,44 @@ local STAND: { [string]: Spot } = {
 local crew: { [string]: Stood } = {}
 local bench: Folder? = nil
 
-function HangarSet.crew(people: { Person })
-	local spotlight: any = folder and folder:FindFirstChild("Winner", true)
-	if spotlight then
-		local star = #people > 0 and people[1].at == "star"
-		spotlight.Enabled = star
-		local jet: any = folder and folder:FindFirstChild("JetLight", true)
-		jet.Enabled = not star -- the winners stand in it
+local lens: (Shot) -> CFrame
+local function standing(spot: Spot): CFrame
+	local view = SHOTS[spot.shot]
+	local cf = lens(view)
+	local e = cf.Position
+	local ahead = (cf.LookVector * V3(1, 0, 1)).Unit
+	local p = ahead * spot.far + Y * (2.6 * spot.size - e.Y)
+	local wide = p:Dot(cf.LookVector) * math.tan(math.rad(view.fov / 2)) * aspect
+	p = e + p + cf.RightVector * (spot.x * 2 - 1) * wide
+	local feet = V3(p.X, 0.06, p.Z)
+	return CFrame.lookAt(feet, V3(e.X, feet.Y, e.Z)) * CFrame.Angles(0, math.rad(spot.turn), 0)
+end
+
+-- The two lamps that shine into your face on the menu stand to the winner on the end screen just as they do to you: seen from him
+-- (he looks along -Z) { where, what they aim at }. So he is as bright as you are there, wherever the screen puts him
+local FACE: { [string]: { Vector3 } } = {
+	FrontLight = { V3(-0.6, 15.3, -18), V3(3.5, 4.3, 0.4) },
+	RightLight = { V3(-12.2, 3.2, -6.3), V3(1.3, 4.3, 0.1) },
+}
+local lit: CFrame? = nil -- where he stands whom they follow
+local home: { [string]: CFrame } = {} -- their places on the menu
+local function follow(star: CFrame?)
+	if not folder or star == lit then
+		return
 	end
+	for name, from in FACE do
+		local lamp: any = folder:FindFirstChild(name, true)
+		local holder = lamp.Parent
+		home[name] = home[name] or holder.CFrame
+		holder.CFrame = if star then CFrame.lookAt((AT * star) * from[1], (AT * star) * from[2]) else home[name]
+	end
+	local jet: any = folder:FindFirstChild("JetLight", true)
+	jet.Enabled = star == nil -- the winners stand in it
+	lit = star
+end
+
+function HangarSet.crew(people: { Person })
+	follow(if #people > 0 and people[1].at == "star" then standing(STAND.star) else nil)
 	local want: { [string]: Person } = {}
 	for _, person in people do
 		want[person.at] = person
@@ -604,19 +633,6 @@ function HangarSet.crew(people: { Person })
 	end
 end
 
-local lens: (Shot) -> CFrame
-
-local function standing(spot: Spot): CFrame
-	local view = SHOTS[spot.shot]
-	local cf = lens(view)
-	local e = cf.Position
-	local ahead = (cf.LookVector * V3(1, 0, 1)).Unit
-	local p = ahead * spot.far + Y * (2.6 * spot.size - e.Y)
-	local wide = p:Dot(cf.LookVector) * math.tan(math.rad(view.fov / 2)) * aspect
-	p = e + p + cf.RightVector * (spot.x * 2 - 1) * wide
-	local feet = V3(p.X, 0.06, p.Z)
-	return CFrame.lookAt(feet, V3(e.X, feet.Y, e.Z)) * CFrame.Angles(0, math.rad(spot.turn), 0)
-end
 
 local function pose(stood: Stood)
 	local t = clock - stood.since
@@ -626,7 +642,11 @@ local function pose(stood: Stood)
 	local jump = if t < 0.9 and stood.star then math.abs(math.sin(t / 0.9 * math.pi * 2)) * 0.7 * (1 - t / 0.9) else 0
 	local breath = math.sin(clock * 1.7 + spot.x * 9)
 	local cheer = if stood.star and round > 3.6 and round < 4.6 then math.sin((round - 3.6) * math.pi) else 0
-	stood.mini.pose(AT * standing(spot) * CFrame.new(0, jump, 0), {
+	local at = standing(spot)
+	if stood.star then
+		follow(at)
+	end
+	stood.mini.pose(AT * at * CFrame.new(0, jump, 0), {
 		drop = 0.02 + breath * 0.012,
 		lean = V3(0, breath * 1.5, wave * -3),
 		head = V3(-3 + breath * 1.5, wave * 6, wave * 5),
@@ -713,8 +733,10 @@ function HangarSet.within(screen: UiKit.Screen, x: number, y: number): (number, 
 end
 
 -- whole: how wide plane and pilot are together at full size, in heights of the picture; most: never bigger than this; hand: from
--- his middle to his hand and a gap; nose: how far right of the middle he stands at most; apart: from the nose to his middle; up: see Shot
-local ROOM = { apart = 0.1435, whole = 1.25, most = 0.93, hand = 0.175, nose = 0.16, up = 0.1 }
+-- his middle to his hand and a gap; nose: how far right of the middle he stands at most; apart: from the nose to his middle
+local ROOM = { apart = 0.1435, whole = 1.25, most = 0.93, hand = 0.175, nose = 0.16 }
+-- a little smaller and lower than there is room for: the logo hangs over the tail. up: see Shot
+local LOGO = { desk = { k = 0.96, up = 0.06 }, phone = { k = 0.87, up = 0.03 } }
 function HangarSet.room(screen: UiKit.Screen, x: number)
 	local all = glass
 	if all then
@@ -722,17 +744,21 @@ function HangarSet.room(screen: UiKit.Screen, x: number)
 		local at = (x * screen.scale + screen.gui.AbsolutePosition.X - all.gui.AbsolutePosition.X) / all.glass.X
 		-- the narrower the picture left of the posters, the further back the lens stands: plane and pilot fit there side by side,
 		-- and the wing stays clear of the name and the doors under it
-		local k = math.clamp(at * wide / ROOM.whole, 0.55, ROOM.most)
+		local logo = if screen.height < Ui.Scale.small then LOGO.phone else LOGO.desk
+		local k = math.clamp(at * wide / ROOM.whole, 0.55, ROOM.most) * logo.k
 		SHOTS.home.fov = math.deg(2 * math.atan(math.tan(math.rad(HOME_FOV / 2)) / k))
-		SHOTS.home.up = ROOM.up
+		SHOTS.home.up = logo.up
 		local stands = math.min(at - ROOM.hand * k / wide, 0.5 + ROOM.nose * k / wide)
 		STAND.owner.x = stands
 		HangarSet.frame(math.min(2 * (stands - 0.5) - 2 * (ROOM.apart * k / wide - 0.0075), 0)) -- the nose never in his face
 	end
 end
 
+local stood = 0 -- seconds the camera has been here, with this light
+
 local function step(dt: number)
 	clock += dt
+	stood = if Lighting:FindFirstChild("FilmGrade") then 0 else stood + math.min(dt, 0.1)
 	tapped += dt
 	moved = math.min(moved + dt / 0.9, 1)
 	arrive = math.min(arrive + dt / 0.8, 1)
@@ -883,6 +909,8 @@ function HangarSet.show(on: boolean)
 		end
 		hold()
 		lensOn(true)
+		stood = 0
+		step(0) -- the camera is here from the first moment: Roblox lights only what is about it
 		RunService:BindToRenderStep("HangarSet", Enum.RenderPriority.Camera.Value + 2, step)
 		RunService:BindToRenderStep("HangarLight", Enum.RenderPriority.Last.Value + 1, hold) -- after Effects, which leans Ambient to the room
 	else
@@ -903,6 +931,10 @@ function HangarSet.model(): Instance?
 end
 function HangarSet.settled(): boolean
 	return folder ~= nil and not plain
+end
+
+function HangarSet.stood(): number
+	return if shown then stood else 0
 end
 
 function HangarSet.shown(): boolean

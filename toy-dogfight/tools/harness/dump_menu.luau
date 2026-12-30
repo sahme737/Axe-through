@@ -78,7 +78,7 @@ local function paint(root)
 				end
 				if p.Name == "Head" and not p:FindFirstChild("Mark") then
 					local s = p.Size
-					for _, spot in { { -0.17, 0.14, 0.1, 0.22 }, { 0.17, 0.14, 0.1, 0.22 }, { 0, -0.14, 0.24, 0.035 } } do
+					for _, spot in { { -0.17, 0.25, 0.1, 0.26 }, { 0.17, 0.25, 0.1, 0.26 }, { 0, -0.14, 0.24, 0.035 } } do
 						local e = h.env.Instance.new("MeshPart")
 						e:SetAttribute("Key", "avatar_eye_Plain")
 						e.Name, e.Color, e.Size = "Mark", rgb(38, 26, 28), V(spot[3] * s.X, spot[4] * s.Y, 0.03)
