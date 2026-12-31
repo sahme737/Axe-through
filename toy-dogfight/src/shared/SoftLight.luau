@@ -3,6 +3,8 @@
 -- (tools/blender/shaft.py; Theme.Picture.shaft, and Roblox's own soft smoke until that has an id): its sides and both ends run out to nothing.
 --
 --   SoftLight.beam(parent, from, to, options): { Beam }     a shaft from one attachment to the other; a list of one
+--   SoftLight.land(from, to, options, floor): (Vector3, number)   where a shaft from `from` towards `to` has to end, and how wide it is there, so that nothing
+--                                                            you can see of it is below `floor`. Water, glass and floors cut a beam in a hard line
 --   SoftLight.halo(part, color, wide, most): Beam            a round glow about a lamp, `wide` studs across (part: unseen, its X level)
 --   SoftLight.fade(beam, eye, far?): (number, number)        every frame, on the client: fainter while the lens flies through it, where the picture
 --                                                            would be seen from its edge, and with the distance, gone at `far`. -> how bright, 0..1, and how
@@ -24,6 +26,47 @@ local SoftLight = {}
 
 local WIDER = 1.45 -- the picture is hardly there in its outer third
 
+-- How bright it is at `k` of its way (0..1) and `side` of its half width (0..1): the picture and the fade along it together
+local function along(o: Shaft): { { number } }
+	return { { 0, 0 }, { 0.08, o.most }, { 0.4, o.most }, { 0.92, o.most * (o.last or 0.33) }, { 1, 0 } } -- the picture ends softly too; this holds if somebody gives it another one
+end
+function SoftLight.bright(o: Shaft, k: number, side: number): number
+	local much, was = 0, nil :: { number }?
+	for _, p in along(o) do
+		if was and k >= was[1] and k <= p[1] then
+			much = was[2] + (p[2] - was[2]) * (k - was[1]) / (p[1] - was[1])
+		end
+		was = p
+	end
+	local t = k * 2 - 1
+	return much * math.max(1 - t * t, 0) ^ 2 * math.max(1 - side * side, 0) ^ 2
+end
+
+local FAINT = 0.004 -- one of the 256 steps of a screen
+function SoftLight.land(from: Vector3, to: Vector3, o: Shaft, floor: number): (Vector3, number)
+	local line = to - from
+	local dip = math.sqrt(math.max(1 - line.Unit.Y ^ 2, 0)) * WIDER / 2 -- it turns to the lens: its side may point down
+	for share = 1, 0.1, -0.02 do
+		local far = o.near + (o.far - o.near) * share
+		local clear = true
+		for i = 1, 24 do
+			local k = i / 24
+			local side = 1
+			while side > 0 and SoftLight.bright(o, k, side) < FAINT do
+				side -= 0.05
+			end
+			if side > 0 and from.Y + line.Y * share * k - dip * side * (o.near + (far - o.near) * k) < floor then
+				clear = false
+				break
+			end
+		end
+		if clear then
+			return from + line * share, far
+		end
+	end
+	return from + line * 0.1, o.near
+end
+
 local function key(at: number, much: number): NumberSequenceKeypoint
 	return NumberSequenceKeypoint.new(at, 1 - much)
 end
@@ -43,14 +86,11 @@ function SoftLight.beam(parent: Instance, from: Attachment, to: Attachment, o: S
 	beam.Segments = 12 -- in one piece a widening beam folds along its diagonal
 	beam.Width0, beam.Width1 = o.near * WIDER, o.far * WIDER
 	dress(beam, o.color, o.glow or 1)
-	local last = o.last or 0.33
-	beam.Transparency = NumberSequence.new({
-		key(0, 0), -- the picture ends softly too; this holds if somebody gives it another one
-		key(0.08, o.most),
-		key(0.4, o.most),
-		key(0.92, o.most * last),
-		key(1, 0),
-	})
+	local keys: { NumberSequenceKeypoint } = {}
+	for i, p in along(o) do
+		keys[i] = key(p[1], p[2])
+	end
+	beam.Transparency = NumberSequence.new(keys)
 	beam.Parent = parent
 	return { beam }
 end

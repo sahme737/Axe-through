@@ -14,7 +14,13 @@ local Y, Z, ZERO = Vector3.yAxis, Vector3.zAxis, Vector3.zero
 local M = Enum.Material
 local span, ease, mix, breath = Tl.span, Tl.ease, Tl.mix, Tl.breath
 
-export type Scene = { draw: (number) -> (), lamps: { [string]: { Light } }, hide: { string }?, who: { [string]: () -> (CFrame, number) } } -- who: middle of the face or thing (faces look along -Z), how high it is
+export type Scene = {
+	draw: (number) -> (),
+	lamps: { [string]: { Light } },
+	hide: { string }?,
+	alone: boolean?,
+	who: { [string]: () -> (CFrame, number) },
+} -- alone: the lamps of the house are off now; who: middle of the face or thing (faces look along -Z), how high it is
 local Opening = {}
 
 local S = 1.25 -- how big a mini is: about five studs with his boots on
@@ -456,14 +462,15 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 		local hits: { { any } } = {
 			{ BOMB, CUP + v3(0, 6, 0), 8, 6 },
 			{ LOST, PLANES[3] + v3(0, 1.4, 0), 5.4, 6 },
-			{ HIT, flight(HIT), 4, 5 },
-			{ FALL, flight(FALL), 9, 6 },
+			-- in Studio a strong one turns the wall and its picture white: weak, short, and the second on the side away from the wall
+			{ HIT, flight(HIT), 4, 1, 26 },
+			{ FALL, flight(FALL), 9, 0.8, 28, v3(10, 0, 0) },
 			{ BOMBS[1], v3(6, 1, 18.4), 5, 6 },
 			{ BOMBS[2], v3(9, 1, 4.6), 5, 0 }, -- fire and smoke only: three flashes in a second would be too many for some eyes
 			{ BOMBS[3], v3(-9, 1, 19), 5, 6 },
 			{ CRASH, away(CRASH - 0.25, true) + v3(-8, 5.4, 0), 9, 6 },
 		}
-		local light, spot = 0, CUP
+		local light, spot, reach = 0, CUP, 56
 		for i, one in hits do
 			local s = T - (one[1] :: number)
 			if (i > 4) == (T >= GO) then -- the last three use the first three again
@@ -471,10 +478,11 @@ local function build(parent: Instance, origin: CFrame, real: boolean, crew: { nu
 			end
 			local bright = Fx.pulse(s, one[4] :: number)
 			if bright > 0 then
-				light, spot = bright, one[2]
+				light, spot, reach = bright, one[2] + (one[6] or ZERO), one[5] or 56
 			end
 		end
 		flash:SetAttribute("Now", light);
+		(flash :: PointLight).Range = reach;
 		(flash.Parent :: BasePart).CFrame = at(spot + v3(0, 3, 3))
 		-- the blast threw it aside: Hatch comes down where it was
 		set.groups.seat.place(origin * (if T < STAND then cfn(-2.4, 1.1, 4.2) else cfn(-20, 1.1, -3) * ang(0, 1, 0)))

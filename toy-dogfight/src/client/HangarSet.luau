@@ -452,7 +452,7 @@ end
 -- Judged in Studio, where lamps are much stronger close by than in our own pictures. front and right shine into the
 -- pilots' faces: worked out from a Studio picture so that white skin stays a light grey. What the plane lost gets it back from jet,
 -- which is so narrow that it passes the owner by. All of it judged on white planes with GAIN=10 (docs/TECH.md)
-local LIGHT = { lamp = 0.3, lampBack = 7, lampAngle = 78, front = 0.38, right = 0.6, jet = 0.24, moon = 0.42, night = 0.26 }
+local LIGHT = { lamp = 0.3, lampBack = 7, lampAngle = 78, front = 0.38, right = 0.6, jet = 0.24, moon = 0.42, night = 0.26, vice = 3.4 }
 
 local function build(): Folder
 	local home = Instance.new("Folder")
@@ -468,6 +468,7 @@ local function build(): Folder
 	light(home, V3(6.6, 15.4, 17.6), "SpotLight", { Name = "FrontLight", Aim = V3(0, 4.4, 0), Angle = 60, Range = 40, Brightness = LIGHT.front, Color = rgb(240, 236, 236), Shadows = false })
 	light(home, V3(16.5, 3.3, 4.4), "SpotLight", { Name = "RightLight", Aim = V3(2.2, 4.4, 0), Angle = 80, Range = 24, Brightness = LIGHT.right, Color = rgb(255, 140, 70), Shadows = false })
 	light(home, V3(4, 16, -6), "SpotLight", { Aim = V3(8, 11, -17), Angle = 110, Range = 24, Brightness = 2.5, Color = rgb(255, 206, 150), Shadows = false }) -- the tools on the wall
+	light(home, V3(-16, 8.5, 3), "SpotLight", { Name = "ViceLight", Aim = V3(-12.2, 3.4, -7.8), Angle = 36, Range = 22, Brightness = LIGHT.vice, Color = rgb(255, 214, 170), Shadows = false }) -- dark iron on the left; past the plane
 	light(home, V3(-4, 15, 17.6), "SpotLight", { Name = "JetLight", Aim = HERO - X, Angle = 26, Range = 40, Brightness = LIGHT.jet, Color = rgb(240, 236, 236), Shadows = false })
 	return home
 end

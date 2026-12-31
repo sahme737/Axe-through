@@ -60,13 +60,14 @@ function SunBeams.start(parent: Instance, textures: { [string]: string })
 	holder.Parent = parent
 	for _, bay in S.bays do
 		local long = math.min((bay.at.Y - 0.5) / sun.Y, S.reach)
-		local to = bay.at - sun * long
+		local shaft: SoftLight.Shaft = { name = "Shaft", color = S.color, near = bay.wide, far = bay.wide * 1.15, most = 1 - S.clear }
+		local to, wide = SoftLight.land(bay.at, bay.at - sun * long, shaft, 0)
+		shaft.far, long = wide, (to - bay.at).Magnitude
 		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
 		a.Name, b.Name = "Pane", "Floor"
 		a.CFrame, b.CFrame = CFrame.new(bay.at), CFrame.new(to)
 		a.Parent, b.Parent = holder, holder
-		local beam =
-			SoftLight.beam(holder, a, b, { name = "Shaft", color = S.color, near = bay.wide, far = bay.wide * 1.15, most = 1 - S.clear })[1]
+		local beam = SoftLight.beam(holder, a, b, shaft)[1]
 		beam.Enabled = false
 		local box = holder:Clone()
 		box:ClearAllChildren()

@@ -375,15 +375,19 @@ local function lights(k: Kit)
 	for i, p in { v3(-105, 90, 150), v3(5, 90, 150), v3(115, 90, 150), v3(-75, 160, 60) } do -- where sunbeams start
 		k:box(Vector3.one * 0.4, p, C.clear, { shadow = false, name = "SunSpot" }):SetAttribute("Wide", if i == 4 then 80 else 78)
 	end
-	-- shafts of low sun in the steam, from the panes down to the water along the sun's own direction
+	-- shafts of low sun in the steam, from the panes down along the sun's own direction. They end above the water (the last number: its height) and before the north wall: seen
+	-- through the lens a beam in the water stops in a hard line. The two over the bath begin higher up, or they would be short
 	local from = k:box(Vector3.one * 0.4, v3(0, 0, 0), C.clear, { shadow = false, name = "SunShafts" })
 	local sun = v3(-0.42, -0.26, -0.87)
-	for i, s in { { -106, 98, 150, 20 }, { 6, 116, 150, 15 }, { 114, 98, 150, 20 }, { -68, 158, 60, 30 } } do
+	for i, s in { { -106, 104, 150, 20, WATER }, { 6, 122, 150, 15, Map.Tub.water }, { 114, 118, 150, 17, Map.Tub.water }, { -68, 158, 60, 30, WATER } } do
 		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 		local top = v3(s[1], s[2], s[3])
-		a0.CFrame, a1.CFrame = CFrame.new(top), CFrame.new(top + sun * ((s[2] - WATER) / 0.26 * 0.62))
+		local shaft: SoftLight.Shaft = { name = "SunShaft", color = rgb(255, 196, 124), near = s[4], far = s[4] * 1.7, most = 0.3 - i % 3 * 0.04 }
+		local foot, wide = SoftLight.land(top, top + sun * math.min((s[2] - s[5]) / 0.26, (s[3] + 150) / 0.87), shaft, s[5] + 1)
+		shaft.far = wide
+		a0.CFrame, a1.CFrame = CFrame.new(top), CFrame.new(foot)
 		a0.Parent, a1.Parent = from, from
-		SoftLight.beam(from, a0, a1, { name = "SunShaft", color = rgb(255, 196, 124), near = s[4], far = s[4] * 1.7, most = 0.3 - i % 3 * 0.04 })
+		SoftLight.beam(from, a0, a1, shaft)
 	end
 	for _, p in { v3(-20, 64, 38), v3(110, 64, 20) } do
 		k:box(Vector3.one * 0.4, p, C.clear, { shadow = false, name = "SteamSpot" })

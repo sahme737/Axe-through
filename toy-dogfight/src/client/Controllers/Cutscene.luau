@@ -145,6 +145,20 @@ local function lens(on: boolean)
 	end
 end
 
+local lampsOf: { of: Instance?, list: { Light } } = { of = nil, list = {} }
+local function houseLamps(): { Light }
+	local house = Stage.house()
+	if lampsOf.of ~= house then
+		lampsOf = { of = house, list = {} }
+		for _, d in if house then house:GetDescendants() else {} do
+			if d:IsA("Light") then
+				table.insert(lampsOf.list, d)
+			end
+		end
+	end
+	return lampsOf.list
+end
+
 local function light(r: Run, shot: Story.Shot)
 	local look = Films.look(r.film, r.T)
 	local plain = ctx.Quality.level() == "Low" -- no shadows: the sun would shine through the walls
@@ -177,6 +191,11 @@ local function light(r: Run, shot: Story.Shot)
 	end
 	local scene = r.set.scene
 	if scene then
+		if scene.alone and r.set.real then
+			for _, one in houseLamps() do
+				lend(one, "Enabled", false)
+			end
+		end
 		Films.light(scene, look)
 	end
 end

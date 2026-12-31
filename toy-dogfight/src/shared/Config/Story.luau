@@ -159,19 +159,20 @@ Story.Looks = {
 	deck = look(v3(0.62, 0.24, -0.75), 3.4, rgb(76, 88, 102), 0.22, rgb(255, 238, 224), 0.2, 0.04, 0.6),
 	-- the museum: moon through the dome
 	museum = look(v3(0.25, 0.86, -0.44), 1.5, rgb(38, 46, 72), 0.1, rgb(228, 238, 255), 0.28, -0.02, 0.8),
+	hall = look(v3(0.25, 0.86, -0.44), 2.6, rgb(74, 86, 122), 0.4, rgb(232, 240, 255), 0.22, -0.02, 0.6), -- the whole of it, and he is easy to find
 	eyes = look(v3(0.25, 0.86, -0.44), 0.6, rgb(28, 32, 50), 0.12, rgb(246, 234, 236), 0.3, 0.02, 0.45),
 	roof = look(v3(-0.3, 0.6, 0.75), 1.4, rgb(44, 54, 74), 0.1, rgb(232, 240, 250), 0.24, -0.04, 0.25),
 	cage = look(LOW, 0.7, rgb(38, 42, 60), 0.12, rgb(246, 240, 238), 0.28, 0, 0.6),
 	dusk = look(
 		LOW,
 		0.12,
-		rgb(20, 26, 44),
+		rgb(34, 42, 64),
 		0.08,
 		rgb(222, 232, 252),
 		0.3,
 		-0.06,
 		0.8,
-		{ sky = 0.15, dial = 0.2, key = 0.1, fill = 0.4, jar = 0, candle = 0.3, again = 0.2, cage = 0.2 }
+		{ sky = 0.15, dial = 0.2, key = 0.1, fill = 0.6, jar = 0, candle = 0.3, again = 0.2, cage = 0.2 }
 	),
 } :: { [string]: Look }
 
@@ -686,7 +687,7 @@ Story.Films = {
 				name = "museum",
 				to = 2.4,
 				play = -2.4,
-				look = "museum",
+				look = "hall",
 				who = { "rook", "skull" },
 				wide = true,
 				from = { v3(-27, 7, 19), v3(-4, 16, -24), 54 },
@@ -696,7 +697,7 @@ Story.Films = {
 				name = "hall",
 				to = 5.8,
 				play = 0,
-				look = "museum",
+				look = "hall",
 				who = { "rook" },
 				wide = true,
 				from = { v3(-15, 1.6, 21), v3(1, 19, -40), 58 },

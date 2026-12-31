@@ -190,6 +190,11 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local p = Pen.new(model, origin)
 	tub(model, p)
 	local ship = Props.star(model, "galleon")
+	for _, d in model:GetDescendants() do -- its guns are cold: a glowing mouth looks like a yellow disc from near
+		if d:IsA("BasePart") and d.Material == M.Neon and d:FindFirstAncestor("GalleonCannon") then
+			d.Material, d.Color = M.SmoothPlastic, rgb(16, 14, 16)
+		end
+	end
 	p.block(L.oak, v3(19, 0.7, 4), v3(-15, DECK, -3)) -- the plank
 	p.block(L.walnut, v3(1, 1.2, 4.4), v3(-7.4, DECK + 0.3, -3))
 	for i = 0, 5 do
@@ -278,6 +283,14 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				{ Range = 36, Brightness = 1.8, Angle = 60, Color = rgb(255, 206, 160), Shadows = false }
 			),
 		},
+		stare = { -- on Hatch's face, from where he looks
+			Living.lamp(
+				model,
+				origin * CFrame.lookAt(v3(-9, 15, 5), v3(-18.6, 14, -2)),
+				"SpotLight",
+				{ Range = 26, Brightness = 0.9, Angle = 30, Color = rgb(255, 226, 198), Shadows = false }
+			),
+		},
 		cry = { -- on Maddox, from where we stand
 			Living.lamp(
 				model,
@@ -315,6 +328,7 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	local function draw(T: number)
 		Living.only(lamps.ship, T < RAID)
 		Living.only(lamps.cry, T >= 13 and T < RAID)
+		Living.only(lamps.stare, T >= 7.6 and T < 10.4)
 		Living.only(lamps.rook, T >= 4.6 and T < 7.6)
 		ship.pose(origin * cfn(3, -1, 0) * ang(0, rad(8), 0), { clock = T })
 		dust(origin * v3(-18, 13, -2), T, if T < COCKPIT then 0.6 else 0)

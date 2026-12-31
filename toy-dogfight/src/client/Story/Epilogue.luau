@@ -165,8 +165,17 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	}
 
 	local dust = Fx.air(model, 40, 15, false)
-	local function draw(T: number)
+	local scene: any = { lamps = lamps, hide = evening.hide, alone = false }
+	function scene.draw(T: number)
 		evening.draw(T)
+		-- the last picture: the same four lamps from its first moment to its end, and none of the house. One more that goes on takes
+		-- the place of another on the wall behind, and the wall jumps
+		local last = T >= 8.4
+		scene.alone = last
+		for _, name in { "sky", "dial", "candle" } do
+			Living.only(lamps[name], not last)
+		end
+		Living.only(lamps.box, last)
 		Living.only(lamps.cage, T >= 5 and T < 8.4) -- he is not in the last picture
 		Living.only(lamps.again, T < 5)
 		-- you, on a box that somebody left here: elbows on your knees
@@ -211,9 +220,9 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 		local rise = ease(T, 9.6, 10.6)
 		local turn = (T - 10.7) * 2.2
 		doll.place(m.cf * cfn(0, 2.76 - 2.9 * (1 - rise), 0) * ang(0, math.pi + (if turn < 0 then turn else 0), 0)) -- and stops, looking at you
-		glow:SetAttribute("Now", open * 0.3 * Fx.flicker(T, 3))
-		stage[1]:SetAttribute("Now", rise * 0.32)
-		stage[2]:SetAttribute("Now", rise * 0.26)
+		glow:SetAttribute("Now", 0.03 + open * 0.27)
+		stage[1]:SetAttribute("Now", 0.03 + rise * 0.29)
+		stage[2]:SetAttribute("Now", 0.03 + rise * 0.23)
 	end
 	local who = table.clone(evening.who)
 	who.you = function()
@@ -225,7 +234,8 @@ function Epilogue.build(parent: Instance, origin: CFrame, real: boolean, crew: {
 	who.box = function()
 		return m.cf * cfn(0, 3, 0), 5
 	end
-	return { draw = draw, lamps = lamps, hide = evening.hide, who = who }
+	scene.who = who
+	return scene
 end
 
 return Epilogue

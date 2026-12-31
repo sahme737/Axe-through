@@ -418,7 +418,9 @@ do
 end
 -- Sheets of light: each fills a big part of the picture once more
 for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
-	for level, w in require("../tools/harness/layers").map(H, map, 5) do
+	local levels, cut, where = require("../tools/harness/layers").map(H, map, 5)
+	assert(cut < 0.008, `{map}: a hard line of {cut} between {where}`)
+	for level, w in levels do
 		assert(w.most <= 4, `{map}, {level}: {w.most} sheets over each other, seen from {w.from}`)
 	end
 end

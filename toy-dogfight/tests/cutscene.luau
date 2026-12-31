@@ -361,8 +361,10 @@ for _, soon in { true, false } do
 	tap()
 	run(4)
 	if not soon then
-		Cutscene.play("bigbones", function()
-			ended += 1
+		h.spawn(function() -- it waits for its set: called from here, this script would end without a word
+			Cutscene.play("bigbones", function()
+				ended += 1
+			end)
 		end)
 		run(3)
 	end
@@ -571,4 +573,30 @@ h.workspace:SetAttribute("Film", "bigbones " .. Story.Films.bigbones.time - 1)
 run(3.2)
 assert(not Cutscene.playing(), "to its end")
 assert(things() == before.things, "nothing stays behind")
+-- the last picture of the epilogue: the lamps of the house are off, its own stay the same ones; then the house has its light back
+local function lit(where)
+	local on = 0
+	for _, d in where:GetDescendants() do
+		on += if d:IsA("Light") and d.Enabled then 1 else 0
+	end
+	return on
+end
+local house = lit(h.workspace.House)
+assert(house > 0)
+h.workspace:SetAttribute("Film", "epilogue box")
+for _ = 1, 200 do
+	if h.workspace:FindFirstChild("Film") then
+		break
+	end
+	run(FPS)
+end
+run(0.3)
+assert(lit(h.workspace.House) == 0, "none of the house")
+local own = lit(h.workspace.Film)
+for _ = 1, 14 do
+	run(0.2)
+	assert(lit(h.workspace.Film) == own and own == 4, `the same four, not {lit(h.workspace.Film)}`)
+end
+run(2)
+assert(not Cutscene.playing() and lit(h.workspace.House) == house, "and back")
 print("cutscenes ok: " .. #noises .. " sounds, " .. #tracks .. " changes of music")

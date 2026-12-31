@@ -61,6 +61,79 @@ function Layers.most(beams, eye, step, reach)
 	return most, where
 end
 
+-- Where a shaft goes through water, a pane or a floor: Roblox draws one see-through thing before the other, and nothing of a beam behind the material Glass,
+-- so what the eye can see of it stops there in a hard line. -> the worst such step in brightness (1/256 is one step of a screen) and where
+function Layers.cuts(root, seen) -- seen(beam): is it one of ours
+	local panes = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency > 0 and d.Transparency < 1 then
+			local z = { d.Size.X, d.Size.Y, d.Size.Z }
+			table.sort(z)
+			if z[2] >= 6 or d.Name == "Water" then -- cups and drops hide a beam only where they are
+				local cf = d.CFrame
+				table.insert(panes, {
+					name = d.Parent.Name .. "/" .. d.Name, p = cf.Position, x = cf.XVector, y = cf.YVector, z = cf.ZVector, half = d.Size / 2,
+					much = if d.Material.Name == "Glass" then 1 else 1 - d.Transparency,
+				})
+			end
+		end
+	end
+	local worst, where = 0, "nothing"
+	local function through(a, b, light, beam) -- does the line a-b go into or out of a pane
+		for _, q in panes do
+			if light * q.much > worst then
+				local u, v = a - q.p, b - q.p
+				local lo, hi = 0, 1
+				for _, axis in { { q.x, q.half.X }, { q.y, q.half.Y }, { q.z, q.half.Z } } do
+					local s, e = u:Dot(axis[1]), v:Dot(axis[1])
+					if math.abs(e - s) < 1e-6 then
+						if math.abs(s) > axis[2] then
+							hi = -1
+						end
+					else
+						local m, n = (-axis[2] - s) / (e - s), (axis[2] - s) / (e - s)
+						lo, hi = math.max(lo, math.min(m, n)), math.min(hi, math.max(m, n))
+					end
+				end
+				if lo <= hi then
+					worst, where = light * q.much, `{beam.Name} and {q.name} at {a:Lerp(b, lo)}`
+				end
+			end
+		end
+	end
+	for _, s in Layers.beams(root) do
+		if seen(s.beam) then
+			local keys, line = s.beam.Transparency.Keypoints, s.b - s.a
+			local one = line:Cross(if math.abs(line.Unit.Y) < 0.9 then Layers.up else Layers.right).Unit
+			local two = line.Unit:Cross(one)
+			local function light(k, side)
+				local much = 0
+				for i = 2, #keys do
+					if k >= keys[i - 1].Time and k <= keys[i].Time then
+						much = 1 - (keys[i - 1].Value + (keys[i].Value - keys[i - 1].Value) * (k - keys[i - 1].Time) / (keys[i].Time - keys[i - 1].Time))
+					end
+				end
+				return much * math.max(1 - (k * 2 - 1) ^ 2, 0) ^ 2 * math.max(1 - side * side, 0) ^ 2 -- the picture: tools/blender/shaft.py
+			end
+			for turn = 0, 330, 30 do -- it turns to the lens: any way round is possible
+				local out = one * math.cos(math.rad(turn)) + two * math.sin(math.rad(turn))
+				for side = 0, 0.9, 0.15 do
+					local was
+					for i = 0, 24 do
+						local k = i / 24
+						local at = s.a + line * k + out * (side * (s.w0 + (s.w1 - s.w0) * k))
+						if was then
+							through(was, at, light(k - 0.5 / 24, side), s.beam)
+						end
+						was = at
+					end
+				end
+			end
+		end
+	end
+	return worst, where
+end
+
 -- Ran by itself, and by tests/lighten.luau
 function Layers.map(H, map, step)
 	local h = H.new({ side = "server", quiet = true })
@@ -71,6 +144,10 @@ function Layers.map(H, map, step)
 	if map == "House" then -- its sunbeams are the client's own
 		h.require("Client/SunBeams").start(root, h.require("Shared/Config/Effects").Textures)
 	end
+	Layers.up, Layers.right = h.env.Vector3.new(0, 1, 0), h.env.Vector3.new(1, 0, 0)
+	local cut, at = Layers.cuts(root, function(beam)
+		return beam.Name == "Halo" or beam.Name:find("Shaft") ~= nil
+	end)
 	local beams = Layers.beams(root)
 	local rooms, holes = {}, {}
 	for _, r in Layout.Rooms do
@@ -133,7 +210,7 @@ function Layers.map(H, map, step)
 		end
 		out[level] = { most = worst, from = from, way = way, beams = #beams }
 	end
-	return out
+	return out, cut, at
 end
 
 return Layers

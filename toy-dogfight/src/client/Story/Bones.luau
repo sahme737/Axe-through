@@ -306,7 +306,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		model,
 		origin,
 		"SpotLight",
-		{ Range = 26, Brightness = 0, Angle = 46, Color = rgb(255, 214, 178), Shadows = false }
+		{ Range = 34, Brightness = 0, Angle = 50, Color = rgb(255, 214, 178), Shadows = false }
 	)
 	lamps.walks = { follows }
 	local moonbeam = Living.shaft(model, origin * cfn(1, 88, 8), origin * cfn(2, 0, 2), 16, 1.4, rgb(168, 196, 255), 0.93)
@@ -365,7 +365,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		local froze = ease(T, WAKE + 0.35, WAKE + 0.5)
 		local turned = ease(T, 11.5, 12.9)
 		local at = v3(mix(-17, STOOD.X, walk), 0.05 + math.abs(step) * 0.12, mix(-2, STOOD.Z, walk))
-		follows:SetAttribute("Now", if T < 3.4 then 0.8 else 0);
+		follows:SetAttribute("Now", if T < 3.4 then 2.4 else 0);
 		(follows.Parent :: BasePart).CFrame = origin * CFrame.lookAt(at + v3(-7, 11, 9), at + v3(0, 4, 0))
 		local facing = mix(-96, -180, arrived) -- to the case: his face to us
 		local base = origin * cfn(at) * ang(0, rad(facing - turned * 192), 0)

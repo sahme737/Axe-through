@@ -828,19 +828,19 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			plane.spin(if squad then T * ease(T, 29, 31) + i else i)
 		end
 		lamps.engines[1]:SetAttribute("Now", if T >= 35 and not dark then 2.4 * Fx.flicker(T, 2) else 0)
-		-- searchlights, up through the dust. One of them finds the lens
+		-- searchlights, up through the dust, across the picture: towards the lens they would fold, and show an edge
 		for i, beam in beams do
 			local a = T * (0.5 + i * 0.13) + i * 1.9
 			local from: Vector3 = HEADS[i]
-			local to: Vector3 = from + v3(math.sin(a) * 34, 24 + math.sin(a * 0.7 + i) * 16, 26 + math.cos(a * 0.8) * 12)
+			local to: Vector3 = from + v3(math.sin(a) * 30, 34 + math.sin(a * 0.7 + i) * 8, 5 + math.cos(a * 0.8) * 3)
 			if i == 3 then -- the one on the gate looks down into the yard
-				to = v3(math.sin(T * 0.75 - 0.6) * 26, 1, 34)
+				to = v3(math.sin(T * 0.75 - 0.6) * 26, 1, 22)
 			end
 			if dark and i == 4 then -- the one that finds you, on its way over your hiding place
 				from, to = v3(30, 24, 30), v3(17.4 + (T - 41.05) * 16, 1, 47)
 			end
 			if shop then
-				beam(inside.cf * from :: Vector3, inside.cf * to :: Vector3, if dark then 0.5 else 1.5)
+				beam(inside.cf * from :: Vector3, inside.cf * to :: Vector3, if dark then 0.5 else 1)
 			else
 				beam(origin * OUT, origin * (OUT + Y), 0)
 			end
