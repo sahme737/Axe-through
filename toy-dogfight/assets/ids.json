@@ -1,0 +1,1027 @@
+{
+ "meshes": {
+  "talon": {
+   "talon_fuselage_Paint": "rbxassetid://115350574882771",
+   "talon_fuselage_Team": "rbxassetid://96434410347916",
+   "talon_wingL_Paint": "rbxassetid://130532530467280",
+   "talon_wingL_Team": "rbxassetid://128594640681592",
+   "talon_wingR_Paint": "rbxassetid://136786672840096",
+   "talon_wingR_Team": "rbxassetid://118578177787649",
+   "talon_tail_Team": "rbxassetid://85961322694853",
+   "talon_engine_Steel": "rbxassetid://75373782732435",
+   "talon_wheels_Shell": "rbxassetid://91843892729895"
+  },
+  "talonMenu": {
+   "talonMenu_fuselage_Paint": "rbxassetid://76450138786346",
+   "talonMenu_fuselage_Team": "rbxassetid://129118742633422",
+   "talonMenu_wingL_Paint": "rbxassetid://116639198357792",
+   "talonMenu_wingL_Team": "rbxassetid://89593774646142",
+   "talonMenu_wingR_Paint": "rbxassetid://128775093233127",
+   "talonMenu_wingR_Team": "rbxassetid://87009577411386",
+   "talonMenu_tail_Team": "rbxassetid://89804192614448",
+   "talonMenu_engine_Steel": "rbxassetid://80174185713136",
+   "talonMenu_cockpit_Dark": "rbxassetid://101115334866970",
+   "talonMenu_cockpit_Canopy": "rbxassetid://80597711053408",
+   "talonMenu_wheels_Shell": "rbxassetid://84638400435635",
+   "talonMenu_wheels_Rubber": "rbxassetid://85542163967484"
+  },
+  "manta": {
+   "manta_fuselage_Stealth": "rbxassetid://130821524971643",
+   "manta_wingL_Stealth": "rbxassetid://76293241028302",
+   "manta_wingL_Team": "rbxassetid://133508535276333",
+   "manta_wingR_Stealth": "rbxassetid://129923311304861",
+   "manta_wingR_Team": "rbxassetid://76039327174460",
+   "manta_cockpit_Dark": "rbxassetid://120753167486779",
+   "manta_engine_Burnt": "rbxassetid://83380380126570"
+  },
+  "mantaMenu": {
+   "mantaMenu_fuselage_Stealth": "rbxassetid://107517550822773",
+   "mantaMenu_wingL_Stealth": "rbxassetid://76293241028302",
+   "mantaMenu_wingL_Team": "rbxassetid://108947694039193",
+   "mantaMenu_wingR_Stealth": "rbxassetid://129923311304861",
+   "mantaMenu_wingR_Team": "rbxassetid://139846267262968",
+   "mantaMenu_cockpit_Dark": "rbxassetid://112796970461020",
+   "mantaMenu_engine_Burnt": "rbxassetid://80930889577732",
+   "mantaMenu_wheels_Rubber": "rbxassetid://117539755488804"
+  },
+  "arrow": {
+   "arrow_fuselage_Stealth": "rbxassetid://129296047638004",
+   "arrow_fuselage_Team": "rbxassetid://91333097872153",
+   "arrow_wingL_Stealth": "rbxassetid://102362447861179",
+   "arrow_wingL_Team": "rbxassetid://71041607475869",
+   "arrow_wingR_Stealth": "rbxassetid://110240342439195",
+   "arrow_wingR_Team": "rbxassetid://99427200167789",
+   "arrow_engine_Stealth": "rbxassetid://107705731978790",
+   "arrow_engine_Team": "rbxassetid://78782215000393",
+   "arrow_engine_Steel": "rbxassetid://113947311969281",
+   "arrow_tail_Team": "rbxassetid://140054660058057",
+   "arrow_wheels_Trim": "rbxassetid://122786306796115"
+  },
+  "arrowMenu": {
+   "arrowMenu_fuselage_Stealth": "rbxassetid://93357475835290",
+   "arrowMenu_fuselage_Team": "rbxassetid://98404372182046",
+   "arrowMenu_wingL_Stealth": "rbxassetid://81412969280750",
+   "arrowMenu_wingL_Team": "rbxassetid://121132542326217",
+   "arrowMenu_wingR_Stealth": "rbxassetid://107266320510490",
+   "arrowMenu_wingR_Team": "rbxassetid://88426333014653",
+   "arrowMenu_engine_Stealth": "rbxassetid://94335472837583",
+   "arrowMenu_engine_Team": "rbxassetid://112984342028410",
+   "arrowMenu_engine_Steel": "rbxassetid://130655565764416",
+   "arrowMenu_tail_Team": "rbxassetid://132229964828407",
+   "arrowMenu_wheels_Trim": "rbxassetid://101782541084456",
+   "arrowMenu_cockpit_Dark": "rbxassetid://85836199554122",
+   "arrowMenu_cockpit_Canopy": "rbxassetid://116556399217597",
+   "arrowMenu_wheels_Rubber": "rbxassetid://90171724530372"
+  },
+  "grizzly": {
+   "grizzly_fuselage_Paint": "rbxassetid://117297934815331",
+   "grizzly_wingL_Paint": "rbxassetid://80933868846414",
+   "grizzly_wingL_Team": "rbxassetid://120937131961516",
+   "grizzly_wingR_Paint": "rbxassetid://135003323923656",
+   "grizzly_wingR_Team": "rbxassetid://106591059691456",
+   "grizzly_engine_Paint": "rbxassetid://116689199554373",
+   "grizzly_engine_Team": "rbxassetid://123261875104512",
+   "grizzly_engine_Steel": "rbxassetid://72081081642957",
+   "grizzly_engine_Gun": "rbxassetid://135521213513347",
+   "grizzly_tail_Team": "rbxassetid://86009449936135",
+   "grizzly_wheels_Trim": "rbxassetid://125651730401361"
+  },
+  "grizzlyMenu": {
+   "grizzlyMenu_fuselage_Paint": "rbxassetid://115964256705092",
+   "grizzlyMenu_wingL_Paint": "rbxassetid://74202031635137",
+   "grizzlyMenu_wingL_Team": "rbxassetid://112906242654784",
+   "grizzlyMenu_wingR_Paint": "rbxassetid://99926416092906",
+   "grizzlyMenu_wingR_Team": "rbxassetid://82202356160250",
+   "grizzlyMenu_engine_Paint": "rbxassetid://75363246180370",
+   "grizzlyMenu_engine_Team": "rbxassetid://135808990737802",
+   "grizzlyMenu_engine_Steel": "rbxassetid://129297982789104",
+   "grizzlyMenu_engine_Gun": "rbxassetid://137328595971991",
+   "grizzlyMenu_tail_Team": "rbxassetid://121579893435065",
+   "grizzlyMenu_wheels_Trim": "rbxassetid://99932917067814",
+   "grizzlyMenu_cockpit_Dark": "rbxassetid://83264433407768",
+   "grizzlyMenu_cockpit_Canopy": "rbxassetid://133460000791110",
+   "grizzlyMenu_wheels_Rubber": "rbxassetid://112409621805145"
+  },
+  "workshop": {
+   "workshop_shelf_Baked": "rbxassetid://101967820819470",
+   "workshop_spanners_Baked": "rbxassetid://140070659928527",
+   "workshop_pliers_Baked": "rbxassetid://78150932854375",
+   "workshop_hammers_Baked": "rbxassetid://139802324322646",
+   "workshop_vice_Baked": "rbxassetid://121977420732270",
+   "workshop_brushes_Baked": "rbxassetid://132709845081996",
+   "workshop_screwdriver_Baked": "rbxassetid://99612072803465",
+   "workshop_spanner_Baked": "rbxassetid://92549908188287",
+   "workshop_sprue_Baked": "rbxassetid://85022161290913",
+   "workshop_caliper_Baked": "rbxassetid://74201131859425",
+   "workshop_coins_Baked": "rbxassetid://136968410985621",
+   "workshop_bolts_Baked": "rbxassetid://73014229824272",
+   "workshop_lamp_Baked": "rbxassetid://132280280789586",
+   "workshop_bench_Wood": "rbxassetid://73734117205072",
+   "workshop_wall_Peg": "rbxassetid://74728622055099",
+   "workshop_window_View": "rbxassetid://91203585837039",
+   "workshop_plans_PrintA": "rbxassetid://132656513683843",
+   "workshop_plans_PrintB": "rbxassetid://93487379816826",
+   "workshop_window_Frame": "rbxassetid://132861476920101",
+   "workshop_shelf_WalnutB": "rbxassetid://137146606693288",
+   "workshop_bench_WalnutB": "rbxassetid://88940341322636"
+  },
+  "stand": {
+   "stand_stand_Baked": "rbxassetid://101625432122091"
+  },
+  "fort": {
+   "fort_book_TeamDark": "rbxassetid://85085932580132",
+   "fort_tin_Team": "rbxassetid://109422215224878",
+   "fort_biscuits_Baked": "rbxassetid://72241267426553",
+   "fort_lid_Team": "rbxassetid://76139878993903",
+   "fort_flag_Team": "rbxassetid://119292122592143",
+   "fort_reelL_Team": "rbxassetid://117306479724362",
+   "fort_towerL_Baked": "rbxassetid://73258437249270",
+   "fort_thimble_Team": "rbxassetid://73320091137110",
+   "fort_reelR_Baked": "rbxassetid://123807217035332",
+   "fort_bricks_Baked": "rbxassetid://78416596926156",
+   "fort_ruler_Baked": "rbxassetid://87537174555080",
+   "fort_sock_Baked": "rbxassetid://86551551435127",
+   "fort_mug_Baked": "rbxassetid://115579880824132",
+   "fort_gate_Team": "rbxassetid://73229085689150",
+   "fort_guards_Baked": "rbxassetid://74210176335515",
+   "fort_door_Baked": "rbxassetid://103818465488040",
+   "fort_wallL_Baked": "rbxassetid://83752858772058",
+   "fort_wallR_Baked": "rbxassetid://121485463258085",
+   "fort_dominoes_Baked": "rbxassetid://72028732287080"
+  },
+  "garden": {
+   "garden_crown_Baked": "rbxassetid://107128551324979",
+   "garden_trunk_Baked": "rbxassetid://75592193622090",
+   "garden_hedge_Baked": "rbxassetid://74830212265372",
+   "garden_house_Baked": "rbxassetid://81465655236482",
+   "garden_greenhouse_Baked": "rbxassetid://89185670347658",
+   "garden_shed_Baked": "rbxassetid://90582096453962",
+   "garden_treehouse_Baked": "rbxassetid://109172758357295",
+   "garden_sunflower_Baked": "rbxassetid://118661972853346"
+  },
+  "halls": {
+   "halls_stair_Baked": "rbxassetid://96705650271772",
+   "halls_column_Baked": "rbxassetid://86308705047891",
+   "halls_rail_Baked": "rbxassetid://72536677535602",
+   "halls_pyramid_Baked": "rbxassetid://121713015268883",
+   "halls_mammoth_Baked": "rbxassetid://112884493070951",
+   "halls_vanity_Baked": "rbxassetid://105449752736225",
+   "halls_mirrorcab_Baked": "rbxassetid://88996067569996"
+  },
+  "keepsake": {
+   "keepsake_jar_Baked": "rbxassetid://103366234877209",
+   "keepsake_deckchair_Baked": "rbxassetid://134606014299562",
+   "keepsake_musicbox_Baked": "rbxassetid://103720062593690",
+   "keepsake_lid_Baked": "rbxassetid://90987292743496",
+   "keepsake_crank_Baked": "rbxassetid://84507098806923",
+   "keepsake_doll_Baked": "rbxassetid://82212171161534",
+   "keepsake_cage_Baked": "rbxassetid://137692004322400",
+   "keepsake_candle_Baked": "rbxassetid://71312023393811"
+  },
+  "kitchen": {
+   "kitchen_drawers_Baked": "rbxassetid://132232174107493",
+   "kitchen_doors_Baked": "rbxassetid://75927474198461",
+   "kitchen_opendoor_Baked": "rbxassetid://76985363175225",
+   "kitchen_top_Baked": "rbxassetid://112441997287160",
+   "kitchen_tiles_Baked": "rbxassetid://108808925656826",
+   "kitchen_wallsolid_Baked": "rbxassetid://91482514109441",
+   "kitchen_wallglass_Baked": "rbxassetid://111200440755009",
+   "kitchen_sink_Baked": "rbxassetid://98316378315443",
+   "kitchen_range_Baked": "rbxassetid://86276877057437",
+   "kitchen_hood_Baked": "rbxassetid://90277841540250",
+   "kitchen_table_Baked": "rbxassetid://123750391410178",
+   "kitchen_chair_Baked": "rbxassetid://130820079615691",
+   "kitchen_dresser_Baked": "rbxassetid://90009890610262",
+   "kitchen_pendant_Baked": "rbxassetid://124137988856974",
+   "kitchen_pot_Baked": "rbxassetid://90938226175214",
+   "kitchen_pan_Baked": "rbxassetid://95941362730047",
+   "kitchen_plates_Baked": "rbxassetid://103555074250014",
+   "kitchen_mug_Baked": "rbxassetid://128479108797487",
+   "kitchen_bluejar_Baked": "rbxassetid://80215354998999",
+   "kitchen_cujar_Baked": "rbxassetid://113947252556433"
+  },
+  "library": {
+   "library_bay_Baked": "rbxassetid://122402572730518",
+   "library_row1_Baked": "rbxassetid://122227167793892",
+   "library_row2_Baked": "rbxassetid://139802943364012",
+   "library_row3_Baked": "rbxassetid://84371377786391",
+   "library_oxblood_Baked": "rbxassetid://79124093118861",
+   "library_green_Baked": "rbxassetid://83510187325586",
+   "library_pile3_Baked": "rbxassetid://109976428963139",
+   "library_pile2_Baked": "rbxassetid://72989675108753",
+   "library_ledge_Baked": "rbxassetid://113438828524647"
+  },
+  "living": {
+   "living_tv_Baked": "rbxassetid://75771271503483",
+   "living_tvstand_Baked": "rbxassetid://128921789995016",
+   "living_coffee_Baked": "rbxassetid://92173073733527",
+   "living_hearth_Baked": "rbxassetid://132017371900700",
+   "living_grate_Baked": "rbxassetid://84588440324264",
+   "living_piano_Baked": "rbxassetid://97083045754664",
+   "living_console_Baked": "rbxassetid://92663169331092"
+  },
+  "seats": {
+   "seats_sofa_Baked": "rbxassetid://121463102181147",
+   "seats_armchair_Baked": "rbxassetid://90718534447935"
+  },
+  "store": {
+   "store_bay_Baked": "rbxassetid://137293455648107",
+   "store_tower_Baked": "rbxassetid://103984123242950",
+   "store_claw_Baked": "rbxassetid://96207728820296",
+   "store_mountain_Baked": "rbxassetid://104900959941605",
+   "store_crate_Baked": "rbxassetid://102512800021329",
+   "store_gatehouse_Baked": "rbxassetid://97962671231288",
+   "store_keep_Baked": "rbxassetid://73421730725393",
+   "store_post_Baked": "rbxassetid://95549378355934"
+  },
+  "table": {
+   "table_cup_Baked": "rbxassetid://116675823271470",
+   "table_chipped_Baked": "rbxassetid://138616246468203",
+   "table_spoon_Baked": "rbxassetid://114556336385558",
+   "table_radio_Baked": "rbxassetid://126950610278308",
+   "table_books_Baked": "rbxassetid://71583016454380",
+   "table_sugar_Baked": "rbxassetid://133199935162896",
+   "table_news_Baked": "rbxassetid://84910726565506",
+   "table_pencil_Baked": "rbxassetid://82362877206675"
+  },
+  "rook": {
+   "rook_chest_Baked": "rbxassetid://78272056767116",
+   "rook_coat_Baked": "rbxassetid://97959935105830",
+   "rook_skull_Baked": "rbxassetid://98077302356683",
+   "rook_jaw_Baked": "rbxassetid://128475560128136",
+   "rook_eyes_Eye": "rbxassetid://117014160269668",
+   "rook_browL_Baked": "rbxassetid://89549766150417",
+   "rook_browR_Baked": "rbxassetid://138596386633472",
+   "rook_armL_Baked": "rbxassetid://129463441789635",
+   "rook_armR_Baked": "rbxassetid://123401323900446",
+   "rook_foreL_Baked": "rbxassetid://78255232126178",
+   "rook_foreR_Baked": "rbxassetid://100301404529905",
+   "rook_legL_Baked": "rbxassetid://85242792458376",
+   "rook_shinL_Baked": "rbxassetid://71468926215992"
+  },
+  "maddox": {
+   "maddox_torso_Baked": "rbxassetid://132792866475275",
+   "maddox_head_Baked": "rbxassetid://87667006016411",
+   "maddox_goggles_Baked": "rbxassetid://124575321582194",
+   "maddox_armL_Baked": "rbxassetid://81839670944847",
+   "maddox_armR_Baked": "rbxassetid://84886180881950",
+   "maddox_foreL_Baked": "rbxassetid://138427099211386",
+   "maddox_foreR_Baked": "rbxassetid://81989165935822",
+   "maddox_legL_Baked": "rbxassetid://108236514897276",
+   "maddox_shinL_Baked": "rbxassetid://130056678184617"
+  },
+  "hatch": {
+   "hatch_torso_Baked": "rbxassetid://75145650547969",
+   "hatch_head_Baked": "rbxassetid://71684932978453",
+   "hatch_goggles_Baked": "rbxassetid://72667776160948",
+   "hatch_armL_Baked": "rbxassetid://93179644247498",
+   "hatch_armR_Baked": "rbxassetid://83245008079240",
+   "hatch_foreL_Baked": "rbxassetid://131577922881315",
+   "hatch_foreR_Baked": "rbxassetid://103273344307299",
+   "hatch_legL_Baked": "rbxassetid://139367805868026",
+   "hatch_shinL_Baked": "rbxassetid://133185908862900"
+  },
+  "young": {
+   "young_torso_Baked": "rbxassetid://95148221153730",
+   "young_head_Baked": "rbxassetid://94197809273081",
+   "young_goggles_Baked": "rbxassetid://112018173202288",
+   "young_armL_Baked": "rbxassetid://91354382696298",
+   "young_armR_Baked": "rbxassetid://134876736651206",
+   "young_foreL_Baked": "rbxassetid://104093155006308",
+   "young_foreR_Baked": "rbxassetid://114754323078179",
+   "young_legL_Baked": "rbxassetid://135819467796813",
+   "young_shinL_Baked": "rbxassetid://139356965543418"
+  },
+  "sprout": {
+   "sprout_fuselage_Paint": "rbxassetid://75713931259877",
+   "sprout_fuselage_Team": "rbxassetid://76714289876739",
+   "sprout_wingL_Team": "rbxassetid://94657198847791",
+   "sprout_wingL_Stripe": "rbxassetid://92303631218495",
+   "sprout_wingL_StripeMid": "rbxassetid://80664578070737",
+   "sprout_wingL_Paint": "rbxassetid://89348818291535",
+   "sprout_wingR_Team": "rbxassetid://107066078381601",
+   "sprout_wingR_Stripe": "rbxassetid://104915133979525",
+   "sprout_wingR_StripeMid": "rbxassetid://129081982484168",
+   "sprout_wingR_Paint": "rbxassetid://85029176922352",
+   "sprout_tail_Team": "rbxassetid://87962311349100",
+   "sprout_tail_Stripe": "rbxassetid://129508717816877",
+   "sprout_engine_Team": "rbxassetid://130369831527167",
+   "sprout_wheels_Baked": "rbxassetid://72891009565270",
+   "sprout_cockpit_Baked": "rbxassetid://122581739400899"
+  },
+  "dart": {
+   "dart_fuselage_Paint": "rbxassetid://87120214488987",
+   "dart_fuselage_Team": "rbxassetid://114708355052967",
+   "dart_wingL_Team": "rbxassetid://86665609199168",
+   "dart_wingL_Stripe": "rbxassetid://92547620998293",
+   "dart_wingL_StripeMid": "rbxassetid://94011640654818",
+   "dart_wingL_Paint": "rbxassetid://76563611613199",
+   "dart_wingR_Team": "rbxassetid://135748739562381",
+   "dart_wingR_Stripe": "rbxassetid://83690974453681",
+   "dart_wingR_StripeMid": "rbxassetid://89571324213730",
+   "dart_wingR_Paint": "rbxassetid://108818139559826",
+   "dart_tail_Team": "rbxassetid://130927244126783",
+   "dart_tail_Stripe": "rbxassetid://120626477256656",
+   "dart_engine_Paint": "rbxassetid://123685428657800",
+   "dart_wheels_Team": "rbxassetid://87798156267007",
+   "dart_cockpit_Baked": "rbxassetid://122947852524616"
+  },
+  "bumble": {
+   "bumble_fuselage_Paint": "rbxassetid://139949694753629",
+   "bumble_fuselage_Team": "rbxassetid://76332002964907",
+   "bumble_wingL_Team": "rbxassetid://100653539132122",
+   "bumble_wingL_Stripe": "rbxassetid://130681912150953",
+   "bumble_wingL_StripeMid": "rbxassetid://82619279123984",
+   "bumble_wingL_Paint": "rbxassetid://126950957968205",
+   "bumble_wingR_Team": "rbxassetid://121735642498972",
+   "bumble_wingR_Stripe": "rbxassetid://79599738374313",
+   "bumble_wingR_StripeMid": "rbxassetid://87075797744240",
+   "bumble_wingR_Paint": "rbxassetid://79386961348248",
+   "bumble_tail_Team": "rbxassetid://101356362989488",
+   "bumble_tail_Stripe": "rbxassetid://90777619780127",
+   "bumble_engine_Paint": "rbxassetid://119193162886031",
+   "bumble_wheels_Baked": "rbxassetid://71999362129491",
+   "bumble_cockpit_Baked": "rbxassetid://116009888432970"
+  },
+  "loop": {
+   "loop_fuselage_Paint": "rbxassetid://82160476041696",
+   "loop_fuselage_Team": "rbxassetid://113136946759528",
+   "loop_wingL_Team": "rbxassetid://85149781255892",
+   "loop_wingL_Stripe": "rbxassetid://72849315698781",
+   "loop_wingL_StripeMid": "rbxassetid://89193090239705",
+   "loop_wingL_Paint": "rbxassetid://93804105945525",
+   "loop_wingR_Team": "rbxassetid://128558891116969",
+   "loop_wingR_Stripe": "rbxassetid://87645282139430",
+   "loop_wingR_StripeMid": "rbxassetid://124332940746590",
+   "loop_wingR_Paint": "rbxassetid://94638727924245",
+   "loop_tail_Team": "rbxassetid://86374321122060",
+   "loop_tail_Stripe": "rbxassetid://71209317809098",
+   "loop_engine_Paint": "rbxassetid://119198175610609",
+   "loop_wheels_Baked": "rbxassetid://131196985709739",
+   "loop_cockpit_Baked": "rbxassetid://87093007030769"
+  },
+  "comet": {
+   "comet_fuselage_Paint": "rbxassetid://80399848193405",
+   "comet_fuselage_Team": "rbxassetid://130382835901309",
+   "comet_wingL_Team": "rbxassetid://106039186539859",
+   "comet_wingL_Stripe": "rbxassetid://138363723404903",
+   "comet_wingL_StripeMid": "rbxassetid://91934560424883",
+   "comet_wingL_Paint": "rbxassetid://90065993579944",
+   "comet_wingR_Team": "rbxassetid://107437333673627",
+   "comet_wingR_Stripe": "rbxassetid://120407578755007",
+   "comet_wingR_StripeMid": "rbxassetid://118469533843257",
+   "comet_wingR_Paint": "rbxassetid://110452122253817",
+   "comet_tail_Team": "rbxassetid://80168453019900",
+   "comet_tail_Stripe": "rbxassetid://87493426579495",
+   "comet_engine_Paint": "rbxassetid://85590991595770",
+   "comet_wheels_Baked": "rbxassetid://86313745790325",
+   "comet_cockpit_Baked": "rbxassetid://128514004545532"
+  },
+  "mallard": {
+   "mallard_fuselage_Paint": "rbxassetid://74174248511772",
+   "mallard_fuselage_Team": "rbxassetid://111763356361681",
+   "mallard_wingL_Team": "rbxassetid://127823002709376",
+   "mallard_wingL_Stripe": "rbxassetid://126346371144758",
+   "mallard_wingL_StripeMid": "rbxassetid://86766719336121",
+   "mallard_wingL_Paint": "rbxassetid://90458085247885",
+   "mallard_wingR_Team": "rbxassetid://126251972809039",
+   "mallard_wingR_Stripe": "rbxassetid://113222582686216",
+   "mallard_wingR_StripeMid": "rbxassetid://78381932033492",
+   "mallard_wingR_Paint": "rbxassetid://123644927326602",
+   "mallard_tail_Team": "rbxassetid://138354401598759",
+   "mallard_tail_Stripe": "rbxassetid://132674956638212",
+   "mallard_engine_Team": "rbxassetid://117210070164252",
+   "mallard_wheels_Team": "rbxassetid://130768625165586",
+   "mallard_cockpit_Baked": "rbxassetid://134214104828217"
+  },
+  "saucer": {
+   "saucer_fuselage_Paint": "rbxassetid://79628635775779",
+   "saucer_fuselage_Team": "rbxassetid://86264221279544",
+   "saucer_engine_Baked": "rbxassetid://70426844404135",
+   "saucer_wingL_Team": "rbxassetid://95054490857857",
+   "saucer_wingR_Team": "rbxassetid://88568512196464",
+   "saucer_tail_Team": "rbxassetid://109845075034815",
+   "saucer_wheels_Baked": "rbxassetid://140492761842121",
+   "saucer_cockpit_Baked": "rbxassetid://120963789236041"
+  },
+  "missiles": {
+   "missiles_bee_Baked": "rbxassetid://100808609320841",
+   "missiles_duck_Baked": "rbxassetid://80871685801581",
+   "missiles_lolly_Baked": "rbxassetid://136329974808179",
+   "missiles_party_Baked": "rbxassetid://100430256054459",
+   "missiles_pickle_Baked": "rbxassetid://138358612344711",
+   "missiles_rocket_Baked": "rbxassetid://98758080929187",
+   "missiles_swarm_Baked": "rbxassetid://112392973138525"
+  },
+  "pickups": {
+   "pickups_band_Yellow": "rbxassetid://87152367870573",
+   "pickups_firework_Yellow": "rbxassetid://117198939375750",
+   "pickups_glue_Orange": "rbxassetid://126827040281651",
+   "pickups_marble_Yellow": "rbxassetid://133952493101793",
+   "pickups_parts_Yellow": "rbxassetid://96636108328837",
+   "pickups_rocket_Yellow": "rbxassetid://125037278512471",
+   "pickups_tacks_Yellow": "rbxassetid://76815998335313"
+  },
+  "guards": {
+   "guards_alarm_Baked": "rbxassetid://130374133247333",
+   "guards_alarmKey_Baked": "rbxassetid://75997266108027",
+   "guards_blimp_Baked": "rbxassetid://134253894248963",
+   "guards_blimpPropeller_Baked": "rbxassetid://110234340360178",
+   "guards_boat_Team": "rbxassetid://79231511650730",
+   "guards_boatKey_Baked": "rbxassetid://82334483989598",
+   "guards_bomber_Team": "rbxassetid://100943101916696",
+   "guards_bomberKey_Baked": "rbxassetid://126033185231092",
+   "guards_bomberPropeller_Baked": "rbxassetid://82809096170707",
+   "guards_gun_Team": "rbxassetid://101352466833111",
+   "guards_gunBarrel_Baked": "rbxassetid://83037661502342",
+   "guards_gunTurret_Team": "rbxassetid://108780545033893",
+   "guards_pilot_Baked": "rbxassetid://97864998442740",
+   "guards_tank_Team": "rbxassetid://128102169891219",
+   "guards_tankBarrel_Baked": "rbxassetid://130461888333694",
+   "guards_tankKey_Baked": "rbxassetid://75361287427820",
+   "guards_tankTurret_Team": "rbxassetid://76285896516721"
+  },
+  "motherduck": {
+   "motherduck_MotherDuck_Baked": "rbxassetid://92068948709548",
+   "motherduck_MotherDuckHat_Baked": "rbxassetid://87073087975208"
+  },
+  "loot": {
+   "loot_GoldenEgg_Baked": "rbxassetid://115756576352005",
+   "loot_Parachute_Baked": "rbxassetid://89760690970849",
+   "loot_ShopKey_Baked": "rbxassetid://70514214475183"
+  },
+  "keep": {
+   "keep_CoreShellL_Baked": "rbxassetid://123918854020844",
+   "keep_CoreShellR_Baked": "rbxassetid://136592721773567",
+   "keep_GateFurnace_Baked": "rbxassetid://139079645029758",
+   "keep_GateLeafL_Baked": "rbxassetid://82765130008965",
+   "keep_GateLeafR_Baked": "rbxassetid://131527383690782"
+  },
+  "train": {
+   "train_coach_Baked": "rbxassetid://102328323605343",
+   "train_engine_Baked": "rbxassetid://94179248244017",
+   "train_prize_Baked": "rbxassetid://117788418355754"
+  },
+  "rexy": {
+   "rexy_Rexy_Baked": "rbxassetid://124136735162878",
+   "rexy_RexyCollar_Baked": "rbxassetid://118429984017137",
+   "rexy_RexyHead_Baked": "rbxassetid://86887525729905",
+   "rexy_RexyJaw_Baked": "rbxassetid://102367430351374",
+   "rexy_RexyLeg_Baked": "rbxassetid://84553383465189",
+   "rexy_RexyPlatesL_Baked": "rbxassetid://100998417960040",
+   "rexy_RexyPlatesR_Baked": "rbxassetid://122105205506717",
+   "rexy_RexyTail1_Baked": "rbxassetid://96365819935794",
+   "rexy_RexyTail2_Baked": "rbxassetid://77433167702067",
+   "rexy_RexyTail3_Baked": "rbxassetid://130481462003241",
+   "rexy_RexyTail4_Baked": "rbxassetid://128720471148714",
+   "rexy_RexyTail5_Baked": "rbxassetid://116792998915370",
+   "rexy_RexyTail6_Baked": "rbxassetid://131207887786641"
+  },
+  "tide": {
+   "tide_Galleon_Baked": "rbxassetid://108617012023286",
+   "tide_GalleonBoilerL_Baked": "rbxassetid://78500053767081",
+   "tide_GalleonBoilerR_Baked": "rbxassetid://88316195546448",
+   "tide_GalleonCannon_Baked": "rbxassetid://90886268495750",
+   "tide_GalleonCoil_Baked": "rbxassetid://82939905780776",
+   "tide_GalleonEmbers_Baked": "rbxassetid://102308604881372",
+   "tide_GalleonLidsL_Baked": "rbxassetid://110035947475417",
+   "tide_GalleonLidsR_Baked": "rbxassetid://118246545205798",
+   "tide_GalleonMast_Baked": "rbxassetid://109154670949833"
+  },
+  "mission": {
+   "mission_alarm_Baked": "rbxassetid://95916966604886",
+   "mission_basket_Baked": "rbxassetid://78758037636950",
+   "mission_crane_Baked": "rbxassetid://111851217393877",
+   "mission_fin_Baked": "rbxassetid://110534791261606",
+   "mission_lighthead_Baked": "rbxassetid://119825157552762",
+   "mission_lighttower_Baked": "rbxassetid://138306372602860"
+  },
+  "bathwalls": {
+   "bathwalls_air_Baked": "rbxassetid://95447529776094",
+   "bathwalls_dress_Baked": "rbxassetid://132456013022039",
+   "bathwalls_east_Baked": "rbxassetid://105289369485730",
+   "bathwalls_north_Baked": "rbxassetid://136691936243367",
+   "bathwalls_west_Baked": "rbxassetid://107344697981578"
+  },
+  "halls2": {
+   "halls2_counter_Baked": "rbxassetid://87874612662467",
+   "halls2_eastside_Baked": "rbxassetid://71338929759686",
+   "halls2_extras_Baked": "rbxassetid://136687596412913",
+   "halls2_pictures_Baked": "rbxassetid://92726113571800",
+   "halls2_shirts_Baked": "rbxassetid://122554886849580",
+   "halls2_sphere_Baked": "rbxassetid://132994151698063",
+   "halls2_toys_Baked": "rbxassetid://86568825415841",
+   "halls2_westside_Baked": "rbxassetid://134588454887066"
+  },
+  "bones": {
+   "bones_ammonite_Baked": "rbxassetid://127573482230058",
+   "bones_bird1_Baked": "rbxassetid://102509965274078",
+   "bones_bird2_Baked": "rbxassetid://129153179286341",
+   "bones_dodo_Baked": "rbxassetid://71027687000130",
+   "bones_whale1_Baked": "rbxassetid://82919230711244",
+   "bones_whale2_Baked": "rbxassetid://80919074729876"
+  },
+  "egyptwall": {
+   "egyptwall_east_Baked": "rbxassetid://75093637676007",
+   "egyptwall_north_Baked": "rbxassetid://85494821894663",
+   "egyptwall_west_Baked": "rbxassetid://75176339351942"
+  },
+  "egyptthings": {
+   "egyptthings_boat_Baked": "rbxassetid://90523155722593",
+   "egyptthings_coffin1_Baked": "rbxassetid://127907286893351",
+   "egyptthings_coffin2_Baked": "rbxassetid://115719038240883",
+   "egyptthings_coffin3_Baked": "rbxassetid://98682442403077",
+   "egyptthings_gate_Baked": "rbxassetid://125100172787935",
+   "egyptthings_palms1_Baked": "rbxassetid://108707195890676",
+   "egyptthings_palms2_Baked": "rbxassetid://86194015383772",
+   "egyptthings_sphinx_Baked": "rbxassetid://98857416384556",
+   "egyptthings_treasure_Baked": "rbxassetid://109340769805641"
+  },
+  "rooms": {
+   "rooms_fire_Baked": "rbxassetid://81914436214084",
+   "rooms_kit_Baked": "rbxassetid://127082388845750",
+   "rooms_ledge_Baked": "rbxassetid://72521015497526",
+   "rooms_north_Baked": "rbxassetid://84860063489217",
+   "rooms_sill_Baked": "rbxassetid://89032483584959",
+   "rooms_table_Baked": "rbxassetid://104380615496997"
+  },
+  "museumshell": {
+   "museumshell_east_Baked": "rbxassetid://137475692307559",
+   "museumshell_hall_Baked": "rbxassetid://70834083048408",
+   "museumshell_roof_Baked": "rbxassetid://101018349716643",
+   "museumshell_west_Baked": "rbxassetid://140620321174121"
+  },
+  "tracks": {
+   "tracks_east_Baked": "rbxassetid://106617484153594",
+   "tracks_middle_Baked": "rbxassetid://104234129042590",
+   "tracks_west_Baked": "rbxassetid://87141594694983"
+  },
+  "planets": {
+   "planets_hole_Baked": "rbxassetid://101541757653739",
+   "planets_moon_Baked": "rbxassetid://131082477895241",
+   "planets_orrery1_Baked": "rbxassetid://95711695960879",
+   "planets_orrery2_Baked": "rbxassetid://108680160802799",
+   "planets_rocket_Baked": "rbxassetid://102078212576988",
+   "planets_small_Baked": "rbxassetid://115148366218994",
+   "planets_telescope_Baked": "rbxassetid://86555319956175"
+  },
+  "tubs": {
+   "tubs_above_Baked": "rbxassetid://92555496417350",
+   "tubs_tub1_Baked": "rbxassetid://89540552902494",
+   "tubs_tub2_Baked": "rbxassetid://109324767034395",
+   "tubs_tub3_Baked": "rbxassetid://88119018652021",
+   "tubs_tub4_Baked": "rbxassetid://112037625665413"
+  },
+  "harbour": {
+   "harbour_lighthouse_Baked": "rbxassetid://124166610385511",
+   "harbour_mount_Baked": "rbxassetid://75147159238381",
+   "harbour_rack_Baked": "rbxassetid://133596359959471",
+   "harbour_rest1_Baked": "rbxassetid://96343491274715",
+   "harbour_rest2_Baked": "rbxassetid://130630723485785",
+   "harbour_rest3_Baked": "rbxassetid://97025631130636",
+   "harbour_rest4_Baked": "rbxassetid://87495266469154",
+   "harbour_sill1_Baked": "rbxassetid://110398223219313",
+   "harbour_sill2_Baked": "rbxassetid://132770485417440"
+  },
+  "airing": {
+   "airing_boiler_Baked": "rbxassetid://117029279539659",
+   "airing_corner_Baked": "rbxassetid://110049829735180",
+   "airing_linen_Baked": "rbxassetid://125222615100434",
+   "airing_quilt_Baked": "rbxassetid://137307780728719",
+   "airing_rest_Baked": "rbxassetid://113695064410018",
+   "airing_rose_Baked": "rbxassetid://139377741034137"
+  },
+  "storeplaza": {
+   "storeplaza_air_Baked": "rbxassetid://130656267444047",
+   "storeplaza_ballpit_Baked": "rbxassetid://139076448377634",
+   "storeplaza_claw_Baked": "rbxassetid://129157467410557",
+   "storeplaza_floor1_Baked": "rbxassetid://117397769951000",
+   "storeplaza_floor2_Baked": "rbxassetid://127307193381382",
+   "storeplaza_lamps_Baked": "rbxassetid://139700918401267",
+   "storeplaza_net_Baked": "rbxassetid://138956836102881",
+   "storeplaza_till_Baked": "rbxassetid://108920773168696",
+   "storeplaza_week_Baked": "rbxassetid://92800075102975"
+  },
+  "storeback": {
+   "storeback_fort1_Baked": "rbxassetid://104903559478047",
+   "storeback_fort2_Baked": "rbxassetid://110490149839548",
+   "storeback_fort3_Baked": "rbxassetid://121531672254993",
+   "storeback_fort4_Baked": "rbxassetid://77431493149721",
+   "storeback_fort5_Baked": "rbxassetid://118023758342421",
+   "storeback_fort6_Baked": "rbxassetid://122652242460673",
+   "storeback_queue_Baked": "rbxassetid://113496186971101",
+   "storeback_sea_Baked": "rbxassetid://138340412252366",
+   "storeback_stock_Baked": "rbxassetid://124025278283041",
+   "storeback_terrace_Baked": "rbxassetid://113729139739076",
+   "storeback_ward_Baked": "rbxassetid://87959850378582"
+  },
+  "storeedge": {
+   "storeedge_lost_Baked": "rbxassetid://78743139630338",
+   "storeedge_teddies1_Baked": "rbxassetid://116589070476514",
+   "storeedge_teddies2_Baked": "rbxassetid://79409614358417",
+   "storeedge_trains1_Baked": "rbxassetid://97880037103799",
+   "storeedge_trains2_Baked": "rbxassetid://140561730136553"
+  },
+  "shelfA": {
+   "shelfA_east1_Baked": "rbxassetid://77736173195598",
+   "shelfA_east2_Baked": "rbxassetid://81412363056126",
+   "shelfA_east3_Baked": "rbxassetid://126240397758657",
+   "shelfA_east4_Baked": "rbxassetid://81796472603386",
+   "shelfA_west1_Baked": "rbxassetid://109028390221720",
+   "shelfA_west2_Baked": "rbxassetid://88385060836016",
+   "shelfA_west3_Baked": "rbxassetid://88184071726849",
+   "shelfA_west4_Baked": "rbxassetid://81888472678300"
+  },
+  "shelfB": {
+   "shelfB_east1_Baked": "rbxassetid://113470770142105",
+   "shelfB_east2_Baked": "rbxassetid://123630938515068",
+   "shelfB_east3_Baked": "rbxassetid://90417290046748",
+   "shelfB_east4_Baked": "rbxassetid://75541627804870",
+   "shelfB_west1_Baked": "rbxassetid://77988350543083",
+   "shelfB_west2_Baked": "rbxassetid://70555263951360",
+   "shelfB_west3_Baked": "rbxassetid://77024920706097",
+   "shelfB_west4_Baked": "rbxassetid://133237700906401"
+  },
+  "shelfC": {
+   "shelfC_east1_Baked": "rbxassetid://90640840585211",
+   "shelfC_east2_Baked": "rbxassetid://101168198678810",
+   "shelfC_east3_Baked": "rbxassetid://86894481410418",
+   "shelfC_east4_Baked": "rbxassetid://96791887330305",
+   "shelfC_west1_Baked": "rbxassetid://72898730466757",
+   "shelfC_west2_Baked": "rbxassetid://134653232372022",
+   "shelfC_west3_Baked": "rbxassetid://92431617831945",
+   "shelfC_west4_Baked": "rbxassetid://101685337189501"
+  },
+  "northwall": {
+   "northwall_east_Baked": "rbxassetid://80243510598251",
+   "northwall_ring_Baked": "rbxassetid://122401577525604",
+   "northwall_sink_Baked": "rbxassetid://118661334337808",
+   "northwall_west_Baked": "rbxassetid://94213990519355"
+  },
+  "dressing": {
+   "dressing_basket_Baked": "rbxassetid://111984545365475",
+   "dressing_dam_Baked": "rbxassetid://102939571137322",
+   "dressing_lid_Baked": "rbxassetid://77969871783629",
+   "dressing_table_Baked": "rbxassetid://138593456925906",
+   "dressing_wardrobe_Baked": "rbxassetid://126157615952364"
+  },
+  "hallway": {
+   "hallway_coats_Baked": "rbxassetid://109921552334295",
+   "hallway_pictures_Baked": "rbxassetid://103546131740705",
+   "hallway_post_Baked": "rbxassetid://94731721329010",
+   "hallway_stairs_Baked": "rbxassetid://134242821323768"
+  },
+  "soft": {
+   "soft_box_SSL": "rbxassetid://94322728371856",
+   "soft_box_SML": "rbxassetid://86705724855345",
+   "soft_box_SLS": "rbxassetid://114334244887023",
+   "soft_box_SLM": "rbxassetid://102262607167848",
+   "soft_box_SLL": "rbxassetid://93613094694990",
+   "soft_box_MSL": "rbxassetid://110071766106334",
+   "soft_box_MMM": "rbxassetid://137647388806900",
+   "soft_box_MML": "rbxassetid://99311709150400",
+   "soft_box_MLS": "rbxassetid://136974693511877",
+   "soft_box_MLM": "rbxassetid://136576763356280",
+   "soft_box_MLL": "rbxassetid://131774256292462",
+   "soft_box_LSS": "rbxassetid://74773752771977",
+   "soft_box_LSM": "rbxassetid://118031906353543",
+   "soft_box_LSL": "rbxassetid://115182482835992",
+   "soft_box_LMS": "rbxassetid://111764720436568",
+   "soft_box_LMM": "rbxassetid://111510754352692",
+   "soft_box_LML": "rbxassetid://75372592814731",
+   "soft_box_LLS": "rbxassetid://127922684432786",
+   "soft_box_LLM": "rbxassetid://89350215095679",
+   "soft_box_LLL": "rbxassetid://105329679154165",
+   "soft_drum_LL": "rbxassetid://85205837887601",
+   "soft_drum_LM": "rbxassetid://90729172204102",
+   "soft_drum_ML": "rbxassetid://74532931955884",
+   "soft_drum_SL": "rbxassetid://80588330556462",
+   "soft_drum_MM": "rbxassetid://134077025126151",
+   "soft_drum_LLF": "rbxassetid://85600000340347",
+   "soft_drum_LMF": "rbxassetid://78517019789463",
+   "soft_wedge_LMM": "rbxassetid://122829307152283",
+   "soft_wedge_LLM": "rbxassetid://120276918173573",
+   "soft_wedge_LML": "rbxassetid://92766999332037",
+   "soft_wedge_LLL": "rbxassetid://81892597188273",
+   "soft_wedge_MLL": "rbxassetid://103216088110648",
+   "soft_wedge_MMM": "rbxassetid://90083789459940",
+   "soft_drum_LLS": "rbxassetid://76699524510880",
+   "soft_drum_LMS": "rbxassetid://94516162640449",
+   "soft_ball_S": "rbxassetid://105546838438738",
+   "soft_ball_M": "rbxassetid://87015433228417",
+   "soft_round_arc1": "rbxassetid://86843473516921",
+   "soft_round_arc10": "rbxassetid://106764861795706",
+   "soft_round_arc11": "rbxassetid://82720554256643",
+   "soft_round_arc12": "rbxassetid://92062266436514",
+   "soft_round_arc13": "rbxassetid://72364196178878",
+   "soft_round_arc14": "rbxassetid://87874680222072",
+   "soft_round_arc15": "rbxassetid://77164663325959",
+   "soft_round_arc16": "rbxassetid://110513574493180",
+   "soft_round_arc17": "rbxassetid://85522598953847",
+   "soft_round_arc18": "rbxassetid://131857095522636",
+   "soft_round_arc19": "rbxassetid://99221443642738",
+   "soft_round_arc2": "rbxassetid://110525117073042",
+   "soft_round_arc20": "rbxassetid://127731999935855",
+   "soft_round_arc21": "rbxassetid://102541175532392",
+   "soft_round_arc22": "rbxassetid://71409371772807",
+   "soft_round_arc23": "rbxassetid://128999994750799",
+   "soft_round_arc24": "rbxassetid://94957065795251",
+   "soft_round_arc25": "rbxassetid://74814716753031",
+   "soft_round_arc26": "rbxassetid://119928976170268",
+   "soft_round_arc27": "rbxassetid://87913540773100",
+   "soft_round_arc3": "rbxassetid://95565045062513",
+   "soft_round_arc4": "rbxassetid://72806097236168",
+   "soft_round_arc5": "rbxassetid://134127123154329",
+   "soft_round_arc6": "rbxassetid://123210287593050",
+   "soft_round_arc7": "rbxassetid://90893289769003",
+   "soft_round_arc8": "rbxassetid://89134581520500",
+   "soft_round_arc9": "rbxassetid://123847340128661",
+   "soft_round_foam": "rbxassetid://138041238411496",
+   "soft_round_line1": "rbxassetid://87827685879312",
+   "soft_round_line10": "rbxassetid://121361654742689",
+   "soft_round_line11": "rbxassetid://125815772762655",
+   "soft_round_line12": "rbxassetid://128400561802726",
+   "soft_round_line13": "rbxassetid://132731663122559",
+   "soft_round_line14": "rbxassetid://100540475992232",
+   "soft_round_line2": "rbxassetid://101752208701546",
+   "soft_round_line3": "rbxassetid://124281664066136",
+   "soft_round_line4": "rbxassetid://73958933664176",
+   "soft_round_line5": "rbxassetid://80398010306610",
+   "soft_round_line6": "rbxassetid://95531966242315",
+   "soft_round_line7": "rbxassetid://106988596574970",
+   "soft_round_line8": "rbxassetid://86158731723048",
+   "soft_round_line9": "rbxassetid://104996620780182",
+   "soft_round_loop1": "rbxassetid://119641907120776",
+   "soft_round_turn1": "rbxassetid://131513656399175",
+   "soft_round_turn10": "rbxassetid://125571206250861",
+   "soft_round_turn11": "rbxassetid://103531161270316",
+   "soft_round_turn12": "rbxassetid://110778561524036",
+   "soft_round_turn13": "rbxassetid://110306579995996",
+   "soft_round_turn14": "rbxassetid://97948458197687",
+   "soft_round_turn15": "rbxassetid://73276825452481",
+   "soft_round_turn16": "rbxassetid://117094542698445",
+   "soft_round_turn17": "rbxassetid://90728870419946",
+   "soft_round_turn2": "rbxassetid://134654217708109",
+   "soft_round_turn3": "rbxassetid://87340237576284",
+   "soft_round_turn4": "rbxassetid://120512986795561",
+   "soft_round_turn5": "rbxassetid://70714653895043",
+   "soft_round_turn6": "rbxassetid://100844010738952",
+   "soft_round_turn7": "rbxassetid://73445716873395",
+   "soft_round_turn8": "rbxassetid://128511700579649",
+   "soft_round_turn9": "rbxassetid://96665260841741",
+   "soft_round_whirl": "rbxassetid://82061256133403"
+  },
+  "cloth": {
+   "cloth_drape_Plain": "rbxassetid://124463094175430"
+  }
+ },
+ "textures": {
+  "arrow": {
+   "Color": "rbxassetid://125030091512824",
+   "Normal": "rbxassetid://99426775279314",
+   "Roughness": "rbxassetid://137986722833110",
+   "Metalness": "rbxassetid://103162845855352"
+  },
+  "bathing": {
+   "Color": "rbxassetid://104852068127560",
+   "Roughness": "rbxassetid://75470359454232",
+   "Metalness": "rbxassetid://93846204131141"
+  },
+  "bathrooms": {
+   "Color": "rbxassetid://135236509169145",
+   "Roughness": "rbxassetid://102974349787413",
+   "Metalness": "rbxassetid://103030789951900"
+  },
+  "bumble": {
+   "Color": "rbxassetid://123610585284077",
+   "Normal": "rbxassetid://89384284889009",
+   "Roughness": "rbxassetid://74753948497328",
+   "Metalness": "rbxassetid://132824199320213"
+  },
+  "comet": {
+   "Color": "rbxassetid://138062290754763",
+   "Normal": "rbxassetid://124900788103031",
+   "Roughness": "rbxassetid://124679724727781",
+   "Metalness": "rbxassetid://102714895613648"
+  },
+  "dart": {
+   "Color": "rbxassetid://111549469869512",
+   "Normal": "rbxassetid://91028874402322",
+   "Roughness": "rbxassetid://124603317858597",
+   "Metalness": "rbxassetid://121119772718501"
+  },
+  "fort": {
+   "Color": "rbxassetid://133737829683210",
+   "Normal": "rbxassetid://110766744067116",
+   "Roughness": "rbxassetid://118979013724062",
+   "Metalness": "rbxassetid://70538490432495"
+  },
+  "garden": {
+   "Color": "rbxassetid://80046373151842",
+   "Roughness": "rbxassetid://124042081155778"
+  },
+  "goods": {
+   "Color": "rbxassetid://101810506636489",
+   "Roughness": "rbxassetid://98875374062467",
+   "Metalness": "rbxassetid://118087066465272"
+  },
+  "grizzly": {
+   "Color": "rbxassetid://123111315881215",
+   "Normal": "rbxassetid://124016668937128",
+   "Roughness": "rbxassetid://113700571523406",
+   "Metalness": "rbxassetid://98204992903870"
+  },
+  "guards": {
+   "Color": "rbxassetid://71285579637728",
+   "Normal": "rbxassetid://138048201799051",
+   "Roughness": "rbxassetid://131388304577262"
+  },
+  "halls": {
+   "Color": "rbxassetid://130703010376922",
+   "Roughness": "rbxassetid://96535417520584",
+   "Metalness": "rbxassetid://99765132814081"
+  },
+  "hatch": {
+   "Color": "rbxassetid://128344775307924",
+   "Normal": "rbxassetid://110620991783456",
+   "Roughness": "rbxassetid://137528121734530",
+   "Metalness": "rbxassetid://108461375389960"
+  },
+  "housethings": {
+   "Color": "rbxassetid://93413814467127",
+   "Roughness": "rbxassetid://77636025264905",
+   "Metalness": "rbxassetid://128513204210622"
+  },
+  "keep": {
+   "Color": "rbxassetid://96762992914981",
+   "Normal": "rbxassetid://79500134121189",
+   "Roughness": "rbxassetid://83228567393624",
+   "Metalness": "rbxassetid://104111889430283"
+  },
+  "keepsake": {
+   "Color": "rbxassetid://128823762964088",
+   "Normal": "rbxassetid://113318841198087",
+   "Roughness": "rbxassetid://112731040912172",
+   "Metalness": "rbxassetid://92986220551433"
+  },
+  "livingkitchen": {
+   "Color": "rbxassetid://98703772091146",
+   "Roughness": "rbxassetid://72197966284995",
+   "Metalness": "rbxassetid://126505402421167"
+  },
+  "loop": {
+   "Color": "rbxassetid://71924090217144",
+   "Normal": "rbxassetid://106594255755770",
+   "Roughness": "rbxassetid://131594245927513",
+   "Metalness": "rbxassetid://136134819199575"
+  },
+  "loot": {
+   "Color": "rbxassetid://70542889149955",
+   "Normal": "rbxassetid://113188643152299",
+   "Roughness": "rbxassetid://120901698616642",
+   "Metalness": "rbxassetid://110932864803263"
+  },
+  "maddox": {
+   "Color": "rbxassetid://92284777781591",
+   "Normal": "rbxassetid://134718827342338",
+   "Roughness": "rbxassetid://103904801917328",
+   "Metalness": "rbxassetid://99977698470751"
+  },
+  "mallard": {
+   "Color": "rbxassetid://130700216306519",
+   "Normal": "rbxassetid://101277797875746",
+   "Roughness": "rbxassetid://107714742553529",
+   "Metalness": "rbxassetid://107805642269761"
+  },
+  "manta": {
+   "Color": "rbxassetid://133716730959193",
+   "Normal": "rbxassetid://71448580440497",
+   "Roughness": "rbxassetid://135518840474168",
+   "Metalness": "rbxassetid://125164548641568"
+  },
+  "missiles": {
+   "Color": "rbxassetid://118068944895425",
+   "Normal": "rbxassetid://118631409532367",
+   "Roughness": "rbxassetid://70991812652539",
+   "Metalness": "rbxassetid://129523028852545"
+  },
+  "mission": {
+   "Color": "rbxassetid://93653697801089",
+   "Normal": "rbxassetid://138440797806831",
+   "Roughness": "rbxassetid://87480582304935",
+   "Metalness": "rbxassetid://76047888385222"
+  },
+  "motherduck": {
+   "Color": "rbxassetid://134584701371222",
+   "Normal": "rbxassetid://73405525052889",
+   "Roughness": "rbxassetid://113985621511831",
+   "Metalness": "rbxassetid://91089889637200"
+  },
+  "museumthings": {
+   "Color": "rbxassetid://104421744161375",
+   "Roughness": "rbxassetid://140532500446057",
+   "Metalness": "rbxassetid://135137775494314"
+  },
+  "museumwalls": {
+   "Color": "rbxassetid://126998676783620",
+   "Roughness": "rbxassetid://81265171819276"
+  },
+  "pickups": {
+   "Color": "rbxassetid://121976093336948",
+   "Normal": "rbxassetid://108877396231802",
+   "Roughness": "rbxassetid://82480458542270"
+  },
+  "rexy": {
+   "Color": "rbxassetid://129475055358242",
+   "Normal": "rbxassetid://95631657329833",
+   "Roughness": "rbxassetid://131529069737505",
+   "Metalness": "rbxassetid://87604020687213"
+  },
+  "rook": {
+   "Color": "rbxassetid://117313456054039",
+   "Normal": "rbxassetid://109045043152596",
+   "Roughness": "rbxassetid://140029625767107",
+   "Metalness": "rbxassetid://106990581394855"
+  },
+  "saucer": {
+   "Color": "rbxassetid://88922020861598",
+   "Normal": "rbxassetid://137688871137660",
+   "Roughness": "rbxassetid://79573141727527",
+   "Metalness": "rbxassetid://139616048034373"
+  },
+  "sofabooks": {
+   "Color": "rbxassetid://72285975102896",
+   "Roughness": "rbxassetid://71147041215499"
+  },
+  "sprout": {
+   "Color": "rbxassetid://77844280065060",
+   "Normal": "rbxassetid://71770472965530",
+   "Roughness": "rbxassetid://120639300790128",
+   "Metalness": "rbxassetid://85028160628681"
+  },
+  "store": {
+   "Color": "rbxassetid://79341271931331",
+   "Roughness": "rbxassetid://79086188972468",
+   "Metalness": "rbxassetid://118198398577134"
+  },
+  "storeends": {
+   "Color": "rbxassetid://107766974266329",
+   "Roughness": "rbxassetid://86751830273582"
+  },
+  "table": {
+   "Color": "rbxassetid://126283921125310",
+   "Roughness": "rbxassetid://140342618311072",
+   "Metalness": "rbxassetid://71020583600075"
+  },
+  "talon": {
+   "Color": "rbxassetid://103373254836661",
+   "Normal": "rbxassetid://134871622082037",
+   "Roughness": "rbxassetid://84119990868040",
+   "Metalness": "rbxassetid://119866280994328"
+  },
+  "tide": {
+   "Color": "rbxassetid://125376933494004",
+   "Normal": "rbxassetid://98582832225528",
+   "Roughness": "rbxassetid://117511733690947",
+   "Metalness": "rbxassetid://131386392194981"
+  },
+  "train": {
+   "Color": "rbxassetid://130752492978879",
+   "Normal": "rbxassetid://133670423482663",
+   "Roughness": "rbxassetid://81986468807451"
+  },
+  "workshop": {
+   "Color": "rbxassetid://77107621232568",
+   "Normal": "rbxassetid://104377653475264",
+   "Roughness": "rbxassetid://104256884048583",
+   "Metalness": "rbxassetid://107898345749341"
+  },
+  "young": {
+   "Color": "rbxassetid://71152547953147",
+   "Normal": "rbxassetid://87727085306051",
+   "Roughness": "rbxassetid://74176696460562",
+   "Metalness": "rbxassetid://134435118916708"
+  }
+ },
+ "pictures": {
+  "general": "rbxassetid://127078619086394",
+  "poster_toystorm": "rbxassetid://136596012568266",
+  "poster_rubberduck": "rbxassetid://99237442858215",
+  "poster_bigbones": "rbxassetid://127752229382621",
+  "poster_battle": "rbxassetid://113889093109891",
+  "icon_hangar": "rbxassetid://99818547761639",
+  "icon_missile": "rbxassetid://109770234805873",
+  "icon_friends": "rbxassetid://77561746208543",
+  "icon_battle": "rbxassetid://98999914221428",
+  "icon_gear": "rbxassetid://102279691409407",
+  "icon_lock": "rbxassetid://75238270002564",
+  "logo": "rbxassetid://95202260016264",
+  "logo_letters": "rbxassetid://86711002053322",
+  "shaft": "rbxassetid://136376997792406",
+  "workshop_bench": "rbxassetid://115093014410339",
+  "workshop_blueprint_manta": "rbxassetid://96899528791410",
+  "workshop_blueprint_talon": "rbxassetid://104783221949137",
+  "workshop_wall": "rbxassetid://94218414305415",
+  "workshop_window": "rbxassetid://139345847217533"
+ }
+}

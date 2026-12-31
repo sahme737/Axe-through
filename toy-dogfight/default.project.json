@@ -1,0 +1,52 @@
+{
+  "name": "PocketAirForce",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ReplicatedFirst": { "Boot": { "$path": "src/first" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "EnableMouseLockOption": false,
+        "DevComputerMovementMode": "Scriptable",
+        "DevTouchMovementMode": "Scriptable"
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 100 } },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "ClockTime": 10.63,
+        "GeographicLatitude": 82,
+        "Brightness": 8,
+        "Ambient": [0.82, 0.78, 0.72],
+        "OutdoorAmbient": [0.58, 0.58, 0.6],
+        "ColorShift_Top": [0.1, 0.07, 0.02],
+        "EnvironmentDiffuseScale": 0.5,
+        "EnvironmentSpecularScale": 0.6,
+        "ExposureCompensation": 0.18,
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.2
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": { "Density": 0.2, "Offset": 0, "Color": [0.8, 0.86, 0.9], "Decay": [0.62, 0.7, 0.74], "Glare": 0, "Haze": 1 }
+      },
+      "HouseGrade": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": { "Brightness": 0, "Contrast": 0.08, "Saturation": 0.08, "TintColor": [1, 0.985, 0.955] }
+      },
+      "HouseBloom": {
+        "$className": "BloomEffect",
+        "$properties": { "Intensity": 0.25, "Size": 18, "Threshold": 2 }
+      },
+      "HouseRays": {
+        "$className": "SunRaysEffect",
+        "$properties": { "Intensity": 0.05, "Spread": 0.6, "Enabled": false }
+      }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}

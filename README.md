@@ -73,3 +73,7 @@ Everything below is wired in code but does nothing until you paste an id into `s
 - Sound asset ids: first picks are in; listen in Studio and swap any that don't fit (`docs/SOUNDS.md`).
 - Imported meshes and proper icons (see `docs/GRAPHICS_GUIDE.md`).
 - Publishing (icon, thumbnails from the Roblox build, description, maturity questionnaire).
+
+## Also in this repo
+
+`toy-dogfight/`: a separate game (toy plane dogfights in a giant house) with its own Rojo project, docs and CI job. Start at `toy-dogfight/README.md`.

@@ -1,0 +1,9 @@
+{
+ "className": "SurfaceAppearance",
+ "properties": {
+  "AlphaMode": "Overlay",
+  "ColorMap": "rbxassetid://101810506636489",
+  "RoughnessMap": "rbxassetid://98875374062467",
+  "MetalnessMap": "rbxassetid://118087066465272"
+ }
+}

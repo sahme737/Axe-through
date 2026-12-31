@@ -1,0 +1,27 @@
+// node look.mjs <work folder> <group> <out.png> <node_modules with three> [pieces a,b|-] [WxH of one tile] [views "yaw:pitch,..."] [zoom]
+// Every thing of a group by itself in warm film light, with its pictures: for judging shapes and paint.
+import { createRequire } from "module"; import fs from "fs";
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "/opt/node-tools/node_modules/playwright");
+const [, , WORK, GROUP, OUT, MODS, ONLY = "-", SIZE = "640x480", VIEWS = "-28:18", ZOOM = "1"] = process.argv; const [W, H] = SIZE.split("x").map(Number);
+const mod = (s) => `data:text/javascript;base64,${Buffer.from(s).toString("base64")}`, three = fs.readFileSync(`${MODS}/three/build/three.module.js`, "utf8").replace(/from '\.\/three\.core\.js'/g, "from 'three-core'"), core = fs.readFileSync(`${MODS}/three/build/three.core.js`, "utf8");
+const pics = {}; for (const k of ["Color", "Normal", "Roughness", "Metalness"]) { const f = `${WORK}/${GROUP}_${k}.png`; if (fs.existsSync(f)) pics[k] = "data:image/png;base64," + fs.readFileSync(f).toString("base64"); }
+const all = JSON.parse(fs.readFileSync(`${WORK}/${GROUP}.json`)), txt = fs.readFileSync(`${WORK}/${GROUP}.txt`, "utf8"), things = [];
+for (const [k, g] of Object.entries(all)) { const n = k.split("_")[1]; if (ONLY !== "-" && !ONLY.split(",").includes(n)) continue; const s = txt.match(new RegExp(k + " = .*?size = v3\\(([^)]*)\\)"))[1].split(",").map(Number); for (const v of VIEWS.split(",")) things.push({ g, s, v: v.split(":").map(Number), n, k }); }
+const cols = Math.ceil(Math.sqrt(things.length * .9)), rows = Math.ceil(things.length / cols);
+const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), p = await b.newPage({ viewport: { width: cols * W, height: rows * H } }); p.on("pageerror", (e) => console.log(e.message)); p.on("console", (m) => m.type() === "error" && console.log(m.text().slice(0, 300)));
+await p.setContent(`<!doctype html><style>*{margin:0}</style><canvas id=c></canvas><script type=importmap>{"imports":{"three":"${mod(three)}","three-core":"${mod(core)}"}}</script><script type=module>import * as THREE from "three";window.THREE=THREE;window.ready=true</script>`); await p.waitForFunction("window.ready");
+await p.evaluate(async ([things, pics, W, H, cols, rows, zoom]) => {
+	const T = window.THREE, r = new T.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true }); r.setSize(cols * W, rows * H); r.shadowMap.enabled = true; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1; r.setScissorTest(true);
+	const tx = {}; for (const [k, u] of Object.entries(pics)) { tx[k] = await new T.TextureLoader().loadAsync(u); tx[k].anisotropy = 8; if (k === "Color") tx[k].colorSpace = T.SRGBColorSpace; }
+	const es = new T.Scene(); es.background = new T.Color(.34, .3, .29); es.add(new T.Mesh(new T.BoxGeometry(3, 3, 3).translate(-3, 3, 4), new T.MeshBasicMaterial({ color: new T.Color(7, 5, 3.2) })), new T.Mesh(new T.BoxGeometry(2, 5, 1).translate(5, 1, 1), new T.MeshBasicMaterial({ color: new T.Color(1, 1.4, 2.4) }))); const env = new T.PMREMGenerator(r).fromScene(es, .06).texture;
+	const tinted = (T, k, o) => { const m = new T.MeshStandardMaterial(o), t = { Team: [.5, .07, .06], TeamDark: [.34, .05, .045] }[k.split("_")[2]]; if (t) { m.color.setRGB(...t); m.onBeforeCompile = (h) => { h.fragmentShader = h.fragmentShader.replace("#include <map_fragment>", "vec4 pic = texture2D(map, vMapUv); diffuseColor.rgb = mix(diffuseColor.rgb, pic.rgb, pic.a);"); }; } return m; };
+	things.forEach(({ g, s, v, k }, i) => {
+		const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(g.p, 3)); q.setAttribute("normal", new T.Float32BufferAttribute(g.n, 3)); q.setAttribute("uv", new T.Float32BufferAttribute(g.u, 2));
+		const m = new T.Mesh(q, tinted(T, k, { map: tx.Color, normalMap: tx.Normal || null, roughnessMap: tx.Roughness, metalnessMap: tx.Metalness || null, roughness: 1, metalness: tx.Metalness ? 1 : 0 })); m.scale.set(...s); m.castShadow = m.receiveShadow = true;
+		const sc = new T.Scene(); sc.background = new T.Color(.075, .06, .055); sc.environment = env; sc.environmentIntensity = .55; sc.add(m); const R = Math.hypot(...s) / 2, fl = new T.Mesh(new T.PlaneGeometry(R * 30, R * 30).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x4a342a, roughness: .8 })); fl.position.y = -s[1] / 2; fl.receiveShadow = true; sc.add(fl);
+		const key = new T.DirectionalLight(new T.Color(1, .8, .58), 3); key.position.set(-R * 2, R * 2.6, R * 2.4); key.castShadow = true; Object.assign(key.shadow.camera, { left: -R * 1.4, right: R * 1.4, top: R * 1.4, bottom: -R * 1.4, near: .1, far: R * 9 }); key.shadow.mapSize.set(1024, 1024); key.shadow.normalBias = R * .004; key.shadow.bias = -.0005; sc.add(key); const f = new T.DirectionalLight(new T.Color(.5, .66, 1), .9); f.position.set(R * 3, R, -R); sc.add(f);
+		const c = new T.PerspectiveCamera(30, W / H, .01, R * 60), a = v[0] * Math.PI / 180, e = v[1] * Math.PI / 180, d = R / Math.sin(15 * Math.PI / 180) * .92 / zoom; c.position.set(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d); c.lookAt(0, 0, 0);
+		const x = i % cols * W, y = (rows - 1 - Math.floor(i / cols)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.render(sc, c);
+	});
+}, [things, pics, W, H, cols, rows, Number(ZOOM)]);
+await p.screenshot({ path: OUT }); await b.close();

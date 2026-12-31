@@ -1,0 +1,18 @@
+"""Writes workshop.json: camera, lights, planes, pictures, blocks and every copy of every thing, all in Roblox studs (x right, y up, z to the viewer, bench top y = 0)."""
+from common import *
+import json
+OUT = os.environ.get("OUT", "/mnt/project-files/ToyDogfight/upload"); S = 1.1; rob = lambda x, y, z: [round(x * S, 3), round(z * S, 3), round(-y * S, 3)]
+L = lambda name, cls, at, aim, col, w, bright, rng, shadows, **k: dict(name=name, **{"class": cls}, at=rob(*at), aim=rob(*aim), color=col, Brightness_guess=bright, Range=rng, Shadows=shadows, blender_watt=w, **k)
+j = dict(
+    about="x right, y up, z towards the viewer, bench top y = 0, studs. cframe = the 12 numbers of CFrame.new(). Brightness and Range are guesses nobody has seen in Studio; blender_watt is only for comparing the lights with each other.",
+    camera=dict(eye=rob(1.7, -20.5, 8.6), look=rob(1.7, 0, 4.5), FieldOfView=29.84, focus_distance=20.1),
+    planes=dict(yours=dict(set="talonMenu", at=[-2.57, 5.24, -.04], orientation=[-5.8, -135, -24], scale=1.05), next=dict(set="mantaMenu", at=[3.7, 5.85, -8.72], orientation=[-23.9, 152.3, 8], scale=.97)),
+    lights=[L("lamp", "SpotLight", (-6.9, 3.4, 9.7), (-1.75, -.36, -.2), [255, 186, 110], 3700, 10, 30, True, Angle=118), L("moon", "SpotLight", (-17, 24, 24), (0, 0, 2), [128, 176, 255], 34000, 8, 60, True, Angle=46), L("window", "SurfaceLight", (-13, 14.6, 15), (0, 0, 2), [110, 160, 255], 5000, 2, 40, False, size=[18.7, 17.6], Angle=120),
+        L("rim", "SurfaceLight", (15, 13, 13), (8, 6, 5), [120, 160, 230], 2400, 3, 24, False, size=[6.6, 3.3], Angle=120), L("fill", "SurfaceLight", (6, -16, 14), (0, 0, 4), [240, 236, 236], 1150, 1, 40, False, size=[7.7, 7.7], Angle=120), L("kicker", "SurfaceLight", (15, -4, 3), (2, 0, 4), [255, 140, 70], 900, 1.5, 24, False, size=[5.5, 5.5], Angle=120)],
+    bulb=dict(shape="Ball", at=rob(-6.65, 3.21, 9.4), diameter=1.36, color=[255, 196, 124], material="Neon"),
+    pictures=[dict(file="workshop_bench", lies=True, size=[48.4, 33], at=rob(1.0, -.1, 0)), dict(file="workshop_wall", lies=False, size=[61.6, 30.8], at=rob(4, 15.8, 14)), dict(file="workshop_window", lies=False, size=[20.9, 19.8], at=rob(-13, 15.6, 14.5), glow=.9), dict(file="workshop_blueprint_talon", lies=True, size=[15.4, 10.78], at=rob(-3.6, -1.6, .04), turn=-17), dict(file="workshop_blueprint_manta", lies=True, size=[13.2, 9.24], at=rob(11.5, 4.4, .06), turn=14)],
+    blocks=[dict(name="bench back board", size=[99, 2.42, .55], at=rob(0, 15.4, 1.1), color=[70, 45, 30]), dict(name="shelf", size=[33, .55, 3.52], at=rob(13, 14.3, 15.4), color=[78, 50, 33])] + [dict(name="window post", size=[.77, 19.8, .99], at=rob(-13 + x, 15.35, 14.5), color=[70, 74, 76]) for x in (-9.4, -3.1, 3.1, 9.4)] + [dict(name="window bar", size=[21.45, .77, 1.04], at=rob(-13, 15.35, z), color=[70, 74, 76]) for z in (5.7, 14, 23.3)] + [dict(name="window sill", size=[23.1, .55, 2.64], at=rob(-13, 15, 5.1), color=[70, 74, 76])],
+    mood=dict(Ambient=[26, 32, 46], Brightness=0, ExposureCompensation=.3, ColorCorrection=dict(Contrast=.12, TintColor=[255, 250, 242]), Bloom=dict(Intensity=.35, Size=30, Threshold=1.4), DepthOfField=dict(FocusDistance=20, InFocusRadius=5, FarIntensity=.35, NearIntensity=.2)),
+    places=json.load(open(work("places.json"))))
+j["places"].append(dict(thing="stand", cframe=[6.16, 0, -10.34, 1, 0, 0, 0, 1, 0, 0, 0, 1], scale=1.0, note="under the next plane")); j["places"] = [q for i, q in enumerate(j["places"]) if q not in j["places"][:i]]
+OUT = os.environ.get("OUT", OUT); json.dump(j, open(OUT + "/workshop.json", "w"), indent=1); print({t: sum(q["thing"] == t for q in j["places"]) for t in {q["thing"] for q in j["places"]}})

@@ -1,0 +1,32 @@
+# selene std: Roblox plus the Content datatype and Luau's vector library (newer than the pinned selene's bundled list)
+base: roblox
+name: roblox_content
+globals:
+  Content.fromUri:
+    args:
+      - type: string
+  Content.fromObject:
+    args:
+      - type: any
+  Content.none:
+    property: read-only
+  vector.create:
+    args:
+      - type: number
+      - type: number
+      - type: number
+        required: false
+  vector.dot:
+    args:
+      - type: any
+      - type: any
+  vector.cross:
+    args:
+      - type: any
+      - type: any
+  vector.abs:
+    args:
+      - type: any
+  vector.magnitude:
+    args:
+      - type: any
