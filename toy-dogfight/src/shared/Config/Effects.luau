@@ -952,26 +952,25 @@ return {
 		hitch = 0.25, -- longer frames are loading or a hidden window, not load
 		globalShadows = { Low = false, Medium = true, High = true },
 		lampShadows = { Low = false, Medium = false, High = true },
-		lighten = { -- client/Lighten: what of the map need not be drawn
-			least = { Low = 0.09, Medium = 0.015, High = 0 }, -- loose dressing smaller than this share of its distance: about 30 pixels of a phone, 5, never
+		planeShadow = 90, -- studs from the camera: planes further away throw none, yours always does
+		lighten = { -- client/Lighten: what of the map need not be drawn, on Low and Medium. On High everything is there: Studio saw no difference
+			least = { Low = 0.09, Medium = 0.015 }, -- loose dressing smaller than this share of its distance: about 30 pixels of a phone, 5, never
 			largest = 40, -- studs: nothing longer counts as loose dressing
-			lampFar = { Low = 170, Medium = 260, High = 1e4 }, -- lamps further away are out
-			lampThrough = { Low = 110, Medium = 160, High = 200 }, -- and so are lamps of other rooms, seen through a door
+			lampFar = { Low = 170, Medium = 260 }, -- lamps further away are out
+			lampThrough = { Low = 110, Medium = 160 }, -- and so are lamps of other rooms, seen through a door
 			cell = 24, -- studs: what lies together comes and goes together
 			area = 72, -- studs: asked first, for all of them at once
 			margin = 2, -- openings count as this much wider, for their frames
 			high = 1000, -- studs: above that is no map
 			eye = 16, -- studs: for a lens anywhere in a cell this big, the same is needed
 			ahead = 16, -- studs: what comes into view within so many is shown a little at a time before; 0.2 seconds at full boost
-			-- to switch parts costs too (Roblox builds its batches anew): on High only what stays out of sight, and what is worth it
-			rest = { Low = 0.5, Medium = 0.5, High = 2 }, -- seconds something must have been needless before it goes
-			tiny = { Low = 0, Medium = 0, High = 4 }, -- studs: groups without a bigger part never go
+			rest = 0.5, -- seconds something must have been needless before it goes
 			budget = 24, -- parts a frame shown before their time, or hidden
 			lamp = 8, -- and a lamp counts as so many
 			spots = 40, -- groups of things of the next cell on our way, worked out in a frame
 			kept = 400, -- cells remembered
 			plain = 12, -- studs: on Low, smaller dressing has colour only and no Roblox material: many kinds become one
-			sheets = { Low = -1, Medium = 0.7, High = 1 }, -- of a shaft of light (SoftLight.beam): none, the inner two, all
+			shafts = { Low = false, Medium = true, High = true }, -- of light in the air (SoftLight.beam)
 			standIns = { crown = "soft_ball_S", hedge = "soft_box_LLL" }, -- on Low: the trees behind the windows, 2900 triangles each, are these
 			leaf = Color3.fromRGB(66, 112, 58),
 		},

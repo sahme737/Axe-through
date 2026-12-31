@@ -12,6 +12,7 @@ local function build(map)
 	h.require("Shared/Net")
 	h.side = "client"
 	local Lighten = h.require("Client/Lighten")
+	h.require("Shared/Config/Effects").Quality.lighten.least.Medium = 0 -- only what stands behind walls
 	Lighten.leave(h.require("Client/OpProps").names())
 	return h, root, Lighten, h.require("Shared/Layout")
 end
@@ -75,7 +76,7 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 		before[d] = { d.CFrame, d.CanQuery, d.Transparency, d.Material }
 	end
 
-	-- High: from many places in the air, whatever is left out is behind walls
+	-- Medium, without the rule for small things: from many places in the air, whatever is left out is behind walls
 	local rng = h.env.Random.new(7)
 	local rays, most = 0, 0
 	for _, room in Layout.Rooms do
@@ -85,7 +86,7 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 				rng:NextNumber(room.min.Y + 25, room.max.Y - 15),
 				rng:NextNumber(room.min.Z + 12, room.max.Z - 12)
 			)
-			Lighten.look(eye, "High", true)
+			Lighten.look(eye, "Medium", true)
 			most = math.max(most, Lighten.stats().hidden)
 			for _, d in parts do
 				if gone(d) and rng:NextNumber() < 0.25 then
@@ -121,12 +122,12 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 		for _, way in { 1, -1 } do
 			local fps = if way == 1 then 60 elseif k % 2 == 0 then 30 else 15
 			local heading = (flat * way + side * 0.35 * way).Unit
-			Lighten.look(open.position - heading * 60, "High", true)
+			Lighten.look(open.position - heading * 60, "Medium", true)
 			switched()
 			for frame = 0, 120 / fast * fps do
 				local eye = open.position + heading * (frame / fps * fast - 60)
 				h.now += 1 / fps
-				Lighten.look(eye, "High")
+				Lighten.look(eye, "Medium")
 				if fps == 60 and frame > 0 then
 					busiest = math.max(busiest, switched())
 				end
@@ -143,16 +144,16 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	-- another camera: what is in sight there comes with the first look; what is not goes in the next four
 	for _, view in Layout.Spectate do
 		local far = view.cf.Position
-		Lighten.look(far, "High")
+		Lighten.look(far, "Medium")
 		for _, d in parts do
 			assert(not gone(d) or not Lighten.visible(d, far), `{map}: {d.Name} is missing after a jump`)
 		end
 		for _ = 1, 60 * 4 do
 			h.now += 1 / 60
-			Lighten.look(far, "High")
+			Lighten.look(far, "Medium")
 		end
 		local first = Lighten.stats().hidden
-		Lighten.look(far, "High", true)
+		Lighten.look(far, "Medium", true)
 		assert(first == Lighten.stats().hidden, "four seconds later there is still something to do")
 	end
 
@@ -181,9 +182,14 @@ for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 		assert(trees and #trees:GetChildren() > 10, "no simple trees")
 	end
 
+	-- High draws everything, whatever another level left out
+	Lighten.look(view, "Low", true)
+	Lighten.look(view, "High")
+	assert(Lighten.stats().hidden == 0 and Lighten.stats().off == 0, "High misses something")
+
 	-- what comes into view is there with the next look, all of it
 	local there = Layout.Spectate[#Layout.Spectate].cf.Position
-	Lighten.look(there, "High")
+	Lighten.look(there, "Medium")
 	for _, d in parts do
 		assert(not gone(d) or not Lighten.visible(d, there), `{map}: {d.Name} is missing`)
 	end
@@ -217,7 +223,7 @@ do
 	local Q = h.require("Client/Controllers/Quality")
 	local ctx = { Settings = {
 		get = function(key)
-			return if key == "Quality" then "High" else false
+			return if key == "Quality" then "Medium" else false
 		end,
 	} }
 	Q.init(ctx)
@@ -251,14 +257,14 @@ do
 		end
 	end
 	assert(most > 50, "nothing goes")
-	-- to and fro between two rooms, faster than two seconds: nothing is switched to and fro
+	-- to and fro between two rooms, faster than half a second: nothing is switched to and fro
 	h.step(1 / 60, 60 * 4)
 	local a, b = Layout.Rooms[1], Layout.Rooms[3]
 	local flips, was = 0, {}
 	for turn = 1, 12 do
 		local room = if turn % 2 == 0 then a else b
 		to = h.env.CFrame.new((room.min + room.max) / 2)
-		for _ = 1, 60 do
+		for _ = 1, 20 do
 			h.step(1 / 60)
 			if turn > 2 then
 				for _, d in parts do
@@ -286,25 +292,49 @@ do
 	h.step(1 / 60)
 	assert(Lighten.stats().hidden == 0, "a film misses something")
 	Stage.film(false)
-	-- shafts of light: all sheets, the inner ones, none
+	-- light in the air: one sheet, none on Low; fainter while we fly through it, back afterwards
+	local SoftLight = h.require("Shared/SoftLight")
+	local V = h.env.Vector3.new
 	local from = h.env.Instance.new("Part")
+	from.CFrame = h.env.CFrame.new(to.Position + V(0, 0, 60))
 	from.Parent = root
-	for i = 1, 6 do
-		local beam = h.env.Instance.new("Beam")
-		beam.Name = "Shaft"
-		beam:SetAttribute("Sheet", i / 6)
-		beam.Enabled = true
-		beam.Parent = from
+	local ends = {}
+	for i, y in { 40, -40 } do
+		ends[i] = h.env.Instance.new("Attachment")
+		ends[i].CFrame = h.env.CFrame.new(0, y, 0)
+		ends[i].Parent = from
 	end
+	local ray = SoftLight.beam(from, ends[1], ends[2], { name = "Shaft", color = h.env.Color3.new(1, 1, 1), near = 10, far = 20, most = 0.3 })
+	assert(#ray == 1 and ray[1].Texture ~= "", "a shaft with a hard edge")
+	local keys = ray[1].Transparency.Keypoints
+	assert(keys[1].Value == 1 and keys[#keys].Value == 1, "a shaft ends in a cut")
 	Lighten.set(root)
-	for level, many in { High = 6, Medium = 4, Low = 0 } do
+	for level, many in { High = 1, Medium = 1, Low = 0 } do
 		Lighten.look(to.Position, level)
 		local n = 0
 		for _, beam in from:GetChildren() do
-			n += if beam.Enabled then 1 else 0
+			n += if beam.ClassName == "Beam" and beam.Enabled then 1 else 0
 		end
 		assert(n == many, `{n} sheets on {level}`)
 	end
+	local last = 1
+	Lighten.look(to.Position, "High")
+	assert(ray[1].Brightness == 1, "faint from afar")
+	for z = 0, 120, 2 do
+		Lighten.look(to.Position + V(0, 0, z), "High")
+		local now = if ray[1].Enabled then ray[1].Brightness else 0
+		assert(math.abs(now - last) < 0.35, "a shaft jumps")
+		assert(z ~= 60 or now == 0, "we see the shaft from its edge")
+		last = now
+	end
+	assert(last == 1, "it stays faint")
+	-- with the distance: no step
+	for away = 10, 300 do
+		local now = SoftLight.fade(ray[1], from.CFrame.Position + V(away, 0, 0), 260)
+		assert(away < 40 or now <= last + 0.001 and last - now < 0.02, `a step at {away}`)
+		last = now
+	end
+	assert(last == 0, "still there")
 	assert(#h.errors == 0, h.errors[1])
 end
 
@@ -389,7 +419,7 @@ end
 -- Sheets of light: each fills a big part of the picture once more
 for _, map in { "House", "ToyStore", "Bathroom", "Museum" } do
 	for level, w in require("../tools/harness/layers").map(H, map, 5) do
-		assert(w.most <= 8, `{map}, {level}: {w.most} sheets over each other, seen from {w.from}`)
+		assert(w.most <= 4, `{map}, {level}: {w.most} sheets over each other, seen from {w.from}`)
 	end
 end
 print("lighten ok")

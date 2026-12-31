@@ -348,6 +348,7 @@ for i, T in times do
 				k = rgb(d.Color.Keypoints[1].Value),
 				t = ks,
 				b0 = d.Brightness,
+				soft = d.Texture ~= "", -- SoftLight: its picture runs out at every side
 			})
 		elseif d:IsA("SurfaceGui") and d.Name == "Sheet" and d.Enabled then -- Pen.sheet: round spots and rings
 			local part, spots = d.Parent, {}

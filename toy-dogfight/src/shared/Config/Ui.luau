@@ -308,7 +308,7 @@ return {
 		light = 5, -- the camera has stood so long where the page opens, its lamps on: Roblox lights a place only when the camera is there (Studio: 1 s at graphics 21, 4-5 on Automatic)
 		film = 6, -- so long before that the set of the first film is begun at the latest
 		late = 1, -- if that film hangs, or anything breaks, the page goes so long after its time
-		fade = 0.6, -- the first film begins so long after the page was told to go
+		fade = 0.9, -- the first film begins so long after the page was told to go: it fades for so long (src/first/Loading)
 		pictures = 3, -- after the shapes: at most so long for the pictures of a SurfaceAppearance
 		calm = 0.25, -- nothing on its way for so long: all is here
 		cover = 1, -- a film later in the game: at most so long in the dark

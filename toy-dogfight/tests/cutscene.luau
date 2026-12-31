@@ -150,7 +150,7 @@ end
 run(0.5)
 assert(Stage.house() and Layout.map == "House")
 
--- the opening in the real room, to the end; the trail waits for the new map ------------------------------------------
+-- the opening in the real room, to the end; the first mission's film follows it, once, and waits for the new map ------------------------------------------
 local before = note()
 local over, card = 0, 0
 h.spawn(function()
@@ -181,11 +181,11 @@ lighting.Brightness = 5.5 -- somebody else has a new idea meanwhile
 run(1)
 run(Story.Films.opening.time - 1)
 assert(over == 1, "the opening is over once")
-assert(Cutscene.playing(), "and goes straight on into the trail")
-clearRoom("trail")
+assert(Cutscene.playing(), "and goes straight on into the first mission's film")
+clearRoom("toystorm")
 assert(asked[1] == "Seen opening" and #asked == 1)
 state:SetAttribute("MapReady", false) -- the shop is on its way
-run(Story.Films.trail.time + 2)
+run(Story.Films.toystorm.time + 2)
 assert(Cutscene.playing() and card == 0, "the last picture waits for the map")
 Cutscene.skip()
 run(0.3)
@@ -193,10 +193,11 @@ assert(Cutscene.playing() and card == 0, "SKIP has nowhere to go yet")
 state:SetAttribute("MapReady", true)
 run(1)
 assert(not Cutscene.playing() and card == 1, "then the briefing")
+assert(#asked == 2 and asked[2] == "Seen toystorm", "and that film counts as seen: it is not told twice")
 before.Brightness = 5.5
 same(before, note(), "after the opening")
 local heard = table.concat(tracks, " ")
-assert(heard == "Silence FilmAttack Silence FilmDrone Silence FilmFinale Silence FilmDrone none", heard) -- nothing before the window breaks
+assert(heard == "Silence FilmAttack Silence FilmFinale Silence FilmDrone Silence FilmDrone Silence FilmAttack Silence none", heard) -- nothing before the window breaks
 assert(table.find(noises, "SmashGlass") and table.find(noises, "FilmHit") and table.find(noises, "FilmRadio"))
 assert(next(looping) == nil, "no engine goes on after the film")
 local told = films()
@@ -210,7 +211,7 @@ local function tap() -- as a button does: in a thread of its own
 	h.spawn(Cutscene.skip)
 end
 -- somebody new who taps SKIP: at once, soon, at the very end; the mission asks at once or a moment later, or its map is there already ------
-for _, at in { 0.1, 3, 29 } do
+for _, at in { 0.1, 3, 33 } do
 	for _, later in { 0, 0.4, 3 } do
 		for _, slow in { false, true } do -- the map takes its time
 			table.clear(UiKit.profile.seen)
@@ -251,7 +252,7 @@ for _, at in { 0.1, 3, 29 } do
 			run(1)
 			tap()
 			local where = `SKIP at {at} s, asked {later} s later, {if slow then "slow" else "quick"} map`
-			run(Story.Films.trail.time + Story.Films.toystorm.time + 3)
+			run(Story.Films.toystorm.time * 2 + 3)
 			assert(first == 1, `{where}: the opening is over {first} times`)
 			assert(second == 1, `{where}: the mission begins {second} times`)
 			assert(not Cutscene.playing(), where .. ": and nothing runs")
@@ -262,7 +263,7 @@ for _, at in { 0.1, 3, 29 } do
 end
 flying = true
 
--- the trail ends as soon as the map is there, not before three seconds, not in the middle of a sentence; SKIP says FLY NOW from second 3
+-- the map comes early, late or after its end: the film tells its story to the end, and only once; SKIP says FLY NOW from second 3
 local function skipSays()
 	for _, d in h.gui.Cutscene:FindFirstChild("Skip", true):GetDescendants() do
 		if d.ClassName == "TextLabel" and d.Text ~= "" then
@@ -272,7 +273,8 @@ local function skipSays()
 	return nil
 end
 local shop = h.require("Shared/Config/Ops").Operations.toystorm.map
-for _, case in { { 0.5, 3 }, { 4, 4 }, { 7.6, 7.9 } } do -- the map comes, the trail ends
+local whole = Story.Films.toystorm.time
+for _, case in { { 0.5, whole }, { whole - 2, whole }, { whole + 3, whole + 3 } } do -- the map comes, the film ends
 	table.clear(UiKit.profile.seen)
 	flying = false
 	h.workspace.House:SetAttribute("Map", "House")
@@ -304,12 +306,12 @@ for _, case in { { 0.5, 3 }, { 4, 4 }, { 7.6, 7.9 } } do -- the map comes, the t
 		run(FPS)
 	end
 	run(case[1])
-	assert(Cutscene.playing() and skipSays() == Story.SkipWords.fly)
+	assert(ended == nil and Cutscene.playing() and (case[1] > whole or skipSays() == Story.SkipWords.fly), case[1])
 	h.workspace.House:SetAttribute("Map", shop)
 	state:SetAttribute("MapReady", true)
-	run(9)
+	run(whole + 3)
 	local took = ended - began
-	assert(took >= case[2] - 0.2 and took < case[2] + 1.6, `map after {case[1]} s: the trail took {took} s`) -- its set takes a moment
+	assert(took >= case[2] - 0.2 and took < case[2] + 1.6, `map after {case[1]} s: the film took {took} s`) -- its set takes a moment
 end
 h.workspace.House:SetAttribute("Map", "House")
 state:SetAttribute("Map", "House")
@@ -337,6 +339,39 @@ do
 	state:SetAttribute("MapReady", true)
 	run(1)
 	assert(ended)
+end
+-- another mission is asked for than the one whose film follows the opening: that one begins at once
+-- (soon: while the set of the first is still going up)
+for _, soon in { true, false } do
+	table.clear(UiKit.profile.seen)
+	table.clear(asked)
+	flying = false
+	local ended = 0
+	h.spawn(function()
+		Cutscene.opening(function()
+			flying = true
+			if soon then
+				Cutscene.play("bigbones", function()
+					ended += 1
+				end)
+			end
+		end)
+	end)
+	run(1)
+	tap()
+	run(4)
+	if not soon then
+		Cutscene.play("bigbones", function()
+			ended += 1
+		end)
+		run(3)
+	end
+	-- the first one does not count as seen: it comes when they fly that mission
+	assert(ended == 0 and Cutscene.playing() and table.concat(asked, " ") == "Seen opening", table.concat(asked, " "))
+	run(Story.Films.bigbones.time - 8)
+	assert(ended == 0 and Cutscene.playing())
+	run(9)
+	assert(ended == 1 and not Cutscene.playing() and table.concat(asked, " ") == "Seen opening Seen bigbones", table.concat(asked, " "))
 end
 flying = true
 
@@ -381,7 +416,7 @@ do
 	local Ops = h.require("Shared/Config/Ops")
 	for _, id in { "toystorm", "rubberduck", "bigbones" } do
 		table.clear(noises)
-		h.workspace:SetAttribute("Film", id .. " 18.4")
+		h.workspace:SetAttribute("Film", id .. " " .. (Story.Films[id].title - 0.4))
 		for _ = 1, 200 do -- its set takes a moment
 			if h.workspace:FindFirstChild("Film") then
 				break
@@ -457,7 +492,7 @@ assert(done == 1 and asked[1] == "Seen opening", "SKIP does")
 h.spawn(function()
 	Cutscene.play("toystorm", function() end)
 end)
-run(Story.Films.trail.time + Story.Hold + 2)
+run(Story.Films.toystorm.time + Story.Hold + 2)
 assert(not Cutscene.playing())
 
 -- the epilogue comes by itself: three missions won, the results closed, once -----------------------------------------
@@ -532,7 +567,7 @@ h.workspace:SetAttribute("FilmStop", true)
 run(8)
 assert(Cutscene.playing(), "the picture stands")
 h.workspace:SetAttribute("FilmStop", false)
-h.workspace:SetAttribute("Film", "bigbones 19")
+h.workspace:SetAttribute("Film", "bigbones " .. Story.Films.bigbones.time - 1)
 run(3.2)
 assert(not Cutscene.playing(), "to its end")
 assert(things() == before.things, "nothing stays behind")

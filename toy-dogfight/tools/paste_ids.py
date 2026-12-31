@@ -26,7 +26,7 @@ PLAN = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abs
 SHARED = {q: skin for skin, s in PLAN.items() for q in s.get("cells", ())}
 FLAT = {"workshop_bench_Wood": "workshop_bench", "workshop_wall_Peg": "workshop_wall", "workshop_window_View": "workshop_window",  # one picture on one mesh
         "workshop_plans_PrintA": "workshop_blueprint_talon", "workshop_plans_PrintB": "workshop_blueprint_manta"}
-THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")] + ["logo", "logo_letters"]
+THEMED = ["general"] + ["poster_" + n for n in ("toystorm", "rubberduck", "bigbones", "battle")] + ["icon_" + n for n in ("hangar", "missile", "friends", "battle", "gear", "lock")] + ["logo", "logo_letters", "shaft"]
 
 PLACE = {"workshop_window": "window",  # stands in Theme too: it has to shine by itself, a mesh in a dark room does not
          "logo_letters": "letters"}

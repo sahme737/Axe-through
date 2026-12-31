@@ -83,12 +83,16 @@ end
 -- slabs that keep the sun out stay), nothing shorter than 10 studs unless it stands on the kitchen table or a sunny sill.
 local function thinShadows(house: Folder)
 	for _, d in house:GetDescendants() do
-		if d:IsA("BasePart") and d.CastShadow and not d:FindFirstAncestor("Outside") then
+		if d:IsA("BasePart") and d.CastShadow then
 			local p, size = d.CFrame.Position, d.Size
 			local long = math.max(size.X, size.Y, size.Z)
+			if d:FindFirstAncestor("Outside") then
+				d.CastShadow = long >= 2
+				continue
+			end
 			local table_ = p.X > -272 and p.X < -138 and p.Z > -13 and p.Z < 41 and p.Y > 28 and p.Y < 60
 			local sill = p.Z > 84 and p.Y > 28 and p.Y < 70
-			if (p.Y > 100 and long < 60) or (long < 10 and not table_ and not sill) then
+			if (p.Y > 100 and long < 60) or (long < 10 and not table_ and not sill) or long < 2 then
 				d.CastShadow = false
 			end
 		end

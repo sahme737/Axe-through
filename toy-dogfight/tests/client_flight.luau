@@ -201,6 +201,7 @@ do
 	end
 	local rng = h.env.Random.new(5)
 	local nextSend, seen, worst, slowest, fastest = 0, {}, 0, 1e9, 0
+	local shadows = { near = 0, far = 0, most = 0 }
 	for frame = 1, 60 * 12 do
 		if h.now >= nextSend then
 			nextSend += 0.05
@@ -233,9 +234,31 @@ do
 				end
 				assert((R.model(n).PrimaryPart.CFrame.Position - cf.Position).Magnitude < 1e-3, "model is where pose says")
 			end
+			if frame % 30 == 0 then -- shadows: big parts only, near the camera or your own
+				local reach = h.require("Shared/Config/Effects").Quality.planeShadow
+				for n = 1, 12 do
+					local cf, casting, all = R.pose(n), 0, 0
+					for _, d in R.model(n):GetDescendants() do
+						if d:IsA("BasePart") then
+							all += 1
+							casting += if d.CastShadow then 1 else 0
+						end
+					end
+					local far = if cf then (cf.Position - h.camera.CFrame.Position).Magnitude else 1e9
+					shadows.most = math.max(shadows.most, casting / all)
+					if n == t.ctx.Pilot.slot and cf or far < reach - 5 then
+						assert(casting >= 3, `plane {n} throws no shadow at {far}`)
+						shadows.near += 1
+					elseif cf and far > reach * 1.1 + 5 then
+						assert(casting == 0, `plane {n} throws a shadow at {far}`)
+						shadows.far += 1
+					end
+				end
+			end
 		end
 	end
 	t.ok()
+	assert(shadows.near > 0 and shadows.far > 0 and shadows.most < 0.5, `shadows: {shadows.near} near, {shadows.far} far, {shadows.most} of the parts`)
 	assert(slowest > 64 * 0.6 and fastest < 64 * 1.45, `jerky: {slowest} .. {fastest} studs/s`)
 	assert(worst < 3, `off by {worst}`)
 	print(`others: {slowest} .. {fastest} studs/s drawn for 64 flown, at most {worst} studs off`)

@@ -598,7 +598,7 @@ local brand: any -- its box
 local lettered = false -- it was here before: a menu built anew shows it at once
 local function title(margin: number, root: any)
 	local wide = if small
-		then math.clamp(150 + (screen.width - 1024) * 0.67, 148, 216)
+		then math.clamp(166 + (screen.width - 1024) * 0.64, 158, 232)
 		else math.min(205 + math.max((1280 - screen.width) * 0.22, (screen.width - 1280) * 0.15), 190 + math.max(screen.width - 965, 0) * 0.9, 255) -- (4:3: the next plane's plate is close)
 	local tall = wide * 438 / 1024
 	local box = UiKit.group(
@@ -1216,7 +1216,7 @@ function Home.start(_context: any)
 		end, 0.1, 0.25)
 		local late = UiKit.profile == nil or (UiKit.profile :: any).status == "loading"
 		if Home.firstFlight() and not flying then
-			if ctx.Cutscene and not ctx.Cutscene.hasSeen("opening") then
+			if ctx.Cutscene then -- the opening, or if they saw that before, the film of the first mission: made of the same
 				Fetch.warm(MeshOrder.Opening)
 				Fetch.hold(
 					function()
@@ -1231,7 +1231,12 @@ function Home.start(_context: any)
 				)
 			end
 			beginStory()
-		elseif not flying then
+			-- without the opening the server is asked first; then the film takes the page away itself, when its place has light
+			Fetch.hold(function()
+				return not asking and (not flying or ctx.Briefing.isOpen())
+			end, 0.6, 0.6)
+		end
+		if Fetch.left() > 0 and not flying then -- the menu
 			Fetch.hold(
 				function()
 					local here = #standing > 0 and HangarSet.settled() and not Avatars.pending(me)
@@ -1288,7 +1293,6 @@ function Home.start(_context: any)
 			local most = screen.width - (if small then 22 + 350 else 46 + 404) - 14 - size.X.Offset / 2
 			local at, high = math.min(x, most), if small then 6 else 26
 			tag.box.Position = off(at, high)
-			HangarSet.room(screen, screen.width - (if small then 22 + 350 else 46 + 404))
 			-- never away from its plate, where the screen is too narrow for the plane to show beside the posters
 			tag.lead.Position = UDim2.new(0.5, math.clamp(x - at, -size.X.Offset / 2 + 14, size.X.Offset / 2 - 14), 1, 0)
 			tag.lead.Size = off(1, math.max(y - high - size.Y.Offset, 10))
@@ -1296,6 +1300,13 @@ function Home.start(_context: any)
 			local nameAt, nameSize = brand.Position, brand.Size
 			brand.Visible = nameAt.X.Offset + nameSize.X.Offset + 8 < at - size.X.Offset / 2
 				or nameAt.Y.Offset > math.max(high + size.Y.Offset, y) + 8
+			HangarSet.room(
+				screen,
+				screen.width - (if small then 22 + 350 else 46 + 404),
+				if brand.Visible
+					then { right = nameAt.X.Offset + nameSize.X.Offset, top = nameAt.Y.Offset, free = at - size.X.Offset / 2 }
+					else nil
+			)
 			if clock - joinAt > 0.5 then
 				joinAt = clock
 				drawJoin()

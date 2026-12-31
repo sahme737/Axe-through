@@ -103,7 +103,7 @@ local function moonlight(k: Kit)
 		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 		a0.CFrame, a1.CFrame = CFrame.new(x, 0, (i % 2) * 12), CFrame.new(x * 1.1, -149.4, (i % 2) * 14 + 60)
 		a0.Parent, a1.Parent = from, from
-		SoftLight.beam(from, a0, a1, { name = "MoonShaft", color = BLUE, near = 15 + i % 3 * 3, far = 23 + i % 3 * 4, most = 0.17, last = 0.25, sheets = 3 })
+		SoftLight.beam(from, a0, a1, { name = "MoonShaft", color = BLUE, near = 15 + i % 3 * 3, far = 23 + i % 3 * 4, most = 0.22, last = 0.4 })
 	end
 end
 

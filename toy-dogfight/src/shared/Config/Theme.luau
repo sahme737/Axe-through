@@ -156,6 +156,7 @@ return {
 		letters = "rbxassetid://86711002053322", -- the name without them, for the menu; both show plain words until then
 		cream = rgb(255, 241, 220), -- its two colours, for those words: POCKET and AIR FORCE
 		orange = rgb(255, 138, 24),
+		shaft = "rbxassetid://136376997792406", -- white, soft to all four sides: every shaft of light and halo (shared/SoftLight); Roblox's smoke until then
 		step = {} :: { [string]: string }, -- [step id]: the three pictures of a briefing
 	},
 }

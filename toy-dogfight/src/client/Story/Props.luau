@@ -10,6 +10,7 @@ local Avatars = require(script.Parent.Parent.Avatars)
 local PlaneModel = require(ReplicatedStorage.Shared.PlaneModel)
 local OpModels = require(script.Parent.Parent.OpModels)
 local Paints = require(ReplicatedStorage.Shared.Paints)
+local SoftLight = require(ReplicatedStorage.Shared.SoftLight)
 local ToyModel = require(ReplicatedStorage.Shared.ToyModel)
 local Pen = require(script.Parent.Pen)
 
@@ -265,9 +266,7 @@ function Props.heap(parent: Instance, id: string, look: any, cf: CFrame)
 	end
 end
 
--- Light you can see, and move: from a to b, `wide` at each end, `clear` in its middle. Many thin sheets, each a little narrower than the last, so that
--- it has no edge; bent in many places, so that it does not fold where it comes towards the lens
-local SHEETS = 12
+-- Light you can see, and move: from a to b, `wide` at each end, `clear` in its middle. No edge anywhere: SoftLight
 function Props.beam(parent: Instance, color: Color3, wide: number, grow: number, clear: number): (Vector3, Vector3, number) -> ()
 	local mount = Instance.new("Part")
 	mount.Name = "Shaft"
@@ -275,35 +274,12 @@ function Props.beam(parent: Instance, color: Color3, wide: number, grow: number,
 	mount.Size, mount.Transparency = v3(0.2, 0.2, 0.2), 1
 	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
 	from.Parent, to.Parent = mount, mount
-	local sheets: { Beam } = {}
-	local function light(x: number): number -- across it, 0 in the middle, 1 at the rim
-		return if x >= 1 then 0 else (1 - x * x) ^ 2
-	end
-	for i = 1, SHEETS do
-		local beam = Instance.new("Beam")
-		beam.Attachment0, beam.Attachment1 = from, to
-		beam.FaceCamera, beam.Segments = true, 14
-		local k = i / SHEETS * 1.5
-		beam.Width0, beam.Width1 = wide * k, grow * k
-		beam.Color = ColorSequence.new(color)
-		beam.LightEmission, beam.LightInfluence = 1, 0
-		local own = (1 - clear) * (light((i - 0.5) / SHEETS) - light((i + 0.5) / SHEETS))
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1 - own),
-			NumberSequenceKeypoint.new(0.35, 1 - own * 0.68),
-			NumberSequenceKeypoint.new(0.7, 1 - own * 0.26),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		beam.Parent = mount
-		sheets[i] = beam
-	end
+	local beam = SoftLight.beam(mount, from, to, { name = "FilmShaft", color = color, near = wide, far = grow, most = 1 - clear })[1]
 	mount.Parent = parent
 	return function(a: Vector3, b: Vector3, bright: number)
 		mount.CFrame = cfn(a)
 		to.CFrame = cfn(b - a)
-		for _, beam in sheets do
-			beam.Brightness, beam.Enabled = bright, bright > 0
-		end
+		beam.Brightness, beam.Enabled = bright, bright > 0
 	end
 end
 

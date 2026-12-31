@@ -67,7 +67,7 @@ local function lampPost(root: Kit, x: number, z: number, lean: number)
 	k:lathe(v3(0, 128, 0), { { 6, 6 }, { 7, 6 }, { 6, 5 } }, glow(255, 196, 110), FINE)
 	k:cyl(v3(0, 145, 0), 8.4, 3, P.ink, FINE)
 	-- halo in the rain
-	SoftLight.halo(k:box(Vector3.one, v3(0, 136, -8), { c = P.ink.c, m = M.SmoothPlastic, t = 1 }, { shadow = false, name = "Halo" }), rgb(255, 184, 96), 80, 0.3)
+	SoftLight.halo(k:box(Vector3.one, v3(0, 136, -8), { c = P.ink.c, m = M.SmoothPlastic, t = 1 }, { shadow = false, name = "Halo" }), rgb(255, 184, 96), 80, 0.6)
 	k:span(-9, 0.2, -90, 9, 0.3, -6, { c = rgb(255, 176, 90), m = M.Neon, t = 0.66 }, FINE)
 end
 

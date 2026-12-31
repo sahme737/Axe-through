@@ -209,7 +209,7 @@ local function client(touch, change)
 	end
 	return h
 end
-local NEW = { tutorialDone = false, stats = {}, ops = {}, settings = {}, level = 1, seen = { opening = true, trail = true, toystorm = true, epilogue = true } }
+local NEW = { tutorialDone = false, stats = {}, ops = {}, settings = {}, level = 1, seen = { opening = true, toystorm = true, epilogue = true } }
 for _, touch in { true, false } do
 	local names = if touch then { "fire", "boost", "special", "lock", "Lever" } else { "", "Boost", "Special", "Speed" }
 	local h = client(touch, table.clone(NEW))

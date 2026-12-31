@@ -5,14 +5,15 @@
 -- Uploaded meshes: planes need nothing here, PlaneModel takes them when built with { show = true }. Things on the bench are pieces
 -- of the sets "workshop" and "stand" in Config/Models (names: PIECES below): a piece with ids replaces its parts, "shelf" and
 -- "coins" are only there with ids. If the meshes arrive while the bench stands, it is built again.
---   HangarSet.show(on)                 the set and its camera; restores the light when it goes
+--   HangarSet.show(on, early?)                 the set and its camera; restores the light when it goes
 --   HangarSet.plane(model, key)        a new plane flies in, the old one takes off. Build it with { scale = HangarSet.fit(id) }. The same key changes nothing
 --   HangarSet.key()                    which plane stands there
 --   HangarSet.next(model?, key)        the plane you could have next, in the shadow behind yours
 --   HangarSet.shot(name, now?)         "home" | "hangar" | "missile": where the camera goes
 --   HangarSet.jet(): boolean            a jet stands here: Home plays its idle
 --   HangarSet.crew(people)             pilots on their feet by the plane, waving: { who = userId?, kind = 1..3, at = "owner" | "star" | "left" | "right" }
---   HangarSet.room(screen, x)          the owner stands left of this place of a UiKit screen: there the posters begin
+--   HangarSet.room(screen, x, logo?)   the owner stands left of this place of a UiKit screen: there the posters begin. The lamp hangs
+--                                      between logo.right and logo.free, or above logo.top
 --   HangarSet.face(at): x, y            just above that one's head in the picture; nil if nobody stands there
 --   HangarSet.tap()                    the plane answers: engine, a shake
 --   HangarSet.spot(name): x, y         where a thing of the set is in the picture
@@ -398,6 +399,21 @@ end
 
 local NO_SHADOW = { bench = true, wall = true, window = true, lamp = true, plans = true }
 
+-- The lamp hangs elsewhere: its light stays
+local slid = Vector3.zero -- studs
+local function slide(home: Instance?, to: Vector3)
+	local model: any = home and home:FindFirstChild("Workshop")
+	if not model or (to - slid).Magnitude < 0.02 then
+		return
+	end
+	for _, joint in model.PrimaryPart:GetChildren() do
+		if joint:IsA("JointInstance") and joint.Part1 and joint.Part1:GetAttribute("Piece") == "lamp" then
+			joint.C0 += to - slid
+		end
+	end
+	slid = to
+end
+
 local function workshop(home: Instance)
 	seed = 7
 	local specs: { MeshKit.Spec } = {}
@@ -412,6 +428,7 @@ local function workshop(home: Instance)
 			part.CastShadow = false
 		end
 	end
+	slid = Vector3.zero
 	MeshKit.place(model, AT)
 	model.Parent = home
 	if Theme.Picture.window ~= "" then -- shines by itself: a lit picture would be black at night
@@ -585,6 +602,7 @@ local FACE: { [string]: { Vector3 } } = {
 	FrontLight = { V3(-0.6, 15.3, -18), V3(3.5, 4.3, 0.4) },
 	RightLight = { V3(-12.2, 3.2, -6.3), V3(1.3, 4.3, 0.1) },
 }
+local JET = CFrame.lookAt(V3(-4, 15, 17.6), HERO - X)
 local lit: CFrame? = nil -- where he stands whom they follow
 local home: { [string]: CFrame } = {} -- their places on the menu
 local function follow(star: CFrame?)
@@ -598,7 +616,12 @@ local function follow(star: CFrame?)
 		holder.CFrame = if star then CFrame.lookAt((AT * star) * from[1], (AT * star) * from[2]) else home[name]
 	end
 	local jet: any = folder:FindFirstChild("JetLight", true)
-	jet.Enabled = star == nil -- the winners stand in it
+	-- the winners stand in it: there it goes over their heads, to the nose beside them
+	jet.Parent.CFrame = AT * (if star then CFrame.lookAt(V3(-4, 17, 13), V3(0.8, 5, 2.8)) else JET)
+	jet.Angle = if star then 24 else 26
+	if star then
+		slide(folder, Vector3.zero)
+	end
 	lit = star
 end
 
@@ -736,21 +759,53 @@ end
 -- his middle to his hand and a gap; nose: how far right of the middle he stands at most; apart: from the nose to his middle
 local ROOM = { apart = 0.1435, whole = 1.25, most = 0.93, hand = 0.175, nose = 0.16 }
 -- a little smaller and lower than there is room for: the logo hangs over the tail. up: see Shot
-local LOGO = { desk = { k = 0.96, up = 0.06 }, phone = { k = 0.87, up = 0.03 } }
-function HangarSet.room(screen: UiKit.Screen, x: number)
+local LOGO = { desk = { k = 0.96, up = 0.06 }, phone = { k = 0.84, up = 0.015 } }
+local SHADE = { at = (LAMP + DOWN * 0.1) * UNIT, wide = 2.55 * UNIT, gap = 14 } -- the open end of the lamp; pixels it stays away from the logo
+
+-- Beside the logo if the shade fits before the next plane's plate, else higher up
+local function clear(screen: UiKit.Screen, logo: { right: number, top: number, free: number })
+	local all = glass :: UiKit.Screen
+	local cf, tall = lens(SHOTS.home), all.glass.Y / 2 / math.tan(math.rad(SHOTS.home.fov / 2))
+	local left: number = math.huge
+	local low: number = -math.huge
+	local right: number = -math.huge
+	local near: number = math.huge
+	for i = 1, 16 do
+		local a = i * math.pi / 8
+		local p = cf:PointToObjectSpace(SHADE.at + CFrame.lookAt(V3(0, 0, 0), DOWN) * (V3(math.cos(a), math.sin(a), 0) * SHADE.wide))
+		left, low = math.min(left, p.X / -p.Z), math.max(low, p.Y / p.Z)
+		right = math.max(right, p.X / -p.Z)
+		near = math.min(near, -p.Z)
+	end
+	local function px(across: number): number -- from the middle of the glass
+		return across * screen.scale + screen.gui.AbsolutePosition.X - all.gui.AbsolutePosition.X - all.glass.X / 2
+	end
+	local aside = math.max(px(logo.right) + SHADE.gap - left * tall, 0)
+	if right * tall + aside < px(logo.free) - 6 then
+		slide(folder, cf.RightVector * (aside / tall * near))
+	else
+		local top = logo.top * screen.scale + screen.gui.AbsolutePosition.Y - all.gui.AbsolutePosition.Y - all.glass.Y / 2
+		slide(folder, cf.UpVector * (math.max((low :: number) * tall - top + SHADE.gap * 0.6, 0) / tall * -cf:PointToObjectSpace(SHADE.at).Z * 1.1))
+	end
+end
+
+function HangarSet.room(screen: UiKit.Screen, x: number, logo: { right: number, top: number, free: number }?)
 	local all = glass
 	if all then
 		local wide = all.glass.X / all.glass.Y
 		local at = (x * screen.scale + screen.gui.AbsolutePosition.X - all.gui.AbsolutePosition.X) / all.glass.X
 		-- the narrower the picture left of the posters, the further back the lens stands: plane and pilot fit there side by side,
 		-- and the wing stays clear of the name and the doors under it
-		local logo = if screen.height < Ui.Scale.small then LOGO.phone else LOGO.desk
-		local k = math.clamp(at * wide / ROOM.whole, 0.55, ROOM.most) * logo.k
+		local plan = if screen.height < Ui.Scale.small then LOGO.phone else LOGO.desk
+		local k = math.clamp(at * wide / ROOM.whole, 0.55, ROOM.most) * plan.k
 		SHOTS.home.fov = math.deg(2 * math.atan(math.tan(math.rad(HOME_FOV / 2)) / k))
-		SHOTS.home.up = logo.up
+		SHOTS.home.up = plan.up
 		local stands = math.min(at - ROOM.hand * k / wide, 0.5 + ROOM.nose * k / wide)
 		STAND.owner.x = stands
 		HangarSet.frame(math.min(2 * (stands - 0.5) - 2 * (ROOM.apart * k / wide - 0.0075), 0)) -- the nose never in his face
+		if logo and shot == SHOTS.home then
+			clear(screen, logo)
+		end
 	end
 end
 
@@ -801,13 +856,13 @@ end
 
 -- Light belongs to the map while you fly; here it is night
 local MOOD: { [string]: any } = {
-	Ambient = rgb(32, 37, 50),
-	OutdoorAmbient = rgb(32, 37, 50),
+	Ambient = rgb(66, 70, 82), -- the stand and the tools are dark metal: with less they are black on the best graphics
+	OutdoorAmbient = rgb(66, 70, 82),
 	Brightness = 0,
 	ClockTime = 0,
 	ExposureCompensation = 0.15,
 	EnvironmentDiffuseScale = 0.1,
-	EnvironmentSpecularScale = 0.6,
+	EnvironmentSpecularScale = 0.3, -- all there is to reflect is the night: metal shows its own colour instead
 }
 -- What the map hangs into the air stays out of here
 local AIR: { [string]: { [string]: any } } = {
@@ -831,8 +886,9 @@ local function put(thing: any, values: { [string]: any })
 	end
 end
 -- Every frame: a map that comes meanwhile brings its own light. A film over the menu has the light to itself
+local early = false -- behind the loading page the set and its lamps stand already, but the light of the map is still wanted
 local function hold()
-	if Lighting:FindFirstChild("FilmGrade") then
+	if early or Lighting:FindFirstChild("FilmGrade") then
 		return
 	end
 	put(Lighting, MOOD)
@@ -877,8 +933,12 @@ local function lensOn(on: boolean)
 	end
 end
 
-function HangarSet.show(on: boolean)
+function HangarSet.show(on: boolean, soon: boolean?)
+	early = on and soon == true
 	if on == shown then
+		if on then
+			hold()
+		end
 		return
 	end
 	shown = on

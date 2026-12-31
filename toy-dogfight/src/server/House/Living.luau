@@ -580,6 +580,7 @@ local function television(root: Kit)
 	gui.CanvasSize = Vector2.new(640, 480)
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = true
+	gui.MaxDistance = 320
 	gui.Parent = screen
 	-- two knobs, a speaker behind slats, and the maker's badge upside down
 	k:span(21.6, 27, -88.7, 39.4, 67, -88.3, Kit.shade(case, 0.7), { shadow = false })

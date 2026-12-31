@@ -12,7 +12,6 @@ local Y, Z = Vector3.yAxis, Vector3.zAxis
 local M = Enum.Material
 local L = Pen.L
 local ease, mix, breath = Tl.ease, Tl.mix, Tl.breath
-local S = 1.25
 
 local Bones = {}
 local SPOT = v3(3.4, 0, 0) -- the display case
@@ -20,6 +19,7 @@ local WAKE = 8.1 -- the eyes
 local SHUT = 5.3 -- the lid
 local STOOD = v3(2.1, 0, -4.1) -- where Rook stands, behind the case
 local DIVE = 16.9 -- through the skylight
+local SEATS = { v3(0, 2.6, 0.5), v3(0, 2.6, 0.5), v3(0, 2.6, 0.5) } -- their heads, in their planes
 local LENS = v3(2.1, -34, 4).Unit -- from the skylight to where the camera lies: that way they dive
 local TOP = 3 -- of the plinth
 local BACK = -58 -- where he stands
@@ -34,14 +34,14 @@ local function hall(parent: Instance, p: Pen.Pen)
 		end
 	end
 	local wall: Pen.Look, trim: Pen.Look = { c = rgb(104, 104, 128), m = M.Plaster }, { c = rgb(26, 70, 70), m = M.Wood, r = 0.08 }
-	p.block(wall, v3(180, 120, 3), v3(0, 60, BACK - 28))
+	p.block(wall, v3(180, 98, 3), v3(0, 49, BACK - 28))
 	p.block(trim, v3(180, 16, 1), v3(0, 8, BACK - 26))
 	p.block(L.brass, v3(180, 0.8, 1.3), v3(0, 16.2, BACK - 26))
-	p.block(wall, v3(180, 120, 3), v3(0, 60, 88))
+	p.block(wall, v3(180, 98, 3), v3(0, 49, 88))
 	p.block(L.mahogany, v3(26, 44, 2), v3(0, 22, 86))
 	p.block(L.brass, v3(0.8, 44, 2.4), v3(0, 22, 85.8))
 	for _, s in { -1, 1 } do
-		p.block(wall, v3(3, 120, 240), v3(s * 79, 60, -10))
+		p.block(wall, v3(3, 98, 240), v3(s * 79, 49, -10))
 		p.block(trim, v3(1, 16, 240), v3(s * 77, 8, -10))
 		p.block(L.brass, v3(1.3, 0.8, 240), v3(s * 77, 16.2, -10))
 		for i = 0, 3 do -- columns
@@ -146,7 +146,14 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			table.insert(collar, d)
 		end
 	end
-	-- the skylight: an iron ring with panes, one of them lifted out
+	-- the skylight: a glass dome on an iron ring. The light of the hall stands in its glass
+	local dome, dq = Pen.group(model, "Dome")
+	for _, d in { { 33, 98.4 }, { 8, 101 } } do
+		dq.drum({ c = rgb(236, 206, 160), m = M.Neon, t = 0.92 }, v3(0, d[2], 0), Y, d[1], 0.12).CastShadow = false
+	end
+	local rises = Living.shaft(model, origin * cfn(0, 98, 0), origin * cfn(1, 118, 5), 24, 1.2, rgb(255, 206, 140), 0.94)
+	local moon, mq = Pen.group(model, "Moon") -- low behind them: the night outside
+	mq.ball({ c = rgb(214, 226, 244), m = M.Neon }, Vector3.one * 22, v3(44, 108, 190))
 	local frame: Pen.Look = { c = rgb(128, 140, 156), r = 0.06 } -- frost on it: dark iron would be lost before the night
 	for i = 0, 31 do
 		local a, c = i / 32 * math.pi * 2, (i + 1) / 32 * math.pi * 2
@@ -172,12 +179,14 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 	p.drum({ c = rgb(214, 226, 244), m = M.Neon }, v3(12, 250, -22), Y, 46, 1) -- the moon, right over the skylight
 	local minis: { Cast.Mini } = {}
 	for i = 1, 3 do
-		minis[i] = Cast.mini(model, if i == 1 then crew[1] else nil, ({ 1, 3, 2 })[i], S) -- you, Hatch, Maddox
-		minis[i].helmet(1)
+		minis[i] = Cast.mini(model, if i == 1 then crew[1] else nil, ({ 1, 3, 2 })[i], 1.1) -- you, Hatch, Maddox
+		minis[i].helmet(2)
 	end
+	local open = Props.look(Props.OURS)
+	open.rider = true
 	local flyers = {}
 	for i = 1, 3 do
-		flyers[i] = Props.plane(model, ({ "sprout", "bumble", "loop" })[i], Props.look(Props.OURS), nil, 1.2)
+		flyers[i] = Props.plane(model, ({ "sprout", "bumble", "loop" })[i], open, nil, 1.2)
 	end
 	local panes = Fx.shards(model, 48, 23, function(rng: Random): (Vector3, Vector3)
 		local a, r = rng:NextNumber(0, 6.28), math.sqrt(rng:NextNumber()) * 13
@@ -239,23 +248,23 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		},
 	}
 	lamps.roof = {
-		Living.lamp(
+		Living.lamp( -- out of the dome, from below
 			model,
-			origin * CFrame.lookAt(v3(-8, 97, 6), v3(1, 100, 17)),
+			origin * CFrame.lookAt(v3(0, 98.4, -4), v3(1, 108, 9)),
 			"SpotLight",
-			{ Range = 34, Brightness = 0.7, Angle = 60, Color = rgb(170, 200, 255), Shadows = false }
+			{ Range = 34, Brightness = 1.1, Angle = 110, Color = rgb(255, 208, 146), Shadows = false }
 		),
-		Living.lamp( -- the moon at their backs: an edge on every helmet and shoulder
+		Living.lamp( -- the moon at their backs
 			model,
-			origin * CFrame.lookAt(v3(-3, 108, 27), v3(1, 99, 17.4)),
+			origin * CFrame.lookAt(v3(-6, 124, 26), v3(1, 107, 8)),
 			"SpotLight",
-			{ Range = 34, Brightness = 2.4, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
+			{ Range = 40, Brightness = 1.6, Angle = 80, Color = rgb(196, 218, 246), Shadows = false }
 		),
-		Living.lamp(
+		Living.lamp( -- and enough from the front to know who it is
 			model,
-			origin * CFrame.lookAt(v3(11, 103, 22), v3(1, 99.4, 17.4)),
+			origin * CFrame.lookAt(v3(-8, 118, -16), v3(1, 108, 8)),
 			"SpotLight",
-			{ Range = 30, Brightness = 1.6, Angle = 60, Color = rgb(196, 218, 246), Shadows = false }
+			{ Range = 44, Brightness = 0.9, Angle = 60, Color = rgb(206, 222, 246), Shadows = false }
 		),
 	}
 	lamps.frame = { -- from the hall up to the skylight: its ribs, and the planes that come through
@@ -293,6 +302,13 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		{ Range = 40, Brightness = 0, Angle = 50, Color = rgb(255, 84, 44), Shadows = false }
 	)
 	lamps.eyes = { ember, glare }
+	local follows = Living.lamp( -- on Rook as he crosses the hall: he is the one they are looking for
+		model,
+		origin,
+		"SpotLight",
+		{ Range = 26, Brightness = 0, Angle = 46, Color = rgb(255, 214, 178), Shadows = false }
+	)
+	lamps.walks = { follows }
 	local moonbeam = Living.shaft(model, origin * cfn(1, 88, 8), origin * cfn(2, 0, 2), 16, 1.4, rgb(168, 196, 255), 0.93)
 
 	local function draw(T: number)
@@ -302,7 +318,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			local on = if up
 				then i <= 1
 				elseif dive then i <= 5 and i ~= 2
-				elseif T < 3.4 then i ~= 6
+				elseif T < 3.4 then i ~= 6 and i ~= 2
 				elseif T < 7 then i ~= 3 and i ~= 6
 				elseif T < 11.4 then i <= 5
 				else i <= 3
@@ -311,7 +327,7 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		Living.only(lamps.roof, up)
 		Living.only(lamps.frame, dive)
 		Living.only({ lamps.gold[1] }, T >= 3.4 and T < 10 or T >= 11.4 and T < 14)
-		Living.only({ lamps.gold[2] }, T < 10 or T >= 11.4 and T < 14)
+		Living.only({ lamps.gold[2] }, T < 10)
 		-- asleep, then not
 		local awake = ease(T, WAKE + 1.7, WAKE + 3)
 		rexy.pose(origin * STAND * ang(0, math.pi, 0), {
@@ -337,10 +353,10 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			coal.Material = if spark > 0 then M.Neon else M.SmoothPlastic
 		end
 		ember:SetAttribute("Now", if T < 14 then spark * 3 else 0)
-		glare:SetAttribute("Now", if T >= 10 and T < 14 then spark * 1.5 else 0)
+		glare:SetAttribute("Now", if T >= 10 and T < 14 then spark * 0.7 else 0)
 		moonbeam(if T < 14 then 1 else 0)
 		dust(origin * v3(2, 8, 2), T, if T < 14 then 0.9 else 0)
-		snow(origin * (if T < 16.6 then v3(1, 99, 21) else v3(3, 84, 1)), T, if T < 14 then 0 elseif T < 16.6 then 0.9 else 0.5)
+		snow(origin * (if T < 16.6 then v3(1, 108, 4) else v3(3, 84, 1)), T, if T < 14 then 0 elseif T < 16.6 then 0.9 else 0.5)
 		-- Rook: across the hall to the case, shuts it, stops moving, turns round
 		local walk = Tl.span(T, -2, 3)
 		local arrived = ease(T, 2.6, 3.3)
@@ -349,6 +365,8 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 		local froze = ease(T, WAKE + 0.35, WAKE + 0.5)
 		local turned = ease(T, 11.5, 12.9)
 		local at = v3(mix(-17, STOOD.X, walk), 0.05 + math.abs(step) * 0.12, mix(-2, STOOD.Z, walk))
+		follows:SetAttribute("Now", if T < 3.4 then 0.8 else 0);
+		(follows.Parent :: BasePart).CFrame = origin * CFrame.lookAt(at + v3(-7, 11, 9), at + v3(0, 4, 0))
 		local facing = mix(-96, -180, arrived) -- to the case: his face to us
 		local base = origin * cfn(at) * ang(0, rad(facing - turned * 192), 0)
 		rook.talk(if T > 4.1 and T < 6.4 or T > 12.6 and T < 13.6 then math.max(0, math.sin(T * 13)) * 0.12 else froze * 0.05)
@@ -371,36 +389,53 @@ function Bones.build(parent: Instance, origin: CFrame, _real: boolean, crew: { n
 			grabL = if press > 0 then edge else nil,
 			reach = press, -- the arm away from the lens: nothing goes over his face
 		})
-		-- up at the skylight, on the edge
-		for i, mini in minis do
-			if T >= 16.6 then
+		-- over the skylight: you in front, one of them at each side. Then you tip over, down through the glass
+		for i, plane in flyers do
+			local mini = minis[i]
+			if T < 14 then
+				plane.group.show(false)
 				mini.show(false)
 				continue
 			end
-			local spot = ({ v3(1, 95.6, 17.2), v3(-2.5, 95.9, 18.3), v3(4.5, 95.9, 18.3) })[i]
-			mini.pose(origin * cfn(spot) * ang(0, rad(({ 6, -4, 16 })[i]), 0), {
-				lean = v3(-26, 0, 0),
-				head = v3(6 + breath(T, i) * 2, breath(T, i * 2) * 4, 0),
-				armL = v3(60, 0, 18),
-				armR = v3(60, 0, 18),
-				elbowL = 56,
-				elbowR = 56,
-			})
-		end
-		-- down through the glass
-		for i, plane in flyers do
+			local cf: CFrame
 			if T < 16.6 then
-				plane.group.show(false)
-				continue
+				local tip = ease(T, 16 + (i - 1) * 0.12, 17)
+				local spot: Vector3 = ({ v3(1, 107, 5), v3(-9.4, 108.6, 12), v3(10.6, 109, 13) })[i]
+				cf = origin
+					* cfn(spot + v3(0, math.sin(T * 2.1 + i * 2) * 0.35 - tip * 6, -tip * 2))
+					* ang(rad(5 - tip * 70), 0, rad(math.sin(T * 1.5 + i) * 4))
+			else
+				-- you straight at the lens, one of them at each side, a length behind
+				local s = T - DIVE
+				local lane = ({ v3(0, 0, 0), v3(-8.4, 6, 0), v3(8.4, 8, 1) })[i]
+				local at = v3(1.9, 97, -1) + LENS * (13 * s + 9.4 * math.max(s, 0) ^ 2) + lane
+				cf = origin
+					* CFrame.lookAt(at, at + LENS, Z)
+					* ang(rad(4 + i % 2 * 3), 0, rad(math.sin(T * 2.6 + i) * 12 + ({ 0, 14, -14 })[i]))
 			end
-			-- you straight at the lens, one of them at each side, a length behind
-			local s = T - DIVE
-			local lane = ({ v3(0, 0, 0), v3(-8.4, 6, 0), v3(8.4, 8, 1) })[i]
-			local at = v3(1.9, 97, -1) + LENS * (13 * s + 9.4 * math.max(s, 0) ^ 2) + lane
-			plane.place(
-				origin * CFrame.lookAt(at, at + LENS, Z) * ang(rad(4 + i % 2 * 3), 0, rad(math.sin(T * 2.6 + i) * 12 + ({ 0, 14, -14 })[i]))
-			)
+			plane.place(cf)
 			plane.spin(T + i)
+			local how: Cast.Pose = {
+				lean = v3(-10, 0, 0),
+				head = v3(4 + breath(T, i) * 2, ({ 0, -14, 14 })[i] + breath(T, i * 2) * 3, 0),
+				armL = v3(44, 0, 4),
+				elbowL = 34,
+				armR = v3(44, 0, 6),
+				elbowR = 34,
+				legL = v3(100, 0, 0),
+				legR = v3(100, 0, 0),
+			}
+			mini.pose(cf, how)
+			mini.pose(cf * cfn(SEATS[i] - cf:PointToObjectSpace(mini.head().Position)), how)
+		end
+		dome.show(T >= 14 and T < DIVE)
+		moon.show(T >= 14 and T < 16.6)
+		if T >= 14 and T < 16.6 then
+			moon.place(origin)
+		end
+		rises(if T >= 14 and T < 16.6 then 1 else 0)
+		if T >= 14 and T < DIVE then
+			dome.place(origin)
 		end
 		panes(origin, if T > 16.6 then T - DIVE else -1)
 	end

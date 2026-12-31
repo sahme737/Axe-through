@@ -195,8 +195,8 @@ end
 playerGui:SetAttribute("UiGone", true)
 fill(#lamps)
 status.Text = "Ready!"
-task.wait(0.35)
-local fade = TweenService:Create(page, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { GroupTransparency = 1 })
+-- slow at first: if the place behind it is still dark for a moment, nobody sees that
+local fade = TweenService:Create(page, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 })
 fade:Play()
-task.wait(0.5) -- not Completed: if the tween were ever cut short this page would stay for good
+task.wait(0.95) -- not Completed: if the tween were ever cut short this page would stay for good
 gui:Destroy()

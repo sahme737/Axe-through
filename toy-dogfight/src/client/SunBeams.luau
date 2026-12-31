@@ -1,5 +1,5 @@
 --!strict
--- Sun through the window bays: six wide faint shafts down to the floor, and gold dust that is only seen inside them.
+-- Sun through the window bays: six wide faint shafts (SoftLight) down to the floor, and gold dust that is only seen inside them.
 --   SunBeams.start(parent, textures)      SunBeams.step(dt, eye, range, on, planes)
 -- `planes` = where planes are now: the dust swirls where one flies through.
 local Lighting = game:GetService("Lighting")
@@ -8,7 +8,7 @@ local S = require(ReplicatedStorage.Shared.Config.Moments).Sun
 local SoftLight = require(ReplicatedStorage.Shared.SoftLight)
 
 local v3 = Vector3.new
-type Shaft = { from: Vector3, to: Vector3, beams: { Beam }, dust: ParticleEmitter, middle: Vector3, on: boolean, share: number }
+type Shaft = { from: Vector3, to: Vector3, beam: Beam, dust: ParticleEmitter, on: boolean, share: number }
 local SunBeams = {}
 local shafts: { Shaft } = {}
 local swirls: { { mount: Attachment, emitter: ParticleEmitter } } = {}
@@ -65,15 +65,9 @@ function SunBeams.start(parent: Instance, textures: { [string]: string })
 		a.Name, b.Name = "Pane", "Floor"
 		a.CFrame, b.CFrame = CFrame.new(bay.at), CFrame.new(to)
 		a.Parent, b.Parent = holder, holder
-		local beams = SoftLight.beam(
-			holder,
-			a,
-			b,
-			{ name = "Shaft", color = S.color, near = bay.wide, far = bay.wide * 1.15, most = 1 - S.clear, sheets = 4 }
-		)
-		for _, beam in beams do
-			beam.Enabled = false
-		end
+		local beam =
+			SoftLight.beam(holder, a, b, { name = "Shaft", color = S.color, near = bay.wide, far = bay.wide * 1.15, most = 1 - S.clear })[1]
+		beam.Enabled = false
 		local box = holder:Clone()
 		box:ClearAllChildren()
 		box.Name = "SunDust"
@@ -81,10 +75,7 @@ function SunBeams.start(parent: Instance, textures: { [string]: string })
 		local middle = bay.at:Lerp(to, 0.5)
 		box.CFrame = CFrame.lookAt(middle, to)
 		box.Parent = parent
-		table.insert(
-			shafts,
-			{ from = bay.at, to = to, beams = beams, dust = motes(box, textures.spark), middle = middle, on = false, share = 0 }
-		)
+		table.insert(shafts, { from = bay.at, to = to, beam = beam, dust = motes(box, textures.spark), on = false, share = 0 })
 	end
 	for i = 1, S.swirl.pool do
 		local mount = Instance.new("Attachment")
@@ -101,12 +92,11 @@ end
 
 function SunBeams.step(dt: number, eye: Vector3, range: number, on: boolean, share: number, planes: { Vector3 })
 	for _, s in shafts do
-		local show = on and (s.middle - eye).Magnitude < math.min(range, S.far)
+		local bright, near = SoftLight.fade(s.beam, eye, math.min(range, S.far))
+		s.beam.Enabled = on and bright > 0.01
+		local show = on and near > 0.01
 		if s.on ~= show or s.share ~= share then
 			s.on, s.share = show, share
-			for i, beam in s.beams do
-				beam.Enabled = show and (share >= 1 or i <= #s.beams / 2) -- a weaker device: only the inner sheets
-			end
 			s.dust.Rate = S.dust.rate * share
 			s.dust.Enabled = show
 		end

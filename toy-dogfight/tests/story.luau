@@ -538,7 +538,7 @@ for id, film in Story.Films do
 		last = shot.to
 	end
 	assert(math.abs(last - film.time) < 1e-6 and film.short + Story.Short <= film.time + 0.3, id .. ": times")
-	assert(#film.lines <= (if id == "opening" then 9 else 6), id .. ": too many lines")
+	assert(#film.lines <= (if id == "opening" then 9 else 7), id .. ": too many lines")
 	local quiet = 0
 	for _, line in film.lines do
 		local n = select(2, string.gsub(line.text, "%S+", ""))

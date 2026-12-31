@@ -372,7 +372,7 @@ local function searchlight(root: Kit, index: number, head: Vector3, aim: number)
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Name, a0.CFrame, a0.Parent = "ShaftFrom", CFrame.new(0, 0, -7), part
 	a1.Name, a1.CFrame, a1.Parent = "ShaftTo", CFrame.new(0, 0, -92), part
-	SoftLight.beam(part, a0, a1, { name = "Shaft", color = rgb(255, 236, 190), near = 8, far = 50, most = 0.28, sheets = 4, glow = 0.8 })
+	SoftLight.beam(part, a0, a1, { name = "Shaft", color = rgb(255, 236, 190), near = 8, far = 50, most = 0.32 })
 	k:sculpt("mission", "lighttower", nil, { keep = { "Head" } })
 	model.PrimaryPart = part
 	model.WorldPivot = k.cf

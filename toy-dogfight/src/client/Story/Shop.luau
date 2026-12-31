@@ -705,18 +705,14 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 	for i = 1, 8 do
 		planes[i] = Props.plane(model, ({ "comet", "dart", "dart", "comet" })[(i - 1) % 4 + 1], Props.look(Props.THEIRS), nil, 1.4)
 	end
-	-- alone in the rain: only a black shape, and one red light on its wing
-	local flyer = Props.plane(model, "sprout", Props.look(Props.OURS), nil)
-	for _, d: any in flyer.model:GetDescendants() do
-		if d:IsA("Decal") or d:IsA("SurfaceAppearance") then
-			d:Destroy()
-		elseif d:IsA("BasePart") then
-			d.Color, d.Material, d.Reflectance = rgb(9, 10, 14), M.Slate, 0.04
-			if d:IsA("MeshPart") then
-				d.TextureID = ""
-			end
-		end
-	end
+	local mine = Props.plane(model, "sprout", Props.look(Props.OURS), nil) -- you landed beside the one that chased you
+	local shown = Living.lamp( -- on it, wherever it is: white and orange, yours
+		model,
+		origin,
+		"SpotLight",
+		{ Range = 26, Brightness = 0, Angle = 60, Color = rgb(255, 226, 196), Shadows = false }
+	)
+	lamps.mine = { shown }
 	local nav, nq = Pen.group(model, "Nav")
 	nq.ball({ c = rgb(255, 36, 24), m = M.Neon }, Vector3.one * 0.8, ZERO)
 	nq.ball({ c = rgb(255, 60, 40), m = M.Neon, t = 0.8 }, Vector3.one * 2, ZERO)
@@ -754,6 +750,11 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		Living.only(lamps.shelves, shop and not squad or T >= 35 and not dark)
 		Living.only(lamps.speech, squad and T < 35)
 		-- the wreck still burns
+		if T < 10 then
+			mine.place(origin * cfn(11.6, 2.5, -10) * ang(0, rad(152), 0) * ang(rad(6), 0, 0));
+			(shown.Parent :: BasePart).CFrame = origin * CFrame.lookAt(v3(9, 8, 4), v3(11.6, 2.5, -10))
+		end
+		shown:SetAttribute("Now", if T < 10 then 1.3 elseif not shop then 0.9 else 0)
 		fires[1](origin * v3(-4.4, 1.4, -3), T, if T < 10 then 2.5 else 0)
 		fires[2](origin * v3(-8.4, 0.2, 1.8), T + 3, if T < 10 then 1.4 else 0)
 		lamps.wreck[2]:SetAttribute("Now", if T < 10 then 2 * Fx.flicker(T, 1) else 0)
@@ -801,14 +802,18 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		end
 		-- alone, low, down the street
 		if T < 10 or shop then
-			flyer.group.show(false)
+			if shop then
+				mine.group.show(false)
+			end
 			nav.show(false)
 		else
 			local s = T - 10
-			flyer.place(out.cf * cfn(-8.4 + s * 4, 8.6 + s * 1.6, 77 - s * 27) * ang(0, rad(-8), 0) * ang(rad(5), 0, rad(-14 + s * 7)))
-			nav.place(flyer.group.cf * cfn(-4.6, 0.7, -0.4))
+			mine.place(out.cf * cfn(-8.4 + s * 4, 8.6 + s * 1.6, 77 - s * 27) * ang(0, rad(-8), 0) * ang(rad(5), 0, rad(-14 + s * 7)))
+			local tail = (mine.group.cf * cfn(-3, -3, 12)).Position;
+			(shown.Parent :: BasePart).CFrame = CFrame.lookAt(tail, mine.group.cf.Position)
+			nav.place(mine.group.cf * cfn(-4.6, 0.7, -0.4))
 		end
-		flyer.spin(T)
+		mine.spin(if T < 10 then 0 else T)
 		rain(out.cf * v3(-7, 13, 47), T, if T < 20 then 0.42 else 0)
 		-- the squadron, noses to the door
 		for i, plane in planes do
@@ -853,13 +858,13 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 		-- it goes over your face, and the bars with it; then it comes back and stays near
 		local sweep = math.exp(-((T - 41.05) / 0.26) ^ 2)
 		local rests = ease(T, 41.3, 42.2)
-		lamps.peek[1]:SetAttribute("Now", if dark then 0.05 + sweep * 3.6 + rests * 1 else 0)
+		lamps.peek[1]:SetAttribute("Now", if dark then 0.05 + sweep * 1.7 + rests * 0.55 else 0)
 		if dark then
 			local x = if T < 41.4 then (T - 41.05) * 5 else mix(1.75, -0.6, ease(T, 41.4, 44)); -- the shadows wander
 			(lamps.peek[1].Parent :: BasePart).CFrame = inside.cf :: CFrame
 				* CFrame.lookAt(v3(10 + x, 10, 30 - x * 0.5), v3(17.4, 4.8, 45.4))
 		end
-		lamps.peek[2]:SetAttribute("Now", if dark then 0.45 else 0)
+		lamps.peek[2]:SetAttribute("Now", if dark then 0.28 else 0)
 		-- the General over his army
 		local talks = T > 32.3 and T < 34
 		local up = ease(T, 31.9, 32.4)
@@ -900,7 +905,10 @@ function Shop.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 				return inside.cf * cfn(0, 18, -8), 26
 			end,
 			plane = function()
-				return flyer.group.cf, 6
+				return mine.group.cf, 6
+			end,
+			mine = function()
+				return mine.group.cf, 6
 			end,
 		},
 	}

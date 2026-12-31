@@ -771,7 +771,7 @@ for _, id in { "steer", "fire" } do
 		h.state.Op:SetAttribute("First", true)
 		h.receive("Game", "Op", { state = "beat", id = id, text = "" })
 		go(h, 30)
-	end, { tutorialDone = false, level = 1, stats = {}, ops = {}, seen = { opening = true, trail = true, toystorm = true } })
+	end, { tutorialDone = false, level = 1, stats = {}, ops = {}, seen = { opening = true, toystorm = true } })
 end
 -- the very first flight, button by button
 for name, step in { first = 1, boost = 2, missile = 3 } do
@@ -795,7 +795,7 @@ for name, step in { first = 1, boost = 2, missile = 3 } do
 			h.receive("Game", "Op", { state = "beat", id = "missile", text = "Tap MISSILE!" })
 			go(h, 30)
 		end
-	end, { tutorialDone = false, level = 1, stats = {}, settings = {}, ops = {}, seen = { opening = true, trail = true, toystorm = true } })
+	end, { tutorialDone = false, level = 1, stats = {}, settings = {}, ops = {}, seen = { opening = true, toystorm = true } })
 end
 scene("hint", "fly", function(h)
 	play(h)

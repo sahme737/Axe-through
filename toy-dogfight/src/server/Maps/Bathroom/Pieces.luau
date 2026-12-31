@@ -430,6 +430,7 @@ function P.sign(k: Kit, cf: CFrame, w: number, h: number, board: Look, text: str
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 24
+	gui.MaxDistance = 260
 	gui.Parent = part
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(0.9, 0.86)

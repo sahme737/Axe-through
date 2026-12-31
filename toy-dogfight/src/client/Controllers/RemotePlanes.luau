@@ -53,6 +53,8 @@ type Plane = {
 	hubs: { Hub },
 	key: string, -- what the model shows
 	want: string, -- what it should show
+	big: { BasePart }, -- hull, wings and tail: only these throw a shadow, and only near you
+	casts: boolean,
 	whole: string, -- were the uploaded meshes of its kind there?
 	planeId: string,
 	look: Types.Look,
@@ -110,6 +112,8 @@ for n = 1, MatchConfig.Seats do
 		hubs = {},
 		key = "",
 		want = "",
+		big = {},
+		casts = false,
 		whole = "",
 		planeId = "",
 		look = { paint = "", decal = "", trail = "", burst = "", propeller = "", team = 0 },
@@ -238,7 +242,8 @@ local function readLook(p: Plane)
 		p.whole = tostring(MeshKit.whole(p.planeId))
 	end
 	-- trail and burst are not part of the model
-	p.want = `{p.planeId}|{p.whole}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{look.team}|{detail}|{finest(p)}|{p.wantRider or 0}`
+	p.want =
+		`{p.planeId}|{p.whole}|{look.paint}|{look.decal}|{look.propeller}|{look.mastery}|{look.toys}|{look.team}|{detail}|{finest(p)}|{p.wantRider or 0}`
 end
 
 -- Who gets their avatar in the cockpit: you, then the lowest seats, as many as this device should draw
@@ -260,11 +265,48 @@ local function chooseRiders()
 	end
 end
 
+local CAST = { fuselage = true, wingL = true, wingR = true, tail = true }
+
+-- Nothing of a plane throws a shadow but the big parts of these pieces, when shade() says so
+local function bigParts(p: Plane, model: Model)
+	table.clear(p.big)
+	local most: { [string]: number } = {}
+	for pass = 1, 2 do
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				local piece = d:GetAttribute("Piece") or string.match(d.Name, "^(%a+)_")
+				if pass == 2 then
+					local big = CAST[piece :: any] and d.CastShadow and d.Size.Magnitude >= most[piece :: any] * 0.6
+					d.CastShadow = false
+					if big then
+						table.insert(p.big, d)
+					end
+				elseif CAST[piece :: any] and d.CastShadow then
+					most[piece :: any] = math.max(most[piece :: any] or 0, d.Size.Magnitude)
+				end
+			end
+		end
+	end
+	p.casts = false
+end
+
+local function shade(p: Plane, cf: CFrame)
+	local reach = Fx.Quality.planeShadow
+	local on = p.n == ctx.Pilot.slot or (cf.Position - eye).Magnitude < (if p.casts then reach * 1.1 else reach)
+	if on ~= p.casts then
+		p.casts = on
+		for _, part in p.big do
+			part.CastShadow = on
+		end
+	end
+end
+
 local function buildPlane(p: Plane)
 	local old = p.model
 	local model = Avatars.build(p.planeId, p.look, p.wantRider, { detail = detail, fine = finest(p) })
 	PlaneModel.spin(model, 0, true) -- motion blur discs on
 	p.blur = true
+	bigParts(p, model)
 	p.jet = model:GetAttribute("Jet") == true
 	model.Name = "Plane" .. p.n
 	local root = model.PrimaryPart :: BasePart
@@ -272,7 +314,15 @@ local function buildPlane(p: Plane)
 	for _, d in root:GetChildren() do
 		local axis = d:GetAttribute("Spin")
 		if d:IsA("Motor6D") and axis then
-			table.insert(p.hubs, { joint = d, at = CFrame.new(d.C0.Position), axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis, key = d.Name == "ToyKey" })
+			table.insert(
+				p.hubs,
+				{
+					joint = d,
+					at = CFrame.new(d.C0.Position),
+					axis = if typeof(axis) == "Vector3" then axis else Vector3.zAxis,
+					key = d.Name == "ToyKey",
+				}
+			)
 		end
 	end
 	PlaneModel.place(model, p.cf or parking(p.n))
@@ -583,6 +633,7 @@ local function drawPlane(p: Plane, dt: number, spinRange: number)
 	local model = p.model
 	if model then
 		PlaneModel.place(model, cf)
+		shade(p, cf)
 		if (cf.Position - eye).Magnitude < spinRange then
 			local stats = Config.Planes[p.planeId] or Config.Planes[Config.DefaultPlane]
 			if p.jet then
@@ -647,7 +698,10 @@ local function drawPickups()
 			local far = (spot.info.position - eye).Magnitude > range
 			if not far or not spot.still then
 				local t = clock + spot.phase
-				PickupModel.place(model, CFrame.new(spot.info.position + Vector3.new(0, math.sin(t * 2.2) * 0.8, 0)) * CFrame.Angles(0, t * 1.4, 0))
+				PickupModel.place(
+					model,
+					CFrame.new(spot.info.position + Vector3.new(0, math.sin(t * 2.2) * 0.8, 0)) * CFrame.Angles(0, t * 1.4, 0)
+				)
 				spot.still = far
 			end
 		end

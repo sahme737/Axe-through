@@ -1,7 +1,7 @@
 --!strict
--- What of the map this device need not draw. Parts are only made see-through here (LocalTransparencyModifier): nothing moves, nothing
+-- What of the map this device need not draw, on Low and Medium (on High it draws all). Parts are only made see-through here (LocalTransparencyModifier): nothing moves, nothing
 -- stops being solid. Three rules, numbers in Config.Effects.Quality.lighten:
---   1. at every level: what stands in another room and cannot be seen through any opening (Layout.Openings). No picture changes
+--   1. what stands in another room and cannot be seen through any opening (Layout.Openings). No picture changes
 --   2. by level: loose dressing (never solid, smashable, glowing or part of the mission) that is only a few pixels large from here
 --   3. on Low: no models tagged "Fine", no rings on the water, no light shafts, less steam, no Glass material (Roblox copies the whole picture for it), small
 --      dressing without Roblox's materials (what is alike is drawn in one go), and simple shapes for the trees behind the windows
@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Layout = require(Shared.Layout)
+local SoftLight = require(Shared.SoftLight)
 local L = require(Shared.Config.Effects).Quality.lighten
 
 local Lighten = {}
@@ -38,6 +39,7 @@ local glass: { [BasePart]: Enum.Material } = {} -- and small dressing: plain on 
 local trees: { BasePart } = {}
 local standIns: Folder? = nil
 local effects: { any } = {} -- Beam and ParticleEmitter of the map
+local shafts: { Beam } = {} -- light in the air: SoftLight.beam
 local rates: { [ParticleEmitter]: number } = {}
 local level = ""
 -- For groups, then lamps: 2 needed from this cell or from near it, 1 not quite big enough to come, but not small enough to go, 0 not needed
@@ -144,6 +146,7 @@ function Lighten.set(house: Instance?)
 		standIns = nil
 	end
 	table.clear(effects)
+	table.clear(shafts)
 	table.clear(rates)
 	level = ""
 	table.clear(cells)
@@ -180,7 +183,11 @@ function Lighten.set(house: Instance?)
 					})
 				end
 			elseif d:IsA("Beam") or d:IsA("ParticleEmitter") then
-				table.insert(effects, d)
+				if d:IsA("Beam") and (d.Name == "SunShaft" or d.Name == "MoonShaft" or d.Name == "Shaft") then
+					table.insert(shafts, d)
+				else
+					table.insert(effects, d)
+				end
 			elseif d:IsA("BasePart") then
 				if d.Material == Enum.Material.Glass and d.Transparency < 1 then
 					glass[d] = d.Material
@@ -414,7 +421,6 @@ local function go(job: Job, count: number): boolean
 	local n, out = #spots, job.out
 	local least: number = (L.least :: any)[level]
 	local low = level == "Low"
-	local tiny: number = (L.tiny :: any)[level]
 	for i = job.i, math.min(job.i + count - 1, n + #lamps) do
 		job.i = i + 1
 		if i > n then
@@ -430,12 +436,7 @@ local function go(job: Job, count: number): boolean
 				job.hid = not visible(job.soon, WIDER, area.at, area.size, area.room)
 			end
 			if job.hid or not visible(job.soon, WIDER, spot.at, spot.size, spot.room) then
-				if tiny > 0 then
-					for k = spot.first, spot.last do
-						buffer.writeu8(out, k - 1, if groups[k].size < tiny then 2 else 0)
-					end
-				end
-				continue -- all others 0
+				continue -- all 0
 			end
 		end
 		local away = if least > 0 then math.max(far(spot.at - job.c) - SLACK - far(spot.size) * 0.3, 1) else 0
@@ -504,11 +505,25 @@ local function dress(now: string)
 		part.Material = if low then Enum.Material.SmoothPlastic else material
 	end
 	for _, e in effects do
-		if e:IsA("Beam") and (e.Name == "SunShaft" or e.Name == "MoonShaft" or e.Name == "Shaft") then
-			e.Enabled = (e:GetAttribute("Sheet") or 0) <= (L.sheets :: any)[now]
-		elseif e:IsA("ParticleEmitter") and e.Name == "Steam" then
+		if e:IsA("ParticleEmitter") and e.Name == "Steam" then
 			rates[e] = rates[e] or e.Rate
 			e.Rate = rates[e] * (if low then 0.4 else 1)
+		end
+	end
+end
+
+-- Light in the air gets fainter while we fly through it. Without an eye: as it is meant to be (a film)
+local function shine(eye: Vector3?)
+	local on = (L.shafts :: any)[level] == true
+	for _, beam in shafts do
+		local show = on
+		if eye then
+			show = on and SoftLight.fade(beam, eye) > 0.01
+		elseif beam.Brightness ~= 1 then
+			beam.Brightness = 1
+		end
+		if beam.Enabled ~= show then
+			beam.Enabled = show
 		end
 	end
 end
@@ -535,8 +550,12 @@ function Lighten.look(eye: Vector3, now: string, all: boolean?)
 		dress(now)
 		table.clear(cells)
 		kept, cell, ahead = 0, 0 / 0, nil
+		if now == "High" then
+			Lighten.pause()
+		end
 	end
-	if #groups == 0 then
+	shine(eye)
+	if now == "High" or #groups == 0 then
 		return
 	end
 	local key, room = cellOf(eye)
@@ -581,7 +600,7 @@ function Lighten.look(eye: Vector3, now: string, all: boolean?)
 		end
 	end
 	local data = need
-	local rest: number = if all then 0 else (L.rest :: any)[level]
+	local rest = if all then 0 else L.rest
 	if cursor > #groups + #lamps and (os.clock() >= again or all) then
 		cursor = 1
 	end
@@ -630,6 +649,7 @@ function Lighten.look(eye: Vector3, now: string, all: boolean?)
 end
 
 function Lighten.pause()
+	shine(nil)
 	for _, group in groups do
 		if group.hidden then
 			show(group, true)

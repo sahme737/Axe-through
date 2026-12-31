@@ -35,6 +35,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Fetch = require(script.Fetch)
 Fetch.begin()
 local state = ReplicatedStorage:WaitForChild("MatchState")
+local lit, why = pcall(function() -- behind the page: Roblox needs seconds to light it, and they count from now
+	require(script.HangarSet).show(true, true)
+end)
+if not lit then -- Home shows it again: nothing below may wait for this
+	warn(`[Client] hangar: {why}`)
+end
 while not state:GetAttribute("Ready") do
 	state:GetAttributeChangedSignal("Ready"):Wait()
 end

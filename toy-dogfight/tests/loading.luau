@@ -230,6 +230,58 @@ do
 	print(string.format("first flight, %s: %.1f s", name, took))
 end
 
+-- They saw the opening and left before their first flight: straight to the film of the first mission, and the page waits for that
+for name, o in
+	{
+		["as it should be"] = { wait = 0.5, fetch = 0.3 },
+		["nothing comes"] = { wait = 1e6, fetch = 1e6 },
+		["the server says no"] = { wait = 0.5, fetch = 0.3, no = true },
+	}
+do
+	o.profile = Env.profile({ tutorialDone = false, stats = {}, seen = { opening = true }, ops = {}, opsWon = 0, opStars = 0 })
+	local lit, stood, film = nil, 0, false
+	o.each = function(h)
+		h.answer = function(what)
+			return if what == "StartOp" and o.no then { ok = false, error = "no" } else nil
+		end
+		lit = lit or watchLight(h)
+		stood, film = lit()
+	end
+	local h = boot(o)
+	local took = h.page(11.2)
+	if o.no then
+		assert(took >= 5 and took < 8 and stood >= 4.9 and h.C("Home").isOpen() and not h.C("Cutscene").playing(), name)
+	else
+		assert(film and stood >= if name == "nothing comes" then 3 else 4.9, `{name}: the film's place has had light for {stood} s`)
+		assert(h.C("Cutscene").playing() and h.C("Home").flying(), name)
+	end
+	gone(h)
+	clean(h)
+	print(string.format("opening seen before, %s: %.1f s", name, took))
+end
+
+-- A fault in the hangar behind the page keeps nobody from the game
+do
+	local h = Env.new({ size = { 844, 390 }, touch = true })
+	Uploads.load(h, { every = true, wait = 0.1, boot = true })
+	local Set = h.require("Client/HangarSet")
+	local real, broke = Set.show, false
+	Set.show = function(on, early)
+		if early then
+			broke = true
+			error("broken")
+		end
+		return real(on, early)
+	end
+	h.loading()
+	h.bootClient()
+	h.push()
+	h.step(1 / 60, 60 * 12)
+	assert(broke and h.gui:GetAttribute("UiReady") and h.require("Client/Controllers/Home").isOpen(), "stuck")
+	gone(h)
+	clean(h)
+end
+
 -- 5. Somebody whose seat is waiting is not kept -----------------------------------------------------------------------------------------
 do
 	local told = false
@@ -293,6 +345,8 @@ do
 	h.step(1 / 60, 60 * 13)
 	assert(h.gui:FindFirstChild("Loading") and not h.gui:GetAttribute("UiReady"), "the page left to an empty world")
 	assert(h.gui:GetAttribute("UiTip") and h.gui:GetAttribute("UiProgress") > 0, "nothing on the page")
+	-- meanwhile Roblox lights the hangar: the camera and the lamps are there; the light of the air still is the map's
+	assert(h.require("Client/HangarSet").stood() > 12 and h.camera.CFrame.Position.Y > 5900, "the light waits for the server")
 	h.state:SetAttribute("Ready", true)
 	h.push()
 	h.step(1 / 60, 60 * 9)

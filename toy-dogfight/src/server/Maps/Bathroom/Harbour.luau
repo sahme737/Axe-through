@@ -383,7 +383,7 @@ local function lights(k: Kit)
 		local top = v3(s[1], s[2], s[3])
 		a0.CFrame, a1.CFrame = CFrame.new(top), CFrame.new(top + sun * ((s[2] - WATER) / 0.26 * 0.62))
 		a0.Parent, a1.Parent = from, from
-		SoftLight.beam(from, a0, a1, { name = "SunShaft", color = rgb(255, 196, 124), near = s[4], far = s[4] * 1.7, most = 0.2 - i % 3 * 0.03, sheets = 3 })
+		SoftLight.beam(from, a0, a1, { name = "SunShaft", color = rgb(255, 196, 124), near = s[4], far = s[4] * 1.7, most = 0.3 - i % 3 * 0.04 })
 	end
 	for _, p in { v3(-20, 64, 38), v3(110, 64, 20) } do
 		k:box(Vector3.one * 0.4, p, C.clear, { shadow = false, name = "SteamSpot" })

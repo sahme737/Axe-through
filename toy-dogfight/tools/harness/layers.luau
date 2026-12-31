@@ -108,11 +108,11 @@ function Layers.map(H, map, step)
 		return far
 	end
 	local sun = h.require("Shared/Config/Moments").Sun.far
+	local SoftLight = h.require("Shared/SoftLight")
 	local out = {}
-	for level, part in h.require("Shared/Config/Effects").Quality.lighten.sheets do
-		local share = if map == "House" and part > 0 then 1 else part -- SunBeams draws all of a shaft or none
+	for level, lit in h.require("Shared/Config/Effects").Quality.lighten.shafts do
 		for _, s in beams do
-			s.on = (s.beam:GetAttribute("Sheet") or 0) <= share
+			s.on = lit
 		end
 		local worst, from, way = -1, nil, nil
 		local eyes = {}
@@ -124,7 +124,7 @@ function Layers.map(H, map, step)
 		end
 		for _, eye in eyes do
 			for _, s in if map == "House" then beams else {} do
-				s.on = (s.beam:GetAttribute("Sheet") or 0) <= share and ((s.a + s.b) / 2 - eye).Magnitude < sun
+				s.on = lit and SoftLight.fade(s.beam, eye, sun) > 0.01
 			end
 			local n, where = Layers.most(beams, eye, step, reach)
 			if n > worst then

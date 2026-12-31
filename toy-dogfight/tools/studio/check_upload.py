@@ -79,6 +79,11 @@ rows = [("soft_test", *meshes("soft_test", {"soft_test"}, False), 0), ("soft", *
 rows += [("furniture", *meshes("furniture", mine), pictures("furniture", furn)), ("smooth", *meshes("smooth/models", smooth), pictures("smooth/textures", figs))]
 rows += [("pictures_v3", 0, 0, pictures("pictures_v3", {k: None for k in ("general", "poster_toystorm", "poster_battle")})), ("jets_small", 0, 0, pictures("jets_small", jets))]
 rows += [("logo", 0, 0, pictures("logo", {"logo": [1024], "logo_letters": [1024]}))]
+rows += [("fixes_3", 0, 0, pictures("fixes_3", {"shaft": [256]}))]  # light in the air: nothing may be left at its rim
+with Image.open(f"{UP}/fixes_3/shaft.png") as im:
+    q = np.asarray(im)
+    if im.mode != "RGBA" or q[..., :3].min() < 255 or max(q[0, :, 3].max(), q[-1, :, 3].max(), q[:, 0, 3].max(), q[:, -1, 3].max()): bad.append("fixes_3/shaft.png: not white, or something is left at its rim")
+if "| fixes_3/shaft.png | `shaft` |" not in listed: bad.append("LIST.md does not name fixes_3/shaft.png")
 # fixes_1: files of other folders once more, those that changed after the first upload (LIST.md says what each one replaces)
 def shape(v): return np.sort(v, 0)[[0, -1]]
 def batch(name, homes):
@@ -125,7 +130,7 @@ for s in every:
     for k in ids["meshes"][s]:
         if k not in seen: bad.append(f"{k}: no file has this mesh")
 print(f"{'folder':<13}{'.glb':>6}{'meshes':>8}{'pictures':>10}")
-for r in rows + [("together", *(sum(r[i] for r in rows if r[0] not in ("fixes_1", "fixes_2")) for i in (1, 2, 3)))]: print(f"{r[0]:<13}{r[1]:>6}{r[2]:>8}{r[3]:>10}")
+for r in rows + [("together", *(sum(r[i] for r in rows if r[0] not in ("fixes_1", "fixes_2", "fixes_3")) for i in (1, 2, 3)))]: print(f"{r[0]:<13}{r[1]:>6}{r[2]:>8}{r[3]:>10}")
 steps = open(f"{ROOT}/tools/studio/STEPS.md").read()
 for n, g, m, p in rows:
     if not re.search(rf"\| `{n}/?` \| {g or '-'} \| {m or '-'} \| {p or '-'} \|", steps): bad.append(f"STEPS.md has other numbers for {n}")

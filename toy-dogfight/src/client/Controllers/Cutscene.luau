@@ -1,9 +1,10 @@
 --!strict
 -- Plays the films of Config/Story: camera, light, words, sounds, SKIP, the title on black. Who acts in them: client/Story. Rules: docs/SCRIPT.md.
---   Cutscene.opening(done)        before the very first flight: "The Ambush", straight on into the trail to the toy shop. Yields until the
---                                 first picture stands. `done` runs when the opening is over: only then may the map change
+--   Cutscene.opening(done)        before the very first flight: "The Ambush", and straight after it the film of the first mission. Yields
+--                                 until the first picture stands. `done` runs when the opening is over: only then may the map change
 --   Cutscene.play(id, done)       before mission `id`, or "epilogue": the whole film once, then its 3 seconds. `done` runs when it is over.
---                                 While the trail runs its last picture stays until the new map is there; it ends early if that is sooner
+--                                 If that film runs already (after the opening) it is not played twice: `done` waits for its end, and its
+--                                 last picture stays until the new map is there
 --   SKIP reads FLY NOW from second 3 on, when the film ends in the air. Everybody skips their own: the server waits for the whole squad
 --   The epilogue starts by itself: once, in the menu, when the three missions are won
 --   Cutscene.again(id)            from the settings
@@ -58,14 +59,13 @@ local title: { box: any, small: any, big: any, grow: any, of: string? }
 local words: { box: any, plate: any, text: any, who: any }
 local skipButton: any
 local skipWords: Bold.Button
-local shownFor = 0 -- seconds of film since nothing ran: the opening and the trail are one
+local shownFor = 0 -- seconds of film since nothing ran: the opening and the film after it are one
 local tapped = false -- SKIP, while there is nowhere to go yet
-local waitingMap: string? = nil -- of the mission that waits for the trail
 local run: Run? = nil
 local ready: { [string]: Set } = {} -- built before they are needed
 local coming: string? = nil -- the film whose set is still being built: `run` comes a moment later, but it has its turn already
 local hurry = false -- SKIP was tapped meanwhile
-local waiting: (() -> ())? = nil -- the mission waits for the trail to end
+local waiting: (() -> ())? = nil -- the mission waits for the film after the opening to end
 local clear = 1 -- of the cover
 local clearing = false
 local hidden: { [BasePart]: number } = {}
@@ -471,10 +471,6 @@ local function frame(dt: number)
 			elseif not r.menu and shownFor >= Story.FlyNow and r.stop - r.T > 0.3 then Story.SkipWords.fly
 			else Story.SkipWords.skip
 	)
-	if r.film.hold and r.T >= Story.TrailLeast and r.line == nil and waitingMap and UiKit.get("Map") == waitingMap and arrived() then
-		finish()
-		return
-	end
 	if r.T >= r.stop then
 		if r.film.hold and r.hold < Story.Hold and waiting and not arrived() then
 			r.hold += dt
@@ -526,6 +522,18 @@ local function frame(dt: number)
 		else
 			ctx.Audio.stopLoop("film" .. i)
 		end
+	end
+end
+
+-- Another mission is asked for than the one whose film follows the opening: this film ends at once, behind the curtain, and that one's
+-- begins. The server does not wait long, and whoever watched to the end would be left behind
+local instead: (() -> ())? = nil
+local function change()
+	local r, go = run, instead
+	if r and go then
+		waiting, instead = nil, nil
+		r.over = go
+		finish()
 	end
 end
 
@@ -599,6 +607,10 @@ local function start(id: string, from: number, to: number, over: () -> (), menu:
 	if set.real and not inHouse(id) then -- it went while we were building
 		move()
 	end
+	if instead then
+		change()
+		return
+	end
 	frame(0)
 	curtain(false)
 	if hurry then
@@ -630,6 +642,7 @@ function Cutscene.opening(done: () -> ())
 		done()
 		return
 	end
+	local first = Ops.FirstFlight.op
 	coming = "opening"
 	Stage.film(true)
 	screen.show(true)
@@ -642,17 +655,18 @@ function Cutscene.opening(done: () -> ())
 	start("opening", 0, Story.Films.opening.time, function()
 		seen("opening")
 		waiting = function() end -- the mission says so itself in a moment: Cutscene.play
-		coming = "trail" -- before `done`: the mission may ask at once, and must find the trail there
+		coming = first -- before `done`: the mission may ask at once, and must find its film there
 		task.spawn(done)
-		start("trail", 0, Story.Films.trail.time, function()
+		start(first, 0, Story.Films[first].time, function()
 			local fn = waiting
-			waiting, waitingMap = nil, nil
+			waiting = nil
+			seen(first)
 			if fn then
 				fn()
 			end
 		end)
 	end)
-	task.spawn(prepare, "trail")
+	task.spawn(prepare, first)
 end
 
 function Cutscene.play(id: string, done: () -> ())
@@ -662,10 +676,15 @@ function Cutscene.play(id: string, done: () -> ())
 		finish()
 	end
 	local now = if run then run.film elseif coming then Story.Films[coming] else nil
-	if now and now.hold and waiting then -- the trail already leads there
-		waiting = done
-		local op = Ops.Operations[id]
-		waitingMap = op and op.map
+	if now and waiting then -- the opening is over and the story goes on: once, whoever asks
+		if now == film then
+			waiting, instead = done, nil
+		else
+			instead = function()
+				Cutscene.play(id, done)
+			end
+			change() -- or as soon as it stands
+		end
 		return
 	elseif now or not film then
 		done()

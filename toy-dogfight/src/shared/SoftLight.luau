@@ -1,48 +1,58 @@
 --!strict
--- Light without an edge: shafts of light in the air, and the round glow about a lamp. One beam or one see-through disc has a hard rim.
+-- Light without an edge: shafts of light in the air, and the round glow about a lamp. Each is one Beam that faces the lens and wears one soft picture
+-- (tools/blender/shaft.py; Theme.Picture.shaft, and Roblox's own soft smoke until that has an id): its sides and both ends run out to nothing.
 --
---   SoftLight.beam(parent, from, to, options): { Beam }     several sheets in each other, each a little wider and fainter: only the middle is bright
---   SoftLight.halo(part, color, wide, most): Beam            a round glow about a lamp, `wide` studs across: one picture that faces the lens (part: unseen, its X level)
--- Each sheet is a big see-through layer that is filled again: never more than 8 over each other (lune run tools/harness/weigh.luau layers).
+--   SoftLight.beam(parent, from, to, options): { Beam }     a shaft from one attachment to the other; a list of one
+--   SoftLight.halo(part, color, wide, most): Beam            a round glow about a lamp, `wide` studs across (part: unseen, its X level)
+--   SoftLight.fade(beam, eye, far?): (number, number)        every frame, on the client: fainter while the lens flies through it, where the picture
+--                                                            would be seen from its edge, and with the distance, gone at `far`. -> how bright, 0..1, and how
+--                                                            much of that the distance alone leaves
+-- One see-through layer each: a phone fills the picture once for it (lune run tools/harness/weigh.luau layers).
 export type Shaft = {
-	name: string,
+	name: string, -- "Shaft", "SunShaft", "MoonShaft": client/Lighten fades these and puts them out on Low
 	color: Color3,
-	near: number, -- how wide it is where it begins (as one beam would be) and where it ends
+	near: number, -- how wide it looks where it begins and where it ends
 	far: number,
-	most: number, -- 0..1: how thick it is in the middle where it begins
-	last: number?, -- the share of that left at the end; nothing if left out
-	sheets: number?,
+	most: number, -- 0..1: how thick it is in the middle, where it is brightest
+	last: number?, -- the share of that left towards the end; a third if left out
 	glow: number?, -- LightEmission
 }
-local Fx = require(game:GetService("ReplicatedStorage").Shared.Config.Effects)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Fx = require(Shared.Config.Effects)
+local Theme = require(Shared.Config.Theme)
 local SoftLight = {}
 
-local function across(x: number): number -- 1 in the middle, 0 at the rim
-	return if x >= 1 then 0 else (1 - x * x) ^ 2
+local WIDER = 1.45 -- the picture is hardly there in its outer third
+
+local function key(at: number, much: number): NumberSequenceKeypoint
+	return NumberSequenceKeypoint.new(at, 1 - much)
+end
+
+local function dress(beam: Beam, color: Color3, glow: number)
+	beam.FaceCamera = true
+	beam.Texture = if Theme.Picture.shaft ~= "" then Theme.Picture.shaft else Fx.Textures.puff
+	beam.TextureMode, beam.TextureLength, beam.TextureSpeed = Enum.TextureMode.Stretch, 1, 0 -- once over the whole of it; if it ran, its dark ends would run along
+	beam.Color = ColorSequence.new(color)
+	beam.LightEmission, beam.LightInfluence = glow, 0
 end
 
 function SoftLight.beam(parent: Instance, from: Attachment, to: Attachment, o: Shaft): { Beam }
-	local n, last = o.sheets or 4, o.last or 0
-	local sheets: { Beam } = {}
-	for i = 1, n do
-		local beam = Instance.new("Beam")
-		beam.Name = o.name
-		beam:SetAttribute("Sheet", i / n) -- the inner ones are what weaker devices draw: client/Lighten
-		beam.Attachment0, beam.Attachment1 = from, to
-		beam.FaceCamera, beam.Segments = true, 12 -- in one piece a widening beam folds along its diagonal
-		local k = i / n * 1.3 -- wider than asked, as the outer part is hardly there
-		beam.Width0, beam.Width1 = o.near * k, o.far * k
-		beam.Color = ColorSequence.new(o.color)
-		beam.LightEmission, beam.LightInfluence = o.glow or 1, 0
-		local own = o.most * (across((i - 0.5) / n) - across((i + 0.5) / n))
-		local function key(at: number, share: number): NumberSequenceKeypoint
-			return NumberSequenceKeypoint.new(at, 1 - own * (last + (1 - last) * share))
-		end
-		beam.Transparency = NumberSequence.new({ key(0, 1), key(0.35, 0.68), key(0.7, 0.26), key(1, 0) })
-		beam.Parent = parent
-		sheets[i] = beam
-	end
-	return sheets
+	local beam = Instance.new("Beam")
+	beam.Name = o.name
+	beam.Attachment0, beam.Attachment1 = from, to
+	beam.Segments = 12 -- in one piece a widening beam folds along its diagonal
+	beam.Width0, beam.Width1 = o.near * WIDER, o.far * WIDER
+	dress(beam, o.color, o.glow or 1)
+	local last = o.last or 0.33
+	beam.Transparency = NumberSequence.new({
+		key(0, 0), -- the picture ends softly too; this holds if somebody gives it another one
+		key(0.08, o.most),
+		key(0.4, o.most),
+		key(0.92, o.most * last),
+		key(1, 0),
+	})
+	beam.Parent = parent
+	return { beam }
 end
 
 function SoftLight.halo(part: BasePart, color: Color3, wide: number, most: number): Beam
@@ -57,14 +67,37 @@ function SoftLight.halo(part: BasePart, color: Color3, wide: number, most: numbe
 	beam.Name = "Halo"
 	beam.Attachment0, beam.Attachment1 = ends[1], ends[2]
 	beam.Width0, beam.Width1 = wide, wide
-	beam.FaceCamera, beam.Segments = true, 1
-	beam.Texture = Fx.Textures.puff -- soft to its rim: one layer instead of many discs
-	beam.TextureMode, beam.TextureLength, beam.TextureSpeed = Enum.TextureMode.Stretch, 1, 0
-	beam.Color = ColorSequence.new(color)
-	beam.LightEmission, beam.LightInfluence = 1, 0
+	beam.Segments = 1
+	dress(beam, color, 1)
 	beam.Transparency = NumberSequence.new(1 - most)
 	beam.Parent = part
 	return beam
+end
+
+local function ease(x: number): number
+	local k = math.clamp(x, 0, 1)
+	return k * k * (3 - 2 * k)
+end
+
+local function place(at: Attachment): Vector3
+	return ((at.Parent :: BasePart).CFrame * at.CFrame).Position
+end
+
+function SoftLight.fade(beam: Beam, eye: Vector3, far: number?): (number, number)
+	local from, to = beam.Attachment0, beam.Attachment1
+	if not from or not to or not from.Parent or not to.Parent then
+		return 0, 0
+	end
+	local a, b = place(from), place(to)
+	local line = b - a
+	local k = math.clamp((eye - a):Dot(line) / math.max(line:Dot(line), 0.01), 0, 1)
+	local off = (a + line * k - eye).Magnitude
+	local near = if far then 1 - ease((off / far - 0.4) / 0.6) else 1
+	local bright = near * ease(off / (beam.Width0 + (beam.Width1 - beam.Width0) * k) * 1.6)
+	if math.abs(beam.Brightness - bright) > 0.004 or (bright == 0) ~= (beam.Brightness == 0) then
+		beam.Brightness = bright
+	end
+	return bright, near
 end
 
 return SoftLight

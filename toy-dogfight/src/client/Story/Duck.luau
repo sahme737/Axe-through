@@ -383,6 +383,12 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			local lane = ({ 0, -15, 14 })[i]
 			local cf: CFrame
 			local s = T - RAID - ({ 0, 0.16, 0.3 })[i]
+			if i > 1 and not crew[i] then -- nobody beside you: then you come alone
+				plane.group.show(false)
+				mist[i](origin * v3(0, -40, 0), false, 1)
+				drops[i](origin * v3(0, -40, 0), -1, Y, 1)
+				continue
+			end
 			if T >= COCKPIT then
 				s = T - COCKPIT
 				cf = origin
@@ -461,6 +467,9 @@ function Duck.build(parent: Instance, origin: CFrame, _real: boolean, crew: { nu
 			you = face(you),
 			ship = function()
 				return origin * cfn(0, 20, 0), 30
+			end,
+			jar = function()
+				return jar.cf * cfn(0, 6, 0), 12
 			end,
 			gun = function()
 				return origin * cfn(-8.5, 11.4, 6), 4

@@ -14,6 +14,7 @@ The jets, workshop, posters and icons are up already. First run `python3 tools/s
 | 7 | `logo` | - | - | 2 | The name on the loading page (`logo`) and in the menu (`logo_letters`); plain letters stand there until then |
 | 8 | `fixes_2` | 3 | 25 | 5 | Third batch, rooms: swim ring, basin and laundry basket as one surface each, smooth shop letters, warmer stair posts. The metal pictures in the same folder are the next row |
 | 8 | `fixes_2`, the metal | - | - | 28 | Third batch, planes, workshop and bosses with darker metal: at graphics level 1 a Talon's intakes and the tools on the bench look like metal, not white; at level 21 nothing looks dull |
+| 9 | `fixes_3` | - | - | 1 | Shafts of light in the museum and bathroom, and the glow of the street lamps outside the toy store: no edge from anywhere |
 
 Rows 1 to 6 are up since 30 December, except `soft/round.glb`; row 7 holds it too and is up as well. Row 8 is still to do. Which id each of its files replaces: `LIST.md`. Upload all of row 8 before building the game again. Rows 1 to 6 together 56 .glb files (542 meshes) and 141 pictures. `.glb`: Import 3D, one file at a time (`smooth/models/*.glb`). Pictures: as **Images**, names unchanged (`smooth/textures/*.png`). After each row: read the ids, `paste_ids.py --from ids.txt`, build, look. How each step goes is below. Rows 5 and 6 replace ids that are in the game now; which ones is in `LIST.md`. They stay until the new ones are pasted.
 
